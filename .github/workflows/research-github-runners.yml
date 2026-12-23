@@ -155,6 +155,46 @@ jobs:
           path: research-spike/shots
           if-no-files-found: warn
 
+  # The steps a factory job would need, timed as one block, without and with the cache.
+  recipe:
+    name: recipe (${{ matrix.start }})
+    strategy:
+      fail-fast: false
+      matrix:
+        start: [cold, cached]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    cache-mode: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Restore the compiler cache
+        if: matrix.start == 'cached'
+        uses: actions/cache/restore@v6
+        with:
+          path: .ccache
+          key: ccache-${{ env.CACHE_GENERATION }}-ubuntu-26.04-${{ github.run_id }}
+          restore-keys: ccache-${{ env.CACHE_GENERATION }}-ubuntu-26.04-
+
+      - name: Everything from tools to screenshot
+        run: |
+          lscpu | grep 'Model name'
+          ci/measure.sh "recipe (${{ matrix.start }}), total" ci/recipe.sh
+
+      - name: Try to save a cache in read mode
+        if: matrix.start == 'cold'
+        uses: actions/cache/save@v6
+        with:
+          path: .ccache
+          key: should-not-be-saved-${{ github.run_id }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: recipe-${{ matrix.start }}
+          path: research-spike/shots
+
   windows:
     runs-on: windows-2025
     timeout-minutes: 30

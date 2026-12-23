@@ -6,6 +6,6 @@ start=$(date +%s.%N)
 "$@"
 status=$?
 seconds=$(awk -v a="$start" -v b="$(date +%s.%N)" 'BEGIN { printf "%.1f", b - a }')
-echo "MEASURE | $label | ${seconds} s | exit $status"
+echo "MEASURE | $label | ${seconds} s | exit $status" >&2
 echo "| $label | ${seconds} s | $status |" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 exit $status
