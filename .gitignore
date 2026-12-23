@@ -1,0 +1,19 @@
+# Build output
+/out/
+/build/
+
+# Editors
+.vs/
+.vscode/
+.idea/
+
+# Godot
+.godot/
+
+# Node, for the factory scripts
+node_modules/
+
+# Secrets
+.env
+.env.*
+!.env.example
