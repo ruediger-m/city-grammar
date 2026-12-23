@@ -15,15 +15,43 @@ A Settlement that is a piece of a larger city, generated without the rest of tha
 _Avoid_: Quarter, neighbourhood
 
 **District**:
-A part of a **Settlement** built in one **Era**. A Settlement grows outwards District by District, so it can mix Eras.
+A part of a **Settlement** built in one **Era** and one **District Kind**. A Settlement grows outwards District by District, so it can mix Eras.
 _Avoid_: Quarter, zone, ward
 
+**District Kind**:
+One of the patterns an **Era** builds, such as dense tenements, middle-class rows or villas in the **Gründerzeit**.
+_Avoid_: District type, use, class
+
+**Phase**:
+One stretch of a **Settlement**'s growth, with one **Era** and a target number of **Main Buildings**. It adds one or more **Districts** and never changes the older ones.
+_Avoid_: Stage, step, period
+
+**Rank**:
+How important a place is when a **Phase** ends: village, small town, middle-sized town or big city. It follows from the number of **Main Buildings** unless someone sets it, and a **Borough** normally ranks as a big city.
+_Avoid_: Size, level, class
+
+**Main Street**:
+A street that leads outwards from the centre and is there before the smaller streets of a **District**.
+_Avoid_: Main road, highway, arterial
+
+**Block**:
+The land between streets, always inside one **District**. The river or the railway can form one of its sides.
+_Avoid_: City block, superblock
+
+**Lot**:
+A piece of a **Block** that is built on as one property. A Block can also stay whole, as a single Lot.
+_Avoid_: Plot, parcel, site
+
 **Main Building**:
-The primary building on a lot. The size of a **Settlement** is counted in Main Buildings, so sheds, annexes and rear wings do not count.
+A building in its own right, not a shed, annex, side wing or rear building of another one. Several can share a **Lot**, churches and schools count too, and the size of a **Settlement** is counted in them.
 _Avoid_: House (on its own), structure
 
+**Footprint**:
+The outline of a building on the ground, together with its storeys, eaves height, roof type and shared walls.
+_Avoid_: Base, building outline
+
 **Layout**:
-The streets, blocks, lots and building footprints of a **Settlement**, before anything is 3D.
+The **Districts**, streets, **Blocks**, **Lots** and **Footprints** of a **Settlement**, before anything is 3D.
 _Avoid_: Plan (for what the drawing shows), map
 
 **Plan**:
