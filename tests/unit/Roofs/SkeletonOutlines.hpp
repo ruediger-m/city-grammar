@@ -467,8 +467,10 @@ inline std::optional<Ring> Cells(Draws& draws) {
     const auto cell = [&filled](int column, int row) -> bool& {
         return filled[static_cast<std::size_t>(column + 1)][static_cast<std::size_t>(row + 1)];
     };
-    cell(static_cast<int>(draws.Within(0, kSide - 1)),
-         static_cast<int>(draws.Within(0, kSide - 1))) = true;
+    // Drawn one after the other: compilers evaluate the arguments of one call in different orders.
+    const auto firstColumn = static_cast<int>(draws.Within(0, kSide - 1));
+    const auto firstRow = static_cast<int>(draws.Within(0, kSide - 1));
+    cell(firstColumn, firstRow) = true;
     const auto grow = draws.Within(0, 7);
     for (std::int64_t added = 0, tries = 0; added < grow && tries < 64; ++tries) {
         const auto column = static_cast<int>(draws.Within(0, kSide - 1));

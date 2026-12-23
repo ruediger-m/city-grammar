@@ -149,7 +149,7 @@ TEST(StraightSkeletonOnEverySystem, GivesTheSameRoofsToTheLastBit) {
             }
         }
     }
-    EXPECT_EQ(hash, 1413062371155258373U);
+    EXPECT_EQ(hash, 6058259896857544408U);
 }
 
 // The parameter isn't called info: the macro has one of that name, which GCC's -Wshadow flags.
