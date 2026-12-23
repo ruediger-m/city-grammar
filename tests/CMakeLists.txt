@@ -1,0 +1,32 @@
+find_package(GTest CONFIG REQUIRED)
+include(GoogleTest)
+
+add_executable(
+    city-grammar-tests
+    fakes/FakeExecutors.hpp
+    fakes/RecordingLogSink.hpp
+    unit/AssertTest.cpp
+    unit/ExecutorTest.cpp
+    unit/FloatingPointTest.cpp
+    unit/HashTest.cpp
+    unit/LogTest.cpp
+    unit/ResultTest.cpp
+    unit/TempFolder.hpp
+)
+target_include_directories(city-grammar-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(
+    city-grammar-tests PRIVATE city-grammar-internal GTest::gtest GTest::gtest_main
+)
+city_grammar_compiler_settings(city-grammar-tests)
+gtest_discover_tests(city-grammar-tests DISCOVERY_MODE PRE_TEST)
+
+# Dependencies inside the library go one way (ADR 0002).
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(
+    NAME dependencies
+    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/check_dependencies.py"
+)
+add_test(
+    NAME dependencies.self-test
+    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/check_dependencies.py" --self-test
+)

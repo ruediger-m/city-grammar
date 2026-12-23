@@ -1,0 +1,79 @@
+#pragma once
+
+#include <concepts>
+#include <cstdint>
+
+namespace CityGrammar::Detail {
+
+/// One fixed id for each generation step or rule that draws random values, so that each draws its
+/// own. The list is append-only: a new step or rule adds a value at the end, and values are never
+/// reused or renumbered, so a new step doesn't reshuffle the others. A value whose step is gone
+/// stays in the list, marked retired. Nothing draws yet, so the list is empty; it starts at 1.
+enum class StreamId : std::uint32_t {};
+
+/// The odd 64-bit constant nearest 2^64 divided by the golden ratio. Adding it is SplitMix64's
+/// step, and multiplying by it spreads an integer's low bits over the whole word.
+inline constexpr std::uint64_t kGoldenGamma = 0x9E3779B97F4A7C15ULL;
+
+/// SplitMix64's finaliser: a bijection on 64-bit integers in which every input bit flips about
+/// half of the output bits.
+[[nodiscard]] constexpr std::uint64_t MixBits(std::uint64_t value) noexcept {
+    value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+    value = (value ^ (value >> 27U)) * 0x94D049BB133111EBULL;
+    return value ^ (value >> 31U);
+}
+
+/// `Hash` part-way through: its state after the seed, the stream and any leading coordinates.
+/// Code that hashes many coordinates behind the same leading words, such as every lot of one
+/// block, mixes those words once: `HashPrefix(seed, stream, a).Hash(b, c)` is
+/// `Hash(seed, stream, a, b, c)`, bit for bit, because `Hash` is built on it.
+class HashPrefix {
+public:
+    /// A prefix that hashes nothing, for arrays filled later. Its hashes are not `Hash` values.
+    constexpr HashPrefix() noexcept = default;
+
+    /// The state after the seed, the stream and the leading coordinates, in that order.
+    template <std::integral... Coordinates>
+    constexpr HashPrefix(std::uint64_t seed, StreamId stream, Coordinates... leading) noexcept
+        // SplitMix64's first output for the seed, then the stream mixed in.
+        : mState(MixIn(MixBits(seed + kGoldenGamma), static_cast<std::uint64_t>(stream))) {
+        ((mState = MixIn(mState, static_cast<std::uint64_t>(leading))), ...);
+    }
+
+    /// The hash of the prefix's words followed by these coordinates.
+    template <std::integral... Coordinates>
+    [[nodiscard]] constexpr std::uint64_t Hash(Coordinates... coordinates) const noexcept {
+        std::uint64_t state = mState;
+        ((state = MixIn(state, static_cast<std::uint64_t>(coordinates))), ...);
+        return state;
+    }
+
+private:
+    // Each word mixed in turn. The multiplication is a bijection, so different words never meet
+    // the state as the same value.
+    [[nodiscard]] static constexpr std::uint64_t MixIn(std::uint64_t state,
+                                                       std::uint64_t word) noexcept {
+        return MixBits(state ^ (word * kGoldenGamma));
+    }
+
+    std::uint64_t mState = 0;
+};
+
+/// The one source of random values in generation (ADR 0001): a 64-bit hash of the seed, the stream
+/// and any number of integer coordinates, such as grid points or indices. Our own code turns it
+/// into a number, so it is the same with every standard library. Signed coordinates hash the same
+/// at any width: `std::int32_t{-1}` and `std::int64_t{-1}` give the same value. The order of the
+/// coordinates matters. Changing what this returns changes every Settlement, so the values are
+/// pinned by a test.
+template <std::integral... Coordinates>
+[[nodiscard]] constexpr std::uint64_t Hash(std::uint64_t seed, StreamId stream,
+                                           Coordinates... coordinates) noexcept {
+    return HashPrefix(seed, stream).Hash(coordinates...);
+}
+
+/// A hash's top 53 bits as a double in [0, 1), every value equally likely.
+[[nodiscard]] constexpr double ToUnitDouble(std::uint64_t hash) noexcept {
+    return static_cast<double>(hash >> 11U) * 0x1.0p-53;
+}
+
+} // namespace CityGrammar::Detail

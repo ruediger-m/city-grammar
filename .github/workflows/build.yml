@@ -1,0 +1,67 @@
+name: Build
+
+# Builds the library and runs its tests on Linux and Windows. Pushes to main also fill the caches of
+# built vcpkg packages, which other branches can read.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: ${{ matrix.preset }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { preset: linux, runner: ubuntu-26.04 }
+          - { preset: linux-sanitizers, runner: ubuntu-26.04 }
+          - { preset: windows-release, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Use the vcpkg on the machine
+        id: machine
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      # A new machine image can bring a new compiler, which needs its packages built again.
+      - uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ matrix.preset }}-${{ steps.machine.outputs.image }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ matrix.preset }}-
+
+      - name: Configure, build and test
+        run: cmake --workflow --preset ${{ matrix.preset }}
+
+      - name: Check the licences of the libraries
+        run: python3 tools/check_licences.py out/build/${{ matrix.preset }}/vcpkg_installed
+
+      - name: Check the formatting
+        if: matrix.preset == 'linux'
+        run: git ls-files '*.cpp' '*.hpp' | xargs clang-format-21 --dry-run --Werror
+
+      - name: Check the names and the banned maths functions
+        if: matrix.preset == 'linux-sanitizers'
+        run: |
+          command -v run-clang-tidy-21 || (sudo apt-get update && sudo apt-get install -y clang-tidy-21)
+          run-clang-tidy-21 -clang-tidy-binary clang-tidy-21 -p out/build/linux-sanitizers -quiet

@@ -17,3 +17,6 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# Your own CMake presets
+CMakeUserPresets.json
