@@ -39,10 +39,12 @@ enum class LogSource : std::int32_t {
     Host = 0,
     /// Generating a Settlement.
     Settlement = 1,
+    /// Drawing a Plan.
+    Plan = 2,
 };
 
-/// The source's short name as the log spells it: "host" or "settlement". A value that is not one of
-/// the sources gives "unknown".
+/// The source's short name as the log spells it: "host", "settlement" or "plan". A value that is
+/// not one of the sources gives "unknown".
 [[nodiscard]] std::string_view ToString(LogSource source) noexcept;
 
 /// One log record. It refers to its message rather than owning it, so a sink that keeps a record

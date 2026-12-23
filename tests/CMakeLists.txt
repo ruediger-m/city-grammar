@@ -1,4 +1,6 @@
 find_package(GTest CONFIG REQUIRED)
+# A test reads back the PNG it wrote.
+find_package(lodepng CONFIG REQUIRED)
 include(GoogleTest)
 
 add_executable(
@@ -16,6 +18,7 @@ add_executable(
     unit/Geometry/PredicatesTest.cpp
     unit/HashTest.cpp
     unit/LogTest.cpp
+    unit/PlanTest.cpp
     unit/ResultTest.cpp
     unit/Roofs/RoofCheckTest.cpp
     unit/Roofs/SkeletonChecks.hpp
@@ -26,7 +29,7 @@ add_executable(
 )
 target_include_directories(city-grammar-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(
-    city-grammar-tests PRIVATE city-grammar-internal GTest::gtest GTest::gtest_main
+    city-grammar-tests PRIVATE city-grammar-internal GTest::gtest GTest::gtest_main lodepng
 )
 city_grammar_compiler_settings(city-grammar-tests)
 gtest_discover_tests(city-grammar-tests DISCOVERY_MODE PRE_TEST)

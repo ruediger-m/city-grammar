@@ -11,13 +11,15 @@ from pathlib import Path
 
 LIB = Path(__file__).resolve().parent.parent / "lib"
 
-# From the bottom up. A generation step goes after Roofs, plan drawing and export at the end.
-LAYERS = ["Basics", "Geometry", "Roofs"]
+# From the bottom up. A generation step goes between Roofs and Plan, and export at the end.
+LAYERS = ["Basics", "Geometry", "Roofs", "Plan"]
 
 # The layer of each public header in lib/include/CityGrammar/.
 PUBLIC_HEADERS = {
+    "Colour.hpp": "Basics",
     "Executor.hpp": "Basics",
     "Log.hpp": "Basics",
+    "Plan.hpp": "Plan",
     "Result.hpp": "Basics",
 }
 

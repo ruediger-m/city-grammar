@@ -28,6 +28,10 @@ target_sources(
         src/Geometry/Predicates.hpp
         src/Geometry/Rings.cpp
         src/Geometry/Rings.hpp
+        src/Plan/Png.cpp
+        src/Plan/Raster.cpp
+        src/Plan/Raster.hpp
+        src/Plan/RasterisePlan.cpp
         src/Roofs/RoofCheck.cpp
         src/Roofs/RoofCheck.hpp
         src/Roofs/StraightSkeleton.cpp
@@ -36,8 +40,10 @@ target_sources(
         FILE_SET HEADERS
         BASE_DIRS include
         FILES
+            include/CityGrammar/Colour.hpp
             include/CityGrammar/Executor.hpp
             include/CityGrammar/Log.hpp
+            include/CityGrammar/Plan.hpp
             include/CityGrammar/Result.hpp
 )
 # Private headers are included as "Topic/Header.hpp".
@@ -48,7 +54,9 @@ city_grammar_compiler_settings(city-grammar)
 find_package(Threads REQUIRED)
 # Clipper2 joins, cuts and offsets polygons. Only src/Geometry/Clipper.cpp includes it.
 find_package(Clipper2 CONFIG REQUIRED)
-target_link_libraries(city-grammar PRIVATE Threads::Threads Clipper2::Clipper2)
+# lodepng writes PNGs. Only src/Plan/Png.cpp includes it.
+find_package(lodepng CONFIG REQUIRED)
+target_link_libraries(city-grammar PRIVATE Threads::Threads Clipper2::Clipper2 lodepng)
 
 add_library(city-grammar-internal INTERFACE)
 target_include_directories(city-grammar-internal INTERFACE src)
