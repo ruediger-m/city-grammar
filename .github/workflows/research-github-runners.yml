@@ -120,7 +120,9 @@ jobs:
       - name: Screenshots with OpenGL
         run: |
           gl="--rendering-method gl_compatibility --rendering-driver opengl3"
-          ci/shoot.sh "$GODOT_47" gl 200 10 5 $gl
+          ci/shoot.sh "$GODOT_47" gl 200 10 10 $gl
+          TOWN_OPTIONS=--shadows=off ci/shoot.sh "$GODOT_47" gl-no-shadows 200 10 1 $gl
+          ci/shoot.sh "$GODOT_47" gl-3-million-triangles 50000 3 1 $gl
           ci/shoot.sh "$GODOT_47" gl-5000 5000 5 1 $gl
           ci/shoot.sh "$GODOT_48" gl-on-4.8 200 10 1 $gl
           ci/shoot.sh "$GODOT_47" headless 200 10 1 --headless
@@ -129,16 +131,22 @@ jobs:
         run: |
           export VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json)"
           forward="--rendering-method forward_plus --rendering-driver vulkan"
-          ci/shoot.sh "$GODOT_47" forward 200 10 5 $forward
+          ci/shoot.sh "$GODOT_47" forward 200 10 10 $forward
+          TOWN_OPTIONS=--shadows=off ci/shoot.sh "$GODOT_47" forward-no-shadows 200 10 1 $forward
+          ci/shoot.sh "$GODOT_47" forward-3-million-triangles 50000 3 1 $forward
           ci/shoot.sh "$GODOT_47" forward-5000 5000 5 1 $forward
           ci/shoot.sh "$GODOT_48" forward-on-4.8 200 10 1 $forward
           ci/shoot.sh "$GODOT_47" mobile 200 10 1 --rendering-method mobile --rendering-driver vulkan
 
-      - name: Screenshot with the software Vulkan that comes with Chrome
+      - name: GCC and Clang on the same machine, without a cache
         run: |
-          export VK_DRIVER_FILES=/opt/google/chrome/vk_swiftshader_icd.json
-          cat "$VK_DRIVER_FILES"
-          ci/shoot.sh "$GODOT_47" forward-chrome 200 10 1 --rendering-method forward_plus --rendering-driver vulkan
+          export CCACHE_DISABLE=1
+          for compiler in g++ clang++; do
+            cmake -S . -B "build/$compiler" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER="$compiler" \
+              -DSPIKE_EXTENSION=ON -DSPIKE_TRIMMED=ON -DSPIKE_SCALE_FILES=100 > /dev/null
+            ci/measure.sh "$compiler: library, test and trimmed extension" cmake --build "build/$compiler"
+            ci/measure.sh "$compiler: 100 generated source files" cmake --build "build/$compiler" --target spike_scale
+          done
 
       - uses: actions/upload-artifact@v7
         if: always()

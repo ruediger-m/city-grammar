@@ -1,6 +1,6 @@
 extends Node3D
 # Builds the town with the C++ extension, times a few frames, saves a PNG and quits.
-# Options go after "--", for example: -- --count=200 --frames=10 --out=/tmp/town.png
+# Options go after "--", for example: -- --count=200 --frames=10 --shadows=off --out=/tmp/town.png
 
 
 func _option(option: String, fallback: String) -> String:
@@ -81,7 +81,7 @@ func _add_surroundings(bounds: AABB) -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-42, 35, 0)
-	sun.shadow_enabled = true
+	sun.shadow_enabled = _option("shadows", "on") == "on"
 	sun.directional_shadow_max_distance = reach * 2.0
 	add_child(sun)
 
