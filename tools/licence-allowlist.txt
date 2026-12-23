@@ -1,0 +1,27 @@
+# Licences that libraries may use (ADR 0003). tools/check_licences.py checks every installed vcpkg
+# port against this file. The owner approves each new library in the pull request that adds it.
+#
+# A port's SPDX expression passes when it is satisfied using only the identifiers below:
+# every part of an AND, at least one part of an OR. Copyleft (GPL, LGPL, MPL) never goes here.
+
+[licenses]
+MIT
+MIT-0
+BSD-2-Clause
+BSD-3-Clause
+Zlib
+Apache-2.0
+ISC
+BSL-1.0
+libpng-2.0
+Libpng
+Unlicense
+CC0-1.0
+
+[exceptions]
+# Allowed after WITH, as in "Apache-2.0 WITH LLVM-exception".
+LLVM-exception
+
+[reviewed]
+# Ports that declare no SPDX licence, listed by hand after someone has read the licence.
+# One per line: <port> = <licence> (<who>, <date>)

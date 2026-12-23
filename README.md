@@ -4,7 +4,17 @@ City Grammar generates believable towns out of editable rules: from a village of
 
 It will be a C++ library with a command-line tool and a Godot app that shows the plan and the 3D view, and applies rule changes live.
 
-**Status: planning.** There is no code yet. The open decisions are tracked on the [map](https://github.com/ruediger-m/city-grammar/issues?q=label%3Awayfinder%3Amap), and the terms are defined in [GLOSSARY.md](GLOSSARY.md).
+**Status: planning.** The build and some general code are in place, but nothing is generated yet. The open decisions are tracked on the [map](https://github.com/ruediger-m/city-grammar/issues?q=label%3Awayfinder%3Amap), and the terms are defined in [GLOSSARY.md](GLOSSARY.md).
+
+## Building
+
+You need CMake 4.2 or newer, Python, a C++20 compiler and [vcpkg](https://github.com/microsoft/vcpkg), with the environment variable `VCPKG_ROOT` set to its folder. On Windows that is Visual Studio 2022 or 2026, on Linux GCC 15 and Ninja.
+
+```
+cmake --workflow --preset windows
+```
+
+This configures, builds and runs all tests. On Linux the preset is `linux`.
 
 ## Software factory
 

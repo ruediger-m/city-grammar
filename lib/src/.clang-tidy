@@ -1,0 +1,20 @@
+---
+# The library takes every random value from our own hash, never from <random>, and calls only sqrt
+# and the exact functions of <cmath>, so the Layout is the same on every system (ADR 0001).
+# bugprone-unsafe-functions bans every other <cmath> function, with its float and long double forms,
+# by its unqualified name, so std::sin, ::sinf and sin are all caught. remquo, fma, nexttoward and nan
+# are banned although they are exact: remquo's quotient and nan's payload differ between runtimes,
+# nexttoward takes a long double, and fma rounds once where * and + round twice.
+InheritParentConfig: true
+Checks: portability-restrict-system-includes,bugprone-unsafe-functions
+CheckOptions:
+  portability-restrict-system-includes.Includes: '*,-random'
+  # Only the banned <cmath> functions: the check's own list of unsafe C functions stays off.
+  bugprone-unsafe-functions.ReportDefaultFunctions: false
+  bugprone-unsafe-functions.CustomFunctions: >-
+    ^(a?(sin|cos|tan)h?|atan2)[fl]?$,,differs between systems (ADR 0001);
+    ^(exp|exp2|expm1|log|log10|log2|log1p)[fl]?$,,differs between systems (ADR 0001);
+    ^(pow|cbrt|hypot|erfc?|tgamma|lgamma)[fl]?$,,differs between systems (ADR 0001);
+    ^(remquo|fma|nan|nexttoward)[fl]?$,,differs between systems (ADR 0001);
+    ^lerp$,,differs between systems (ADR 0001);
+    ^(assoc_laguerre|assoc_legendre|beta|comp_ellint_[123]|cyl_bessel_[ijk]|cyl_neumann|ellint_[123]|expint|hermite|laguerre|legendre|riemann_zeta|sph_bessel|sph_legendre|sph_neumann)[fl]?$,,differs between systems (ADR 0001)
