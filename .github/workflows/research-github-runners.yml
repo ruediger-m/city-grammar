@@ -104,6 +104,10 @@ jobs:
 
       - name: Import the project
         run: |
+          # Without this list, the first import finds the extension by itself and Godot aborts on exit:
+          # https://github.com/godotengine/godot/issues/111645
+          mkdir -p game/.godot
+          echo "res://spike.gdextension" > game/.godot/extension_list.cfg
           ci/measure.sh "Godot import" timeout 120 "$GODOT_47" --headless --path game --import
 
       - name: Install Mesa's software Vulkan driver
@@ -171,5 +175,7 @@ jobs:
             https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip \
             731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953 "$RUNNER_TEMP/godot"
           godot="$RUNNER_TEMP/godot/Godot_v4.7.2-stable_win64_console.exe"
+          mkdir -p game/.godot
+          echo "res://spike.gdextension" > game/.godot/extension_list.cfg
           ci/measure.sh "windows: Godot import" timeout 120 "$godot" --headless --path game --import
           timeout 120 "$godot" --headless --path game -- --count=200
