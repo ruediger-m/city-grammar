@@ -12,7 +12,7 @@ from pathlib import Path
 LIB = Path(__file__).resolve().parent.parent / "lib"
 
 # From the bottom up. A generation step goes after Roofs, plan drawing and export at the end.
-LAYERS = ["Basics", "Geometry"]
+LAYERS = ["Basics", "Geometry", "Roofs"]
 
 # The layer of each public header in lib/include/CityGrammar/.
 PUBLIC_HEADERS = {

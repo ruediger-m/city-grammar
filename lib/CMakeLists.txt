@@ -28,6 +28,10 @@ target_sources(
         src/Geometry/Predicates.hpp
         src/Geometry/Rings.cpp
         src/Geometry/Rings.hpp
+        src/Roofs/RoofCheck.cpp
+        src/Roofs/RoofCheck.hpp
+        src/Roofs/StraightSkeleton.cpp
+        src/Roofs/StraightSkeleton.hpp
     PUBLIC
         FILE_SET HEADERS
         BASE_DIRS include
