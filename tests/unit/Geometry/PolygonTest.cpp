@@ -1,0 +1,191 @@
+#include "Geometry/Polygon.hpp"
+
+#include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+using CityGrammar::Detail::Centroid;
+using CityGrammar::Detail::FindDefect;
+using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::Int128;
+using CityGrammar::Detail::kGridLimitGu;
+using CityGrammar::Detail::Locate;
+using CityGrammar::Detail::LocateMiddle;
+using CityGrammar::Detail::Ring;
+using CityGrammar::Detail::RingDefect;
+using CityGrammar::Detail::Rings;
+using CityGrammar::Detail::RingSide;
+using CityGrammar::Detail::TwiceSignedArea;
+
+namespace {
+
+constexpr GridPoint At(std::int64_t east, std::int64_t north) {
+    return {.mEast = east, .mNorth = north};
+}
+
+// A square from (low, low) to (high, high), counter-clockwise from its south-west corner.
+Ring Square(std::int64_t low, std::int64_t high) {
+    return {At(low, low), At(high, low), At(high, high), At(low, high)};
+}
+
+Ring Reversed(Ring ring) {
+    std::ranges::reverse(ring);
+    return ring;
+}
+
+} // namespace
+
+TEST(Polygon, LocatesPointsInsideOutsideAndOnTheEdge) {
+    for (const Ring& ring : {Square(0, 10), Reversed(Square(0, 10))}) {
+        EXPECT_EQ(Locate(ring, At(5, 5)), RingSide::Inside);
+        EXPECT_EQ(Locate(ring, At(1, 9)), RingSide::Inside);
+        EXPECT_EQ(Locate(ring, At(11, 5)), RingSide::Outside);
+        EXPECT_EQ(Locate(ring, At(-1, 10)), RingSide::Outside);
+        EXPECT_EQ(Locate(ring, At(5, 0)), RingSide::OnEdge);
+        EXPECT_EQ(Locate(ring, At(10, 7)), RingSide::OnEdge);
+        EXPECT_EQ(Locate(ring, At(10, 10)), RingSide::OnEdge);
+        // In line with an edge, beyond its end.
+        EXPECT_EQ(Locate(ring, At(15, 0)), RingSide::Outside);
+    }
+}
+
+TEST(Polygon, LocatesPointsInAConcaveRingAtTheGridLimit) {
+    // A U open to the north, as wide as the grid.
+    const std::int64_t limit = kGridLimitGu;
+    const Ring ring = {At(-limit, -limit), At(limit, -limit), At(limit, limit), At(1, limit),
+                       At(1, 0),           At(-1, 0),         At(-1, limit),    At(-limit, limit)};
+    EXPECT_EQ(Locate(ring, At(0, 1)), RingSide::Outside);
+    EXPECT_EQ(Locate(ring, At(0, -1)), RingSide::Inside);
+    EXPECT_EQ(Locate(ring, At(0, 0)), RingSide::OnEdge);
+    EXPECT_EQ(Locate(ring, At(limit - 1, limit - 1)), RingSide::Inside);
+    EXPECT_EQ(Locate(ring, At(-limit, 0)), RingSide::OnEdge);
+}
+
+TEST(Polygon, LocatesTheMiddleOfASegmentOffTheGrid) {
+    for (const Ring& ring : {Square(0, 10), Reversed(Square(0, 10))}) {
+        // Middles at (5.5, 5), (0, 4.5), (10.5, 3) and (10, 10).
+        EXPECT_EQ(LocateMiddle(ring, At(5, 5), At(6, 5)), RingSide::Inside);
+        EXPECT_EQ(LocateMiddle(ring, At(0, 4), At(0, 5)), RingSide::OnEdge);
+        EXPECT_EQ(LocateMiddle(ring, At(10, 3), At(11, 3)), RingSide::Outside);
+        EXPECT_EQ(LocateMiddle(ring, At(9, 9), At(11, 11)), RingSide::OnEdge);
+        // A segment from outside to outside whose middle, half a unit in, lies inside.
+        EXPECT_EQ(LocateMiddle(ring, At(-1, 5), At(2, 5)), RingSide::Inside);
+        // Half a unit off the edge, either side: the middles (9.5, 0.5) and (10.5, -0.5).
+        EXPECT_EQ(LocateMiddle(ring, At(9, 0), At(10, 1)), RingSide::Inside);
+        EXPECT_EQ(LocateMiddle(ring, At(10, 0), At(11, -1)), RingSide::Outside);
+    }
+}
+
+TEST(Polygon, LocatesTheMiddleOfASegmentAtTheGridLimit) {
+    // The U of the test above, its notch's floor half a unit below the middle of a segment
+    // spanning it.
+    const std::int64_t limit = kGridLimitGu;
+    const Ring ring = {At(-limit, -limit), At(limit, -limit), At(limit, limit), At(1, limit),
+                       At(1, 0),           At(-1, 0),         At(-1, limit),    At(-limit, limit)};
+    EXPECT_EQ(LocateMiddle(ring, At(0, 0), At(0, 1)), RingSide::Outside);
+    EXPECT_EQ(LocateMiddle(ring, At(0, 0), At(0, -1)), RingSide::Inside);
+    EXPECT_EQ(LocateMiddle(ring, At(-1, 0), At(1, 0)), RingSide::OnEdge);
+    EXPECT_EQ(LocateMiddle(ring, At(-limit, -limit), At(limit, limit)), RingSide::OnEdge);
+    EXPECT_EQ(LocateMiddle(ring, At(-limit, -limit), At(limit - 1, limit - 2)), RingSide::Inside);
+    EXPECT_EQ(LocateMiddle(ring, At(limit, limit), At(limit, limit - 1)), RingSide::OnEdge);
+}
+
+TEST(Polygon, SumsTheAreasOfRingsWithHolesNegative) {
+    const Rings rings = {Square(0, 10), Reversed(Square(2, 4))};
+    EXPECT_EQ(TwiceSignedArea(rings), Int128(200 - 8));
+    EXPECT_EQ(TwiceSignedArea(Rings{}), Int128(0));
+}
+
+TEST(Polygon, FindsTheCentroid) {
+    EXPECT_EQ(Centroid(Rings{Square(0, 10)}), At(5, 5));
+    // A hole to the west pushes the centroid east. Square 0-12 less 2-4 by 4-8: area 144 - 8, so
+    // the centroid's east is (144 * 6 - 8 * 3) / 136 = 6.18, which rounds to 6, and its north
+    // (144 * 6 - 8 * 6) / 136 = 6.
+    const Rings withHole = {Square(0, 12), {At(2, 4), At(2, 8), At(4, 8), At(4, 4)}};
+    EXPECT_EQ(Centroid(withHole), At(6, 6));
+    // A right triangle's centroid is a third of the way in from its right angle: 30 / 3.
+    EXPECT_EQ(Centroid(Rings{{At(0, 0), At(30, 0), At(0, 30)}}), At(10, 10));
+    // Halves round up: (0 + 1 + 0) / 3 of 3 is 1, and a 1 by 1 square's centre is 0.5.
+    EXPECT_EQ(Centroid(Rings{Square(0, 1)}), At(1, 1));
+    EXPECT_EQ(Centroid(Rings{Square(-1, 0)}), At(0, 0));
+}
+
+TEST(Polygon, HasNoCentroidWithoutArea) {
+    EXPECT_EQ(Centroid(Rings{}), std::nullopt);
+    EXPECT_EQ(Centroid(Rings{{At(0, 0), At(5, 0), At(10, 0)}}), std::nullopt);
+    EXPECT_EQ(Centroid(Rings{Reversed(Square(0, 10))}), std::nullopt);
+}
+
+TEST(Polygon, FindsNoDefectInASimpleRing) {
+    EXPECT_EQ(FindDefect(Square(0, 10)), std::nullopt);
+    EXPECT_EQ(FindDefect(Reversed(Square(0, 10))), std::nullopt);
+    // Collinear points along an edge are fine.
+    EXPECT_EQ(FindDefect(Ring{At(0, 0), At(5, 0), At(10, 0), At(10, 10)}), std::nullopt);
+}
+
+TEST(Polygon, FindsARepeatedPoint) {
+    const std::optional<RingDefect> defect =
+        FindDefect(Ring{At(0, 0), At(10, 0), At(10, 0), At(10, 10)});
+    ASSERT_TRUE(defect.has_value());
+    EXPECT_EQ(defect->mKind, RingDefect::Kind::RepeatedPoint);
+    EXPECT_EQ(defect->mFirst, 1U);
+
+    // The last point repeating the first is a repeat too.
+    const std::optional<RingDefect> closed =
+        FindDefect(Ring{At(0, 0), At(10, 0), At(10, 10), At(0, 0)});
+    ASSERT_TRUE(closed.has_value());
+    EXPECT_EQ(closed->mKind, RingDefect::Kind::RepeatedPoint);
+    EXPECT_EQ(closed->mFirst, 3U);
+}
+
+TEST(Polygon, FindsEdgesThatCross) {
+    // A bow tie: edges 0 and 2 cross in the middle.
+    const std::optional<RingDefect> defect =
+        FindDefect(Ring{At(0, 0), At(10, 10), At(10, 0), At(0, 10)});
+    ASSERT_TRUE(defect.has_value());
+    EXPECT_EQ(defect->mKind, RingDefect::Kind::EdgesMeet);
+    EXPECT_EQ(defect->mFirst, 0U);
+    EXPECT_EQ(defect->mSecond, 2U);
+}
+
+TEST(Polygon, FindsEdgesThatTouch) {
+    // Point 3 lies on edge 0, which isn't its neighbour.
+    const std::optional<RingDefect> defect =
+        FindDefect(Ring{At(0, 0), At(10, 0), At(10, 10), At(5, 0), At(0, 10)});
+    ASSERT_TRUE(defect.has_value());
+    EXPECT_EQ(defect->mKind, RingDefect::Kind::EdgesMeet);
+    EXPECT_EQ(defect->mFirst, 0U);
+    EXPECT_EQ(defect->mSecond, 2U);
+}
+
+TEST(Polygon, FindsNeighboursThatFoldBack) {
+    // Edge 1 runs back along edge 0.
+    const std::optional<RingDefect> defect =
+        FindDefect(Ring{At(0, 0), At(10, 0), At(5, 0), At(5, 10)});
+    ASSERT_TRUE(defect.has_value());
+    EXPECT_EQ(defect->mKind, RingDefect::Kind::EdgesMeet);
+    EXPECT_EQ(defect->mFirst, 0U);
+    EXPECT_EQ(defect->mSecond, 1U);
+
+    // A ring with no area folds back on itself.
+    const std::optional<RingDefect> line = FindDefect(Ring{At(0, 0), At(5, 0), At(10, 0)});
+    ASSERT_TRUE(line.has_value());
+    EXPECT_EQ(line->mKind, RingDefect::Kind::EdgesMeet);
+}
+
+TEST(Polygon, FindsDefectsInUnitsFinerThanTheGrid) {
+    // Coordinates near 2^52, as Validate's units of 2^-32 m reach on the grid's edge.
+    const std::int64_t far = std::int64_t{1} << 52;
+    EXPECT_EQ(FindDefect(Ring{At(-far, -far), At(far, -far), At(far, far), At(-far, far)}),
+              std::nullopt);
+    const std::optional<RingDefect> defect =
+        FindDefect(Ring{At(-far, -far), At(far, far), At(far, -far), At(-far, far)});
+    ASSERT_TRUE(defect.has_value());
+    EXPECT_EQ(defect->mKind, RingDefect::Kind::EdgesMeet);
+}

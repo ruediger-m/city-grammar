@@ -15,7 +15,7 @@ Rules for the C++ code. `.clang-format` owns the layout, and `.clang-tidy` check
 | C++ files and their folders | PascalCase, after the main type or topic | `lib/src/Basics/RunTasks.hpp` |
 
 - Use the terms of the [glossary](../GLOSSARY.md) word for word, and British spelling (`Colour`, `Neighbours`).
-- A quantity ends in its unit: `M` for metres, `Ms` for milliseconds, `Px` for pixels (`mWidthM`).
+- A quantity ends in its unit: `M` for metres, `Gu` for grid units, `Ms` for milliseconds, `Px` for pixels (`mWidthM`).
 - Places on the ground are `east` and `north`, and heights are `up`. `x`, `y` and `z` are for general maths.
 - Names that the standard library or Godot dictates keep their spelling (`begin`, `value_type`, `_ready`).
 
@@ -41,6 +41,14 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 - Every sort and queue has a total order: ties are broken by a stable id, never by an address or a hash table's order.
 - The number of tasks comes from the work, never from the number of threads. Results are combined in task order.
 - Numbers become text, and text numbers, without the system's language settings: `std::to_chars`, `std::from_chars`, `std::format`.
+
+## Geometry
+
+- Positions in a Layout are `GridPoint`s: whole numbers of grid units, each 1/1024 m, within ±2³⁰ units. Only `MetresToGu` and `GuToMetres` convert, and no other code scales by `kGridUnitsPerMetre`.
+- Decide on which side a point lies, or where two lines cross, with the exact functions in `Geometry/Predicates.hpp`, never with a tolerance.
+- Directions are vectors, and slopes are ratios, a rise over a run. No angles.
+- Clipper2 joins, cuts and offsets polygons, and only `Geometry/Clipper.cpp` calls it. Never use its round joins, which call `sin` and `cos`, nor its triangulator, which is in beta.
+- Rings that a Layout keeps are in the canonical form of `Geometry/Rings.hpp`, so the order in which Clipper2 works never shows.
 
 ## Tests
 
