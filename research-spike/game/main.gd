@@ -2,6 +2,10 @@ extends Node3D
 # Builds the town with the C++ extension, times a few frames, saves a PNG and quits.
 # Options go after "--", for example: -- --count=200 --frames=10 --shadows=off --out=/tmp/town.png
 
+# The picture is drawn here and not in the window: on GitHub's Windows machines the desktop is
+# only about 1024 pixels wide and would crop it.
+var _stage := SubViewport.new()
+
 
 func _option(option: String, fallback: String) -> String:
 	for argument in OS.get_cmdline_user_args():
@@ -21,10 +25,16 @@ func _ready() -> void:
 	var frames := int(_option("frames", "10"))
 	var out := _option("out", "")
 
+	_stage.size = Vector2i(1280, 720)
+	_stage.own_world_3d = true
+	_stage.msaa_3d = Viewport.MSAA_4X
+	_stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_stage)
+
 	var start := Time.get_ticks_usec()
 	var town: MeshInstance3D = ClassDB.instantiate("SpikeTown")
 	var triangles: int = town.build(count, 7)
-	add_child(town)
+	_stage.add_child(town)
 	var build_ms := (Time.get_ticks_usec() - start) / 1000.0
 	_add_surroundings(town.get_aabb())
 
@@ -41,7 +51,7 @@ func _ready() -> void:
 	if out != "":
 		if DisplayServer.get_name() != "headless":
 			await RenderingServer.frame_post_draw
-		var image := get_viewport().get_texture().get_image()
+		var image := _stage.get_texture().get_image()
 		if image == null or image.is_empty():
 			saved = "no image"
 		else:
@@ -77,13 +87,13 @@ func _add_surroundings(bounds: AABB) -> void:
 	plane.material = grass
 	ground.mesh = plane
 	ground.position = Vector3(centre.x, 0, centre.z)
-	add_child(ground)
+	_stage.add_child(ground)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-42, 35, 0)
 	sun.shadow_enabled = _option("shadows", "on") == "on"
 	sun.directional_shadow_max_distance = reach * 2.0
-	add_child(sun)
+	_stage.add_child(sun)
 
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
@@ -94,12 +104,12 @@ func _add_surroundings(bounds: AABB) -> void:
 	environment.ssao_enabled = true
 	var world := WorldEnvironment.new()
 	world.environment = environment
-	add_child(world)
+	_stage.add_child(world)
 
 	var camera := Camera3D.new()
 	camera.far = reach * 6.0 + 100.0
 	camera.fov = 45
-	add_child(camera)
+	_stage.add_child(camera)
 	camera.look_at_from_position(
 			centre + Vector3(0.25, 0.42, 0.85) * reach, Vector3(centre.x, 0, centre.z) , Vector3.UP)
 	camera.make_current()

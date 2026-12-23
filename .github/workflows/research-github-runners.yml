@@ -64,6 +64,17 @@ jobs:
           ctest --test-dir build/lib --verbose | grep -E 'checksum|tests passed'
           ccache --show-stats
 
+      - name: Does fused multiply-add change the geometry?
+        run: |
+          g++ -Q --help=target | grep -m1 -e '-march='
+          echo | g++ -dM -E - | grep -E '__FMA__|__AVX2__' || echo "GCC does not use FMA by default"
+          env | grep -E '^(CXX|C|LD)FLAGS' || echo "no compiler flags in the environment"
+          for flag in -ffp-contract=fast -ffp-contract=off; do
+            cmake -S . -B "build/fp$flag" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="$flag" > /dev/null
+            cmake --build "build/fp$flag" > /dev/null
+            echo "$flag: $(ctest --test-dir "build/fp$flag" --verbose | grep checksum)"
+          done
+
       - name: Save the caches
         uses: actions/cache/save@v6
         with:
@@ -124,11 +135,10 @@ jobs:
 
       - name: Screenshots
         run: |
+          # Vulkan and native OpenGL have no driver here: Godot hangs on them, see the findings.
           ci/shoot.sh "$GODOT" forward-d3d12 200 10 5 --rendering-method forward_plus --rendering-driver d3d12
-          ci/shoot.sh "$GODOT" forward-d3d12-5000 5000 5 1 --rendering-method forward_plus --rendering-driver d3d12
-          ci/shoot.sh "$GODOT" gl-angle 200 10 3 --rendering-method gl_compatibility --rendering-driver opengl3_angle
-          ci/shoot.sh "$GODOT" forward-vulkan 200 10 1 --rendering-method forward_plus --rendering-driver vulkan
-          ci/shoot.sh "$GODOT" gl-native 200 10 1 --rendering-method gl_compatibility --rendering-driver opengl3
+          ci/shoot.sh "$GODOT" one-frame 200 1 2 --rendering-method forward_plus --rendering-driver d3d12
+          ci/shoot.sh "$GODOT" gl-angle 200 10 2 --rendering-method gl_compatibility --rendering-driver opengl3_angle
 
       - uses: actions/upload-artifact@v7
         if: always()
