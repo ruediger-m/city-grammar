@@ -22,6 +22,14 @@ _Avoid_: Quarter, zone, ward
 The primary building on a lot. The size of a **Settlement** is counted in Main Buildings, so sheds, annexes and rear wings do not count.
 _Avoid_: House (on its own), structure
 
+**Layout**:
+The streets, blocks, lots and building footprints of a **Settlement**, before anything is 3D.
+_Avoid_: Plan (for what the drawing shows), map
+
+**Plan**:
+The 2D drawing of a **Layout**, on screen or in a file.
+_Avoid_: Layout (for the drawing), map
+
 ### Rules
 
 **Era**:
