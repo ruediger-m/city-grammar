@@ -1,0 +1,4 @@
+/build/
+/game/bin/
+/game/.godot/
+*.uid

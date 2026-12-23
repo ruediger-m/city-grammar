@@ -1,0 +1,9 @@
+[configuration]
+
+entry_symbol = "spike_init"
+compatibility_minimum = "4.7"
+
+[libraries]
+
+linux.debug.x86_64 = "res://bin/libspike.linux.template_debug.x86_64.so"
+windows.debug.x86_64 = "res://bin/libspike.windows.template_debug.x86_64.dll"

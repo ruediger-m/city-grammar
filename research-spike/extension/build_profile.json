@@ -1,0 +1,3 @@
+{
+	"enabled_classes": ["ArrayMesh", "MeshInstance3D", "StandardMaterial3D"]
+}

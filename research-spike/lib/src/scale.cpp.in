@@ -1,0 +1,44 @@
+// Generated file @INDEX@: stands in for one ordinary source file of a bigger library.
+#include <algorithm>
+#include <functional>
+#include <map>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <unordered_map>
+#include <variant>
+#include <vector>
+
+namespace spike::scale_@INDEX@ {
+
+struct Lot {
+    std::string name;
+    double area = 0;
+    std::optional<int> floors;
+    std::variant<int, double, std::string> tag;
+};
+
+std::map<std::string, std::vector<Lot>> group(std::vector<Lot> lots, const std::function<bool(const Lot&)>& keep) {
+    std::erase_if(lots, [&](const Lot& lot) { return !keep(lot); });
+    std::sort(lots.begin(), lots.end(), [](const Lot& a, const Lot& b) { return a.area + @INDEX@ < b.area; });
+    std::unordered_map<std::string, int> seen;
+    std::map<std::string, std::vector<Lot>> groups;
+    for (Lot& lot : lots) {
+        if (++seen[lot.name] > @INDEX@) continue;
+        groups[lot.name].push_back(std::move(lot));
+    }
+    return groups;
+}
+
+std::string describe(const std::map<std::string, std::vector<Lot>>& groups) {
+    std::ostringstream text;
+    for (const auto& [name, lots] : groups) {
+        text << name << ": " << lots.size() << '\n';
+        for (const Lot& lot : lots) {
+            std::visit([&](const auto& tag) { text << "  " << lot.area << ' ' << tag << ' ' << lot.floors.value_or(@INDEX@) << '\n'; }, lot.tag);
+        }
+    }
+    return text.str();
+}
+
+}  // namespace spike::scale_@INDEX@
