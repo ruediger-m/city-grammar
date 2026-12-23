@@ -76,7 +76,7 @@ void AddShape(Plan& plan, ShapeKind kind, Rgb8 colour, double widthM,
     });
 }
 
-// A small Plan with one of everything: a block with a courtyard, two lots that share an edge, a
+// A small Plan with one of everything: a Block with a courtyard, two Lots that share an edge, a
 // street with a bend, thin lines, a dot, and shapes that let what lies below show through. Few of
 // its points lie on a sample.
 Plan SamplePlan() {
@@ -151,7 +151,7 @@ TEST(Plan, RasterisesTheSamePixelsOnAnyNumberOfThreadsInAnyOrder) {
     ASSERT_NE(reference.mHeight % kRowsPerBand, 0);
     ASSERT_EQ(reference.mPixels.size(), static_cast<std::size_t>(reference.mWidth) *
                                             static_cast<std::size_t>(reference.mHeight));
-    // The picture holds the paper, the block, the lots and the lines.
+    // The picture holds the paper, the Block, the Lots and the lines.
     std::set<std::tuple<int, int, int>> colours;
     for (const Rgba8& pixel : reference.mPixels) {
         colours.emplace(pixel.mRed, pixel.mGreen, pixel.mBlue);

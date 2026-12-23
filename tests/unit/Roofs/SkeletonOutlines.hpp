@@ -238,31 +238,31 @@ inline OutlineWithSpeeds Turned(const OutlineWithSpeeds& shape, std::int64_t a, 
     return {.mOutline = Turned(shape.mOutline, a, b), .mSpeeds = shape.mSpeeds};
 }
 
-/// A block 14 m wide and 10 m deep with an arm 6 m square on its north side, flush with its east
-/// side.
-inline Ring ArmOnABlock() {
+/// A main part 14 m wide and 10 m deep with an arm 6 m square on its north side, flush with its
+/// east side.
+inline Ring ArmOnAMainPart() {
     return {At(0, 0), At(14, 0), At(14, 16), At(8, 16), At(8, 10), At(0, 10)};
 }
 
 /// The corpus's right-angled outlines with Vertical edges: gables on
-/// rectangles and on L, T and U shapes, party walls on both sides, and Vertical edges next to
+/// rectangles and on L, T and U shapes, shared walls on both sides, and Vertical edges next to
 /// Pitched ones.
 inline std::vector<OutlineWithSpeeds> RightAngledVerticalCorpus() {
     return {
-        // Gables on rectangles. A terrace between party walls, with its eaves to the street, is
+        // Gables on rectangles. A terrace between shared walls, with its eaves to the street, is
         // the same roof.
         WithVertical(Rectangle(0, 0, 20, 8), {1, 3}),
         WithVertical(Rectangle(0, 0, 8, 20), {0, 2}),
         WithVertical(Rectangle(0, 0, 10, 10), {1, 3}),
         WithVertical(Rectangle(0, 0, 8, 12), {1, 3}),
-        // A row with its gables to the street and Pitched party walls, so a valley between houses.
+        // A row with its gables to the street and Pitched shared walls, so a valley between houses.
         WithVertical(Rectangle(0, 0, 8, 12), {0, 2}),
         // A gable at one end and a hip at the other.
         WithVertical(Rectangle(0, 0, 20, 8), {1}),
         // A roof that leans on a wall, and one between three walls.
         WithVertical(Rectangle(0, 0, 20, 8), {2}),
         WithVertical(Rectangle(0, 0, 20, 8), {1, 2, 3}),
-        // Two Vertical edges at a corner, as a corner house's party walls.
+        // Two Vertical edges at a corner, as a corner house's shared walls.
         WithVertical(Rectangle(0, 0, 10, 10), {0, 1}),
         WithVertical(Rectangle(0, 0, 20, 8), {1, 2}),
         // Gables at the ends of an L's arms.
@@ -277,7 +277,7 @@ inline std::vector<OutlineWithSpeeds> RightAngledVerticalCorpus() {
         WithVertical(UShape(10, 10), {2, 6}),
         WithVertical(UShape(6, 8), {2, 6}),
         WithVertical(UShape(12, 7), {2, 6}),
-        // Party walls on both sides of an L, a T and a U.
+        // Shared walls on both sides of an L, a T and a U.
         WithVertical(LShape(10, 10), {1, 5}),
         WithVertical(TShape(10, 20), {3, 5}),
         WithVertical(UShape(10, 10), {1, 7}),
@@ -289,11 +289,11 @@ inline std::vector<OutlineWithSpeeds> RightAngledVerticalCorpus() {
         WithVertical(LShape(10, 22), {2, 3}),
         WithVertical(LShape(10, 26), {2, 3}),
         // The same, where the arm's roof ends just as its hip reaches the reflex corner.
-        WithVertical(ArmOnABlock(), {3, 4}),
+        WithVertical(ArmOnAMainPart(), {3, 4}),
     };
 }
 
-/// The corpus's other outlines with Vertical edges: party walls along a curving street, gables on
+/// The corpus's other outlines with Vertical edges: shared walls along a curving street, gables on
 /// irregular quadrilaterals, and a gable on a triangle at a sharp fork.
 inline std::vector<OutlineWithSpeeds> OtherVerticalCorpus() {
     return {
@@ -326,7 +326,7 @@ enum class Family : std::uint8_t {
     /// Cell shapes turned exactly by a Pythagorean angle, so right angles stay right but events
     /// that coincided come a rounding error apart.
     TurnedCells,
-    /// Cell shapes turned by any angle and rounded to the grid, as a building on a turned lot
+    /// Cell shapes turned by any angle and rounded to the grid, as a building on a turned Lot
     /// is: near right angles, nearly parallel sides and nearly coinciding events.
     RoundedCells,
     /// Stars with points put near the middle of their edges, so neighbouring edges are nearly

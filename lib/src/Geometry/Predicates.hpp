@@ -5,7 +5,7 @@
 #include <cstdint>
 
 // The exact predicates on grid points (ADR 0001): every answer is exact for points within
-// ±kGridLimitGu, so splitting streets and walking around blocks can't go wrong on nearly degenerate
+// ±kGridLimitGu, so splitting streets and walking around Blocks can't go wrong on nearly degenerate
 // input. Each function's comment shows why its arithmetic fits.
 
 namespace CityGrammar::Detail {

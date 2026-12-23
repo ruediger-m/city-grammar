@@ -24,8 +24,8 @@ inline constexpr std::uint64_t kGoldenGamma = 0x9E3779B97F4A7C15ULL;
 }
 
 /// `Hash` part-way through: its state after the seed, the stream and any leading coordinates.
-/// Code that hashes many coordinates behind the same leading words, such as every lot of one
-/// block, mixes those words once: `HashPrefix(seed, stream, a).Hash(b, c)` is
+/// Code that hashes many coordinates behind the same leading words, such as every Lot of one
+/// Block, mixes those words once: `HashPrefix(seed, stream, a).Hash(b, c)` is
 /// `Hash(seed, stream, a, b, c)`, bit for bit, because `Hash` is built on it.
 class HashPrefix {
 public:
