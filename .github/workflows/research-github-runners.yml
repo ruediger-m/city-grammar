@@ -24,17 +24,6 @@ defaults:
     working-directory: research-spike
 
 jobs:
-  latest:
-    name: what ${{ matrix.os }} is
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
-    steps:
-      - run: echo "${{ matrix.os }} is $ImageOS, image $ImageVersion"
-        working-directory: .
-
   linux:
     name: linux (${{ matrix.os }})
     strategy:
@@ -89,15 +78,6 @@ jobs:
           ci/measure.sh "library: run the test" ctest --test-dir build/lib --output-on-failure
           ci/measure.sh "100 generated source files" cmake --build build/lib --target spike_scale
 
-      - name: Extension with all of godot-cpp
-        run: |
-          ci/measure.sh "extension, full godot-cpp: configure" cmake -S . -B build/full -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DSPIKE_EXTENSION=ON
-          ci/measure.sh "extension, full godot-cpp: build" cmake --build build/full --target spike_extension
-          ninja -C build/full -t commands spike_extension | wc -l
-          sha256sum build/full/_deps/*-subbuild/*/src/*.tar.gz
-          ls -l game/bin
-
       - name: Extension with a trimmed godot-cpp
         run: |
           ci/measure.sh "extension, trimmed godot-cpp: configure" cmake -S . -B build/trim -G Ninja \
@@ -105,7 +85,16 @@ jobs:
           ci/measure.sh "extension, trimmed godot-cpp: build" cmake --build build/trim --target spike_extension
           ninja -C build/trim -t commands spike_extension | wc -l
           ls -l game/bin
+
+      - name: Extension with all of godot-cpp
+        run: |
+          ci/measure.sh "extension, full godot-cpp: configure" cmake -S . -B build/full -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DSPIKE_EXTENSION=ON
+          ci/measure.sh "extension, full godot-cpp: build" cmake --build build/full --target spike_extension
+          ninja -C build/full -t commands spike_extension | wc -l
+          ls -l game/bin
           ccache --show-stats
+          du -sh ../.ccache
 
       - name: Save the compiler cache
         uses: actions/cache/save@v6
@@ -117,15 +106,35 @@ jobs:
         run: |
           ci/measure.sh "Godot import" timeout 120 "$GODOT_47" --headless --path game --import
 
-      - name: Screenshots
+      - name: Install Mesa's software Vulkan driver
         run: |
-          ci/shoot.sh "$GODOT_47" gl 200 10 5 --rendering-method gl_compatibility --rendering-driver opengl3
-          ci/shoot.sh "$GODOT_47" gl-5000 5000 5 1 --rendering-method gl_compatibility --rendering-driver opengl3
-          ci/shoot.sh "$GODOT_47" vulkan 200 10 5 --rendering-method forward_plus --rendering-driver vulkan
-          ci/shoot.sh "$GODOT_47" vulkan-5000 5000 5 1 --rendering-method forward_plus --rendering-driver vulkan
+          install_vulkan() { sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers; }
+          export -f install_vulkan
+          ci/measure.sh "apt: mesa-vulkan-drivers" bash -c install_vulkan
+          ls /usr/share/vulkan/icd.d; dpkg -l | grep -iE 'mesa|xvfb|libvulkan1' | awk '{print $2, $3}'
+
+      - name: Screenshots with OpenGL
+        run: |
+          gl="--rendering-method gl_compatibility --rendering-driver opengl3"
+          ci/shoot.sh "$GODOT_47" gl 200 10 5 $gl
+          ci/shoot.sh "$GODOT_47" gl-5000 5000 5 1 $gl
+          ci/shoot.sh "$GODOT_48" gl-on-4.8 200 10 1 $gl
           ci/shoot.sh "$GODOT_47" headless 200 10 1 --headless
-          ci/shoot.sh "$GODOT_48" gl-on-4.8 200 10 1 --rendering-method gl_compatibility --rendering-driver opengl3
-          ci/shoot.sh "$GODOT_48" vulkan-on-4.8 200 10 1 --rendering-method forward_plus --rendering-driver vulkan
+
+      - name: Screenshots with Forward+ on Mesa's software Vulkan
+        run: |
+          export VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json)"
+          forward="--rendering-method forward_plus --rendering-driver vulkan"
+          ci/shoot.sh "$GODOT_47" forward 200 10 5 $forward
+          ci/shoot.sh "$GODOT_47" forward-5000 5000 5 1 $forward
+          ci/shoot.sh "$GODOT_48" forward-on-4.8 200 10 1 $forward
+          ci/shoot.sh "$GODOT_47" mobile 200 10 1 --rendering-method mobile --rendering-driver vulkan
+
+      - name: Screenshot with the software Vulkan that comes with Chrome
+        run: |
+          export VK_DRIVER_FILES=/opt/google/chrome/vk_swiftshader_icd.json
+          cat "$VK_DRIVER_FILES"
+          ci/shoot.sh "$GODOT_47" forward-chrome 200 10 1 --rendering-method forward_plus --rendering-driver vulkan
 
       - uses: actions/upload-artifact@v7
         if: always()
@@ -150,7 +159,7 @@ jobs:
 
       - name: Library, test and extension with MSVC
         run: |
-          ci/measure.sh "windows: configure" cmake -S . -B build/win -A x64 -DSPIKE_EXTENSION=ON
+          ci/measure.sh "windows: configure" cmake -S . -B build/win -A x64 -DSPIKE_EXTENSION=ON -DSPIKE_TRIMMED=ON
           grep -E 'CMAKE_CXX_COMPILER_VERSION|CMAKE_VS_PLATFORM_TOOLSET' build/win/CMakeFiles/*/CMakeCXXCompiler.cmake || true
           ci/measure.sh "windows: build" cmake --build build/win --config Release -- -m -v:minimal
           ci/measure.sh "windows: run the test" ctest --test-dir build/win -C Release --output-on-failure

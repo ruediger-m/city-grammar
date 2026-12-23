@@ -5,6 +5,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# No C++ modules here. Without this, CMake scans every C++20 file for them, and ccache cannot skip that.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 option(SPIKE_EXTENSION "Build the Godot extension (needs godot-cpp)" OFF)
 option(SPIKE_TRIMMED "Only generate the Godot classes in extension/build_profile.json" OFF)
@@ -21,14 +23,17 @@ if(SPIKE_EXTENSION)
         set(GODOTCPP_BUILD_PROFILE "${CMAKE_CURRENT_SOURCE_DIR}/extension/build_profile.json" CACHE PATH "" FORCE)
     endif()
     FetchContent_Declare(godot-cpp
-        URL https://github.com/godotengine/godot-cpp/archive/refs/tags/10.0.1-stable.tar.gz)
+        URL https://github.com/godotengine/godot-cpp/archive/refs/tags/10.0.1-stable.tar.gz
+        URL_HASH SHA256=c9add3f7bc69b3f893071a30179553e59b3f150c5c589a925830ee36c2daa239)
     FetchContent_MakeAvailable(godot-cpp)
 endif()
 
 add_library(spike_town STATIC lib/src/town.cpp)
 target_include_directories(spike_town PUBLIC lib/include)
 
-FetchContent_Declare(doctest URL https://github.com/doctest/doctest/archive/refs/tags/v2.5.3.tar.gz)
+FetchContent_Declare(doctest
+    URL https://github.com/doctest/doctest/archive/refs/tags/v2.5.3.tar.gz
+    URL_HASH SHA256=174ebc4e769928959614789c5b4e9c3d0a0f81a62bb608756b127bfebfb21331)
 FetchContent_MakeAvailable(doctest)
 enable_testing()
 add_executable(spike_town_test lib/test/town_test.cpp)
