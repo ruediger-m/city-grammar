@@ -9,8 +9,8 @@
 #include <vector>
 
 // A Plan, the 2D drawing of a Layout, as a list of coloured shapes in metres, and how it becomes
-// pixels and a PNG. Nothing here knows what a shape stands for: the code that draws a Layout
-// decides that.
+// pixels, a PNG or an SVG. Nothing here knows what a shape stands for: the code that draws a
+// Layout decides that.
 
 namespace CityGrammar {
 
@@ -174,5 +174,20 @@ struct PlanImage {
 /// It writes no file. Returns `ErrorCode::FileWriteFailed` when the picture is smaller than 1 × 1
 /// pixels or doesn't hold `mWidth × mHeight` of them.
 [[nodiscard]] Result<std::vector<std::uint8_t>> EncodePng(const PlanImage& image) noexcept;
+
+/// The Plan as the bytes of an SVG file that looks like the PNG of RasterisePlan(plan, sizePx). It
+/// writes no file.
+///
+/// Its `viewBox` is the rectangle that PlanGridOf(plan.mArea, sizePx) shows, in metres, with SVG's
+/// y running south, so y is minus north; its width and height are that grid's pixels. The paper is
+/// a rectangle over the whole `viewBox`, each area a path filled even-odd and each stroke a path
+/// with round ends and joins, its width in metres, all in the Plan's order, with its opacity when
+/// that is below 1. Numbers are written exactly, as the shortest decimals that read back to the
+/// same doubles.
+///
+/// Returns `ErrorCode::FileWriteFailed` when the Plan or `sizePx` breaks RasterisePlan's
+/// preconditions.
+[[nodiscard]] Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan,
+                                                          std::int32_t sizePx) noexcept;
 
 } // namespace CityGrammar

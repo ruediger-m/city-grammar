@@ -25,6 +25,7 @@ add_executable(
     unit/Roofs/SkeletonOutlines.hpp
     unit/Roofs/StraightSkeletonPropertiesTest.cpp
     unit/Roofs/StraightSkeletonTest.cpp
+    unit/SvgTest.cpp
     unit/TempFolder.hpp
 )
 target_include_directories(city-grammar-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

@@ -1,0 +1,178 @@
+#include <CityGrammar/Colour.hpp>
+#include <CityGrammar/Plan.hpp>
+#include <CityGrammar/Result.hpp>
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <iterator>
+#include <optional>
+#include <span>
+#include <string>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+namespace CityGrammar {
+
+namespace {
+
+Unexpected Malformed(std::string message) {
+    return Unexpected(Error{.mCode = ErrorCode::FileWriteFailed, .mMessage = std::move(message)});
+}
+
+// Why the Plan can't be written at this size, or empty when it can: RasterisePlan's preconditions,
+// checked rather than asserted, since a host may build its own Plan.
+std::optional<std::string> PlanProblem(const Plan& plan, std::int32_t sizePx) {
+    if (sizePx < 1 || sizePx > kMaxPlanSidePx) {
+        return std::format("A Plan's picture has 1 to {} pixels along its longer side, not {}",
+                           kMaxPlanSidePx, sizePx);
+    }
+    const PlanArea& area = plan.mArea;
+    if (!std::isfinite(area.mEast) || !std::isfinite(area.mNorth) || !std::isfinite(area.mWidthM) ||
+        !std::isfinite(area.mHeightM) || area.mWidthM < kMinPlanAreaSideM ||
+        area.mHeightM < kMinPlanAreaSideM) {
+        return std::format("The Plan's area, {} m by {} m, needs finite sides of at least {} m",
+                           area.mWidthM, area.mHeightM, kMinPlanAreaSideM);
+    }
+    for (const Shape& shape : plan.mShapes) {
+        if (std::size_t{shape.mLines.mFirst} + shape.mLines.mCount > plan.mLines.size()) {
+            return std::string("A shape of the Plan names lines it doesn't hold");
+        }
+        if (!std::isfinite(shape.mWidthM) || shape.mWidthM < 0.0) {
+            return std::format("A stroke of the Plan is {} m wide, but needs a finite width of "
+                               "0 or more",
+                               shape.mWidthM);
+        }
+        if (!(shape.mOpacity >= 0.0 && shape.mOpacity <= 1.0)) {
+            return std::format("A shape of the Plan has an opacity of {}, but needs one from 0 "
+                               "to 1",
+                               shape.mOpacity);
+        }
+    }
+    for (const Range line : plan.mLines) {
+        if (std::size_t{line.mFirst} + line.mCount > plan.mPoints.size()) {
+            return std::string("A line of the Plan names points it doesn't hold");
+        }
+    }
+    if (!std::ranges::all_of(plan.mPoints, [](const Point& point) {
+            return std::isfinite(point.mEast) && std::isfinite(point.mNorth);
+        })) {
+        return std::string("A point of the Plan isn't finite");
+    }
+    return std::nullopt;
+}
+
+// The number as the shortest decimal that reads back to the same double, in any locale.
+std::string NumberText(double value) {
+    std::array<char, 32> buffer{};
+    const std::to_chars_result result =
+        std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
+    return {buffer.data(), result.ptr};
+}
+
+// SVG's y for a northing, since SVG's y runs south. 0 − north keeps a point on the axis from
+// becoming "-0".
+std::string YText(double north) {
+    return NumberText(0.0 - north);
+}
+
+// Appends a point as SVG's x and y.
+void AppendPoint(std::string& text, const Point& point) {
+    text += NumberText(point.mEast);
+    text += ' ';
+    text += YText(point.mNorth);
+}
+
+std::string ColourText(Rgb8 colour) {
+    return std::format("#{:02x}{:02x}{:02x}", colour.mRed, colour.mGreen, colour.mBlue);
+}
+
+// A shape's lines as an SVG path's data: each line from "M", rings closed with "Z", and a stroke's
+// line of one point drawn as a segment of no length, so its round ends make a dot.
+std::string PathData(const Plan& plan, const Shape& shape) {
+    std::string data;
+    for (const Range line : Span(plan.mLines, shape.mLines)) {
+        const std::span<const Point> points = Span(plan.mPoints, line);
+        if (points.empty()) {
+            continue;
+        }
+        if (!data.empty()) {
+            data += ' ';
+        }
+        data += "M ";
+        AppendPoint(data, points.front());
+        for (const Point& point : points.subspan(1)) {
+            data += " L ";
+            AppendPoint(data, point);
+        }
+        if (shape.mKind == ShapeKind::Area) {
+            data += " Z";
+        } else if (points.size() == 1) {
+            data += " L ";
+            AppendPoint(data, points.front());
+        }
+    }
+    return data;
+}
+
+} // namespace
+
+Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan, std::int32_t sizePx) noexcept {
+    if (std::optional<std::string> problem = PlanProblem(plan, sizePx)) {
+        return Malformed(std::move(*problem));
+    }
+    const PlanGrid grid = PlanGridOf(plan.mArea, sizePx);
+    const PlanArea& shown = grid.mShown;
+
+    // The viewBox in metres, north up, and the picture's size in pixels, so the SVG and the PNG
+    // look alike. The paper lies under everything, over the whole viewBox.
+    const std::string x = NumberText(shown.mEast);
+    const std::string y = YText(shown.mNorth + shown.mHeightM);
+    const std::string width = NumberText(shown.mWidthM);
+    const std::string height = NumberText(shown.mHeightM);
+    std::string svg = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+    std::format_to(std::back_inserter(svg),
+                   "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"{}\" "
+                   "height=\"{}\" viewBox=\"{} {} {} {}\">\n",
+                   grid.mWidth, grid.mHeight, x, y, width, height);
+    std::format_to(std::back_inserter(svg),
+                   "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>\n", x, y,
+                   width, height, ColourText(plan.mPaper));
+
+    for (const Shape& shape : plan.mShapes) {
+        const std::string data = PathData(plan, shape);
+        if (data.empty()) {
+            continue;
+        }
+        // A shape that covers less than all of what lies below says by how much. SVG lays a path
+        // over what lies below as a whole, as the rasteriser does, so a stroke's crossings don't
+        // darken.
+        const std::string opacity =
+            shape.mOpacity < 1.0 ? std::format(" {}-opacity=\"{}\"",
+                                               shape.mKind == ShapeKind::Area ? "fill" : "stroke",
+                                               NumberText(shape.mOpacity))
+                                 : std::string{};
+        switch (shape.mKind) {
+        case ShapeKind::Area:
+            std::format_to(std::back_inserter(svg),
+                           "<path fill=\"{}\" fill-rule=\"evenodd\"{} d=\"{}\"/>\n",
+                           ColourText(shape.mColour), opacity, data);
+            break;
+        case ShapeKind::Stroke:
+            std::format_to(std::back_inserter(svg),
+                           "<path fill=\"none\" stroke=\"{}\" stroke-width=\"{}\"{} "
+                           "stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"{}\"/>\n",
+                           ColourText(shape.mColour), NumberText(shape.mWidthM), opacity, data);
+            break;
+        }
+    }
+    svg += "</svg>\n";
+    return std::vector<std::uint8_t>(svg.begin(), svg.end());
+}
+
+} // namespace CityGrammar

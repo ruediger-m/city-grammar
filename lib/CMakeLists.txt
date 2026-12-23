@@ -32,6 +32,7 @@ target_sources(
         src/Plan/Raster.cpp
         src/Plan/Raster.hpp
         src/Plan/RasterisePlan.cpp
+        src/Plan/Svg.cpp
         src/Roofs/RoofCheck.cpp
         src/Roofs/RoofCheck.hpp
         src/Roofs/StraightSkeleton.cpp
