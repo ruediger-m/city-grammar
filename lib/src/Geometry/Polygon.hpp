@@ -1,0 +1,79 @@
+#pragma once
+
+#include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+
+// Exact tests on one polygon given as a ring, such as a block's edge: where a point lies, and
+// whether the ring is simple.
+
+namespace CityGrammar::Detail {
+
+/// Where a point lies against a ring.
+enum class RingSide : std::uint8_t {
+    /// Outside the region the ring encloses.
+    Outside,
+    /// On one of the ring's edges, its ends included.
+    OnEdge,
+    /// Inside the region the ring encloses.
+    Inside,
+};
+
+/// Where a point lies against a ring of either winding, exactly: a point inside is one the ring
+/// winds around. Precondition: every point lies within the grid limit.
+[[nodiscard]] RingSide Locate(std::span<const GridPoint> ring, const GridPoint& point) noexcept;
+
+/// Where the middle of the segment from `from` to `to` lies against a ring of either winding,
+/// exactly, as Locate would place it: the middle is worked on in half grid units, so it needn't lie
+/// on the grid. Doubled, every coordinate stays within ±2^31, every difference within 2^32 and
+/// every product within 2^63, which Int128 holds. Precondition: every point lies within the grid
+/// limit.
+[[nodiscard]] RingSide LocateMiddle(std::span<const GridPoint> ring, const GridPoint& from,
+                                    const GridPoint& to) noexcept;
+
+/// Twice the signed area of the regions the rings enclose, in square grid units, summed: outer
+/// rings, counter-clockwise, count positive, and holes, clockwise, negative. Exact.
+[[nodiscard]] Int128 TwiceSignedArea(std::span<const Ring> rings) noexcept;
+
+/// The centroid of the regions the rings enclose, rounded to the grid by the grid's one rule, or
+/// std::nullopt when their area is zero. Exact up to that rounding: each triangle of a fan
+/// contributes its area, at most 2^62, times the sum of its corners' offsets from the origin, at
+/// most 3 * 2^30, so the sums stay far within Int128. Precondition: every point lies within the
+/// grid limit.
+[[nodiscard]] std::optional<GridPoint> Centroid(std::span<const Ring> rings) noexcept;
+
+/// What keeps a ring from being a simple polygon.
+struct RingDefect {
+    /// What the defect is.
+    enum class Kind : std::uint8_t {
+        /// Point mFirst and the next point are the same, so the edge between them has no length.
+        RepeatedPoint,
+        /// Edge mFirst and edge mSecond meet where they shouldn't: two edges that aren't
+        /// neighbours share a point, or two neighbours share more than their common end.
+        EdgesMeet,
+    };
+
+    /// What the defect is.
+    Kind mKind = Kind::RepeatedPoint;
+    /// The point or the first edge, by index: edge i runs from point i to point i + 1.
+    std::size_t mFirst = 0;
+    /// The second edge, by index, above mFirst; for a repeated point, equal to mFirst.
+    std::size_t mSecond = 0;
+};
+
+/// The first defect that keeps a ring of at least three points from being a simple polygon, or
+/// std::nullopt when it is simple: no point repeats the next, no two edges meet except neighbours
+/// at their common end, and so it encloses a positive area. Edges are tried in order of their
+/// first index, then their second.
+///
+/// Exact for points in grid units or in any finer unit, as long as every coordinate lies within
+/// ±2^60: differences then stay within 2^61, and every product it forms, at most 2^122, is taken
+/// in Int128. Every pair of edges is tried, so the work grows with the square of the number of
+/// points. Precondition: the ring has at least three points.
+[[nodiscard]] std::optional<RingDefect> FindDefect(std::span<const GridPoint> ring) noexcept;
+
+} // namespace CityGrammar::Detail

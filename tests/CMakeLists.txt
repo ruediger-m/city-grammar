@@ -8,6 +8,12 @@ add_executable(
     unit/AssertTest.cpp
     unit/ExecutorTest.cpp
     unit/FloatingPointTest.cpp
+    unit/Geometry/ClipperTest.cpp
+    unit/Geometry/GeometryTestPoints.hpp
+    unit/Geometry/GridTest.cpp
+    unit/Geometry/Int128Test.cpp
+    unit/Geometry/PolygonTest.cpp
+    unit/Geometry/PredicatesTest.cpp
     unit/HashTest.cpp
     unit/LogTest.cpp
     unit/ResultTest.cpp

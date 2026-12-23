@@ -16,6 +16,18 @@ target_sources(
         src/Basics/RunTasks.cpp
         src/Basics/RunTasks.hpp
         src/Basics/ThreadPool.cpp
+        src/Geometry/Clipper.cpp
+        src/Geometry/Clipper.hpp
+        src/Geometry/Grid.cpp
+        src/Geometry/Grid.hpp
+        src/Geometry/Int128.cpp
+        src/Geometry/Int128.hpp
+        src/Geometry/Polygon.cpp
+        src/Geometry/Polygon.hpp
+        src/Geometry/Predicates.cpp
+        src/Geometry/Predicates.hpp
+        src/Geometry/Rings.cpp
+        src/Geometry/Rings.hpp
     PUBLIC
         FILE_SET HEADERS
         BASE_DIRS include
@@ -30,7 +42,9 @@ city_grammar_compiler_settings(city-grammar)
 
 # ThreadPool uses std::thread, which some systems link from a library of its own.
 find_package(Threads REQUIRED)
-target_link_libraries(city-grammar PRIVATE Threads::Threads)
+# Clipper2 joins, cuts and offsets polygons. Only src/Geometry/Clipper.cpp includes it.
+find_package(Clipper2 CONFIG REQUIRED)
+target_link_libraries(city-grammar PRIVATE Threads::Threads Clipper2::Clipper2)
 
 add_library(city-grammar-internal INTERFACE)
 target_include_directories(city-grammar-internal INTERFACE src)

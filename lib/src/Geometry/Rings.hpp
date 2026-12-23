@@ -1,0 +1,25 @@
+#pragma once
+
+#include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
+
+namespace CityGrammar::Detail {
+
+/// Twice a ring's signed area, in square grid units: positive when it runs counter-clockwise.
+/// Exact: each term is twice a triangle's area from the first point, at most 2^62, so the sum of
+/// fewer than 2^64 of them fits in Int128. Precondition: every point lies within the grid limit.
+[[nodiscard]] Int128 TwiceSignedArea(const Ring& ring) noexcept;
+
+/// Puts rings into the canonical form that the Layout keeps of Clipper2's output, so that how
+/// Clipper2 orders its work never shows (ADR 0001):
+/// - each ring loses repeated consecutive points, and a ring left with fewer than three goes;
+/// - each ring starts at its lowest point in grid order, lowest north and then lowest east;
+/// - the rings are sorted by their first points.
+///
+/// Where a ring passes its lowest point twice, it starts at the visit whose points then run
+/// lowest, and rings that start at the same point are sorted by their following points, so the
+/// order is total. Each ring keeps its orientation, which says whether it is an outer ring,
+/// counter-clockwise, or a hole, clockwise: the Clipper2 wrapper sets it from Clipper2's nesting.
+void MakeCanonical(Rings& rings);
+
+} // namespace CityGrammar::Detail

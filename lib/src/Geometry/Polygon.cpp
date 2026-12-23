@@ -1,0 +1,184 @@
+#include "Geometry/Polygon.hpp"
+
+#include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
+#include "Geometry/Predicates.hpp"
+#include "Geometry/Rings.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+
+namespace CityGrammar::Detail {
+
+namespace {
+
+// Whether p lies in the box that a and b span, its sides included.
+bool InBox(const GridPoint& a, const GridPoint& b, const GridPoint& p) noexcept {
+    return p.mEast >= std::min(a.mEast, b.mEast) && p.mEast <= std::max(a.mEast, b.mEast) &&
+           p.mNorth >= std::min(a.mNorth, b.mNorth) && p.mNorth <= std::max(a.mNorth, b.mNorth);
+}
+
+// Whether the boxes that p-q and r-s span share a point.
+bool BoxesMeet(const GridPoint& p, const GridPoint& q, const GridPoint& r,
+               const GridPoint& s) noexcept {
+    return std::max(p.mEast, q.mEast) >= std::min(r.mEast, s.mEast) &&
+           std::max(r.mEast, s.mEast) >= std::min(p.mEast, q.mEast) &&
+           std::max(p.mNorth, q.mNorth) >= std::min(r.mNorth, s.mNorth) &&
+           std::max(r.mNorth, s.mNorth) >= std::min(p.mNorth, q.mNorth);
+}
+
+// The orientation of a, b, c for coordinates within ±2^60: the differences stay within 2^61 and
+// their products within 2^122, so Int128 holds the determinant exactly.
+int WideOrientation(const GridPoint& a, const GridPoint& b, const GridPoint& c) noexcept {
+    const Int128 determinant = Multiply(b.mEast - a.mEast, c.mNorth - a.mNorth) -
+                               Multiply(b.mNorth - a.mNorth, c.mEast - a.mEast);
+    return determinant.Sign();
+}
+
+// Whether segments p-q and r-s share any point, for coordinates within ±2^60.
+bool SegmentsMeet(const GridPoint& p, const GridPoint& q, const GridPoint& r,
+                  const GridPoint& s) noexcept {
+    if (!BoxesMeet(p, q, r, s)) {
+        return false;
+    }
+    const int pqr = WideOrientation(p, q, r);
+    const int pqs = WideOrientation(p, q, s);
+    const int rsp = WideOrientation(r, s, p);
+    const int rsq = WideOrientation(r, s, q);
+    if (pqr * pqs < 0 && rsp * rsq < 0) {
+        return true;
+    }
+    return (pqr == 0 && InBox(p, q, r)) || (pqs == 0 && InBox(p, q, s)) ||
+           (rsp == 0 && InBox(r, s, p)) || (rsq == 0 && InBox(r, s, q));
+}
+
+// Whether neighbouring edges a-b and b-c share more than b: two segments with a common end meet
+// elsewhere only when they are collinear and c lies back towards a.
+bool NeighboursFold(const GridPoint& a, const GridPoint& b, const GridPoint& c) noexcept {
+    if (WideOrientation(a, b, c) != 0) {
+        return false;
+    }
+    const Int128 dot = Multiply(a.mEast - b.mEast, c.mEast - b.mEast) +
+                       Multiply(a.mNorth - b.mNorth, c.mNorth - b.mNorth);
+    return dot.Sign() > 0;
+}
+
+} // namespace
+
+RingSide Locate(std::span<const GridPoint> ring, const GridPoint& point) noexcept {
+    // The winding number, counted from the edges that cross the horizontal line through the point:
+    // upwards with the point on their left, downwards with it on their right.
+    int winding = 0;
+    const std::size_t size = ring.size();
+    for (std::size_t i = 0; i < size; ++i) {
+        const GridPoint& a = ring[i];
+        const GridPoint& b = ring[(i + 1) % size];
+        const std::int64_t side = TwiceSignedArea(a, b, point);
+        if (side == 0 && InBox(a, b, point)) {
+            return RingSide::OnEdge;
+        }
+        if (a.mNorth <= point.mNorth) {
+            if (b.mNorth > point.mNorth && side > 0) {
+                ++winding;
+            }
+        } else if (b.mNorth <= point.mNorth && side < 0) {
+            --winding;
+        }
+    }
+    return winding != 0 ? RingSide::Inside : RingSide::Outside;
+}
+
+RingSide LocateMiddle(std::span<const GridPoint> ring, const GridPoint& from,
+                      const GridPoint& to) noexcept {
+    // Locate's winding number, with the ring doubled and the middle as the sum of the ends.
+    const GridPoint middle{.mEast = from.mEast + to.mEast, .mNorth = from.mNorth + to.mNorth};
+    int winding = 0;
+    const std::size_t size = ring.size();
+    for (std::size_t i = 0; i < size; ++i) {
+        const GridPoint a{.mEast = 2 * ring[i].mEast, .mNorth = 2 * ring[i].mNorth};
+        const GridPoint& next = ring[(i + 1) % size];
+        const GridPoint b{.mEast = 2 * next.mEast, .mNorth = 2 * next.mNorth};
+        const int side = WideOrientation(a, b, middle);
+        if (side == 0 && InBox(a, b, middle)) {
+            return RingSide::OnEdge;
+        }
+        if (a.mNorth <= middle.mNorth) {
+            if (b.mNorth > middle.mNorth && side > 0) {
+                ++winding;
+            }
+        } else if (b.mNorth <= middle.mNorth && side < 0) {
+            --winding;
+        }
+    }
+    return winding != 0 ? RingSide::Inside : RingSide::Outside;
+}
+
+Int128 TwiceSignedArea(std::span<const Ring> rings) noexcept {
+    Int128 area;
+    for (const Ring& ring : rings) {
+        area = area + TwiceSignedArea(ring);
+    }
+    return area;
+}
+
+std::optional<GridPoint> Centroid(std::span<const Ring> rings) noexcept {
+    // Each ring as a fan of triangles from its first point: a triangle's centroid is its corners'
+    // mean, weighted by its signed area, so holes subtract.
+    Int128 area;
+    Int128 sumEast;
+    Int128 sumNorth;
+    for (const Ring& ring : rings) {
+        if (ring.size() < 3) {
+            continue;
+        }
+        const GridPoint& first = ring.front();
+        for (std::size_t i = 1; i + 1 < ring.size(); ++i) {
+            const GridPoint& b = ring[i];
+            const GridPoint& c = ring[i + 1];
+            const std::int64_t triangle = TwiceSignedArea(first, b, c);
+            area = area + Int128(triangle);
+            sumEast = sumEast + Multiply(first.mEast + b.mEast + c.mEast, triangle);
+            sumNorth = sumNorth + Multiply(first.mNorth + b.mNorth + c.mNorth, triangle);
+        }
+    }
+    if (area.Sign() <= 0) {
+        return std::nullopt;
+    }
+    const Int128 denominator = Int128(3) * area;
+    return GridPoint{.mEast = RoundedQuotient(sumEast, denominator),
+                     .mNorth = RoundedQuotient(sumNorth, denominator)};
+}
+
+std::optional<RingDefect> FindDefect(std::span<const GridPoint> ring) noexcept {
+    const std::size_t size = ring.size();
+    for (std::size_t i = 0; i < size; ++i) {
+        if (ring[i] == ring[(i + 1) % size]) {
+            return RingDefect{.mKind = RingDefect::Kind::RepeatedPoint, .mFirst = i, .mSecond = i};
+        }
+    }
+    const auto at = [&ring, size](std::size_t index) -> const GridPoint& {
+        return ring[index % size];
+    };
+    for (std::size_t first = 0; first < size; ++first) {
+        for (std::size_t second = first + 1; second < size; ++second) {
+            bool meet = false;
+            if (second == first + 1) {
+                meet = NeighboursFold(at(first), at(second), at(second + 1));
+            } else if (first == 0 && second == size - 1) {
+                meet = NeighboursFold(at(second), at(0), at(1));
+            } else {
+                meet = SegmentsMeet(at(first), at(first + 1), at(second), at(second + 1));
+            }
+            if (meet) {
+                return RingDefect{
+                    .mKind = RingDefect::Kind::EdgesMeet, .mFirst = first, .mSecond = second};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace CityGrammar::Detail
