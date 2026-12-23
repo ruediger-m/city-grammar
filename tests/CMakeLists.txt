@@ -17,6 +17,11 @@ add_executable(
     unit/HashTest.cpp
     unit/LogTest.cpp
     unit/ResultTest.cpp
+    unit/Roofs/RoofCheckTest.cpp
+    unit/Roofs/SkeletonChecks.hpp
+    unit/Roofs/SkeletonOutlines.hpp
+    unit/Roofs/StraightSkeletonPropertiesTest.cpp
+    unit/Roofs/StraightSkeletonTest.cpp
     unit/TempFolder.hpp
 )
 target_include_directories(city-grammar-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

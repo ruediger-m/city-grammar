@@ -38,6 +38,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 
 - Every random value comes from `Hash(seed, StreamId, …)`, never from `<random>`, `rand()` or `std::hash`. Each step has a `StreamId` of its own. New ones go at the end, and none is reused.
 - Of `<cmath>`, use only `sqrt` and the exact functions, such as `floor` and `abs`. clang-tidy rejects the others. No `long double`, and no code that depends on the processor.
+- At most one argument of a call may change something, such as draw the next random value: compilers evaluate arguments in different orders.
 - Every sort and queue has a total order: ties are broken by a stable id, never by an address or a hash table's order.
 - The number of tasks comes from the work, never from the number of threads. Results are combined in task order.
 - Numbers become text, and text numbers, without the system's language settings: `std::to_chars`, `std::from_chars`, `std::format`.
