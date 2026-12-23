@@ -13,5 +13,10 @@ window/size/viewport_height=720
 
 [rendering]
 
+rendering_device/fallback_to_opengl3=false
+rendering_device/fallback_to_vulkan=false
+rendering_device/fallback_to_d3d12=false
+gl_compatibility/fallback_to_angle=false
+gl_compatibility/fallback_to_native=false
 anti_aliasing/quality/msaa_3d=2
 lights_and_shadows/directional_shadow/size=4096

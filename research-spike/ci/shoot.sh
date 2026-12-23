@@ -6,11 +6,18 @@ set -uo pipefail
 godot="$1"; name="$2"; houses="$3"; frames="$4"; times="$5"; shift 5
 mkdir -p shots
 failed=0
+here="$PWD"
+if command -v cygpath > /dev/null; then
+    screen=(timeout 90)
+    here="$(cygpath -m "$PWD")"
+else
+    screen=(timeout 240 xvfb-run -a -s "-screen 0 1280x720x24")
+fi
 for i in $(seq "$times"); do
-    out="$PWD/shots/$name-$i.png"
-    log="$PWD/shots/$name-$i.log"
+    out="$here/shots/$name-$i.png"
+    log="$here/shots/$name-$i.log"
     start=$(date +%s.%N)
-    timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" "$godot" --path game --audio-driver Dummy \
+    "${screen[@]}" "$godot" --path game --audio-driver Dummy \
         --disable-vsync "$@" -- --count="$houses" --frames="$frames" --out="$out" ${TOWN_OPTIONS:-} > "$log" 2>&1
     status=$?
     seconds=$(awk -v a="$start" -v b="$(date +%s.%N)" 'BEGIN { printf "%.1f", b - a }')

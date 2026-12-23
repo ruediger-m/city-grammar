@@ -13,7 +13,7 @@ TEST_CASE("houses become a closed mesh with one normal and colour per corner") {
     CHECK(mesh.normals.size() == mesh.positions.size());
     CHECK(mesh.colours.size() == mesh.positions.size());
 
-    // The same seed has to give the same town on every compiler we test.
+    // The same seed gives the same town. Compare the printed checksum between compilers by hand.
     CHECK(spike::checksum(mesh) == spike::checksum(spike::make_mesh(spike::make_houses(200, 7))));
     CHECK(spike::checksum(mesh) != spike::checksum(spike::make_mesh(spike::make_houses(200, 8))));
     MESSAGE("mesh checksum for seed 7: ", spike::checksum(mesh));

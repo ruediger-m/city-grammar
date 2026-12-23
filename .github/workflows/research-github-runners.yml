@@ -1,6 +1,7 @@
 name: Research spike — C++ and Godot on GitHub's machines
 
-# Throwaway. It lives only on the research branch, for issue 6, and measures build times and 3D screenshots.
+# Throwaway. It lives only on the research branch, for issue 6. Linux builds the library, Windows the Godot app.
+# The Linux screenshots were measured with an earlier version of this file: see docs/research/github-runners.md.
 on:
   push:
     branches: [research/github-runners]
@@ -12,11 +13,11 @@ permissions:
   contents: read
 
 env:
-  CCACHE_VERSION: 4.14.4
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_BASEDIR: ${{ github.workspace }}
   CCACHE_MAXSIZE: 1G
-  CACHE_GENERATION: v1 # change it to force a cold build
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
+  CACHE_GENERATION: v3 # change it to force a cold build
 
 defaults:
   run:
@@ -25,175 +26,51 @@ defaults:
 
 jobs:
   linux:
-    name: linux (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-26.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: What the machine has
-        run: |
-          echo "image $ImageOS $ImageVersion"; nproc; free -g | head -2; df -h / | tail -1; lscpu | grep 'Model name'
-          g++ --version | head -1; clang++ --version | head -1; cmake --version | head -1; ninja --version
-          python3 --version; node --version; which xvfb-run ccache || true
-          dpkg -l | grep -iE 'mesa|vulkan|libgl1|libegl' | awk '{print $2, $3}' || true
-          ls /usr/share/vulkan/icd.d 2>/dev/null || echo "no Vulkan driver files"
-
-      - name: Restore the compiler cache
-        id: restore
-        uses: actions/cache/restore@v6
-        with:
-          path: .ccache
-          key: ccache-${{ env.CACHE_GENERATION }}-${{ matrix.os }}-${{ github.run_id }}
-          restore-keys: ccache-${{ env.CACHE_GENERATION }}-${{ matrix.os }}-
-
-      - name: Install ccache and Godot
-        run: |
-          tools="$RUNNER_TEMP/tools"
-          ci/measure.sh "download ccache" ci/fetch.sh \
-            "https://github.com/ccache/ccache/releases/download/v$CCACHE_VERSION/ccache-$CCACHE_VERSION-linux-x86_64-musl-static.tar.gz" \
-            0bc8e7d2f7f23a9c31d824955d51e6b61eb4ffbe32ae2615696769d87c3a07a2 "$tools/ccache"
-          ci/measure.sh "download Godot 4.7.2" ci/fetch.sh \
-            https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip \
-            cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 "$tools/godot"
-          ci/measure.sh "download Godot 4.8" ci/fetch.sh \
-            https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip \
-            df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893 "$tools/godot"
-          echo "$tools/ccache" >> "$GITHUB_PATH"
-          echo "GODOT_47=$tools/godot/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
-          echo "GODOT_48=$tools/godot/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
-
-      - name: Library and test
-        run: |
-          ccache --zero-stats > /dev/null
-          ci/measure.sh "library: configure" cmake -S . -B build/lib -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DSPIKE_SCALE_FILES=100
-          ci/measure.sh "library: build with its test" cmake --build build/lib
-          ci/measure.sh "library: run the test" ctest --test-dir build/lib --output-on-failure
-          ci/measure.sh "100 generated source files" cmake --build build/lib --target spike_scale
-
-      - name: Extension with a trimmed godot-cpp
-        run: |
-          ci/measure.sh "extension, trimmed godot-cpp: configure" cmake -S . -B build/trim -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DSPIKE_EXTENSION=ON -DSPIKE_TRIMMED=ON
-          ci/measure.sh "extension, trimmed godot-cpp: build" cmake --build build/trim --target spike_extension
-          ninja -C build/trim -t commands spike_extension | wc -l
-          ls -l game/bin
-
-      - name: Extension with all of godot-cpp
-        run: |
-          ci/measure.sh "extension, full godot-cpp: configure" cmake -S . -B build/full -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DSPIKE_EXTENSION=ON
-          ci/measure.sh "extension, full godot-cpp: build" cmake --build build/full --target spike_extension
-          ninja -C build/full -t commands spike_extension | wc -l
-          ls -l game/bin
-          ccache --show-stats
-          du -sh ../.ccache
-
-      - name: Save the compiler cache
-        uses: actions/cache/save@v6
-        with:
-          path: .ccache
-          key: ccache-${{ env.CACHE_GENERATION }}-${{ matrix.os }}-${{ github.run_id }}
-
-      - name: Import the project
-        run: |
-          # Without this list, the first import finds the extension by itself and Godot aborts on exit:
-          # https://github.com/godotengine/godot/issues/111645
-          mkdir -p game/.godot
-          echo "res://spike.gdextension" > game/.godot/extension_list.cfg
-          ci/measure.sh "Godot import" timeout 120 "$GODOT_47" --headless --path game --import
-
-      - name: Install Mesa's software Vulkan driver
-        run: |
-          install_vulkan() { sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers; }
-          export -f install_vulkan
-          ci/measure.sh "apt: mesa-vulkan-drivers" bash -c install_vulkan
-          ls /usr/share/vulkan/icd.d; dpkg -l | grep -iE 'mesa|xvfb|libvulkan1' | awk '{print $2, $3}'
-
-      - name: Screenshots with OpenGL
-        run: |
-          gl="--rendering-method gl_compatibility --rendering-driver opengl3"
-          ci/shoot.sh "$GODOT_47" gl 200 10 10 $gl
-          TOWN_OPTIONS=--shadows=off ci/shoot.sh "$GODOT_47" gl-no-shadows 200 10 1 $gl
-          ci/shoot.sh "$GODOT_47" gl-3-million-triangles 50000 3 1 $gl
-          ci/shoot.sh "$GODOT_47" gl-5000 5000 5 1 $gl
-          ci/shoot.sh "$GODOT_48" gl-on-4.8 200 10 1 $gl
-          ci/shoot.sh "$GODOT_47" headless 200 10 1 --headless
-
-      - name: Screenshots with Forward+ on Mesa's software Vulkan
-        run: |
-          export VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json)"
-          forward="--rendering-method forward_plus --rendering-driver vulkan"
-          ci/shoot.sh "$GODOT_47" forward 200 10 10 $forward
-          TOWN_OPTIONS=--shadows=off ci/shoot.sh "$GODOT_47" forward-no-shadows 200 10 1 $forward
-          ci/shoot.sh "$GODOT_47" forward-3-million-triangles 50000 3 1 $forward
-          ci/shoot.sh "$GODOT_47" forward-5000 5000 5 1 $forward
-          ci/shoot.sh "$GODOT_48" forward-on-4.8 200 10 1 $forward
-          ci/shoot.sh "$GODOT_47" mobile 200 10 1 --rendering-method mobile --rendering-driver vulkan
-
-      - name: GCC and Clang on the same machine, without a cache
-        run: |
-          export CCACHE_DISABLE=1
-          for compiler in g++ clang++; do
-            cmake -S . -B "build/$compiler" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER="$compiler" \
-              -DSPIKE_EXTENSION=ON -DSPIKE_TRIMMED=ON -DSPIKE_SCALE_FILES=100 > /dev/null
-            ci/measure.sh "$compiler: library, test and trimmed extension" cmake --build "build/$compiler"
-            ci/measure.sh "$compiler: 100 generated source files" cmake --build "build/$compiler" --target spike_scale
-          done
-
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: shots-${{ matrix.os }}
-          path: research-spike/shots
-          if-no-files-found: warn
-
-  # The steps a factory job would need, timed as one block, without and with the cache.
-  recipe:
-    name: recipe (${{ matrix.start }})
-    strategy:
-      fail-fast: false
-      matrix:
-        start: [cold, cached]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    cache-mode: read
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Restore the compiler cache
-        if: matrix.start == 'cached'
+      - name: Restore the caches
         uses: actions/cache/restore@v6
         with:
-          path: .ccache
-          key: ccache-${{ env.CACHE_GENERATION }}-ubuntu-26.04-${{ github.run_id }}
-          restore-keys: ccache-${{ env.CACHE_GENERATION }}-ubuntu-26.04-
+          path: |
+            .ccache
+            .vcpkg-cache
+          key: library-${{ env.CACHE_GENERATION }}-ubuntu-26.04-${{ github.run_id }}
+          restore-keys: library-${{ env.CACHE_GENERATION }}-ubuntu-26.04-
 
-      - name: Everything from tools to screenshot
+      - name: Libraries from vcpkg
         run: |
           lscpu | grep 'Model name'
-          ci/measure.sh "recipe (${{ matrix.start }}), total" ci/recipe.sh
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          for triplet in x64-linux-release x64-linux; do
+            ci/measure.sh "linux: vcpkg, $triplet" "$VCPKG_INSTALLATION_ROOT/vcpkg" install \
+              --x-manifest-root=deps --x-install-root="build/deps-$triplet" --triplet="$triplet"
+          done
+          du -sh "$VCPKG_DEFAULT_BINARY_CACHE"
 
-      - name: Try to save a cache in read mode
-        if: matrix.start == 'cold'
+      - name: Library, test and 100 generated files
+        run: |
+          ci/fetch.sh https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-linux-x86_64-musl-static.tar.gz \
+            0bc8e7d2f7f23a9c31d824955d51e6b61eb4ffbe32ae2615696769d87c3a07a2 "$RUNNER_TEMP/ccache"
+          export PATH="$RUNNER_TEMP/ccache:$PATH"
+          ccache --zero-stats > /dev/null
+          ci/measure.sh "linux: configure" cmake -S . -B build/lib -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DSPIKE_SCALE_FILES=100
+          ci/measure.sh "linux: library, test and 100 files" cmake --build build/lib --target all spike_scale
+          ctest --test-dir build/lib --verbose | grep -E 'checksum|tests passed'
+          ccache --show-stats
+
+      - name: Save the caches
         uses: actions/cache/save@v6
         with:
-          path: .ccache
-          key: should-not-be-saved-${{ github.run_id }}
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: recipe-${{ matrix.start }}
-          path: research-spike/shots
+          path: |
+            .ccache
+            .vcpkg-cache
+          key: library-${{ env.CACHE_GENERATION }}-ubuntu-26.04-${{ github.run_id }}
 
   windows:
     runs-on: windows-2025
@@ -203,27 +80,59 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: What the machine has
-        run: |
-          echo "image $ImageOS $ImageVersion"
-          "/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property displayName
-          cmake --version | head -1
+      - name: Restore the caches
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            .ccache
+            .vcpkg-cache
+          key: app-${{ env.CACHE_GENERATION }}-windows-2025-${{ github.run_id }}
+          restore-keys: app-${{ env.CACHE_GENERATION }}-windows-2025-
 
-      - name: Library, test and extension with MSVC
+      - name: Libraries from vcpkg
         run: |
-          ci/measure.sh "windows: configure" cmake -S . -B build/win -A x64 -DSPIKE_EXTENSION=ON -DSPIKE_TRIMMED=ON
-          grep -E 'CMAKE_CXX_COMPILER_VERSION|CMAKE_VS_PLATFORM_TOOLSET' build/win/CMakeFiles/*/CMakeCXXCompiler.cmake || true
-          ci/measure.sh "windows: build" cmake --build build/win --config Release -- -m -v:minimal
-          ci/measure.sh "windows: run the test" ctest --test-dir build/win -C Release --output-on-failure
-          ls -l game/bin
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          ci/measure.sh "windows: vcpkg, x64-windows-static-release" "$VCPKG_INSTALLATION_ROOT/vcpkg.exe" install \
+            --x-manifest-root=deps --x-install-root=build/deps --triplet=x64-windows-static-release
+          du -sh "$VCPKG_DEFAULT_BINARY_CACHE"
 
-      - name: Load the extension
+      - name: Extension with Ninja, MSVC and ccache
+        shell: cmd
         run: |
-          ci/fetch.sh \
+          for /f "usebackq delims=" %%i in (`"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat"
+          "C:\Program Files\Git\bin\bash.exe" ci/windows-build.sh
+
+      - name: Save the caches
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            .ccache
+            .vcpkg-cache
+          key: app-${{ env.CACHE_GENERATION }}-windows-2025-${{ github.run_id }}
+
+      - name: Import the project
+        run: |
+          ci/measure.sh "windows: download Godot" ci/fetch.sh \
             https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip \
             731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953 "$RUNNER_TEMP/godot"
-          godot="$RUNNER_TEMP/godot/Godot_v4.7.2-stable_win64_console.exe"
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.7.2-stable_win64_console.exe" >> "$GITHUB_ENV"
           mkdir -p game/.godot
           echo "res://spike.gdextension" > game/.godot/extension_list.cfg
-          ci/measure.sh "windows: Godot import" timeout 120 "$godot" --headless --path game --import
-          timeout 120 "$godot" --headless --path game -- --count=200
+          ci/measure.sh "windows: Godot import" timeout 120 \
+            "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_win64_console.exe" --headless --path game --import
+
+      - name: Screenshots
+        run: |
+          ci/shoot.sh "$GODOT" forward-d3d12 200 10 5 --rendering-method forward_plus --rendering-driver d3d12
+          ci/shoot.sh "$GODOT" forward-d3d12-5000 5000 5 1 --rendering-method forward_plus --rendering-driver d3d12
+          ci/shoot.sh "$GODOT" gl-angle 200 10 3 --rendering-method gl_compatibility --rendering-driver opengl3_angle
+          ci/shoot.sh "$GODOT" forward-vulkan 200 10 1 --rendering-method forward_plus --rendering-driver vulkan
+          ci/shoot.sh "$GODOT" gl-native 200 10 1 --rendering-method gl_compatibility --rendering-driver opengl3
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots-windows
+          path: research-spike/shots
+          if-no-files-found: warn
