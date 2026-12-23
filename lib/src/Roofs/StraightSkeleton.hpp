@@ -8,7 +8,7 @@
 #include <span>
 #include <vector>
 
-// The straight skeleton of a building's outline, from which its roof is made. Ours, written from
+// The straight skeleton of a Footprint's outline, from which its roof is made. Ours, written from
 // the papers: Aichholzer, Aurenhammer, Alberts and Gärtner, "A Novel Type of Skeleton for Polygons"
 // (1995), Felkel and Obdržálek, "Straight Skeleton Implementation" (1998), and for the two speeds,
 // the weighted skeletons of Eppstein and Erickson, "Raising Roofs, Crashing Cycles, and Playing
@@ -47,7 +47,7 @@ struct SkeletonArc {
 enum class EdgeSpeed : std::uint8_t {
     /// At the roof's pitch: the edge carries a sloping roof face, such as eaves or a hip.
     Pitched,
-    /// Not at all: the edge rises as a vertical face, such as a gable end or a party wall.
+    /// Not at all: the edge rises as a vertical face, such as a gable end or a shared wall.
     Vertical,
 };
 
@@ -66,9 +66,9 @@ struct StraightSkeleton {
     std::vector<std::vector<std::size_t>> mFaces;
 };
 
-/// The straight skeleton of a building's outline with an EdgeSpeed for each edge: its roof, with
+/// The straight skeleton of a Footprint's outline with an EdgeSpeed for each edge: its roof, with
 /// every node's height at `pitch`, a rise over a run, so 1.0 is 45 degrees. Edge i runs from point
-/// i to point i + 1. Pitched edges make hips and eaves; Vertical ones make gable ends, and party
+/// i to point i + 1. Pitched edges make hips and eaves; Vertical ones make gable ends, and shared
 /// walls that the roof rises from. A sloping face that reaches the line of a wall facing the same
 /// way goes on past the wall's top. Where walls close off a part of the outline that no sloping
 /// face reaches, that part has no roof, and the outline no skeleton.
@@ -93,8 +93,8 @@ struct StraightSkeleton {
 [[nodiscard]] std::optional<StraightSkeleton>
 MakeStraightSkeleton(const Ring& outline, double pitch, std::span<const EdgeSpeed> speeds);
 
-/// The straight skeleton of a building's outline with every edge Pitched: its hip roof. The same as
-/// MakeStraightSkeleton with every speed EdgeSpeed::Pitched, bit for bit.
+/// The straight skeleton of a Footprint's outline with every edge Pitched: its hip roof. The same
+/// as MakeStraightSkeleton with every speed EdgeSpeed::Pitched, bit for bit.
 [[nodiscard]] std::optional<StraightSkeleton> MakeStraightSkeleton(const Ring& outline,
                                                                    double pitch);
 

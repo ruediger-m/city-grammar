@@ -25,3 +25,5 @@ LLVM-exception
 [reviewed]
 # Ports that declare no SPDX licence, listed by hand after someone has read the licence.
 # One per line: <port> = <licence> (<who>, <date>)
+# The port of lodepng declares no SPDX licence. Its share/lodepng/copyright is the zlib licence.
+lodepng = Zlib (read by Claude, 2026-12-23)

@@ -132,6 +132,7 @@ TEST(Log, LevelsAndSourcesHaveTheirLogNames) {
 
     EXPECT_EQ(CityGrammar::ToString(LogSource::Host), "host");
     EXPECT_EQ(CityGrammar::ToString(LogSource::Settlement), "settlement");
+    EXPECT_EQ(CityGrammar::ToString(LogSource::Plan), "plan");
     EXPECT_EQ(CityGrammar::ToString(static_cast<LogSource>(99)), "unknown");
 }
 

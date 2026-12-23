@@ -27,6 +27,8 @@ std::string_view ToString(LogSource source) noexcept {
         return "host";
     case LogSource::Settlement:
         return "settlement";
+    case LogSource::Plan:
+        return "plan";
     }
     return "unknown";
 }

@@ -9,8 +9,8 @@ TEST(Assert, DoesNothingWhenTheConditionHolds) {
 #if CITY_GRAMMAR_ASSERTIONS
 TEST(AssertDeathTest, PrintsTheFileTheMessageAndTheConditionThenAborts) {
     const int lots = 0;
-    EXPECT_DEATH(CITY_GRAMMAR_ASSERT(lots > 0, "a block needs a lot"),
-                 "AssertTest.cpp.*a block needs a lot.*lots > 0");
+    EXPECT_DEATH(CITY_GRAMMAR_ASSERT(lots > 0, "a Block needs a Lot"),
+                 "AssertTest.cpp.*a Block needs a Lot.*lots > 0");
 }
 #else
 TEST(Assert, DoesNotEvaluateTheConditionWhenItIsOff) {

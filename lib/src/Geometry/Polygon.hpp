@@ -8,7 +8,7 @@
 #include <optional>
 #include <span>
 
-// Exact tests on one polygon given as a ring, such as a block's edge: where a point lies, and
+// Exact tests on one polygon given as a ring, such as a Block's edge: where a point lies, and
 // whether the ring is simple.
 
 namespace CityGrammar::Detail {

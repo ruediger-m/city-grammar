@@ -677,7 +677,7 @@ TEST(StraightSkeleton, ALeanToRisesToTheTopOfTheWallOpposite) {
 }
 
 TEST(StraightSkeleton, ACornerHouseRisesToTheCornerBetweenItsWalls) {
-    // Party walls on the south and east sides: the roof rises from the other two to one node over
+    // Shared walls on the south and east sides: the roof rises from the other two to one node over
     // the corner between the walls, whose arc rises straight up.
     const StraightSkeleton skeleton = SoundRoof(WithVertical(Rectangle(0, 0, 10, 10), {0, 1}), 0.5);
     ExpectInnerNodes(skeleton, 4, {{.mEast = 10, .mNorth = 0, .mHeight = 5}});
@@ -734,10 +734,10 @@ TEST(StraightSkeleton, ARoofGoesOnPastTheTopOfAWallItReaches) {
 
 TEST(StraightSkeleton, ARoofThatEndsAtAWallLeavesTheWallToGoOn) {
     // The arm's hip reaches the reflex corner between the walls just as its eaves reach the
-    // block, so the arm's roof ends there, and the block's wall goes on, its top rising to the
-    // block's ridge.
+    // main part, so the arm's roof ends there, and the main part's wall goes on, its top rising to
+    // the main part's ridge.
     const StraightSkeleton skeleton =
-        SoundRoof(WithVertical(SkeletonOutlines::ArmOnABlock(), {3, 4}), 0.5);
+        SoundRoof(WithVertical(SkeletonOutlines::ArmOnAMainPart(), {3, 4}), 0.5);
     ExpectInnerNodes(skeleton, 6,
                      {{.mEast = 8, .mNorth = 10, .mHeight = 3},
                       {.mEast = 7, .mNorth = 7, .mHeight = 3.5},
@@ -794,8 +794,8 @@ TEST(StraightSkeleton, RefusesSpeedsItCantTake) {
 }
 
 TEST(StraightSkeleton, WallsAllRoundAPartLeaveItNoRoof) {
-    // The arm's reflex corner carries the block's north wall on across it, so walls close the
-    // block off on every side, and no sloping face reaches it.
+    // The arm's reflex corner carries the main part's north wall on across it, so walls close the
+    // main part off on every side, and no sloping face reaches it.
     const OutlineWithSpeeds shape = WithVertical(
         {At(0, 0), At(14, 0), At(14, 24), At(8, 24), At(8, 18), At(0, 18)}, {0, 1, 4, 5});
     EXPECT_FALSE(MakeStraightSkeleton(shape.mOutline, 1.0, shape.mSpeeds));

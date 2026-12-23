@@ -1,0 +1,178 @@
+#pragma once
+
+#include <CityGrammar/Colour.hpp>
+#include <CityGrammar/Result.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+// A Plan, the 2D drawing of a Layout, as a list of coloured shapes in metres, and how it becomes
+// pixels and a PNG. Nothing here knows what a shape stands for: the code that draws a Layout
+// decides that.
+
+namespace CityGrammar {
+
+class Executor;
+class LogSink;
+
+/// The most pixels along the longer side of a Plan's picture.
+inline constexpr std::int32_t kMaxPlanSidePx = 16384;
+
+/// The shortest side a Plan's area may have, in metres.
+inline constexpr double kMinPlanAreaSideM = 0.001;
+
+/// A point in metres east and north of the Settlement's origin.
+struct Point {
+    /// Metres east.
+    double mEast = 0.0;
+    /// Metres north.
+    double mNorth = 0.0;
+
+    friend constexpr bool operator==(const Point&, const Point&) noexcept = default;
+};
+
+/// A run of elements in a list: mCount of them from index mFirst.
+struct Range {
+    /// The index of the first element.
+    std::uint32_t mFirst = 0;
+    /// How many elements the run holds.
+    std::uint32_t mCount = 0;
+
+    friend constexpr bool operator==(const Range&, const Range&) noexcept = default;
+};
+
+/// The elements of a run in a list, such as a line's points, `Span(plan.mPoints, line)`. The view
+/// lives as long as the list is unchanged. Precondition: the run lies within the list.
+template <class T>
+[[nodiscard]] std::span<const T> Span(const std::vector<T>& list, Range range) noexcept {
+    return std::span<const T>(list).subspan(range.mFirst, range.mCount);
+}
+
+/// A rectangle in metres, north up: its south-west corner, its width east and its height north.
+struct PlanArea {
+    /// Metres east of the origin to the rectangle's western edge.
+    double mEast = 0.0;
+    /// Metres north of the origin to the rectangle's southern edge.
+    double mNorth = 0.0;
+    /// Its width, east to west, in metres.
+    double mWidthM = 0.0;
+    /// Its height, south to north, in metres.
+    double mHeightM = 0.0;
+
+    friend constexpr bool operator==(const PlanArea&, const PlanArea&) noexcept = default;
+};
+
+/// What a shape of a Plan is. New kinds go at the end, and values are never reused or renumbered.
+enum class ShapeKind : std::uint8_t {
+    /// A filled area. Its lines are rings, each one's last point joining its first, which isn't
+    /// repeated. A point is inside when a ray from it crosses the rings an odd number of times, so
+    /// a hole is a ring inside the outer ring, in either winding.
+    Area = 0,
+    /// A stroke along its lines, each one a polyline from its first point to its last, mWidthM
+    /// wide, with round ends and round joins. A closed outline repeats its first point at its end,
+    /// and a line of one point is a dot.
+    Stroke = 1,
+};
+
+/// One shape of a Plan: an area or a stroke, in one colour.
+struct Shape {
+    /// What the shape is.
+    ShapeKind mKind = ShapeKind::Area;
+    /// Its colour.
+    Rgb8 mColour = {};
+    /// A stroke's width in metres on the ground, so a bigger picture is only sharper; 0 or more.
+    /// An area has none, and ignores it.
+    double mWidthM = 0.0;
+    /// Its lines, a run in Plan::mLines.
+    Range mLines = {};
+    /// How much of its colour covers what lies below it, from 0 (none) to 1 (all of it). The shape
+    /// is laid over what lies below it as a whole, so a stroke whose lines meet or cross doesn't
+    /// darken there.
+    double mOpacity = 1.0;
+
+    friend constexpr bool operator==(const Shape&, const Shape&) noexcept = default;
+};
+
+/// A Plan as a list of shapes in metres, which RasterisePlan turns into pixels. It is plain data,
+/// so a host may draw it in its own UI, or build one of its own. Every point and width is finite.
+struct Plan {
+    /// The rectangle the Plan shows. Shapes may reach beyond it, and are cut off at its edges.
+    PlanArea mArea = {};
+    /// The colour under every shape: the paper.
+    Rgb8 mPaper = {};
+    /// The shapes in drawing order: each one is drawn over those before it.
+    std::vector<Shape> mShapes = {};
+    /// Every line of every shape, shape after shape, each a run of points in mPoints.
+    std::vector<Range> mLines = {};
+    /// The points of every line, line after line, in metres.
+    std::vector<Point> mPoints = {};
+
+    friend bool operator==(const Plan&, const Plan&) = default;
+};
+
+/// The pixels a picture of an area has, and the rectangle they cover.
+struct PlanGrid {
+    /// The number of pixels along each row, from west to east.
+    std::int32_t mWidth = 0;
+    /// The number of rows, from north to south.
+    std::int32_t mHeight = 0;
+    /// The side of one pixel, in metres on the ground: pixels are square.
+    double mPixelM = 0.0;
+    /// The rectangle the pixels cover, exactly mWidth × mPixelM by mHeight × mPixelM metres.
+    PlanArea mShown = {};
+
+    friend constexpr bool operator==(const PlanGrid&, const PlanGrid&) noexcept = default;
+};
+
+/// The pixels for a picture of `area` with `sizePx` of them along its longer side. The longer side
+/// sets the pixels' size; the shorter side gets the whole number of them nearest its length, at
+/// least 1, and the pixels are centred on the area, so they cover it to within half a pixel at
+/// each end of the shorter side. Preconditions: `sizePx` is from 1 to kMaxPlanSidePx, and both of
+/// the area's sides are finite and at least kMinPlanAreaSideM.
+[[nodiscard]] PlanGrid PlanGridOf(const PlanArea& area, std::int32_t sizePx) noexcept;
+
+/// The pixels of a Plan. It is a picture, so its rows run north to south: row 0 is the northern
+/// row, and east runs along each row.
+struct PlanImage {
+    /// The number of pixels along each row, from west to east.
+    std::int32_t mWidth = 0;
+    /// The number of rows, from north to south.
+    std::int32_t mHeight = 0;
+    /// `mWidth × mHeight` opaque pixels, the pixel in column c of row r at `r × mWidth + c`.
+    std::vector<Rgba8> mPixels = {};
+
+    friend bool operator==(const PlanImage&, const PlanImage&) = default;
+};
+
+/// Draws a Plan into a picture of its area with `sizePx` pixels along the longer side, on the grid
+/// PlanGridOf(plan.mArea, sizePx) gives.
+///
+/// Each pixel is the mean of 16 samples on a 4 × 4 grid inside it. A sample takes the colour of
+/// the last area it lies in, over the paper, and the colours of the strokes over it, each shape
+/// laid over what lies below it by its opacity, so two areas that share an edge leave no seam:
+/// every sample lies in exactly one of them. A sample on the edge itself belongs to the area to
+/// its west, or, on an edge running east to west, to the area to its south. A stroke thinner than
+/// the samples' spacing, a quarter of a pixel, is drawn one sample wide and faded by its width, so
+/// a thin line fades to a tint instead of breaking into dashes. Each stroke covers a sample at
+/// most once, so its lines don't darken where they meet.
+///
+/// The rows are drawn in bands of 16, one task per band, on `executor`, or all on the calling
+/// thread when it is null, so the pixels are the same bit for bit with any executor, on any number
+/// of threads. When it is done, it logs the picture at info level, under `LogSource::Plan`, to
+/// `logSink`, if there is one.
+///
+/// Preconditions: the Plan's area and `sizePx` hold PlanGridOf's preconditions, every run lies
+/// within its list, every point and width is finite, with widths of 0 or more, and every opacity
+/// is from 0 to 1.
+[[nodiscard]] PlanImage RasterisePlan(const Plan& plan, std::int32_t sizePx,
+                                      Executor* executor = nullptr,
+                                      LogSink* logSink = nullptr) noexcept;
+
+/// The picture as the bytes of a PNG file: 8-bit RGB, with no alpha channel and no physical size.
+/// It writes no file. Returns `ErrorCode::FileWriteFailed` when the picture is smaller than 1 × 1
+/// pixels or doesn't hold `mWidth × mHeight` of them.
+[[nodiscard]] Result<std::vector<std::uint8_t>> EncodePng(const PlanImage& image) noexcept;
+
+} // namespace CityGrammar
