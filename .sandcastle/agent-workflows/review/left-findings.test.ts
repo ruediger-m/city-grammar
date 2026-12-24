@@ -4,10 +4,10 @@ import type { ReviewComment } from "./review-schema";
 
 const finding = (overrides: Partial<ReviewComment>): ReviewComment => ({
   axis: "standards",
-  title: "Server module imports a UI component",
-  path: "app/modules/a/lib/b.server.ts",
+  title: "Geometry includes a header of the roofs",
+  path: "lib/src/Geometry/Rings.cpp",
   line: 4,
-  body: "**Wrong direction.**\n\nMove the type.",
+  body: "**Wrong direction.**\n\nMove the function.",
   ...overrides,
 });
 
@@ -32,16 +32,16 @@ describe("addLeftFindings", () => {
     const result = addLeftFindings(verdict, [finding({})], []);
 
     expect(result).toContain(
-      "One line.\n\n**Left**\n\n- **Server module imports a UI component**, at `app/modules/a/lib/b.server.ts:4`\n\n## Spec: PASS"
+      "One line.\n\n**Left**\n\n- **Geometry includes a header of the roofs**, at `lib/src/Geometry/Rings.cpp:4`\n\n## Spec: PASS"
     );
-    expect(result).not.toContain("Move the type.");
+    expect(result).not.toContain("Move the function.");
   });
 
   it("writes a dropped finding out in full, indented under its entry", () => {
     const result = addLeftFindings(verdict, [], [finding({})]);
 
     expect(result).toContain(
-      "- **Server module imports a UI component**, at `app/modules/a/lib/b.server.ts:4`\n\n  **Wrong direction.**\n\n  Move the type.\n\n## Spec: PASS"
+      "- **Geometry includes a header of the roofs**, at `lib/src/Geometry/Rings.cpp:4`\n\n  **Wrong direction.**\n\n  Move the function.\n\n## Spec: PASS"
     );
   });
 
@@ -56,7 +56,7 @@ describe("addLeftFindings", () => {
       "## Standards: CHANGES REQUESTED\nOne line.\n\n## Spec"
     );
     expect(result).toContain(
-      "Met.\n\n**Left**\n\n- **Scope creep**, at `app/modules/a/lib/b.server.ts:4`\n\n## Rules"
+      "Met.\n\n**Left**\n\n- **Scope creep**, at `lib/src/Geometry/Rings.cpp:4`\n\n## Rules"
     );
   });
 
@@ -76,7 +76,7 @@ describe("addLeftFindings", () => {
     const result = addLeftFindings("No verdict.\n", [finding({})], []);
 
     expect(result).toBe(
-      "No verdict.\n\n## Standards\n\n**Left**\n\n- **Server module imports a UI component**, at `app/modules/a/lib/b.server.ts:4`\n"
+      "No verdict.\n\n## Standards\n\n**Left**\n\n- **Geometry includes a header of the roofs**, at `lib/src/Geometry/Rings.cpp:4`\n"
     );
   });
 });

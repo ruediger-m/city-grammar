@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs every check before each commit. Switch it on once per clone:
+#   git config core.hooksPath tools/hooks
+#
+# Git sets GIT_DIR and its relatives for a hook. vcpkg and CMake run git in folders of their own,
+# where those would point at the wrong repository.
+unset $(git rev-parse --local-env-vars)
+exec "$(git rev-parse --show-toplevel)/tools/check.sh"

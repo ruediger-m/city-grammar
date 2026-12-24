@@ -1,0 +1,57 @@
+name: Factory check
+
+# Tries the factory's own parts whenever a pull request changes them: the machine setup, the
+# scripts, and the commit hook. The agent workflows only run from main, so without this a mistake
+# would first show after the merge. It runs no agent and has no secrets.
+on:
+  pull_request:
+    paths:
+      - .github/actions/**
+      - .github/workflows/agent-*.yml
+      - .github/workflows/factory-check.yml
+      - .sandcastle/**
+      - tools/check.sh
+      - tools/hooks/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up the machine
+        timeout-minutes: 15
+        uses: ./.github/actions/factory-setup
+
+      - name: Check the factory's scripts
+        run: npm run check --prefix .sandcastle
+
+      - name: Find Claude Code and the script runner
+        run: |
+          claude --version
+          .sandcastle/node_modules/.bin/tsx --version
+
+      - name: Commit through the hook
+        timeout-minutes: 10
+        run: |
+          git config user.name "factory-check"
+          git config user.email "factory-check@users.noreply.github.com"
+          git config core.hooksPath tools/hooks
+          git commit --allow-empty -m "Try the commit hook"
+          # The hook has to reject work that breaks a rule, too.
+          printf 'int   Broken( ) ;\n' >> lib/src/Basics/Hash.hpp
+          if git commit -am "Break the formatting"; then
+            echo "::error::The hook accepted a badly formatted file."
+            exit 1
+          fi
+          git checkout -- lib
+          test -z "$(git status --porcelain)"

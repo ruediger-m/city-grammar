@@ -1,0 +1,22 @@
+{
+  "name": "city-grammar-factory",
+  "description": "The scripts that run the software factory's agents",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "check": "tsc --noEmit -p agent-workflows && vitest run"
+  },
+  "dependencies": {
+    "@ai-hero/sandcastle": "0.20.0",
+    "tsx": "4.23.16",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}
