@@ -18,7 +18,7 @@ This configures, builds and runs all tests. On Linux the preset is `linux`.
 
 ## Software factory
 
-Much of City Grammar will be built by agents that start when an issue gets a label, and every pull request is merged by a person. The workflows in [.github/workflows/](.github/workflows/) are still the originals from a TypeScript project, so they are switched off until they are adapted to C++.
+Much of City Grammar will be built by agents that start when an issue gets a label, and every pull request is merged by a person. The label `agent:implement` on an issue starts an agent that builds it and opens a pull request, which a second agent then reviews. The workflows for whole specs in [.github/workflows/](.github/workflows/) are still the originals from a TypeScript project, so they are switched off until they are adapted to C++.
 
 ## Licence
 

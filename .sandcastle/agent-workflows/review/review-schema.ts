@@ -15,7 +15,7 @@ export const reviewSchema = z
             .string()
             .min(1)
             .describe(
-              "The finding in a few words, plain text, e.g. 'Server module imports a UI component'."
+              "The finding in a few words, plain text, e.g. 'Geometry includes a header of the roofs'."
             ),
           path: z
             .string()

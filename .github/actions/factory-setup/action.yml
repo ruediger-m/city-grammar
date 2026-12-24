@@ -1,0 +1,46 @@
+name: Set up a factory agent's machine
+description: Installs what the agents and their scripts need, and builds City Grammar once.
+
+# Every factory workflow with an agent uses this, after its checkout. Nothing here gets a token.
+# Give the step a time limit of 15 minutes.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: "22"
+        cache: npm
+        cache-dependency-path: .sandcastle/package-lock.json
+
+    - name: Install the factory's scripts and Claude Code
+      shell: bash
+      run: |
+        npm ci --prefix .sandcastle --ignore-scripts
+        npm install -g @anthropic-ai/claude-code
+
+    # The folder and the keys are those of build.yml, whose runs on main fill this cache. It is only
+    # read here: what an agent's run built never reaches another run.
+    - name: Use the vcpkg on the machine
+      id: machine
+      shell: bash
+      run: |
+        mkdir -p .vcpkg-cache
+        echo "VCPKG_DEFAULT_BINARY_CACHE=$GITHUB_WORKSPACE/.vcpkg-cache" >> "$GITHUB_ENV"
+        echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+        echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache/restore@v6
+      with:
+        path: .vcpkg-cache
+        key: vcpkg-linux-${{ steps.machine.outputs.image }}-${{ hashFiles('vcpkg.json') }}
+        restore-keys: vcpkg-linux-
+
+    - name: Install clang-tidy
+      shell: bash
+      run: command -v run-clang-tidy-21 || (sudo apt-get update && sudo apt-get install -y clang-tidy-21)
+
+    # The agent then starts from a tree that passes, and its own builds only redo what it changed.
+    - name: Build once and run every check
+      shell: bash
+      run: tools/check.sh
