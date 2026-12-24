@@ -31,7 +31,8 @@ int RunTool(int argc, char** argv) {
 } // namespace
 
 int main(int argc, char** argv) {
-    // No exception leaves main (docs/coding-conventions.md).
+    // CLI11 and the standard library may throw, and an exception that left main would end in
+    // std::terminate without a word.
     try {
         return RunTool(argc, argv);
     } catch (const std::exception& error) {
