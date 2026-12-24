@@ -1,0 +1,12 @@
+# The command-line tool. Its program is city-grammar, the name the library's target already has, so
+# the target is city-grammar-cli. It links city-grammar, never city-grammar-internal: the tool sees
+# only the public headers (ADR 0002).
+add_executable(city-grammar-cli Main.cpp)
+set_target_properties(city-grammar-cli PROPERTIES OUTPUT_NAME city-grammar)
+# The version is set once, in the project() call of the root CMakeLists.txt.
+target_compile_definitions(city-grammar-cli PRIVATE CITY_GRAMMAR_VERSION="${PROJECT_VERSION}")
+city_grammar_compiler_settings(city-grammar-cli)
+
+# CLI11 reads the arguments. Only Main.cpp includes it.
+find_package(CLI11 CONFIG REQUIRED)
+target_link_libraries(city-grammar-cli PRIVATE city-grammar CLI11::CLI11)

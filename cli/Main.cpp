@@ -1,0 +1,43 @@
+#include <CLI/CLI.hpp>
+
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <iostream>
+
+namespace {
+
+/// Reads the arguments and answers them. Returns the exit code: 0 for help and the version, and
+/// CLI11's code for an argument it does not know, after an error on stderr that names it.
+int RunTool(int argc, char** argv) {
+    CLI::App app{"Generates Settlements from rules that differ by Era.", "city-grammar"};
+    app.set_version_flag("--version", "city-grammar " CITY_GRAMMAR_VERSION);
+    // On Windows, the arguments come in the system's code page; CLI11 reads them again as UTF-8.
+    argv = app.ensure_utf8(argv);
+    // The tool has no command yet, so without arguments it says what it can do.
+    if (argc <= 1) {
+        std::cout << app.help();
+        return EXIT_SUCCESS;
+    }
+    try {
+        app.parse(argc, argv);
+    } catch (const CLI::ParseError& error) {
+        // Help and the version come as ParseErrors too, and exit with 0.
+        return app.exit(error);
+    }
+    return EXIT_SUCCESS;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    // No exception leaves main (docs/coding-conventions.md).
+    try {
+        return RunTool(argc, argv);
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "city-grammar: %s\n", error.what());
+    } catch (...) {
+        std::fputs("city-grammar: unknown error\n", stderr);
+    }
+    return EXIT_FAILURE;
+}

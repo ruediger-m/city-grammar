@@ -23,6 +23,7 @@ Rules for the C++ code. `.clang-format` owns the layout, and `.clang-tidy` check
 
 - `lib/include/CityGrammar/` holds the public headers, in the namespace `CityGrammar`, included as `<CityGrammar/Log.hpp>`. They include only the standard library and each other.
 - `lib/src/` holds the private code, in `CityGrammar::Detail`, included as `"Basics/Hash.hpp"`. Each folder is a layer, and dependencies go one way ([ADR 0002](adr/0002-one-library-that-knows-nothing-about-its-host.md)). A new folder or public header gets its place in `tools/check_dependencies.py`.
+- `cli/` holds the command-line tool, the program `city-grammar` of the target `city-grammar-cli`. It links `city-grammar`, never `city-grammar-internal`, so it sees only the public headers.
 - The headers of a library we use stay in `.cpp` files.
 
 ## Errors
