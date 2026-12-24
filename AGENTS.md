@@ -10,7 +10,7 @@ City Grammar generates Settlements from rules that differ by Era. It has a build
 
 - `cmake --workflow --preset linux` (or `windows`) configures, builds and runs every test. It needs CMake 4.2, a C++20 compiler, Python, and [vcpkg](https://github.com/microsoft/vcpkg) with `VCPKG_ROOT` set to its folder; Linux also needs Ninja and GCC 15.
 - After the first time, `cmake --build --preset linux` and `ctest --preset linux` are enough.
-- `tools/check.sh` runs every check of this system: formatting, build, tests, licences and, on Linux, names. `git config core.hooksPath tools/hooks` runs it before each commit, as the factory does.
+- `tools/check.sh` runs every check of this system: formatting, build, tests, licences and, on Linux, names. On Linux it also needs Clang 21, with `clang-format-21`, `clang-tidy-21` and `run-clang-tidy-21`. `git config core.hooksPath tools/hooks` runs it before each commit, as the factory does.
 - [docs/coding-conventions.md](docs/coding-conventions.md) has the rules for C++ code. Read it before you write or review any.
 - [.github/workflows/build.yml](.github/workflows/build.yml) runs the same on Linux and Windows for every pull request, and checks formatting, names and licences.
 
