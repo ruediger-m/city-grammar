@@ -55,6 +55,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 ## Tests
 
 - A change in behaviour comes with its tests, in `tests/unit/<Topic>Test.cpp`. Test names are sentences: `TEST(ThreadPool, RunsEveryTaskExactlyOnce)`.
+- The command-line tool is tested as a program, by CTest cases in `tests/CMakeLists.txt` that run `tests/cli/CheckTool.cmake`, because only a separate process tells stdout, stderr and the exit code apart.
 - Our own code runs for real in tests. Only what the host passes in, the executor and the log sink, has fakes, in `tests/fakes/`.
 
 ## Comments
