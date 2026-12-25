@@ -1,6 +1,6 @@
 # Coding conventions
 
-Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks the names and common mistakes, and `lib/src/.clang-tidy` many of the rules for the library. `typos.toml` holds the spelling. CMake, GDScript and Python follow their own style.
+Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks the names and common mistakes, and `lib/src/.clang-tidy` many of the rules for the library. `typos.toml` holds the spelling. CMake and GDScript follow their own style. Python has the layout and names of [PEP 8](https://peps.python.org/pep-0008/), type hints, double quotes, and lines of up to 100 characters, docstrings included.
 
 ## Names
 
@@ -63,6 +63,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 - Where systems differ, a test says what each one does. A test for one system is enough when the other can't reach the code.
 - A tolerance in a check is pinned by tests on both sides of its edge.
 - A check we write ourselves has a test with a known mistake that it must reject, as `dependencies.self-test` does.
+- Where a check of ours scans text and can't tell whether a mention is a use, it counts as one if the false alarm is easy to avoid. For example, `city-grammar-internal` in the text of a `message()` in `cli/CMakeLists.txt` is a mistake, because the message can use other words.
 
 ## Comments
 
