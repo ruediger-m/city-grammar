@@ -43,9 +43,9 @@ inline Ring RectangleHoleM(std::int64_t westM, std::int64_t southM, std::int64_t
     return {AtM(westM, southM), AtM(westM, northM), AtM(eastM, northM), AtM(eastM, southM)};
 }
 
-/// A rectangular Footprint with no shared walls.
-inline Footprint Building(std::uint32_t lot, Ring outline, std::int32_t storeys, RoofType roof,
-                          bool isMainBuilding) {
+/// A Footprint on Lot `lot`, with no shared walls and 3 m of eaves height for each storey.
+inline Footprint FootprintOn(std::uint32_t lot, Ring outline, std::int32_t storeys, RoofType roof,
+                             bool isMainBuilding) {
     const std::vector<bool> sharedWalls(outline.size(), false);
     return {.mLot = lot,
             .mOutline = std::move(outline),
@@ -105,26 +105,27 @@ inline Layout Example() {
     layout.mLots.push_back({.mBlock = 3, .mArea = {RectangleM(-70, 6, -6, 70)}});
 
     // Footprints 0 and 1 are neighbours on lots 0 and 1 that share the wall between them.
-    Footprint west = Building(0, RectangleM(6, 6, 36, 18), 3, RoofType::Gabled, true);
+    Footprint west = FootprintOn(0, RectangleM(6, 6, 36, 18), 3, RoofType::Gabled, true);
     west.mSharedWalls[kEastEdge] = true;
     layout.mFootprints.push_back(west);
-    Footprint east = Building(1, RectangleM(36, 6, 66, 18), 3, RoofType::Gabled, true);
+    Footprint east = FootprintOn(1, RectangleM(36, 6, 66, 18), 3, RoofType::Gabled, true);
     east.mSharedWalls[kWestEdge] = true;
     layout.mFootprints.push_back(east);
     // Footprint 2 is a rear building behind footprint 1, not a Main Building.
-    layout.mFootprints.push_back(Building(1, RectangleM(42, 28, 60, 36), 1, RoofType::Flat, false));
     layout.mFootprints.push_back(
-        Building(2, RectangleM(70, 10, 92, 22), 2, RoofType::Hipped, true));
+        FootprintOn(1, RectangleM(42, 28, 60, 36), 1, RoofType::Flat, false));
     layout.mFootprints.push_back(
-        Building(3, RectangleM(10, 50, 22, 90), 2, RoofType::Gabled, true));
+        FootprintOn(2, RectangleM(70, 10, 92, 22), 2, RoofType::Hipped, true));
     layout.mFootprints.push_back(
-        Building(4, RectangleM(20, -40, 40, -20), 2, RoofType::Hipped, true));
+        FootprintOn(3, RectangleM(10, 50, 22, 90), 2, RoofType::Gabled, true));
     layout.mFootprints.push_back(
-        Building(5, RectangleM(110, 10, 130, 30), 4, RoofType::Flat, true));
+        FootprintOn(4, RectangleM(20, -40, 40, -20), 2, RoofType::Hipped, true));
     layout.mFootprints.push_back(
-        Building(6, RectangleM(110, 60, 130, 80), 2, RoofType::Gabled, true));
+        FootprintOn(5, RectangleM(110, 10, 130, 30), 4, RoofType::Flat, true));
     layout.mFootprints.push_back(
-        Building(7, RectangleM(-40, 20, -20, 40), 2, RoofType::Hipped, true));
+        FootprintOn(6, RectangleM(110, 60, 130, 80), 2, RoofType::Gabled, true));
+    layout.mFootprints.push_back(
+        FootprintOn(7, RectangleM(-40, 20, -20, 40), 2, RoofType::Hipped, true));
     return layout;
 }
 
