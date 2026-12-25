@@ -18,7 +18,7 @@ This configures, builds and runs all tests. On Linux the preset is `linux`.
 
 ## Software factory
 
-Much of City Grammar will be built by agents that start when an issue gets a label, and every pull request is merged by a person. The label `agent:implement` on an issue starts an agent that builds it and opens a pull request, which a second agent then reviews. `agent:implement-spec` on a spec cuts it into tickets and has them built one at a time: merging the pull request of one starts the next. `agent:explore` sends an agent ahead that only reads: it checks tickets against the code, and hands those that need no decision to the implementer. The workflows are in [.github/workflows/](.github/workflows/).
+Much of City Grammar will be built by agents that start when an issue gets a label, and every pull request is merged by a person. The label `agent:implement` on an issue starts an agent that builds it and opens a pull request, which a second agent then reviews. `agent:implement-spec` on a spec cuts it into tickets and has them built one at a time: merging the pull request of one starts the next. `agent:explore` sends an agent ahead that only reads: it checks tickets against the code, and hands those that need no decision, and wait for no open issue, to the implementer. The workflows are in [.github/workflows/](.github/workflows/).
 
 ## Licence
 
