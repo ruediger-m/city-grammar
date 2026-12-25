@@ -45,3 +45,13 @@ add_test(
     NAME dependencies.self-test
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/check_dependencies.py" --self-test
 )
+
+# The command-line tool, run as a program.
+foreach(case version help no-arguments unknown-option)
+    add_test(
+        NAME cli.${case}
+        COMMAND
+            "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:city-grammar-cli> -DVERSION=${PROJECT_VERSION}
+            -DCASE=${case} -P "${CMAKE_CURRENT_SOURCE_DIR}/cli/CheckTool.cmake"
+    )
+endforeach()

@@ -4,6 +4,7 @@
   "license": "MIT",
   "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
   "dependencies": [
+    "cli11",
     "clipper2",
     "gtest",
     "lodepng"

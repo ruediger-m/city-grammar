@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 4.2)
 
-project(CityGrammar LANGUAGES CXX)
+project(CityGrammar VERSION 0.1.0 LANGUAGES CXX)
 
 option(BUILD_TESTING "Build the tests" ON)
 
@@ -20,6 +20,7 @@ list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 include(CompilerSettings)
 
 add_subdirectory(lib)
+add_subdirectory(cli)
 
 if(BUILD_TESTING)
     enable_testing()
