@@ -18,7 +18,8 @@ name: Agent — Implement A Spec
 # WHAT ONE RUN DOES
 #
 #   survey     finds the spec: the open issue with the label. When there are
-#              several, the one with the lowest number goes first.
+#              several, the one with the lowest number goes first, and the next
+#              one follows when its label is off.
 #   decompose  runs once per spec. An agent cuts it into tickets, and the
 #              workflow writes them as sub-issues of the spec. Each has the
 #              label `spec:<number of the spec>`, and `agent:queued` until it
@@ -67,8 +68,9 @@ name: Agent — Implement A Spec
 on:
   issues:
     # `labeled`: a spec is started or continued, or a ticket failed.
+    # `unlabeled`: a spec is done or paused, so another one may be next.
     # `closed`: a ticket is done. Merging its pull request closes it.
-    types: [labeled, closed]
+    types: [labeled, unlabeled, closed]
 
 # A ceiling on the GITHUB_TOKEN, which only checks the code out.
 permissions:
@@ -81,9 +83,10 @@ permissions:
 # The condition is the same as on the survey job.
 concurrency:
   group: >-
-    ${{ ((github.event.action == 'labeled' && github.event.label.name == 'agent:implement-spec')
-    || ((github.event.action == 'closed' || github.event.label.name == 'agent:blocked')
-    && contains(join(github.event.issue.labels.*.name), 'spec:')))
+    ${{ (github.event.label.name == 'agent:implement-spec'
+    || ((github.event.action == 'closed'
+    || (github.event.action == 'labeled' && github.event.label.name == 'agent:blocked'))
+    && contains(join(github.event.issue.labels.*.name), 'spec')))
     && 'agent-implement-spec' || format('ignore-{0}', github.run_id) }}
   cancel-in-progress: false
 
@@ -94,9 +97,10 @@ env:
 jobs:
   survey:
     if: >-
-      (github.event.action == 'labeled' && github.event.label.name == 'agent:implement-spec')
-      || ((github.event.action == 'closed' || github.event.label.name == 'agent:blocked')
-      && contains(join(github.event.issue.labels.*.name), 'spec:'))
+      github.event.label.name == 'agent:implement-spec'
+      || ((github.event.action == 'closed'
+      || (github.event.action == 'labeled' && github.event.label.name == 'agent:blocked'))
+      && contains(join(github.event.issue.labels.*.name), 'spec'))
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
@@ -219,7 +223,9 @@ jobs:
             echo "$list"
             echo "The next one starts when the pull request of the one before is merged. To pause, take \`agent:implement-spec\` off this issue. [Logs](${RUN_URL}) <!-- factory:status -->"
           } > /tmp/comment.md
-          gh issue comment "$SPEC" --body-file /tmp/comment.md
+          # The queue is complete by now, so a failure here must not undo it.
+          gh issue comment "$SPEC" --body-file /tmp/comment.md \
+            || echo "::warning::The list of tickets could not be posted on the spec."
 
       - name: Undo a half-written queue
         # Otherwise the next run would take the tickets that were written for the whole spec.
@@ -261,13 +267,14 @@ jobs:
         run: |
           set -euo pipefail
           # Every open ticket as "<number> <state>", in build order. A ticket is `queued` until
-          # this step starts it. After that it is `started` until it is closed, or `blocked` when
-          # its run failed.
+          # this step or a person starts it. After that it is `started` until it is closed. It is
+          # `parked` when its run failed, or when explore found that a person has to decide first.
           gh issue list --state open --label "spec:${SPEC}" --limit 100 --json number,labels --jq '
             sort_by(.number) | .[]
-            | "\(.number) " + (if any(.labels[]; .name == "agent:blocked") then "blocked"
-                               elif any(.labels[]; .name == "agent:queued") then "queued"
-                               else "started" end)' > /tmp/open.txt
+            | "\(.number) " + (if any(.labels[]; .name == "agent:blocked") then "parked"
+                               elif any(.labels[]; .name == "agent:queued") | not then "started"
+                               elif any(.labels[]; .name == "needs-a-human") then "parked"
+                               else "queued" end)' > /tmp/open.txt
           cat /tmp/open.txt
 
           if [ ! -s /tmp/open.txt ]; then
@@ -283,7 +290,8 @@ jobs:
 
           started=$(awk '$2 == "started" { print $1; exit }' /tmp/open.txt)
           if [ -n "$started" ]; then
-            echo "::notice::Ticket #$started is not finished yet. The queue goes on when it is closed."
+            gh issue comment "$SPEC" --body \
+              "The queue waits for #$started. It goes on when that ticket is closed, which merging its pull request does. If it has no open pull request and no agent is working on it, put \`agent:implement\` on it to build it again, or close it to skip it. <!-- factory:status -->"
             exit 0
           fi
 
@@ -300,4 +308,5 @@ jobs:
             exit 0
           done
 
-          echo "::warning::No ticket of spec #$SPEC can start: each one failed, or waits for another issue."
+          gh issue comment "$SPEC" --body \
+            "The queue stands still: each open ticket failed, needs a decision, or waits for another issue. The queue goes on when one of them is closed. To build one that failed or needed a decision, put \`agent:implement\` on it. <!-- factory:status -->"

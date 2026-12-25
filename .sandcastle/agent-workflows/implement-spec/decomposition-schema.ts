@@ -31,9 +31,17 @@ export const specDecompositionSchema = z
         "The tickets, in build order. More than about eight means that the spec should have been two."
       ),
   })
-  // A ticket that waits for itself or a later one would never be built.
+  // A ticket that waits for itself or a later one would never be built, and
+  // GitHub refuses the same link twice.
   .superRefine(({ tickets }, context) => {
     tickets.forEach(({ depends_on }, index) => {
+      if (new Set(depends_on).size < depends_on.length) {
+        context.addIssue({
+          code: "custom",
+          path: ["tickets", index, "depends_on"],
+          message: `Ticket ${index + 1} names the same ticket twice.`,
+        });
+      }
       for (const place of depends_on) {
         if (place > index) {
           context.addIssue({

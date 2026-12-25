@@ -21,6 +21,10 @@ test("a ticket that depends on itself or a later one is refused", () => {
   expect(accepts(queue([2], []))).toBe(false);
 });
 
+test("a ticket that names the same one twice is refused", () => {
+  expect(accepts(queue([], [1, 1]))).toBe(false);
+});
+
 test("a queue without tickets is refused", () => {
   expect(accepts(queue())).toBe(false);
 });
