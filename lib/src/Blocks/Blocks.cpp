@@ -28,14 +28,7 @@ void Tidy(Rings& piece) {
     for (Ring& ring : piece) {
         DropStraightPoints(ring);
     }
-    Rings outer{std::move(piece.front())};
-    Rings holes(std::make_move_iterator(std::next(piece.begin())),
-                std::make_move_iterator(piece.end()));
-    MakeCanonical(outer);
-    MakeCanonical(holes);
-    piece = std::move(outer);
-    piece.insert(piece.end(), std::make_move_iterator(holes.begin()),
-                 std::make_move_iterator(holes.end()));
+    MakeCanonicalArea(piece);
 }
 
 // The District's Blocks, or std::nullopt when Clipper2 fails.

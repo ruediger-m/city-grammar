@@ -28,4 +28,9 @@ void DropStraightPoints(Ring& ring);
 /// counter-clockwise, or a hole, clockwise: the Clipper2 wrapper sets it from Clipper2's nesting.
 void MakeCanonical(Rings& rings);
 
+/// Puts one area, its outer ring first and then its holes, into the canonical form a Layout keeps
+/// of a piece: the outer ring stays first, canonical by itself, and the holes follow it,
+/// canonical among themselves (MakeCanonical). When the outer ring goes, the area is left empty.
+void MakeCanonicalArea(Rings& area);
+
 } // namespace CityGrammar::Detail
