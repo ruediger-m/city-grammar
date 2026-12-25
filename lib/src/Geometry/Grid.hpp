@@ -6,7 +6,7 @@
 
 // The grid every Layout coordinate lies on (ADR 0001): std::int64_t grid units of 1/1024 m, within
 // ±2^30 units of the Settlement's origin. Grid units never mix with metres: MetresToGu and
-// GuToMetres convert between them, and no other code scales by kGridUnitsPerMetre.
+// GuToMetres convert between them, and no other code in lib/ scales by kGridUnitsPerMetre.
 
 namespace CityGrammar::Detail {
 

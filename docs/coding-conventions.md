@@ -47,7 +47,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 
 ## Geometry
 
-- Positions in a Layout are `GridPoint`s: whole numbers of grid units, each 1/1024 m, within ±2³⁰ units. Only `MetresToGu` and `GuToMetres` convert, and no other code scales by `kGridUnitsPerMetre`.
+- Positions in a Layout are `GridPoint`s: whole numbers of grid units, each 1/1024 m, within ±2³⁰ units. Only `MetresToGu` and `GuToMetres` convert, and no other code in `lib/` scales by `kGridUnitsPerMetre`.
 - Decide on which side a point lies, or where two lines cross, with the exact functions in `Geometry/Predicates.hpp`, never with a tolerance.
 - Directions are vectors, and slopes are ratios, a rise over a run. No angles.
 - Clipper2 joins, cuts and offsets polygons, and only `Geometry/Clipper.cpp` calls it. Never use its round joins, which call `sin` and `cos`, nor its triangulator, which is in beta.
@@ -59,6 +59,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 - The command-line tool is tested as a program, by CTest cases in `tests/CMakeLists.txt` that run `tests/cli/CheckTool.cmake`, because only a separate process tells stdout, stderr and the exit code apart.
 - Our own code runs for real in tests. Only what the host passes in, the executor and the log sink, has fakes, in `tests/fakes/`.
 - Where systems differ, a test says what each one does. A test for one system is enough when the other can't reach the code.
+- A check we write ourselves has a test with a known mistake that it must reject, as `dependencies.self-test` does.
 
 ## Comments
 
