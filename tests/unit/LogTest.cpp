@@ -470,7 +470,7 @@ TEST(FileLogSink, OpenDeletesOnlyFilesWhoseNamesMatchThePattern) {
     EXPECT_EQ(RotatedNames(folder.Path()).size(), FileLogSink::kKeptLogs);
 }
 
-TEST(FileLogSink, OpenPrunesPastAFileWhoseNameIsNotUnicode) {
+TEST(FileLogSink, OpenPrunesOldLogsBesideAFileWhoseNameIsNotUnicode) {
     const TempFolder folder;
     const std::filesystem::path other = folder.Path() / NameThatIsNotUnicode();
     WriteText(other, "keep");
