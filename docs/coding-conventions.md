@@ -59,6 +59,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 - The command-line tool is tested as a program, by CTest cases in `tests/CMakeLists.txt` that run `tests/cli/CheckTool.cmake`, because only a separate process tells stdout, stderr and the exit code apart.
 - Our own code runs for real in tests. Only what the host passes in, the executor and the log sink, has fakes, in `tests/fakes/`.
 - Where systems differ, a test says what each one does. A test for one system is enough when the other can't reach the code.
+- A tolerance in a check is pinned by tests on both sides of its edge.
 - A check we write ourselves has a test with a known mistake that it must reject, as `dependencies.self-test` does.
 
 ## Comments
