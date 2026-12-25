@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <functional>
-#include <iterator>
 #include <optional>
 #include <span>
 #include <utility>
@@ -64,19 +63,14 @@ void CollectRings(const Clipper2Lib::PolyPath64& node, Rings& rings) {
 void CollectAreas(const Clipper2Lib::PolyPath64& node, std::vector<Rings>& areas) {
     for (const auto& outer : node) {
         Rings area{ToRing(*outer)};
-        MakeCanonical(area);
-        Rings holes;
         for (const auto& hole : *outer) {
-            holes.push_back(ToRing(*hole));
+            area.push_back(ToRing(*hole));
             CollectAreas(*hole, areas);
         }
-        if (area.empty()) {
-            continue;
+        MakeCanonicalArea(area);
+        if (!area.empty()) {
+            areas.push_back(std::move(area));
         }
-        MakeCanonical(holes);
-        area.insert(area.end(), std::make_move_iterator(holes.begin()),
-                    std::make_move_iterator(holes.end()));
-        areas.push_back(std::move(area));
     }
 }
 

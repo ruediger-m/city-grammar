@@ -10,6 +10,12 @@ namespace CityGrammar::Detail {
 /// fewer than 2^64 of them fits in Int128. Precondition: every point lies within the grid limit.
 [[nodiscard]] Int128 TwiceSignedArea(const Ring& ring) noexcept;
 
+/// Drops the points where a ring runs straight on, or turns straight back, until none is left or
+/// fewer than three points are. Clipper2 keeps such points where the pieces it joined or cut met,
+/// so they would show how a region was made. Exact. Precondition: every point lies within the grid
+/// limit.
+void DropStraightPoints(Ring& ring);
+
 /// Puts rings into the canonical form that the Layout keeps of Clipper2's output, so that how
 /// Clipper2 orders its work never shows (ADR 0001):
 /// - each ring loses repeated consecutive points, and a ring left with fewer than three goes;
@@ -21,5 +27,10 @@ namespace CityGrammar::Detail {
 /// order is total. Each ring keeps its orientation, which says whether it is an outer ring,
 /// counter-clockwise, or a hole, clockwise: the Clipper2 wrapper sets it from Clipper2's nesting.
 void MakeCanonical(Rings& rings);
+
+/// Puts one area, its outer ring first and then its holes, into the canonical form a Layout keeps
+/// of a piece: the outer ring stays first, canonical by itself, and the holes follow it,
+/// canonical among themselves (MakeCanonical). When the outer ring goes, the area is left empty.
+void MakeCanonicalArea(Rings& area);
 
 } // namespace CityGrammar::Detail
