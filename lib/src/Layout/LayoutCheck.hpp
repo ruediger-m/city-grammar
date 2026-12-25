@@ -87,7 +87,8 @@ struct LayoutMistake {
 };
 
 /// What rounding to the grid can leave between elements that should meet exactly, in grid units,
-/// about 2 mm: so much overlap between neighbours and so much gap between a Lot and its street.
+/// about 2 mm. So much overlap between neighbours, or so much gap between a Lot and its street, is
+/// not a mistake. CheckLayout says how much more it lets pass.
 inline constexpr std::int64_t kRoundingGu = 2;
 
 /// How much of a Lot's edge has to run along the land of the streets, in metres. An estimate.
@@ -95,7 +96,7 @@ inline constexpr double kMinStreetFrontM = 1.0;
 
 /// How far the land of the streets is grown to find the Lots along it, in grid units: twice
 /// kRoundingGu, so that a gap of kRoundingGu still leaves a band of Lot that the rounding of a
-/// slanted offset doesn't close.
+/// slanted offset doesn't close. So this, not kRoundingGu, is about where a gap becomes a mistake.
 inline constexpr std::int64_t kStreetReachGu = 2 * kRoundingGu;
 
 /// Every mistake CheckLayout finds in `layout`, sorted by kind and then by the elements they name,
@@ -103,10 +104,17 @@ inline constexpr std::int64_t kStreetReachGu = 2 * kRoundingGu;
 /// - The data: every LayoutMistake::Kind before BuildingsOverlap. When there are any of these, it
 ///   returns them alone, since the geometry functions need sound input.
 /// - Buildings overlap: two Footprints whose common area keeps something after it has been shrunk
-///   by kRoundingGu. Neighbours may share a wall.
-/// - A Lot doesn't reach a street: less than kMinStreetFrontM of its edge lies within kRoundingGu
-///   of the land of the streets (StreetLand). The length is estimated as half the perimeter of the
-///   part of the Lot within kStreetReachGu of that land.
+///   by kRoundingGu from every side. Neighbours may share a wall. Along a wall that runs along a
+///   grid axis, an overlap of up to 4 grid units passes and one of 5 is a mistake. Along a slanted
+///   wall, rounding moves this limit: in trials it lay between 2.6 and 7.2 grid units, so an
+///   overlap of 1 cm is always found.
+/// - A Lot doesn't reach a street: less than kMinStreetFrontM of its edge lies within
+///   kStreetReachGu of the land of the streets (StreetLand). Along an edge that runs along a grid
+///   axis, a gap of 3 grid units passes and one of 4 is a mistake. Along a slanted edge, rounding
+///   moves this limit: in trials it lay between 2.2 and 4.3 grid units. The length is estimated as
+///   half the perimeter of the part of the Lot within that reach, which adds the width of that
+///   part: a front up to 4 grid units shorter than kMinStreetFrontM passes, and up to 6 in trials
+///   with slanted edges.
 /// - The streets don't connect: they don't form one network through the points their centre lines
 ///   share, or two centre lines cross or touch without such a point.
 /// When Clipper2 fails, which on the grid is our bug (Geometry/Clipper.hpp), the check couldn't

@@ -23,7 +23,10 @@ using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::kGridLimitGu;
+using CityGrammar::Detail::kGridUnitsPerMetre;
+using CityGrammar::Detail::kMinStreetFrontM;
 using CityGrammar::Detail::kRoundingGu;
+using CityGrammar::Detail::kStreetReachGu;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutMistake;
 using CityGrammar::Detail::Lot;
@@ -61,6 +64,70 @@ Ring Moved(Ring ring, std::int64_t eastGu, std::int64_t northGu) {
 Layout WithLot4Away(std::int64_t gapGu) {
     Layout layout = Example();
     layout.mLots[4].mArea[0] = Moved(layout.mLots[4].mArea[0], gapGu, -gapGu);
+    return layout;
+}
+
+// A slanted direction whose steps have a whole length in grid units, so a rectangle along it lies
+// exactly on the grid. It runs north-east.
+struct Slant {
+    std::int64_t mEast = 0;
+    std::int64_t mNorth = 0;
+    std::int64_t mLength = 0;
+};
+
+constexpr Slant kSlant3To4{.mEast = 3, .mNorth = 4, .mLength = 5};
+constexpr Slant kSlant5To12{.mEast = 5, .mNorth = 12, .mLength = 13};
+constexpr Slant kSlant20To21{.mEast = 20, .mNorth = 21, .mLength = 29};
+
+// The point `along` steps further along `slant` and `left` steps to the left of it.
+GridPoint Step(const GridPoint& from, const Slant& slant, std::int64_t along, std::int64_t left) {
+    return {.mEast = from.mEast + (along * slant.mEast) - (left * slant.mNorth),
+            .mNorth = from.mNorth + (along * slant.mNorth) + (left * slant.mEast)};
+}
+
+// A rectangle along `slant` from its lowest corner, its sides in steps, as a canonical ring.
+Ring SlantedRectangle(const GridPoint& lowest, const Slant& slant, std::int64_t along,
+                      std::int64_t left) {
+    return {lowest, Step(lowest, slant, along, 0), Step(lowest, slant, along, left),
+            Step(lowest, slant, 0, left)};
+}
+
+// The example with a slanted street from the end of street 0, and lot 7 on its right, moved away
+// from its land by `offset`: a gap of (east * slant.mNorth - north * slant.mEast) / slant.mLength
+// grid units.
+Layout WithLot7AlongASlantedStreet(const Slant& slant, std::int64_t frontSteps,
+                                   const GridPoint& offset) {
+    constexpr std::int64_t kStepsPerHalfWidth = kGridUnitsPerMetre;
+    constexpr std::int64_t kStepsToLot = 5 * kGridUnitsPerMetre;
+    constexpr std::int64_t kLotDepthSteps = 2 * kGridUnitsPerMetre;
+    Layout layout = Example();
+    const GridPoint from = layout.mStreets[0].mCentreLine.back();
+    layout.mStreets.push_back({.mCentreLine = {from, Step(from, slant, 20 * kGridUnitsPerMetre, 0)},
+                               .mHalfWidthGu = kStepsPerHalfWidth * slant.mLength,
+                               .mIsMainStreet = false});
+    GridPoint lowest = Step(from, slant, kStepsToLot, -kStepsPerHalfWidth - kLotDepthSteps);
+    lowest.mEast += offset.mEast;
+    lowest.mNorth += offset.mNorth;
+    layout.mLots[7].mArea = {SlantedRectangle(lowest, slant, frontSteps, kLotDepthSteps)};
+    return layout;
+}
+
+// The example with two more buildings, which share a slanted wall. The right one, which is
+// shorter, is moved by `offset`: into the left one by
+// (north * slant.mEast - east * slant.mNorth) / slant.mLength grid units.
+Layout WithNeighboursAlongASlantedWall(const Slant& slant, const GridPoint& offset) {
+    constexpr std::int64_t kDepthSteps = 2 * kGridUnitsPerMetre;
+    Layout layout = Example();
+    const GridPoint wall = AtM(300, 300);
+    layout.mFootprints.push_back(
+        FootprintOn(7, SlantedRectangle(wall, slant, 2 * kGridUnitsPerMetre, kDepthSteps), 2,
+                    RoofType::Gabled, true));
+    const GridPoint lowest = Step(wall, slant, kGridUnitsPerMetre / 2, -kDepthSteps);
+    layout.mFootprints.push_back(
+        FootprintOn(7,
+                    Moved(SlantedRectangle(lowest, slant, kGridUnitsPerMetre, kDepthSteps),
+                          offset.mEast, offset.mNorth),
+                    2, RoofType::Gabled, true));
     return layout;
 }
 
@@ -225,6 +292,31 @@ TEST(LayoutCheck, FindsBuildingsThatOverlapBy1Cm) {
     EXPECT_EQ(Mistakes(layout), Lines{"Footprint 0 and Footprint 1 overlap"});
 }
 
+TEST(LayoutCheck, LetsNeighboursOverlapByFourGridUnitsAlongAStraightWall) {
+    // Footprint 1's west wall moves into footprint 0, its neighbour.
+    const auto overlapping = [](std::int64_t overlapGu) {
+        Layout layout = Example();
+        Ring& outline = layout.mFootprints[1].mOutline;
+        outline[0].mEast -= overlapGu;
+        outline[3].mEast -= overlapGu;
+        return layout;
+    };
+    // Shrinking takes kRoundingGu from both sides of the overlap.
+    EXPECT_EQ(Mistakes(overlapping(2 * kRoundingGu)), Lines{});
+    EXPECT_EQ(Mistakes(overlapping((2 * kRoundingGu) + 1)),
+              Lines{"Footprint 0 and Footprint 1 overlap"});
+}
+
+TEST(LayoutCheck, MovesTheLimitOfAnOverlapWithTheSlantOfTheWall) {
+    const Lines overlap{"Footprint 9 and Footprint 10 overlap"};
+    // 25/5 and 26/5 grid units.
+    EXPECT_EQ(Mistakes(WithNeighboursAlongASlantedWall(kSlant3To4, {-4, 3})), Lines{});
+    EXPECT_EQ(Mistakes(WithNeighboursAlongASlantedWall(kSlant3To4, {-5, 2})), overlap);
+    // 84/29 and 85/29 grid units.
+    EXPECT_EQ(Mistakes(WithNeighboursAlongASlantedWall(kSlant20To21, {-4, 0})), Lines{});
+    EXPECT_EQ(Mistakes(WithNeighboursAlongASlantedWall(kSlant20To21, {-5, -1})), overlap);
+}
+
 TEST(LayoutCheck, FindsABuildingInsideAnother) {
     Layout layout = Example();
     layout.mFootprints.push_back(
@@ -259,6 +351,22 @@ TEST(LayoutCheck, LetsALotLieTwoGridUnitsAwayFromItsStreet) {
     EXPECT_EQ(Mistakes(WithLot4Away(kRoundingGu)), Lines{});
 }
 
+TEST(LayoutCheck, FindsALotFourGridUnitsAwayFromItsStreet) {
+    EXPECT_EQ(Mistakes(WithLot4Away(kStreetReachGu - 1)), Lines{});
+    EXPECT_EQ(Mistakes(WithLot4Away(kStreetReachGu)), Lines{"Lot 4 doesn't reach a street"});
+}
+
+TEST(LayoutCheck, MovesTheLimitOfAGapWithTheSlantOfTheStreet) {
+    constexpr std::int64_t kFrontSteps = 5 * kGridUnitsPerMetre;
+    const Lines away{"Lot 7 doesn't reach a street"};
+    // 18/5 and 19/5 grid units.
+    EXPECT_EQ(Mistakes(WithLot7AlongASlantedStreet(kSlant3To4, kFrontSteps, {3, -2})), Lines{});
+    EXPECT_EQ(Mistakes(WithLot7AlongASlantedStreet(kSlant3To4, kFrontSteps, {4, -1})), away);
+    // 43/13 and 44/13 grid units.
+    EXPECT_EQ(Mistakes(WithLot7AlongASlantedStreet(kSlant5To12, kFrontSteps, {4, 1})), Lines{});
+    EXPECT_EQ(Mistakes(WithLot7AlongASlantedStreet(kSlant5To12, kFrontSteps, {2, -4})), away);
+}
+
 TEST(LayoutCheck, FindsALot10CmAwayFromItsStreet) {
     EXPECT_EQ(Mistakes(WithLot4Away(MetresToGu(0.1))), Lines{"Lot 4 doesn't reach a street"});
 }
@@ -285,8 +393,17 @@ TEST(LayoutCheck, WantsAFrontOf1MAlongTheLandOfTheStreets) {
                                   {.mEast = AtM(-40, 0).mEast, .mNorth = northEast.mNorth}}};
         return layout;
     };
-    EXPECT_EQ(Mistakes(withFront(MetresToGu(1.1))), Lines{});
-    EXPECT_EQ(Mistakes(withFront(MetresToGu(0.9))), Lines{"Lot 7 doesn't reach a street"});
+    // The estimate of the front adds the reach, so the limit lies that much below 1 m.
+    const std::int64_t shortestGu = MetresToGu(kMinStreetFrontM) - kStreetReachGu;
+    EXPECT_EQ(Mistakes(withFront(shortestGu)), Lines{});
+    EXPECT_EQ(Mistakes(withFront(shortestGu - 1)), Lines{"Lot 7 doesn't reach a street"});
+}
+
+TEST(LayoutCheck, WantsAFrontOf1MAlongTheLandOfASlantedStreet) {
+    // 1020 and 1015 grid units.
+    EXPECT_EQ(Mistakes(WithLot7AlongASlantedStreet(kSlant3To4, 204, {})), Lines{});
+    EXPECT_EQ(Mistakes(WithLot7AlongASlantedStreet(kSlant3To4, 203, {})),
+              Lines{"Lot 7 doesn't reach a street"});
 }
 
 TEST(LayoutCheck, FindsTwoStreetNetsWithoutAConnection) {
