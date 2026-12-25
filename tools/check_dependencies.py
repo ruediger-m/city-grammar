@@ -35,8 +35,11 @@ PUBLIC_HEADERS = {
 
 INCLUDE = re.compile(r'^\s*#\s*include\s*(?:"([^"]+)"|<([^>]+)>)', re.MULTILINE)
 
-# A CMake string, which keeps a # inside it, or a comment: a bracket comment or one to the line's end.
-CMAKE_STRING_OR_COMMENT = re.compile(r'("(?:\\.|[^"\\])*")|#\[(=*)\[.*?\]\2\]|#[^\n]*', re.DOTALL)
+# What keeps a # inside it in CMake, an escape, a string or a bracket argument, or else a comment: a
+# bracket comment or one to the line's end. Only the comments go.
+CMAKE_ARGUMENT_OR_COMMENT = re.compile(
+    r'(\\.|"(?:\\.|[^"\\])*"|\[(=*)\[.*?\]\2\])|#\[(=*)\[.*?\]\3\]|#[^\n]*', re.DOTALL
+)
 INTERNAL_TARGET = re.compile(r"(?<![\w-])city-grammar-internal(?![\w-])")
 
 
@@ -78,7 +81,7 @@ def library_problems(path: str, text: str) -> list[str]:
 def tool_problems(path: str, text: str, files: dict[str, str]) -> list[str]:
     """What is wrong with a file of the command-line tool, which may use only public headers."""
     if not path.endswith((".cpp", ".hpp")):
-        code = CMAKE_STRING_OR_COMMENT.sub(lambda match: match.group(1) or "", text)
+        code = CMAKE_ARGUMENT_OR_COMMENT.sub(lambda match: match.group(1) or "", text)
         if INTERNAL_TARGET.search(code):
             return [f"{path}: uses city-grammar-internal. The tool links city-grammar only."]
         return []
@@ -150,6 +153,8 @@ def self_test() -> None:
         ("cli/Options.hpp", "#include <High/A.hpp>"),
         ("cli/CMakeLists.txt", "target_link_libraries(tool PRIVATE city-grammar-internal)"),
         ("cli/CMakeLists.txt", '# a comment\ntarget_link_libraries(tool PRIVATE "#" city-grammar-internal)'),
+        ("cli/CMakeLists.txt", "set(hash [[#]])\ntarget_link_libraries(tool PRIVATE city-grammar-internal)"),
+        ("cli/CMakeLists.txt", "set(hash \\#)\ntarget_link_libraries(tool PRIVATE city-grammar-internal)"),
     ]
     for path, text in cases:
         found = problems({**good, path: text})
