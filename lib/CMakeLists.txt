@@ -28,6 +28,11 @@ target_sources(
         src/Geometry/Predicates.hpp
         src/Geometry/Rings.cpp
         src/Geometry/Rings.hpp
+        src/Layout/Layout.hpp
+        src/Layout/StreetLand.cpp
+        src/Layout/StreetLand.hpp
+        src/Plan/DrawLayout.cpp
+        src/Plan/DrawLayout.hpp
         src/Plan/Png.cpp
         src/Plan/Raster.cpp
         src/Plan/Raster.hpp
