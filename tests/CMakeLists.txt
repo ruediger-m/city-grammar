@@ -8,6 +8,8 @@ add_executable(
     fakes/FakeExecutors.hpp
     fakes/RecordingLogSink.hpp
     unit/AssertTest.cpp
+    unit/Blocks/BentNet.hpp
+    unit/Blocks/BlocksTest.cpp
     unit/DrawLayoutTest.cpp
     unit/ExecutorTest.cpp
     unit/FloatingPointTest.cpp

@@ -54,6 +54,20 @@ Int128 TwiceSignedArea(const Ring& ring) noexcept {
     return area;
 }
 
+void DropStraightPoints(Ring& ring) {
+    for (bool dropped = true; dropped && ring.size() >= 3;) {
+        dropped = false;
+        for (std::size_t i = 0; i < ring.size() && ring.size() >= 3; ++i) {
+            const GridPoint& before = ring[(i + ring.size() - 1) % ring.size()];
+            const GridPoint& after = ring[(i + 1) % ring.size()];
+            if (TwiceSignedArea(before, ring[i], after) == 0) {
+                ring.erase(ring.begin() + static_cast<std::ptrdiff_t>(i));
+                dropped = true;
+            }
+        }
+    }
+}
+
 void MakeCanonical(Rings& rings) {
     for (Ring& ring : rings) {
         DropRepeatedPoints(ring);
