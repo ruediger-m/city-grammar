@@ -11,6 +11,11 @@ a file in cli/, an include of <CityGrammar/...> names a public header, and an in
 brackets that starts with a private folder of the library is a mistake. Other includes in angle
 brackets, such as <vector> and <CLI/CLI.hpp>, are fine. Its CMake files must not use the target
 city-grammar-internal, although a comment may name it.
+
+What it doesn't find: it reads the text and never runs CMake or the preprocessor. So a target's name
+put together from variables, such as ${name}-internal, and an include directory in lib/src/ get
+through in the tool's CMake files. An include of <Basics/Hash.hpp> is still a mistake then, but one
+of <Hash.hpp>, found through the include directory lib/src/Basics/, or of a macro is not.
 """
 
 import posixpath
