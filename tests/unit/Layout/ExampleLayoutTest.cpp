@@ -223,7 +223,7 @@ TEST(ExampleLayout, HasEveryLotAtAStreet) {
     const std::optional<Rings> land = StreetLand(layout.mStreets);
     ASSERT_TRUE(land.has_value());
     // The land grown by one grid unit overlaps a Lot that touches it along an edge.
-    const std::optional<Rings> reach = OffsetRings(*land, 1, OffsetJoin::Miter);
+    const std::optional<Rings> reach = OffsetRings(*land, 1, OffsetJoin::Mitre);
     ASSERT_TRUE(reach.has_value());
     for (std::size_t lot = 0; lot < layout.mLots.size(); ++lot) {
         EXPECT_TRUE(Overlap(layout.mLots[lot].mArea, *reach)) << "lot " << lot;

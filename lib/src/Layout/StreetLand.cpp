@@ -38,7 +38,7 @@ std::vector<GridPoint> Neighbours(const Path& centreLine, std::size_t index) {
 // Appends the rings of `paths` widened by `halfWidthGu` to `rings`, or returns false when Clipper2
 // fails.
 bool AppendWidened(std::span<const Path> paths, std::int64_t halfWidthGu, Rings& rings) {
-    std::optional<Rings> widened = WidenPaths(paths, halfWidthGu, OffsetJoin::Miter, PathCap::Butt);
+    std::optional<Rings> widened = WidenPaths(paths, halfWidthGu, OffsetJoin::Mitre, PathCap::Butt);
     if (!widened) {
         return false;
     }
