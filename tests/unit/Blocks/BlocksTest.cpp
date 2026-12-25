@@ -172,12 +172,11 @@ TEST(Blocks, OfBentNetsLeaveTheStreetsFreeAndFillTheRestOfTheDistrict) {
     constexpr std::uint64_t kSeeds = 300;
     // 0.01 m², doubled as TwiceSignedArea gives it.
     const auto toleranceGu2 = static_cast<double>(2 * MetresToGu(1.0) * MetresToGu(1.0)) / 100.0;
-    std::size_t blockCount = 0;
     for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
         SCOPED_TRACE(seed);
         Layout layout = BentNet::Make(seed);
         AddBlocks(layout, 0);
-        blockCount += layout.mBlocks.size();
+        EXPECT_EQ(layout.mBlocks.size(), 36U);
         const std::optional<Rings> land = StreetLand(layout.mStreets);
         ASSERT_TRUE(land.has_value());
         const Rings& outline = layout.mDistricts[0].mOutline;
@@ -193,13 +192,12 @@ TEST(Blocks, OfBentNetsLeaveTheStreetsFreeAndFillTheRestOfTheDistrict) {
             blockArea = blockArea + TwiceSignedArea(block.mArea);
         }
 
-        // Where no piece was too thin, the Blocks and the streets' land fill the District.
+        // Where no piece was too thin, the Blocks and the streets' land fill the District. A bent
+        // net makes no piece too thin, so the check holds for every seed and none is skipped.
         const std::optional<std::vector<Rings>> pieces =
             BooleanAreas(BooleanOperation::Difference, outline, *land);
         ASSERT_TRUE(pieces.has_value());
-        if (pieces->size() != layout.mBlocks.size()) {
-            continue;
-        }
+        ASSERT_EQ(pieces->size(), layout.mBlocks.size());
         const std::optional<Rings> landInside =
             Boolean(BooleanOperation::Intersection, *land, outline);
         ASSERT_TRUE(landInside.has_value());
@@ -207,6 +205,4 @@ TEST(Blocks, OfBentNetsLeaveTheStreetsFreeAndFillTheRestOfTheDistrict) {
             TwiceSignedArea(outline) - TwiceSignedArea(*landInside) - blockArea;
         EXPECT_LE(std::abs(ToDouble(difference)), toleranceGu2);
     }
-    // About 36 Blocks for each net.
-    EXPECT_EQ(blockCount, kSeeds * 36);
 }
