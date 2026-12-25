@@ -42,6 +42,9 @@ CMAKE_ARGUMENT_OR_COMMENT = re.compile(
 )
 INTERNAL_TARGET = re.compile(r"(?<![\w-])city-grammar-internal(?![\w-])")
 
+# The endings of C++ files, sources and headers.
+CPP_SUFFIXES = (".cpp", ".cc", ".cxx", ".hpp", ".h", ".hh", ".hxx", ".ipp", ".inl")
+
 
 def is_private(angle_header: str) -> bool:
     """Whether a header in angle brackets starts with one of the library's private folders."""
@@ -78,13 +81,21 @@ def library_problems(path: str, text: str) -> list[str]:
     return found
 
 
+def is_cmake(path: str) -> bool:
+    """Whether a file holds CMake code."""
+    return path.endswith((".cmake", "/CMakeLists.txt"))
+
+
+def tool_cmake_problems(path: str, text: str) -> list[str]:
+    """What is wrong with a CMake file of the command-line tool, which links city-grammar only."""
+    code = CMAKE_ARGUMENT_OR_COMMENT.sub(lambda match: match.group(1) or "", text)
+    if INTERNAL_TARGET.search(code):
+        return [f"{path}: uses city-grammar-internal. The tool links city-grammar only."]
+    return []
+
+
 def tool_problems(path: str, text: str, files: dict[str, str]) -> list[str]:
-    """What is wrong with a file of the command-line tool, which may use only public headers."""
-    if not path.endswith((".cpp", ".hpp")):
-        code = CMAKE_ARGUMENT_OR_COMMENT.sub(lambda match: match.group(1) or "", text)
-        if INTERNAL_TARGET.search(code):
-            return [f"{path}: uses city-grammar-internal. The tool links city-grammar only."]
-        return []
+    """What is wrong with a C++ file of the command-line tool, which may use only public headers."""
     found = []
     for quoted_header, angle_header in INCLUDE.findall(text):
         if quoted_header:
@@ -105,6 +116,8 @@ def problems(files: dict[str, str]) -> list[str]:
     for path, text in sorted(files.items()):
         if path.startswith("lib/"):
             found += library_problems(path, text)
+        elif is_cmake(path):
+            found += tool_cmake_problems(path, text)
         else:
             found += tool_problems(path, text, files)
     return found
@@ -126,6 +139,7 @@ def self_test() -> None:
             '#include "Options.hpp"\n#include <CityGrammar/High.hpp>\n#include <CLI/CLI.hpp>\n#include <vector>\n'
         ),
         "cli/Options.hpp": "#include <string>\n",
+        "cli/Format/Text.h": '#include "../Options.hpp"\n',
         "cli/CMakeLists.txt": (
             "# It links city-grammar, never city-grammar-internal (ADR 0002).\n"
             "add_executable(tool Main.cpp) #[[ not city-grammar-internal ]]\n"
@@ -151,7 +165,9 @@ def self_test() -> None:
         ("cli/Main.cpp", "#include <CityGrammar/Missing.hpp>"),
         ("cli/Main.cpp", "#include <Low/B.hpp>"),
         ("cli/Options.hpp", "#include <High/A.hpp>"),
+        ("cli/Format/Text.h", "#include <Low/B.hpp>"),
         ("cli/CMakeLists.txt", "target_link_libraries(tool PRIVATE city-grammar-internal)"),
+        ("cli/Format/Text.cmake", "target_link_libraries(tool PRIVATE city-grammar-internal)"),
         ("cli/CMakeLists.txt", '# a comment\ntarget_link_libraries(tool PRIVATE "#" city-grammar-internal)'),
         ("cli/CMakeLists.txt", "set(hash [[#]])\ntarget_link_libraries(tool PRIVATE city-grammar-internal)"),
         ("cli/CMakeLists.txt", "set(hash \\#)\ntarget_link_libraries(tool PRIVATE city-grammar-internal)"),
@@ -163,9 +179,12 @@ def self_test() -> None:
 
 
 def main() -> int:
-    paths = [path for folder in ("lib/include", "lib/src", "cli") for path in (ROOT / folder).rglob("*.[ch]pp")]
-    paths += (ROOT / "cli").rglob("CMakeLists.txt")
-    paths += (ROOT / "cli").rglob("*.cmake")
+    paths = [
+        path
+        for folder in ("lib/include", "lib/src", "cli")
+        for path in (ROOT / folder).rglob("*")
+        if path.is_file() and (path.suffix in CPP_SUFFIXES or (folder == "cli" and is_cmake(path.as_posix())))
+    ]
     files = {path.relative_to(ROOT).as_posix(): path.read_text(encoding="utf-8") for path in paths}
     found = problems(files)
     for problem in found:
