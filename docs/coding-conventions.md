@@ -60,6 +60,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 - Our own code runs for real in tests. Only what the host passes in, the executor and the log sink, has fakes, in `tests/fakes/`.
 - Where systems differ, a test says what each one does. A test for one system is enough when the other can't reach the code.
 - A check we write ourselves has a test with a known mistake that it must reject, as `dependencies.self-test` does.
+- Where a check of ours scans text and can't tell whether a mention is a use, it counts as one if the false alarm is easy to avoid. For example, `city-grammar-internal` in the text of a `message()` in `cli/CMakeLists.txt` is a mistake, because the message can use other words.
 
 ## Comments
 

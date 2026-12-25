@@ -189,6 +189,8 @@ def self_test() -> None:
         ("cli/CMakeLists.txt", '# a comment\nset(hash "#")\n' + link_internal, uses_internal),
         ("cli/CMakeLists.txt", "set(hash [[#]])\n" + link_internal, uses_internal),
         ("cli/CMakeLists.txt", "set(hash \\#)\n" + link_internal, uses_internal),
+        # A string that names the target counts as a use. It can use other words.
+        ("cli/CMakeLists.txt", 'message(STATUS "not city-grammar-internal")', uses_internal),
     ]
     for path, text, reason in cases:
         found = problems({**good, path: text})
