@@ -1,0 +1,363 @@
+#include "Layout/LayoutCheck.hpp"
+
+#include "ExampleLayout.hpp"
+#include "Geometry/Grid.hpp"
+#include "Layout/Layout.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <string>
+#include <utility>
+#include <vector>
+
+// The check finds every kind of mistake in a changed copy of the example Layout, names the right
+// elements, and lets through what rounding to the grid leaves between elements that should meet.
+
+using CityGrammar::Detail::Block;
+using CityGrammar::Detail::CheckLayout;
+using CityGrammar::Detail::Describe;
+using CityGrammar::Detail::Footprint;
+using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::kGridLimitGu;
+using CityGrammar::Detail::kRoundingGu;
+using CityGrammar::Detail::Layout;
+using CityGrammar::Detail::LayoutMistake;
+using CityGrammar::Detail::Lot;
+using CityGrammar::Detail::MetresToGu;
+using CityGrammar::Detail::Ring;
+using CityGrammar::Detail::RoofType;
+using CityGrammar::Detail::Street;
+using ExampleLayout::AtM;
+using ExampleLayout::Example;
+using ExampleLayout::FootprintOn;
+using ExampleLayout::RectangleM;
+
+namespace {
+
+// What the check finds, as lines of text, so a failing test says what it found.
+std::vector<std::string> Mistakes(const Layout& layout) {
+    std::vector<std::string> lines;
+    for (const LayoutMistake& mistake : CheckLayout(layout)) {
+        lines.push_back(Describe(mistake));
+    }
+    return lines;
+}
+
+// A ring moved by whole grid units.
+Ring Moved(Ring ring, std::int64_t eastGu, std::int64_t northGu) {
+    for (GridPoint& point : ring) {
+        point.mEast += eastGu;
+        point.mNorth += northGu;
+    }
+    return ring;
+}
+
+// The example with lot 4, which lies south of street 0 and east of street 1, moved away from both
+// by `gapGu` grid units.
+Layout WithLot4Away(std::int64_t gapGu) {
+    Layout layout = Example();
+    layout.mLots[4].mArea[0] = Moved(layout.mLots[4].mArea[0], gapGu, -gapGu);
+    return layout;
+}
+
+using Lines = std::vector<std::string>;
+
+// A grid point given in metres, which needn't be whole.
+GridPoint AtExactM(double eastM, double northM) {
+    return {.mEast = MetresToGu(eastM), .mNorth = MetresToGu(northM)};
+}
+
+// A town of `blocksPerSide` by `blocksPerSide` square Blocks between streets 10 m wide, every 70 m
+// along both axes. Each Block holds two rows of 7 Lots, each row along a street, and each Lot a
+// building at its front that shares its walls with the neighbours in its row. The Lots are 60/7 m
+// wide, so their corners are rounded to the grid.
+Layout TerracedTown(int blocksPerSide) {
+    constexpr double kSpacingM = 70.0;
+    constexpr double kHalfWidthM = 5.0;
+    constexpr int kLotsPerRow = 7;
+    constexpr double kLotDepthM = 30.0;
+    constexpr double kBuildingDepthM = 12.0;
+    const double sideM = kSpacingM * blocksPerSide;
+    Layout layout;
+    layout.mDistricts.push_back({.mOutline = {{AtExactM(0, 0), AtExactM(sideM, 0),
+                                               AtExactM(sideM, sideM), AtExactM(0, sideM)}},
+                                 .mEra = "Gründerzeit",
+                                 .mDistrictKind = "Tenements"});
+    // Each street holds every point where it crosses another.
+    for (int line = 0; line <= blocksPerSide; ++line) {
+        Street eastWest{.mHalfWidthGu = MetresToGu(kHalfWidthM), .mIsMainStreet = false};
+        Street southNorth = eastWest;
+        for (int crossing = 0; crossing <= blocksPerSide; ++crossing) {
+            eastWest.mCentreLine.push_back(AtExactM(kSpacingM * crossing, kSpacingM * line));
+            southNorth.mCentreLine.push_back(AtExactM(kSpacingM * line, kSpacingM * crossing));
+        }
+        layout.mStreets.push_back(eastWest);
+        layout.mStreets.push_back(southNorth);
+    }
+    const auto rectangle = [](double westM, double southM, double eastM, double northM) {
+        return Ring{AtExactM(westM, southM), AtExactM(eastM, southM), AtExactM(eastM, northM),
+                    AtExactM(westM, northM)};
+    };
+    for (int column = 0; column < blocksPerSide; ++column) {
+        for (int row = 0; row < blocksPerSide; ++row) {
+            const double westM = (kSpacingM * column) + kHalfWidthM;
+            const double southM = (kSpacingM * row) + kHalfWidthM;
+            const double eastM = (kSpacingM * (column + 1)) - kHalfWidthM;
+            const double northM = (kSpacingM * (row + 1)) - kHalfWidthM;
+            const auto block = static_cast<std::uint32_t>(layout.mBlocks.size());
+            layout.mBlocks.push_back(
+                Block{.mDistrict = 0, .mArea = {rectangle(westM, southM, eastM, northM)}});
+            for (const bool south : {true, false}) {
+                for (int each = 0; each < kLotsPerRow; ++each) {
+                    const double lotWestM = westM + ((eastM - westM) * each / kLotsPerRow);
+                    const double lotEastM = westM + ((eastM - westM) * (each + 1) / kLotsPerRow);
+                    const double lotSouthM = south ? southM : northM - kLotDepthM;
+                    const auto lot = static_cast<std::uint32_t>(layout.mLots.size());
+                    layout.mLots.push_back(Lot{.mBlock = block,
+                                               .mArea = {rectangle(lotWestM, lotSouthM, lotEastM,
+                                                                   lotSouthM + kLotDepthM)}});
+                    const double buildingSouthM = south ? southM : northM - kBuildingDepthM;
+                    Footprint building = FootprintOn(lot,
+                                                     rectangle(lotWestM, buildingSouthM, lotEastM,
+                                                               buildingSouthM + kBuildingDepthM),
+                                                     4, RoofType::Gabled, true);
+                    building.mSharedWalls[ExampleLayout::kEastEdge] = each + 1 < kLotsPerRow;
+                    building.mSharedWalls[ExampleLayout::kWestEdge] = each > 0;
+                    layout.mFootprints.push_back(std::move(building));
+                }
+            }
+        }
+    }
+    return layout;
+}
+
+} // namespace
+
+TEST(LayoutCheck, FindsNoMistakeInTheExampleOrAnEmptyLayout) {
+    EXPECT_EQ(Mistakes(Example()), Lines{});
+    EXPECT_EQ(Mistakes(Layout{}), Lines{});
+}
+
+TEST(LayoutCheck, FindsAnIndexOutsideItsList) {
+    Layout layout = Example();
+    layout.mFootprints[2].mLot = 99;
+    layout.mLots[5].mBlock = 4;
+    layout.mBlocks[1].mDistrict = 2;
+    EXPECT_EQ(Mistakes(layout), (Lines{"Block 1 names District 2, which isn't in the Layout",
+                                       "Lot 5 names Block 4, which isn't in the Layout",
+                                       "Footprint 2 names Lot 99, which isn't in the Layout"}));
+}
+
+TEST(LayoutCheck, FindsAPointOutsideTheGridLimit) {
+    Layout layout = Example();
+    layout.mBlocks[2].mArea[0][1].mEast = kGridLimitGu + 1;
+    EXPECT_EQ(Mistakes(layout), Lines{"Block 2 has a point outside the grid limit"});
+}
+
+TEST(LayoutCheck, FindsAStreetWhoseLandReachesBeyondTheGridLimit) {
+    Layout layout = Example();
+    // The point itself is within the limit, but not the street's land around it.
+    layout.mStreets[1].mCentreLine.back().mNorth = kGridLimitGu - MetresToGu(6.0);
+    EXPECT_EQ(Mistakes(layout), Lines{"street 1 has a point outside the grid limit"});
+}
+
+TEST(LayoutCheck, FindsARingThatIsNotSimple) {
+    Layout layout = Example();
+    // A bow tie: its second and fourth edges cross.
+    std::swap(layout.mLots[3].mArea[0][2], layout.mLots[3].mArea[0][3]);
+    EXPECT_EQ(Mistakes(layout), Lines{"Lot 3 has a ring that isn't simple"});
+}
+
+TEST(LayoutCheck, FindsRingsThatAreNotCanonical) {
+    Layout layout = Example();
+    // Footprint 3 starts at its second point, lot 2 runs clockwise, District 1 has its hole first,
+    // Block 0 has no rings at all, and Block 3 a ring of two points.
+    Ring& outline = layout.mFootprints[3].mOutline;
+    std::rotate(outline.begin(), outline.begin() + 1, outline.end());
+    std::reverse(layout.mLots[2].mArea[0].begin(), layout.mLots[2].mArea[0].end());
+    std::swap(layout.mDistricts[1].mOutline[0], layout.mDistricts[1].mOutline[1]);
+    layout.mBlocks[0].mArea.clear();
+    layout.mBlocks[3].mArea[0].resize(2);
+    EXPECT_EQ(Mistakes(layout), (Lines{"District 1 has rings that aren't canonical",
+                                       "Block 0 has rings that aren't canonical",
+                                       "Block 3 has rings that aren't canonical",
+                                       "Lot 2 has rings that aren't canonical",
+                                       "Footprint 3 has rings that aren't canonical"}));
+}
+
+TEST(LayoutCheck, FindsAStreetsMistakesInItsData) {
+    Layout layout = Example();
+    layout.mStreets[0].mCentreLine.resize(1);
+    layout.mStreets[1].mCentreLine.insert(layout.mStreets[1].mCentreLine.begin() + 1,
+                                          layout.mStreets[1].mCentreLine[1]);
+    layout.mStreets[2].mHalfWidthGu = 0;
+    EXPECT_EQ(Mistakes(layout), (Lines{"street 0 has a centre line of fewer than two points",
+                                       "street 1 has a point twice in a row on its centre line",
+                                       "street 2 has a half width of 0 or less"}));
+}
+
+TEST(LayoutCheck, FindsAFootprintsMistakesInItsData) {
+    Layout layout = Example();
+    layout.mFootprints[4].mStoreys = 0;
+    layout.mFootprints[6].mSharedWalls.pop_back();
+    EXPECT_EQ(Mistakes(layout), (Lines{"Footprint 4 has fewer than one storey",
+                                       "Footprint 6 hasn't one shared-wall entry for each edge"}));
+}
+
+TEST(LayoutCheck, ChecksNoGeometryWhenTheDataHasMistakes) {
+    Layout layout = Example();
+    layout.mFootprints[1].mOutline = layout.mFootprints[0].mOutline;
+    layout.mStreets.pop_back();
+    layout.mFootprints[7].mStoreys = 0;
+    EXPECT_EQ(Mistakes(layout), Lines{"Footprint 7 has fewer than one storey"});
+}
+
+TEST(LayoutCheck, FindsBuildingsThatOverlapBy1Cm) {
+    Layout layout = Example();
+    // Footprint 1's west wall moves 1 cm into footprint 0, its neighbour.
+    Ring& outline = layout.mFootprints[1].mOutline;
+    outline[0].mEast -= MetresToGu(0.01);
+    outline[3].mEast -= MetresToGu(0.01);
+    EXPECT_EQ(Mistakes(layout), Lines{"Footprint 0 and Footprint 1 overlap"});
+}
+
+TEST(LayoutCheck, FindsABuildingInsideAnother) {
+    Layout layout = Example();
+    layout.mFootprints.push_back(
+        FootprintOn(5, RectangleM(115, 15, 125, 25), 1, RoofType::Flat, false));
+    EXPECT_EQ(Mistakes(layout), Lines{"Footprint 6 and Footprint 9 overlap"});
+}
+
+TEST(LayoutCheck, LetsNeighboursOverlapByRoundingAlongASlantedWall) {
+    // Two neighbours on lot 3 share a slanted wall from (20, 50) to (23, 68), and the east one is
+    // deeper. The west one's north-east corner lies on the wall at 21.83 m east, which isn't on the
+    // grid: rounded the wrong way, 1 grid unit into its neighbour.
+    Layout layout = Example();
+    layout.mFootprints.erase(layout.mFootprints.begin() + 4);
+    const GridPoint wallCorner{.mEast = AtM(20, 0).mEast + ((MetresToGu(3.0) * 11) / 18) + 1,
+                               .mNorth = AtM(0, 61).mNorth};
+    Footprint west = FootprintOn(3, {AtM(8, 50), AtM(20, 50), wallCorner, AtM(8, 61)}, 2,
+                                 RoofType::Gabled, true);
+    west.mSharedWalls[1] = true;
+    Footprint east = FootprintOn(3, {AtM(20, 50), AtM(34, 50), AtM(34, 68), AtM(23, 68)}, 3,
+                                 RoofType::Gabled, true);
+    east.mSharedWalls[3] = true;
+    layout.mFootprints.push_back(west);
+    layout.mFootprints.push_back(east);
+    EXPECT_EQ(Mistakes(layout), Lines{});
+
+    // 1 cm further east, the overlap counts.
+    layout.mFootprints[layout.mFootprints.size() - 2].mOutline[2].mEast += MetresToGu(0.01);
+    EXPECT_EQ(Mistakes(layout), Lines{"Footprint 8 and Footprint 9 overlap"});
+}
+
+TEST(LayoutCheck, LetsALotLieTwoGridUnitsAwayFromItsStreet) {
+    EXPECT_EQ(Mistakes(WithLot4Away(kRoundingGu)), Lines{});
+}
+
+TEST(LayoutCheck, FindsALot10CmAwayFromItsStreet) {
+    EXPECT_EQ(Mistakes(WithLot4Away(MetresToGu(0.1))), Lines{"Lot 4 doesn't reach a street"});
+}
+
+TEST(LayoutCheck, FindsALotThatTouchesTheLandOfTheStreetsOnlyAtACorner) {
+    Layout layout = Example();
+    // Street 0 ends at 180 m east, and its land at 6 m north: the Lot touches its corner.
+    layout.mLots[6].mArea = {RectangleM(180, 6, 200, 26)};
+    // A Lot rotated by 45°, whose lowest corner touches the side of street 0's land.
+    layout.mLots[7].mArea = {{AtM(-40, 6), AtM(-30, 16), AtM(-40, 26), AtM(-50, 16)}};
+    EXPECT_EQ(Mistakes(layout),
+              (Lines{"Lot 6 doesn't reach a street", "Lot 7 doesn't reach a street"}));
+}
+
+TEST(LayoutCheck, WantsAFrontOf1MAlongTheLandOfTheStreets) {
+    // Lot 7 becomes a strip west of street 1's land, which it touches along its east edge.
+    const auto withFront = [](std::int64_t frontGu) {
+        Layout layout = Example();
+        const GridPoint southEast = AtM(-6, 20);
+        const GridPoint northEast{.mEast = southEast.mEast, .mNorth = southEast.mNorth + frontGu};
+        layout.mLots[7].mArea = {{AtM(-40, 20),
+                                  southEast,
+                                  northEast,
+                                  {.mEast = AtM(-40, 0).mEast, .mNorth = northEast.mNorth}}};
+        return layout;
+    };
+    EXPECT_EQ(Mistakes(withFront(MetresToGu(1.1))), Lines{});
+    EXPECT_EQ(Mistakes(withFront(MetresToGu(0.9))), Lines{"Lot 7 doesn't reach a street"});
+}
+
+TEST(LayoutCheck, FindsTwoStreetNetsWithoutAConnection) {
+    Layout layout = Example();
+    // Streets 3 and 4 meet at a corner, north-west of the others and apart from them.
+    layout.mStreets.push_back({.mCentreLine = {AtM(-80, 160), AtM(-30, 160)},
+                               .mHalfWidthGu = MetresToGu(4.0),
+                               .mIsMainStreet = false});
+    layout.mStreets.push_back({.mCentreLine = {AtM(-30, 160), AtM(-30, 120)},
+                               .mHalfWidthGu = MetresToGu(4.0),
+                               .mIsMainStreet = false});
+    EXPECT_EQ(Mistakes(layout), Lines{"street 3 has no connection to street 0"});
+}
+
+TEST(LayoutCheck, FindsStreetsThatMeetWithoutASharedPoint) {
+    Layout layout = Example();
+    // Street 3 ends on street 0's centre line, at a point street 0 doesn't hold.
+    layout.mStreets.push_back({.mCentreLine = {AtM(50, -60), AtM(50, 0)},
+                               .mHalfWidthGu = MetresToGu(4.0),
+                               .mIsMainStreet = false});
+    // Street 4 holds the point where it crosses street 2, but street 2 doesn't.
+    layout.mStreets.push_back({.mCentreLine = {AtM(100, 50), AtM(140, 50)},
+                               .mHalfWidthGu = MetresToGu(4.0),
+                               .mIsMainStreet = false});
+    // Both cut through Blocks, which this check doesn't look at.
+    EXPECT_EQ(Mistakes(layout), (Lines{"street 3 has no connection to street 0",
+                                       "street 4 has no connection to street 0",
+                                       "street 0 and street 3 meet without a shared point",
+                                       "street 2 and street 4 meet without a shared point"}));
+}
+
+TEST(LayoutCheck, FindsStreetsThatCrossOrRunAlongEachOther) {
+    Layout layout = Example();
+    // Street 3 starts on street 1 and crosses street 2, both between their points. Street 4 starts
+    // at a point streets 0 and 2 hold, then runs along street 0.
+    layout.mStreets.push_back({.mCentreLine = {AtM(0, 50), AtM(140, 50)},
+                               .mHalfWidthGu = MetresToGu(4.0),
+                               .mIsMainStreet = false});
+    layout.mStreets.push_back({.mCentreLine = {AtM(100, 0), AtM(120, 0)},
+                               .mHalfWidthGu = MetresToGu(4.0),
+                               .mIsMainStreet = false});
+    EXPECT_EQ(Mistakes(layout), (Lines{"street 3 has no connection to street 0",
+                                       "street 0 and street 4 meet without a shared point",
+                                       "street 1 and street 3 meet without a shared point",
+                                       "street 2 and street 3 meet without a shared point"}));
+}
+
+TEST(LayoutCheck, ReportsItsMistakesInTheSameOrderWhateverTheOrderOfFinding) {
+    Layout layout = Example();
+    layout.mFootprints[8].mStoreys = 0;
+    layout.mFootprints[0].mStoreys = 0;
+    layout.mLots[0].mBlock = 7;
+    const std::vector<LayoutMistake> found = CheckLayout(layout);
+    ASSERT_EQ(found.size(), 3U);
+    EXPECT_EQ(Describe(found[0]), "Lot 0 names Block 7, which isn't in the Layout");
+    EXPECT_EQ(Describe(found[1]), "Footprint 0 has fewer than one storey");
+    EXPECT_EQ(Describe(found[2]), "Footprint 8 has fewer than one storey");
+    EXPECT_EQ(CheckLayout(layout), found);
+}
+
+TEST(LayoutCheck, FindsNoMistakeInATownOfMoreThan5000Buildings) {
+    // The pull request that added the check says how long it takes; no test depends on the time.
+    const Layout town = TerracedTown(19);
+    ASSERT_GE(town.mFootprints.size(), 5000U);
+    EXPECT_EQ(Mistakes(town), Lines{});
+
+    // A building at the far end of the town, 1 cm deeper into the neighbour on its west.
+    Layout overlapping = town;
+    const std::size_t last = overlapping.mFootprints.size() - 1;
+    overlapping.mFootprints[last].mOutline[0].mEast -= MetresToGu(0.01);
+    overlapping.mFootprints[last].mOutline[3].mEast -= MetresToGu(0.01);
+    EXPECT_EQ(Mistakes(overlapping),
+              Lines{std::format("Footprint {} and Footprint {} overlap", last - 1, last)});
+}

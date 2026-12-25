@@ -1,0 +1,120 @@
+#pragma once
+
+#include "Layout/Layout.hpp"
+
+#include <compare>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+// The check every generated Layout has to pass, whatever its seed: it finds basic mistakes, so the
+// tests of each generation step can call it. First it checks the data itself, which the geometry
+// functions need to be sound; only when that has no mistakes does it look at the geometry.
+//
+// Adding a check: give its mistakes a LayoutMistake::Kind, at the end of the data mistakes or of
+// the geometry ones, a line in Describe, and a function in the list of LayoutCheck.cpp.
+
+namespace CityGrammar::Detail {
+
+/// The kinds of element a Layout holds, each in a list of its own.
+enum class LayoutElement : std::uint8_t {
+    District,
+    Street,
+    Block,
+    Lot,
+    Footprint,
+};
+
+/// An element of a Layout: its kind and its index in its list.
+struct ElementIndex {
+    LayoutElement mElement = LayoutElement::District;
+    std::uint32_t mIndex = 0;
+
+    friend auto operator<=>(const ElementIndex&, const ElementIndex&) = default;
+};
+
+/// A mistake that CheckLayout found, with the elements it concerns.
+struct LayoutMistake {
+    /// What the mistake is. Mistakes are reported in this order.
+    enum class Kind : std::uint8_t {
+        // The data itself. When there are any of these, the geometry isn't checked.
+
+        /// mFirst names an element that isn't there, mSecond: a Block's District, a Lot's Block or
+        /// a Footprint's Lot.
+        IndexOutOfRange,
+        /// mFirst has a point outside the grid limit. For a street, its land has to fit too: every
+        /// point lies within the limit less twice its half width and kStreetReachGu.
+        PointOutsideGridLimit,
+        /// mFirst has a ring that isn't a simple polygon.
+        RingNotSimple,
+        /// mFirst has rings not in the canonical form a Layout keeps: none, a ring of fewer than
+        /// three points, one that doesn't start at its lowest point, an outer ring that doesn't run
+        /// counter-clockwise or a hole that doesn't run clockwise, or holes out of order.
+        RingNotCanonical,
+        /// Street mFirst has a centre line of fewer than two points.
+        CentreLineTooShort,
+        /// Street mFirst has the same point twice in a row on its centre line.
+        CentreLineRepeatsPoint,
+        /// Street mFirst has a half width of 0 or less.
+        HalfWidthNotPositive,
+        /// Footprint mFirst has fewer than one storey.
+        TooFewStoreys,
+        /// Footprint mFirst hasn't one shared-wall entry for each edge of its outline.
+        SharedWallsNotOnePerEdge,
+
+        // The geometry.
+
+        /// Footprints mFirst and mSecond overlap by more than rounding to the grid explains.
+        BuildingsOverlap,
+        /// Lot mFirst runs along the land of the streets for less than kMinStreetFrontM.
+        LotAwayFromStreets,
+        /// Street mSecond has no connection to street mFirst, the first street of the Layout,
+        /// through points that centre lines share. Reported once for each network apart from
+        /// street 0's, by its first street.
+        StreetsNotConnected,
+        /// The centre lines of streets mFirst and mSecond cross, touch or run along each other
+        /// other than at a point that both hold.
+        StreetsMeetWithoutSharedPoint,
+    };
+
+    Kind mKind = Kind::IndexOutOfRange;
+    ElementIndex mFirst = {};
+    /// The second element, for a mistake that concerns two.
+    std::optional<ElementIndex> mSecond = std::nullopt;
+
+    friend auto operator<=>(const LayoutMistake&, const LayoutMistake&) = default;
+};
+
+/// What rounding to the grid can leave between elements that should meet exactly, in grid units,
+/// about 2 mm: so much overlap between neighbours and so much gap between a Lot and its street.
+inline constexpr std::int64_t kRoundingGu = 2;
+
+/// How much of a Lot's edge has to run along the land of the streets, in metres. An estimate.
+inline constexpr double kMinStreetFrontM = 1.0;
+
+/// How far the land of the streets is grown to find the Lots along it, in grid units: twice
+/// kRoundingGu, so that a gap of kRoundingGu still leaves a band of Lot that the rounding of a
+/// slanted offset doesn't close.
+inline constexpr std::int64_t kStreetReachGu = 2 * kRoundingGu;
+
+/// Every mistake CheckLayout finds in `layout`, sorted by kind and then by the elements they name,
+/// each once; empty when there is none. The checks:
+/// - The data: every LayoutMistake::Kind before BuildingsOverlap. When there are any of these, it
+///   returns them alone, since the geometry functions need sound input.
+/// - Buildings overlap: two Footprints whose common area keeps something after it has been shrunk
+///   by kRoundingGu. Neighbours may share a wall.
+/// - A Lot doesn't reach a street: less than kMinStreetFrontM of its edge lies within kRoundingGu
+///   of the land of the streets (StreetLand). The length is estimated as half the perimeter of the
+///   part of the Lot within kStreetReachGu of that land.
+/// - The streets don't connect: they don't form one network through the points their centre lines
+///   share, or two centre lines cross or touch without such a point.
+/// When Clipper2 fails, which on the grid is our bug (Geometry/Clipper.hpp), the check couldn't
+/// show the elements sound, so it reports the mistake it was looking for.
+[[nodiscard]] std::vector<LayoutMistake> CheckLayout(const Layout& layout) noexcept;
+
+/// A mistake as one line of text that names the elements to look at, such as
+/// "Footprint 0 and Footprint 1 overlap".
+[[nodiscard]] std::string Describe(const LayoutMistake& mistake);
+
+} // namespace CityGrammar::Detail

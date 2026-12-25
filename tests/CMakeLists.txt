@@ -20,6 +20,7 @@ add_executable(
     unit/HashTest.cpp
     unit/Layout/ExampleLayout.hpp
     unit/Layout/ExampleLayoutTest.cpp
+    unit/Layout/LayoutCheckTest.cpp
     unit/Layout/StreetLandTest.cpp
     unit/LogTest.cpp
     unit/PlanTest.cpp
