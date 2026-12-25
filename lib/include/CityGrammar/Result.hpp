@@ -28,7 +28,8 @@ enum class ErrorCode : std::int32_t {
 struct Error {
     /// What kind of failure it is.
     ErrorCode mCode;
-    /// A sentence for people, in English.
+    /// A sentence for people, in English and UTF-8. On Linux, a path in it keeps its own bytes,
+    /// which may not be UTF-8.
     std::string mMessage = {};
     /// Where the bad value is, as its file names it, such as "streets.width_m". Empty when the
     /// error is not about one value.
