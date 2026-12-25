@@ -20,6 +20,8 @@ City Grammar generates Settlements from rules that differ by Era. It has a build
 
 Issues and specs live as GitHub issues on `ruediger-m/city-grammar`, managed with the `gh` CLI. See [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
 
+A pull request says `Closes #n` for the ticket it finishes, or `No ticket`. The review finds the ticket it checks against through that line.
+
 ### Domain docs
 
 Single context: one `GLOSSARY.md` and `docs/adr/` at the repo root.
