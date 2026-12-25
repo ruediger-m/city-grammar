@@ -117,6 +117,17 @@ void SetLastWriteTime(const std::filesystem::path& path,
     std::filesystem::last_write_time(path, std::chrono::clock_cast<std::chrono::file_clock>(time));
 }
 
+// A log's name that is no valid Unicode, though the file system takes it. On Windows it holds half
+// a surrogate pair, which has no UTF-8 form. On Linux names are bytes, which nothing converts, so
+// the name only holds a byte that UTF-8 never uses.
+std::filesystem::path NameThatIsNotUnicode() {
+#if defined(_WIN32)
+    return L"run\xD800.log";
+#else
+    return "run\xFF.log";
+#endif
+}
+
 constexpr auto kSomeTime = std::chrono::sys_days{std::chrono::year{2026} / 11 / 20} +
                            std::chrono::hours{13} + std::chrono::minutes{3} +
                            std::chrono::seconds{12};
@@ -314,6 +325,29 @@ TEST(FileLogSink, OpenFailsOnAFolder) {
     EXPECT_NE(sink.error().mMessage.find("not a file"), std::string::npos) << sink.error().mMessage;
     EXPECT_EQ(FileNames(folder.Path()), std::vector<std::string>{"run.log"});
 }
+
+TEST(FileLogSink, OpenFailsWhenTheFolderIsMissingAndTheNameIsNotUnicode) {
+    const TempFolder folder;
+    const auto sink = FileLogSink::Open(folder.Path() / "missing" / NameThatIsNotUnicode());
+    ASSERT_FALSE(sink.has_value());
+    EXPECT_EQ(sink.error().mCode, ErrorCode::FileWriteFailed);
+    EXPECT_NE(sink.error().mMessage.find("Could not open the log file"), std::string::npos)
+        << sink.error().mMessage;
+}
+
+#if defined(_WIN32)
+// Only Windows has names without a UTF-8 form. Linux opens and rotates such a log like any other.
+TEST(FileLogSink, OpenLeavesALogAloneWhoseNameHasNoUtf8Form) {
+    const TempFolder folder;
+    const std::filesystem::path path = folder.Path() / NameThatIsNotUnicode();
+    WriteText(path, "the last run\n");
+    const auto sink = FileLogSink::Open(path);
+    ASSERT_FALSE(sink.has_value());
+    EXPECT_EQ(sink.error().mCode, ErrorCode::FileWriteFailed);
+    EXPECT_NE(sink.error().mMessage.find("UTF-8"), std::string::npos) << sink.error().mMessage;
+    EXPECT_EQ(ReadLines(path), std::vector<std::string>{"the last run"});
+}
+#endif
 
 TEST(FileLogSink, OpenCreatesANewLogWithoutRotating) {
     const TempFolder folder;

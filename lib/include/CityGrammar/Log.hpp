@@ -123,7 +123,9 @@ public:
     /// Rotates the log at `path` if it exists, then creates it anew, empty, for records up to
     /// `highestLevel`. Returns `ErrorCode::FileWriteFailed` if `path` is a folder, if the old log
     /// can't be renamed, or if the new one can't be created, such as when its folder doesn't
-    /// exist. Failing to delete an old rotated log is no error: it stays.
+    /// exist. It returns the same, and leaves an old log as it is, if `path` can't be written as
+    /// UTF-8, such as a Windows name with half a surrogate pair. Failing to delete an old rotated
+    /// log is no error: it stays.
     [[nodiscard]] static Result<std::shared_ptr<FileLogSink>>
     Open(const std::filesystem::path& path, LogLevel highestLevel = LogLevel::Info) noexcept;
 
