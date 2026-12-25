@@ -39,7 +39,7 @@ target_link_libraries(
 city_grammar_compiler_settings(city-grammar-tests)
 gtest_discover_tests(city-grammar-tests DISCOVERY_MODE PRE_TEST)
 
-# Dependencies inside the library go one way (ADR 0002).
+# Dependencies inside the library go one way, and the tool uses only public headers (ADR 0002).
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(
     NAME dependencies
