@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prototype: the Gründerzeit plan</title>
+<!-- PROTOTYPE, throwaway. Question: what should the plan of a Gründerzeit District look like, and which rules make it? -->
+<style>
+:root{--ink:#26221d;--soft:#6f675b;--line:#d9d1c2;--paper:#f7f4ed;--accent:#8c3f2f}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.4 system-ui,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:10px 14px}
+h1{font-size:15px;margin:0;font-weight:650}h1 small{font-weight:400;color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-top:8px}
+button,select,input[type=number]{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px 10px}button{cursor:pointer}button:hover{border-color:var(--accent)}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}label{display:inline-flex;gap:6px;align-items:center}label.s{display:grid;grid-template-columns:auto auto;gap:0 8px;font-size:12px;color:var(--soft)}label.s input{grid-column:1/3;width:132px;margin:0;accent-color:var(--accent)}label.s b{color:var(--ink);text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:14px;padding:14px}
+section{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}section.real{border:2px solid var(--ink)}
+.h{padding:8px 10px 6px}.h h2{font-size:14px;margin:0;display:flex;justify-content:space-between;gap:8px;align-items:center}.h p{margin:2px 0 0;color:var(--soft);font-size:12.5px;min-height:2.8em}
+canvas{width:100%;aspect-ratio:1;display:block;cursor:grab;touch-action:none}.f{padding:6px 10px;font-size:12px;color:var(--soft);font-variant-numeric:tabular-nums}
+.k i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:4px;vertical-align:-1px}.k{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--soft)}
+</style></head><body>
+<header>
+ <h1>What should a Gründerzeit plan look like? <small>Throwaway prototype. All pictures have the same scale. Drag to move, scroll to zoom: they move together.</small></h1>
+ <div class="row"><div class="tabs" id="tabs"></div>
+  <label>Seed <button id="prev" aria-label="Previous seed">‹</button><input id="seed" type="number" min="1" style="width:74px"><button id="next" aria-label="Next seed">›</button></label>
+  <button id="style">Black plan</button><button id="lots">Show Lots</button><button id="reset">Reset sliders</button></div>
+ <div class="row" id="sliders"></div>
+ <div class="row k"><span><i style="background:#8c3f2f"></i>front building</span><span><i style="background:#cf8a5b"></i>side wing</span><span><i style="background:#e0b45a"></i>rear building</span><span><i style="background:#4c5b78"></i>church, school</span></div>
+</header>
+<main id="m"></main>
+<script src="clipper.js"></script><script src="generator.js"></script><script src="draw.js"></script>
+<script>
+const rows = { lotW: 8, cornerW: 1.6, garden: 3, blockL: 165, blockD: 80, wingW: 3.8, wingL: 7, size: 430, streets: 'sectors', storeys: 3, wide: 20 };
+const TABS = {
+  rear: { name: '1 Dense centre: behind the front', refs: ['leipzig', 'berlin'], v: [
+    { id: 'A', t: 'Every Lot for itself', d: 'Each Lot rolls its own side wing and rear building and ignores its neighbours.', o: { rear: 'chance' } },
+    { id: 'B', t: 'Mirrored pairs', d: 'Two neighbours are mirror images: wings stand back to back, two Lots share a courtyard. Half the pairs get a rear building.', o: { rear: 'pairs' } },
+    { id: 'C', t: 'Filled to the legal limit', d: 'Courtyard, wing, rear building, and again, until two thirds of the Lot are covered. Deep Lots become chains.', o: { rear: 'law' } },
+    { id: 'D', t: 'A row in the middle', d: 'No wings, only small stairs. The rear buildings form a loose row for the whole Block, not per Lot.', o: { rear: 'middle' } }] },
+  streets: { name: '2 Dense centre: streets', refs: ['leipzig', 'berlin'], pick: true, v: [
+    { id: 'E', t: 'Straight grid', d: 'One grid for the whole District, a few cross streets left out or shifted.', o: { streets: 'grid' } },
+    { id: 'F', t: 'Grids between old roads', d: 'Old Main Streets run out from the centre. Each wedge between them gets a grid of its own.', o: { streets: 'sectors' } },
+    { id: 'G', t: 'Star-shaped square', d: 'One grid, cut by diagonal avenues that meet at a square.', o: { streets: 'star' } },
+    { id: 'H', t: 'Very large Blocks', d: 'As F, but with Blocks of Berlin size: 230 × 112 m.', o: { streets: 'sectors', blockL: 230, blockD: 112, size: 620, cover: .72 } }] },
+  living: { name: '3 Residential area', refs: ['bonn', 'lichterfelde'], v: [
+    { id: 'I', t: 'Narrow rows, wings like a comb', d: '8 m wide, front garden, every wing on the same side.', o: { ...rows, rear: 'comb' } },
+    { id: 'J', t: 'Narrow rows, wings in pairs', d: 'The same, but neighbours are mirrored and wings stand back to back.', o: { ...rows, rear: 'back2back' } },
+    { id: 'K', t: 'Short groups', d: '12 m wide town houses in groups of four, with gaps of 6 m between the groups.', o: { ...rows, rear: 'back2back', lotW: 12, garden: 4, group: 4, blockL: 150, wingW: 4.5, cornerW: 1.4, size: 520, streets: 'grid' } },
+    { id: 'L', t: 'Villas', d: 'Freestanding on 20 m wide Lots, 7.5 m front garden, some double villas.', o: { kind: 'villa', rear: 'none', lotW: 20, garden: 7.5, blockL: 200, blockD: 90, size: 600, street: 13, storeys: 2, streets: 'sectors' } }] } };
+const REFS = { leipzig: ['Leipzig, Südvorstadt', 'about 14 Main Buildings per Block, 50 % built on'], berlin: ['Berlin, Helmholtzplatz', 'about 23 Main Buildings per Block, 59 % built on'], bonn: ['Bonn, Südstadt', 'about 30 Main Buildings per Block, 48 % built on'], lichterfelde: ['Berlin, Lichterfelde West', 'about 20 Main Buildings per Block, 27 % built on'] };
+const SL = [['blockD', 'Block depth', 50, 130, 2, 'm'], ['blockL', 'Block length', 80, 280, 5, 'm'], ['street', 'Side street width', 10, 30, 1, 'm'], ['lotW', 'Lot width', 6, 30, 1, 'm'], ['lotD', 'Deepest Lot', 20, 60, 2, 'm'], ['wingL', 'Wing length', 3, 20, 1, 'm'], ['rearShare', 'Rear buildings', 0, 1, .05, '%'], ['yard', 'Courtyard depth', 6, 20, 1, 'm'], ['vary', 'Irregular streets', 0, 2.5, .1, '×'], ['lotVary', 'Irregular Lots', 0, .5, .02, '%'], ['gaps', 'Gaps in the row', 0, .3, .01, '%']];
+let st = { tab: 'rear', seed: 3, style: 'parts', lots: false, o: {}, rear: 'pairs' }; try { Object.assign(st, JSON.parse(decodeURIComponent(location.hash.slice(1)))); } catch (e) {}
+const $ = q => document.querySelector(q), view = { x: 0, y: 0, m: 380 }, imgs = {}, live = [];
+const img = (r, s) => { const k = r + '-' + s; if (!imgs[k]) { imgs[k] = new Image(); imgs[k].onload = paint; imgs[k].src = `reference/${k}.png`; } return imgs[k]; };
+function paint() { for (const p of live) { const c = p.c, w = Math.round(c.clientWidth * devicePixelRatio); if (!w) continue; if (c.width !== w) c.width = c.height = w; const s = w / view.m;
+  if (p.plan) drawPlan(c, p.plan, { x: view.x, y: view.y, s }, { style: st.style, lots: st.lots, barScale: devicePixelRatio });
+  else { const g = c.getContext('2d'), im = img(p.ref, st.style); g.fillStyle = st.style === 'black' ? '#fff' : '#efe9dc'; g.fillRect(0, 0, w, w); if (im.complete && im.naturalWidth) { g.imageSmoothingQuality = 'high'; const W = 900 * s; g.drawImage(im, w / 2 - W / 2 - view.x * s, w / 2 - W / 2 + view.y * s, W, W); } } } }
+let due = 0; const later = () => { cancelAnimationFrame(due); due = requestAnimationFrame(paint); };
+function panel(html, cls) { const e = document.createElement('section'); if (cls) e.className = cls; e.innerHTML = html; $('#m').append(e); const c = e.querySelector('canvas'); let d = null;
+  c.onpointerdown = ev => { d = [ev.clientX, ev.clientY]; c.setPointerCapture(ev.pointerId); }; c.onpointermove = ev => { if (!d) return; const k = view.m / c.clientWidth; view.x -= (ev.clientX - d[0]) * k; view.y += (ev.clientY - d[1]) * k; d = [ev.clientX, ev.clientY]; later(); }; c.onpointerup = c.onpointercancel = () => d = null;
+  c.addEventListener('wheel', ev => { ev.preventDefault(); view.m = Math.max(80, Math.min(900, view.m * (ev.deltaY > 0 ? 1.12 : .89))); later(); }, { passive: false }); return e; }
+function build() {
+  const T = TABS[st.tab]; live.length = 0; $('#m').innerHTML = ''; $('#seed').value = st.seed; $('#style').setAttribute('aria-pressed', st.style === 'black'); $('#lots').setAttribute('aria-pressed', st.lots);
+  $('#tabs').innerHTML = Object.entries(TABS).map(([k, t]) => `<button data-t="${k}" aria-pressed="${k === st.tab}">${t.name}</button>`).join('') + (T.pick ? ` <label>Behind the front <select id="pick">${TABS.rear.v.map(v => `<option value="${v.o.rear}" ${v.o.rear === st.rear ? 'selected' : ''}>${v.id} ${v.t}</option>`).join('')}</select></label>` : '');
+  const list = T.v.map(v => ({ v })); list.splice(2, 0, { ref: T.refs[0] }); list.push({ ref: T.refs[1] });
+  for (const x of list) { if (x.ref) { const ref = x.ref, e = panel(`<div class="h"><h2>Real place: ${REFS[ref][0]}</h2><p>As it stands today, with war damage and newer buildings. ${REFS[ref][1][0].toUpperCase() + REFS[ref][1].slice(1)}.</p></div><canvas></canvas><div class="f">© OpenStreetMap contributors, openstreetmap.org/copyright</div>`, 'real'); live.push({ c: e.querySelector('canvas'), ref }); continue; }
+    const v = x.v, plan = CityPrototype.generate({ ...(T.pick ? { rear: st.rear } : {}), ...v.o, ...st.o, seed: st.seed }), s = plan.stats;
+    const e = panel(`<div class="h"><h2>${v.id} &nbsp;${v.t}</h2><p>${v.d}</p></div><canvas></canvas><div class="f">${s.main} Main Buildings, ${s.perBlock.toFixed(0)} per Block, ${(s.cover * 100).toFixed(0)} % built on, ${(s.street * 100).toFixed(0)} % streets and squares</div>`); live.push({ c: e.querySelector('canvas'), plan }); }
+  $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { st.tab = b.dataset.t; st.o = {}; build(); sliders(); }); if ($('#pick')) $('#pick').onchange = e => { st.rear = e.target.value; build(); };
+  history.replaceState(null, '', '#' + encodeURIComponent(JSON.stringify(st))); paint();
+}
+const show = (v, u) => u === '%' ? Math.round(v * 100) + ' %' : u === '×' ? '× ' + (+v).toFixed(1) : v + ' m';
+function sliders() { $('#sliders').innerHTML = ''; for (const [k, n, a, b, step, u] of SL) { const l = document.createElement('label'); l.className = 's'; const own = TABS[st.tab].v.map(v => ({ ...CityPrototype.BASE, ...v.o })[k]), mean = own[0], same = own.every(x => x === mean);
+  l.innerHTML = `<span>${n}</span><b></b><input type="range" min="${a}" max="${b}" step="${step}" value="${st.o[k] ?? mean}">`; const t = l.querySelector('b'); t.textContent = st.o[k] !== undefined ? show(st.o[k], u) : same ? show(mean, u) : 'varies'; l.querySelector('input').oninput = e => { st.o[k] = +e.target.value; t.textContent = show(st.o[k], u); clearTimeout(sliders.t); sliders.t = setTimeout(build, 40); }; $('#sliders').append(l); } }
+$('#seed').onchange = e => { st.seed = Math.max(1, +e.target.value || 1); build(); }; $('#prev').onclick = () => { st.seed = Math.max(1, st.seed - 1); build(); }; $('#next').onclick = () => { st.seed++; build(); };
+$('#style').onclick = () => { st.style = st.style === 'black' ? 'parts' : 'black'; build(); }; $('#lots').onclick = () => { st.lots = !st.lots; build(); }; $('#reset').onclick = () => { st.o = {}; Object.assign(view, { x: 0, y: 0, m: 380 }); sliders(); build(); };
+addEventListener('resize', later); sliders(); build();
+</script></body></html>
