@@ -31,6 +31,8 @@ target_sources(
         src/Geometry/Rings.cpp
         src/Geometry/Rings.hpp
         src/Layout/Layout.hpp
+        src/Layout/LayoutCheck.cpp
+        src/Layout/LayoutCheck.hpp
         src/Layout/StreetLand.cpp
         src/Layout/StreetLand.hpp
         src/Plan/DrawLayout.cpp
