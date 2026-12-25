@@ -25,9 +25,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# From the bottom up. A generation step goes between Roofs and Plan, and export at the end. They are
-# also the private folders of the library, in lib/src/.
-LAYERS = ["Basics", "Geometry", "Roofs", "Layout", "Plan"]
+# From the bottom up. The generation steps follow Layout in their order (ADR 0004), then Plan, and
+# export at the end. They are also the private folders of the library, in lib/src/.
+LAYERS = ["Basics", "Geometry", "Roofs", "Layout", "Blocks", "Plan"]
 
 # The layer of each public header in lib/include/CityGrammar/.
 PUBLIC_HEADERS = {

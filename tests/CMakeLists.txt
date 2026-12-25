@@ -8,6 +8,8 @@ add_executable(
     fakes/FakeExecutors.hpp
     fakes/RecordingLogSink.hpp
     unit/AssertTest.cpp
+    unit/Blocks/BentNet.hpp
+    unit/Blocks/BlocksTest.cpp
     unit/DrawLayoutTest.cpp
     unit/ExecutorTest.cpp
     unit/FloatingPointTest.cpp
@@ -20,6 +22,7 @@ add_executable(
     unit/HashTest.cpp
     unit/Layout/ExampleLayout.hpp
     unit/Layout/ExampleLayoutTest.cpp
+    unit/Layout/LayoutCheckTest.cpp
     unit/Layout/StreetLandTest.cpp
     unit/LogTest.cpp
     unit/PlanTest.cpp

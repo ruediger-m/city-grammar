@@ -16,6 +16,8 @@ target_sources(
         src/Basics/RunTasks.cpp
         src/Basics/RunTasks.hpp
         src/Basics/ThreadPool.cpp
+        src/Blocks/Blocks.cpp
+        src/Blocks/Blocks.hpp
         src/Geometry/Clipper.cpp
         src/Geometry/Clipper.hpp
         src/Geometry/Grid.cpp
@@ -29,6 +31,8 @@ target_sources(
         src/Geometry/Rings.cpp
         src/Geometry/Rings.hpp
         src/Layout/Layout.hpp
+        src/Layout/LayoutCheck.cpp
+        src/Layout/LayoutCheck.hpp
         src/Layout/StreetLand.cpp
         src/Layout/StreetLand.hpp
         src/Plan/DrawLayout.cpp

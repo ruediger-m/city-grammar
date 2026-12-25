@@ -1,0 +1,467 @@
+#include "Layout/LayoutCheck.hpp"
+
+#include "Geometry/Clipper.hpp"
+#include "Geometry/Grid.hpp"
+#include "Geometry/Polygon.hpp"
+#include "Geometry/Predicates.hpp"
+#include "Geometry/Rings.hpp"
+#include "Layout/Layout.hpp"
+#include "Layout/StreetLand.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <numeric>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace CityGrammar::Detail {
+
+namespace {
+
+using Kind = LayoutMistake::Kind;
+using Mistakes = std::vector<LayoutMistake>;
+
+ElementIndex At(LayoutElement element, std::size_t index) {
+    return {.mElement = element, .mIndex = static_cast<std::uint32_t>(index)};
+}
+
+void Report(Mistakes& mistakes, Kind kind, ElementIndex first,
+            std::optional<ElementIndex> second = std::nullopt) {
+    mistakes.push_back({.mKind = kind, .mFirst = first, .mSecond = second});
+}
+
+// The smallest rectangle around some points, in grid units.
+struct Bounds {
+    std::int64_t mWest = 0;
+    std::int64_t mSouth = 0;
+    std::int64_t mEast = 0;
+    std::int64_t mNorth = 0;
+};
+
+Bounds BoundsOf(std::span<const GridPoint> points) {
+    Bounds bounds{.mWest = kGridLimitGu,
+                  .mSouth = kGridLimitGu,
+                  .mEast = -kGridLimitGu,
+                  .mNorth = -kGridLimitGu};
+    for (const GridPoint& point : points) {
+        bounds.mWest = std::min(bounds.mWest, point.mEast);
+        bounds.mEast = std::max(bounds.mEast, point.mEast);
+        bounds.mSouth = std::min(bounds.mSouth, point.mNorth);
+        bounds.mNorth = std::max(bounds.mNorth, point.mNorth);
+    }
+    return bounds;
+}
+
+// Whether two rectangles share a point, their edges included.
+bool Touch(const Bounds& a, const Bounds& b) {
+    return a.mWest <= b.mEast && b.mWest <= a.mEast && a.mSouth <= b.mNorth && b.mSouth <= a.mNorth;
+}
+
+// Every pair of indices whose rectangles share a point, each as (lower, higher), sorted. A sweep
+// from west to east, so that only rectangles that reach across each other's west edge are compared.
+std::vector<std::array<std::size_t, 2>> TouchingPairs(std::span<const Bounds> bounds) {
+    std::vector<std::size_t> order(bounds.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    // Ties go by index, a total order (ADR 0001).
+    std::ranges::sort(order, [&](std::size_t a, std::size_t b) {
+        if (bounds[a].mWest != bounds[b].mWest) {
+            return bounds[a].mWest < bounds[b].mWest;
+        }
+        return a < b;
+    });
+    std::vector<std::array<std::size_t, 2>> pairs;
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        const Bounds& first = bounds[order[i]];
+        for (std::size_t j = i + 1; j < order.size() && bounds[order[j]].mWest <= first.mEast;
+             ++j) {
+            if (Touch(first, bounds[order[j]])) {
+                pairs.push_back({std::min(order[i], order[j]), std::max(order[i], order[j])});
+            }
+        }
+    }
+    std::ranges::sort(pairs);
+    return pairs;
+}
+
+// The data.
+
+void CheckIndices(const Layout& layout, Mistakes& mistakes) {
+    for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
+        if (layout.mBlocks[i].mDistrict >= layout.mDistricts.size()) {
+            Report(mistakes, Kind::IndexOutOfRange, At(LayoutElement::Block, i),
+                   At(LayoutElement::District, layout.mBlocks[i].mDistrict));
+        }
+    }
+    for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
+        if (layout.mLots[i].mBlock >= layout.mBlocks.size()) {
+            Report(mistakes, Kind::IndexOutOfRange, At(LayoutElement::Lot, i),
+                   At(LayoutElement::Block, layout.mLots[i].mBlock));
+        }
+    }
+    for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
+        if (layout.mFootprints[i].mLot >= layout.mLots.size()) {
+            Report(mistakes, Kind::IndexOutOfRange, At(LayoutElement::Footprint, i),
+                   At(LayoutElement::Lot, layout.mFootprints[i].mLot));
+        }
+    }
+}
+
+// Whether a ring of at least three points is canonical by itself, and runs counter-clockwise when
+// `outer`, clockwise when not.
+bool IsCanonicalRing(const Ring& ring, bool outer) {
+    const int sign = TwiceSignedArea(ring).Sign();
+    if (outer ? sign <= 0 : sign >= 0) {
+        return false;
+    }
+    Rings alone{ring};
+    MakeCanonical(alone);
+    return alone.size() == 1 && alone.front() == ring;
+}
+
+// Checks an area of one outer ring and any holes, or a Footprint's one ring, as `element`.
+void CheckArea(std::span<const Ring> area, ElementIndex element, Mistakes& mistakes) {
+    for (const Ring& ring : area) {
+        if (!std::ranges::all_of(ring, [](const GridPoint& p) { return IsWithinGridLimit(p); })) {
+            // The predicates below are exact only within the grid limit.
+            Report(mistakes, Kind::PointOutsideGridLimit, element);
+            return;
+        }
+    }
+    bool simple = true;
+    bool canonical = !area.empty() && std::ranges::is_sorted(area.subspan(1));
+    for (std::size_t i = 0; i < area.size(); ++i) {
+        // FindDefect takes three points or more, and only a simple ring has an orientation.
+        if (area[i].size() >= 3 && FindDefect(area[i]).has_value()) {
+            simple = false;
+        } else if (area[i].size() < 3 || !IsCanonicalRing(area[i], i == 0)) {
+            canonical = false;
+        }
+    }
+    if (!simple) {
+        Report(mistakes, Kind::RingNotSimple, element);
+    }
+    if (!canonical) {
+        Report(mistakes, Kind::RingNotCanonical, element);
+    }
+}
+
+void CheckAreas(const Layout& layout, Mistakes& mistakes) {
+    for (std::size_t i = 0; i < layout.mDistricts.size(); ++i) {
+        CheckArea(layout.mDistricts[i].mOutline, At(LayoutElement::District, i), mistakes);
+    }
+    for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
+        CheckArea(layout.mBlocks[i].mArea, At(LayoutElement::Block, i), mistakes);
+    }
+    for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
+        CheckArea(layout.mLots[i].mArea, At(LayoutElement::Lot, i), mistakes);
+    }
+    for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
+        CheckArea(std::span(&layout.mFootprints[i].mOutline, 1), At(LayoutElement::Footprint, i),
+                  mistakes);
+    }
+}
+
+// Whether a street and its land, which reaches at most twice its half width from its centre line
+// at a mitred corner, and the reach around that land, all fit within the grid limit.
+bool FitsGrid(const Street& street) {
+    const std::int64_t marginGu =
+        kStreetReachGu + 2 * std::max<std::int64_t>(street.mHalfWidthGu, 0);
+    if (street.mHalfWidthGu > kGridLimitGu || marginGu > kGridLimitGu) {
+        return false;
+    }
+    const std::int64_t limitGu = kGridLimitGu - marginGu;
+    return std::ranges::all_of(street.mCentreLine, [&](const GridPoint& point) {
+        return point.mEast >= -limitGu && point.mEast <= limitGu && point.mNorth >= -limitGu &&
+               point.mNorth <= limitGu;
+    });
+}
+
+void CheckStreets(const Layout& layout, Mistakes& mistakes) {
+    for (std::size_t i = 0; i < layout.mStreets.size(); ++i) {
+        const Street& street = layout.mStreets[i];
+        const ElementIndex element = At(LayoutElement::Street, i);
+        if (!FitsGrid(street)) {
+            Report(mistakes, Kind::PointOutsideGridLimit, element);
+        }
+        if (street.mCentreLine.size() < 2) {
+            Report(mistakes, Kind::CentreLineTooShort, element);
+        }
+        if (std::ranges::adjacent_find(street.mCentreLine) != street.mCentreLine.end()) {
+            Report(mistakes, Kind::CentreLineRepeatsPoint, element);
+        }
+        if (street.mHalfWidthGu <= 0) {
+            Report(mistakes, Kind::HalfWidthNotPositive, element);
+        }
+    }
+}
+
+void CheckFootprintData(const Layout& layout, Mistakes& mistakes) {
+    for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
+        const Footprint& footprint = layout.mFootprints[i];
+        if (footprint.mStoreys < 1) {
+            Report(mistakes, Kind::TooFewStoreys, At(LayoutElement::Footprint, i));
+        }
+        if (footprint.mSharedWalls.size() != footprint.mOutline.size()) {
+            Report(mistakes, Kind::SharedWallsNotOnePerEdge, At(LayoutElement::Footprint, i));
+        }
+    }
+}
+
+// The geometry.
+
+void CheckOverlaps(const Layout& layout, Mistakes& mistakes) {
+    std::vector<Bounds> bounds;
+    bounds.reserve(layout.mFootprints.size());
+    for (const Footprint& footprint : layout.mFootprints) {
+        bounds.push_back(BoundsOf(footprint.mOutline));
+    }
+    for (const auto& [a, b] : TouchingPairs(bounds)) {
+        // The common area lies within the common rectangle. Where that is at most twice
+        // kRoundingGu across, shrinking leaves nothing of it, as for neighbours along a wall.
+        const std::int64_t acrossEastGu =
+            std::min(bounds[a].mEast, bounds[b].mEast) - std::max(bounds[a].mWest, bounds[b].mWest);
+        const std::int64_t acrossNorthGu = std::min(bounds[a].mNorth, bounds[b].mNorth) -
+                                           std::max(bounds[a].mSouth, bounds[b].mSouth);
+        if (acrossEastGu <= 2 * kRoundingGu || acrossNorthGu <= 2 * kRoundingGu) {
+            continue;
+        }
+        const std::optional<Rings> common =
+            Boolean(BooleanOperation::Intersection, std::span(&layout.mFootprints[a].mOutline, 1),
+                    std::span(&layout.mFootprints[b].mOutline, 1));
+        if (common.has_value() && common->empty()) {
+            continue;
+        }
+        const std::optional<Rings> beyondRounding =
+            common.has_value() ? OffsetRings(*common, -kRoundingGu, OffsetJoin::Mitre)
+                               : std::nullopt;
+        if (!beyondRounding.has_value() || !beyondRounding->empty()) {
+            Report(mistakes, Kind::BuildingsOverlap, At(LayoutElement::Footprint, a),
+                   At(LayoutElement::Footprint, b));
+        }
+    }
+}
+
+// The length of the rings' edges, in grid units. Rounded, but the same on every system: sqrt is
+// exact to the last bit, and the edges are summed in the rings' canonical order.
+double PerimeterGu(std::span<const Ring> rings) {
+    double lengthGu = 0.0;
+    for (const Ring& ring : rings) {
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            const GridPoint& from = ring[i];
+            const GridPoint& to = ring[(i + 1) % ring.size()];
+            const auto eastGu = static_cast<double>(to.mEast - from.mEast);
+            const auto northGu = static_cast<double>(to.mNorth - from.mNorth);
+            lengthGu += std::sqrt((eastGu * eastGu) + (northGu * northGu));
+        }
+    }
+    return lengthGu;
+}
+
+void CheckLotsReachStreets(const Layout& layout, Mistakes& mistakes) {
+    const std::optional<Rings> land = StreetLand(layout.mStreets);
+    const std::optional<Rings> reach =
+        land.has_value() ? OffsetRings(*land, kStreetReachGu, OffsetJoin::Mitre) : std::nullopt;
+    std::vector<Bounds> reachBounds;
+    if (reach.has_value()) {
+        for (const Ring& ring : *reach) {
+            reachBounds.push_back(BoundsOf(ring));
+        }
+    }
+    const double minFrontGu = static_cast<double>(MetresToGu(kMinStreetFrontM));
+    Rings nearby;
+    for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
+        const Rings& area = layout.mLots[i].mArea;
+        std::optional<Rings> band;
+        if (reach.has_value()) {
+            // A ring winds around no point outside its rectangle, so the rings away from the Lot
+            // don't change the land on it. The giant ring around a whole network stays, but the
+            // holes of the other Blocks go.
+            const Bounds lotBounds = BoundsOf(area.front());
+            nearby.clear();
+            for (std::size_t ring = 0; ring < reach->size(); ++ring) {
+                if (Touch(lotBounds, reachBounds[ring])) {
+                    nearby.push_back((*reach)[ring]);
+                }
+            }
+            band = Boolean(BooleanOperation::Intersection, area, nearby);
+        }
+        // A band of width w along a front of length l has a perimeter of 2 * (l + w), and w is at
+        // most kStreetReachGu.
+        if (!band.has_value() || PerimeterGu(*band) / 2.0 < minFrontGu) {
+            Report(mistakes, Kind::LotAwayFromStreets, At(LayoutElement::Lot, i));
+        }
+    }
+}
+
+// The lowest street in `street`'s network so far, shortening the way there.
+std::size_t Root(std::vector<std::size_t>& parent, std::size_t street) {
+    while (parent[street] != street) {
+        parent[street] = parent[parent[street]];
+        street = parent[street];
+    }
+    return street;
+}
+
+void CheckNetwork(const Layout& layout, Mistakes& mistakes) {
+    const std::vector<Street>& streets = layout.mStreets;
+    // Each point of each centre line, with its street, sorted by point so that the streets that
+    // share one lie together. Ties go by street, a total order (ADR 0001).
+    struct StreetPoint {
+        GridPoint mPoint = {};
+        std::size_t mStreet = 0;
+        auto operator<=>(const StreetPoint&) const = default;
+    };
+    std::vector<StreetPoint> points;
+    for (std::size_t street = 0; street < streets.size(); ++street) {
+        for (const GridPoint& point : streets[street].mCentreLine) {
+            points.push_back({.mPoint = point, .mStreet = street});
+        }
+    }
+    std::ranges::sort(points);
+    std::vector<std::size_t> parent(streets.size());
+    std::iota(parent.begin(), parent.end(), std::size_t{0});
+    for (std::size_t i = 1; i < points.size(); ++i) {
+        if (points[i].mPoint == points[i - 1].mPoint) {
+            const std::size_t a = Root(parent, points[i].mStreet);
+            const std::size_t b = Root(parent, points[i - 1].mStreet);
+            parent[std::max(a, b)] = std::min(a, b);
+        }
+    }
+    for (std::size_t street = 1; street < streets.size(); ++street) {
+        if (Root(parent, street) == street) {
+            Report(mistakes, Kind::StreetsNotConnected, At(LayoutElement::Street, 0),
+                   At(LayoutElement::Street, street));
+        }
+    }
+
+    // Every segment, with its street, to find centre lines that meet without a shared point.
+    struct Segment {
+        std::size_t mStreet = 0;
+        GridPoint mFrom = {};
+        GridPoint mTo = {};
+    };
+    std::vector<Segment> segments;
+    std::vector<Bounds> bounds;
+    for (std::size_t street = 0; street < streets.size(); ++street) {
+        const Path& line = streets[street].mCentreLine;
+        for (std::size_t i = 1; i < line.size(); ++i) {
+            segments.push_back({.mStreet = street, .mFrom = line[i - 1], .mTo = line[i]});
+            bounds.push_back(BoundsOf(std::span(line).subspan(i - 1, 2)));
+        }
+    }
+    for (const auto& [a, b] : TouchingPairs(bounds)) {
+        const Segment& first = segments[a];
+        const Segment& second = segments[b];
+        if (first.mStreet == second.mStreet) {
+            continue;
+        }
+        const SegmentIntersection meet =
+            IntersectSegments(first.mFrom, first.mTo, second.mFrom, second.mTo);
+        const auto isEnd = [&](const Segment& segment) {
+            return meet.mPoint == segment.mFrom || meet.mPoint == segment.mTo;
+        };
+        const bool atSharedPoint =
+            meet.mContact == SegmentContact::Touching && isEnd(first) && isEnd(second);
+        if (meet.mContact != SegmentContact::None && !atSharedPoint) {
+            Report(mistakes, Kind::StreetsMeetWithoutSharedPoint,
+                   At(LayoutElement::Street, std::min(first.mStreet, second.mStreet)),
+                   At(LayoutElement::Street, std::max(first.mStreet, second.mStreet)));
+        }
+    }
+}
+
+using Check = void (*)(const Layout&, Mistakes&);
+
+// The checks of the data, which the geometry functions need sound.
+constexpr std::array<Check, 4> kDataChecks{&CheckIndices, &CheckAreas, &CheckStreets,
+                                           &CheckFootprintData};
+
+// The checks of the geometry. A new one goes here.
+constexpr std::array<Check, 3> kGeometryChecks{&CheckOverlaps, &CheckLotsReachStreets,
+                                               &CheckNetwork};
+
+Mistakes Run(std::span<const Check> checks, const Layout& layout) {
+    Mistakes mistakes;
+    for (const Check check : checks) {
+        check(layout, mistakes);
+    }
+    std::ranges::sort(mistakes);
+    const auto [repeated, end] = std::ranges::unique(mistakes);
+    mistakes.erase(repeated, end);
+    return mistakes;
+}
+
+std::string Name(const ElementIndex& element) {
+    const char* kind = "";
+    switch (element.mElement) {
+    case LayoutElement::District:
+        kind = "District";
+        break;
+    case LayoutElement::Street:
+        kind = "street";
+        break;
+    case LayoutElement::Block:
+        kind = "Block";
+        break;
+    case LayoutElement::Lot:
+        kind = "Lot";
+        break;
+    case LayoutElement::Footprint:
+        kind = "Footprint";
+        break;
+    }
+    return std::format("{} {}", kind, element.mIndex);
+}
+
+} // namespace
+
+std::vector<LayoutMistake> CheckLayout(const Layout& layout) noexcept {
+    Mistakes mistakes = Run(kDataChecks, layout);
+    if (!mistakes.empty()) {
+        return mistakes;
+    }
+    return Run(kGeometryChecks, layout);
+}
+
+std::string Describe(const LayoutMistake& mistake) {
+    const std::string first = Name(mistake.mFirst);
+    const std::string second = mistake.mSecond.has_value() ? Name(*mistake.mSecond) : "";
+    switch (mistake.mKind) {
+    case Kind::IndexOutOfRange:
+        return std::format("{} names {}, which isn't in the Layout", first, second);
+    case Kind::PointOutsideGridLimit:
+        // For a street it can be the land around a point that lies beyond the limit.
+        return std::format("{} reaches beyond the grid limit", first);
+    case Kind::RingNotSimple:
+        return std::format("{} has a ring that isn't simple", first);
+    case Kind::RingNotCanonical:
+        return std::format("{} has rings that aren't canonical", first);
+    case Kind::CentreLineTooShort:
+        return std::format("{} has a centre line of fewer than two points", first);
+    case Kind::CentreLineRepeatsPoint:
+        return std::format("{} has a point twice in a row on its centre line", first);
+    case Kind::HalfWidthNotPositive:
+        return std::format("{} has a half width of 0 or less", first);
+    case Kind::TooFewStoreys:
+        return std::format("{} has fewer than one storey", first);
+    case Kind::SharedWallsNotOnePerEdge:
+        return std::format("{} hasn't one shared-wall entry for each edge", first);
+    case Kind::BuildingsOverlap:
+        return std::format("{} and {} overlap", first, second);
+    case Kind::LotAwayFromStreets:
+        return std::format("{} doesn't reach a street", first);
+    case Kind::StreetsNotConnected:
+        return std::format("{} has no connection to {}", second, first);
+    case Kind::StreetsMeetWithoutSharedPoint:
+        return std::format("{} and {} meet without a shared point", first, second);
+    }
+    return std::format("{}: unknown mistake", first);
+}
+
+} // namespace CityGrammar::Detail

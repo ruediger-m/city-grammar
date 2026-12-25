@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
+#include <utility>
 #include <vector>
 
 namespace CityGrammar::Detail {
@@ -54,6 +55,20 @@ Int128 TwiceSignedArea(const Ring& ring) noexcept {
     return area;
 }
 
+void DropStraightPoints(Ring& ring) {
+    for (bool dropped = true; dropped && ring.size() >= 3;) {
+        dropped = false;
+        for (std::size_t i = 0; i < ring.size() && ring.size() >= 3; ++i) {
+            const GridPoint& before = ring[(i + ring.size() - 1) % ring.size()];
+            const GridPoint& after = ring[(i + 1) % ring.size()];
+            if (TwiceSignedArea(before, ring[i], after) == 0) {
+                ring.erase(ring.begin() + static_cast<std::ptrdiff_t>(i));
+                dropped = true;
+            }
+        }
+    }
+}
+
 void MakeCanonical(Rings& rings) {
     for (Ring& ring : rings) {
         DropRepeatedPoints(ring);
@@ -64,6 +79,24 @@ void MakeCanonical(Rings& rings) {
     }
     // Lexicographic order on the points: by first points, then by the points that follow.
     std::ranges::sort(rings);
+}
+
+void MakeCanonicalArea(Rings& area) {
+    if (area.empty()) {
+        return;
+    }
+    Rings outer{std::move(area.front())};
+    MakeCanonical(outer);
+    if (outer.empty()) {
+        area.clear();
+        return;
+    }
+    Rings holes(std::make_move_iterator(std::next(area.begin())),
+                std::make_move_iterator(area.end()));
+    MakeCanonical(holes);
+    area = std::move(outer);
+    area.insert(area.end(), std::make_move_iterator(holes.begin()),
+                std::make_move_iterator(holes.end()));
 }
 
 } // namespace CityGrammar::Detail
