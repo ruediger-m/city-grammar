@@ -436,7 +436,8 @@ std::string Describe(const LayoutMistake& mistake) {
     case Kind::IndexOutOfRange:
         return std::format("{} names {}, which isn't in the Layout", first, second);
     case Kind::PointOutsideGridLimit:
-        return std::format("{} has a point outside the grid limit", first);
+        // For a street it can be the land around a point that lies beyond the limit.
+        return std::format("{} reaches beyond the grid limit", first);
     case Kind::RingNotSimple:
         return std::format("{} has a ring that isn't simple", first);
     case Kind::RingNotCanonical:

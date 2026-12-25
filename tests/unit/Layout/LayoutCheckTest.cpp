@@ -155,14 +155,14 @@ TEST(LayoutCheck, FindsAnIndexOutsideItsList) {
 TEST(LayoutCheck, FindsAPointOutsideTheGridLimit) {
     Layout layout = Example();
     layout.mBlocks[2].mArea[0][1].mEast = kGridLimitGu + 1;
-    EXPECT_EQ(Mistakes(layout), Lines{"Block 2 has a point outside the grid limit"});
+    EXPECT_EQ(Mistakes(layout), Lines{"Block 2 reaches beyond the grid limit"});
 }
 
 TEST(LayoutCheck, FindsAStreetWhoseLandReachesBeyondTheGridLimit) {
     Layout layout = Example();
     // The point itself is within the limit, but not the street's land around it.
     layout.mStreets[1].mCentreLine.back().mNorth = kGridLimitGu - MetresToGu(6.0);
-    EXPECT_EQ(Mistakes(layout), Lines{"street 1 has a point outside the grid limit"});
+    EXPECT_EQ(Mistakes(layout), Lines{"street 1 reaches beyond the grid limit"});
 }
 
 TEST(LayoutCheck, FindsARingThatIsNotSimple) {
