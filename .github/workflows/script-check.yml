@@ -1,0 +1,49 @@
+name: Script check
+
+# Checks the workflows with actionlint, and the shell code in them and in tools/ with ShellCheck,
+# whenever a pull request changes them. The agent workflows only run from main, so without this a
+# mistake would first show after the merge.
+on:
+  pull_request:
+    paths:
+      - .github/actionlint.yaml
+      - .github/workflows/**
+      - tools/**.sh
+      - tools/hooks/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripts:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install actionlint
+        env:
+          VERSION: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -sSfL -o "$archive" "https://github.com/rhysd/actionlint/releases/download/v$VERSION/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "$SHA256  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+
+      # ShellCheck is already on the machine. actionlint finds it there, and would skip the shell code
+      # without a word if it were missing.
+      - name: Check the scripts in tools/
+        run: shellcheck tools/*.sh tools/hooks/*
+
+      - name: Check the workflows
+        run: '"$RUNNER_TEMP/actionlint" -color'

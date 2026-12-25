@@ -1,0 +1,30 @@
+# City Grammar's spell checker, typos: British spelling (docs/coding-conventions.md), in names too. It
+# knows common mistakes, not all correct words, so a new name needs no entry here. tools/check.sh and
+# the build workflow run it.
+#
+# It skips hidden files and folders, such as .github and .clang-tidy. Nearly all it finds there are
+# words that GitHub and clang-tidy dictate, such as `labeled`.
+[files]
+# The glossary names the words to avoid.
+extend-exclude = ["GLOSSARY.md"]
+
+[default]
+locale = "en-gb"
+# Names that a compiler or library dictates: its options, Clipper2's joins and lodepng's fields.
+extend-ignore-re = ["-fsanitize=\\S+", "JoinType::Miter", "info_\\w+\\.color"]
+
+[default.extend-words]
+# The tools are called sanitizers.
+sanitizer = "sanitizer"
+sanitizers = "sanitizers"
+sanitize = "sanitize"
+# The glossary says lot.
+parcel = "lot"
+parcels = "lots"
+plot = "lot"
+plots = "lots"
+
+[default.extend-identifiers]
+PNGs = "PNGs"
+UndefinedBehaviorSanitizer = "UndefinedBehaviorSanitizer"
+AddressSanitizer = "AddressSanitizer"

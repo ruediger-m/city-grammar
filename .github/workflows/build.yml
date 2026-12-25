@@ -60,8 +60,14 @@ jobs:
         if: matrix.preset == 'linux'
         run: git ls-files '*.cpp' '*.hpp' | xargs clang-format-21 --dry-run --Werror
 
-      - name: Check the names and the banned maths functions
+      - name: Check the spelling
+        if: matrix.preset == 'linux'
+        run: |
+          pipx install typos==1.53.0
+          typos
+
+      - name: Run clang-tidy
         if: matrix.preset == 'linux-sanitizers'
         run: |
-          command -v run-clang-tidy-21 || (sudo apt-get update && sudo apt-get install -y clang-tidy-21)
-          run-clang-tidy-21 -clang-tidy-binary clang-tidy-21 -p out/build/linux-sanitizers -quiet
+          command -v run-clang-tidy-22 || (sudo apt-get update && sudo apt-get install -y clang-tidy-22)
+          run-clang-tidy-22 -clang-tidy-binary "$PWD/tools/clang-tidy.sh" -p out/build/linux-sanitizers -quiet

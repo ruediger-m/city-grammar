@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Runs every check a change has to pass on this system: formatting, build, tests, licences, and on
-# Linux the names and the banned maths functions. The commit hook in tools/hooks/ runs it too.
+# Runs every check a change has to pass on this system: formatting, spelling, build, tests, licences,
+# and on Linux clang-tidy. The commit hook in tools/hooks/ runs it too.
 #
-# GitHub also builds with the sanitizers and on Windows, for every pull request.
+# GitHub also builds with the sanitizers and on Windows, for every pull request, and checks the
+# workflows and shell scripts when they change.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,6 +20,13 @@ git ls-files -z --cached --others --exclude-standard '*.cpp' '*.hpp' |
     while IFS= read -r -d '' file; do [ ! -f "$file" ] || printf '%s\0' "$file"; done |
     xargs -0 "$clang_format" --dry-run --Werror
 
+step "Spelling"
+if ! command -v typos >/dev/null; then
+    echo "The spell checker is missing. Install it with: pipx install typos==1.53.0 (or pip)" >&2
+    exit 1
+fi
+typos
+
 step "Build"
 [ -f "out/build/$preset/CMakeCache.txt" ] || cmake --preset "$preset"
 cmake --build --preset "$preset"
@@ -30,10 +38,10 @@ step "Licences of the libraries"
 "$python" tools/check_licences.py "out/build/$preset/vcpkg_installed"
 
 if [ "$preset" = linux ]; then
-    step "Names and banned maths functions"
+    step "clang-tidy: names, common mistakes and the rules of lib/src/.clang-tidy"
     # clang-tidy needs the commands of a Clang build. Configuring is enough, and picks up new files.
     cmake --preset linux-sanitizers >/dev/null
-    run-clang-tidy-21 -clang-tidy-binary clang-tidy-21 -p out/build/linux-sanitizers -quiet
+    run-clang-tidy-22 -clang-tidy-binary "$PWD/tools/clang-tidy.sh" -p out/build/linux-sanitizers -quiet
 fi
 
 printf '\nEvery check passed.\n'

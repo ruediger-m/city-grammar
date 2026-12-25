@@ -1,0 +1,11 @@
+# Settings for actionlint, which .github/workflows/script-check.yml runs.
+self-hosted-runner:
+  # A machine of GitHub's that actionlint 1.7.12 doesn't know yet.
+  labels:
+    - ubuntu-26.04
+
+paths:
+  .github/workflows/agent-explore.yml:
+    ignore:
+      # A false alarm of ShellCheck 0.12: it is about pipefail, which that step doesn't use.
+      - SC2337

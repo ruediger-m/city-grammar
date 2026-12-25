@@ -11,6 +11,7 @@ on:
       - .github/workflows/factory-check.yml
       - .sandcastle/**
       - tools/check.sh
+      - tools/clang-tidy.sh
       - tools/hooks/**
 
 permissions:

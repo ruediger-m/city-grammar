@@ -120,11 +120,11 @@ TEST(Clipper, MakeCanonicalIsATotalOrder) {
                             {At(1, 0), At(2, 0), At(1, 1)}}));
 }
 
-TEST(Clipper, OffsetsWithMiterSquareAndBevelJoins) {
+TEST(Clipper, OffsetsWithMitreSquareAndBevelJoins) {
     const std::vector<Ring> square{{At(0, 0), At(100, 0), At(100, 100), At(0, 100)}};
-    EXPECT_EQ(OffsetRings(square, 10, OffsetJoin::Miter),
+    EXPECT_EQ(OffsetRings(square, 10, OffsetJoin::Mitre),
               (Rings{{At(-10, -10), At(110, -10), At(110, 110), At(-10, 110)}}));
-    EXPECT_EQ(OffsetRings(square, -10, OffsetJoin::Miter),
+    EXPECT_EQ(OffsetRings(square, -10, OffsetJoin::Mitre),
               (Rings{{At(10, 10), At(90, 10), At(90, 90), At(10, 90)}}));
     for (const OffsetJoin join : {OffsetJoin::Square, OffsetJoin::Bevel}) {
         const std::optional<Rings> grown = OffsetRings(square, 10, join);
@@ -143,9 +143,9 @@ TEST(Clipper, OffsetsWithMiterSquareAndBevelJoins) {
 
 TEST(Clipper, WidensAPathWithButtAndSquareCaps) {
     const std::vector<Path> street{{At(0, 0), At(100, 0)}};
-    EXPECT_EQ(WidenPaths(street, 10, OffsetJoin::Miter, PathCap::Butt),
+    EXPECT_EQ(WidenPaths(street, 10, OffsetJoin::Mitre, PathCap::Butt),
               (Rings{{At(0, -10), At(100, -10), At(100, 10), At(0, 10)}}));
-    EXPECT_EQ(WidenPaths(street, 10, OffsetJoin::Miter, PathCap::Square),
+    EXPECT_EQ(WidenPaths(street, 10, OffsetJoin::Mitre, PathCap::Square),
               (Rings{{At(-10, -10), At(110, -10), At(110, 10), At(-10, 10)}}));
 }
 
