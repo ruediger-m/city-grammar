@@ -331,8 +331,13 @@ TEST(FileLogSink, OpenFailsWhenTheFolderIsMissingAndTheNameIsNotUnicode) {
     const auto sink = FileLogSink::Open(folder.Path() / "missing" / NameThatIsNotUnicode());
     ASSERT_FALSE(sink.has_value());
     EXPECT_EQ(sink.error().mCode, ErrorCode::FileWriteFailed);
-    EXPECT_NE(sink.error().mMessage.find("Could not open the log file"), std::string::npos)
+#if defined(_WIN32)
+    // The name has no UTF-8 form, so Open stops before it looks for the folder.
+    EXPECT_NE(sink.error().mMessage.find("UTF-8"), std::string::npos) << sink.error().mMessage;
+#else
+    EXPECT_NE(sink.error().mMessage.find("its folder doesn't exist"), std::string::npos)
         << sink.error().mMessage;
+#endif
 }
 
 #if defined(_WIN32)
