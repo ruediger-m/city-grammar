@@ -1,6 +1,6 @@
 # Coding conventions
 
-Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks the names, and `lib/src/.clang-tidy` many of the rules for the library. `typos.toml` holds the spelling. CMake, GDScript and Python follow their own style.
+Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks the names and common mistakes, and `lib/src/.clang-tidy` many of the rules for the library. `typos.toml` holds the spelling. CMake, GDScript and Python follow their own style.
 
 ## Names
 
