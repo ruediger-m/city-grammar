@@ -60,20 +60,23 @@ def library_problems(path: str, text: str) -> list[str]:
     layer = PUBLIC_HEADERS.get(name) if public else rest.partition("/")[0]
     if layer not in LAYERS:
         return [f"{path}: has no layer. Give it one in tools/check_dependencies.py."]
-    for private_header, angle_header in INCLUDE.findall(text):
-        if private_header:
+    for quoted_header, angle_header in INCLUDE.findall(text):
+        if quoted_header:
             if public:
-                found.append(f'{path}: a public header includes the private "{private_header}"')
+                found.append(f'{path}: a public header includes the private "{quoted_header}"')
                 continue
-            target = private_header.partition("/")[0]
+            target = quoted_header.partition("/")[0]
         elif is_private(angle_header):
-            found.append(f"{path}: includes the private <{angle_header}> in angle brackets. Our own go in quotes.")
+            if public:
+                found.append(f"{path}: a public header includes the private <{angle_header}>")
+            else:
+                found.append(f"{path}: includes the private <{angle_header}>. Our own go in quotes.")
             continue
         elif angle_header.startswith("CityGrammar/"):
             target = PUBLIC_HEADERS.get(angle_header.removeprefix("CityGrammar/"))
         else:
             continue
-        header = private_header or angle_header
+        header = quoted_header or angle_header
         if target not in LAYERS:
             found.append(f"{path}: includes {header}, which has no layer")
         elif LAYERS.index(target) > LAYERS.index(layer):
@@ -147,34 +150,37 @@ def self_test() -> None:
         ),
     }
     assert problems(good) == [], problems(good)
+    link_internal = "target_link_libraries(tool PRIVATE city-grammar-internal)"
+    uses_internal = "uses city-grammar-internal"
     cases = [
-        ("lib/src/Low/B.cpp", '#include "High/A.hpp"'),
-        ("lib/src/Low/C.hpp", "#include <CityGrammar/High.hpp>"),
-        ("lib/src/Low/D.cpp", '  # include "Sideways/E.hpp"'),
-        ("lib/src/New/F.cpp", ""),
-        ("lib/include/CityGrammar/Low.hpp", "#include <CityGrammar/High.hpp>"),
-        ("lib/include/CityGrammar/High.hpp", '#include "High/A.hpp"'),
-        ("lib/include/CityGrammar/New.hpp", ""),
+        ("lib/src/Low/B.cpp", '#include "High/A.hpp"', "must not depend on High"),
+        ("lib/src/Low/C.hpp", "#include <CityGrammar/High.hpp>", "must not depend on High"),
+        ("lib/src/Low/D.cpp", '  # include "Sideways/E.hpp"', "has no layer"),
+        ("lib/src/New/F.cpp", "", "has no layer"),
+        ("lib/include/CityGrammar/Low.hpp", "#include <CityGrammar/High.hpp>", "must not depend on High"),
+        ("lib/include/CityGrammar/High.hpp", '#include "High/A.hpp"', "a public header includes the private"),
+        ("lib/include/CityGrammar/New.hpp", "", "has no layer"),
         # Private headers in angle brackets are mistakes, whichever way they go.
-        ("lib/src/Low/G.cpp", "#include <High/A.hpp>"),
-        ("lib/src/High/H.cpp", "#include <Low/B.hpp>"),
-        ("lib/include/CityGrammar/Low.hpp", "#include <Low/B.hpp>"),
-        ("cli/Main.cpp", '#include "Missing.hpp"'),
-        ("cli/Main.cpp", '#include "../lib/src/Low/B.hpp"'),
-        ("cli/Main.cpp", '#include "Low/B.hpp"'),
-        ("cli/Main.cpp", "#include <CityGrammar/Missing.hpp>"),
-        ("cli/Main.cpp", "#include <Low/B.hpp>"),
-        ("cli/Options.hpp", "#include <High/A.hpp>"),
-        ("cli/Format/Text.h", "#include <Low/B.hpp>"),
-        ("cli/CMakeLists.txt", "target_link_libraries(tool PRIVATE city-grammar-internal)"),
-        ("cli/Format/Text.cmake", "target_link_libraries(tool PRIVATE city-grammar-internal)"),
-        ("cli/CMakeLists.txt", '# a comment\ntarget_link_libraries(tool PRIVATE "#" city-grammar-internal)'),
-        ("cli/CMakeLists.txt", "set(hash [[#]])\ntarget_link_libraries(tool PRIVATE city-grammar-internal)"),
-        ("cli/CMakeLists.txt", "set(hash \\#)\ntarget_link_libraries(tool PRIVATE city-grammar-internal)"),
+        ("lib/src/Low/G.cpp", "#include <High/A.hpp>", "Our own go in quotes"),
+        ("lib/src/High/H.cpp", "#include <Low/B.hpp>", "Our own go in quotes"),
+        ("lib/include/CityGrammar/Low.hpp", "#include <Low/B.hpp>", "a public header includes the private"),
+        ("cli/Main.cpp", '#include "Missing.hpp"', "not a file in cli/"),
+        ("cli/Main.cpp", '#include "../lib/src/Low/B.hpp"', "not a file in cli/"),
+        ("cli/Main.cpp", '#include "Low/B.hpp"', "not a file in cli/"),
+        ("cli/Main.cpp", "#include <CityGrammar/Missing.hpp>", "not a public header"),
+        ("cli/Main.cpp", "#include <Low/B.hpp>", "a private header of the library"),
+        ("cli/Options.hpp", "#include <High/A.hpp>", "a private header of the library"),
+        ("cli/Format/Text.h", "#include <Low/B.hpp>", "a private header of the library"),
+        ("cli/CMakeLists.txt", link_internal, uses_internal),
+        ("cli/Format/Text.cmake", link_internal, uses_internal),
+        ("cli/CMakeLists.txt", '# a comment\nset(hash "#")\n' + link_internal, uses_internal),
+        ("cli/CMakeLists.txt", "set(hash [[#]])\n" + link_internal, uses_internal),
+        ("cli/CMakeLists.txt", "set(hash \\#)\n" + link_internal, uses_internal),
     ]
-    for path, text in cases:
+    for path, text, reason in cases:
         found = problems({**good, path: text})
-        assert len(found) == 1 and found[0].startswith(f"{path}: "), f"{path}: {text}: {found}"
+        correct = len(found) == 1 and found[0].startswith(f"{path}: ") and reason in found[0]
+        assert correct, f"{path}: {text}: {found}"
     print(f"The check finds each of {len(cases)} mistakes, and passes a correct library and tool.")
 
 
