@@ -18,8 +18,8 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// Clipper2's default: a miter reaches at most twice the offset before it is squared off.
-constexpr double kMiterLimit = 2.0;
+// Clipper2's default: a mitre reaches at most twice the offset before it is squared off.
+constexpr double kMitreLimit = 2.0;
 
 template <class RingRange>
 Clipper2Lib::Paths64 ToPaths(const RingRange& rings) {
@@ -104,7 +104,7 @@ Clipper2Lib::ClipType ToClipType(BooleanOperation operation) noexcept {
 // ADR 0001: never JoinType::Round, whose arcs call acos, sin and cos.
 Clipper2Lib::JoinType ToJoinType(OffsetJoin join) noexcept {
     switch (join) {
-    case OffsetJoin::Miter:
+    case OffsetJoin::Mitre:
         return Clipper2Lib::JoinType::Miter;
     case OffsetJoin::Square:
         return Clipper2Lib::JoinType::Square;
@@ -126,7 +126,7 @@ Clipper2Lib::EndType ToEndType(PathCap cap) noexcept {
 
 std::optional<Rings> Offset(const Clipper2Lib::Paths64& paths, std::int64_t deltaGu,
                             OffsetJoin join, Clipper2Lib::EndType end) {
-    Clipper2Lib::ClipperOffset offset(kMiterLimit);
+    Clipper2Lib::ClipperOffset offset(kMitreLimit);
     offset.AddPaths(paths, ToJoinType(join), end);
     Clipper2Lib::PolyTree64 tree;
     // Exact: offsets on the grid are far below 2^53.

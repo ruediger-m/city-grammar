@@ -31,8 +31,8 @@ enum class BooleanOperation : std::uint8_t {
 /// `cos`, whose results differ between systems (ADR 0001).
 enum class OffsetJoin : std::uint8_t {
     /// A sharp corner, squared off where it would reach beyond twice the offset (Clipper2's
-    /// default miter limit).
-    Miter,
+    /// default mitre limit).
+    Mitre,
     /// A corner squared off at the offset distance.
     Square,
     /// A corner cut straight across between the two offset edges.
