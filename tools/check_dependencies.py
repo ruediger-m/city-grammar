@@ -6,10 +6,10 @@ layer and of the layers before it in LAYERS. Public headers belong to a layer to
 public ones. Our own private headers are included in quotes, so a private header in angle brackets,
 such as <Basics/Hash.hpp>, is a mistake anywhere in lib/.
 
-The command-line tool, cli/: it sees only the library's public headers. An include in quotes names a
-file in cli/, an include of <CityGrammar/...> names a public header, and an include in angle brackets
-that starts with a private folder of the library is a mistake. Other includes in angle brackets, such
-as <vector> and <CLI/CLI.hpp>, are fine. Its CMake files must not use the target
+The command-line tool, cli/: it sees only the library's public headers. An include in quotes names
+a file in cli/, an include of <CityGrammar/...> names a public header, and an include in angle
+brackets that starts with a private folder of the library is a mistake. Other includes in angle
+brackets, such as <vector> and <CLI/CLI.hpp>, are fine. Its CMake files must not use the target
 city-grammar-internal, although a comment may name it.
 """
 
@@ -70,7 +70,9 @@ def library_problems(path: str, text: str) -> list[str]:
             if public:
                 found.append(f"{path}: a public header includes the private <{angle_header}>")
             else:
-                found.append(f"{path}: includes the private <{angle_header}>. Our own go in quotes.")
+                found.append(
+                    f"{path}: includes the private <{angle_header}>. Our own go in quotes."
+                )
             continue
         elif angle_header.startswith("CityGrammar/"):
             target = PUBLIC_HEADERS.get(angle_header.removeprefix("CityGrammar/"))
@@ -132,14 +134,17 @@ def self_test() -> None:
     LAYERS = ["Low", "High"]
     PUBLIC_HEADERS = {"Low.hpp": "Low", "High.hpp": "High"}
     good = {
-        "lib/src/High/A.cpp": '#include "High/A.hpp"\n#include "Low/B.hpp"\n#include <CityGrammar/Low.hpp>\n',
+        "lib/src/High/A.cpp": (
+            '#include "High/A.hpp"\n#include "Low/B.hpp"\n#include <CityGrammar/Low.hpp>\n'
+        ),
         "lib/src/High/A.hpp": "",
         "lib/src/Low/B.cpp": '#include "Low/B.hpp"\n#include <vector>\n',
         "lib/src/Low/B.hpp": "",
         "lib/include/CityGrammar/High.hpp": "#include <CityGrammar/Low.hpp>\n",
         "lib/include/CityGrammar/Low.hpp": "#include <vector>\n",
         "cli/Main.cpp": (
-            '#include "Options.hpp"\n#include <CityGrammar/High.hpp>\n#include <CLI/CLI.hpp>\n#include <vector>\n'
+            '#include "Options.hpp"\n#include <CityGrammar/High.hpp>\n'
+            "#include <CLI/CLI.hpp>\n#include <vector>\n"
         ),
         "cli/Options.hpp": "#include <string>\n",
         "cli/Format/Text.h": '#include "../Options.hpp"\n',
@@ -152,18 +157,21 @@ def self_test() -> None:
     assert problems(good) == [], problems(good)
     link_internal = "target_link_libraries(tool PRIVATE city-grammar-internal)"
     uses_internal = "uses city-grammar-internal"
+    public_low = "lib/include/CityGrammar/Low.hpp"
+    public_high = "lib/include/CityGrammar/High.hpp"
+    includes_private = "a public header includes the private"
     cases = [
         ("lib/src/Low/B.cpp", '#include "High/A.hpp"', "must not depend on High"),
         ("lib/src/Low/C.hpp", "#include <CityGrammar/High.hpp>", "must not depend on High"),
         ("lib/src/Low/D.cpp", '  # include "Sideways/E.hpp"', "has no layer"),
         ("lib/src/New/F.cpp", "", "has no layer"),
-        ("lib/include/CityGrammar/Low.hpp", "#include <CityGrammar/High.hpp>", "must not depend on High"),
-        ("lib/include/CityGrammar/High.hpp", '#include "High/A.hpp"', "a public header includes the private"),
+        (public_low, "#include <CityGrammar/High.hpp>", "must not depend on High"),
+        (public_high, '#include "High/A.hpp"', includes_private),
         ("lib/include/CityGrammar/New.hpp", "", "has no layer"),
         # Private headers in angle brackets are mistakes, whichever way they go.
         ("lib/src/Low/G.cpp", "#include <High/A.hpp>", "Our own go in quotes"),
         ("lib/src/High/H.cpp", "#include <Low/B.hpp>", "Our own go in quotes"),
-        ("lib/include/CityGrammar/Low.hpp", "#include <Low/B.hpp>", "a public header includes the private"),
+        (public_low, "#include <Low/B.hpp>", includes_private),
         ("cli/Main.cpp", '#include "Missing.hpp"', "not a file in cli/"),
         ("cli/Main.cpp", '#include "../lib/src/Low/B.hpp"', "not a file in cli/"),
         ("cli/Main.cpp", '#include "Low/B.hpp"', "not a file in cli/"),
@@ -189,13 +197,15 @@ def main() -> int:
         path
         for folder in ("lib/include", "lib/src", "cli")
         for path in (ROOT / folder).rglob("*")
-        if path.is_file() and (path.suffix in CPP_SUFFIXES or (folder == "cli" and is_cmake(path.as_posix())))
+        if path.is_file()
+        and (path.suffix in CPP_SUFFIXES or (folder == "cli" and is_cmake(path.as_posix())))
     ]
     files = {path.relative_to(ROOT).as_posix(): path.read_text(encoding="utf-8") for path in paths}
     found = problems(files)
     for problem in found:
         print(problem, file=sys.stderr)
-    if not any(path.startswith("lib/") for path in files) or "cli/CMakeLists.txt" not in files or found:
+    has_library = any(path.startswith("lib/") for path in files)
+    if not has_library or "cli/CMakeLists.txt" not in files or found:
         return 1
     print(f"Dependencies go the right way in all {len(files)} files of the library and the tool.")
     return 0
