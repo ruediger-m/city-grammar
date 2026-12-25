@@ -46,6 +46,32 @@ bool AppendWidened(std::span<const Path> paths, std::int64_t halfWidthGu, Rings&
     return true;
 }
 
+// Appends the corners where streets share a point, given every centre line point there, to
+// `rings`: for every two segments of different streets that meet there, the path made of both,
+// widened by the smaller of their half widths. Returns false when Clipper2 fails.
+bool AppendCorners(std::span<const Street> streets, std::span<const CentreLinePoint> atPoint,
+                   Rings& rings) {
+    for (std::size_t a = 0; a < atPoint.size(); ++a) {
+        for (std::size_t b = a + 1; b < atPoint.size(); ++b) {
+            if (atPoint[a].mStreet == atPoint[b].mStreet) {
+                continue;
+            }
+            const Street& streetA = streets[atPoint[a].mStreet];
+            const Street& streetB = streets[atPoint[b].mStreet];
+            const std::int64_t halfWidthGu = std::min(streetA.mHalfWidthGu, streetB.mHalfWidthGu);
+            for (const GridPoint& farA : Neighbours(streetA.mCentreLine, atPoint[a].mIndex)) {
+                for (const GridPoint& farB : Neighbours(streetB.mCentreLine, atPoint[b].mIndex)) {
+                    const Path corner{farA, atPoint[a].mPoint, farB};
+                    if (!AppendWidened(std::span(&corner, 1), halfWidthGu, rings)) {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    return true;
+}
+
 // Drops the points where a ring runs straight on. Clipper2 keeps them where the pieces' edges met,
 // so they would show how the land was cut up, and so the order of the streets.
 void DropStraightPoints(Ring& ring) {
@@ -96,25 +122,8 @@ std::optional<Rings> StreetLand(std::span<const Street> streets) noexcept {
         while (end < points.size() && points[end].mPoint == points[first].mPoint) {
             ++end;
         }
-        for (std::size_t a = first; a < end; ++a) {
-            for (std::size_t b = a + 1; b < end; ++b) {
-                if (points[a].mStreet == points[b].mStreet) {
-                    continue;
-                }
-                const Street& streetA = streets[points[a].mStreet];
-                const Street& streetB = streets[points[b].mStreet];
-                const std::int64_t halfWidthGu =
-                    std::min(streetA.mHalfWidthGu, streetB.mHalfWidthGu);
-                for (const GridPoint& farA : Neighbours(streetA.mCentreLine, points[a].mIndex)) {
-                    for (const GridPoint& farB :
-                         Neighbours(streetB.mCentreLine, points[b].mIndex)) {
-                        const Path corner{farA, points[a].mPoint, farB};
-                        if (!AppendWidened(std::span(&corner, 1), halfWidthGu, pieces)) {
-                            return std::nullopt;
-                        }
-                    }
-                }
-            }
+        if (!AppendCorners(streets, std::span(points).subspan(first, end - first), pieces)) {
+            return std::nullopt;
         }
         first = end;
     }
