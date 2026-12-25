@@ -227,8 +227,11 @@ Result<std::shared_ptr<FileLogSink>> FileLogSink::Open(const std::filesystem::pa
     std::string pathText;
     try {
         pathText = PathText(path);
-    } catch (...) {
+    } catch (const std::system_error&) {
         return WriteThrew("Could not open the log file: its path can't be written as UTF-8");
+    } catch (...) {
+        // Such as want of memory, which says nothing about the path.
+        return WriteThrew("Could not open the log file");
     }
 
     try {
