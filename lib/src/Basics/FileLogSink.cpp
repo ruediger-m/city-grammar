@@ -40,7 +40,8 @@ constexpr std::size_t kRotationTimeLength = 19;
 // that within one second are a script gone wrong.
 constexpr std::uint32_t kMaxRotationSuffix = 999;
 
-// The path as UTF-8, for messages.
+// The path as UTF-8, for messages. Throws if it has no UTF-8 form, such as a Windows path with
+// half a surrogate pair in it.
 std::string PathText(const std::filesystem::path& path) {
     const std::u8string text = path.u8string();
     return {reinterpret_cast<const char*>(text.data()), text.size()};
@@ -48,6 +49,18 @@ std::string PathText(const std::filesystem::path& path) {
 
 Unexpected WriteFailed(std::string message) {
     return Unexpected(Error{.mCode = ErrorCode::FileWriteFailed, .mMessage = std::move(message)});
+}
+
+// WriteFailed for a catch block, with the message formatted as std::format does. An exception from
+// a catch block of Open would end the program (ADR 0002), so without the memory for a message the
+// error has none.
+template <class... Args>
+Unexpected WriteThrew(std::format_string<Args...> format, Args&&... args) noexcept {
+    try {
+        return WriteFailed(std::format(format, std::forward<Args>(args)...));
+    } catch (...) {
+        return WriteFailed({});
+    }
 }
 
 // The name a log rotates to: `<stem>_<time><extension>`, or `<stem>_<time>_<n><extension>` when
@@ -104,7 +117,13 @@ bool IsRotationTime(std::u8string_view text) {
 // gives nothing, so Open never deletes a file it didn't name.
 std::optional<RotatedLog> ParseRotated(const std::filesystem::path& file, std::u8string_view prefix,
                                        std::u8string_view extension) {
-    const std::u8string name = file.filename().u8string();
+    std::u8string name;
+    try {
+        name = file.filename().u8string();
+    } catch (const std::system_error&) {
+        // It has no UTF-8 form. Every name Open gives has one, because the log's own path does.
+        return std::nullopt;
+    }
     const std::u8string_view text = name;
     if (text.size() < prefix.size() + kRotationTimeLength + extension.size() ||
         !text.starts_with(prefix) || !text.ends_with(extension)) {
@@ -203,13 +222,25 @@ Result<void> RotateLog(const std::filesystem::path& log) {
 
 Result<std::shared_ptr<FileLogSink>> FileLogSink::Open(const std::filesystem::path& path,
                                                        LogLevel highestLevel) noexcept {
+    // Converted before anything on the disk changes, and outside the try block below, so that its
+    // handlers have the text and need not convert a path that can't be converted.
+    std::string pathText;
+    try {
+        pathText = PathText(path);
+    } catch (const std::system_error&) {
+        return WriteThrew("Could not open the log file: its path can't be written as UTF-8");
+    } catch (...) {
+        // Such as want of memory, which says nothing about the path.
+        return WriteThrew("Could not open the log file");
+    }
+
     try {
         std::error_code error;
         const std::filesystem::file_status status = std::filesystem::status(path, error);
         if (std::filesystem::exists(status)) {
             if (!std::filesystem::is_regular_file(status)) {
-                return WriteFailed(std::format("Could not open the log file {}: it is not a file",
-                                               PathText(path)));
+                return WriteFailed(
+                    std::format("Could not open the log file {}: it is not a file", pathText));
             }
             if (Result<void> rotated = RotateLog(path); !rotated) {
                 return Unexpected(std::move(rotated).error());
@@ -223,17 +254,15 @@ Result<std::shared_ptr<FileLogSink>> FileLogSink::Open(const std::filesystem::pa
             std::error_code folderError;
             if (!folder.empty() && !std::filesystem::is_directory(folder, folderError)) {
                 return WriteFailed(std::format(
-                    "Could not open the log file {}: its folder doesn't exist", PathText(path)));
+                    "Could not open the log file {}: its folder doesn't exist", pathText));
             }
-            return WriteFailed(
-                std::format("Could not open the log file {} for writing", PathText(path)));
+            return WriteFailed(std::format("Could not open the log file {} for writing", pathText));
         }
         return sink;
     } catch (const std::exception& exception) {
-        return WriteFailed(
-            std::format("Could not open the log file {}: {}", PathText(path), exception.what()));
+        return WriteThrew("Could not open the log file {}: {}", pathText, exception.what());
     } catch (...) {
-        return WriteFailed(std::format("Could not open the log file {}", PathText(path)));
+        return WriteThrew("Could not open the log file {}", pathText);
     }
 }
 

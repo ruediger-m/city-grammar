@@ -117,6 +117,17 @@ void SetLastWriteTime(const std::filesystem::path& path,
     std::filesystem::last_write_time(path, std::chrono::clock_cast<std::chrono::file_clock>(time));
 }
 
+// A log's name that is no valid Unicode, though the file system takes it. On Windows it holds half
+// a surrogate pair, which has no UTF-8 form. On Linux names are bytes, which nothing converts, so
+// the name only holds a byte that UTF-8 never uses.
+std::filesystem::path NameThatIsNotUnicode() {
+#if defined(_WIN32)
+    return L"run\xD800.log";
+#else
+    return "run\xFF.log";
+#endif
+}
+
 constexpr auto kSomeTime = std::chrono::sys_days{std::chrono::year{2026} / 11 / 20} +
                            std::chrono::hours{13} + std::chrono::minutes{3} +
                            std::chrono::seconds{12};
@@ -315,6 +326,34 @@ TEST(FileLogSink, OpenFailsOnAFolder) {
     EXPECT_EQ(FileNames(folder.Path()), std::vector<std::string>{"run.log"});
 }
 
+TEST(FileLogSink, OpenFailsWhenTheFolderIsMissingAndTheNameIsNotUnicode) {
+    const TempFolder folder;
+    const auto sink = FileLogSink::Open(folder.Path() / "missing" / NameThatIsNotUnicode());
+    ASSERT_FALSE(sink.has_value());
+    EXPECT_EQ(sink.error().mCode, ErrorCode::FileWriteFailed);
+#if defined(_WIN32)
+    // The name has no UTF-8 form, so Open stops before it looks for the folder.
+    EXPECT_NE(sink.error().mMessage.find("UTF-8"), std::string::npos) << sink.error().mMessage;
+#else
+    EXPECT_NE(sink.error().mMessage.find("its folder doesn't exist"), std::string::npos)
+        << sink.error().mMessage;
+#endif
+}
+
+#if defined(_WIN32)
+// Only Windows has names without a UTF-8 form. Linux opens and rotates such a log like any other.
+TEST(FileLogSink, OpenLeavesALogAloneWhoseNameHasNoUtf8Form) {
+    const TempFolder folder;
+    const std::filesystem::path path = folder.Path() / NameThatIsNotUnicode();
+    WriteText(path, "the last run\n");
+    const auto sink = FileLogSink::Open(path);
+    ASSERT_FALSE(sink.has_value());
+    EXPECT_EQ(sink.error().mCode, ErrorCode::FileWriteFailed);
+    EXPECT_NE(sink.error().mMessage.find("UTF-8"), std::string::npos) << sink.error().mMessage;
+    EXPECT_EQ(ReadLines(path), std::vector<std::string>{"the last run"});
+}
+#endif
+
 TEST(FileLogSink, OpenCreatesANewLogWithoutRotating) {
     const TempFolder folder;
     const auto sink = FileLogSink::Open(folder.Path() / "run.log");
@@ -429,4 +468,24 @@ TEST(FileLogSink, OpenDeletesOnlyFilesWhoseNamesMatchThePattern) {
     }
     EXPECT_TRUE(std::filesystem::is_directory(folder.Path() / "run_2019-01-01T00.00.01.log"));
     EXPECT_EQ(RotatedNames(folder.Path()).size(), FileLogSink::kKeptLogs);
+}
+
+TEST(FileLogSink, OpenPrunesOldLogsBesideAFileWhoseNameIsNotUnicode) {
+    const TempFolder folder;
+    const std::filesystem::path other = folder.Path() / NameThatIsNotUnicode();
+    WriteText(other, "keep");
+    // With the one Open rotates, one more than it keeps.
+    for (std::size_t second = 0; second < FileLogSink::kKeptLogs; ++second) {
+        WriteText(folder.Path() / std::format("run_2020-01-01T00.00.{:02}.log", second), "old");
+    }
+    const std::filesystem::path path = folder.Path() / "run.log";
+    WriteText(path, "the last run\n");
+    SetLastWriteTime(path, kSomeTime);
+    const auto sink = FileLogSink::Open(path);
+    ASSERT_TRUE(sink.has_value()) << sink.error().mMessage;
+
+    EXPECT_TRUE(std::filesystem::exists(folder.Path() / RotatedNameAt(kSomeTime)));
+    EXPECT_FALSE(std::filesystem::exists(folder.Path() / "run_2020-01-01T00.00.00.log"));
+    EXPECT_TRUE(std::filesystem::exists(folder.Path() / "run_2020-01-01T00.00.01.log"));
+    EXPECT_TRUE(std::filesystem::exists(other));
 }
