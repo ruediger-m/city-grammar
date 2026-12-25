@@ -31,6 +31,7 @@ Rules for the C++ code. `.clang-format` owns the layout, and `.clang-tidy` check
 - A failure that a correct host can meet, such as a bad value in a file, comes back as a `Result`.
 - A mistake in the calling code is a `CITY_GRAMMAR_ASSERT(condition, "message")`. It is on in Debug builds and in the preset `linux-sanitizers`.
 - Our own code never throws. Public functions are `noexcept`, and one that calls a library that may throw catches everything and returns a `Result`.
+- A program's `main` catches every exception, says on stderr what went wrong, and returns an exit code other than 0. A failed `Result` that stops the program ends it the same way.
 - Public functions that return something are `[[nodiscard]]`.
 
 ## The same Layout on every system
