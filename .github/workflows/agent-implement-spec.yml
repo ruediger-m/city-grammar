@@ -13,7 +13,9 @@ name: Agent — Implement A Spec
 #   Continue:  put the label back on. That also helps when the queue stands
 #              still and nobody knows why, for example because GitHub lost an
 #              event: every run looks at everything afresh. No timer does it.
-#   Skip:      close the ticket.
+#   Skip:      close the ticket as "not planned". The tickets that need it are
+#              then not started either. Close those the same way, or put
+#              `agent:implement` on one to have it built all the same.
 #
 # WHAT ONE RUN DOES
 #
@@ -291,16 +293,22 @@ jobs:
           started=$(awk '$2 == "started" { print $1; exit }' /tmp/open.txt)
           if [ -n "$started" ]; then
             gh issue comment "$SPEC" --body \
-              "The queue waits for #$started. It goes on when that ticket is closed, which merging its pull request does. If it has no open pull request and no agent is working on it, put \`agent:implement\` on it to build it again, or close it to skip it. <!-- factory:status -->"
+              "The queue waits for #$started. It goes on when that ticket is closed, which merging its pull request does. If it has no open pull request and no agent is working on it, put \`agent:implement\` on it to build it again, or close it as not planned to skip it and the tickets that need it. <!-- factory:status -->"
             exit 0
           fi
 
+          # A ticket waits for the open tickets it needs, and for the skipped ones: their code
+          # never came. Only a blocker that was closed as completed is out of the way.
+          waiting=""
           mapfile -t queued < <(awk '$2 == "queued" { print $1 }' /tmp/open.txt)
           for n in "${queued[@]}"; do
             waits_for=$(gh api "repos/$GH_REPO/issues/$n/dependencies/blocked_by" \
-              --jq '[.[] | select(.state == "open") | "#\(.number)"] | join(", ")')
+              --jq '[.[] | if .state == "open" then "#\(.number)"
+                           elif .state_reason != "completed" then "#\(.number) (skipped)"
+                           else empty end] | join(", ")')
             if [ -n "$waits_for" ]; then
               echo "Ticket #$n waits for $waits_for."
+              waiting+="- #$n waits for $waits_for"$'\n'
               continue
             fi
             echo "Starting ticket #$n."
@@ -309,4 +317,4 @@ jobs:
           done
 
           gh issue comment "$SPEC" --body \
-            "The queue stands still: each open ticket failed, needs a decision, or waits for another issue. The queue goes on when one of them is closed. To build one that failed or needed a decision, put \`agent:implement\` on it. <!-- factory:status -->"
+            "The queue stands still: each open ticket failed, needs a decision, or waits for another issue. To build one of them now, put \`agent:implement\` on it. To skip one, close it as not planned. <!-- factory:status -->"$'\n\n'"$waiting"

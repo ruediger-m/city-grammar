@@ -46,7 +46,8 @@ name: Agent — Explore The Tickets
 #     easy-call       →  swap `agent:explore` for `agent:implement`, which is
 #                        the trigger for agent-implement.yml. The factory
 #                        keeps going without being asked. Unless GitHub
-#                        says that an open issue blocks it: the implementer
+#                        says that it is blocked, by an open issue or by one
+#                        that was closed without being done: the implementer
 #                        doesn't check that, so it stops like the others.
 #     anything else   →  swap it for `needs-a-human` and stop. Somebody has
 #                        to come and look.
@@ -294,13 +295,15 @@ jobs:
             waits_for=""
             if [ -z "$dup" ] && [ "$tag" = "easy-call" ]; then
               waits_for="$(gh api "repos/$GH_REPO/issues/$n/dependencies/blocked_by" \
-                --jq '[.[] | select(.state == "open") | "#\(.number)"] | join(", ")')"
+                --jq '[.[] | if .state == "open" then "#\(.number)"
+                             elif .state_reason != "completed" then "#\(.number) (closed, but not done)"
+                             else empty end] | join(", ")')"
             fi
 
             if [ -n "$dup" ]; then
               next="Closed as duplicate of #$dup."
             elif [ -n "$waits_for" ]; then
-              next="Easy call, but it waits for $waits_for. When that is closed, label \`agent:implement\` yourself."
+              next="Easy call, but it waits for $waits_for. When nothing is missing any more, label \`agent:implement\` yourself."
             elif [ "$tag" = "easy-call" ]; then
               next="Easy call. Handed to the implementer. Nobody is being asked first."
             else
