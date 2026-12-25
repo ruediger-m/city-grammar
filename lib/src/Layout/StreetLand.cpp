@@ -2,7 +2,6 @@
 
 #include "Basics/Assert.hpp"
 #include "Geometry/Clipper.hpp"
-#include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
 
 #include <algorithm>
@@ -72,22 +71,6 @@ bool AppendCorners(std::span<const Street> streets, std::span<const CentreLinePo
     return true;
 }
 
-// Drops the points where a ring runs straight on. Clipper2 keeps them where the pieces' edges met,
-// so they would show how the land was cut up, and so the order of the streets.
-void DropStraightPoints(Ring& ring) {
-    for (bool dropped = true; dropped && ring.size() >= 3;) {
-        dropped = false;
-        for (std::size_t i = 0; i < ring.size() && ring.size() >= 3; ++i) {
-            const GridPoint& before = ring[(i + ring.size() - 1) % ring.size()];
-            const GridPoint& after = ring[(i + 1) % ring.size()];
-            if (TwiceSignedArea(before, ring[i], after) == 0) {
-                ring.erase(ring.begin() + static_cast<std::ptrdiff_t>(i));
-                dropped = true;
-            }
-        }
-    }
-}
-
 } // namespace
 
 std::optional<Rings> StreetLand(std::span<const Street> streets) noexcept {
@@ -130,6 +113,8 @@ std::optional<Rings> StreetLand(std::span<const Street> streets) noexcept {
     std::optional<Rings> land = Boolean(BooleanOperation::Union, pieces, {});
     if (land) {
         for (Ring& ring : *land) {
+            // Clipper2 keeps the points where the pieces' edges met, which would show how the
+            // land was cut up, and so the order of the streets.
             DropStraightPoints(ring);
         }
         MakeCanonical(*land);

@@ -18,6 +18,7 @@ using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::CallClipper;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::MakeCanonical;
+using CityGrammar::Detail::MakeCanonicalArea;
 using CityGrammar::Detail::OffsetJoin;
 using CityGrammar::Detail::OffsetRings;
 using CityGrammar::Detail::Path;
@@ -118,6 +119,24 @@ TEST(Clipper, MakeCanonicalIsATotalOrder) {
     MakeCanonical(rings);
     EXPECT_EQ(rings, (Rings{{At(0, 0), At(4, 2), At(2, 4), At(0, 0), At(-2, 4), At(-4, 2)},
                             {At(1, 0), At(2, 0), At(1, 1)}}));
+}
+
+TEST(Clipper, MakeCanonicalAreaKeepsTheOuterRingFirst) {
+    // No ring starts at its lowest point, and the holes come out of order.
+    Rings area{
+        {At(10, 10), At(0, 10), At(0, 2), At(10, 2)},
+        {At(4, 7), At(6, 7), At(6, 5), At(4, 5)},
+        {At(3, 4), At(3, 3), At(2, 3), At(2, 4)},
+    };
+    MakeCanonicalArea(area);
+    EXPECT_EQ(area, (Rings{{At(0, 2), At(10, 2), At(10, 10), At(0, 10)},
+                           {At(2, 3), At(2, 4), At(3, 4), At(3, 3)},
+                           {At(4, 5), At(4, 7), At(6, 7), At(6, 5)}}));
+
+    // When the outer ring goes, so do its holes.
+    Rings degenerate{{At(0, 0), At(0, 0), At(5, 0)}, {At(1, 1), At(1, 2), At(2, 2)}};
+    MakeCanonicalArea(degenerate);
+    EXPECT_EQ(degenerate, Rings{});
 }
 
 TEST(Clipper, OffsetsWithMitreSquareAndBevelJoins) {

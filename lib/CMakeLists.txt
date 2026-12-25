@@ -16,6 +16,8 @@ target_sources(
         src/Basics/RunTasks.cpp
         src/Basics/RunTasks.hpp
         src/Basics/ThreadPool.cpp
+        src/Blocks/Blocks.cpp
+        src/Blocks/Blocks.hpp
         src/Geometry/Clipper.cpp
         src/Geometry/Clipper.hpp
         src/Geometry/Grid.cpp
