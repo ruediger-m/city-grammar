@@ -117,7 +117,13 @@ bool IsRotationTime(std::u8string_view text) {
 // gives nothing, so Open never deletes a file it didn't name.
 std::optional<RotatedLog> ParseRotated(const std::filesystem::path& file, std::u8string_view prefix,
                                        std::u8string_view extension) {
-    const std::u8string name = file.filename().u8string();
+    std::u8string name;
+    try {
+        name = file.filename().u8string();
+    } catch (const std::system_error&) {
+        // It has no UTF-8 form. Every name Open gives has one, because the log's own path does.
+        return std::nullopt;
+    }
     const std::u8string_view text = name;
     if (text.size() < prefix.size() + kRotationTimeLength + extension.size() ||
         !text.starts_with(prefix) || !text.ends_with(extension)) {

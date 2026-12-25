@@ -464,3 +464,23 @@ TEST(FileLogSink, OpenDeletesOnlyFilesWhoseNamesMatchThePattern) {
     EXPECT_TRUE(std::filesystem::is_directory(folder.Path() / "run_2019-01-01T00.00.01.log"));
     EXPECT_EQ(RotatedNames(folder.Path()).size(), FileLogSink::kKeptLogs);
 }
+
+TEST(FileLogSink, OpenPrunesPastAFileWhoseNameIsNotUnicode) {
+    const TempFolder folder;
+    const std::filesystem::path other = folder.Path() / NameThatIsNotUnicode();
+    WriteText(other, "keep");
+    // With the one Open rotates, one more than it keeps.
+    for (std::size_t second = 0; second < FileLogSink::kKeptLogs; ++second) {
+        WriteText(folder.Path() / std::format("run_2020-01-01T00.00.{:02}.log", second), "old");
+    }
+    const std::filesystem::path path = folder.Path() / "run.log";
+    WriteText(path, "the last run\n");
+    SetLastWriteTime(path, kSomeTime);
+    const auto sink = FileLogSink::Open(path);
+    ASSERT_TRUE(sink.has_value()) << sink.error().mMessage;
+
+    EXPECT_TRUE(std::filesystem::exists(folder.Path() / RotatedNameAt(kSomeTime)));
+    EXPECT_FALSE(std::filesystem::exists(folder.Path() / "run_2020-01-01T00.00.00.log"));
+    EXPECT_TRUE(std::filesystem::exists(folder.Path() / "run_2020-01-01T00.00.01.log"));
+    EXPECT_TRUE(std::filesystem::exists(other));
+}
