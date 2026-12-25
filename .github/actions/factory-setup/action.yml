@@ -36,9 +36,11 @@ runs:
         key: vcpkg-linux-${{ steps.machine.outputs.image }}-${{ hashFiles('vcpkg.json') }}
         restore-keys: vcpkg-linux-
 
-    - name: Install clang-tidy
+    - name: Install clang-tidy and the spell checker
       shell: bash
-      run: command -v run-clang-tidy-21 || (sudo apt-get update && sudo apt-get install -y clang-tidy-21)
+      run: |
+        command -v run-clang-tidy-22 || (sudo apt-get update && sudo apt-get install -y clang-tidy-22)
+        pipx install typos==1.53.0
 
     # The agent then starts from a tree that passes, and its own builds only redo what it changed.
     - name: Build once and run every check

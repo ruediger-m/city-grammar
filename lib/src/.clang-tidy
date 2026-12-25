@@ -5,11 +5,56 @@
 # by its unqualified name, so std::sin, ::sinf and sin are all caught. remquo, fma, nexttoward and nan
 # are banned although they are exact: remquo's quotient and nan's payload differ between runtimes,
 # nexttoward takes a long double, and fma rounds once where * and + round twice.
+#
+# The same check bans what follows the system's language settings, and hardware_concurrency. The
+# banned headers hold hash tables, whose order differs between systems, streams, which follow the
+# language settings, and code for one kind of processor.
 InheritParentConfig: true
-Checks: portability-restrict-system-includes,bugprone-unsafe-functions
+Checks: >
+  custom-two-side-effects,
+  custom-no-throw,
+  bugprone-exception-escape,
+  bugprone-throwing-static-initialization,
+  bugprone-unchecked-optional-access,
+  bugprone-unsafe-functions,
+  cppcoreguidelines-init-variables,
+  cppcoreguidelines-pro-type-member-init,
+  google-runtime-float,
+  portability-restrict-system-includes
+# Our own checks, for rules that no ready-made check covers. clang-tidy 22 calls the feature
+# experimental and only runs them with --experimental-custom-checks: see tools/clang-tidy.sh.
+#
+# two-side-effects finds a call, a constructor call or an operator of which two parts change
+# something, such as Pick(stream.Next(), stream.Next()). A part changes something if it calls a
+# method that isn't const, passes a variable by non-const reference, assigns, counts up or down, or
+# calls a lambda that does one of these. Braces are allowed, since they always go from left to
+# right. It does not see a change behind a pointer, a global variable or a const method.
+CustomChecks:
+  - Name: two-side-effects
+    Query: |
+      let reads hasAnyName("begin","end","rbegin","rend","data","front","back","at","operator[]","value","operator*","operator->","get","find")
+      let mutating cxxMethodDecl(unless(isConst()), unless(isStaticStorageClass()), unless(reads))
+      let byRef callExpr(unless(cxxOperatorCallExpr()), unless(callee(functionDecl(hasAnyName("::std::forward","::std::move","::std::get","::std::begin","::std::end","::std::as_const","::std::min","::std::max")))), forEachArgumentWithParam(expr(), parmVarDecl(hasType(lValueReferenceType(pointee(unless(isConstQualified())))))))
+      let plain expr(anyOf(cxxMemberCallExpr(callee(mutating)), cxxOperatorCallExpr(callee(cxxMethodDecl(mutating, unless(ofClass(isLambda()))))), unaryOperator(hasAnyOperatorName("++","--")), binaryOperator(isAssignmentOperator()), byRef))
+      let actingLambda cxxMethodDecl(ofClass(isLambda()), hasDescendant(plain))
+      let effect expr(anyOf(plain, cxxOperatorCallExpr(callee(actingLambda))))
+      let acts expr(anyOf(effect, hasDescendant(effect)))
+      match expr(anyOf(callExpr(hasAnyArgument(expr(acts).bind("a")), hasAnyArgument(expr(acts, unless(equalsBoundNode("a"))))), cxxConstructExpr(unless(isListInitialization()), hasAnyArgument(expr(acts).bind("a")), hasAnyArgument(expr(acts, unless(equalsBoundNode("a"))))), binaryOperator(unless(hasAnyOperatorName("&&","||",",","=","+=","-=","*=","/=")), hasLHS(acts), hasRHS(acts)))).bind("call")
+    Diagnostic:
+      - BindName: call
+        Message: "two parts of this change something, and compilers run them in different orders (ADR 0001)"
+        Level: Warning
+  - Name: no-throw
+    Query: match cxxThrowExpr().bind("throw")
+    Diagnostic:
+      - BindName: throw
+        Message: "our own code never throws (ADR 0002)"
+        Level: Warning
 CheckOptions:
-  portability-restrict-system-includes.Includes: '*,-random'
-  # Only the banned <cmath> functions: the check's own list of unsafe C functions stays off.
+  # The compiler checks our format strings, so std::format never throws this one.
+  bugprone-exception-escape.IgnoredExceptions: 'format_error'
+  portability-restrict-system-includes.Includes: '*,-random,-unordered_map,-unordered_set,-locale,-sstream,-iostream,-iomanip,-execution,-*intrin.h'
+  # Only the functions banned here: the check's own list of unsafe C functions stays off.
   bugprone-unsafe-functions.ReportDefaultFunctions: false
   bugprone-unsafe-functions.CustomFunctions: >-
     ^(a?(sin|cos|tan)h?|atan2)[fl]?$,,differs between systems (ADR 0001);
@@ -17,4 +62,8 @@ CheckOptions:
     ^(pow|cbrt|hypot|erfc?|tgamma|lgamma)[fl]?$,,differs between systems (ADR 0001);
     ^(remquo|fma|nan|nexttoward)[fl]?$,,differs between systems (ADR 0001);
     ^lerp$,,differs between systems (ADR 0001);
-    ^(assoc_laguerre|assoc_legendre|beta|comp_ellint_[123]|cyl_bessel_[ijk]|cyl_neumann|ellint_[123]|expint|hermite|laguerre|legendre|riemann_zeta|sph_bessel|sph_legendre|sph_neumann)[fl]?$,,differs between systems (ADR 0001)
+    ^(assoc_laguerre|assoc_legendre|beta|comp_ellint_[123]|cyl_bessel_[ijk]|cyl_neumann|ellint_[123]|expint|hermite|laguerre|legendre|riemann_zeta|sph_bessel|sph_legendre|sph_neumann)[fl]?$,,differs between systems (ADR 0001);
+    ^s?rand$,,is not our Hash (ADR 0001);
+    ^::std::hash<,,differs between systems (ADR 0001);
+    ^(ato(f|i|l|ll)|strto[a-z]+|sto(i|l|ll|ul|ull|f|d|ld)|to_string|v?snprintf)$,,follows the language settings (ADR 0001);
+    ^hardware_concurrency$,,the number of tasks comes from the work (ADR 0001)

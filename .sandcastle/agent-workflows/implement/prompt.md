@@ -11,8 +11,8 @@ that touch your ticket. Use the terms of GLOSSARY.md.
   command-line tool only calls it.
 - Ship tests with the code. End with more passing tests than you started
   with, and none failing.
-- `tools/check.sh` runs every check: formatting, build, tests, licences and
-  names. While you work, `cmake --build --preset linux` and
+- `tools/check.sh` runs every check: formatting, spelling, build, tests,
+  licences and clang-tidy. While you work, `cmake --build --preset linux` and
   `ctest --preset linux` are faster. Both are built already.
 - You are on Linux. The code also has to build with Visual Studio on Windows,
   which GitHub checks once the pull request is open.

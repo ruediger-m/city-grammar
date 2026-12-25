@@ -182,6 +182,8 @@ void ThreadPool::Run(std::size_t taskCount, TaskRef task) noexcept {
 }
 
 std::size_t ThreadPool::HardwareThreadCount() noexcept {
+    // It sizes a pool, never the number of tasks, so no Layout depends on it.
+    // NOLINTNEXTLINE(bugprone-unsafe-functions)
     return std::max<std::size_t>(std::thread::hardware_concurrency(), 1);
 }
 

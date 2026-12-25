@@ -1,17 +1,24 @@
 ---
-# City Grammar's clang-tidy checks: the names from docs/coding-conventions.md and a handful of
-# bugprone checks. The build workflow runs them with clang-tidy 21. lib/src/.clang-tidy adds the bans
-# that keep the Layout exact.
+# City Grammar's clang-tidy checks: the names from docs/coding-conventions.md, and common mistakes.
+# tools/check.sh and the build workflow run them with clang-tidy 22, through tools/clang-tidy.sh.
+# lib/src/.clang-tidy adds the rules that only the library has to follow.
+#
+# The checks with a minus only made noise here. Three of them, exception-escape,
+# throwing-static-initialization and unchecked-optional-access, did so only in the tests, so
+# lib/src/.clang-tidy switches them on again.
 Checks: >
   -*,
-  bugprone-assert-side-effect,
-  bugprone-dangling-handle,
-  bugprone-implicit-widening-of-multiplication-result,
-  bugprone-incorrect-roundings,
-  bugprone-integer-division,
-  bugprone-macro-parentheses,
-  bugprone-too-small-loop-variable,
-  bugprone-use-after-move,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
+  -bugprone-misplaced-widening-cast,
+  -bugprone-throwing-static-initialization,
+  -bugprone-unchecked-optional-access,
+  concurrency-mt-unsafe,
+  modernize-use-nodiscard,
+  performance-*,
+  -performance-enum-size,
+  -performance-inefficient-vector-operation,
   readability-identifier-naming
 WarningsAsErrors: '*'
 # Our own headers; third-party headers come in as system headers and are never checked.
