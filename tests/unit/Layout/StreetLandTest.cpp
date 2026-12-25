@@ -17,7 +17,6 @@
 
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::Int128;
-using CityGrammar::Detail::kGridUnitsPerMetre;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
@@ -35,7 +34,8 @@ Street StreetM(std::vector<GridPoint> centreLine, double widthM) {
 
 // Twice an area of whole square metres in square grid units, as TwiceSignedArea gives it.
 Int128 TwiceSquareMetres(std::int64_t squareMetres) {
-    return Int128(2 * squareMetres * kGridUnitsPerMetre * kGridUnitsPerMetre);
+    const std::int64_t metreGu = MetresToGu(1.0);
+    return Int128(2 * squareMetres * metreGu * metreGu);
 }
 
 // Whether every corner of every ring is a right angle.
