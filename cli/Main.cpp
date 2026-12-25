@@ -8,8 +8,8 @@
 
 namespace {
 
-/// The name the tool signs its output with. cli/CMakeLists.txt gives the program the same one.
-constexpr const char* kProgramName = "city-grammar";
+/// The name the tool signs its output with: the program's own, from cli/CMakeLists.txt.
+constexpr const char* kProgramName = CITY_GRAMMAR_PROGRAM_NAME;
 
 /// Reads the arguments and answers them. Returns the exit code: 0 for help and the version, and
 /// CLI11's code for an argument it does not know, after an error on stderr that names it.
