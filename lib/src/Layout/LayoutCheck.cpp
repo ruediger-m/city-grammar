@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <numeric>
 #include <optional>
 #include <span>
 #include <string>
@@ -66,9 +67,7 @@ bool Touch(const Bounds& a, const Bounds& b) {
 // from west to east, so that only rectangles that reach across each other's west edge are compared.
 std::vector<std::array<std::size_t, 2>> TouchingPairs(std::span<const Bounds> bounds) {
     std::vector<std::size_t> order(bounds.size());
-    for (std::size_t i = 0; i < order.size(); ++i) {
-        order[i] = i;
-    }
+    std::iota(order.begin(), order.end(), std::size_t{0});
     // Ties go by index, a total order (ADR 0001).
     std::ranges::sort(order, [&](std::size_t a, std::size_t b) {
         if (bounds[a].mWest != bounds[b].mWest) {
@@ -250,7 +249,7 @@ void CheckOverlaps(const Layout& layout, Mistakes& mistakes) {
 
 // The length of the rings' edges, in grid units. Rounded, but the same on every system: sqrt is
 // exact to the last bit, and the edges are summed in the rings' canonical order.
-double Perimeter(std::span<const Ring> rings) {
+double PerimeterGu(std::span<const Ring> rings) {
     double lengthGu = 0.0;
     for (const Ring& ring : rings) {
         for (std::size_t i = 0; i < ring.size(); ++i) {
@@ -294,7 +293,7 @@ void CheckLotsReachStreets(const Layout& layout, Mistakes& mistakes) {
         }
         // A band of width w along a front of length l has a perimeter of 2 * (l + w), and w is at
         // most kStreetReachGu.
-        if (!band.has_value() || Perimeter(*band) / 2.0 < minFrontGu) {
+        if (!band.has_value() || PerimeterGu(*band) / 2.0 < minFrontGu) {
             Report(mistakes, Kind::LotAwayFromStreets, At(LayoutElement::Lot, i));
         }
     }
@@ -326,9 +325,7 @@ void CheckNetwork(const Layout& layout, Mistakes& mistakes) {
     }
     std::ranges::sort(points);
     std::vector<std::size_t> parent(streets.size());
-    for (std::size_t street = 0; street < parent.size(); ++street) {
-        parent[street] = street;
-    }
+    std::iota(parent.begin(), parent.end(), std::size_t{0});
     for (std::size_t i = 1; i < points.size(); ++i) {
         if (points[i].mPoint == points[i - 1].mPoint) {
             const std::size_t a = Root(parent, points[i].mStreet);
