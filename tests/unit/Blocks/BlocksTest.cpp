@@ -133,7 +133,8 @@ TEST(Blocks, ADistrictAroundAnotherGetsNoBlockInsideItAndLeavesItsBlocksAsTheyWe
     EXPECT_TRUE(std::equal(before.mBlocks.begin(), before.mBlocks.end(), layout.mBlocks.begin()));
     EXPECT_EQ(layout.mDistricts, before.mDistricts);
     EXPECT_EQ(layout.mStreets, before.mStreets);
-    // One Block in each quarter the Main Streets make, the north-east one around the old centre.
+    // One Block in each part the Main Streets cut the District into, the north-east one around the
+    // old centre.
     EXPECT_EQ(layout.mBlocks.size(), 5U);
     const Rings innerOutline = layout.mDistricts[0].mOutline;
     for (std::size_t i = 1; i < layout.mBlocks.size(); ++i) {
