@@ -66,4 +66,4 @@ CheckOptions:
     ^s?rand$,,is not our Hash (ADR 0001);
     ^::std::hash<,,differs between systems (ADR 0001);
     ^(ato(f|i|l|ll)|strto[a-z]+|sto(i|l|ll|ul|ull|f|d|ld)|to_string|v?snprintf)$,,follows the language settings (ADR 0001);
-    ^hardware_concurrency$,,the number of tasks comes from the work (ADR 0001)
+    ^hardware_concurrency$,,counts threads but the number of tasks comes from the work (ADR 0001)
