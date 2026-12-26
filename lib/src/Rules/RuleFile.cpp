@@ -590,40 +590,41 @@ private:
             return slider;
         }
         CheckKeys(*table, path, kSliderKeys);
-        bool complete = true;
         const auto field = [&](std::string_view name) -> const toml::node* {
             const toml::node* found = table->get(name);
             if (found == nullptr) {
                 Report(PositionOf(key), path,
                        std::format("the Slider `{}` needs `{}`", key.str(), name));
-                complete = false;
             }
             return found;
         };
+        // The node of a number that was read into `target`, or null.
         const auto number = [&](std::string_view name, double& target) -> const toml::node* {
             const toml::node* found = field(name);
-            if (found != nullptr) {
-                if (const std::optional<double> read = ReadNumber(*found, Join(path, name), name)) {
-                    target = *read;
-                } else {
-                    complete = false;
-                }
+            if (found == nullptr) {
+                return nullptr;
             }
+            const std::optional<double> read = ReadNumber(*found, Join(path, name), name);
+            if (!read.has_value()) {
+                return nullptr;
+            }
+            target = *read;
             return found;
         };
         const toml::node* value = number("value", slider.mValue);
         const toml::node* min = number("min", slider.mMin);
         const toml::node* max = number("max", slider.mMax);
         const toml::node* step = number("step", slider.mStep);
+        bool percent = false;
         if (const toml::node* unit = field("unit")) {
             const std::optional<std::string_view> text = unit->value<std::string_view>();
             if (text == "m") {
                 slider.mUnit = SliderUnit::Metres;
             } else if (text == "%") {
                 slider.mUnit = SliderUnit::Percent;
+                percent = true;
             } else {
                 Report(PositionOf(*unit), Join(path, "unit"), "`unit` is \"m\" or \"%\"");
-                complete = false;
             }
         }
         if (const toml::node* label = field("label")) {
@@ -633,23 +634,23 @@ private:
                 Report(PositionOf(*label), Join(path, "label"), "`label` must be a text");
             }
         }
-        if (!complete) {
-            return slider;
-        }
-        if (slider.mMin < 0.0) {
+        // Each check runs whenever its own fields were read, so that the first mistake in the file
+        // is found even when the Slider has others.
+        if (min != nullptr && slider.mMin < 0.0) {
             Report(PositionOf(*min), Join(path, "min"), "`min` of a Slider can't be below 0");
         }
-        if (slider.mUnit == SliderUnit::Percent && slider.mMax > kHundred) {
+        if (max != nullptr && percent && slider.mMax > kHundred) {
             Report(PositionOf(*max), Join(path, "max"),
                    "`max` of a Slider in percent can't be above 100");
         }
-        if (slider.mValue < slider.mMin || slider.mValue > slider.mMax) {
+        if (value != nullptr && min != nullptr && max != nullptr &&
+            (slider.mValue < slider.mMin || slider.mValue > slider.mMax)) {
             Report(PositionOf(*value), Join(path, "value"),
                    std::format("`value` {} is outside the limits of `{}`, {} to {}",
                                NumberText(slider.mValue), slider.mName, NumberText(slider.mMin),
                                NumberText(slider.mMax)));
         }
-        if (slider.mStep <= 0.0) {
+        if (step != nullptr && slider.mStep <= 0.0) {
             Report(PositionOf(*step), Join(path, "step"), "`step` must be above 0");
         }
         return slider;

@@ -418,6 +418,16 @@ TEST(RuleFile, KeepsASliderWithinItsLimits) {
     ExpectMistake(negative, Find(negative, "-5"), "can't be below 0");
 }
 
+TEST(RuleFile, GivesTheFirstOfSeveralMistakesInOneSlider) {
+    const std::string both = Replace(Replace(kSmall, "value = 10, min = 5", "value = 21, min = 5"),
+                                     "unit = \"m\"", "unit = \"km\"");
+    ExpectMistake(both, Find(both, "21"), "outside the limits");
+    const std::string step =
+        Replace(Replace(kSmall, "step = 1,", "step = 0,"), "label = \"Width\"", "label = 3");
+    ExpectMistake(step, Find(step, "0, unit = \"m\""), "`step` must be above 0");
+    ExpectAccepted(Replace(kSmall, "unit = \"m\"", "unit = \"%\""));
+}
+
 TEST(RuleFile, RejectsABadUnitLeftoverOrPer) {
     const std::string unit = Replace(kSmall, "unit = \"m\"", "unit = \"km\"");
     ExpectMistake(unit, Find(unit, "\"km\""), "`unit` is \"m\" or \"%\"");
