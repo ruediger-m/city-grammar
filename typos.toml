@@ -30,8 +30,8 @@ jion = "jion"
 lenght = "lenght"
 twon = "twon"
 widht = "widht"
-yrad = "yrad"
 windw = "windw"
+yrad = "yrad"
 
 [default.extend-identifiers]
 PNGs = "PNGs"

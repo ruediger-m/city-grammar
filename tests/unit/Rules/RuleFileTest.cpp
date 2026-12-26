@@ -357,7 +357,7 @@ TEST(RuleFile, AcceptsTheSmallFileOfTheseTests) {
 
 // ---- The lines of the spec
 
-TEST(RuleFile, GivesTheColumnsOfTheSpecForMistakesInsideTexts) {
+TEST(RuleFile, GivesTheColumnOfAMistakeInsideATextOfTheExample) {
     const std::string example = ReadExample();
     ExpectMistake(Replace(example, "Lot  = \"back { 12.5: Front | rest: Yard }\"",
                           "Lot = \"back { 12.5: Front | rest: Yrad }\""),
@@ -372,7 +372,7 @@ TEST(RuleFile, GivesTheColumnsOfTheSpecForMistakesInsideTexts) {
                   {.mLine = 48, .mColumn = 12}, "shares add up to 110");
 }
 
-TEST(RuleFile, GivesTheColumnsOfTheSpecForTheLinesAlone) {
+TEST(RuleFile, GivesTheColumnOfAMistakeInsideATextOfAnOtherwiseCorrectFile) {
     // The four lines of the spec, each in an otherwise correct file.
     const std::string base = Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
                                      "Lot = \"back { 12: Front | rest: Yard }\"\nYard = \"Green\"");

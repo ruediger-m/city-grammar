@@ -54,7 +54,7 @@ bool Before(FilePosition first, FilePosition second) {
 }
 
 // The position `columns` characters to the right of `position`.
-FilePosition Right(FilePosition position, std::int64_t columns) {
+FilePosition MovedRight(FilePosition position, std::int64_t columns) {
     constexpr std::int64_t kLargest = std::numeric_limits<std::int32_t>::max();
     const std::int64_t column = std::clamp(position.mColumn + columns, std::int64_t{1}, kLargest);
     return {.mLine = position.mLine, .mColumn = static_cast<std::int32_t>(column)};
@@ -101,17 +101,22 @@ bool SameResult(const NumberOrWord& first, const NumberOrWord& second) {
     return firstNumber != nullptr && secondNumber != nullptr && *firstNumber == *secondNumber;
 }
 
+// A mistake in a Rule File, at `position` and under the key `path`.
+Error Mistake(FilePosition position, std::string path, std::string message) {
+    return Error{.mCode = ErrorCode::RuleFileInvalid,
+                 .mMessage = std::move(message),
+                 .mKeyPath = std::move(path),
+                 .mLine = position.mLine,
+                 .mColumn = position.mColumn};
+}
+
 // The mistakes found so far, of which the first in the file wins.
 class Mistakes {
 public:
     void Add(FilePosition position, std::string path, std::string message) {
         ++mCount;
         if (!mFirst.has_value() || Before(position, {mFirst->mLine, mFirst->mColumn})) {
-            mFirst = Error{.mCode = ErrorCode::RuleFileInvalid,
-                           .mMessage = std::move(message),
-                           .mKeyPath = std::move(path),
-                           .mLine = position.mLine,
-                           .mColumn = position.mColumn};
+            mFirst = Mistake(position, std::move(path), std::move(message));
         }
     }
 
@@ -216,8 +221,7 @@ FilePosition Earliest(const toml::node& node, FilePosition earliest) {
     return earliest;
 }
 
-// ---- The names a file uses
-// -----------------------------------------------------------------------
+// ---- The names a file uses ----------------------------------------------------------------------
 
 constexpr std::array<std::string_view, 3> kTopKeys = {"format", "era", "sliders"};
 constexpr std::array<std::string_view, 6> kSliderKeys = {"value", "min",  "max",
@@ -461,12 +465,12 @@ private:
     // The position of the code point at `offset` in a text, or of the text when it doesn't stand
     // in the file as it is.
     static FilePosition At(const Text& text, std::int64_t offset) {
-        return text.mExact ? Right(text.mPosition, offset) : text.mPosition;
+        return text.mExact ? MovedRight(text.mPosition, offset) : text.mPosition;
     }
 
     template <class T>
     static FilePosition At(const Located<T>& located, std::size_t offset) {
-        return located.mExact ? Right(located.mPosition, static_cast<std::int64_t>(offset))
+        return located.mExact ? MovedRight(located.mPosition, static_cast<std::int64_t>(offset))
                               : located.mPosition;
     }
 
@@ -480,7 +484,7 @@ private:
         const std::string_view value = string->get();
         const FilePosition quote = PositionOf(node);
         if (mLines.StandsAsItIs(quote, value)) {
-            return Text{.mText = value, .mPosition = Right(quote, 1), .mExact = true};
+            return Text{.mText = value, .mPosition = MovedRight(quote, 1), .mExact = true};
         }
         return Text{.mText = value, .mPosition = quote, .mExact = false};
     }
@@ -539,11 +543,7 @@ private:
     [[nodiscard]] std::optional<Error> CheckFormat() const {
         const toml::node* format = mRoot.get("format");
         const auto mistake = [](FilePosition position, std::string message) {
-            return Error{.mCode = ErrorCode::RuleFileInvalid,
-                         .mMessage = std::move(message),
-                         .mKeyPath = "format",
-                         .mLine = position.mLine,
-                         .mColumn = position.mColumn};
+            return Mistake(position, "format", std::move(message));
         };
         if (format == nullptr) {
             return mistake({1, 1}, "the file needs `format = 1` at its top");
@@ -1299,12 +1299,10 @@ Result<RuleFile> ReadRuleFile(std::string_view text) noexcept {
     if (!parsed) {
         const toml::parse_error& error = parsed.error();
         const FilePosition position = PositionOf(error.source().begin);
-        return Unexpected(Error{
-            .mCode = ErrorCode::RuleFileInvalid,
-            .mMessage = std::format("the file is not valid TOML: {}", error.description()),
-            .mLine = std::max(position.mLine, std::int32_t{1}),
-            .mColumn = std::max(position.mColumn, std::int32_t{1}),
-        });
+        return Unexpected(
+            Mistake({.mLine = std::max(position.mLine, std::int32_t{1}),
+                     .mColumn = std::max(position.mColumn, std::int32_t{1})},
+                    "", std::format("the file is not valid TOML: {}", error.description())));
     }
     return FileReader(text, parsed.table()).Read();
 }
