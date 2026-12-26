@@ -24,27 +24,27 @@ namespace {
 struct Sums {
     std::uint32_t mMainBuildings = 0;
     std::uint32_t mOtherBuildings = 0;
-    Int128 mTwiceArea = {};
-    Int128 mTwiceStreets = {};
-    Int128 mTwiceBlocks = {};
-    Int128 mTwiceFootprints = {};
+    Int128 mTwiceAreaSquareGu = {};
+    Int128 mTwiceStreetsSquareGu = {};
+    Int128 mTwiceBlocksSquareGu = {};
+    Int128 mTwiceFootprintsSquareGu = {};
 
     void Add(const Sums& other) noexcept {
         mMainBuildings += other.mMainBuildings;
         mOtherBuildings += other.mOtherBuildings;
-        mTwiceArea = mTwiceArea + other.mTwiceArea;
-        mTwiceStreets = mTwiceStreets + other.mTwiceStreets;
-        mTwiceBlocks = mTwiceBlocks + other.mTwiceBlocks;
-        mTwiceFootprints = mTwiceFootprints + other.mTwiceFootprints;
+        mTwiceAreaSquareGu = mTwiceAreaSquareGu + other.mTwiceAreaSquareGu;
+        mTwiceStreetsSquareGu = mTwiceStreetsSquareGu + other.mTwiceStreetsSquareGu;
+        mTwiceBlocksSquareGu = mTwiceBlocksSquareGu + other.mTwiceBlocksSquareGu;
+        mTwiceFootprintsSquareGu = mTwiceFootprintsSquareGu + other.mTwiceFootprintsSquareGu;
     }
 };
 
 // The land as square metres and as a share of the area, both from the exact sums. The quotient
 // of two doubles is the same on every system (ADR 0001).
-Land LandOf(const Int128& twiceLand, const Int128& twiceArea) noexcept {
-    Land land{.mSquareM = TwiceAreaToSquareMetres(twiceLand)};
-    if (twiceArea.Sign() != 0) {
-        land.mShare = ToDouble(twiceLand) / ToDouble(twiceArea);
+Land LandOf(const Int128& twiceLandSquareGu, const Int128& twiceAreaSquareGu) noexcept {
+    Land land{.mSquareM = TwiceAreaToSquareMetres(twiceLandSquareGu)};
+    if (twiceAreaSquareGu.Sign() != 0) {
+        land.mShare = ToDouble(twiceLandSquareGu) / ToDouble(twiceAreaSquareGu);
     }
     return land;
 }
@@ -52,10 +52,10 @@ Land LandOf(const Int128& twiceLand, const Int128& twiceArea) noexcept {
 Measures MeasuresOf(const Sums& sums) noexcept {
     return {.mMainBuildings = sums.mMainBuildings,
             .mOtherBuildings = sums.mOtherBuildings,
-            .mAreaSquareM = TwiceAreaToSquareMetres(sums.mTwiceArea),
-            .mStreets = LandOf(sums.mTwiceStreets, sums.mTwiceArea),
-            .mBlocks = LandOf(sums.mTwiceBlocks, sums.mTwiceArea),
-            .mFootprints = LandOf(sums.mTwiceFootprints, sums.mTwiceArea)};
+            .mAreaSquareM = TwiceAreaToSquareMetres(sums.mTwiceAreaSquareGu),
+            .mStreets = LandOf(sums.mTwiceStreetsSquareGu, sums.mTwiceAreaSquareGu),
+            .mBlocks = LandOf(sums.mTwiceBlocksSquareGu, sums.mTwiceAreaSquareGu),
+            .mFootprints = LandOf(sums.mTwiceFootprintsSquareGu, sums.mTwiceAreaSquareGu)};
 }
 
 } // namespace
@@ -69,7 +69,7 @@ std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
     }
     for (std::size_t i = 0; i < layout.mDistricts.size(); ++i) {
         const Rings& outline = layout.mDistricts[i].mOutline;
-        districts[i].mTwiceArea = TwiceSignedArea(outline);
+        districts[i].mTwiceAreaSquareGu = TwiceSignedArea(outline);
         // Where a street runs along the border of two Districts, each gets the part inside its own
         // outline.
         const std::optional<Rings> streetsInside =
@@ -77,14 +77,15 @@ std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
         if (!streetsInside) {
             return std::nullopt;
         }
-        districts[i].mTwiceStreets = TwiceSignedArea(*streetsInside);
+        districts[i].mTwiceStreetsSquareGu = TwiceSignedArea(*streetsInside);
     }
 
     // Through the indices, which CheckLayout has found in range.
     for (const Block& block : layout.mBlocks) {
         CITY_GRAMMAR_ASSERT(block.mDistrict < districts.size(), "A Block names its District");
         Sums& district = districts[block.mDistrict];
-        district.mTwiceBlocks = district.mTwiceBlocks + TwiceSignedArea(block.mArea);
+        district.mTwiceBlocksSquareGu =
+            district.mTwiceBlocksSquareGu + TwiceSignedArea(block.mArea);
     }
     for (const Footprint& footprint : layout.mFootprints) {
         CITY_GRAMMAR_ASSERT(footprint.mLot < layout.mLots.size(), "A Footprint names its Lot");
@@ -99,7 +100,8 @@ std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
             ++district.mOtherBuildings;
         }
         const std::span<const Ring> outline(&footprint.mOutline, 1);
-        district.mTwiceFootprints = district.mTwiceFootprints + TwiceSignedArea(outline);
+        district.mTwiceFootprintsSquareGu =
+            district.mTwiceFootprintsSquareGu + TwiceSignedArea(outline);
     }
 
     LayoutMeasures measures;
