@@ -1,0 +1,62 @@
+format = 1
+era = "Gründerzeit"
+
+[sliders]
+rear_share = { value = 50, min = 0, max = 100, step = 5, unit = "%", label = "Rear buildings" }
+
+# ---------- Dense tenements ----------
+[tenements]
+streets = { technique = "grids_between_main_streets", main_street = 24, block_length = 140, block_depth = 84, side_street = 15, wide_street = 20 }
+lots = { technique = "strips", width = 18 }
+
+[tenements.choices]
+fullness      = { per = "block", from = "25%: nearly_empty | 50%: normal | 25%: packed" }
+rear_building = { per = "pair", from = "rear_share: yes | rest: no" }   # rear_share is a Slider, 50 %
+
+[tenements.placement]
+storeys = "4"
+Lot  = "back { 12.5: Front | rest: Yard }"
+Yard = [
+  { when = "lot.corner", do = "Courtyard" },
+  { when = "fullness is nearly_empty", chance = 35, do = "back { 6: Wing | rest: Courtyard }" },
+  { when = "fullness is nearly_empty", do = "Courtyard" },
+  { when = "lot.depth > 32.5 and (fullness is packed or rear_building is yes)", do = "back { min(20, lot.depth - 23): Wing | 10.5: RearBuilding | rest: Courtyard }" },
+  { chance = 92, do = "back { 12: Wing | rest: Courtyard }" },
+  { do = "Courtyard" },
+]
+Wing = "across from paired_side { 5.5: SideWing | rest: Courtyard }"
+
+# ---------- Middle-class rows ----------
+[rows]
+streets = { technique = "grids_between_main_streets", main_street = 24, block_length = 165, block_depth = 80, side_street = 15, wide_street = 20 }
+lots = { technique = "strips", width = 8 }
+
+[rows.choices]
+wing_length = { per = "pair", from = "25%: 6 | 25%: 9 | 25%: 11 | 25%: 14" }
+
+[rows.placement]
+storeys = [{ when = "building.part is side_wing", do = 2 }, { do = 3 }]
+Lot  = "back { 3: Green | 12.5: Front | rest: Yard }"
+Yard = [
+  { when = "not lot.corner", chance = 92, do = "back { min(wing_length, lot.depth - 18.5): Wing | rest: Green }" },
+  { do = "Green" },
+]
+Wing = "across from paired_side { 3.8: SideWing | rest: Green }"
+
+# ---------- Villas ----------
+[villas]
+streets = { technique = "grids_between_main_streets", main_street = 24, block_length = 200, block_depth = 90, side_street = 13, wide_street = 20 }
+lots = { technique = "strips", width = 20 }
+
+[villas.choices]
+double = { per = "pair", from = "30%: yes | 70%: no" }
+width  = { per = "building", from = "25%: 12 | 25%: 13.5 | 25%: 15 | 25%: 17" }
+depth  = { per = "building", from = "25%: 11 | 25%: 12.5 | 25%: 14 | 25%: 16" }
+
+[villas.placement]
+storeys = "2"
+Lot   = "back { 7.5: Green | depth: House | at least 3: Green }"
+House = [
+  { when = "double is yes", do = "across from paired_side { width: Front | at least 5: Green }" },
+  { do = "across { rest: Green | width: Front | rest: Green }" },
+]
