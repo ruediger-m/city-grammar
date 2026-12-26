@@ -31,7 +31,7 @@ How important a place is when a **Phase** ends: village, small town, middle-size
 _Avoid_: Size, level, class
 
 **Region**:
-The part of Germany a **Settlement** stands in, chosen once for all of it. Rules can depend on it, above all in the **Pre-industrial** Era, where farms and houses differ more by Region than by century.
+The part of Germany a **Settlement** stands in, chosen once for all of it. Rules can depend on it, above all in the **Pre-industrial** **Era**, where farms and houses differ more by Region than by century.
 _Avoid_: State, area, province
 
 **Main Street**:
