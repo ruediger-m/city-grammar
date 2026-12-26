@@ -11,7 +11,7 @@
 // A small Layout made by hand, for the tests of every step that reads one. Coordinates are in
 // metres. Two Main Streets, 12 m wide, cross at the origin. A bent street, 8 m wide, leaves the
 // east-west one at (100, 0), turns at (100, 100) and ends at the north-south one at (0, 100). The
-// square these three streets enclose is an old centre, and a newer District lies around it.
+// square these three streets enclose is the older District, and a newer one lies around it.
 namespace ExampleLayout {
 
 using CityGrammar::Detail::Block;
@@ -63,11 +63,11 @@ inline constexpr std::size_t kWestEdge = 3;
 /// The example Layout.
 inline Layout Example() {
     Layout layout;
-    // District 0, the old centre, runs along the centre lines of the three streets around it.
+    // District 0, the older one, runs along the centre lines of the three streets around it.
     layout.mDistricts.push_back({.mOutline = {RectangleM(0, 0, 100, 100)},
                                  .mEra = "Pre-industrial",
-                                 .mDistrictKind = "Old centre"});
-    // District 1 lies around it, with the old centre as its hole.
+                                 .mDistrictKind = "Town houses"});
+    // District 1 lies around it, with the older District as its hole.
     layout.mDistricts.push_back(
         {.mOutline = {RectangleM(-80, -80, 180, 180), RectangleHoleM(0, 0, 100, 100)},
          .mEra = "Gründerzeit",
@@ -86,7 +86,7 @@ inline Layout Example() {
                                .mHalfWidthGu = CityGrammar::Detail::MetresToGu(4.0),
                                .mIsMainStreet = false});
 
-    // Block 0 fills the old centre between its streets.
+    // Block 0 fills the older District between its streets.
     layout.mBlocks.push_back({.mDistrict = 0, .mArea = {RectangleM(6, 6, 96, 96)}});
     // Blocks 1 to 3 lie in the newer District.
     layout.mBlocks.push_back({.mDistrict = 1, .mArea = {RectangleM(6, -60, 80, -6)}});

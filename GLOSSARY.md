@@ -77,7 +77,7 @@ A period of city building with its own recognisable streets, lots and buildings,
 _Avoid_: Period, style, theme, epoch
 
 **Pre-industrial**:
-The **Era** before about 1870: farms and houses along village roads, and the small old centres of towns.
+The **Era** before about 1870: farms and houses along village roads, and the small **Districts** that towns grew from.
 _Avoid_: Medieval, old town, historic
 
 **Gründerzeit**:

@@ -114,7 +114,7 @@ TEST(StreetLand, OfNoStreetsIsEmpty) {
 }
 
 // The same points on every system (ADR 0001): the Main Streets' cross, with the bent street on its
-// north-east side, and the old centre's block as the hole it leaves.
+// north-east side, and the older District's Block as the hole it leaves.
 TEST(StreetLand, OfTheExampleIsTheSameToTheLastPointOnEverySystem) {
     const Rings expected{
         {AtM(-6, -80), AtM(6, -80), AtM(6, -6), AtM(180, -6), AtM(180, 6), AtM(104, 6),
