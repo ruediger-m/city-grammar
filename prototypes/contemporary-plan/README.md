@@ -6,6 +6,8 @@ Throwaway code for [Prototype: the Contemporary plan](https://github.com/ruedige
 
 **To look at it:** download this folder and open `index.html` in a browser. It needs no server and nothing installed.
 
+**Answer:** the tab "5 Chosen", also in [chosen.jpg](chosen.jpg). The rules and values are in the ticket. The first four tabs show the variants before the corrections.
+
 - `index.html`: the page with the variants, the sliders and the real places at the same scale
 - `variants.js`: what each variant sets
 - `generator.js`: Streets, Blocks, Lots and Placement. `CityPrototype.generate(options)` works on its own and returns the plan
