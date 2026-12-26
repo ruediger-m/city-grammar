@@ -329,12 +329,11 @@ private:
     std::vector<std::uint8_t> mFraction;
 };
 
-// ---- The reader
-// ----------------------------------------------------------------------------------
+// ---- The reader -------------------------------------------------------------------------------
 
 // What a piece of a calculation or a condition gives, before the reader knows which of the two it
 // is part of.
-enum class Type : std::uint8_t {
+enum class OperandType : std::uint8_t {
     // A number: Operand::mCalculation.
     Number,
     // Yes or no: Operand::mCondition.
@@ -348,7 +347,7 @@ enum class Type : std::uint8_t {
 };
 
 struct Operand {
-    Type mType = Type::Invalid;
+    OperandType mType = OperandType::Invalid;
     std::size_t mOffset = 0;
     // The name, when the operand is one name alone, for messages.
     std::string_view mText = {};
@@ -358,19 +357,19 @@ struct Operand {
 };
 
 Operand Invalid(std::size_t offset) {
-    return Operand{.mType = Type::Invalid, .mOffset = offset};
+    return Operand{.mType = OperandType::Invalid, .mOffset = offset};
 }
 
 Operand FromCalculation(Calculation calculation) {
     const std::size_t offset = calculation.mOffset;
-    return Operand{.mType = Type::Number,
+    return Operand{.mType = OperandType::Number,
                    .mOffset = offset,
                    .mCalculation = std::make_unique<Calculation>(std::move(calculation))};
 }
 
 Operand FromCondition(Condition condition) {
     const std::size_t offset = condition.mOffset;
-    return Operand{.mType = Type::YesNo,
+    return Operand{.mType = OperandType::YesNo,
                    .mOffset = offset,
                    .mCondition = std::make_unique<Condition>(std::move(condition))};
 }
@@ -577,6 +576,18 @@ private:
 
     // ---- Names
 
+    // The Slider called `name`, or null when there is none.
+    [[nodiscard]] const Slider* FindSlider(std::string_view name) const {
+        const auto slider = std::ranges::find(mScope.mSliders, name, &Slider::mName);
+        return slider == mScope.mSliders.end() ? nullptr : &*slider;
+    }
+
+    // The choice called `name`, allowed here or not, or null when there is none.
+    [[nodiscard]] const Choice* FindChoice(std::string_view name) const {
+        const auto choice = std::ranges::find(mScope.mChoices, name, &Choice::mName);
+        return choice == mScope.mChoices.end() ? nullptr : &*choice;
+    }
+
     [[nodiscard]] bool FactAllowed(std::string_view name) const {
         return std::ranges::find(mScope.mFacts, name) != mScope.mFacts.end();
     }
@@ -612,7 +623,7 @@ private:
         return names;
     }
 
-    // The words that a name of Type::Words can be.
+    // The words that a name of OperandType::Words can be.
     [[nodiscard]] std::vector<std::string_view> WordsOf(const Name& name) const {
         std::vector<std::string_view> words;
         if (name.mKind == NameKind::Fact) {
@@ -656,47 +667,45 @@ private:
             name.mIndex = static_cast<std::size_t>(fact - Facts().data());
             switch (fact->mKind) {
             case FactKind::Number:
-                operand.mType = Type::Number;
+                operand.mType = OperandType::Number;
                 operand.mCalculation =
                     std::make_unique<Calculation>(Calculation{.mKind = CalculationKind::Name,
                                                               .mOffset = token.mOffset,
                                                               .mName = std::move(name)});
                 return operand;
             case FactKind::YesNo:
-                operand.mType = Type::YesNo;
+                operand.mType = OperandType::YesNo;
                 operand.mCondition =
                     std::make_unique<Condition>(Condition{.mKind = ConditionKind::Fact,
                                                           .mOffset = token.mOffset,
                                                           .mName = std::move(name)});
                 return operand;
             case FactKind::Words:
-                operand.mType = Type::Words;
+                operand.mType = OperandType::Words;
                 operand.mName = std::make_unique<Name>(std::move(name));
                 return operand;
             }
         }
-        const auto slider = std::ranges::find(mScope.mSliders, token.mText, &Slider::mName);
-        const auto choice = std::ranges::find(mScope.mChoices, token.mText, &Choice::mName);
-        if (slider != mScope.mSliders.end()) {
+        if (const Slider* slider = FindSlider(token.mText)) {
             name.mKind = NameKind::Slider;
-            name.mIndex = static_cast<std::size_t>(slider - mScope.mSliders.begin());
-        } else if (choice != mScope.mChoices.end()) {
+            name.mIndex = static_cast<std::size_t>(slider - mScope.mSliders.data());
+        } else if (const Choice* choice = FindChoice(token.mText)) {
             if (!choice->mAllowed) {
                 ReportNotAllowed(token.mOffset, token.mText);
                 return Invalid(token.mOffset);
             }
             name.mKind = NameKind::Choice;
-            name.mIndex = static_cast<std::size_t>(choice - mScope.mChoices.begin());
+            name.mIndex = static_cast<std::size_t>(choice - mScope.mChoices.data());
             if (std::ranges::any_of(choice->mResults, IsWordResult)) {
-                operand.mType = Type::Words;
+                operand.mType = OperandType::Words;
                 operand.mName = std::make_unique<Name>(std::move(name));
                 return operand;
             }
         } else {
-            operand.mType = Type::Word;
+            operand.mType = OperandType::Word;
             return operand;
         }
-        operand.mType = Type::Number;
+        operand.mType = OperandType::Number;
         operand.mCalculation = std::make_unique<Calculation>(Calculation{
             .mKind = CalculationKind::Name, .mOffset = token.mOffset, .mName = std::move(name)});
         return operand;
@@ -705,45 +714,45 @@ private:
     // Reports a mistake unless `operand` is a number, and then makes it Invalid.
     bool RequireNumber(Operand& operand) {
         switch (operand.mType) {
-        case Type::Number:
+        case OperandType::Number:
             return true;
-        case Type::Invalid:
+        case OperandType::Invalid:
             return false;
-        case Type::YesNo:
+        case OperandType::YesNo:
             Report(operand.mOffset,
                    operand.mText.empty()
                        ? std::string("a condition can't be used in a calculation")
                        : std::format("`{}` is yes or no and can't be used in a calculation",
                                      operand.mText));
             break;
-        case Type::Words:
+        case OperandType::Words:
             Report(operand.mOffset,
                    std::format("`{}` has words as values and can't be used in a calculation",
                                operand.mText));
             break;
-        case Type::Word:
+        case OperandType::Word:
             ReportUnknownName(operand.mOffset, operand.mText);
             break;
         }
-        operand.mType = Type::Invalid;
+        operand.mType = OperandType::Invalid;
         return false;
     }
 
     // Reports a mistake unless `operand` is yes or no, and then makes it Invalid.
     bool RequireCondition(Operand& operand) {
         switch (operand.mType) {
-        case Type::YesNo:
+        case OperandType::YesNo:
             return true;
-        case Type::Invalid:
+        case OperandType::Invalid:
             return false;
-        case Type::Number:
+        case OperandType::Number:
             Report(operand.mOffset,
                    operand.mText.empty()
                        ? std::string("a calculation is a number, not yes or no: compare it with "
                                      "`is`, `<`, `<=`, `>` or `>=`")
                        : std::format("`{}` is a number, not yes or no", operand.mText));
             break;
-        case Type::Words: {
+        case OperandType::Words: {
             const std::vector<std::string_view> words = WordsOf(*operand.mName);
             Report(operand.mOffset,
                    std::format("`{}` has words as values: compare it with one of them, as in "
@@ -751,11 +760,11 @@ private:
                                operand.mText, operand.mText, words.empty() ? "..." : words[0]));
             break;
         }
-        case Type::Word:
+        case OperandType::Word:
             ReportUnknownName(operand.mOffset, operand.mText);
             break;
         }
-        operand.mType = Type::Invalid;
+        operand.mType = OperandType::Invalid;
         return false;
     }
 
@@ -831,7 +840,7 @@ private:
             return left;
         }
         Take();
-        if (*comparison == Comparison::Is && left.mType == Type::Words) {
+        if (*comparison == Comparison::Is && left.mType == OperandType::Words) {
             return ReadIsWord(std::move(left));
         }
         // The left side is checked before the right one is read, since its mistake starts first.
@@ -864,11 +873,11 @@ private:
 
     // The left side of a comparison other than `rank is big_city`.
     bool RequireLeftNumber(Operand& left) {
-        if (left.mType == Type::Words) {
+        if (left.mType == OperandType::Words) {
             Report(
                 left.mOffset,
                 std::format("`{}` has words as values, so only `is` can compare it", left.mText));
-        } else if (left.mType == Type::YesNo) {
+        } else if (left.mType == OperandType::YesNo) {
             Report(
                 left.mOffset,
                 left.mText.empty()
@@ -877,7 +886,7 @@ private:
         } else {
             return RequireNumber(left);
         }
-        left.mType = Type::Invalid;
+        left.mType = OperandType::Invalid;
         return false;
     }
 
@@ -885,7 +894,7 @@ private:
     bool RequireRightNumber(const Operand& left, Operand& right) {
         const std::string what =
             left.mText.empty() ? std::string("a calculation") : std::format("`{}`", left.mText);
-        if (right.mType == Type::Word) {
+        if (right.mType == OperandType::Word) {
             // A misspelt name gets its suggestion. Otherwise the word may well be meant as a word.
             const std::optional<std::string_view> suggestion =
                 SuggestName(right.mText, ValueNames());
@@ -898,7 +907,7 @@ private:
             }
             return false;
         }
-        if (right.mType == Type::Words) {
+        if (right.mType == OperandType::Words) {
             Report(right.mOffset,
                    std::format("{} is a number and can't be compared with `{}`, which has words "
                                "as values",
@@ -1123,11 +1132,10 @@ private:
     Name ResolveShareSlider(const Token& token, SharesSum& sum) {
         Name name{
             .mKind = NameKind::Slider, .mText = std::string(token.mText), .mOffset = token.mOffset};
-        const auto slider = std::ranges::find(mScope.mSliders, token.mText, &Slider::mName);
-        if (slider == mScope.mSliders.end()) {
-            const bool exists = FindFact(token.mText) != nullptr ||
-                                std::ranges::find(mScope.mChoices, token.mText, &Choice::mName) !=
-                                    mScope.mChoices.end();
+        const Slider* slider = FindSlider(token.mText);
+        if (slider == nullptr) {
+            const bool exists =
+                FindFact(token.mText) != nullptr || FindChoice(token.mText) != nullptr;
             if (exists) {
                 Report(token.mOffset,
                        std::format("`{}` is not a Slider: a share is a percentage, a Slider in % "
@@ -1146,7 +1154,7 @@ private:
             }
             return name;
         }
-        name.mIndex = static_cast<std::size_t>(slider - mScope.mSliders.begin());
+        name.mIndex = static_cast<std::size_t>(slider - mScope.mSliders.data());
         if (slider->mUnit != SliderUnit::Percent) {
             Report(token.mOffset,
                    std::format("`{}` is in metres, but a share needs a Slider in %", token.mText));
@@ -1319,9 +1327,8 @@ private:
         side.mKind = SideKind::Choice;
         side.mChoice = Name{
             .mKind = NameKind::Choice, .mText = std::string(token.mText), .mOffset = token.mOffset};
-        const auto choice = std::ranges::find(mScope.mChoices, token.mText, &Choice::mName);
-        if (choice != mScope.mChoices.end()) {
-            side.mChoice.mIndex = static_cast<std::size_t>(choice - mScope.mChoices.begin());
+        if (const Choice* choice = FindChoice(token.mText)) {
+            side.mChoice.mIndex = static_cast<std::size_t>(choice - mScope.mChoices.data());
             const auto isSide = [](const NumberOrWord& result) {
                 const auto* word = std::get_if<std::string>(&result);
                 return word != nullptr && (*word == "left" || *word == "right");
@@ -1336,9 +1343,7 @@ private:
             }
             return side;
         }
-        const bool exists = FindFact(token.mText) != nullptr ||
-                            std::ranges::find(mScope.mSliders, token.mText, &Slider::mName) !=
-                                mScope.mSliders.end();
+        const bool exists = FindFact(token.mText) != nullptr || FindSlider(token.mText) != nullptr;
         if (exists) {
             Report(token.mOffset,
                    std::format("`{}` is not a side: a side is `paired_side`, `left`, `right` or a "
