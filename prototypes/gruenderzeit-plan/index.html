@@ -29,10 +29,12 @@ canvas{width:100%;aspect-ratio:1;display:block;cursor:grab;touch-action:none}.f{
 <script src="clipper.js"></script><script src="generator.js"></script><script src="draw.js"></script>
 <script>
 const rows = { lotW: 8, cornerW: 1.6, garden: 3, blockL: 165, blockD: 80, wingW: 3.8, wingL: 7, size: 430, streets: 'sectors', storeys: 3, wide: 20 };
+const uneven = (b, o) => { const r = CityPrototype.rnd(o.seed, 'fill', b.id); return r < .25 ? { ...o, rearShare: 0, odd: .65, wingL: 6 } : r < .75 ? o : { ...o, rearShare: 1, odd: 0 }; };
 const TABS = {
   rear: { name: '1 Dense centre: behind the front', refs: ['leipzig', 'berlin'], v: [
-    { id: 'A', t: 'Every Lot for itself', d: 'Each Lot rolls its own side wing and rear building and ignores its neighbours.', o: { rear: 'chance' } },
     { id: 'B', t: 'Mirrored pairs', d: 'Two neighbours are mirror images: wings stand back to back, two Lots share a courtyard. Half the pairs get a rear building.', o: { rear: 'pairs' } },
+    { id: 'B2', t: 'Mirrored pairs, uneven Blocks', d: 'As B, but every Block draws how full it is: a quarter nearly empty, half as in B, a quarter packed.', o: { rear: 'pairs', mix: uneven } },
+    { id: 'A', t: 'Every Lot for itself', d: 'Each Lot rolls its own side wing and rear building and ignores its neighbours.', o: { rear: 'chance' } },
     { id: 'C', t: 'Filled to the legal limit', d: 'Courtyard, wing, rear building, and again, until two thirds of the Lot are covered. Deep Lots become chains.', o: { rear: 'law' } },
     { id: 'D', t: 'A row in the middle', d: 'No wings, only small stairs. The rear buildings form a loose row for the whole Block, not per Lot.', o: { rear: 'middle' } }] },
   streets: { name: '2 Dense centre: streets', refs: ['leipzig', 'berlin'], pick: true, v: [
@@ -59,7 +61,7 @@ function panel(html, cls) { const e = document.createElement('section'); if (cls
   c.addEventListener('wheel', ev => { ev.preventDefault(); view.m = Math.max(80, Math.min(900, view.m * (ev.deltaY > 0 ? 1.12 : .89))); later(); }, { passive: false }); return e; }
 function build() {
   const T = TABS[st.tab]; live.length = 0; $('#m').innerHTML = ''; $('#seed').value = st.seed; $('#style').setAttribute('aria-pressed', st.style === 'black'); $('#lots').setAttribute('aria-pressed', st.lots);
-  $('#tabs').innerHTML = Object.entries(TABS).map(([k, t]) => `<button data-t="${k}" aria-pressed="${k === st.tab}">${t.name}</button>`).join('') + (T.pick ? ` <label>Behind the front <select id="pick">${TABS.rear.v.map(v => `<option value="${v.o.rear}" ${v.o.rear === st.rear ? 'selected' : ''}>${v.id} ${v.t}</option>`).join('')}</select></label>` : '');
+  $('#tabs').innerHTML = Object.entries(TABS).map(([k, t]) => `<button data-t="${k}" aria-pressed="${k === st.tab}">${t.name}</button>`).join('') + (T.pick ? ` <label>Behind the front <select id="pick">${TABS.rear.v.filter(v => !v.o.mix).map(v => `<option value="${v.o.rear}" ${v.o.rear === st.rear ? 'selected' : ''}>${v.id} ${v.t}</option>`).join('')}</select></label>` : '');
   const list = T.v.map(v => ({ v })); list.splice(2, 0, { ref: T.refs[0] }); list.push({ ref: T.refs[1] });
   for (const x of list) { if (x.ref) { const ref = x.ref, e = panel(`<div class="h"><h2>Real place: ${REFS[ref][0]}</h2><p>As it stands today, with war damage and newer buildings. ${REFS[ref][1][0].toUpperCase() + REFS[ref][1].slice(1)}.</p></div><canvas></canvas><div class="f">© OpenStreetMap contributors, openstreetmap.org/copyright</div>`, 'real'); live.push({ c: e.querySelector('canvas'), ref }); continue; }
     const v = x.v, plan = CityPrototype.generate({ ...(T.pick ? { rear: st.rear } : {}), ...v.o, ...st.o, seed: st.seed }), s = plan.stats;
