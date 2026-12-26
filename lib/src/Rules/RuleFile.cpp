@@ -255,11 +255,11 @@ bool IsRuleName(std::string_view key) {
                                : first < kFirstSmallLatin1 || first > kLastSmallLatin1;
 }
 
-// The facts that exist in every section.
+// The facts that exist for a whole District or Block too.
 std::vector<std::string> FactsEverywhere() {
     std::vector<std::string> names;
     for (const Fact& fact : Facts()) {
-        if (fact.mInLots && fact.mInPlacement && fact.mInBuildings) {
+        if (fact.mEverywhere) {
             names.emplace_back(fact.mName);
         }
     }
@@ -269,12 +269,8 @@ std::vector<std::string> FactsEverywhere() {
 // The facts the cases of a choice may use.
 std::vector<std::string> FactsForChoice(ChoicePer per) {
     switch (per) {
-    case ChoicePer::District: {
-        // A District has many streets, so a choice for all of it can't ask about one.
-        std::vector<std::string> names = FactsEverywhere();
-        std::erase_if(names, [](const std::string& name) { return name.starts_with("street."); });
-        return names;
-    }
+    case ChoicePer::District:
+        return FactsEverywhere();
     case ChoicePer::Block: {
         std::vector<std::string> names = FactsEverywhere();
         names.emplace_back("block.area");

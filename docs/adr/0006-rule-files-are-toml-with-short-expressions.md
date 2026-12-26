@@ -28,5 +28,7 @@ A rule for Placement or Buildings whose parts do not fit is skipped and the next
 
 - A new fact needs a change in C++.
 - An error inside a rule has to name the line in the file, so our reader keeps track of where each text starts.
+- The name of a rule starts with a capital letter, as the names of the shapes do. That tells a rule from a misspelt `storeys_at_most`, so the mistake is reported at that key.
+- A Slider never goes below 0, and one in percent never above 100, because Sliders stand for lengths and shares. A Slider that moves something to either side would need a change here.
 - `format = 1` at the top is a whole number. It goes up only when older files would stop working, and the program then refuses an older file and says what to change. Nothing converts files automatically in v1.
 - A District Kind can be based on one other District Kind in the same file. Rule Files share nothing with each other in v1, so a rule that two Eras use is written twice.

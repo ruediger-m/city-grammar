@@ -39,7 +39,10 @@ struct Fact {
     FactKind mKind;
     /// The words it can be, for FactKind::Words, and empty otherwise.
     std::span<const std::string_view> mWords;
-    // A fact that exists everywhere exists in all three sections.
+    /// Whether it exists everywhere: for a whole District or Block too, not only at one place in
+    /// it. Such a fact exists in all three sections. `street.main` exists in all three as well, but
+    /// not everywhere, because a District and a Block have several streets.
+    bool mEverywhere;
     /// Whether it exists in Section::Lots.
     bool mInLots;
     /// Whether it exists in Section::Placement.

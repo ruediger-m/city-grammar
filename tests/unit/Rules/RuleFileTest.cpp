@@ -581,6 +581,22 @@ TEST(RuleFile, RejectsARuleThatIsANumber) {
 
 // ---- What each text may use
 
+TEST(RuleFile, RejectsAnEmptyListOfCasesButNotAnEmptyBelongs) {
+    const std::string storeys = Replace(kSmall, "storeys = \"2\"", "storeys = []");
+    ExpectMistake(storeys, Find(storeys, "[]"), "at least one case");
+    const std::string rule =
+        Replace(kSmall, "Floor = \"across { repeat 2.5: Window }\"", "Floor = []");
+    ExpectMistake(rule, Find(rule, "[]"), "at least one case");
+    // An empty `belongs` drops the one of the District Kind it is based on.
+    const std::string base = std::string(kSmall) + "\n[village]\nbased_on = \"town\"\n";
+    const Result<RuleFile> takenOver = ReadRuleFile(base);
+    ASSERT_TRUE(takenOver.has_value()) << takenOver.error().mMessage;
+    EXPECT_EQ(takenOver->mDistrictKinds.at(1).mBelongs.size(), 1U);
+    const Result<RuleFile> dropped = ReadRuleFile(base + "belongs = []\n");
+    ASSERT_TRUE(dropped.has_value()) << dropped.error().mMessage;
+    EXPECT_TRUE(dropped->mDistrictKinds.at(1).mBelongs.empty());
+}
+
 TEST(RuleFile, RejectsALotFactInAValueOfLots) {
     const std::string changed = Replace(kSmall, "width = 16", "width = \"lot.width\"");
     ExpectMistake(changed, Find(changed, "lot.width"), "`lot.width` can't be used here");
@@ -590,7 +606,7 @@ TEST(RuleFile, RejectsALotFactInAValueOfLots) {
                            "width = [{ when = \"height is 1\", do = 32 }, { do = 16 }]"));
 }
 
-TEST(RuleFile, RejectsAStreetInAChoicePerDistrict) {
+TEST(RuleFile, RejectsAStreetForAWholeDistrictOrBlock) {
     const std::string changed =
         Replace(kSmall, "from = \"50%: square | rest: line\"",
                 "from = [{ when = \"street.main\", do = \"50%: square | rest: line\" }, "
@@ -604,6 +620,21 @@ TEST(RuleFile, RejectsAStreetInAChoicePerDistrict) {
         kSmall, "from = \"50%: square | rest: line\"",
         "from = [{ when = \"block.area > 100\", do = \"rest: square\" }, { do = \"rest: line\" }]");
     ExpectMistake(block, Find(block, "block.area"), "can't be used here");
+    // A Block has several streets too.
+    const std::string perBlock = Replace(
+        kSmall, "side = { per = \"lot\", from = \"50%: left | rest: right\" }",
+        "side = { per = \"block\", from = [{ when = \"block.area > 100\", do = \"rest: left\" "
+        "}, { do = \"rest: right\" }] }");
+    ExpectAccepted(perBlock);
+    const std::string blockStreet = Replace(perBlock, "block.area > 100", "street.main");
+    ExpectMistake(blockStreet, Find(blockStreet, "street.main"), "can't be used here");
+    const std::string belongs = Replace(kSmall, "rank is village", "street.main");
+    ExpectMistake(belongs, Find(belongs, "street.main"), "can't be used here");
+    // `streets` lays the streets out, so none is there to ask about. Lots stand at one.
+    const std::string cases = "[{ when = \"street.main\", do = 1 }, { do = 2 }]";
+    const std::string streets = Replace(kSmall, "centre = \"form\"", "centre = " + cases);
+    ExpectMistake(streets, Find(streets, "street.main"), "can't be used here");
+    ExpectAccepted(Replace(kSmall, "width = 16", "width = " + cases));
 }
 
 TEST(RuleFile, RejectsAChoiceThatAsksAboutAnotherChoice) {

@@ -18,7 +18,9 @@
 // path in mKeyPath, dotted and with indexes from 0, such as "tenements.placement.Yard[0].chance",
 // and mLine and mColumn counted from 1, the column in characters. A mistake in the TOML itself wins
 // over all others, then a mistake in `format`, and then the first mistake in the file, by line and
-// then column.
+// then column. Two mistakes hide others, which may only follow from them: a wrong `based_on` hides
+// the others of its District Kind, and a Slider or choice with a mistake hides those of the texts
+// that name it, even when these stand before it.
 //
 // The trees refer to names by index, as Notation.hpp says: a Slider to RuleFile::mSliders, a choice
 // to DistrictKind::mChoices, and a rule to the rules of its section in the same DistrictKind.

@@ -40,12 +40,22 @@ TEST(Facts, HoldTheFactsOfEachSection) {
     const std::vector<std::string> lots = FactsIn(Section::Lots);
     const std::vector<std::string> placement = FactsIn(Section::Placement);
     const std::vector<std::string> buildings = FactsIn(Section::Buildings);
-    for (const std::string_view everywhere :
+    for (const std::string_view inAll :
          {"rank", "region", "centre.distance", "phase.main_buildings", "street.main"}) {
-        EXPECT_TRUE(Contains(lots, everywhere)) << everywhere;
-        EXPECT_TRUE(Contains(placement, everywhere)) << everywhere;
-        EXPECT_TRUE(Contains(buildings, everywhere)) << everywhere;
+        EXPECT_TRUE(Contains(lots, inAll)) << inAll;
+        EXPECT_TRUE(Contains(placement, inAll)) << inAll;
+        EXPECT_TRUE(Contains(buildings, inAll)) << inAll;
     }
+    // A fact for everywhere is one of all three sections, but `street.main` is not one of those.
+    std::vector<std::string_view> everywhere;
+    for (const Fact& fact : Facts()) {
+        if (fact.mEverywhere) {
+            everywhere.push_back(fact.mName);
+            EXPECT_TRUE(fact.mInLots && fact.mInPlacement && fact.mInBuildings) << fact.mName;
+        }
+    }
+    EXPECT_EQ(everywhere, (std::vector<std::string_view>{"rank", "region", "centre.distance",
+                                                         "phase.main_buildings"}));
     EXPECT_TRUE(Contains(lots, "street.width"));
     EXPECT_FALSE(Contains(lots, "lot.width"));
     EXPECT_TRUE(Contains(placement, "side.number"));
