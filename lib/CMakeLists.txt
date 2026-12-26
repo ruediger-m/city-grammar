@@ -54,6 +54,8 @@ target_sources(
         src/Rules/Notation.hpp
         src/Rules/Suggestion.cpp
         src/Rules/Suggestion.hpp
+        src/Rules/Tokens.cpp
+        src/Rules/Tokens.hpp
         src/Rules/Utf8.cpp
         src/Rules/Utf8.hpp
     PUBLIC
