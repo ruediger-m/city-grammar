@@ -33,6 +33,8 @@ target_sources(
         src/Layout/Layout.hpp
         src/Layout/LayoutCheck.cpp
         src/Layout/LayoutCheck.hpp
+        src/Layout/LayoutMeasures.cpp
+        src/Layout/LayoutMeasures.hpp
         src/Layout/StreetLand.cpp
         src/Layout/StreetLand.hpp
         src/Plan/DrawLayout.cpp
