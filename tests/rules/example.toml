@@ -1,0 +1,50 @@
+format = 1
+era = "Gründerzeit"
+
+[sliders]
+lot_width  = { value = 18, min = 9, max = 40, step = 0.5, unit = "m", label = "Lot width" }
+rear_share = { value = 50, min = 0, max = 100, step = 5, unit = "%", label = "Rear buildings" }
+
+# ---------- Dense tenements ----------
+[tenements]
+belongs = [
+  { when = "rank is big_city",    share = 70 },
+  { when = "rank is middle_sized_town", share = 40 },
+]
+lots = { technique = "strips", width = "lot_width", depth = 60, leftover = "join" }
+
+[tenements.choices]
+colour = { per = "building", from = "50%: ochre | 30%: grey | 20%: brick" }
+
+[tenements.placement]
+storeys_at_most = "street.width / 3.6"
+storeys = [
+  { when = "rank is big_city",    do = "80%: 4 | 20%: 5" },
+  { when = "rank is middle_sized_town", do = "50%: 3 | 50%: 4" },
+  { do = "2" },
+]
+Lot  = "back { 12.5: Front | rest: Yard }"
+Yard = [
+  { chance = "rear_share", do = "back { 11: Court | 10.5: RearBuilding | at least 6: Green }" },
+  { do = "Court" },
+]
+Court = "across from paired_side { 5.5 x 12: SideWing | rest: Green }"
+
+[tenements.buildings]
+StreetWall  = "up { 4: GroundFloor | repeat 3.4: Floor }"
+GroundFloor = [
+  { when = "building.corner or street.main", do = "Shops" },
+  { do = "Floor" },
+]
+Floor = "across { repeat 2.7: Window }"
+
+# ---------- Middle-class rows: the same, except for what is written here ----------
+[rows]
+based_on = "tenements"
+belongs  = [{ when = "rank is middle_sized_town", share = 50 }]
+lots     = { technique = "strips", width = 8, depth = 35, leftover = "join" }
+
+[rows.placement]
+storeys = "3"
+Yard    = "Court"
+Court   = "across from paired_side { 4 x 5: SideWing | rest: Green }"
