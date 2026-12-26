@@ -3,6 +3,8 @@
 A Rule File is a [TOML](https://toml.io) file. Names, values and Sliders are plain TOML, and each rule is a short text in it, in a small notation of our own:
 
 ```toml
+format = 1
+
 Yard = [
   { chance = "rear_share", do = "back { 11: Court | 10.5: RearBuilding | at least 6: Green }" },
   { do = "Court" },
@@ -11,7 +13,7 @@ Yard = [
 
 Streets and Lots need little more than a technique's name and its numbers, which TOML says well. Placement and Buildings need rules inside rules, which become long and hard to read as plain data. The same Gründerzeit Block took 53 lines as plain data, 35 in this form and 29 in a language of its own. Those six lines more save us from writing and explaining a whole language, and ordinary editors already colour TOML. The price is quotation marks around every rule, and two notations in one file.
 
-Besides the Sliders and named choices of its own file, a rule can only ask about a fixed list of facts, such as the width of the street or the Rank. It calculates with `+`, `-`, `*`, `/`, `min` and `max`, and compares and combines with `and`, `or` and `not`. [ADR 0001](0001-the-layout-is-exact-on-every-system.md) rules out sine and power functions. It would allow a square root, which is left out only because no rule so far needs one, and can be added later.
+Besides the Sliders and named choices of its own file, such as the Slider `rear_share` above, a rule can only ask about a fixed list of facts, such as the width of the street or the Rank. It calculates with `+`, `-`, `*`, `/`, `min` and `max`, and compares and combines with `and`, `or` and `not`. [ADR 0001](0001-the-layout-is-exact-on-every-system.md) rules out sine and power functions. It would allow a square root and rounding, which are left out only because no rule so far needs them, and can be added later.
 
 A rule for Placement or Buildings whose parts do not fit is skipped and the next one is tried, so the last rule of a list, like `Court` above, is the Rule File's own answer for awkward land. If even that does not fit, the land stays green or the wall plain, so a Settlement always gets finished. This does not replace the choice in [ADR 0004](0004-fixed-steps-with-grammars-from-placement-down.md): when a Block is cut into Lots, `leftover` in the Rule File still says whether land that is left over stays green, joins the neighbouring Lot or is cut in a simple standard way.
 
