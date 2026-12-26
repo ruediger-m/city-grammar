@@ -127,7 +127,7 @@ void ExpectChoices(const DistrictKind& kind, const std::vector<ExpectedChoice>& 
     }
 }
 
-NumberOrWord W(const char* word) {
+NumberOrWord Word(const char* word) {
     return std::string(word);
 }
 
@@ -141,14 +141,14 @@ TEST(EraRuleFiles, ReadsTheDistrictKindsAndSlidersOfGruenderzeit) {
     EXPECT_EQ(file->mEra, "Gründerzeit");
     EXPECT_EQ(KindNames(*file), (Words{"tenements", "rows", "villas"}));
     ASSERT_EQ(file->mSliders.size(), 1U);
-    const auto& share = file->mSliders[0];
-    EXPECT_EQ(share.mName, "rear_share");
-    EXPECT_EQ(share.mValue, 50.0);
-    EXPECT_EQ(share.mMin, 0.0);
-    EXPECT_EQ(share.mMax, 100.0);
-    EXPECT_EQ(share.mStep, 5.0);
-    EXPECT_EQ(share.mUnit, SliderUnit::Percent);
-    EXPECT_EQ(share.mLabel, "Rear buildings");
+    const auto& rearShare = file->mSliders[0];
+    EXPECT_EQ(rearShare.mName, "rear_share");
+    EXPECT_EQ(rearShare.mValue, 50.0);
+    EXPECT_EQ(rearShare.mMin, 0.0);
+    EXPECT_EQ(rearShare.mMax, 100.0);
+    EXPECT_EQ(rearShare.mStep, 5.0);
+    EXPECT_EQ(rearShare.mUnit, SliderUnit::Percent);
+    EXPECT_EQ(rearShare.mLabel, "Rear buildings");
     for (const DistrictKind& kind : file->mDistrictKinds) {
         EXPECT_EQ(kind.mBasedOn, "") << kind.mName;
         ExpectNothingLeftOut(kind);
@@ -216,11 +216,12 @@ TEST(EraRuleFiles, ReadsTheChoicesAndRulesOfGruenderzeit) {
     const DistrictKind& rows = file->mDistrictKinds[1];
     const DistrictKind& villas = file->mDistrictKinds[2];
 
-    ExpectChoices(tenements,
-                  {{"fullness", ChoicePer::Block, {W("nearly_empty"), W("normal"), W("packed")}},
-                   {"rear_building", ChoicePer::Pair, {W("yes"), W("no")}}});
+    ExpectChoices(
+        tenements,
+        {{"fullness", ChoicePer::Block, {Word("nearly_empty"), Word("normal"), Word("packed")}},
+         {"rear_building", ChoicePer::Pair, {Word("yes"), Word("no")}}});
     ExpectChoices(rows, {{"wing_length", ChoicePer::Pair, {6.0, 9.0, 11.0, 14.0}}});
-    ExpectChoices(villas, {{"double", ChoicePer::Pair, {W("yes"), W("no")}},
+    ExpectChoices(villas, {{"double", ChoicePer::Pair, {Word("yes"), Word("no")}},
                            {"width", ChoicePer::Building, {12.0, 13.5, 15.0, 17.0}},
                            {"depth", ChoicePer::Building, {11.0, 12.5, 14.0, 16.0}}});
 
@@ -303,9 +304,9 @@ TEST(EraRuleFiles, ReadsSharesWithASliderInGruenderzeit) {
     EXPECT_EQ(shares.mParts[0].mKind, ShareKind::Slider);
     EXPECT_EQ(shares.mParts[0].mSlider.mText, "rear_share");
     EXPECT_EQ(shares.mParts[0].mSlider.mIndex, 0U);
-    EXPECT_EQ(shares.mParts[0].mResult, W("yes"));
+    EXPECT_EQ(shares.mParts[0].mResult, Word("yes"));
     EXPECT_EQ(shares.mParts[1].mKind, ShareKind::Rest);
-    EXPECT_EQ(shares.mParts[1].mResult, W("no"));
+    EXPECT_EQ(shares.mParts[1].mResult, Word("no"));
 }
 
 TEST(EraRuleFiles, ReadsACutFromThePairedSideAndACutWithRestTwiceInGruenderzeit) {
@@ -399,19 +400,21 @@ TEST(EraRuleFiles, ReadsTheChoicesStoreysAndRulesOfContemporary) {
     const DistrictKind& edge = file->mDistrictKinds[2];
 
     const Results lengths = {16.0, 19.0, 22.0, 25.0};
-    ExpectChoices(apartments,
-                  {{"pattern", ChoicePer::Block, {W("open_edge"), W("freestanding"), W("rows")}},
-                   {"length", ChoicePer::Building, lengths},
-                   {"gap", ChoicePer::Building, {12.0, 0.0}},
-                   {"offset", ChoicePer::Building, {0.0, 0.8, 1.6}}});
     ExpectChoices(
-        inner, {{"pattern", ChoicePer::Block, {W("closed"), W("one_side_open"), W("two_angles")}},
-                {"open_side", ChoicePer::Block, {1.0, 2.0, 3.0, 4.0}},
-                {"first_corner", ChoicePer::Block, {1.0, 2.0}},
-                {"length", ChoicePer::Building, lengths},
-                {"gap", ChoicePer::Building, {11.0, 0.0}}});
+        apartments,
+        {{"pattern", ChoicePer::Block, {Word("open_edge"), Word("freestanding"), Word("rows")}},
+         {"length", ChoicePer::Building, lengths},
+         {"gap", ChoicePer::Building, {12.0, 0.0}},
+         {"offset", ChoicePer::Building, {0.0, 0.8, 1.6}}});
+    ExpectChoices(
+        inner,
+        {{"pattern", ChoicePer::Block, {Word("closed"), Word("one_side_open"), Word("two_angles")}},
+         {"open_side", ChoicePer::Block, {1.0, 2.0, 3.0, 4.0}},
+         {"first_corner", ChoicePer::Block, {1.0, 2.0}},
+         {"length", ChoicePer::Building, lengths},
+         {"gap", ChoicePer::Building, {11.0, 0.0}}});
     ExpectChoices(edge, {{"setback", ChoicePer::Lot, {3.5, 4.5, 5.5, 6.5}},
-                         {"garage_left", ChoicePer::Lot, {W("yes"), W("no")}},
+                         {"garage_left", ChoicePer::Lot, {Word("yes"), Word("no")}},
                          {"width", ChoicePer::Building, {10.0, 11.0, 12.5, 14.0}},
                          {"depth", ChoicePer::Building, {9.0, 10.0, 11.0, 12.0}}});
 
@@ -521,20 +524,21 @@ TEST(EraRuleFiles, ReadsTheChoicesAndRulesOfPreIndustrial) {
     ASSERT_NE(village, nullptr);
     ASSERT_NE(grown, nullptr);
 
-    ExpectChoices(
-        *village,
-        {{"form", ChoicePer::District, {W("crossing"), W("green"), W("road")}},
-         {"use", ChoicePer::Lot, {W("farm"), W("cottage")}},
-         {"house_side", ChoicePer::Lot, {W("left"), W("right")}},
-         {"gable_on", ChoicePer::Lot, {W("yes"), W("no")}},
-         {"yard", ChoicePer::Lot, {W("three_sided"), W("four_sided"), W("hook"), W("loose")}},
-         {"joined", ChoicePer::Lot, {W("yes"), W("no")}}});
-    ExpectChoices(*grown, {{"use", ChoicePer::Lot, {W("wide"), W("narrow")}},
-                           {"house_side", ChoicePer::Lot, {W("left"), W("right")}},
+    ExpectChoices(*village,
+                  {{"form", ChoicePer::District, {Word("crossing"), Word("green"), Word("road")}},
+                   {"use", ChoicePer::Lot, {Word("farm"), Word("cottage")}},
+                   {"house_side", ChoicePer::Lot, {Word("left"), Word("right")}},
+                   {"gable_on", ChoicePer::Lot, {Word("yes"), Word("no")}},
+                   {"yard",
+                    ChoicePer::Lot,
+                    {Word("three_sided"), Word("four_sided"), Word("hook"), Word("loose")}},
+                   {"joined", ChoicePer::Lot, {Word("yes"), Word("no")}}});
+    ExpectChoices(*grown, {{"use", ChoicePer::Lot, {Word("wide"), Word("narrow")}},
+                           {"house_side", ChoicePer::Lot, {Word("left"), Word("right")}},
                            {"gap", ChoicePer::Lot, {0.9, 0.0}},
                            {"depth", ChoicePer::Lot, {9.0, 11.0, 13.0}},
-                           {"wing", ChoicePer::Lot, {W("yes"), W("no")}},
-                           {"rear", ChoicePer::Lot, {W("yes"), W("no")}}});
+                           {"wing", ChoicePer::Lot, {Word("yes"), Word("no")}},
+                           {"rear", ChoicePer::Lot, {Word("yes"), Word("no")}}});
 
     // A choice whose shares depend on facts.
     const ChoiceDefinition& use = village->mChoices.at(1);
@@ -637,12 +641,12 @@ TEST(EraRuleFiles, PlannedTownTakesOverWhatItDoesntSayFromGrownTown) {
     EXPECT_EQ(planned->mLots->mValues.at(1).mValue.at(1).mDo.mValue.mNumber, 7.8);
 
     // Its own use, gap and wing in place of those of grown_town, which keep their order.
-    ExpectChoices(*planned, {{"use", ChoicePer::Lot, {W("wide"), W("narrow")}},
-                             {"house_side", ChoicePer::Lot, {W("left"), W("right")}},
+    ExpectChoices(*planned, {{"use", ChoicePer::Lot, {Word("wide"), Word("narrow")}},
+                             {"house_side", ChoicePer::Lot, {Word("left"), Word("right")}},
                              {"gap", ChoicePer::Lot, {1.7}},
                              {"depth", ChoicePer::Lot, {9.0, 11.0, 13.0}},
-                             {"wing", ChoicePer::Lot, {W("yes"), W("no")}},
-                             {"rear", ChoicePer::Lot, {W("yes"), W("no")}}});
+                             {"wing", ChoicePer::Lot, {Word("yes"), Word("no")}},
+                             {"rear", ChoicePer::Lot, {Word("yes"), Word("no")}}});
     EXPECT_EQ(planned->mChoices[0].mFrom.at(0).mDo.mValue.mParts.at(0).mPercent, 3.0);
     EXPECT_EQ(planned->mChoices[4].mFrom.at(0).mDo.mValue.mParts.at(0).mPercent, 30.0);
     EXPECT_EQ(planned->mChoices[5].mFrom.at(0).mDo.mValue.mParts.at(0).mPercent, 70.0);
