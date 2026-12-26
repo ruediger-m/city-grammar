@@ -7,8 +7,8 @@
 #include <vector>
 
 // Numbers that describe a Layout, District by District and for the whole Settlement. They only
-// report: nothing here judges whether a number is good. Areas are summed exactly in grid units
-// (ADR 0001) and turned into square metres only at the end.
+// report: nothing here judges whether a number is good, and nothing sets a limit. Areas are summed
+// exactly in grid units (ADR 0001) and turned into square metres only at the end.
 
 namespace CityGrammar::Detail {
 
@@ -20,6 +20,20 @@ struct Land {
     std::optional<double> mShare = std::nullopt;
 
     friend bool operator==(const Land&, const Land&) = default;
+};
+
+/// The smallest, middle and largest of some values.
+template <typename T>
+struct Spread {
+    /// The smallest value.
+    T mSmallest = {};
+    /// The middle value: index (n - 1) / 2 of the n values sorted, so with an even number the lower
+    /// of the two in the middle. It is always one of the values.
+    T mMiddle = {};
+    /// The largest value.
+    T mLargest = {};
+
+    friend bool operator==(const Spread&, const Spread&) = default;
 };
 
 /// What a District, or the whole Settlement, holds.
@@ -36,6 +50,15 @@ struct Measures {
     Land mBlocks = {};
     /// The land of the Footprints.
     Land mFootprints = {};
+    /// The area of each Block, in square metres; std::nullopt when there is no Block.
+    std::optional<Spread<double>> mBlockSquareM = std::nullopt;
+    /// The area of each Lot, in square metres; std::nullopt when there is no Lot.
+    std::optional<Spread<double>> mLotSquareM = std::nullopt;
+    /// The share of each Lot that its Footprints cover, 0 for a Lot without any; std::nullopt when
+    /// there is no Lot.
+    std::optional<Spread<double>> mLotBuiltShare = std::nullopt;
+    /// The storeys of each Main Building; std::nullopt when there is no Main Building.
+    std::optional<Spread<std::int32_t>> mMainBuildingStoreys = std::nullopt;
 
     friend bool operator==(const Measures&, const Measures&) = default;
 };
@@ -44,8 +67,8 @@ struct Measures {
 struct LayoutMeasures {
     /// Entry i measures District i of Layout::mDistricts.
     std::vector<Measures> mDistricts = {};
-    /// The whole Settlement: each value the sum of the Districts' values, and each share taken
-    /// from those sums.
+    /// The whole Settlement: each count, area and land the sum of the Districts', and each share
+    /// taken from those sums. Each Spread is taken from the values of all Districts together.
     Measures mSettlement = {};
 
     friend bool operator==(const LayoutMeasures&, const LayoutMeasures&) = default;
@@ -59,9 +82,15 @@ struct LayoutMeasures {
 ///   land outside every District counts for none of them, nor for the Settlement.
 /// - The land of the Blocks, or of the Footprints, is the sum of their areas.
 /// - The Settlement's area, land and counts are the sums of the Districts'.
+/// - The Spreads cover the areas of the Blocks and of the Lots, the built share of each Lot and the
+///   storeys of each Main Building. The built share of a Lot is the summed area of the Footprints
+///   whose Footprint::mLot names it, divided by the Lot's area, and 0 when no Footprint does. Only
+///   Footprints that are Main Buildings give storeys. The Settlement's Spreads are taken from the
+///   values of all Districts together, not from the Districts' Spreads. A Spread with no value to
+///   take is std::nullopt, never 0.
 /// Areas are summed exactly, as twice square grid units, and each share is the quotient of two such
 /// sums, so the numbers are the same on every system. An empty Layout gives no District entries and
-/// a Settlement of zeros, with every share missing.
+/// a Settlement of zeros, with every share and every Spread missing.
 ///
 /// Returns std::nullopt when Clipper2 fails, which on the grid is our bug (Geometry/Clipper.hpp).
 /// Precondition: CheckLayout (Layout/LayoutCheck.hpp) finds no mistakes in `layout`.
