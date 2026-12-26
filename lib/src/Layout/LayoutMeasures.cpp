@@ -10,6 +10,7 @@
 #include "Layout/StreetLand.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -136,21 +137,48 @@ std::string SpreadCell(const std::optional<Spread<T>>& spread, Text text) {
                        text(spread->mLargest));
 }
 
+// A column of MeasuresTable after the label: its header, and how it writes the cell of a row. Each
+// header stays next to its cell, so the two can't fall out of order.
+struct Column {
+    const char* mHeader;
+    std::string (*mCell)(const Measures& measures);
+};
+
+constexpr std::array<Column, 13> kColumns = {{
+    {"Area m2", [](const Measures& m) { return SquareMetresText(m.mAreaSquareM); }},
+    {"Streets m2", [](const Measures& m) { return SquareMetresText(m.mStreets.mSquareM); }},
+    {"Streets %", [](const Measures& m) { return ShareCell(m.mStreets.mShare); }},
+    {"Blocks m2", [](const Measures& m) { return SquareMetresText(m.mBlocks.mSquareM); }},
+    {"Blocks %", [](const Measures& m) { return ShareCell(m.mBlocks.mShare); }},
+    {"Footprints m2", [](const Measures& m) { return SquareMetresText(m.mFootprints.mSquareM); }},
+    {"Footprints %", [](const Measures& m) { return ShareCell(m.mFootprints.mShare); }},
+    {"Main", [](const Measures& m) { return CountText(m.mMainBuildings); }},
+    {"Other", [](const Measures& m) { return CountText(m.mOtherBuildings); }},
+    {"Block sizes m2",
+     [](const Measures& m) { return SpreadCell(m.mBlockSquareM, SquareMetresText); }},
+    {"Lot sizes m2", [](const Measures& m) { return SpreadCell(m.mLotSquareM, SquareMetresText); }},
+    {"Lot built %", [](const Measures& m) { return SpreadCell(m.mLotBuiltShare, ShareText); }},
+    {"Storeys", [](const Measures& m) { return SpreadCell(m.mMainBuildingStoreys, CountText); }},
+}};
+
 Row RowOf(std::string label, const Measures& measures) {
-    return {std::move(label),
-            SquareMetresText(measures.mAreaSquareM),
-            SquareMetresText(measures.mStreets.mSquareM),
-            ShareCell(measures.mStreets.mShare),
-            SquareMetresText(measures.mBlocks.mSquareM),
-            ShareCell(measures.mBlocks.mShare),
-            SquareMetresText(measures.mFootprints.mSquareM),
-            ShareCell(measures.mFootprints.mShare),
-            CountText(measures.mMainBuildings),
-            CountText(measures.mOtherBuildings),
-            SpreadCell(measures.mBlockSquareM, SquareMetresText),
-            SpreadCell(measures.mLotSquareM, SquareMetresText),
-            SpreadCell(measures.mLotBuiltShare, ShareText),
-            SpreadCell(measures.mMainBuildingStoreys, CountText)};
+    Row row;
+    row.reserve(kColumns.size() + 1);
+    row.push_back(std::move(label));
+    for (const Column& column : kColumns) {
+        row.push_back(column.mCell(measures));
+    }
+    return row;
+}
+
+Row HeaderRow() {
+    Row row;
+    row.reserve(kColumns.size() + 1);
+    row.emplace_back();
+    for (const Column& column : kColumns) {
+        row.emplace_back(column.mHeader);
+    }
+    return row;
 }
 
 } // namespace
@@ -158,9 +186,7 @@ Row RowOf(std::string label, const Measures& measures) {
 std::string MeasuresTable(const LayoutMeasures& measures) {
     std::vector<Row> rows;
     rows.reserve(measures.mDistricts.size() + 2);
-    rows.push_back({"", "Area m2", "Streets m2", "Streets %", "Blocks m2", "Blocks %",
-                    "Footprints m2", "Footprints %", "Main", "Other", "Block sizes m2",
-                    "Lot sizes m2", "Lot built %", "Storeys"});
+    rows.push_back(HeaderRow());
     for (std::size_t i = 0; i < measures.mDistricts.size(); ++i) {
         rows.push_back(RowOf(std::format("District {}", i), measures.mDistricts[i]));
     }
