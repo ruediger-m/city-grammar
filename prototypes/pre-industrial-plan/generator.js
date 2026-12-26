@@ -133,6 +133,18 @@ function growth(o, out) {
   }
 }
 
+// links the open ends of lanes and roads to the nearest street or to each other, so that lanes run on in loops
+function linkEnds(o, out) {
+  const ends = () => out.streets.map((s, k) => ({ s, k, q: s.p[s.p.length - 1], u: unit(sub(s.p[s.p.length - 1], s.p[s.p.length - 2])) })).filter(e => !e.s.out && e.s.id !== 'ring' && segments(out).every(g => g.out || g.k === e.k || len(sub(near(e.q, g.a, g.b), e.q)) > 3));
+  const tried = new Set(); for (let n = 0; n < 40; n++) {
+    const all = ends(), e = all.filter(e => !tried.has(e.s.id)).sort((a, b) => len(a.q) - len(b.q))[0]; if (!e) break; tried.add(e.s.id); const segs = segments(out).filter(g => !g.out), min = o.gapStreets * .55;
+    const goals = [...all.filter(z => z !== e).map(z => ({ q: z.q, k: z.k, bonus: 25 })), ...segs.filter(g => g.k !== e.k).flatMap(g => [.25, .75].map(f => ({ q: mix(g.a, g.b, f), k: g.k, v: unit(sub(g.b, g.a)), bonus: 0 })))].map(z => ({ ...z, d: len(sub(z.q, e.q)) })).filter(z => z.d > 32 && z.d < o.link).sort((a, b) => a.d - a.bonus - b.d + b.bonus);
+    for (const z of goals) { const w = unit(sub(z.q, e.q)); if (dot(w, e.u) < -.35 || (z.v && Math.abs(dot(w, z.v)) > .75)) continue; const m = mix(e.q, z.q, .5), away = unit(sub(m, out.centre)), bow = z.d * (.1 + .12 * rnd(o.seed, 'lk', e.s.id)), P = t => add(mix(e.q, z.q, t), away, 4 * t * (1 - t) * bow), N = Math.max(2, Math.round(z.d / 17)), p = Array.from({ length: N + 1 }, (_, i) => P(i / N));
+      const clear = p.slice(1).every((b, i) => segs.every(g => { const a = p[i], D = sub(g.b, g.a), E = sub(b, a), den = cross(E, D); if (Math.abs(den) < 1e-6) return true; const x = cross(sub(g.a, a), D) / den, y = cross(sub(g.a, a), E) / den; return !(x > (i ? 0 : .02) && x < (i === N - 1 ? .98 : 1) && y >= 0 && y <= 1); })) && [.3, .5, .7].every(t => segs.every(g => len(sub(near(P(t), g.a, g.b), P(t))) > Math.min(min, z.d * .27))) && p.every(q => out.yards.every(y => !inside(grow([y.p], 7)[0], q)));
+      if (!clear) continue; out.streets.push({ p, w: widths(o, 'lk' + n, p.length, o.lane), id: 'lk' + n, depth: 2 }); break; }
+  }
+}
+
 // ---------- Blocks ----------
 function blocksOf(o, out) {
   const inn = out.streets.filter(s => !s.out), road = or(inn.flatMap(s => body(s)).concat(out.squares.map(q => q.p))), roads = or(road.concat(out.streets.filter(s => s.out).flatMap(s => body(s))));
@@ -251,9 +263,9 @@ function centrePieces(o, out) {
 const YARDS = { mixed: t => t < .45 ? 'three' : t < .78 ? 'hook' : t < .86 ? 'four' : 'loose', closed: t => t < .7 ? 'three' : t < .85 ? 'four' : 'hook', loose: t => t < .75 ? 'loose' : 'hook' };
 const BASE = { seed: 1, bend: 1, uneven: .35, main: 13, lane: 8, alley: 0, sample: 4, snap: 20, deadEnds: .5, maxStreets: 60, guide: 0, reach: 0, junction: 60, gapStreets: 60, arm: 45, greenL: 290, greenW: 46, roadL: 300, arms: 4, churchOff: 38, fieldLane: true,
   farmW: 32, cottageW: 16, cottageD: 34, lotD: 62, depthOut: 62, lotVary: .2, minLot: 9, cornerMain: 20, cornerSide: 15, farmsMain: .75, farmsLane: .12, farmR: 170, sheds: .6, gable: .85, yards: 'mixed', series: 'village', minBlock: 260,
-  marketL: 48, marketW: 29, lotW: 7.8, houseD: 11.5, wideShare: .1, gapShare: .35, gapW: .9, wings: .6, rears: .55, open: .04, stagger: 0, ring: 0, attempts: 5, joined: .4, townL: 230, armGap: 50, spArms: 4, cross: 62, rows: 4, rowGap: 38 };
+  marketL: 48, marketW: 29, lotW: 7.8, houseD: 11.5, wideShare: .1, gapShare: .35, gapW: .9, wings: .6, rears: .55, open: .04, stagger: 0, ring: 0, attempts: 5, joined: .4, link: 0, townL: 230, armGap: 50, spArms: 4, cross: 62, rows: 4, rowGap: 38 };
 // The number of Main Buildings is a target: try the streets at several sizes and take the one with the right length of street front
-const start = o => { const out = { streets: [], squares: [], yards: [], blocks: [], lots: [], buildings: [], trees: [], walls: [], water: [], empty: 0, centre: [0, 0] }; FORMS[o.form](o, out); if (o.reach && o.grow !== false) growth(o, out); return out; };
+const start = o => { const out = { streets: [], squares: [], yards: [], blocks: [], lots: [], buildings: [], trees: [], walls: [], water: [], empty: 0, centre: [0, 0] }; FORMS[o.form](o, out); if (o.reach && o.grow !== false) { growth(o, out); if (o.link) linkEnds(o, out); } return out; };
 const scaled = (o, f) => ({ ...o, reach: o.reach * f, townL: o.townL * f, greenL: o.greenL * f, roadL: o.roadL * f });
 function generate(opt) {
   const o = { ...BASE, ...opt }; o.yards = YARDS[o.yards]; o.series = SERIES[o.series]; if (!o.target) return build(o);

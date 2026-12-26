@@ -9,7 +9,7 @@ root.VARIANTS = {
     { id: 'C', t: 'Around a crossing', d: 'Three crooked lanes meet at the church. Farms near the middle, cottages further out.', o: { ...small, form: 'crossing', arms: 3, reach: 115, grow: false, farmsMain: .8, farmR: 95, armsBuilt: .85, churchOff: 38 } }] },
   large: { name: '2 Village of 150', refs: ['merklingen'], m: 680, v: [
     { id: 'D', t: 'Grown lanes', d: 'Lanes branch off the old roads, bend at random and end where they meet another lane.', o: { ...big } },
-    { id: 'E', t: 'Lanes that follow the centre', d: 'As D, but every lane is pulled either round the centre or straight away from it.', o: { ...big, guide: .9 } },
+    { id: 'E', t: 'Lanes that follow the centre', d: 'As D, but every lane is pulled either round the centre or straight away from it, and most open ends are joined.', o: { ...big, guide: .9, deadEnds: .15, link: 150 } },
     { id: 'F', t: 'Few lanes, deep land', d: 'As D, but with half as many lanes. Large Blocks keep gardens in the middle.', o: { ...big, junction: 120, gapStreets: 100, reach: 255 } }] },
   town: { name: '3 Old town centre', refs: ['alsfeld', 'freudenberg'], m: 300, v: [
     { id: 'G', t: 'Grown around the market', d: 'Old roads meet at a crooked market. Narrow lanes grow between them, and the church stands behind the market.', o: { ...town, form: 'crossing', market: true, reach: 92, arms: 4, armsBuilt: 1, junction: 42, gapStreets: 40, guide: .5, ring: .82, oval: 1.25 } },
