@@ -44,7 +44,7 @@ struct Slider {
     std::string mName = {};
     /// Its unit.
     SliderUnit mUnit = SliderUnit::Metres;
-    /// The largest value it can take, in its unit.
+    /// The largest value it can take, in its unit: finite and not below 0.
     double mMax = 0.0;
 };
 

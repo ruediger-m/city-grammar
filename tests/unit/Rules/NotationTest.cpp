@@ -354,6 +354,18 @@ TEST(Notation, ReportsSliderSharesAbove100AtTheirMax) {
     ExpectRead(ReadShares("rear_share: a | wide_share: b | 10%: c | rest: d", MakeScope()));
 }
 
+TEST(Notation, AddsTheMaxOfSlidersExactly) {
+    // As doubles, 15.9 + 83.4 + 0.7 come to a little more than 100.
+    Scope scope = MakeScope();
+    scope.mSliders = {
+        {.mName = "big_share", .mUnit = SliderUnit::Percent, .mMax = 83.4},
+        {.mName = "small_share", .mUnit = SliderUnit::Percent, .mMax = 0.7},
+    };
+    ExpectRead(ReadShares("15.9%: a | big_share: b | small_share: c | rest: d", scope));
+    ExpectMistake(ReadShares("16%: a | big_share: b | small_share: c | rest: d", scope), 1,
+                  "shares add up to 100.1 with every Slider at its `max`");
+}
+
 TEST(Notation, ReportsRestTwiceInShares) {
     ExpectMistake(ReadShares("50%: a | rest: b | rest: c", MakeScope()), 20,
                   "`rest` can stand only once in shares");

@@ -1,5 +1,6 @@
 #include "Rules/Notation.hpp"
 
+#include "Basics/Assert.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/Suggestion.hpp"
 #include "Rules/Utf8.hpp"
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -311,14 +313,6 @@ public:
         return text;
     }
 
-    // The sum as the nearest double.
-    [[nodiscard]] double Value() const {
-        const std::string text = Text();
-        double value = 0.0;
-        std::from_chars(text.data(), text.data() + text.size(), value, std::chars_format::fixed);
-        return value;
-    }
-
 private:
     // Sums stop growing here, far above any sum that could be right.
     static constexpr std::uint64_t kCap = 1'000'000'000'000'000'000;
@@ -487,7 +481,9 @@ private:
     // What the shares add up to, as far as they are read.
     struct SharesSum {
         DecimalSum mPercent;
-        double mSliderMaxPercent = 0.0;
+        // The percentages and every Slider at its max, added as decimals like the percentages, so
+        // that rounding can't push them above 100.
+        DecimalSum mAtSliderMax;
         std::optional<std::size_t> mFirstSlider;
         bool mRest = false;
     };
@@ -1100,6 +1096,7 @@ private:
             share.mKind = ShareKind::Percent;
             share.mPercent = token.mNumber;
             sum.mPercent.Add(token.mText);
+            sum.mAtSliderMax.Add(token.mText);
         } else if (IsKeyword(Keyword::Rest)) {
             Take();
             if (sum.mRest) {
@@ -1162,11 +1159,24 @@ private:
                    std::format("`{}` is in metres, but a share needs a Slider in %", token.mText));
             return name;
         }
-        sum.mSliderMaxPercent += slider->mMax;
+        AddSliderMax(*slider, sum);
         if (!sum.mFirstSlider.has_value()) {
             sum.mFirstSlider = token.mOffset;
         }
         return name;
+    }
+
+    // Adds the max of `slider` to the sum, as the shortest decimal that reads back as it.
+    static void AddSliderMax(const Slider& slider, SharesSum& sum) {
+        CITY_GRAMMAR_ASSERT(std::isfinite(slider.mMax) && slider.mMax >= 0.0,
+                            "the max of a Slider is a number, 0 or more");
+        // Enough for every finite double without an exponent.
+        constexpr std::size_t kLongestFixed = 400;
+        std::array<char, kLongestFixed> digits{};
+        const char* end = std::to_chars(digits.data(), digits.data() + digits.size(), slider.mMax,
+                                        std::chars_format::fixed)
+                              .ptr;
+        sum.mAtSliderMax.Add(std::string_view(digits.data(), end));
     }
 
     void CheckSum(const SharesSum& sum) {
@@ -1176,11 +1186,10 @@ private:
             Report(0, std::format("shares add up to {}", sum.mPercent.Text()));
         } else if (!sum.mFirstSlider.has_value() && sum.mPercent.CompareWith(100) > 0) {
             Report(0, std::format("shares add up to {}, more than 100", sum.mPercent.Text()));
-        } else if (sum.mFirstSlider.has_value() &&
-                   sum.mPercent.Value() + sum.mSliderMaxPercent > 100.0) {
+        } else if (sum.mFirstSlider.has_value() && sum.mAtSliderMax.CompareWith(100) > 0) {
             Report(0,
                    std::format("shares add up to {} with every Slider at its `max`, more than 100",
-                               sum.mPercent.Value() + sum.mSliderMaxPercent));
+                               sum.mAtSliderMax.Text()));
         }
     }
 
