@@ -1,6 +1,7 @@
 #include "Geometry/Grid.hpp"
 
 #include "Basics/Assert.hpp"
+#include "Geometry/Int128.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -47,6 +48,13 @@ double GuToMetres(std::int64_t gu) noexcept {
     CITY_GRAMMAR_ASSERT(gu >= -kExactLimit && gu <= kExactLimit,
                         "GuToMetres takes a value within 2^53 grid units");
     return static_cast<double>(gu) / kGridUnitsPerMetreDouble;
+}
+
+double TwiceAreaToSquareMetres(const Int128& twiceAreaSquareGu) noexcept {
+    // A square metre is 1024^2 square grid units, and the area is doubled: a power of two.
+    constexpr double kTwiceSquareGuPerSquareMetre =
+        2.0 * kGridUnitsPerMetreDouble * kGridUnitsPerMetreDouble;
+    return ToDouble(twiceAreaSquareGu) / kTwiceSquareGuPerSquareMetre;
 }
 
 } // namespace CityGrammar::Detail

@@ -1,12 +1,15 @@
 #pragma once
 
+#include "Geometry/Int128.hpp"
+
 #include <compare>
 #include <cstdint>
 #include <vector>
 
 // The grid every Layout coordinate lies on (ADR 0001): std::int64_t grid units of 1/1024 m, within
-// ±2^30 units of the Settlement's origin. Grid units never mix with metres: MetresToGu and
-// GuToMetres convert between them, and no other code in lib/ scales by kGridUnitsPerMetre.
+// ±2^30 units of the Settlement's origin. Grid units never mix with metres: MetresToGu,
+// GuToMetres and TwiceAreaToSquareMetres convert between them, and no other code in lib/ scales by
+// kGridUnitsPerMetre.
 
 namespace CityGrammar::Detail {
 
@@ -68,5 +71,11 @@ using Path = std::vector<GridPoint>;
 /// A value in grid units as metres, exactly: grid units within ±2^53 are exact in `double`, and
 /// dividing by a power of two doesn't round. Precondition: `gu` lies within ±2^53.
 [[nodiscard]] double GuToMetres(std::int64_t gu) noexcept;
+
+/// Turns twice an area in square grid units, as TwiceSignedArea in Geometry/Polygon.hpp gives it,
+/// into the area in square metres. Dividing by 2 * 1024^2, a power of two, doesn't round, so the
+/// result is exact whenever `twiceAreaSquareGu` is exact as a `double`, below 2^53 in magnitude,
+/// and otherwise as near as ToDouble rounds it.
+[[nodiscard]] double TwiceAreaToSquareMetres(const Int128& twiceAreaSquareGu) noexcept;
 
 } // namespace CityGrammar::Detail

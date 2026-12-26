@@ -1,5 +1,6 @@
 #include "Geometry/Grid.hpp"
 
+#include "Geometry/Int128.hpp"
 #include "GeometryTestPoints.hpp"
 
 #include <gtest/gtest.h>
@@ -11,11 +12,14 @@
 
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GuToMetres;
+using CityGrammar::Detail::Int128;
 using CityGrammar::Detail::IsWithinGridLimit;
 using CityGrammar::Detail::kGridLimitGu;
 using CityGrammar::Detail::kGridUnitsPerMetre;
 using CityGrammar::Detail::MetresFitGrid;
 using CityGrammar::Detail::MetresToGu;
+using CityGrammar::Detail::Multiply;
+using CityGrammar::Detail::TwiceAreaToSquareMetres;
 
 namespace {
 
@@ -87,4 +91,18 @@ TEST(Grid, OrdersPointsByNorthThenEast) {
     EXPECT_LT((GridPoint{.mEast = 5, .mNorth = 0}), (GridPoint{.mEast = -5, .mNorth = 1}));
     EXPECT_LT((GridPoint{.mEast = -5, .mNorth = 1}), (GridPoint{.mEast = 5, .mNorth = 1}));
     EXPECT_EQ((GridPoint{.mEast = 2, .mNorth = 3}), (GridPoint{.mEast = 2, .mNorth = 3}));
+}
+
+TEST(Grid, TurnsTwiceAnAreaInSquareGridUnitsIntoSquareMetresExactly) {
+    const std::int64_t metreGu = kGridUnitsPerMetre;
+    EXPECT_EQ(TwiceAreaToSquareMetres(Int128(0)), 0.0);
+    EXPECT_EQ(TwiceAreaToSquareMetres(Int128(2 * metreGu * metreGu)), 1.0);
+    EXPECT_EQ(TwiceAreaToSquareMetres(Int128(-3800 * metreGu * metreGu)), -1900.0);
+    // One square grid unit, and half of one, which twice an area of grid points can hold.
+    EXPECT_EQ(TwiceAreaToSquareMetres(Int128(2)), 1.0 / (1024.0 * 1024.0));
+    EXPECT_EQ(TwiceAreaToSquareMetres(Int128(1)), 0.5 / (1024.0 * 1024.0));
+    // Twice the largest area on the grid, a square of 2^31 units a side, is 2^63 square grid
+    // units: beyond std::int64_t, but exact as a double.
+    const Int128 twiceLargest = Multiply(std::int64_t{1} << 32, std::int64_t{1} << 31);
+    EXPECT_EQ(TwiceAreaToSquareMetres(twiceLargest), 0x1p42);
 }
