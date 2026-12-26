@@ -614,6 +614,16 @@ TEST(RuleFile, KeepsBuildingsFactsOutOfPlacementButBuildingPartInStoreys) {
     ExpectMistake(most, Find(most, "building.part"), "`building.part` can't be used here");
 }
 
+TEST(RuleFile, KeepsChoicesOutOfStoreys) {
+    const std::string changed = Replace(kSmall, "storeys = \"2\"", "storeys = \"height + 1\"");
+    ExpectMistake(changed, Find(changed, "height + 1"), "`height` can't be used here");
+    ExpectAccepted(Replace(kSmall, "storeys = \"2\"", "storeys = \"share / 10 + 1\""));
+    // A rule may use it.
+    ExpectAccepted(
+        Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                "Lot = [{ when = \"height is 1\", do = \"Front\" }, { do = \"Green\" }]"));
+}
+
 TEST(RuleFile, KeepsAroundOutOfBuildings) {
     const std::string changed = Replace(kSmall, "Floor = \"across { repeat 2.5: Window }\"",
                                         "Floor = \"around { 1: Window | rest: Window }\"");

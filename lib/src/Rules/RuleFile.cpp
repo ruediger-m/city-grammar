@@ -841,11 +841,11 @@ private:
                 }));
         }
         if (kind.mStoreys.has_value()) {
-            // A side wing can be lower than its Main Building.
+            // A side wing can be lower than its Main Building. Only rules may use the choices.
             std::vector<std::string> facts = FactsIn(Section::Placement);
             facts.emplace_back("building.part");
             const Entry& entry = *kind.mStoreys;
-            const Scope storeys = scope(std::move(facts), all);
+            const Scope storeys = scope(std::move(facts), none);
             read.mStoreys =
                 ReadCases<Storeys>(*entry.mNode, entry.mPath, storeys,
                                    [this](const toml::node& node, const std::string& path,
