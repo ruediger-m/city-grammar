@@ -1,6 +1,9 @@
 format = 1
 era = "Contemporary"
 
+# The rules of this Era use no Slider.
+[sliders]
+
 # ---------- Apartment estates ----------
 [apartments]
 lots = { technique = "whole_block" }
