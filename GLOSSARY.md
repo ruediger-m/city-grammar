@@ -34,6 +34,10 @@ _Avoid_: Size, level, class
 The part of Germany a **Settlement** stands in, chosen once for all of it. Rules can depend on it, above all in the **Pre-industrial** **Era**, where farms and houses differ more by Region than by century.
 _Avoid_: State, area, province
 
+**Centre**:
+The point where a **Settlement** starts to grow and its first **Main Streets** meet. A green, a market square or a church usually stands there. In a **Borough** it is an ordinary junction.
+_Avoid_: Middle, downtown, core
+
 **Main Street**:
 A street that leads outwards from the centre and is there before the smaller streets of a **District**.
 _Avoid_: Main road, highway, arterial
@@ -49,6 +53,10 @@ _Avoid_: Plot, parcel, site
 **Main Building**:
 A building in its own right, not a shed, annex, side wing or rear building of another one. Several can share a **Lot**, churches and schools count too, and the size of a **Settlement** is counted in them.
 _Avoid_: House (on its own), structure
+
+**Amenity**:
+Something a **Settlement** has for everyone, not for one household, such as a square, a park, a church or a school. It takes a **Lot**, a **Block** or more, and its building, if it has one, is a **Main Building**.
+_Avoid_: Special building, public place, facility
 
 **Footprint**:
 The outline of a building on the ground, together with its storeys, eaves height, roof type and shared walls.
