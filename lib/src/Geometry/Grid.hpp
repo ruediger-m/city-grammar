@@ -72,10 +72,10 @@ using Path = std::vector<GridPoint>;
 /// dividing by a power of two doesn't round. Precondition: `gu` lies within ±2^53.
 [[nodiscard]] double GuToMetres(std::int64_t gu) noexcept;
 
-/// Twice an area in square grid units, as TwiceSignedArea in Geometry/Polygon.hpp gives it, as
-/// the area in square metres. Dividing by 2 * 1024^2, a power of two, doesn't round, so the result
-/// is exact whenever `twiceAreaSquareGu` is exact as a `double`, below 2^53 in magnitude, and
-/// otherwise as near as ToDouble rounds it.
+/// Turns twice an area in square grid units, as TwiceSignedArea in Geometry/Polygon.hpp gives it,
+/// into the area in square metres. Dividing by 2 * 1024^2, a power of two, doesn't round, so the
+/// result is exact whenever `twiceAreaSquareGu` is exact as a `double`, below 2^53 in magnitude,
+/// and otherwise as near as ToDouble rounds it.
 [[nodiscard]] double TwiceAreaToSquareMetres(const Int128& twiceAreaSquareGu) noexcept;
 
 } // namespace CityGrammar::Detail
