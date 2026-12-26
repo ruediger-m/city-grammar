@@ -48,11 +48,12 @@ void RotateToLowest(Ring& ring) {
 } // namespace
 
 Int128 TwiceSignedArea(const Ring& ring) noexcept {
-    Int128 area;
+    Int128 twiceAreaSquareGu;
     for (std::size_t i = 2; i < ring.size(); ++i) {
-        area = area + Int128(TwiceSignedArea(ring[0], ring[i - 1], ring[i]));
+        twiceAreaSquareGu =
+            twiceAreaSquareGu + Int128(TwiceSignedArea(ring[0], ring[i - 1], ring[i]));
     }
-    return area;
+    return twiceAreaSquareGu;
 }
 
 void DropStraightPoints(Ring& ring) {

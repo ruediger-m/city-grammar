@@ -117,17 +117,17 @@ RingSide LocateMiddle(std::span<const GridPoint> ring, const GridPoint& from,
 }
 
 Int128 TwiceSignedArea(std::span<const Ring> rings) noexcept {
-    Int128 area;
+    Int128 twiceAreaSquareGu;
     for (const Ring& ring : rings) {
-        area = area + TwiceSignedArea(ring);
+        twiceAreaSquareGu = twiceAreaSquareGu + TwiceSignedArea(ring);
     }
-    return area;
+    return twiceAreaSquareGu;
 }
 
 std::optional<GridPoint> Centroid(std::span<const Ring> rings) noexcept {
     // Each ring as a fan of triangles from its first point: a triangle's centroid is its corners'
     // mean, weighted by its signed area, so holes subtract.
-    Int128 area;
+    Int128 twiceAreaSquareGu;
     Int128 sumEast;
     Int128 sumNorth;
     for (const Ring& ring : rings) {
@@ -139,15 +139,15 @@ std::optional<GridPoint> Centroid(std::span<const Ring> rings) noexcept {
             const GridPoint& b = ring[i];
             const GridPoint& c = ring[i + 1];
             const std::int64_t triangle = TwiceSignedArea(first, b, c);
-            area = area + Int128(triangle);
+            twiceAreaSquareGu = twiceAreaSquareGu + Int128(triangle);
             sumEast = sumEast + Multiply(first.mEast + b.mEast + c.mEast, triangle);
             sumNorth = sumNorth + Multiply(first.mNorth + b.mNorth + c.mNorth, triangle);
         }
     }
-    if (area.Sign() <= 0) {
+    if (twiceAreaSquareGu.Sign() <= 0) {
         return std::nullopt;
     }
-    const Int128 denominator = Int128(3) * area;
+    const Int128 denominator = Int128(3) * twiceAreaSquareGu;
     return GridPoint{.mEast = RoundedQuotient(sumEast, denominator),
                      .mNorth = RoundedQuotient(sumNorth, denominator)};
 }
