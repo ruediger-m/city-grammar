@@ -1,10 +1,12 @@
 # Prototype: the Pre-industrial plan
 
-Throwaway code for [ticket 11](https://github.com/ruediger-m/city-grammar/issues/11). It never goes into `main`.
+Throwaway code for [Prototype: the Pre-industrial plan](https://github.com/ruediger-m/city-grammar/issues/11). It never goes into `main`.
 
 **Question:** what should the 2D plan of a Pre-industrial Settlement look like, and which rules make it?
 
 **To look at it:** download this folder and open `index.html` in a browser. It needs no server and nothing installed.
+
+**Answer:** the tab "5 Chosen", also in [chosen.jpg](chosen.jpg). The rules and values are in the ticket. The other tabs show all the variants.
 
 - `index.html`: the page with the variants, the sliders and the real places at the same scale
 - `variants.js`: the values of each variant
