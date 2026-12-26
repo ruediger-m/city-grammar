@@ -31,10 +31,10 @@ struct Sums {
     Int128 mTwiceStreetsSquareGu = {};
     Int128 mTwiceBlocksSquareGu = {};
     Int128 mTwiceFootprintsSquareGu = {};
-    std::vector<Int128> mTwiceBlockSquareGu = {};
-    std::vector<Int128> mTwiceLotSquareGu = {};
-    std::vector<double> mLotBuiltShare = {};
-    std::vector<std::int32_t> mMainBuildingStoreys = {};
+    std::vector<Int128> mTwiceSquareGuOfEachBlock = {};
+    std::vector<Int128> mTwiceSquareGuOfEachLot = {};
+    std::vector<double> mBuiltShareOfEachLot = {};
+    std::vector<std::int32_t> mStoreysOfEachMainBuilding = {};
 
     // The Settlement takes the values of all Districts together, not their Spreads.
     void Add(const Sums& other) noexcept {
@@ -44,14 +44,17 @@ struct Sums {
         mTwiceStreetsSquareGu = mTwiceStreetsSquareGu + other.mTwiceStreetsSquareGu;
         mTwiceBlocksSquareGu = mTwiceBlocksSquareGu + other.mTwiceBlocksSquareGu;
         mTwiceFootprintsSquareGu = mTwiceFootprintsSquareGu + other.mTwiceFootprintsSquareGu;
-        mTwiceBlockSquareGu.insert(mTwiceBlockSquareGu.end(), other.mTwiceBlockSquareGu.begin(),
-                                   other.mTwiceBlockSquareGu.end());
-        mTwiceLotSquareGu.insert(mTwiceLotSquareGu.end(), other.mTwiceLotSquareGu.begin(),
-                                 other.mTwiceLotSquareGu.end());
-        mLotBuiltShare.insert(mLotBuiltShare.end(), other.mLotBuiltShare.begin(),
-                              other.mLotBuiltShare.end());
-        mMainBuildingStoreys.insert(mMainBuildingStoreys.end(), other.mMainBuildingStoreys.begin(),
-                                    other.mMainBuildingStoreys.end());
+        mTwiceSquareGuOfEachBlock.insert(mTwiceSquareGuOfEachBlock.end(),
+                                         other.mTwiceSquareGuOfEachBlock.begin(),
+                                         other.mTwiceSquareGuOfEachBlock.end());
+        mTwiceSquareGuOfEachLot.insert(mTwiceSquareGuOfEachLot.end(),
+                                       other.mTwiceSquareGuOfEachLot.begin(),
+                                       other.mTwiceSquareGuOfEachLot.end());
+        mBuiltShareOfEachLot.insert(mBuiltShareOfEachLot.end(), other.mBuiltShareOfEachLot.begin(),
+                                    other.mBuiltShareOfEachLot.end());
+        mStoreysOfEachMainBuilding.insert(mStoreysOfEachMainBuilding.end(),
+                                          other.mStoreysOfEachMainBuilding.begin(),
+                                          other.mStoreysOfEachMainBuilding.end());
     }
 };
 
@@ -97,10 +100,10 @@ Measures MeasuresOf(const Sums& sums) noexcept {
             .mStreets = LandOf(sums.mTwiceStreetsSquareGu, sums.mTwiceAreaSquareGu),
             .mBlocks = LandOf(sums.mTwiceBlocksSquareGu, sums.mTwiceAreaSquareGu),
             .mFootprints = LandOf(sums.mTwiceFootprintsSquareGu, sums.mTwiceAreaSquareGu),
-            .mBlockSquareM = SquareMetresOf(sums.mTwiceBlockSquareGu),
-            .mLotSquareM = SquareMetresOf(sums.mTwiceLotSquareGu),
-            .mLotBuiltShare = SpreadOf(sums.mLotBuiltShare),
-            .mMainBuildingStoreys = SpreadOf(sums.mMainBuildingStoreys)};
+            .mBlockSquareM = SquareMetresOf(sums.mTwiceSquareGuOfEachBlock),
+            .mLotSquareM = SquareMetresOf(sums.mTwiceSquareGuOfEachLot),
+            .mLotBuiltShare = SpreadOf(sums.mBuiltShareOfEachLot),
+            .mMainBuildingStoreys = SpreadOf(sums.mStoreysOfEachMainBuilding)};
 }
 
 } // namespace
@@ -134,7 +137,7 @@ std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
         Sums& district = sumsOf(block);
         const Int128 twiceBlockSquareGu = TwiceSignedArea(block.mArea);
         district.mTwiceBlocksSquareGu = district.mTwiceBlocksSquareGu + twiceBlockSquareGu;
-        district.mTwiceBlockSquareGu.push_back(twiceBlockSquareGu);
+        district.mTwiceSquareGuOfEachBlock.push_back(twiceBlockSquareGu);
     }
     std::vector<Int128> twiceBuiltSquareGu(layout.mLots.size());
     for (const Footprint& footprint : layout.mFootprints) {
@@ -144,7 +147,7 @@ std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
         Sums& district = sumsOf(layout.mBlocks[lot.mBlock]);
         if (footprint.mIsMainBuilding) {
             ++district.mMainBuildings;
-            district.mMainBuildingStoreys.push_back(footprint.mStoreys);
+            district.mStoreysOfEachMainBuilding.push_back(footprint.mStoreys);
         } else {
             ++district.mOtherBuildings;
         }
@@ -162,9 +165,9 @@ std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
         // CheckLayout finds every Lot along a street, so with land. A Lot without Footprints has
         // the share 0: a value, not a missing one.
         CITY_GRAMMAR_ASSERT(twiceLotSquareGu.Sign() > 0, "A Lot has an area");
-        district.mTwiceLotSquareGu.push_back(twiceLotSquareGu);
-        district.mLotBuiltShare.push_back(ToDouble(twiceBuiltSquareGu[i]) /
-                                          ToDouble(twiceLotSquareGu));
+        district.mTwiceSquareGuOfEachLot.push_back(twiceLotSquareGu);
+        district.mBuiltShareOfEachLot.push_back(ToDouble(twiceBuiltSquareGu[i]) /
+                                                ToDouble(twiceLotSquareGu));
     }
 
     LayoutMeasures measures;
