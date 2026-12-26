@@ -1,0 +1,68 @@
+# PROTOTYPE. Draws the real places from OpenStreetMap data: python render.py <folder with json> <name> ...
+import json,math,sys
+from PIL import Image,ImageDraw,ImageFont
+P={'bahnstadt':(49.4003,8.6695),'loretto':(48.5106,9.0640),'karlsdorf':(49.1425,8.5422),'freiham':(48.1455,11.4060)}
+S,M=2,900; AA=2; Z=S*AA; W=M*Z
+C={'land':'#efe9dc','street':'#ffffff','green':'#cfdcb4','field':'#e6e3c4','front':'#8c3f2f','public':'#4c5b78','shed':'#c9b99a','tree':'#8fae72','water':'#b9d0dc'}
+ROAD={'primary':16,'secondary':14,'tertiary':12,'residential':9,'unclassified':9,'living_street':8,'service':4,'pedestrian':7,'footway':2,'path':2,'cycleway':2.5,'track':3}
+GARAGE={'garage','garages','carport','shed','hut','roof','service','greenhouse','kiosk'}
+PUB={'school','kindergarten','church','chapel','university','public','civic','hospital','sports_hall','sports_centre','train_station','government'}
+def area(r): return abs(sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(r,r[1:]+r[:1])))/2
+def run(folder,n):
+    la,lo=P[n]; kx=111320*math.cos(math.radians(la)); xy=lambda q:((q['lon']-lo)*kx,(q['lat']-la)*110574 if 0 else (q['lat']-la)*111200)
+    px=lambda r:[(W/2+x*Z,W/2-y*Z) for x,y in r]
+    E=json.load(open(f'{folder}/{n}.json',encoding='utf8'))['elements']; out=[]
+    for e in E:
+        t=e.get('tags',{})
+        if 'geometry' in e: out.append((t,[[xy(q) for q in e['geometry'] if q]],[]))
+        elif e['type']=='relation':
+            rs={'outer':[], 'inner':[]}
+            for m in e.get('members',[]):
+                if m.get('geometry') and m.get('role') in rs: rs[m['role']].append([xy(q) for q in m['geometry'] if q])
+            j=[]
+            for role in ('outer','inner'):
+                segs=rs[role]; rings=[]
+                while segs:
+                    r=segs.pop(0); go=True
+                    while go and math.dist(r[0],r[-1])>.01:
+                        go=False
+                        for i,s in enumerate(segs):
+                            if math.dist(s[0],r[-1])<.01: r=r+s[1:]
+                            elif math.dist(s[-1],r[-1])<.01: r=r+s[::-1][1:]
+                            else: continue
+                            segs.pop(i); go=True; break
+                    rings.append(r)
+                j.append(rings)
+            out.append((t,j[0],j[1]))
+    for style in ('parts','black'):
+        blk=style=='black'; im=Image.new('RGB',(W,W),'#fff' if blk else C['land']); d=ImageDraw.Draw(im)
+        def poly(rs,col,line=None):
+            for r in rs:
+                if len(r)>2: d.polygon(px(r),fill=col); line and d.line(px(r+r[:1]),fill=line,width=AA)
+        if not blk:
+            for t,o,i in out:
+                lu,le,na=t.get('landuse'),t.get('leisure'),t.get('natural')
+                if lu in('farmland','meadow','orchard','vineyard','farmyard','plant_nursery'): poly(o,C['field'])
+            for t,o,i in out:
+                lu,le,na=t.get('landuse'),t.get('leisure'),t.get('natural')
+                if lu in('grass','forest','village_green','allotments','cemetery','recreation_ground') or le in('park','garden','playground','pitch') or na in('wood','scrub','grassland'): poly(o,C['green'])
+                if na=='water' or lu=='basin': poly(o,C['water'])
+            for t,o,i in out:
+                h=t.get('highway','').replace('_link','')
+                if h in ROAD and t.get('tunnel') is None:
+                    w=float(ROAD[h])
+                    for r in o:
+                        q=px(r); d.line(q,fill='#fff',width=int(w*Z),joint='curve')
+                        for a in (q[0],q[-1]): d.ellipse([a[0]-w*Z/2,a[1]-w*Z/2,a[0]+w*Z/2,a[1]+w*Z/2],fill='#fff')
+        for e in E:
+            if not blk and e['type']=='node' and e.get('tags',{}).get('natural')=='tree':
+                x,y=px([xy(e)])[0]; k=2.6*Z; d.ellipse([x-k,y-k,x+k,y+k],fill=C['tree'])
+        for t,o,i in out:
+            b=t.get('building')
+            if not b or b=='no' or t.get('location')=='underground' or t.get('layer','0').startswith('-'): continue
+            k='shed' if b in GARAGE or sum(map(area,o))<45 else 'public' if b in PUB or t.get('amenity') in('school','kindergarten','place_of_worship','community_centre') else 'front'
+            poly(o,'#1d1d1d' if blk else C[k],None if blk else '#5a3528'); poly(i,'#fff' if blk else C['land'])
+        im=im.resize((M*S,M*S),Image.LANCZOS); d=ImageDraw.Draw(im); f=ImageFont.load_default(20); s='© OpenStreetMap contributors'; w=d.textlength(s,font=f)
+        d.rectangle([M*S-w-16,M*S-32,M*S,M*S],fill='#ffffff'); d.text((M*S-w-8,M*S-29),s,fill='#222',font=f); im.quantize(64).save(f'reference/{n}-{style}.png')
+if __name__=='__main__':
+    for n in sys.argv[2:]: run(sys.argv[1],n)

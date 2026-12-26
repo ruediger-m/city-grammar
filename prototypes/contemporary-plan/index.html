@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prototype: the Contemporary plan</title>
+<!-- PROTOTYPE, throwaway. Question: what should the plan of a Contemporary District look like, and which rules make it? -->
+<style>
+:root{--ink:#26221d;--soft:#6f675b;--line:#d9d1c2;--paper:#f7f4ed;--accent:#8c3f2f}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.4 system-ui,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--paper);border-bottom:1px solid var(--line);padding:10px 14px}
+h1{font-size:15px;margin:0;font-weight:650}h1 small{font-weight:400;color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-top:8px}
+button,select,input[type=number]{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px 10px}button{cursor:pointer}button:hover{border-color:var(--accent)}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}label{display:inline-flex;gap:6px;align-items:center}label.s{display:grid;grid-template-columns:auto auto;gap:0 8px;font-size:12px;color:var(--soft)}label.s input{grid-column:1/3;width:132px;margin:0;accent-color:var(--accent)}label.s b{color:var(--ink);text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:14px;padding:14px}
+section{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}section.real{border:2px solid var(--ink)}
+.h{padding:8px 10px 6px}.h h2{font-size:14px;margin:0;display:flex;justify-content:space-between;gap:8px;align-items:center}.h p{margin:2px 0 0;color:var(--soft);font-size:12.5px;min-height:2.8em}
+canvas{width:100%;aspect-ratio:1;display:block;cursor:grab;touch-action:none}.f{padding:6px 10px;font-size:12px;color:var(--soft);font-variant-numeric:tabular-nums}
+.k i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:4px;vertical-align:-1px}.k{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--soft)}
+</style></head><body>
+<header>
+ <h1>What should a Contemporary plan look like? <small>Throwaway prototype. All pictures have the same scale. Drag to move, scroll to zoom: they move together.</small></h1>
+ <div class="row"><div class="tabs" id="tabs"></div>
+  <label>Seed <button id="prev" aria-label="Previous seed">‹</button><input id="seed" type="number" min="1" style="width:74px"><button id="next" aria-label="Next seed">›</button></label>
+  <button id="style">Black plan</button><button id="lots">Show Lots</button><button id="storeys">Show storeys</button><button id="reset">Reset sliders</button></div>
+ <div class="row" id="sliders"></div>
+ <div class="row k"><span><i style="background:#8c3f2f"></i>Main Building</span><span><i style="background:#c9b99a"></i>garage</span><span><i style="background:#4c5b78"></i>school, kindergarten</span><span><i style="background:#b3a898"></i>older village</span><span><i style="background:#e8cf94"></i>playground</span><span><i style="background:#b9d0dc"></i>rain basin</span></div>
+</header>
+<main id="m"></main>
+<script src="clipper.js"></script><script src="generator.js"></script><script src="variants.js"></script><script src="draw.js"></script>
+<script>
+const REFS = { freiham: ['Munich, Freiham', 'New apartment area, still being built. Built edges with gaps in the west, freestanding buildings in the east', 90, -90], loretto: ['Tübingen, Loretto', 'New quarter on a former barracks site, with older houses to the north and east', -120, -20], karlsdorf: ['Karlsdorf, village edge', 'New single-family area in the north-west, joined to the old village in the east', -50, 60], bahnstadt: ['Heidelberg, Bahnstadt', 'Large new quarter on a former goods yard, with a park side in the south', -110, 110] };
+const SF = [['blockL', 'Block length', 50, 160, 5, 'm'], ['blockD', 'Block depth', 40, 120, 4, 'm'], ['street', 'Street, wall to wall', 10, 26, 1, 'm'], ['garden', 'Front garden', 0, 8, .5, 'm'], ['gap', 'Width of gaps', 5, 25, 1, 'm'], ['gapP', 'Chance of a gap', 0, 1, .05, '%'], ['cornerGap', 'Open corners', 0, 1, .05, '%'], ['space', 'Between rows', 13, 40, 1, 'm'], ['depth', 'Building depth', 10, 18, .5, 'm'], ['vary', 'Irregular streets', 0, 2.5, .1, '×']];
+const SV = [['lotW', 'Lot width', 14, 28, .5, 'm'], ['lotD', 'Lot depth', 20, 40, 1, 'm'], ['street', 'Street width', 5, 14, .5, 'm'], ['siteW', 'Area width', 120, 420, 10, 'm'], ['siteH', 'Area depth', 100, 420, 10, 'm'], ['blockL', 'Distance of cross streets', 60, 220, 5, 'm'], ['pairs', 'Semi-detached', 0, 1, .05, '%'], ['rows', 'Short terraces', 0, .5, .05, '%'], ['lotVary', 'Irregular Lots', 0, .4, .01, '%'], ['vary', 'Irregular outline', 0, 2.5, .1, '×']];
+const SLS = () => st.tab === 'village' ? SV : SF, OWN = v => ({ ...CityPrototype.BASE, ...(v.o.kind === 'village' ? CityPrototype.VILLAGE : {}), ...v.o });
+let st = { tab: 'flats', seed: 1, style: 'parts', lots: false, storeys: false, o: {}, place: 'A' }; try { Object.assign(st, JSON.parse(decodeURIComponent(location.hash.slice(1)))); } catch (e) {}
+const $ = q => document.querySelector(q), view = { x: 0, y: 0, m: 380 }, imgs = {}, live = [];
+const img = (r, s) => { const k = r + '-' + s; if (!imgs[k]) { imgs[k] = new Image(); imgs[k].onload = paint; imgs[k].src = `reference/${k}.png`; } return imgs[k]; };
+function paint() { for (const p of live) { const c = p.c, w = Math.round(c.clientWidth * devicePixelRatio); if (!w) continue; if (c.width !== w) c.width = c.height = w; const s = w / view.m;
+  if (p.plan) drawPlan(c, p.plan, { x: view.x, y: view.y, s }, { style: st.style, lots: st.lots, storeys: st.storeys, barScale: devicePixelRatio });
+  else { const g = c.getContext('2d'), im = img(p.ref, st.style); g.fillStyle = st.style === 'black' ? '#fff' : '#efe9dc'; g.fillRect(0, 0, w, w); if (im.complete && im.naturalWidth) { g.imageSmoothingQuality = 'high'; const W = 900 * s; g.drawImage(im, w / 2 - W / 2 - (view.x + REFS[p.ref][2]) * s, w / 2 - W / 2 + (view.y + REFS[p.ref][3]) * s, W, W); } } } }
+let due = 0; const later = () => { cancelAnimationFrame(due); due = requestAnimationFrame(paint); };
+function panel(html, cls) { const e = document.createElement('section'); if (cls) e.className = cls; e.innerHTML = html; $('#m').append(e); const c = e.querySelector('canvas'); let d = null;
+  c.onpointerdown = ev => { d = [ev.clientX, ev.clientY]; c.setPointerCapture(ev.pointerId); }; c.onpointermove = ev => { if (!d) return; const k = view.m / c.clientWidth; view.x -= (ev.clientX - d[0]) * k; view.y += (ev.clientY - d[1]) * k; d = [ev.clientX, ev.clientY]; later(); }; c.onpointerup = c.onpointercancel = () => d = null;
+  c.addEventListener('wheel', ev => { ev.preventDefault(); view.m = Math.max(80, Math.min(900, view.m * (ev.deltaY > 0 ? 1.12 : .89))); later(); }, { passive: false }); return e; }
+function build() {
+  const T = TABS[st.tab]; live.length = 0; $('#m').innerHTML = ''; $('#seed').value = st.seed; $('#style').setAttribute('aria-pressed', st.style === 'black'); $('#lots').setAttribute('aria-pressed', st.lots); $('#storeys').setAttribute('aria-pressed', st.storeys);
+  $('#tabs').innerHTML = Object.entries(TABS).map(([k, t]) => `<button data-t="${k}" aria-pressed="${k === st.tab}">${t.name}</button>`).join('') + (T.pick ? ` <label>Buildings <select id="pick">${TABS.flats.v.map(v => `<option value="${v.id}" ${v.id === st.place ? 'selected' : ''}>${v.id} ${v.t}</option>`).join('')}</select></label>` : '');
+  const list = T.v.map(v => ({ v })); if (T.side) T.refs.forEach(r => list.push({ ref: r })); else { list.splice(T.at || 2, 0, { ref: T.refs[0] }); if (T.refs[1]) list.splice(list.length, 0, { ref: T.refs[1] }); }
+  for (const x of list) { if (x.ref) { const ref = x.ref, e = panel(`<div class="h"><h2>Real place: ${REFS[ref][0]}</h2><p>${REFS[ref][1]}.</p></div><canvas></canvas><div class="f">© OpenStreetMap contributors, openstreetmap.org/copyright</div>`, 'real'); live.push({ c: e.querySelector('canvas'), ref }); continue; }
+    const v = x.v, plan = CityPrototype.generate({ ...(T.pick ? TABS.flats.v.find(z => z.id === st.place).o : {}), ...v.o, ...st.o, seed: st.seed }), s = plan.stats;
+    const e = panel(`<div class="h"><h2>${v.id} &nbsp;${v.t}</h2><p>${v.d}</p></div><canvas></canvas><div class="f">${s.lots ? `${s.lots} Lots of about ${Math.round(s.lotArea / 10) * 10} m² on ${s.ha.toFixed(1)} ha, ` : `${s.main} Main Buildings on ${s.ha.toFixed(0)} ha, ${s.perBlock.toFixed(0)} per Block, `}${(s.cover * 100).toFixed(0)} % built on, ${(s.street * 100).toFixed(0)} % streets and squares</div>`); live.push({ c: e.querySelector('canvas'), plan }); }
+  $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { st.tab = b.dataset.t; st.o = {}; build(); sliders(); }); if ($('#pick')) $('#pick').onchange = e => { st.place = e.target.value; build(); };
+  history.replaceState(null, '', '#' + encodeURIComponent(JSON.stringify(st))); paint();
+}
+const show = (v, u) => u === '%' ? Math.round(v * 100) + ' %' : u === '×' ? '× ' + (+v).toFixed(1) : v + ' m';
+function sliders() { $('#sliders').innerHTML = ''; for (const [k, n, a, b, step, u] of SLS()) { const l = document.createElement('label'); l.className = 's'; const own = TABS[st.tab].v.map(v => OWN(v)[k]), mean = own[0], same = own.every(x => x === mean);
+  l.innerHTML = `<span>${n}</span><b></b><input type="range" min="${a}" max="${b}" step="${step}" value="${st.o[k] ?? mean}">`; const t = l.querySelector('b'); t.textContent = st.o[k] !== undefined ? show(st.o[k], u) : same ? show(mean, u) : 'varies'; l.querySelector('input').oninput = e => { st.o[k] = +e.target.value; t.textContent = show(st.o[k], u); clearTimeout(sliders.t); sliders.t = setTimeout(build, 40); }; $('#sliders').append(l); } }
+$('#seed').onchange = e => { st.seed = Math.max(1, +e.target.value || 1); build(); }; $('#prev').onclick = () => { st.seed = Math.max(1, st.seed - 1); build(); }; $('#next').onclick = () => { st.seed++; build(); };
+$('#style').onclick = () => { st.style = st.style === 'black' ? 'parts' : 'black'; build(); }; $('#lots').onclick = () => { st.lots = !st.lots; build(); }; $('#storeys').onclick = () => { st.storeys = !st.storeys; build(); }; $('#reset').onclick = () => { st.o = {}; Object.assign(view, { x: 0, y: 0, m: 380 }); sliders(); build(); };
+addEventListener('resize', later); sliders(); build();
+</script></body></html>

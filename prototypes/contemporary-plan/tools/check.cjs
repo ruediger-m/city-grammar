@@ -1,0 +1,12 @@
+// Checks many seeds: overlaps, distances, buildings outside their land, Lots without a street or a house. usage: check.cjs from to
+const G=require('../generator.js'),T=require('../variants.js');const [,,A,Z,SHOW]=process.argv;
+for(const [tn,t] of Object.entries(T))for(const v of t.v){let over=0,close=0,outB=0,noStreet=0,empty=0,lots=0,minD=99,err='',M=[],C=[],F=[],H=[],PB=[],LA=[];
+ for(let s=+A;s<=+Z;s++){let p;try{p=G.generate({place:'edge',...v.o,seed:s});}catch(e){err+=` seed ${s}: ${e.message}`;continue;}
+  M.push(p.stats.main);C.push(p.stats.cover*100);F.push(p.stats.floors);H.push(p.stats.perHa);PB.push(p.stats.perBlock);LA.push(p.stats.lotArea);
+  const B=p.buildings.filter(b=>b.k!=='old');for(let i=0;i<B.length;i++){for(let j=i+1;j<B.length;j++){const a=B[i].r[0],b=B[j].r[0];if(Math.abs(a[0][0]-b[0][0])+Math.abs(a[0][1]-b[0][1])>120)continue;const d=G.polyDist(a.map(q=>q),b);
+    if(d===0){const shr=(P)=>{const c=G.centre(P);return P.map(q=>[c[0]+(q[0]-c[0])*.985,c[1]+(q[1]-c[1])*.985]);};if(G.polyDist(shr(a),shr(b))===0){over++;if(SHOW)console.log('  overlap',v.id,s,B[i].block||B[i].lot,B[j].block||B[j].lot,B[i].k,B[j].k);}continue;}
+    if(d<.1||B[i].k!=='front'||B[j].k!=='front')continue;if(d<13&&B.some((z,k)=>k!==i&&k!==j&&(z.block===B[i].block&&z.block||z.pair&&z.pair===B[i].pair)&&G.polyDist(z.r[0],a)<.1&&G.polyDist(z.r[0],b)<.1))continue; /* both touch a third one: same row or corner */if(d<minD)minD=d;if(d<5.8){close++;if(SHOW)console.log('  close',v.id,s,B[i].block||B[i].lot,B[j].block||B[j].lot,d.toFixed(1));}}
+   const own=B[i].lot?p.lots.find(l=>l.id===B[i].lot):p.blocks.find(b=>b.id===B[i].block);if(own&&!B[i].r[0].every(q=>G.sides(own.p).every(s=>G.dot(G.sub(q,s.a),s.n)>-.1)))outB++;}
+  for(const l of p.lots){lots++;const n=[-l.u[1],l.u[0]],y0=G.dot(l.a,n);const w=l.p.filter(q=>Math.abs(G.dot(q,n)-y0)<.6).map(q=>G.dot(q,l.u)),front=w.length>1?Math.max(...w)-Math.min(...w):0;const circ=p.circles.some(c=>G.polyDist(l.p,[[c.c[0]-7.7,c.c[1]-7.7],[c.c[0]+7.7,c.c[1]-7.7],[c.c[0]+7.7,c.c[1]+7.7],[c.c[0]-7.7,c.c[1]+7.7]])===0);if(front<4.5&&!circ)noStreet++;if(!l.use&&!B.some(b=>b.lot===l.id&&b.k==='front'))empty++;}}
+ const m=(a,k=0)=>{a.sort((x,y)=>x-y);return `${a[a.length>>1].toFixed(k)} (${a[0].toFixed(k)}-${a[a.length-1].toFixed(k)})`;};
+ console.log(v.id,'overlap',over,'too close',close,'nearest',minD.toFixed(1),'outside',outB,lots?`| Lots ${lots}, no street ${noStreet}, empty ${empty}, m2 ${m(LA)}`:'','| main',m(M),'per Block',m(PB,1),'per ha',m(H,1),'built %',m(C),'floors',m(F,2),err&&'ERR'+err);}
