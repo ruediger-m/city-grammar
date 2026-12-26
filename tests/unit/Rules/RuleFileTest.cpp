@@ -1,0 +1,917 @@
+#include "Rules/RuleFile.hpp"
+
+#include "Rules/Notation.hpp"
+
+#include <CityGrammar/Result.hpp>
+
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+using CityGrammar::Error;
+using CityGrammar::ErrorCode;
+using CityGrammar::Result;
+using CityGrammar::Detail::CalculationKind;
+using CityGrammar::Detail::ChoicePer;
+using CityGrammar::Detail::CutDirection;
+using CityGrammar::Detail::DistrictKind;
+using CityGrammar::Detail::NameKind;
+using CityGrammar::Detail::ReadRuleFile;
+using CityGrammar::Detail::RuleDefinition;
+using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::RuleKind;
+using CityGrammar::Detail::Shares;
+using CityGrammar::Detail::SideKind;
+using CityGrammar::Detail::SizeKind;
+using CityGrammar::Detail::SliderUnit;
+using CityGrammar::Detail::Technique;
+using CityGrammar::Detail::ValueKind;
+
+namespace {
+
+std::string ReadExample() {
+    std::ifstream file(CITY_GRAMMAR_TEST_RULES "/example.toml", std::ios::binary);
+    EXPECT_TRUE(file.good());
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+// A small file without mistakes, which the tests below change in one place.
+constexpr std::string_view kSmall = R"(format = 1
+era = "Test"
+
+[sliders]
+share = { value = 20, min = 0, max = 30, step = 5, unit = "%", label = "Share" }
+width = { value = 10, min = 5, max = 20, step = 1, unit = "m", label = "Width" }
+
+[town]
+belongs = [{ when = "rank is village", share = 60 }]
+streets = { technique = "grid", centre = "form" }
+lots = { technique = "strips", width = 16, leftover = "join" }
+
+[town.choices]
+form = { per = "district", from = "50%: square | rest: line" }
+side = { per = "lot", from = "50%: left | rest: right" }
+height = { per = "lot", from = "50%: 1 | rest: 2" }
+colour = { per = "building", from = "50%: brick | rest: ochre" }
+
+[town.placement]
+storeys = "2"
+storeys_at_most = "4"
+Lot = "back { 12: Front | rest: Green }"
+
+[town.buildings]
+Wall = "up { repeat 3: Floor }"
+Floor = "across { repeat 2.5: Window }"
+)";
+
+// `text` with its only `from` replaced by `to`.
+std::string Replace(std::string_view text, std::string_view from, std::string_view to) {
+    const std::size_t at = text.find(from);
+    EXPECT_NE(at, std::string_view::npos) << from;
+    EXPECT_EQ(text.find(from, at + 1), std::string_view::npos) << from;
+    std::string changed(text);
+    if (at != std::string_view::npos) {
+        changed.replace(at, from.size(), to);
+    }
+    return changed;
+}
+
+struct Where {
+    std::int32_t mLine = 0;
+    std::int32_t mColumn = 0;
+};
+
+// Where `needle` first stands in `text`, `skip` characters further on, counted from 1 in
+// characters.
+Where Find(std::string_view text, std::string_view needle, std::int32_t skip = 0) {
+    const std::size_t at = text.find(needle);
+    EXPECT_NE(at, std::string_view::npos) << needle;
+    Where where{.mLine = 1, .mColumn = 1 + skip};
+    for (std::size_t i = 0; i < at && i < text.size(); ++i) {
+        if (text[i] == '\n') {
+            ++where.mLine;
+            where.mColumn = 1 + skip;
+        } else if ((static_cast<unsigned char>(text[i]) & 0xC0U) != 0x80U) {
+            ++where.mColumn;
+        }
+    }
+    return where;
+}
+
+void ExpectAccepted(std::string_view text) {
+    const Result<RuleFile> read = ReadRuleFile(text);
+    EXPECT_TRUE(read.has_value()) << (read.has_value() ? "" : read.error().mMessage) << " at "
+                                  << (read.has_value() ? 0 : read.error().mLine) << ":"
+                                  << (read.has_value() ? 0 : read.error().mColumn);
+}
+
+Error ExpectMistake(std::string_view text, Where where, std::string_view message = {}) {
+    const Result<RuleFile> read = ReadRuleFile(text);
+    if (read.has_value()) {
+        ADD_FAILURE() << "the file was accepted";
+        return Error{.mCode = ErrorCode::OutOfRange};
+    }
+    const Error& error = read.error();
+    EXPECT_EQ(error.mCode, ErrorCode::RuleFileInvalid);
+    EXPECT_EQ(error.mLine, where.mLine) << error.mMessage;
+    EXPECT_EQ(error.mColumn, where.mColumn) << error.mMessage;
+    EXPECT_NE(error.mMessage.find(message), std::string::npos) << error.mMessage;
+    return error;
+}
+
+const RuleDefinition* FindRule(const std::vector<RuleDefinition>& rules, std::string_view name) {
+    for (const RuleDefinition& rule : rules) {
+        if (rule.mName == name) {
+            return &rule;
+        }
+    }
+    return nullptr;
+}
+
+std::vector<std::string> Names(const std::vector<RuleDefinition>& rules) {
+    std::vector<std::string> names;
+    for (const RuleDefinition& rule : rules) {
+        names.push_back(rule.mName);
+    }
+    return names;
+}
+
+std::vector<std::string> Keys(const Technique& technique) {
+    std::vector<std::string> keys;
+    for (const auto& value : technique.mValues) {
+        keys.push_back(value.mKey);
+    }
+    return keys;
+}
+
+// ---- The example
+
+TEST(RuleFile, ReadsTheEraAndTheSlidersOfTheExample) {
+    const std::string example = ReadExample();
+    const Result<RuleFile> read = ReadRuleFile(example);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage << " at " << read.error().mLine;
+    EXPECT_EQ(read->mEra, "Gründerzeit");
+    ASSERT_EQ(read->mSliders.size(), 2U);
+    const auto& width = read->mSliders[0];
+    EXPECT_EQ(width.mName, "lot_width");
+    EXPECT_EQ(width.mValue, 18.0);
+    EXPECT_EQ(width.mMin, 9.0);
+    EXPECT_EQ(width.mMax, 40.0);
+    EXPECT_EQ(width.mStep, 0.5);
+    EXPECT_EQ(width.mUnit, SliderUnit::Metres);
+    EXPECT_EQ(width.mLabel, "Lot width");
+    EXPECT_EQ(width.mPosition.mLine, 5);
+    const auto& share = read->mSliders[1];
+    EXPECT_EQ(share.mName, "rear_share");
+    EXPECT_EQ(share.mUnit, SliderUnit::Percent);
+    EXPECT_EQ(share.mMax, 100.0);
+    EXPECT_EQ(share.mStep, 5.0);
+    EXPECT_EQ(share.mLabel, "Rear buildings");
+}
+
+TEST(RuleFile, ReadsEveryValueOfTenementsInTheExample) {
+    const std::string example = ReadExample();
+    const Result<RuleFile> read = ReadRuleFile(example);
+    ASSERT_TRUE(read.has_value());
+    ASSERT_EQ(read->mDistrictKinds.size(), 2U);
+    const DistrictKind& kind = read->mDistrictKinds[0];
+    EXPECT_EQ(kind.mName, "tenements");
+    EXPECT_EQ(kind.mBasedOn, "");
+
+    ASSERT_EQ(kind.mBelongs.size(), 2U);
+    EXPECT_EQ(kind.mBelongs[0].mShare.mValue, 70.0);
+    EXPECT_EQ(kind.mBelongs[0].mWhen.mValue.mName.mText, "rank");
+    EXPECT_EQ(kind.mBelongs[0].mWhen.mValue.mWord, "big_city");
+    EXPECT_EQ(kind.mBelongs[0].mWhen.mPosition.mLine, 11);
+    EXPECT_EQ(kind.mBelongs[0].mWhen.mPosition.mColumn, 13);
+    EXPECT_TRUE(kind.mBelongs[0].mWhen.mExact);
+    EXPECT_EQ(kind.mBelongs[1].mShare.mValue, 40.0);
+    EXPECT_EQ(kind.mBelongs[1].mWhen.mValue.mWord, "middle_sized_town");
+
+    EXPECT_FALSE(kind.mStreets.has_value());
+    ASSERT_TRUE(kind.mLots.has_value());
+    EXPECT_EQ(Keys(*kind.mLots),
+              (std::vector<std::string>{"technique", "width", "depth", "leftover"}));
+    const auto& technique = kind.mLots->mValues[0].mValue.at(0).mDo.mValue;
+    EXPECT_EQ(technique.mKind, ValueKind::Word);
+    EXPECT_EQ(technique.mWord, "strips");
+    const auto& width = kind.mLots->mValues[1].mValue.at(0).mDo.mValue;
+    EXPECT_EQ(width.mKind, ValueKind::Name);
+    EXPECT_EQ(width.mName.mKind, NameKind::Slider);
+    EXPECT_EQ(width.mName.mIndex, 0U);
+    const auto& depth = kind.mLots->mValues[2].mValue.at(0).mDo.mValue;
+    EXPECT_EQ(depth.mKind, ValueKind::Number);
+    EXPECT_EQ(depth.mNumber, 60.0);
+    EXPECT_EQ(kind.mLots->mValues[3].mValue.at(0).mDo.mValue.mWord, "join");
+
+    ASSERT_EQ(kind.mChoices.size(), 1U);
+    EXPECT_EQ(kind.mChoices[0].mName, "colour");
+    EXPECT_EQ(kind.mChoices[0].mPer, ChoicePer::Building);
+    ASSERT_EQ(kind.mChoices[0].mFrom.size(), 1U);
+    EXPECT_EQ(kind.mChoices[0].mFrom[0].mDo.mValue.mParts.size(), 3U);
+    using Results = std::vector<CityGrammar::Detail::NumberOrWord>;
+    EXPECT_EQ(kind.mChoices[0].mResults,
+              (Results{std::string("ochre"), std::string("grey"), std::string("brick")}));
+
+    ASSERT_EQ(kind.mStoreysAtMost.size(), 1U);
+    EXPECT_EQ(kind.mStoreysAtMost[0].mDo.mValue.mKind, CalculationKind::Product);
+    EXPECT_EQ(kind.mStoreysAtMost[0].mDo.mPosition.mLine, 20);
+    EXPECT_EQ(kind.mStoreysAtMost[0].mDo.mPosition.mColumn, 20);
+    ASSERT_EQ(kind.mStoreys.size(), 3U);
+    EXPECT_TRUE(kind.mStoreys[0].mWhen.has_value());
+    const auto* fours = std::get_if<Shares>(&kind.mStoreys[0].mDo.mValue);
+    ASSERT_NE(fours, nullptr);
+    EXPECT_EQ(fours->mParts.size(), 2U);
+    ASSERT_TRUE(kind.mStoreys[1].mWhen.has_value());
+    EXPECT_EQ(kind.mStoreys[1].mWhen->mValue.mWord, "middle_sized_town");
+    const auto* threes = std::get_if<Shares>(&kind.mStoreys[1].mDo.mValue);
+    ASSERT_NE(threes, nullptr);
+    ASSERT_EQ(threes->mParts.size(), 2U);
+    EXPECT_EQ(threes->mParts[0].mResult, CityGrammar::Detail::NumberOrWord(3.0));
+    EXPECT_EQ(threes->mParts[1].mResult, CityGrammar::Detail::NumberOrWord(4.0));
+    EXPECT_FALSE(kind.mStoreys[2].mWhen.has_value());
+    EXPECT_TRUE(
+        std::holds_alternative<CityGrammar::Detail::Calculation>(kind.mStoreys[2].mDo.mValue));
+
+    EXPECT_EQ(Names(kind.mPlacementRules), (std::vector<std::string>{"Lot", "Yard", "Court"}));
+    const RuleDefinition* yard = FindRule(kind.mPlacementRules, "Yard");
+    ASSERT_NE(yard, nullptr);
+    ASSERT_EQ(yard->mCases.size(), 2U);
+    ASSERT_TRUE(yard->mCases[0].mChance.has_value());
+    EXPECT_EQ(yard->mCases[0].mChance->mValue.mName.mText, "rear_share");
+    EXPECT_EQ(yard->mCases[0].mDo.mValue.mKind, RuleKind::Cut);
+    EXPECT_EQ(yard->mCases[0].mDo.mValue.mParts.size(), 3U);
+    EXPECT_EQ(yard->mCases[1].mDo.mValue.mKind, RuleKind::Shape);
+    // Court is a rule of the section, at its index.
+    EXPECT_EQ(yard->mCases[1].mDo.mValue.mShape.mKind, NameKind::Rule);
+    EXPECT_EQ(yard->mCases[1].mDo.mValue.mShape.mIndex, 2U);
+    const RuleDefinition* lot = FindRule(kind.mPlacementRules, "Lot");
+    ASSERT_NE(lot, nullptr);
+    ASSERT_EQ(lot->mCases.size(), 1U);
+    EXPECT_EQ(lot->mCases[0].mDo.mValue.mKind, RuleKind::Cut);
+    EXPECT_EQ(lot->mCases[0].mDo.mValue.mParts.size(), 2U);
+    const RuleDefinition* court = FindRule(kind.mPlacementRules, "Court");
+    ASSERT_NE(court, nullptr);
+    ASSERT_EQ(court->mCases.size(), 1U);
+    const auto& courtCut = court->mCases[0].mDo.mValue;
+    EXPECT_EQ(courtCut.mKind, RuleKind::Cut);
+    EXPECT_EQ(courtCut.mDirection, CutDirection::Across);
+    ASSERT_TRUE(courtCut.mFrom.has_value());
+    EXPECT_EQ(courtCut.mFrom->mKind, SideKind::PairedSide);
+    ASSERT_EQ(courtCut.mParts.size(), 2U);
+    EXPECT_EQ(courtCut.mParts[0].mKind, SizeKind::Rectangle);
+    EXPECT_EQ(courtCut.mParts[0].mShape.mText, "SideWing");
+    EXPECT_EQ(courtCut.mParts[1].mKind, SizeKind::Rest);
+
+    EXPECT_EQ(Names(kind.mBuildingsRules),
+              (std::vector<std::string>{"StreetWall", "GroundFloor", "Floor"}));
+    const RuleDefinition* ground = FindRule(kind.mBuildingsRules, "GroundFloor");
+    ASSERT_NE(ground, nullptr);
+    ASSERT_EQ(ground->mCases.size(), 2U);
+    EXPECT_EQ(ground->mCases[0].mWhen->mValue.mParts.size(), 2U);
+    EXPECT_EQ(ground->mCases[0].mDo.mValue.mShape.mKind, NameKind::Shape);
+    EXPECT_EQ(ground->mCases[0].mDo.mValue.mShape.mText, "Shops");
+    EXPECT_FALSE(ground->mCases[1].mWhen.has_value());
+    EXPECT_EQ(ground->mCases[1].mDo.mValue.mShape.mKind, NameKind::Rule);
+    const RuleDefinition* wall = FindRule(kind.mBuildingsRules, "StreetWall");
+    ASSERT_NE(wall, nullptr);
+    const auto& wallCut = wall->mCases.at(0).mDo.mValue;
+    EXPECT_EQ(wallCut.mDirection, CutDirection::Up);
+    ASSERT_EQ(wallCut.mParts.size(), 2U);
+    EXPECT_EQ(wallCut.mParts[0].mKind, SizeKind::Length);
+    EXPECT_EQ(wallCut.mParts[1].mKind, SizeKind::Repeat);
+    EXPECT_EQ(wallCut.mParts[1].mShape.mText, "Floor");
+    const RuleDefinition* floor = FindRule(kind.mBuildingsRules, "Floor");
+    ASSERT_NE(floor, nullptr);
+    const auto& floorCut = floor->mCases.at(0).mDo.mValue;
+    EXPECT_EQ(floorCut.mDirection, CutDirection::Across);
+    ASSERT_EQ(floorCut.mParts.size(), 1U);
+    EXPECT_EQ(floorCut.mParts[0].mKind, SizeKind::Repeat);
+    EXPECT_EQ(floorCut.mParts[0].mShape.mText, "Window");
+}
+
+TEST(RuleFile, RowsTakeOverWhatTheyDontSayThemselves) {
+    const std::string example = ReadExample();
+    const Result<RuleFile> read = ReadRuleFile(example);
+    ASSERT_TRUE(read.has_value());
+    const DistrictKind& rows = read->mDistrictKinds.at(1);
+    EXPECT_EQ(rows.mName, "rows");
+    EXPECT_EQ(rows.mBasedOn, "tenements");
+
+    // Its own.
+    ASSERT_EQ(rows.mBelongs.size(), 1U);
+    EXPECT_EQ(rows.mBelongs[0].mShare.mValue, 50.0);
+    EXPECT_EQ(rows.mBelongs[0].mWhen.mValue.mWord, "middle_sized_town");
+    ASSERT_TRUE(rows.mLots.has_value());
+    EXPECT_EQ(Keys(*rows.mLots),
+              (std::vector<std::string>{"technique", "width", "depth", "leftover"}));
+    EXPECT_EQ(rows.mLots->mValues[0].mValue.at(0).mDo.mValue.mWord, "strips");
+    EXPECT_EQ(rows.mLots->mValues[1].mValue.at(0).mDo.mValue.mNumber, 8.0);
+    EXPECT_EQ(rows.mLots->mValues[2].mValue.at(0).mDo.mValue.mNumber, 35.0);
+    EXPECT_EQ(rows.mLots->mValues[3].mValue.at(0).mDo.mValue.mWord, "join");
+    EXPECT_FALSE(rows.mStreets.has_value());
+    ASSERT_EQ(rows.mStoreys.size(), 1U);
+    EXPECT_EQ(rows.mStoreys[0].mDo.mPosition.mLine, 48);
+    const RuleDefinition* yard = FindRule(rows.mPlacementRules, "Yard");
+    ASSERT_NE(yard, nullptr);
+    ASSERT_EQ(yard->mCases.size(), 1U);
+    EXPECT_EQ(yard->mCases[0].mDo.mValue.mKind, RuleKind::Shape);
+    const RuleDefinition* court = FindRule(rows.mPlacementRules, "Court");
+    ASSERT_NE(court, nullptr);
+    EXPECT_EQ(court->mCases.at(0).mDo.mPosition.mLine, 50);
+    const auto& courtCut = court->mCases.at(0).mDo.mValue;
+    ASSERT_EQ(courtCut.mParts.size(), 2U);
+    EXPECT_EQ(courtCut.mParts[0].mKind, SizeKind::Rectangle);
+    EXPECT_EQ(courtCut.mParts[0].mShape.mText, "SideWing");
+
+    // Taken over from tenements.
+    ASSERT_EQ(rows.mChoices.size(), 1U);
+    EXPECT_EQ(rows.mChoices[0].mName, "colour");
+    EXPECT_EQ(Names(rows.mBuildingsRules),
+              (std::vector<std::string>{"StreetWall", "GroundFloor", "Floor"}));
+    EXPECT_EQ(Names(rows.mPlacementRules), (std::vector<std::string>{"Lot", "Yard", "Court"}));
+    const RuleDefinition* lot = FindRule(rows.mPlacementRules, "Lot");
+    ASSERT_NE(lot, nullptr);
+    EXPECT_EQ(lot->mCases.at(0).mDo.mPosition.mLine, 26);
+    ASSERT_EQ(rows.mStoreysAtMost.size(), 1U);
+    EXPECT_EQ(rows.mStoreysAtMost[0].mDo.mPosition.mLine, 20);
+}
+
+TEST(RuleFile, AcceptsTheSmallFileOfTheseTests) {
+    ExpectAccepted(kSmall);
+    const Result<RuleFile> read = ReadRuleFile(kSmall);
+    ASSERT_TRUE(read.has_value());
+    const auto& streets = read->mDistrictKinds.at(0).mStreets;
+    ASSERT_TRUE(streets.has_value());
+    const auto& centre = streets->mValues.at(1).mValue.at(0).mDo.mValue;
+    EXPECT_EQ(centre.mKind, ValueKind::Name);
+    EXPECT_EQ(centre.mName.mKind, NameKind::Choice);
+}
+
+// ---- The lines of the spec
+
+TEST(RuleFile, GivesTheColumnOfAMistakeInsideATextOfTheExample) {
+    const std::string example = ReadExample();
+    ExpectMistake(Replace(example, "Lot  = \"back { 12.5: Front | rest: Yard }\"",
+                          "Lot = \"back { 12.5: Front | rest: Yrad }\""),
+                  {.mLine = 26, .mColumn = 35}, "no shape called `Yrad`. Did you mean `Yard`?");
+    ExpectMistake(Replace(example, "street.width / 3.6", "street.widht / 3.6"),
+                  {.mLine = 20, .mColumn = 20}, "no fact called `street.widht`");
+    ExpectMistake(Replace(example, "Lot  = \"back { 12.5: Front | rest: Yard }\"",
+                          "Lot  = \"back { 12.5: Front | rest: Yard }\"\n"
+                          "Yard2 = \"back { 11: Court | rest Green }\""),
+                  {.mLine = 27, .mColumn = 34});
+    ExpectMistake(Replace(example, "storeys = \"3\"", "storeys = \"80%: 4 | 30%: 5\""),
+                  {.mLine = 48, .mColumn = 12}, "shares add up to 110");
+}
+
+TEST(RuleFile, GivesTheColumnOfAMistakeInsideATextOfAnOtherwiseCorrectFile) {
+    // The four lines of the spec, each in an otherwise correct file.
+    const std::string base = Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                                     "Lot = \"back { 12: Front | rest: Yard }\"\nYard = \"Green\"");
+    ExpectAccepted(base);
+    const std::string lot = Replace(base, "Lot = \"back { 12: Front | rest: Yard }\"",
+                                    "Lot = \"back { 12.5: Front | rest: Yrad }\"");
+    ExpectMistake(lot, {.mLine = Find(lot, "Lot =").mLine, .mColumn = 35}, "no shape called");
+    const std::string most =
+        Replace(base, "storeys_at_most = \"4\"", "storeys_at_most = \"street.widht / 3.6\"");
+    ExpectMistake(most, {.mLine = Find(most, "storeys_at_most").mLine, .mColumn = 20},
+                  "no fact called");
+    const std::string yard = Replace(
+        base, "Yard = \"Green\"", "Yard = \"back { 11: Court | rest Green }\"\nCourt = \"Green\"");
+    ExpectMistake(yard, {.mLine = Find(yard, "Yard =").mLine, .mColumn = 33}, "`:`");
+    const std::string storeys = Replace(base, "storeys = \"2\"", "storeys = \"80%: 4 | 30%: 5\"");
+    ExpectMistake(storeys, {.mLine = Find(storeys, "storeys =").mLine, .mColumn = 12},
+                  "shares add up to 110");
+}
+
+TEST(RuleFile, CountsColumnsInCharactersBehindUmlauts) {
+    const std::string example = ReadExample();
+    const std::string changed = Replace(example, "Lot  = \"back { 12.5: Front | rest: Yard }\"",
+                                        "# Rückgebäude für Höfe\n\"Frönt\" = \"Front\"\nLot = "
+                                        "\"back { 12.5: Frönt | rest: Yrad }\"");
+    ExpectMistake(changed, {.mLine = 28, .mColumn = 35}, "no shape called `Yrad`");
+    ExpectAccepted(Replace(changed, "Yrad", "Yard"));
+}
+
+TEST(RuleFile, PutsAMistakeInATextWithEscapesAtTheStartOfThatText) {
+    const std::string escaped = Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                                        "Lot = \"back { 12: Front |\\trest: Grene }\"");
+    ExpectMistake(escaped, Find(escaped, "\"back"), "no shape called `Grene`");
+    ExpectAccepted(Replace(escaped, "Grene", "Green"));
+    const std::string triple = Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                                       "Lot = \"\"\"back { 12: Front | rest: Grene }\"\"\"");
+    ExpectMistake(triple, Find(triple, "\"\"\"back"), "no shape called `Grene`");
+    ExpectAccepted(Replace(triple, "Grene", "Green"));
+    // A literal text without triple quotes stands as it is.
+    const std::string literal = Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                                        "Lot = 'back { 12: Front | rest: Grene }'");
+    ExpectMistake(literal, Find(literal, "Grene"), "no shape called `Grene`");
+}
+
+// ---- Mistakes in the file, each next to a file that is accepted
+
+TEST(RuleFile, PutsAMistakeOfTomlBeforeAnEarlierMistakeOfOurs) {
+    const std::string changed =
+        Replace(Replace(kSmall, "era = \"Test\"", "era = 5"), "storeys = \"2\"", "storeys = = 2");
+    const Error error = ExpectMistake(changed, Find(changed, "= = 2", 2), "not valid TOML");
+    EXPECT_EQ(error.mKeyPath, "");
+    ExpectMistake(Replace(kSmall, "era = \"Test\"", "era = 5"), Find(kSmall, "\"Test\""),
+                  "`era` must be a text");
+    ExpectAccepted(Replace(kSmall, "storeys = \"2\"", "storeys = 2"));
+}
+
+TEST(RuleFile, PutsAWrongFormatBeforeAnEarlierMistakeOfOurs) {
+    const std::string changed = Replace(kSmall, "format = 1\n", "formats = 2\nformat = 2\n");
+    const Error error = ExpectMistake(changed, Find(changed, "format = 2", 9),
+                                      "format 2 is not one this program reads. It reads format 1.");
+    EXPECT_EQ(error.mKeyPath, "format");
+    ExpectMistake(Replace(changed, "format = 2", "format = 1"), {.mLine = 1, .mColumn = 1},
+                  "no key called `formats`. Did you mean `format`?");
+    ExpectMistake(Replace(kSmall, "format = 1", "format = 1.0"), {.mLine = 1, .mColumn = 10},
+                  "whole number");
+    ExpectMistake(Replace(kSmall, "format = 1\n", ""), {.mLine = 1, .mColumn = 1}, "format");
+    ExpectAccepted(Replace(kSmall, "format = 1\nera = \"Test\"", "era = \"Test\"\nformat = 1"));
+}
+
+TEST(RuleFile, NeedsAnEra) {
+    const Error error =
+        ExpectMistake(Replace(kSmall, "era = \"Test\"\n", ""), {.mLine = 1, .mColumn = 1}, "era");
+    EXPECT_EQ(error.mKeyPath, "era");
+    ExpectAccepted(Replace(kSmall, "era = \"Test\"", "era = \"Barock\""));
+}
+
+TEST(RuleFile, NeedsEveryFieldOfASlider) {
+    const std::string changed = Replace(kSmall, "step = 1, ", "");
+    const Error error =
+        ExpectMistake(changed, Find(changed, "width = { value"), "the Slider `width` needs `step`");
+    EXPECT_EQ(error.mKeyPath, "sliders.width");
+    ExpectAccepted(Replace(kSmall, "step = 1, ", "step = 2, "));
+    // A Slider as a table of its own.
+    ExpectAccepted(Replace(kSmall, "[town]",
+                           "[sliders.depth]\nvalue = 3\nmin = 0\nmax = 5\nstep = 1\nunit = "
+                           "\"m\"\nlabel = \"Depth\"\n\n[town]"));
+}
+
+TEST(RuleFile, KeepsASliderWithinItsLimits) {
+    const std::string outside = Replace(kSmall, "value = 10, min = 5", "value = 21, min = 5");
+    const Error error = ExpectMistake(outside, Find(outside, "21"),
+                                      "`value` 21 is outside the limits of `width`, 5 to 20");
+    EXPECT_EQ(error.mKeyPath, "sliders.width.value");
+    const std::string still = Replace(kSmall, "value = 10, min = 5", "value = 20, min = 5");
+    ExpectAccepted(still);
+    const std::string step = Replace(kSmall, "step = 1,", "step = 0,");
+    ExpectMistake(step, Find(step, "0, unit = \"m\""), "`step` must be above 0");
+    ExpectAccepted(Replace(kSmall, "step = 1,", "step = 0.1,"));
+    const std::string percent = Replace(kSmall, "max = 30", "max = 130");
+    ExpectMistake(percent, Find(percent, "130"), "can't be above 100");
+    const std::string negative = Replace(kSmall, "min = 5", "min = -5");
+    ExpectMistake(negative, Find(negative, "-5"), "can't be below 0");
+}
+
+TEST(RuleFile, GivesTheFirstOfSeveralMistakesInOneSlider) {
+    const std::string both = Replace(Replace(kSmall, "value = 10, min = 5", "value = 21, min = 5"),
+                                     "unit = \"m\"", "unit = \"km\"");
+    ExpectMistake(both, Find(both, "21"), "outside the limits");
+    const std::string step =
+        Replace(Replace(kSmall, "step = 1,", "step = 0,"), "label = \"Width\"", "label = 3");
+    ExpectMistake(step, Find(step, "0, unit = \"m\""), "`step` must be above 0");
+    ExpectAccepted(Replace(kSmall, "unit = \"m\"", "unit = \"%\""));
+}
+
+TEST(RuleFile, RejectsABadUnitLeftoverOrPer) {
+    const std::string unit = Replace(kSmall, "unit = \"m\"", "unit = \"km\"");
+    ExpectMistake(unit, Find(unit, "\"km\""), "`unit` is \"m\" or \"%\"");
+    ExpectAccepted(Replace(kSmall, "unit = \"m\"", "unit = \"%\""));
+    const std::string leftover = Replace(kSmall, "leftover = \"join\"", "leftover = \"jion\"");
+    const Error error = ExpectMistake(leftover, Find(leftover, "\"jion\""),
+                                      "`leftover` is `green`, `join` or `cut`. Did you mean "
+                                      "`join`?");
+    EXPECT_EQ(error.mKeyPath, "town.lots.leftover");
+    ExpectAccepted(Replace(kSmall, "leftover = \"join\"", "leftover = \"cut\""));
+    const std::string per =
+        Replace(kSmall, "per = \"lot\", from = \"50%: left", "per = \"house\", from = \"50%: left");
+    ExpectMistake(per, Find(per, "\"house\""), "`per` is `building`");
+    ExpectAccepted(
+        Replace(kSmall, "per = \"lot\", from = \"50%: left", "per = \"pair\", from = \"50%: left"));
+}
+
+TEST(RuleFile, RejectsInfAndNan) {
+    const std::string inf = Replace(kSmall, "width = 16", "width = inf");
+    const Error error = ExpectMistake(inf, Find(inf, "inf"), "`inf`");
+    EXPECT_EQ(error.mKeyPath, "town.lots.width");
+    const std::string nan = Replace(kSmall, "max = 20", "max = nan");
+    ExpectMistake(nan, Find(nan, "nan"), "`nan`");
+    const std::string minus = Replace(kSmall, "share = 60", "share = -inf");
+    ExpectMistake(minus, Find(minus, "-inf"), "`inf`");
+    ExpectAccepted(Replace(kSmall, "width = 16", "width = 16.5"));
+}
+
+TEST(RuleFile, RejectsAnUnknownKeyWithASuggestion) {
+    const std::string kind = Replace(kSmall, "lots = {", "lost = {");
+    const Error error =
+        ExpectMistake(kind, Find(kind, "lost"), "no key called `lost`. Did you mean `lots`?");
+    EXPECT_EQ(error.mKeyPath, "town.lost");
+    const std::string slider = Replace(kSmall, "step = 1,", "stpe = 1, step = 1,");
+    ExpectMistake(slider, Find(slider, "stpe"), "Did you mean `step`?");
+    const std::string choice = Replace(kSmall, "per = \"lot\", from = \"50%: 1",
+                                       "per = \"lot\", form = 1, from = \"50%: 1");
+    ExpectMistake(choice, Find(choice, "form = 1"), "Did you mean `from`?");
+    const std::string placement = Replace(kSmall, "storeys = \"2\"", "storey = \"2\"");
+    ExpectMistake(placement, Find(placement, "storey ="), "Did you mean `storeys`?");
+    const std::string buildings = Replace(kSmall, "Wall =", "wall = \"Floor\"\nWall =");
+    ExpectMistake(buildings, Find(buildings, "wall"), "capital letter");
+    const std::string inCase =
+        Replace(kSmall, "storeys = \"2\"", "storeys = [{ doo = \"2\", do = \"2\" }]");
+    ExpectMistake(inCase, Find(inCase, "doo"), "no key called");
+    const std::string chance =
+        Replace(kSmall, "storeys = \"2\"", "storeys = [{ chanse = 5, do = \"2\" }]");
+    ExpectMistake(chance, Find(chance, "chanse"), "Did you mean `chance`?");
+    const std::string top = Replace(kSmall, "era = \"Test\"", "era = \"Test\"\nslider = 1");
+    ExpectMistake(top, Find(top, "slider"), "Did you mean `sliders`?");
+    ExpectAccepted(Replace(kSmall, "storeys = \"2\"", "storeys = [{ chance = 5, do = \"2\" }]"));
+}
+
+TEST(RuleFile, AcceptsARuleWhoseNameStartsWithAnUmlaut) {
+    const std::string umlauts =
+        Replace(Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                        "\"Überbau\" = \"Front\"\nLot = \"back { 12: Überbau | rest: Green }\""),
+                "Wall = \"up { repeat 3: Floor }\"",
+                "\"Öffnung\" = \"Window\"\nWall = \"up { repeat 3: Floor }\"");
+    const Result<RuleFile> read = ReadRuleFile(umlauts);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage;
+    EXPECT_NE(FindRule(read->mDistrictKinds.at(0).mPlacementRules, "Überbau"), nullptr);
+    EXPECT_NE(FindRule(read->mDistrictKinds.at(0).mBuildingsRules, "Öffnung"), nullptr);
+    const std::string small = Replace(kSmall, "Wall =", "öffnung = \"Window\"\nWall =");
+    ExpectMistake(Replace(small, "öffnung", "\"öffnung\""), Find(small, "öffnung"),
+                  "capital letter");
+}
+
+TEST(RuleFile, RejectsABasedOnThatIsUnknownOrBasedOnAnother) {
+    const std::string base = std::string(kSmall) + "\n[village]\nbased_on = \"town\"\n";
+    ExpectAccepted(base);
+    const std::string unknown = Replace(base, "\"town\"", "\"twon\"");
+    const Error error = ExpectMistake(unknown, Find(unknown, "based_on"),
+                                      "no District Kind called `twon`. Did you mean `town`?");
+    EXPECT_EQ(error.mKeyPath, "village.based_on");
+    const std::string chain = base + "\n[hamlet]\nbased_on = \"village\"\n";
+    ExpectMistake(chain, Find(chain, "based_on = \"village\""), "based on another");
+    ExpectAccepted(base + "\n[hamlet]\nbased_on = \"town\"\n");
+}
+
+TEST(RuleFile, RejectsARuleThatIsANumber) {
+    const std::string number =
+        Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"", "Lot = 12");
+    ExpectMistake(number, Find(number, "12"), "a rule is a text");
+    const std::string inCase =
+        Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"", "Lot = [{ do = 12 }]");
+    const Error error = ExpectMistake(inCase, Find(inCase, "12"), "a rule is a text");
+    EXPECT_EQ(error.mKeyPath, "town.placement.Lot[0].do");
+    ExpectAccepted(Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                           "Lot = [{ do = \"Green\" }]"));
+}
+
+// ---- What each text may use
+
+TEST(RuleFile, RejectsAnEmptyListOfCasesButNotAnEmptyBelongs) {
+    const std::string storeys = Replace(kSmall, "storeys = \"2\"", "storeys = []");
+    ExpectMistake(storeys, Find(storeys, "[]"), "at least one case");
+    const std::string rule =
+        Replace(kSmall, "Floor = \"across { repeat 2.5: Window }\"", "Floor = []");
+    ExpectMistake(rule, Find(rule, "[]"), "at least one case");
+    // An empty `belongs` drops the one of the District Kind it is based on.
+    const std::string base = std::string(kSmall) + "\n[village]\nbased_on = \"town\"\n";
+    const Result<RuleFile> takenOver = ReadRuleFile(base);
+    ASSERT_TRUE(takenOver.has_value()) << takenOver.error().mMessage;
+    EXPECT_EQ(takenOver->mDistrictKinds.at(1).mBelongs.size(), 1U);
+    const Result<RuleFile> dropped = ReadRuleFile(base + "belongs = []\n");
+    ASSERT_TRUE(dropped.has_value()) << dropped.error().mMessage;
+    EXPECT_TRUE(dropped->mDistrictKinds.at(1).mBelongs.empty());
+}
+
+TEST(RuleFile, RejectsALotFactInAValueOfLots) {
+    const std::string changed = Replace(kSmall, "width = 16", "width = \"lot.width\"");
+    ExpectMistake(changed, Find(changed, "lot.width"), "`lot.width` can't be used here");
+    ExpectAccepted(Replace(kSmall, "width = 16", "width = \"block.depth / 3\""));
+    // With cases, as in the spec.
+    ExpectAccepted(Replace(kSmall, "width = 16",
+                           "width = [{ when = \"height is 1\", do = 32 }, { do = 16 }]"));
+}
+
+TEST(RuleFile, RejectsAStreetForAWholeDistrictOrBlock) {
+    const std::string changed =
+        Replace(kSmall, "from = \"50%: square | rest: line\"",
+                "from = [{ when = \"street.main\", do = \"50%: square | rest: line\" }, "
+                "{ do = \"rest: square\" }]");
+    ExpectMistake(changed, Find(changed, "street.main"), "`street.main` can't be used here");
+    // A choice per Lot may ask about the street, as in the spec.
+    ExpectAccepted(Replace(kSmall, "from = \"50%: left | rest: right\"",
+                           "from = [{ when = \"street.main\", do = \"80%: left | 20%: right\" "
+                           "}, { do = \"16%: left | 84%: right\" }]"));
+    const std::string block = Replace(
+        kSmall, "from = \"50%: square | rest: line\"",
+        "from = [{ when = \"block.area > 100\", do = \"rest: square\" }, { do = \"rest: line\" }]");
+    ExpectMistake(block, Find(block, "block.area"), "can't be used here");
+    // A Block has several streets too.
+    const std::string perBlock = Replace(
+        kSmall, "side = { per = \"lot\", from = \"50%: left | rest: right\" }",
+        "side = { per = \"block\", from = [{ when = \"block.area > 100\", do = \"rest: left\" "
+        "}, { do = \"rest: right\" }] }");
+    ExpectAccepted(perBlock);
+    const std::string blockStreet = Replace(perBlock, "block.area > 100", "street.main");
+    ExpectMistake(blockStreet, Find(blockStreet, "street.main"), "can't be used here");
+    const std::string belongs = Replace(kSmall, "rank is village", "street.main");
+    ExpectMistake(belongs, Find(belongs, "street.main"), "can't be used here");
+    // `streets` lays the streets out, so none is there to ask about. Lots stand at one.
+    const std::string cases = "[{ when = \"street.main\", do = 1 }, { do = 2 }]";
+    const std::string streets = Replace(kSmall, "centre = \"form\"", "centre = " + cases);
+    ExpectMistake(streets, Find(streets, "street.main"), "can't be used here");
+    ExpectAccepted(Replace(kSmall, "width = 16", "width = " + cases));
+}
+
+TEST(RuleFile, RejectsAChoiceThatAsksAboutAnotherChoice) {
+    const std::string changed = Replace(
+        kSmall, "from = \"50%: brick | rest: ochre\"",
+        "from = [{ when = \"side is left\", do = \"rest: brick\" }, { do = \"rest: ochre\" }]");
+    ExpectMistake(changed, Find(changed, "side is"), "`side` can't be used here");
+    ExpectAccepted(Replace(kSmall, "from = \"50%: brick | rest: ochre\"",
+                           "from = [{ when = \"street.width > 3\", do = \"rest: brick\" }, "
+                           "{ do = \"rest: ochre\" }]"));
+}
+
+TEST(RuleFile, RejectsAChoiceWithANumberAndAWordAsResults) {
+    const std::string within =
+        Replace(kSmall, "from = \"50%: 1 | rest: 2\"", "from = \"50%: 1 | rest: tall\"");
+    ExpectMistake(within, Find(within, "rest: tall"),
+                  "the results of `height` must be all numbers or all words, and `tall` is a "
+                  "word");
+    const std::string across =
+        Replace(kSmall, "from = \"50%: brick | rest: ochre\"",
+                "from = [{ when = \"street.main\", do = \"rest: brick\" }, { do = \"50%: 4 | rest: "
+                "ochre\" }]");
+    const Error error = ExpectMistake(across, Find(across, "50%: 4"),
+                                      "the results of `colour` must be all numbers or all words, "
+                                      "and `4` is a number");
+    EXPECT_EQ(error.mKeyPath, "town.choices.colour.from[1].do");
+    const std::string yes =
+        Replace(kSmall, "from = \"50%: 1 | rest: 2\"", "from = \"50%: 1 | rest: yes\"");
+    ExpectMistake(yes, Find(yes, "rest: yes"), "`yes` is a word");
+    ExpectAccepted(Replace(kSmall, "from = \"50%: 1 | rest: 2\"", "from = \"50%: 1 | rest: 2.5\""));
+}
+
+TEST(RuleFile, GivesTheFirstOfSeveralMistakesInOneChoice) {
+    // A mix in the first case comes before a mistake in the second.
+    const std::string mix =
+        Replace(kSmall, "from = \"50%: brick | rest: ochre\"",
+                "from = [{ when = \"street.main\", do = \"50%: 4 | rest: ochre\" }, "
+                "{ do = \"rest: brik |\" }]");
+    ExpectMistake(mix, Find(mix, "rest: ochre"), "`ochre` is a word");
+    ExpectAccepted(Replace(Replace(mix, "rest: brik |", "rest: 5"), "rest: ochre", "rest: 6"));
+    // A mistake in `from` comes before a bad `per` written after it.
+    const std::string per =
+        Replace(kSmall, "side = { per = \"lot\", from = \"50%: left | rest: right\" }",
+                "side = { from = \"50%: left | 60%: right\", per = \"house\" }");
+    ExpectMistake(per, Find(per, "50%: left"), "shares add up to 110");
+    const std::string onlyPer = Replace(per, "60%", "rest");
+    ExpectMistake(onlyPer, Find(onlyPer, "\"house\""), "`per` is `building`");
+    ExpectAccepted(Replace(onlyPer, "house", "lot"));
+}
+
+TEST(RuleFile, RejectsAChoicePerBuildingInAValueOfLots) {
+    const std::string changed = Replace(kSmall, "width = 16", "width = \"colour\"");
+    ExpectMistake(changed, Find(changed, "colour\""), "`colour` can't be used here");
+    const std::string calculation = Replace(kSmall, "width = 16", "width = \"height * 8\"");
+    ExpectAccepted(calculation);
+    ExpectAccepted(Replace(kSmall, "width = 16", "width = \"side\""));
+}
+
+TEST(RuleFile, KeepsOnlyAWordThatIsNoKnownNameAsAPlainWord) {
+    const std::string fact = Replace(kSmall, "centre = \"form\"", "centre = \"rank\"");
+    ExpectMistake(fact, Find(fact, "rank\""), "can't be used in a calculation");
+    const std::string word = Replace(kSmall, "centre = \"form\"", "centre = \"market\"");
+    const Result<RuleFile> read = ReadRuleFile(word);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage;
+    const auto& centre = read->mDistrictKinds.at(0).mStreets->mValues.at(1).mValue.at(0).mDo.mValue;
+    EXPECT_EQ(centre.mKind, ValueKind::Word);
+    EXPECT_EQ(centre.mWord, "market");
+    ExpectAccepted(Replace(kSmall, "centre = \"form\"", "centre = \"centre.distance / 2\""));
+}
+
+TEST(RuleFile, KeepsAWordOfTheNotationAsAPlainWord) {
+    for (const std::string_view word : {"around", "back", "rest", "x"}) {
+        const Result<RuleFile> read = ReadRuleFile(
+            Replace(kSmall, "technique = \"grid\"", std::format("technique = \"{}\"", word)));
+        ASSERT_TRUE(read.has_value()) << word << ": " << read.error().mMessage;
+        const auto& technique =
+            read->mDistrictKinds.at(0).mStreets->mValues.at(0).mValue.at(0).mDo.mValue;
+        EXPECT_EQ(technique.mKind, ValueKind::Word) << word;
+        EXPECT_EQ(technique.mWord, word);
+    }
+    // More than the word alone is still a calculation.
+    const std::string more = Replace(kSmall, "centre = \"form\"", "centre = \"back + 1\"");
+    ExpectMistake(more, Find(more, "back + 1"), "found `back`");
+}
+
+TEST(RuleFile, KeepsBuildingsFactsOutOfPlacementButBuildingPartInStoreys) {
+    const std::string placement = Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                                          "Lot = [{ when = \"building.corner\", do = \"Front\" }, "
+                                          "{ do = \"Green\" }]");
+    ExpectMistake(placement, Find(placement, "building.corner"), "can't be used here");
+    const std::string storeys = Replace(
+        kSmall, "storeys = \"2\"",
+        "storeys = [{ when = \"building.part is side_wing\", do = \"1\" }, { do = \"2\" }]");
+    ExpectAccepted(storeys);
+    const std::string most = Replace(
+        kSmall, "storeys_at_most = \"4\"",
+        "storeys_at_most = [{ when = \"building.part is side_wing\", do = 3 }, { do = 4 }]");
+    ExpectMistake(most, Find(most, "building.part"), "`building.part` can't be used here");
+}
+
+TEST(RuleFile, KeepsChoicesOutOfStoreys) {
+    const std::string changed = Replace(kSmall, "storeys = \"2\"", "storeys = \"height + 1\"");
+    ExpectMistake(changed, Find(changed, "height + 1"), "`height` can't be used here");
+    ExpectAccepted(Replace(kSmall, "storeys = \"2\"", "storeys = \"share / 10 + 1\""));
+    // A rule may use it.
+    ExpectAccepted(
+        Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                "Lot = [{ when = \"height is 1\", do = \"Front\" }, { do = \"Green\" }]"));
+}
+
+TEST(RuleFile, KeepsAroundOutOfBuildings) {
+    const std::string changed = Replace(kSmall, "Floor = \"across { repeat 2.5: Window }\"",
+                                        "Floor = \"around { 1: Window | rest: Window }\"");
+    ExpectMistake(changed, Find(changed, "around"), "`around` exists only in Placement");
+    ExpectAccepted(Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                           "Lot = \"around { 3: Green | rest: Front }\""));
+}
+
+TEST(RuleFile, NeedsLeftAndRightForAChoiceAfterFrom) {
+    const std::string changed = Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                                        "Lot = \"across from form { 12: Front | rest: Green }\"");
+    ExpectMistake(changed, Find(changed, "form {"), "form");
+    ExpectAccepted(Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                           "Lot = \"across from side { 12: Front | rest: Green }\""));
+}
+
+TEST(RuleFile, RejectsSharesWithASliderButNoRest) {
+    const std::string changed = Replace(kSmall, "from = \"50%: brick | rest: ochre\"",
+                                        "from = \"share: brick | 50%: ochre\"");
+    ExpectMistake(changed, Find(changed, "share: brick"), "rest");
+    ExpectAccepted(Replace(kSmall, "from = \"50%: brick | rest: ochre\"",
+                           "from = \"share: brick | rest: ochre\""));
+    const std::string yesNo =
+        Replace(kSmall, "from = \"50%: brick | rest: ochre\"", "from = \"share: yes | 50%: no\"");
+    ExpectMistake(yesNo, Find(yesNo, "share: yes"), "rest");
+}
+
+TEST(RuleFile, RejectsANumberComparedWithAName) {
+    const std::string changed = Replace(kSmall, "rank is village", "centre.distance is village");
+    ExpectMistake(changed, Find(changed, "village\""));
+    ExpectAccepted(Replace(kSmall, "rank is village", "centre.distance > 100"));
+}
+
+// ---- Several mistakes, and the order of District Kinds
+
+TEST(RuleFile, GivesTheFirstOfSeveralMistakes) {
+    const std::string changed =
+        Replace(Replace(Replace(kSmall, "Floor = \"across { repeat 2.5: Window }\"",
+                                "Floor = \"across { repeat 2.5: Windw }\""),
+                        "storeys = \"2\"", "storeys = \"street.lenght\""),
+                "share = 60", "share = 160");
+    ExpectMistake(changed, Find(changed, "160"), "percentage");
+    ExpectMistake(Replace(changed, "160", "60"), Find(changed, "street.lenght"), "no fact");
+    // A mistake in a choice doesn't make the rules that use it seem wrong as well.
+    const std::string choice = Replace(
+        Replace(kSmall, "from = \"50%: left | rest: right\"", "from = \"50%: left | 60%: right\""),
+        "Lot = \"back { 12: Front | rest: Green }\"",
+        "Lot = \"across from side { 12: Front | rest: Green }\"");
+    ExpectMistake(choice, Find(choice, "50%: left |"), "shares add up to 110");
+}
+
+TEST(RuleFile, BlamesASliderBehindTheRulesThatDependOnIt) {
+    // The Sliders stand last, and `colour` is picked by one of them.
+    constexpr std::string_view kSliders =
+        "\n[sliders]\nshare = { value = 20, min = 0, max = 30, step = 5, unit = \"%\", label = "
+        "\"Share\" }\n";
+    const std::string last =
+        "format = 1\nera = \"Test\"\n\n[town.choices]\n"
+        "colour = { per = \"lot\", from = \"share: brick | rest: ochre\" }\n\n"
+        "[town.placement]\n"
+        "Lot = [{ when = \"colour is brick\", do = \"Front\" }, { do = \"Green\" }]\n" +
+        std::string(kSliders);
+    ExpectAccepted(last);
+    const std::string unit = Replace(last, "\"%\"", "\"km\"");
+    ExpectMistake(unit, Find(unit, "\"km\""), "`unit` is");
+    // A mistake of the rule's own that names neither still comes first.
+    const std::string own = Replace(unit, "do = \"Front\"", "do = \"Facade\"");
+    ExpectMistake(own, Find(own, "Facade"), "no shape called `Facade`");
+}
+
+TEST(RuleFile, KeepsTheOrderOfTheDistrictKindsInTheFile) {
+    const std::string text = std::string(kSmall) +
+                             "\n[zoo.choices]\nkind = { per = \"lot\", from = \"rest: a\" }\n"
+                             "\n[apple]\nbased_on = \"town\"\n\n[middle.placement]\nLot = "
+                             "\"Green\"\n\n[middle]\nbased_on = \"town\"\n";
+    const Result<RuleFile> read = ReadRuleFile(text);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage << " " << read.error().mLine;
+    ASSERT_EQ(read->mDistrictKinds.size(), 4U);
+    EXPECT_EQ(read->mDistrictKinds[0].mName, "town");
+    EXPECT_EQ(read->mDistrictKinds[1].mName, "zoo");
+    EXPECT_EQ(read->mDistrictKinds[2].mName, "apple");
+    EXPECT_EQ(read->mDistrictKinds[3].mName, "middle");
+    // middle's own Lot replaces town's.
+    EXPECT_EQ(read->mDistrictKinds[3].mPlacementRules.at(0).mCases.at(0).mDo.mValue.mKind,
+              RuleKind::Shape);
+}
+
+// `name` repeated `count` times, with dots between.
+std::string Dotted(std::string_view name, std::size_t count) {
+    std::string key(name);
+    for (std::size_t i = 1; i < count; ++i) {
+        key += std::format(".{}", name);
+    }
+    return key;
+}
+
+TEST(RuleFile, NeverCrashesOnTablesInsideTables) {
+    constexpr std::size_t kMany = 100'000;
+    const std::string small(kSmall);
+    // As the name of a table, as a key, in quotes, and behind texts that hold quotes and dots.
+    for (const std::string& key :
+         {std::format("[{}]\n", Dotted("a", kMany)), std::format("{} = 1\n", Dotted("a", kMany)),
+          std::format("[{}]\n", Dotted("\"a.b\"", kMany)),
+          std::format("[{}]\n", Dotted("'a' ", kMany))}) {
+        const std::string text =
+            std::format("{}{}{}", small, "# it's\n[t]\na = \"\\\" # .\"\nb = '''\n'\"''''\n", key);
+        const Where where = Find(text, key.substr(0, 9), key.starts_with('[') ? 1 : 0);
+        ExpectMistake(text, where, "a key has at most 16 parts");
+    }
+    // The deepest tables that toml++ lets through, 31 around a number, are read. Their keys don't
+    // exist.
+    constexpr std::size_t kDeep = 31;
+    std::string deepest = small + "[t]\n";
+    for (std::size_t i = 0; i < kDeep; ++i) {
+        deepest += std::format("{} = {{ ", Dotted("a", 16));
+    }
+    deepest += "a = 1" + std::string(kDeep, '}') + "\n";
+    ExpectMistake(deepest, Find(deepest, "a.a"), "no key called `a`");
+    // Tables in braces, each with a key as long as it may be, end at a mistake of TOML.
+    std::string nested = small + "[t]\n";
+    for (std::size_t i = 0; i < kMany / 100; ++i) {
+        nested += std::format("{} = {{ ", Dotted("a", 16));
+    }
+    const Result<RuleFile> read = ReadRuleFile(nested);
+    ASSERT_FALSE(read.has_value());
+    EXPECT_NE(read.error().mMessage.find("not valid TOML"), std::string::npos);
+}
+
+TEST(RuleFile, LimitsThePartsOfAKeyAlone) {
+    const std::string small(kSmall);
+    // 16 parts are read, and are then a key that doesn't exist.
+    const std::string most = small + std::format("[{}]\n", Dotted("a", 16));
+    ExpectMistake(most, Find(most, "a.a", 2), "no key called `a`");
+    const std::string more = small + std::format("[{}]\n", Dotted("a", 17));
+    ExpectMistake(more, Find(more, "a.a"), "a key has at most 16 parts");
+    // Dots in comments and texts count for nothing.
+    const std::string dots = Dotted("a", 40);
+    ExpectAccepted(small + "# " + dots + "\n");
+    ExpectAccepted(small + "[village]\nstreets = { note = [{ do = \"grid\" }] } # \"" + dots +
+                   "\n");
+    const std::string label = Replace(kSmall, "\"Share\"", "\"" + dots + "\"");
+    ExpectAccepted(label);
+    ExpectAccepted(Replace(kSmall, "\"Share\"", "'\\" + dots + "'"));
+    ExpectAccepted(Replace(kSmall, "era = \"Test\"", "era = \"\"\"\n\"" + dots + "\n\"\"\""));
+    // A mistake of TOML before the key comes back first.
+    const std::string both = Replace(more, "storeys = \"2\"", "storeys = = 2");
+    ExpectMistake(both, Find(both, "= = 2", 2), "not valid TOML");
+}
+
+TEST(RuleFile, NeverCrashesOnAFileCutShort) {
+    const std::string example = ReadExample();
+    std::size_t errors = 0;
+    std::size_t files = 0;
+    for (std::size_t length = 0; length <= example.size(); ++length) {
+        const Result<RuleFile> read = ReadRuleFile(std::string_view(example).substr(0, length));
+        if (read.has_value()) {
+            ++files;
+        } else {
+            ++errors;
+            EXPECT_EQ(read.error().mCode, ErrorCode::RuleFileInvalid);
+            EXPECT_GE(read.error().mLine, 1);
+            EXPECT_GE(read.error().mColumn, 1);
+        }
+    }
+    EXPECT_EQ(errors + files, example.size() + 1);
+    EXPECT_GT(errors, 0U);
+    EXPECT_GT(files, 0U);
+}
+
+} // namespace

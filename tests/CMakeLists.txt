@@ -35,12 +35,17 @@ add_executable(
     unit/Roofs/StraightSkeletonTest.cpp
     unit/Rules/FactsTest.cpp
     unit/Rules/NotationTest.cpp
+    unit/Rules/RuleFileTest.cpp
     unit/Rules/SuggestionTest.cpp
     unit/Rules/Utf8Test.cpp
     unit/SvgTest.cpp
     unit/TempFolder.hpp
 )
 target_include_directories(city-grammar-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+# The Rule Files that tests read.
+target_compile_definitions(
+    city-grammar-tests PRIVATE CITY_GRAMMAR_TEST_RULES="${CMAKE_CURRENT_SOURCE_DIR}/rules"
+)
 target_link_libraries(
     city-grammar-tests PRIVATE city-grammar-internal GTest::gtest GTest::gtest_main lodepng
 )

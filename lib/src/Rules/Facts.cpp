@@ -23,6 +23,18 @@ constexpr Fact Everywhere(std::string_view name, FactKind kind,
     return {.mName = name,
             .mKind = kind,
             .mWords = words,
+            .mEverywhere = true,
+            .mInLots = true,
+            .mInPlacement = true,
+            .mInBuildings = true};
+}
+
+// In all three sections, but not for a whole District or Block.
+constexpr Fact InEverySection(std::string_view name, FactKind kind) {
+    return {.mName = name,
+            .mKind = kind,
+            .mWords = {},
+            .mEverywhere = false,
             .mInLots = true,
             .mInPlacement = true,
             .mInBuildings = true};
@@ -32,6 +44,7 @@ constexpr Fact InLotsAndPlacement(std::string_view name, FactKind kind) {
     return {.mName = name,
             .mKind = kind,
             .mWords = {},
+            .mEverywhere = false,
             .mInLots = true,
             .mInPlacement = true,
             .mInBuildings = false};
@@ -41,6 +54,7 @@ constexpr Fact InPlacement(std::string_view name, FactKind kind) {
     return {.mName = name,
             .mKind = kind,
             .mWords = {},
+            .mEverywhere = false,
             .mInLots = false,
             .mInPlacement = true,
             .mInBuildings = false};
@@ -51,6 +65,7 @@ constexpr Fact InBuildings(std::string_view name, FactKind kind,
     return {.mName = name,
             .mKind = kind,
             .mWords = words,
+            .mEverywhere = false,
             .mInLots = false,
             .mInPlacement = false,
             .mInBuildings = true};
@@ -66,7 +81,7 @@ constexpr std::array kFacts = {
     Everywhere("centre.distance", kNumber),
     // The number of Main Buildings the Phase asks for.
     Everywhere("phase.main_buildings", kNumber),
-    Everywhere("street.main", kYesNo),
+    InEverySection("street.main", kYesNo),
     InLotsAndPlacement("street.width", kNumber),
     InLotsAndPlacement("block.area", kNumber),
     InLotsAndPlacement("block.depth", kNumber),
