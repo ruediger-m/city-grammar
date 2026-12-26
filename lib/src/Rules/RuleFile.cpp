@@ -4,6 +4,7 @@
 #include "Rules/Notation.hpp"
 #include "Rules/Suggestion.hpp"
 #include "Rules/Tokens.hpp"
+#include "Rules/Utf8.hpp"
 
 #include <CityGrammar/Result.hpp>
 
@@ -238,9 +239,20 @@ constexpr std::array<ChoicePer, 5> kPerValues = {
     ChoicePer::Building, ChoicePer::Lot, ChoicePer::Pair, ChoicePer::Block, ChoicePer::District};
 constexpr double kHundred = 100.0;
 
-// A rule's name starts with a capital letter, as the names of shapes do.
+// A rule's name starts with a capital letter, as the names of shapes do. Outside ASCII, only the
+// small letters of Latin-1, such as `ö`, are told apart, and every other character counts as a
+// capital: a name can be in any language, and many have no capitals.
 bool IsRuleName(std::string_view key) {
-    return !key.empty() && key.front() >= 'A' && key.front() <= 'Z';
+    const std::vector<char32_t> characters = DecodeUtf8(key).mCodePoints;
+    if (characters.empty()) {
+        return false;
+    }
+    constexpr char32_t kLastAscii = 0x7F;
+    constexpr char32_t kFirstSmallLatin1 = 0xDF;
+    constexpr char32_t kLastSmallLatin1 = 0xFF;
+    const char32_t first = characters.front();
+    return first <= kLastAscii ? first >= U'A' && first <= U'Z'
+                               : first < kFirstSmallLatin1 || first > kLastSmallLatin1;
 }
 
 // The facts that exist in every section.
@@ -369,6 +381,99 @@ struct Text {
     bool mExact = false;
 };
 
+// ---- Keys with too many parts -------------------------------------------------------------------
+
+// The most parts a key may have, such as the 2 of `town.choices`. toml++ makes a table inside a
+// table for each part, without a limit, and walks and destroys them by recursion, so a long key
+// would overflow the stack. No key that a Rule File knows needs more than 4. Together with
+// TOML_MAX_NESTED_VALUES in lib/CMakeLists.txt this bounds how deep the tables nest.
+constexpr std::size_t kMostKeyParts = 16;
+
+// A key with more than kMostKeyParts parts, by its bytes in the file.
+struct LongKey {
+    // Where the key starts.
+    std::size_t mStart = 0;
+    // The dot behind its last part that may be there.
+    std::size_t mCut = 0;
+};
+
+// The byte behind the TOML string whose opening quote stands at `start`, or behind what there is of
+// it when it doesn't end.
+std::size_t EndOfString(std::string_view text, std::size_t start) {
+    constexpr std::size_t kTriple = 3;
+    const char mark = text[start];
+    const std::string triple(kTriple, mark);
+    const bool isTriple = text.substr(start, kTriple) == triple;
+    std::size_t i = start + (isTriple ? kTriple : 1);
+    while (i < text.size()) {
+        if (mark == '"' && text[i] == '\\') {
+            i += 2;
+        } else if (isTriple && text.substr(i, kTriple) == triple) {
+            // Up to two quotes may stand right before the closing three.
+            i += kTriple;
+            for (int extra = 0; extra < 2 && i < text.size() && text[i] == mark; ++extra) {
+                ++i;
+            }
+            return i;
+        } else if (!isTriple && (text[i] == mark || text[i] == '\n')) {
+            return text[i] == mark ? i + 1 : i;
+        } else {
+            ++i;
+        }
+    }
+    return text.size();
+}
+
+// The first key with too many parts, if any. Up to the first mistake of TOML it sees the strings
+// and comments as toml++ does, and toml++ reads nothing behind that mistake.
+std::optional<LongKey> FindLongKey(std::string_view text) {
+    LongKey key;
+    std::size_t dots = 0;
+    // The last character of the key so far that is no space, or a null character before the key.
+    char last = '\0';
+    std::size_t i = 0;
+    while (i < text.size()) {
+        const char c = text[i];
+        if (c == '#') {
+            i = std::min(text.find('\n', i), text.size());
+            continue;
+        }
+        if (std::string_view("[]{}=,\n").find(c) != std::string_view::npos) {
+            last = '\0';
+            dots = 0;
+            ++i;
+            continue;
+        }
+        if (c == ' ' || c == '\t' || c == '\r') {
+            ++i;
+            continue;
+        }
+        if (last == '\0') {
+            key.mStart = i;
+        }
+        if (c == '.') {
+            // Two dots in a row are a mistake that toml++ stops at.
+            dots = last == '.' ? 0 : dots + 1;
+            if (dots == kMostKeyParts) {
+                key.mCut = i;
+                return key;
+            }
+        }
+        last = c;
+        i = c == '"' || c == '\'' ? EndOfString(text, i) : i + 1;
+    }
+    return std::nullopt;
+}
+
+// The position of the character at `byte`.
+FilePosition PositionAt(std::string_view text, std::size_t byte) {
+    const std::string_view before = text.substr(0, byte);
+    const std::size_t lineBreak = before.rfind('\n');
+    const std::size_t lineStart = lineBreak == std::string_view::npos ? 0 : lineBreak + 1;
+    return {.mLine = ToInt32(static_cast<std::uint64_t>(std::ranges::count(before, '\n')) + 1),
+            .mColumn = ToInt32(DecodeUtf8(before.substr(lineStart)).mCodePoints.size() + 1)};
+}
+
 // ---- The reader ---------------------------------------------------------------------------------
 
 class FileReader {
@@ -457,7 +562,9 @@ private:
 
     // Reports a mistake that the notation found in `text`, at offset `column` from 1.
     void ReportInText(const Text& text, const std::string& path, const Error& error) {
-        if (!NamesFailed(text.mText)) {
+        if (NamesFailed(text.mText)) {
+            ++mHiddenCount;
+        } else {
             Report(At(text, error.mColumn - 1), path, error.mMessage);
         }
     }
@@ -995,7 +1102,7 @@ private:
     // ---- The parts of a District Kind
 
     std::optional<ChoiceDefinition> ReadChoice(const Entry& entry, const std::vector<Choice>& all) {
-        const std::size_t before = mMistakes.Count();
+        const std::size_t before = mMistakes.Count() + mHiddenCount;
         const toml::table* table = entry.mNode->as_table();
         if (table == nullptr) {
             Report(PositionOf(*entry.mNode), entry.mPath,
@@ -1048,7 +1155,8 @@ private:
                                   }
                                   return shares;
                               });
-        if (mMistakes.Count() != before) {
+        // A choice with a hidden mistake lacks results, so the texts that name it would seem wrong.
+        if (mMistakes.Count() + mHiddenCount != before) {
             return std::nullopt;
         }
         return choice;
@@ -1186,6 +1294,13 @@ private:
             return std::nullopt;
         }
         const std::vector<Token> tokens = Tokenise(text->mText);
+        if (tokens.size() == 2 && tokens[0].mKind == TokenKind::Keyword) {
+            // A word of the notation, such as `around`, can't be a name, so alone it is a word for
+            // the technique as well.
+            return Located<Value>{.mValue = WordValue(tokens[0].mText),
+                                  .mPosition = text->mPosition,
+                                  .mExact = text->mExact};
+        }
         if (tokens.size() == 2 && tokens[0].mKind == TokenKind::Name) {
             const std::string_view word = tokens[0].mText;
             Name name{.mText = std::string(word), .mOffset = tokens[0].mOffset};
@@ -1291,19 +1406,35 @@ private:
     std::vector<Slider> mSliders;
     // The Sliders, and while a District Kind is read its choices, that have mistakes of their own.
     std::vector<std::string> mFailedNames;
+    // How many mistakes were not reported, because their text names one of mFailedNames.
+    std::size_t mHiddenCount = 0;
 };
 
 } // namespace
 
 Result<RuleFile> ReadRuleFile(std::string_view text) noexcept {
-    toml::parse_result parsed = toml::parse(text);
+    // toml++ sees nothing of a key with too many parts behind the ones it may have.
+    const std::optional<LongKey> longKey = FindLongKey(text);
+    const toml::parse_result parsed =
+        toml::parse(longKey.has_value() ? text.substr(0, longKey->mCut) : text);
+    std::optional<Error> mistake;
     if (!parsed) {
         const toml::parse_error& error = parsed.error();
         const FilePosition position = PositionOf(error.source().begin);
-        return Unexpected(
-            Mistake({.mLine = std::max(position.mLine, std::int32_t{1}),
-                     .mColumn = std::max(position.mColumn, std::int32_t{1})},
-                    "", std::format("the file is not valid TOML: {}", error.description())));
+        mistake = Mistake({.mLine = std::max(position.mLine, std::int32_t{1}),
+                           .mColumn = std::max(position.mColumn, std::int32_t{1})},
+                          "", std::format("the file is not valid TOML: {}", error.description()));
+    }
+    if (longKey.has_value()) {
+        // A mistake of TOML before the key comes first. One behind its start only says that the
+        // file ends there.
+        const FilePosition start = PositionAt(text, longKey->mStart);
+        if (!mistake.has_value() || !Before({mistake->mLine, mistake->mColumn}, start)) {
+            mistake = Mistake(start, "", std::format("a key has at most {} parts", kMostKeyParts));
+        }
+    }
+    if (mistake.has_value()) {
+        return Unexpected(std::move(*mistake));
     }
     return FileReader(text, parsed.table()).Read();
 }

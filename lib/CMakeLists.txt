@@ -83,10 +83,14 @@ find_package(lodepng CONFIG REQUIRED)
 # toml++ reads Rule Files. Only src/Rules/RuleFile.cpp includes it. Errors come back as values, never
 # as exceptions (ADR 0002). The port's library is built with exceptions, so that file compiles
 # toml++'s implementation itself, without them. The port's target sets TOML_HEADER_ONLY already.
+# TOML_MAX_NESTED_VALUES keeps tables in braces and lists from nesting so deep that they overflow the
+# stack. RuleFile.cpp does the same for keys with many parts.
 find_package(tomlplusplus CONFIG REQUIRED)
 set_source_files_properties(
     src/Rules/RuleFile.cpp
-    PROPERTIES COMPILE_DEFINITIONS "TOML_EXCEPTIONS=0;TOML_IMPLEMENTATION;TOML_ENABLE_FORMATTERS=0"
+    PROPERTIES
+        COMPILE_DEFINITIONS
+        "TOML_EXCEPTIONS=0;TOML_IMPLEMENTATION;TOML_ENABLE_FORMATTERS=0;TOML_MAX_NESTED_VALUES=32"
 )
 target_link_libraries(
     city-grammar PRIVATE Threads::Threads Clipper2::Clipper2 lodepng tomlplusplus::tomlplusplus

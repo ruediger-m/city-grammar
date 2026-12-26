@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -539,6 +540,21 @@ TEST(RuleFile, RejectsAnUnknownKeyWithASuggestion) {
     ExpectAccepted(Replace(kSmall, "storeys = \"2\"", "storeys = [{ chance = 5, do = \"2\" }]"));
 }
 
+TEST(RuleFile, AcceptsARuleWhoseNameStartsWithAnUmlaut) {
+    const std::string umlauts =
+        Replace(Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                        "\"Überbau\" = \"Front\"\nLot = \"back { 12: Überbau | rest: Green }\""),
+                "Wall = \"up { repeat 3: Floor }\"",
+                "\"Öffnung\" = \"Window\"\nWall = \"up { repeat 3: Floor }\"");
+    const Result<RuleFile> read = ReadRuleFile(umlauts);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage;
+    EXPECT_NE(FindRule(read->mDistrictKinds.at(0).mPlacementRules, "Überbau"), nullptr);
+    EXPECT_NE(FindRule(read->mDistrictKinds.at(0).mBuildingsRules, "Öffnung"), nullptr);
+    const std::string small = Replace(kSmall, "Wall =", "öffnung = \"Window\"\nWall =");
+    ExpectMistake(Replace(small, "öffnung", "\"öffnung\""), Find(small, "öffnung"),
+                  "capital letter");
+}
+
 TEST(RuleFile, RejectsABasedOnThatIsUnknownOrBasedOnAnother) {
     const std::string base = std::string(kSmall) + "\n[village]\nbased_on = \"town\"\n";
     ExpectAccepted(base);
@@ -658,6 +674,21 @@ TEST(RuleFile, KeepsOnlyAWordThatIsNoKnownNameAsAPlainWord) {
     ExpectAccepted(Replace(kSmall, "centre = \"form\"", "centre = \"centre.distance / 2\""));
 }
 
+TEST(RuleFile, KeepsAWordOfTheNotationAsAPlainWord) {
+    for (const std::string_view word : {"around", "back", "rest", "x"}) {
+        const Result<RuleFile> read = ReadRuleFile(
+            Replace(kSmall, "technique = \"grid\"", std::format("technique = \"{}\"", word)));
+        ASSERT_TRUE(read.has_value()) << word << ": " << read.error().mMessage;
+        const auto& technique =
+            read->mDistrictKinds.at(0).mStreets->mValues.at(0).mValue.at(0).mDo.mValue;
+        EXPECT_EQ(technique.mKind, ValueKind::Word) << word;
+        EXPECT_EQ(technique.mWord, word);
+    }
+    // More than the word alone is still a calculation.
+    const std::string more = Replace(kSmall, "centre = \"form\"", "centre = \"back + 1\"");
+    ExpectMistake(more, Find(more, "back + 1"), "found `back`");
+}
+
 TEST(RuleFile, KeepsBuildingsFactsOutOfPlacementButBuildingPartInStoreys) {
     const std::string placement = Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
                                           "Lot = [{ when = \"building.corner\", do = \"Front\" }, "
@@ -734,6 +765,25 @@ TEST(RuleFile, GivesTheFirstOfSeveralMistakes) {
     ExpectMistake(choice, Find(choice, "50%: left |"), "shares add up to 110");
 }
 
+TEST(RuleFile, BlamesASliderBehindTheRulesThatDependOnIt) {
+    // The Sliders stand last, and `colour` is picked by one of them.
+    constexpr std::string_view kSliders =
+        "\n[sliders]\nshare = { value = 20, min = 0, max = 30, step = 5, unit = \"%\", label = "
+        "\"Share\" }\n";
+    const std::string last =
+        "format = 1\nera = \"Test\"\n\n[town.choices]\n"
+        "colour = { per = \"lot\", from = \"share: brick | rest: ochre\" }\n\n"
+        "[town.placement]\n"
+        "Lot = [{ when = \"colour is brick\", do = \"Front\" }, { do = \"Green\" }]\n" +
+        std::string(kSliders);
+    ExpectAccepted(last);
+    const std::string unit = Replace(last, "\"%\"", "\"km\"");
+    ExpectMistake(unit, Find(unit, "\"km\""), "`unit` is");
+    // A mistake of the rule's own that names neither still comes first.
+    const std::string own = Replace(unit, "do = \"Front\"", "do = \"Facade\"");
+    ExpectMistake(own, Find(own, "Facade"), "no shape called `Facade`");
+}
+
 TEST(RuleFile, KeepsTheOrderOfTheDistrictKindsInTheFile) {
     const std::string text = std::string(kSmall) +
                              "\n[zoo.choices]\nkind = { per = \"lot\", from = \"rest: a\" }\n"
@@ -749,6 +799,68 @@ TEST(RuleFile, KeepsTheOrderOfTheDistrictKindsInTheFile) {
     // middle's own Lot replaces town's.
     EXPECT_EQ(read->mDistrictKinds[3].mPlacementRules.at(0).mCases.at(0).mDo.mValue.mKind,
               RuleKind::Shape);
+}
+
+// `name` repeated `count` times, with dots between.
+std::string Dotted(std::string_view name, std::size_t count) {
+    std::string key(name);
+    for (std::size_t i = 1; i < count; ++i) {
+        key += std::format(".{}", name);
+    }
+    return key;
+}
+
+TEST(RuleFile, NeverCrashesOnTablesInsideTables) {
+    constexpr std::size_t kMany = 100'000;
+    const std::string small(kSmall);
+    // As the name of a table, as a key, in quotes, and behind texts that hold quotes and dots.
+    for (const std::string& key :
+         {std::format("[{}]\n", Dotted("a", kMany)), std::format("{} = 1\n", Dotted("a", kMany)),
+          std::format("[{}]\n", Dotted("\"a.b\"", kMany)),
+          std::format("[{}]\n", Dotted("'a' ", kMany))}) {
+        const std::string text =
+            std::format("{}{}{}", small, "# it's\n[t]\na = \"\\\" # .\"\nb = '''\n'\"''''\n", key);
+        const Where where = Find(text, key.substr(0, 9), key.starts_with('[') ? 1 : 0);
+        ExpectMistake(text, where, "a key has at most 16 parts");
+    }
+    // The deepest tables that toml++ lets through, 31 around a number, are read. Their keys don't
+    // exist.
+    constexpr std::size_t kDeep = 31;
+    std::string deepest = small + "[t]\n";
+    for (std::size_t i = 0; i < kDeep; ++i) {
+        deepest += std::format("{} = {{ ", Dotted("a", 16));
+    }
+    deepest += "a = 1" + std::string(kDeep, '}') + "\n";
+    ExpectMistake(deepest, Find(deepest, "a.a"), "no key called `a`");
+    // Tables in braces, each with a key as long as it may be, end at a mistake of TOML.
+    std::string nested = small + "[t]\n";
+    for (std::size_t i = 0; i < kMany / 100; ++i) {
+        nested += std::format("{} = {{ ", Dotted("a", 16));
+    }
+    const Result<RuleFile> read = ReadRuleFile(nested);
+    ASSERT_FALSE(read.has_value());
+    EXPECT_NE(read.error().mMessage.find("not valid TOML"), std::string::npos);
+}
+
+TEST(RuleFile, LimitsThePartsOfAKeyAlone) {
+    const std::string small(kSmall);
+    // 16 parts are read, and are then a key that doesn't exist.
+    const std::string most = small + std::format("[{}]\n", Dotted("a", 16));
+    ExpectMistake(most, Find(most, "a.a", 2), "no key called `a`");
+    const std::string more = small + std::format("[{}]\n", Dotted("a", 17));
+    ExpectMistake(more, Find(more, "a.a"), "a key has at most 16 parts");
+    // Dots in comments and texts count for nothing.
+    const std::string dots = Dotted("a", 40);
+    ExpectAccepted(small + "# " + dots + "\n");
+    ExpectAccepted(small + "[village]\nstreets = { note = [{ do = \"grid\" }] } # \"" + dots +
+                   "\n");
+    const std::string label = Replace(kSmall, "\"Share\"", "\"" + dots + "\"");
+    ExpectAccepted(label);
+    ExpectAccepted(Replace(kSmall, "\"Share\"", "'\\" + dots + "'"));
+    ExpectAccepted(Replace(kSmall, "era = \"Test\"", "era = \"\"\"\n\"" + dots + "\n\"\"\""));
+    // A mistake of TOML before the key comes back first.
+    const std::string both = Replace(more, "storeys = \"2\"", "storeys = = 2");
+    ExpectMistake(both, Find(both, "= = 2", 2), "not valid TOML");
 }
 
 TEST(RuleFile, NeverCrashesOnAFileCutShort) {
