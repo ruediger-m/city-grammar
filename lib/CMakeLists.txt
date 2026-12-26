@@ -52,6 +52,8 @@ target_sources(
         src/Rules/Facts.hpp
         src/Rules/Notation.cpp
         src/Rules/Notation.hpp
+        src/Rules/RuleFile.cpp
+        src/Rules/RuleFile.hpp
         src/Rules/Suggestion.cpp
         src/Rules/Suggestion.hpp
         src/Rules/Tokens.cpp
@@ -78,7 +80,17 @@ find_package(Threads REQUIRED)
 find_package(Clipper2 CONFIG REQUIRED)
 # lodepng writes PNGs. Only src/Plan/Png.cpp includes it.
 find_package(lodepng CONFIG REQUIRED)
-target_link_libraries(city-grammar PRIVATE Threads::Threads Clipper2::Clipper2 lodepng)
+# toml++ reads Rule Files. Only src/Rules/RuleFile.cpp includes it. Errors come back as values, never
+# as exceptions (ADR 0002). The port's library is built with exceptions, so that file compiles
+# toml++'s implementation itself, without them. The port's target sets TOML_HEADER_ONLY already.
+find_package(tomlplusplus CONFIG REQUIRED)
+set_source_files_properties(
+    src/Rules/RuleFile.cpp
+    PROPERTIES COMPILE_DEFINITIONS "TOML_EXCEPTIONS=0;TOML_IMPLEMENTATION;TOML_ENABLE_FORMATTERS=0"
+)
+target_link_libraries(
+    city-grammar PRIVATE Threads::Threads Clipper2::Clipper2 lodepng tomlplusplus::tomlplusplus
+)
 
 add_library(city-grammar-internal INTERFACE)
 target_include_directories(city-grammar-internal INTERFACE src)

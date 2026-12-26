@@ -1,0 +1,212 @@
+#pragma once
+
+#include "Rules/Notation.hpp"
+
+#include <CityGrammar/Result.hpp>
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+// Reads the whole text of a Rule File, a TOML file (ADR 0006), into data that the generation steps
+// can use, with every text of the notation read into its tree. Nothing here carries a rule out.
+//
+// A mistake comes back as an Error with ErrorCode::RuleFileInvalid, a sentence in mMessage, the key
+// path in mKeyPath, dotted and with indexes from 0, such as "tenements.placement.Yard[0].chance",
+// and mLine and mColumn counted from 1, the column in characters. A mistake in the TOML itself wins
+// over all others, then a mistake in `format`, and then the first mistake in the file, by line and
+// then column.
+//
+// The trees refer to names by index, as Notation.hpp says: a Slider to RuleFile::mSliders, a choice
+// to DistrictKind::mChoices, and a rule to the rules of its section in the same DistrictKind.
+
+namespace CityGrammar::Detail {
+
+/// Where something stands in a Rule File.
+struct FilePosition {
+    /// The line, counted from 1.
+    std::int32_t mLine = 0;
+    /// The column, counted from 1 in characters.
+    std::int32_t mColumn = 0;
+};
+
+/// A value of the file, read into T, with where it stands.
+template <class T>
+struct Located {
+    /// The value.
+    T mValue = {};
+    /// For a text, its first character after the opening quote when mExact holds, and its opening
+    /// quote otherwise. For a number, the number.
+    FilePosition mPosition = {};
+    /// Whether the text stands on one line as it is, without escapes and not in triple quotes, so
+    /// that the code point at offset n in its tree stands at mPosition.mColumn + n. Always false
+    /// for a number.
+    bool mExact = false;
+};
+
+/// One case of a value: `do`, maybe with `when` and `chance`. The first case that applies wins.
+template <class T>
+struct Case {
+    /// The condition under which the case applies, if any.
+    std::optional<Located<Condition>> mWhen = std::nullopt;
+    /// The chance in percent, from 0 to 100, that the case applies, if any. A number in the file
+    /// becomes a calculation of that number.
+    std::optional<Located<Calculation>> mChance = std::nullopt;
+    /// What the case gives.
+    Located<T> mDo = {};
+};
+
+/// A value: its cases in file order. A plain value in the file becomes one case with neither
+/// `when` nor `chance`.
+template <class T>
+using Cases = std::vector<Case<T>>;
+
+/// The unit of a Slider, the limits and the label it shows, and the value it has.
+struct SliderDefinition {
+    /// Its name, such as "rear_share".
+    std::string mName = {};
+    /// Its value, in its unit.
+    double mValue = 0.0;
+    /// The smallest value it can take, in its unit: at least 0.
+    double mMin = 0.0;
+    /// The largest value it can take, in its unit: at least mMin, and at most 100 for percent.
+    double mMax = 0.0;
+    /// How far one step of dragging moves it, in its unit: above 0.
+    double mStep = 0.0;
+    /// Its unit.
+    SliderUnit mUnit = SliderUnit::Metres;
+    /// What it is called where it can be dragged.
+    std::string mLabel = {};
+    /// Where its name stands.
+    FilePosition mPosition = {};
+};
+
+/// What a value of `streets` or `lots` is.
+enum class ValueKind : std::uint8_t {
+    /// A number: Value::mNumber.
+    Number,
+    /// A calculation: Value::mCalculation.
+    Calculation,
+    /// The bare name of a Slider or a choice, whatever its results: Value::mName.
+    Name,
+    /// A single word that is no known name, kept for the technique: Value::mWord.
+    Word,
+};
+
+/// A value of `streets` or `lots`, such as `depth = 60` or `width = "lot_width"`.
+struct Value {
+    /// What it is.
+    ValueKind mKind = ValueKind::Number;
+    /// The number, for ValueKind::Number.
+    double mNumber = 0.0;
+    /// The calculation, for ValueKind::Calculation.
+    Calculation mCalculation = {};
+    /// The Slider or choice, for ValueKind::Name.
+    Name mName = {};
+    /// The word, for ValueKind::Word.
+    std::string mWord = {};
+};
+
+/// One value of a technique, such as `width` of `lots`.
+struct TechniqueValue {
+    /// Its key, such as "width", or "technique" for the technique's name.
+    std::string mKey = {};
+    /// Its value.
+    Cases<Value> mValue = {};
+};
+
+/// The `streets` or the `lots` of a District Kind: a technique and its values. Neither the names
+/// of techniques nor those of their values are checked yet. `leftover`, where it stands, is the
+/// word `green`, `join` or `cut`.
+struct Technique {
+    /// The values in file order, `technique` among them.
+    std::vector<TechniqueValue> mValues = {};
+};
+
+/// One case of `belongs`.
+struct BelongsCase {
+    /// When the District Kind belongs, by the facts for everywhere and the Sliders.
+    Located<Condition> mWhen = {};
+    /// How much of the land it then takes, in percent from 0 to 100.
+    Located<double> mShare = {};
+};
+
+/// What a choice is picked once for.
+enum class ChoicePer : std::uint8_t {
+    /// Each building.
+    Building,
+    /// Each Lot.
+    Lot,
+    /// Each two paired Lots together.
+    Pair,
+    /// Each Block.
+    Block,
+    /// Each District.
+    District,
+};
+
+/// A choice of a District Kind, such as `colour`.
+struct ChoiceDefinition {
+    /// Its name.
+    std::string mName = {};
+    /// What it is picked once for.
+    ChoicePer mPer = ChoicePer::Building;
+    /// The shares it is picked from.
+    Cases<Shares> mFrom = {};
+    /// All results of all its shares, each once, in file order: all numbers or all words.
+    std::vector<NumberOrWord> mResults = {};
+};
+
+/// A rule of a section, with its name.
+struct RuleDefinition {
+    /// Its name, such as "Yard".
+    std::string mName = {};
+    /// Its cases, each with a rule.
+    Cases<Rule> mCases = {};
+};
+
+/// The number of storeys: a calculation, or shares whose results are all numbers.
+using Storeys = std::variant<Calculation, Shares>;
+
+/// A District Kind with everything it takes over from its `based_on`.
+struct DistrictKind {
+    /// Its name, such as "tenements".
+    std::string mName = {};
+    /// The name of the District Kind it is based on, or empty.
+    std::string mBasedOn = {};
+    /// Where it belongs, empty when the file says nothing.
+    std::vector<BelongsCase> mBelongs = {};
+    /// How its streets are laid out, if the file says.
+    std::optional<Technique> mStreets = std::nullopt;
+    /// How its Blocks are cut into Lots, if the file says.
+    std::optional<Technique> mLots = std::nullopt;
+    /// Its choices: those it takes over in their order, then its own.
+    std::vector<ChoiceDefinition> mChoices = {};
+    /// How many storeys its buildings have, empty when the file says nothing.
+    Cases<Storeys> mStoreys = {};
+    /// How many storeys its buildings have at most, empty when the file says nothing.
+    Cases<Calculation> mStoreysAtMost = {};
+    /// The rules of Placement: those it takes over in their order, then its own.
+    std::vector<RuleDefinition> mPlacementRules = {};
+    /// The rules of Buildings: those it takes over in their order, then its own.
+    std::vector<RuleDefinition> mBuildingsRules = {};
+};
+
+/// A Rule File, read.
+struct RuleFile {
+    /// The Era it builds.
+    std::string mEra = {};
+    /// Its Sliders in file order.
+    std::vector<SliderDefinition> mSliders = {};
+    /// Its District Kinds in file order: each where its table, or anything in it, first stands.
+    std::vector<DistrictKind> mKinds = {};
+};
+
+/// Reads the text of a Rule File, which the host has read from its file. Returns
+/// ErrorCode::RuleFileInvalid for the first mistake, as the top of this file says.
+[[nodiscard]] Result<RuleFile> ReadRuleFile(std::string_view text) noexcept;
+
+} // namespace CityGrammar::Detail

@@ -25,8 +25,13 @@ plot = "lot"
 plots = "lots"
 # The tests of the Rule File notation misspell names on purpose, to show that a mistake is found and
 # the right name suggested: tests/unit/Rules/.
+chanse = "chanse"
+jion = "jion"
+lenght = "lenght"
+twon = "twon"
 widht = "widht"
 yrad = "yrad"
+windw = "windw"
 
 [default.extend-identifiers]
 PNGs = "PNGs"

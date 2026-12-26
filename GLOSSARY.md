@@ -87,3 +87,19 @@ _Avoid_: Style file, config, preset
 **Slider**:
 A number in a **Rule File** that can also be changed by dragging. Moving it changes the file, and with it every **District** of that **Era** that uses the number.
 _Avoid_: Parameter, setting (for a number in a Rule File), knob
+
+**Fact**:
+Something a rule can ask about the place it is applied to, such as the width of the street or the **Rank**. The program has a fixed list of them.
+_Avoid_: Property, attribute, variable
+
+**Choice**:
+A named result in a **Rule File** that is picked by chance once for each building, **Lot**, pair of Lots, **Block** or **District**. Every rule that asks about it there gets the same result.
+_Avoid_: Option, variant, random value
+
+**Shape**:
+A piece of a **Lot** or a building that the program knows how to make, such as a front building, a courtyard or a window. Rules go on cutting until only Shapes are left.
+_Avoid_: Symbol, part, element
+
+**Section**:
+The rules of a **District Kind** for one step: cutting **Blocks** into **Lots**, Placement or Buildings.
+_Avoid_: Chapter, group, step

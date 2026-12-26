@@ -1,0 +1,1287 @@
+#include "Rules/RuleFile.hpp"
+
+#include "Rules/Facts.hpp"
+#include "Rules/Notation.hpp"
+#include "Rules/Suggestion.hpp"
+#include "Rules/Tokens.hpp"
+
+#include <CityGrammar/Result.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <limits>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+// lib/CMakeLists.txt sets how toml++ is compiled here: without exceptions (ADR 0002).
+#include <toml++/toml.hpp>
+
+namespace CityGrammar::Detail {
+
+namespace {
+
+// ---- Positions, paths and mistakes --------------------------------------------------------------
+
+std::int32_t ToInt32(std::uint64_t value) {
+    constexpr auto kLargest = static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max());
+    return static_cast<std::int32_t>(std::min(value, kLargest));
+}
+
+FilePosition PositionOf(const toml::source_position& position) {
+    return {.mLine = ToInt32(position.line), .mColumn = ToInt32(position.column)};
+}
+
+FilePosition PositionOf(const toml::node& node) {
+    return PositionOf(node.source().begin);
+}
+
+FilePosition PositionOf(const toml::key& key) {
+    return PositionOf(key.source().begin);
+}
+
+bool Before(FilePosition first, FilePosition second) {
+    return first.mLine < second.mLine ||
+           (first.mLine == second.mLine && first.mColumn < second.mColumn);
+}
+
+// The position `columns` characters to the right of `position`.
+FilePosition Right(FilePosition position, std::int64_t columns) {
+    constexpr std::int64_t kLargest = std::numeric_limits<std::int32_t>::max();
+    const std::int64_t column = std::clamp(position.mColumn + columns, std::int64_t{1}, kLargest);
+    return {.mLine = position.mLine, .mColumn = static_cast<std::int32_t>(column)};
+}
+
+std::string Join(std::string_view path, std::string_view key) {
+    return path.empty() ? std::string(key) : std::format("{}.{}", path, key);
+}
+
+std::string Indexed(std::string_view path, std::size_t index) {
+    return std::format("{}[{}]", path, index);
+}
+
+std::string WithSuggestion(std::string message, std::optional<std::string_view> suggestion) {
+    if (suggestion.has_value()) {
+        message += std::format(". Did you mean `{}`?", *suggestion);
+    }
+    return message;
+}
+
+// The number as the file would write it, such as "12.5".
+std::string NumberText(double number) {
+    return std::format("{}", number);
+}
+
+// A result of shares as the file writes it, such as "brick" or "4".
+std::string ResultText(const NumberOrWord& result) {
+    if (const std::string* word = std::get_if<std::string>(&result)) {
+        return *word;
+    }
+    const double* number = std::get_if<double>(&result);
+    return number != nullptr ? NumberText(*number) : std::string{};
+}
+
+// Whether two results of shares are the same. Unlike ==, it can't throw.
+bool SameResult(const NumberOrWord& first, const NumberOrWord& second) {
+    const std::string* firstWord = std::get_if<std::string>(&first);
+    const std::string* secondWord = std::get_if<std::string>(&second);
+    if (firstWord != nullptr || secondWord != nullptr) {
+        return firstWord != nullptr && secondWord != nullptr && *firstWord == *secondWord;
+    }
+    const double* firstNumber = std::get_if<double>(&first);
+    const double* secondNumber = std::get_if<double>(&second);
+    return firstNumber != nullptr && secondNumber != nullptr && *firstNumber == *secondNumber;
+}
+
+// The mistakes found so far, of which the first in the file wins.
+class Mistakes {
+public:
+    void Add(FilePosition position, std::string path, std::string message) {
+        ++mCount;
+        if (!mFirst.has_value() || Before(position, {mFirst->mLine, mFirst->mColumn})) {
+            mFirst = Error{.mCode = ErrorCode::RuleFileInvalid,
+                           .mMessage = std::move(message),
+                           .mKeyPath = std::move(path),
+                           .mLine = position.mLine,
+                           .mColumn = position.mColumn};
+        }
+    }
+
+    [[nodiscard]] std::size_t Count() const { return mCount; }
+
+    [[nodiscard]] std::optional<Error> First() const { return mFirst; }
+
+private:
+    std::optional<Error> mFirst;
+    std::size_t mCount = 0;
+};
+
+// Finds where a character of the file stands in its bytes, to tell whether a text stands there as
+// it is.
+class Lines {
+public:
+    explicit Lines(std::string_view text) : mText(text) {
+        for (std::size_t i = 0; i < text.size(); ++i) {
+            if (text[i] == '\n') {
+                mStarts.push_back(i + 1);
+            }
+        }
+    }
+
+    // Whether `value`, the text of a TOML string whose opening quote stands at `quote`, stands
+    // there as it is: on one line, without escapes and not in triple quotes.
+    [[nodiscard]] bool StandsAsItIs(FilePosition quote, std::string_view value) const {
+        const std::size_t start = ByteAt(quote);
+        if (start == std::string_view::npos) {
+            return false;
+        }
+        const char mark = mText[start];
+        if (mark != '"' && mark != '\'') {
+            return false;
+        }
+        const std::string_view rest = mText.substr(start + 1);
+        if (rest.size() >= 2 && rest[0] == mark && rest[1] == mark) {
+            return false;
+        }
+        return rest.size() > value.size() && rest.substr(0, value.size()) == value &&
+               rest[value.size()] == mark && value.find('\n') == std::string_view::npos;
+    }
+
+private:
+    // The byte where the character at `position` starts, or npos when the file has none there.
+    [[nodiscard]] std::size_t ByteAt(FilePosition position) const {
+        if (position.mLine < 1 || static_cast<std::size_t>(position.mLine) > mStarts.size() ||
+            position.mColumn < 1) {
+            return std::string_view::npos;
+        }
+        std::size_t byte = mStarts[static_cast<std::size_t>(position.mLine) - 1];
+        for (std::int32_t column = 1; column < position.mColumn; ++column) {
+            if (byte >= mText.size() || mText[byte] == '\n') {
+                return std::string_view::npos;
+            }
+            ++byte;
+            // Skips the continuation bytes of a character in UTF-8.
+            constexpr unsigned char kContinuationMask = 0xC0;
+            constexpr unsigned char kContinuation = 0x80;
+            while (byte < mText.size() &&
+                   (static_cast<unsigned char>(mText[byte]) & kContinuationMask) == kContinuation) {
+                ++byte;
+            }
+        }
+        return byte < mText.size() ? byte : std::string_view::npos;
+    }
+
+    std::string_view mText;
+    std::vector<std::size_t> mStarts = {0};
+};
+
+// The keys and values of a table, in the order the file writes them. toml++ sorts them by name.
+std::vector<std::pair<const toml::key*, const toml::node*>> InFileOrder(const toml::table& table) {
+    std::vector<std::pair<const toml::key*, const toml::node*>> entries;
+    for (const auto& [key, node] : table) {
+        entries.emplace_back(&key, &node);
+    }
+    std::ranges::stable_sort(entries, [](const auto& first, const auto& second) {
+        return Before(PositionOf(*first.first), PositionOf(*second.first));
+    });
+    return entries;
+}
+
+// The earliest position of `node` and of everything in it.
+FilePosition Earliest(const toml::node& node, FilePosition earliest) {
+    const auto consider = [&earliest](FilePosition position) {
+        if (position.mLine > 0 && (earliest.mLine == 0 || Before(position, earliest))) {
+            earliest = position;
+        }
+    };
+    consider(PositionOf(node));
+    if (const toml::table* table = node.as_table()) {
+        for (const auto& [key, value] : *table) {
+            consider(PositionOf(key));
+            earliest = Earliest(value, earliest);
+        }
+    } else if (const toml::array* array = node.as_array()) {
+        for (const toml::node& value : *array) {
+            earliest = Earliest(value, earliest);
+        }
+    }
+    return earliest;
+}
+
+// ---- The names a file uses
+// -----------------------------------------------------------------------
+
+constexpr std::array<std::string_view, 3> kTopKeys = {"format", "era", "sliders"};
+constexpr std::array<std::string_view, 6> kSliderKeys = {"value", "min",  "max",
+                                                         "step",  "unit", "label"};
+constexpr std::array<std::string_view, 7> kKindKeys = {
+    "belongs", "streets", "lots", "choices", "placement", "buildings", "based_on"};
+constexpr std::array<std::string_view, 2> kPlacementKeys = {"storeys", "storeys_at_most"};
+constexpr std::array<std::string_view, 2> kChoiceKeys = {"per", "from"};
+constexpr std::array<std::string_view, 3> kCaseKeys = {"do", "when", "chance"};
+constexpr std::array<std::string_view, 2> kBelongsKeys = {"when", "share"};
+constexpr std::array<std::string_view, 3> kLeftovers = {"green", "join", "cut"};
+constexpr std::array<std::string_view, 5> kPers = {"building", "lot", "pair", "block", "district"};
+constexpr std::array<ChoicePer, 5> kPerValues = {
+    ChoicePer::Building, ChoicePer::Lot, ChoicePer::Pair, ChoicePer::Block, ChoicePer::District};
+constexpr double kHundred = 100.0;
+
+// A rule's name starts with a capital letter, as the names of shapes do.
+bool IsRuleName(std::string_view key) {
+    return !key.empty() && key.front() >= 'A' && key.front() <= 'Z';
+}
+
+// The facts that exist in every section.
+std::vector<std::string> FactsEverywhere() {
+    std::vector<std::string> names;
+    for (const Fact& fact : Facts()) {
+        if (fact.mInLots && fact.mInPlacement && fact.mInBuildings) {
+            names.emplace_back(fact.mName);
+        }
+    }
+    return names;
+}
+
+// The facts the cases of a choice may use.
+std::vector<std::string> FactsForChoice(ChoicePer per) {
+    switch (per) {
+    case ChoicePer::District: {
+        // A District has many streets, so a choice for all of it can't ask about one.
+        std::vector<std::string> names = FactsEverywhere();
+        std::erase_if(names, [](const std::string& name) { return name.starts_with("street."); });
+        return names;
+    }
+    case ChoicePer::Block: {
+        std::vector<std::string> names = FactsEverywhere();
+        names.emplace_back("block.area");
+        names.emplace_back("block.depth");
+        return names;
+    }
+    case ChoicePer::Lot:
+    case ChoicePer::Pair:
+    case ChoicePer::Building:
+        break;
+    }
+    return FactsIn(Section::Lots);
+}
+
+// The ways a Value is made. GCC sees members as uninitialised when they are designated.
+Value NumberValue(double number) {
+    Value value;
+    value.mNumber = number;
+    return value;
+}
+
+Value CalculationValue(Calculation calculation) {
+    Value value;
+    value.mKind = ValueKind::Calculation;
+    value.mCalculation = std::move(calculation);
+    return value;
+}
+
+Value NameValue(Name name) {
+    Value value;
+    value.mKind = ValueKind::Name;
+    value.mName = std::move(name);
+    return value;
+}
+
+Value WordValue(std::string_view word) {
+    Value value;
+    value.mKind = ValueKind::Word;
+    value.mWord = word;
+    return value;
+}
+
+// ---- What the first pass finds ------------------------------------------------------------------
+
+// A key and its value, with the key path that names it.
+struct Entry {
+    std::string mName = {};
+    const toml::key* mKey = nullptr;
+    const toml::node* mNode = nullptr;
+    std::string mPath = {};
+};
+
+// A District Kind as the file writes it, with its values still unread.
+struct RawKind {
+    std::string mName = {};
+    FilePosition mFirst = {};
+    std::optional<Entry> mBasedOn = {};
+    std::optional<Entry> mBelongs = {};
+    std::optional<Entry> mStreets = {};
+    std::optional<Entry> mLots = {};
+    std::optional<Entry> mStoreys = {};
+    std::optional<Entry> mStoreysAtMost = {};
+    std::vector<Entry> mChoices = {};
+    std::vector<Entry> mPlacementRules = {};
+    std::vector<Entry> mBuildingsRules = {};
+};
+
+// `base`, with each entry of `own` in place of the one of the same name, and the others after it.
+std::vector<Entry> TakeOverOneByOne(const std::vector<Entry>& base, const std::vector<Entry>& own) {
+    std::vector<Entry> merged = base;
+    for (const Entry& entry : own) {
+        const auto same = std::ranges::find(merged, entry.mName, &Entry::mName);
+        if (same == merged.end()) {
+            merged.push_back(entry);
+        } else {
+            *same = entry;
+        }
+    }
+    return merged;
+}
+
+RawKind Merge(const RawKind& own, const RawKind& base) {
+    RawKind merged = own;
+    const auto takeWhole = [](std::optional<Entry>& entry, const std::optional<Entry>& from) {
+        if (!entry.has_value()) {
+            entry = from;
+        }
+    };
+    takeWhole(merged.mBelongs, base.mBelongs);
+    takeWhole(merged.mStreets, base.mStreets);
+    takeWhole(merged.mLots, base.mLots);
+    takeWhole(merged.mStoreys, base.mStoreys);
+    takeWhole(merged.mStoreysAtMost, base.mStoreysAtMost);
+    merged.mChoices = TakeOverOneByOne(base.mChoices, own.mChoices);
+    merged.mPlacementRules = TakeOverOneByOne(base.mPlacementRules, own.mPlacementRules);
+    merged.mBuildingsRules = TakeOverOneByOne(base.mBuildingsRules, own.mBuildingsRules);
+    return merged;
+}
+
+// A text of the file and where it stands.
+struct Text {
+    std::string_view mText;
+    FilePosition mPosition;
+    bool mExact = false;
+};
+
+// ---- The reader ---------------------------------------------------------------------------------
+
+class FileReader {
+public:
+    FileReader(std::string_view text, const toml::table& root) : mLines(text), mRoot(root) {}
+
+    Result<RuleFile> Read() {
+        // `format` comes before everything else: a file of another format may mean anything.
+        if (std::optional<Error> format = CheckFormat()) {
+            return Unexpected(std::move(*format));
+        }
+        RuleFile file;
+        std::vector<RawKind> kinds;
+        const toml::node* era = nullptr;
+        for (const auto& [key, node] : InFileOrder(mRoot)) {
+            const std::string_view name = key->str();
+            if (name == "format") {
+                continue;
+            }
+            if (name == "era") {
+                era = node;
+            } else if (name == "sliders") {
+                ReadSliders(*node, file);
+            } else if (const toml::table* table = node->as_table()) {
+                kinds.push_back(FindParts(*key, *table));
+            } else {
+                ReportUnknownKey(*key, "", kTopKeys);
+            }
+        }
+        if (era == nullptr) {
+            mMistakes.Add({1, 1}, "era", "the file needs an `era`, such as `era = \"Baroque\"`");
+        } else if (const std::optional<std::string_view> name = era->value<std::string_view>()) {
+            file.mEra = *name;
+        } else {
+            mMistakes.Add(PositionOf(*era), "era", "`era` must be a text");
+        }
+        std::ranges::stable_sort(kinds, [](const RawKind& first, const RawKind& second) {
+            return Before(first.mFirst, second.mFirst);
+        });
+        for (const RawKind& kind : kinds) {
+            if (std::optional<DistrictKind> read = ReadKind(kind, kinds)) {
+                file.mKinds.push_back(std::move(*read));
+            }
+        }
+        if (std::optional<Error> first = mMistakes.First()) {
+            return Unexpected(std::move(*first));
+        }
+        return file;
+    }
+
+private:
+    // ---- Mistakes
+
+    void Report(FilePosition position, const std::string& path, std::string message) {
+        mMistakes.Add(position, path, std::move(message));
+    }
+
+    void ReportUnknownKey(const toml::key& key, std::string_view path,
+                          std::span<const std::string_view> names, std::string_view hint = {}) {
+        std::string message = WithSuggestion(std::format("no key called `{}`", key.str()),
+                                             SuggestName(key.str(), names));
+        if (!hint.empty() && message.find("Did you mean") == std::string::npos) {
+            message += std::format(": {}", hint);
+        }
+        Report(PositionOf(key), Join(path, key.str()), std::move(message));
+    }
+
+    void CheckKeys(const toml::table& table, std::string_view path,
+                   std::span<const std::string_view> names) {
+        for (const auto& [key, node] : InFileOrder(table)) {
+            if (std::ranges::find(names, key->str()) == names.end()) {
+                ReportUnknownKey(*key, path, names);
+            }
+        }
+    }
+
+    // Whether the text names a Slider or choice that has a mistake of its own. A mistake that the
+    // text then seems to have may come from that one, so only that one is reported.
+    [[nodiscard]] bool NamesFailed(std::string_view text) const {
+        return std::ranges::any_of(Tokenise(text), [this](const Token& token) {
+            return token.mKind == TokenKind::Name &&
+                   std::ranges::find(mFailedNames, token.mText) != mFailedNames.end();
+        });
+    }
+
+    // Reports a mistake that the notation found in `text`, at offset `column` from 1.
+    void ReportInText(const Text& text, const std::string& path, const Error& error) {
+        if (!NamesFailed(text.mText)) {
+            Report(At(text, error.mColumn - 1), path, error.mMessage);
+        }
+    }
+
+    // The position of the code point at `offset` in a text, or of the text when it doesn't stand
+    // in the file as it is.
+    static FilePosition At(const Text& text, std::int64_t offset) {
+        return text.mExact ? Right(text.mPosition, offset) : text.mPosition;
+    }
+
+    template <class T>
+    static FilePosition At(const Located<T>& located, std::size_t offset) {
+        return located.mExact ? Right(located.mPosition, static_cast<std::int64_t>(offset))
+                              : located.mPosition;
+    }
+
+    // ---- Plain values
+
+    [[nodiscard]] std::optional<Text> TextOf(const toml::node& node) const {
+        const toml::value<std::string>* string = node.as_string();
+        if (string == nullptr) {
+            return std::nullopt;
+        }
+        const std::string_view value = string->get();
+        const FilePosition quote = PositionOf(node);
+        if (mLines.StandsAsItIs(quote, value)) {
+            return Text{.mText = value, .mPosition = Right(quote, 1), .mExact = true};
+        }
+        return Text{.mText = value, .mPosition = quote, .mExact = false};
+    }
+
+    // Reads a text with `read`, a function of the notation.
+    template <class T, class ReadFunction>
+    std::optional<Located<T>> ReadText(const Text& text, const std::string& path,
+                                       ReadFunction read) {
+        Result<T> result = read(text.mText);
+        if (!result) {
+            ReportInText(text, path, result.error());
+            return std::nullopt;
+        }
+        return Located<T>{.mValue = std::move(result).value(),
+                          .mPosition = text.mPosition,
+                          .mExact = text.mExact};
+    }
+
+    // A number, finite. `name` is what the message calls it.
+    std::optional<double> ReadNumber(const toml::node& node, const std::string& path,
+                                     std::string_view name) {
+        if (const toml::value<std::int64_t>* whole = node.as_integer()) {
+            return static_cast<double>(whole->get());
+        }
+        if (const toml::value<double>* number = node.as_floating_point()) {
+            const double value = number->get();
+            if (std::isnan(value)) {
+                Report(PositionOf(node), path, "`nan` is not a number a Rule File can use");
+                return std::nullopt;
+            }
+            if (std::isinf(value)) {
+                Report(PositionOf(node), path, "`inf` is not a number a Rule File can use");
+                return std::nullopt;
+            }
+            return value;
+        }
+        Report(PositionOf(node), path, std::format("`{}` must be a number", name));
+        return std::nullopt;
+    }
+
+    // A number from 0 to 100.
+    std::optional<double> ReadPercentage(const toml::node& node, const std::string& path,
+                                         std::string_view name) {
+        const std::optional<double> number = ReadNumber(node, path, name);
+        if (number.has_value() && (*number < 0.0 || *number > kHundred)) {
+            Report(PositionOf(node), path,
+                   std::format("`{}` is a percentage from 0 to 100, not {}", name,
+                               NumberText(*number)));
+            return std::nullopt;
+        }
+        return number;
+    }
+
+    // ---- The top of the file
+
+    [[nodiscard]] std::optional<Error> CheckFormat() const {
+        const toml::node* format = mRoot.get("format");
+        const auto mistake = [](FilePosition position, std::string message) {
+            return Error{.mCode = ErrorCode::RuleFileInvalid,
+                         .mMessage = std::move(message),
+                         .mKeyPath = "format",
+                         .mLine = position.mLine,
+                         .mColumn = position.mColumn};
+        };
+        if (format == nullptr) {
+            return mistake({1, 1}, "the file needs `format = 1` at its top");
+        }
+        const toml::value<std::int64_t>* number = format->as_integer();
+        if (number == nullptr) {
+            return mistake(PositionOf(*format), "`format` must be a whole number, such as 1");
+        }
+        if (number->get() != 1) {
+            return mistake(
+                PositionOf(*format),
+                std::format("format {} is not one this program reads. It reads format 1.",
+                            number->get()));
+        }
+        return std::nullopt;
+    }
+
+    void ReadSliders(const toml::node& node, RuleFile& file) {
+        const toml::table* sliders = node.as_table();
+        if (sliders == nullptr) {
+            Report(PositionOf(node), "sliders", "`sliders` must be a table");
+            return;
+        }
+        for (const auto& [key, value] : InFileOrder(*sliders)) {
+            const std::string path = Join("sliders", key->str());
+            const std::size_t before = mMistakes.Count();
+            SliderDefinition slider = ReadSlider(*key, *value, path);
+            if (mMistakes.Count() != before) {
+                mFailedNames.push_back(slider.mName);
+            }
+            const bool usable = std::isfinite(slider.mMax) && slider.mMax >= 0.0;
+            mSliders.push_back(Slider{
+                .mName = slider.mName, .mUnit = slider.mUnit, .mMax = usable ? slider.mMax : 0.0});
+            file.mSliders.push_back(std::move(slider));
+        }
+    }
+
+    SliderDefinition ReadSlider(const toml::key& key, const toml::node& node,
+                                const std::string& path) {
+        SliderDefinition slider{.mName = std::string(key.str()), .mPosition = PositionOf(key)};
+        const toml::table* table = node.as_table();
+        if (table == nullptr) {
+            Report(PositionOf(node), path,
+                   "a Slider is a table with `value`, `min`, `max`, `step`, `unit` and `label`");
+            return slider;
+        }
+        CheckKeys(*table, path, kSliderKeys);
+        bool complete = true;
+        const auto field = [&](std::string_view name) -> const toml::node* {
+            const toml::node* found = table->get(name);
+            if (found == nullptr) {
+                Report(PositionOf(key), path,
+                       std::format("the Slider `{}` needs `{}`", key.str(), name));
+                complete = false;
+            }
+            return found;
+        };
+        const auto number = [&](std::string_view name, double& target) -> const toml::node* {
+            const toml::node* found = field(name);
+            if (found != nullptr) {
+                if (const std::optional<double> read = ReadNumber(*found, Join(path, name), name)) {
+                    target = *read;
+                } else {
+                    complete = false;
+                }
+            }
+            return found;
+        };
+        const toml::node* value = number("value", slider.mValue);
+        const toml::node* min = number("min", slider.mMin);
+        const toml::node* max = number("max", slider.mMax);
+        const toml::node* step = number("step", slider.mStep);
+        if (const toml::node* unit = field("unit")) {
+            const std::optional<std::string_view> text = unit->value<std::string_view>();
+            if (text == "m") {
+                slider.mUnit = SliderUnit::Metres;
+            } else if (text == "%") {
+                slider.mUnit = SliderUnit::Percent;
+            } else {
+                Report(PositionOf(*unit), Join(path, "unit"), "`unit` is \"m\" or \"%\"");
+                complete = false;
+            }
+        }
+        if (const toml::node* label = field("label")) {
+            if (const std::optional<std::string_view> text = label->value<std::string_view>()) {
+                slider.mLabel = *text;
+            } else {
+                Report(PositionOf(*label), Join(path, "label"), "`label` must be a text");
+            }
+        }
+        if (!complete) {
+            return slider;
+        }
+        if (slider.mMin < 0.0) {
+            Report(PositionOf(*min), Join(path, "min"), "`min` of a Slider can't be below 0");
+        }
+        if (slider.mUnit == SliderUnit::Percent && slider.mMax > kHundred) {
+            Report(PositionOf(*max), Join(path, "max"),
+                   "`max` of a Slider in percent can't be above 100");
+        }
+        if (slider.mValue < slider.mMin || slider.mValue > slider.mMax) {
+            Report(PositionOf(*value), Join(path, "value"),
+                   std::format("`value` {} is outside the limits of `{}`, {} to {}",
+                               NumberText(slider.mValue), slider.mName, NumberText(slider.mMin),
+                               NumberText(slider.mMax)));
+        }
+        if (slider.mStep <= 0.0) {
+            Report(PositionOf(*step), Join(path, "step"), "`step` must be above 0");
+        }
+        return slider;
+    }
+
+    // ---- The first pass over a District Kind: its parts, still unread
+
+    // The entries of a table that a key holds, or none when it holds something else.
+    const toml::table* TableOf(const toml::key& key, const toml::node& node,
+                               const std::string& path) {
+        const toml::table* table = node.as_table();
+        if (table == nullptr) {
+            Report(PositionOf(node), path, std::format("`{}` must be a table", key.str()));
+        }
+        return table;
+    }
+
+    RawKind FindParts(const toml::key& kindKey, const toml::table& table) {
+        RawKind kind{.mName = std::string(kindKey.str()),
+                     .mFirst = Earliest(table, PositionOf(kindKey))};
+        const std::string& kindPath = kind.mName;
+        const auto entry = [](const toml::key& key, const toml::node& node, std::string path) {
+            return Entry{.mName = std::string(key.str()),
+                         .mKey = &key,
+                         .mNode = &node,
+                         .mPath = std::move(path)};
+        };
+        for (const auto& [key, node] : InFileOrder(table)) {
+            const std::string_view name = key->str();
+            const std::string path = Join(kindPath, name);
+            if (name == "based_on") {
+                kind.mBasedOn = entry(*key, *node, path);
+            } else if (name == "belongs") {
+                kind.mBelongs = entry(*key, *node, path);
+            } else if (name == "streets" || name == "lots") {
+                if (TableOf(*key, *node, path) != nullptr) {
+                    (name == "streets" ? kind.mStreets : kind.mLots) = entry(*key, *node, path);
+                }
+            } else if (name == "choices") {
+                if (const toml::table* choices = TableOf(*key, *node, path)) {
+                    for (const auto& [choiceKey, choice] : InFileOrder(*choices)) {
+                        kind.mChoices.push_back(
+                            entry(*choiceKey, *choice, Join(path, choiceKey->str())));
+                    }
+                }
+            } else if (name == "placement") {
+                if (const toml::table* placement = TableOf(*key, *node, path)) {
+                    for (const auto& [partKey, part] : InFileOrder(*placement)) {
+                        const std::string_view partName = partKey->str();
+                        const std::string partPath = Join(path, partName);
+                        if (partName == "storeys") {
+                            kind.mStoreys = entry(*partKey, *part, partPath);
+                        } else if (partName == "storeys_at_most") {
+                            kind.mStoreysAtMost = entry(*partKey, *part, partPath);
+                        } else if (IsRuleName(partName)) {
+                            kind.mPlacementRules.push_back(entry(*partKey, *part, partPath));
+                        } else {
+                            ReportUnknownKey(*partKey, path, kPlacementKeys,
+                                             "the name of a rule starts with a capital letter");
+                        }
+                    }
+                }
+            } else if (name == "buildings") {
+                if (const toml::table* buildings = TableOf(*key, *node, path)) {
+                    for (const auto& [ruleKey, rule] : InFileOrder(*buildings)) {
+                        if (IsRuleName(ruleKey->str())) {
+                            kind.mBuildingsRules.push_back(
+                                entry(*ruleKey, *rule, Join(path, ruleKey->str())));
+                        } else {
+                            ReportUnknownKey(*ruleKey, path, {},
+                                             "the name of a rule starts with a capital letter");
+                        }
+                    }
+                }
+            } else {
+                ReportUnknownKey(*key, kindPath, kKindKeys);
+            }
+        }
+        return kind;
+    }
+
+    // ---- The second pass over a District Kind: its values, read as it sees them
+
+    // The kind that `kind` is based on, or `kind` itself when it is based on none. Null after a
+    // mistake.
+    const RawKind* FindBase(const RawKind& kind, const std::vector<RawKind>& kinds) {
+        if (!kind.mBasedOn.has_value()) {
+            return &kind;
+        }
+        const Entry& basedOn = *kind.mBasedOn;
+        const std::optional<std::string_view> name = basedOn.mNode->value<std::string_view>();
+        if (!name.has_value()) {
+            Report(PositionOf(*basedOn.mNode), basedOn.mPath,
+                   "`based_on` must be the name of a District Kind");
+            return nullptr;
+        }
+        const auto base = std::ranges::find(kinds, *name, &RawKind::mName);
+        if (base == kinds.end()) {
+            std::vector<std::string_view> names;
+            for (const RawKind& other : kinds) {
+                if (other.mName != kind.mName) {
+                    names.emplace_back(other.mName);
+                }
+            }
+            Report(PositionOf(*basedOn.mKey), basedOn.mPath,
+                   WithSuggestion(std::format("no District Kind called `{}`", *name),
+                                  SuggestName(*name, names)));
+            return nullptr;
+        }
+        if (base->mBasedOn.has_value()) {
+            Report(PositionOf(*basedOn.mKey), basedOn.mPath,
+                   std::format("`{}` is based on another District Kind itself, and a District "
+                               "Kind can only be based on one that isn't",
+                               *name));
+            return nullptr;
+        }
+        return &*base;
+    }
+
+    std::optional<DistrictKind> ReadKind(const RawKind& own, const std::vector<RawKind>& kinds) {
+        const RawKind* base = FindBase(own, kinds);
+        if (base == nullptr) {
+            // Without its base, most of what the kind names would seem to be missing.
+            return std::nullopt;
+        }
+        const RawKind kind = base == &own ? own : Merge(own, *base);
+        DistrictKind read{.mName = kind.mName};
+        if (base != &own) {
+            read.mBasedOn = base->mName;
+        }
+        const std::vector<std::string> failedBefore = mFailedNames;
+
+        // The choices come first, because the other texts need their results.
+        std::vector<Choice> choices;
+        std::vector<std::optional<ChoicePer>> pers;
+        for (const Entry& entry : kind.mChoices) {
+            choices.push_back(Choice{.mName = entry.mName});
+            pers.emplace_back(std::nullopt);
+        }
+        for (std::size_t i = 0; i < kind.mChoices.size(); ++i) {
+            for (Choice& choice : choices) {
+                choice.mAllowed = false;
+            }
+            std::optional<ChoiceDefinition> choice = ReadChoice(kind.mChoices[i], choices);
+            if (choice.has_value()) {
+                pers[i] = choice->mPer;
+                choices[i].mResults = choice->mResults;
+                read.mChoices.push_back(std::move(*choice));
+            } else {
+                mFailedNames.push_back(kind.mChoices[i].mName);
+            }
+        }
+
+        std::vector<std::string> placementRules;
+        for (const Entry& entry : kind.mPlacementRules) {
+            placementRules.push_back(entry.mName);
+        }
+        std::vector<std::string> buildingsRules;
+        for (const Entry& entry : kind.mBuildingsRules) {
+            buildingsRules.push_back(entry.mName);
+        }
+        const auto scope = [&](std::vector<std::string> facts, auto allowed) {
+            Scope made{.mSliders = mSliders, .mChoices = choices, .mFacts = std::move(facts)};
+            for (std::size_t i = 0; i < made.mChoices.size(); ++i) {
+                made.mChoices[i].mAllowed = pers[i].has_value() && allowed(*pers[i]);
+            }
+            return made;
+        };
+        const auto none = [](ChoicePer) {
+            return false;
+        };
+        const auto all = [](ChoicePer) {
+            return true;
+        };
+
+        if (kind.mBelongs.has_value()) {
+            read.mBelongs = ReadBelongs(*kind.mBelongs, scope(FactsEverywhere(), none));
+        }
+        if (kind.mStreets.has_value()) {
+            read.mStreets = ReadTechnique(
+                *kind.mStreets,
+                scope(FactsEverywhere(), [](ChoicePer per) { return per == ChoicePer::District; }));
+        }
+        if (kind.mLots.has_value()) {
+            read.mLots =
+                ReadTechnique(*kind.mLots, scope(FactsIn(Section::Lots), [](ChoicePer per) {
+                    return per != ChoicePer::Building;
+                }));
+        }
+        if (kind.mStoreys.has_value()) {
+            // A side wing can be lower than its Main Building.
+            std::vector<std::string> facts = FactsIn(Section::Placement);
+            facts.emplace_back("building.part");
+            const Entry& entry = *kind.mStoreys;
+            const Scope storeys = scope(std::move(facts), all);
+            read.mStoreys =
+                ReadCases<Storeys>(*entry.mNode, entry.mPath, storeys,
+                                   [this](const toml::node& node, const std::string& path,
+                                          const Scope& in) { return ReadStoreys(node, path, in); });
+        }
+        if (kind.mStoreysAtMost.has_value()) {
+            const Entry& entry = *kind.mStoreysAtMost;
+            const Scope atMost = scope(FactsIn(Section::Placement), none);
+            read.mStoreysAtMost = ReadCases<Calculation>(
+                *entry.mNode, entry.mPath, atMost,
+                [this](const toml::node& node, const std::string& path, const Scope& in) {
+                    return ReadCalculationValue(node, path, in);
+                });
+        }
+        Scope placement = scope(FactsIn(Section::Placement), all);
+        placement.mSection = Section::Placement;
+        placement.mRules = placementRules;
+        read.mPlacementRules = ReadRules(kind.mPlacementRules, placement);
+        Scope buildings = scope(FactsIn(Section::Buildings), all);
+        buildings.mSection = Section::Buildings;
+        buildings.mRules = buildingsRules;
+        read.mBuildingsRules = ReadRules(kind.mBuildingsRules, buildings);
+
+        mFailedNames = failedBefore;
+        return read;
+    }
+
+    // ---- Cases
+
+    // Reads a value: a list of cases, or a plain value that becomes one case. `readDo` reads what
+    // a case gives, `do`, from a node and its path.
+    template <class T, class ReadDo>
+    Cases<T> ReadCases(const toml::node& node, const std::string& path, const Scope& scope,
+                       ReadDo readDo) {
+        const toml::array* list = node.as_array();
+        if (list == nullptr) {
+            std::optional<Located<T>> value = readDo(node, path, scope);
+            if (!value.has_value()) {
+                return {};
+            }
+            return {Case<T>{.mDo = std::move(*value)}};
+        }
+        if (list->empty()) {
+            Report(PositionOf(node), path, "a list of cases needs at least one case");
+        }
+        Cases<T> cases;
+        for (std::size_t i = 0; i < list->size(); ++i) {
+            const toml::node& element = *list->get(i);
+            const std::string casePath = Indexed(path, i);
+            const toml::table* table = element.as_table();
+            if (table == nullptr) {
+                Report(PositionOf(element), casePath,
+                       "a case is a table, such as `{ when = \"street.main\", do = ... }`");
+                continue;
+            }
+            CheckKeys(*table, casePath, kCaseKeys);
+            Case<T> read;
+            bool complete = true;
+            if (const toml::node* when = table->get("when")) {
+                read.mWhen = ReadConditionValue(*when, Join(casePath, "when"), scope);
+                complete = complete && read.mWhen.has_value();
+            }
+            if (const toml::node* chance = table->get("chance")) {
+                read.mChance = ReadChance(*chance, Join(casePath, "chance"), scope);
+                complete = complete && read.mChance.has_value();
+            }
+            if (const toml::node* what = table->get("do")) {
+                std::optional<Located<T>> value = readDo(*what, Join(casePath, "do"), scope);
+                if (value.has_value()) {
+                    read.mDo = std::move(*value);
+                } else {
+                    complete = false;
+                }
+            } else {
+                Report(PositionOf(element), casePath, "a case needs `do`");
+                complete = false;
+            }
+            if (complete) {
+                cases.push_back(std::move(read));
+            }
+        }
+        return cases;
+    }
+
+    std::optional<Located<Condition>>
+    ReadConditionValue(const toml::node& node, const std::string& path, const Scope& scope) {
+        const std::optional<Text> text = TextOf(node);
+        if (!text.has_value()) {
+            Report(PositionOf(node), path, "`when` must be a text with a condition");
+            return std::nullopt;
+        }
+        return ReadText<Condition>(*text, path, [&scope](std::string_view condition) {
+            return ReadCondition(condition, scope);
+        });
+    }
+
+    std::optional<Located<Calculation>> ReadChance(const toml::node& node, const std::string& path,
+                                                   const Scope& scope) {
+        if (node.is_number()) {
+            const std::optional<double> percent = ReadPercentage(node, path, "chance");
+            if (!percent.has_value()) {
+                return std::nullopt;
+            }
+            return Located<Calculation>{.mValue = Calculation{.mNumber = *percent},
+                                        .mPosition = PositionOf(node)};
+        }
+        const std::optional<Text> text = TextOf(node);
+        if (!text.has_value()) {
+            Report(PositionOf(node), path,
+                   "`chance` must be a percentage, or a text with a calculation");
+            return std::nullopt;
+        }
+        return ReadText<Calculation>(*text, path, [&scope](std::string_view calculation) {
+            return ReadCalculation(calculation, scope);
+        });
+    }
+
+    // A calculation, or a number that becomes one.
+    std::optional<Located<Calculation>>
+    ReadCalculationValue(const toml::node& node, const std::string& path, const Scope& scope) {
+        if (node.is_number()) {
+            const std::optional<double> number = ReadNumber(node, path, "the value");
+            if (!number.has_value()) {
+                return std::nullopt;
+            }
+            return Located<Calculation>{.mValue = Calculation{.mNumber = *number},
+                                        .mPosition = PositionOf(node)};
+        }
+        const std::optional<Text> text = TextOf(node);
+        if (!text.has_value()) {
+            Report(PositionOf(node), path,
+                   "the value must be a number or a text with a calculation");
+            return std::nullopt;
+        }
+        return ReadText<Calculation>(*text, path, [&scope](std::string_view calculation) {
+            return ReadCalculation(calculation, scope);
+        });
+    }
+
+    // ---- The parts of a District Kind
+
+    std::optional<ChoiceDefinition> ReadChoice(const Entry& entry, const std::vector<Choice>& all) {
+        const std::size_t before = mMistakes.Count();
+        const toml::table* table = entry.mNode->as_table();
+        if (table == nullptr) {
+            Report(PositionOf(*entry.mNode), entry.mPath,
+                   "a choice is a table with `per` and `from`");
+            return std::nullopt;
+        }
+        CheckKeys(*table, entry.mPath, kChoiceKeys);
+        ChoiceDefinition choice{.mName = entry.mName};
+        const toml::node* per = table->get("per");
+        const toml::node* from = table->get("from");
+        for (const auto& [name, node] : {std::pair{"per", per}, std::pair{"from", from}}) {
+            if (node == nullptr) {
+                Report(PositionOf(*entry.mKey), entry.mPath,
+                       std::format("the choice `{}` needs `{}`", entry.mName, name));
+            }
+        }
+        if (per == nullptr || from == nullptr) {
+            return std::nullopt;
+        }
+        const std::string perPath = Join(entry.mPath, "per");
+        const std::optional<std::string_view> perText = per->value<std::string_view>();
+        const auto found = perText.has_value() ? std::ranges::find(kPers, *perText) : kPers.end();
+        if (found == kPers.end()) {
+            Report(
+                PositionOf(*per), perPath,
+                WithSuggestion("`per` is `building`, `lot`, `pair`, `block` or `district`",
+                               perText.has_value() ? SuggestName(*perText, kPers) : std::nullopt));
+            return std::nullopt;
+        }
+        choice.mPer = kPerValues[static_cast<std::size_t>(found - kPers.begin())];
+
+        // A choice can't ask about another choice: all of them stay out.
+        Scope scope{.mSliders = mSliders, .mChoices = all, .mFacts = FactsForChoice(choice.mPer)};
+        const std::string fromPath = Join(entry.mPath, "from");
+        choice.mFrom =
+            ReadCases<Shares>(*from, fromPath, scope,
+                              [this](const toml::node& node, const std::string& path,
+                                     const Scope& in) { return ReadSharesValue(node, path, in); });
+        if (mMistakes.Count() != before) {
+            return std::nullopt;
+        }
+        // The results of a choice are all numbers or all words, over all its shares.
+        for (std::size_t i = 0; i < choice.mFrom.size(); ++i) {
+            const Located<Shares>& shares = choice.mFrom[i].mDo;
+            const std::string path = from->is_array() ? Join(Indexed(fromPath, i), "do") : fromPath;
+            for (const Share& share : shares.mValue.mParts) {
+                const bool word = std::holds_alternative<std::string>(share.mResult);
+                if (!choice.mResults.empty() &&
+                    word != std::holds_alternative<std::string>(choice.mResults.front())) {
+                    Report(At(shares, share.mOffset), path,
+                           std::format("the results of `{}` must be all numbers or all words, and "
+                                       "`{}` is a {}",
+                                       choice.mName, ResultText(share.mResult),
+                                       word ? "word" : "number"));
+                    return std::nullopt;
+                }
+                if (std::ranges::none_of(choice.mResults, [&share](const NumberOrWord& result) {
+                        return SameResult(result, share.mResult);
+                    })) {
+                    choice.mResults.push_back(share.mResult);
+                }
+            }
+        }
+        return choice;
+    }
+
+    std::optional<Located<Shares>> ReadSharesValue(const toml::node& node, const std::string& path,
+                                                   const Scope& scope) {
+        const std::optional<Text> text = TextOf(node);
+        if (!text.has_value()) {
+            Report(PositionOf(node), path,
+                   "a choice is picked from shares in a text, such as \"60%: brick | rest: "
+                   "ochre\"");
+            return std::nullopt;
+        }
+        return ReadText<Shares>(
+            *text, path, [&scope](std::string_view shares) { return ReadShares(shares, scope); });
+    }
+
+    std::vector<BelongsCase> ReadBelongs(const Entry& entry, const Scope& scope) {
+        std::vector<BelongsCase> cases;
+        const toml::array* list = entry.mNode->as_array();
+        if (list == nullptr) {
+            Report(PositionOf(*entry.mNode), entry.mPath,
+                   "`belongs` is a list of cases, such as `[{ when = \"rank is village\", share = "
+                   "60 }]`");
+            return cases;
+        }
+        for (std::size_t i = 0; i < list->size(); ++i) {
+            const toml::node& element = *list->get(i);
+            const std::string path = Indexed(entry.mPath, i);
+            const toml::table* table = element.as_table();
+            if (table == nullptr) {
+                Report(PositionOf(element), path,
+                       "a case of `belongs` is a table with `when` and `share`");
+                continue;
+            }
+            CheckKeys(*table, path, kBelongsKeys);
+            const toml::node* when = table->get("when");
+            const toml::node* share = table->get("share");
+            for (const auto& [name, node] : {std::pair{"when", when}, std::pair{"share", share}}) {
+                if (node == nullptr) {
+                    Report(PositionOf(element), path,
+                           std::format("a case of `belongs` needs `{}`", name));
+                }
+            }
+            if (when == nullptr || share == nullptr) {
+                continue;
+            }
+            std::optional<Located<Condition>> condition =
+                ReadConditionValue(*when, Join(path, "when"), scope);
+            const std::optional<double> percent =
+                ReadPercentage(*share, Join(path, "share"), "share");
+            if (condition.has_value() && percent.has_value()) {
+                cases.push_back(
+                    BelongsCase{.mWhen = std::move(*condition),
+                                .mShare = Located<double>{.mValue = *percent,
+                                                          .mPosition = PositionOf(*share)}});
+            }
+        }
+        return cases;
+    }
+
+    std::optional<Technique> ReadTechnique(const Entry& entry, const Scope& scope) {
+        Technique technique;
+        for (const auto& [key, node] : InFileOrder(*entry.mNode->as_table())) {
+            const std::string path = Join(entry.mPath, key->str());
+            TechniqueValue value{.mKey = std::string(key->str())};
+            if (key->str() == "leftover") {
+                value.mValue =
+                    ReadCases<Value>(*node, path, scope,
+                                     [this](const toml::node& what, const std::string& at,
+                                            const Scope&) { return ReadLeftover(what, at); });
+            } else {
+                value.mValue = ReadCases<Value>(
+                    *node, path, scope,
+                    [this](const toml::node& what, const std::string& at, const Scope& in) {
+                        return ReadTechniqueValue(what, at, in);
+                    });
+            }
+            technique.mValues.push_back(std::move(value));
+        }
+        return technique;
+    }
+
+    std::optional<Located<Value>> ReadLeftover(const toml::node& node, const std::string& path) {
+        const std::optional<std::string_view> word = node.value<std::string_view>();
+        if (!word.has_value() || std::ranges::find(kLeftovers, *word) == kLeftovers.end()) {
+            Report(
+                PositionOf(node), path,
+                WithSuggestion("`leftover` is `green`, `join` or `cut`",
+                               word.has_value() ? SuggestName(*word, kLeftovers) : std::nullopt));
+            return std::nullopt;
+        }
+        return Located<Value>{.mValue = WordValue(*word), .mPosition = PositionOf(node)};
+    }
+
+    // A value of a technique: a number, a calculation, the bare name of a Slider or a choice, or a
+    // plain word for the technique.
+    std::optional<Located<Value>> ReadTechniqueValue(const toml::node& node,
+                                                     const std::string& path, const Scope& scope) {
+        if (node.is_number()) {
+            const std::optional<double> number = ReadNumber(node, path, "the value");
+            if (!number.has_value()) {
+                return std::nullopt;
+            }
+            return Located<Value>{.mValue = NumberValue(*number), .mPosition = PositionOf(node)};
+        }
+        const std::optional<Text> text = TextOf(node);
+        if (!text.has_value()) {
+            Report(PositionOf(node), path, "a value is a number, a text or a list of cases");
+            return std::nullopt;
+        }
+        const std::vector<Token> tokens = Tokenise(text->mText);
+        if (tokens.size() == 2 && tokens[0].mKind == TokenKind::Name) {
+            const std::string_view word = tokens[0].mText;
+            Name name{.mText = std::string(word), .mOffset = tokens[0].mOffset};
+            const auto slider = std::ranges::find(scope.mSliders, word, &Slider::mName);
+            const auto choice = std::ranges::find(scope.mChoices, word, &Choice::mName);
+            const auto located = [&text](Value value) {
+                return Located<Value>{.mValue = std::move(value),
+                                      .mPosition = text->mPosition,
+                                      .mExact = text->mExact};
+            };
+            if (slider != scope.mSliders.end()) {
+                name.mKind = NameKind::Slider;
+                name.mIndex = static_cast<std::size_t>(slider - scope.mSliders.begin());
+                return located(NameValue(std::move(name)));
+            }
+            if (choice != scope.mChoices.end() && choice->mAllowed) {
+                name.mKind = NameKind::Choice;
+                name.mIndex = static_cast<std::size_t>(choice - scope.mChoices.begin());
+                return located(NameValue(std::move(name)));
+            }
+            // A name with a dot is a fact, and the calculation says what is wrong with it.
+            if (choice == scope.mChoices.end() && word.find('.') == std::string_view::npos) {
+                return located(WordValue(word));
+            }
+        }
+        std::optional<Located<Calculation>> calculation =
+            ReadText<Calculation>(*text, path, [&scope](std::string_view value) {
+                return ReadCalculation(value, scope);
+            });
+        if (!calculation.has_value()) {
+            return std::nullopt;
+        }
+        return Located<Value>{.mValue = CalculationValue(std::move(calculation->mValue)),
+                              .mPosition = calculation->mPosition,
+                              .mExact = calculation->mExact};
+    }
+
+    // The storeys: a calculation, or shares whose results are numbers.
+    std::optional<Located<Storeys>> ReadStoreys(const toml::node& node, const std::string& path,
+                                                const Scope& scope) {
+        const std::optional<Text> text = TextOf(node);
+        if (!text.has_value() || text->mText.find(':') == std::string_view::npos) {
+            std::optional<Located<Calculation>> calculation =
+                ReadCalculationValue(node, path, scope);
+            if (!calculation.has_value()) {
+                return std::nullopt;
+            }
+            return Located<Storeys>{.mValue = std::move(calculation->mValue),
+                                    .mPosition = calculation->mPosition,
+                                    .mExact = calculation->mExact};
+        }
+        std::optional<Located<Shares>> shares = ReadText<Shares>(
+            *text, path, [&scope](std::string_view value) { return ReadShares(value, scope); });
+        if (!shares.has_value()) {
+            return std::nullopt;
+        }
+        for (const Share& share : shares->mValue.mParts) {
+            if (const std::string* word = std::get_if<std::string>(&share.mResult)) {
+                Report(At(*shares, share.mOffset), path,
+                       std::format("the results of `storeys` must be numbers, and `{}` is a word",
+                                   *word));
+                return std::nullopt;
+            }
+        }
+        return Located<Storeys>{.mValue = std::move(shares->mValue),
+                                .mPosition = shares->mPosition,
+                                .mExact = shares->mExact};
+    }
+
+    std::vector<RuleDefinition> ReadRules(const std::vector<Entry>& entries, const Scope& scope) {
+        std::vector<RuleDefinition> rules;
+        for (const Entry& entry : entries) {
+            rules.push_back(RuleDefinition{
+                .mName = entry.mName,
+                .mCases = ReadCases<Rule>(
+                    *entry.mNode, entry.mPath, scope,
+                    [this](const toml::node& node, const std::string& path, const Scope& in) {
+                        return ReadRuleValue(node, path, in);
+                    })});
+        }
+        return rules;
+    }
+
+    std::optional<Located<Rule>> ReadRuleValue(const toml::node& node, const std::string& path,
+                                               const Scope& scope) {
+        const std::optional<Text> text = TextOf(node);
+        if (!text.has_value()) {
+            Report(PositionOf(node), path,
+                   node.is_number() ? "a rule is a text, such as \"Court\", not a number"
+                                    : "a rule is a text, such as \"Court\", or a list of cases");
+            return std::nullopt;
+        }
+        return ReadText<Rule>(*text, path,
+                              [&scope](std::string_view rule) { return ReadRule(rule, scope); });
+    }
+
+    Lines mLines;
+    const toml::table& mRoot;
+    Mistakes mMistakes;
+    // The Sliders as the notation sees them, in file order.
+    std::vector<Slider> mSliders;
+    // The Sliders, and while a District Kind is read its choices, that have mistakes of their own.
+    std::vector<std::string> mFailedNames;
+};
+
+} // namespace
+
+Result<RuleFile> ReadRuleFile(std::string_view text) noexcept {
+    toml::parse_result parsed = toml::parse(text);
+    if (!parsed) {
+        const toml::parse_error& error = parsed.error();
+        const FilePosition position = PositionOf(error.source().begin);
+        return Unexpected(Error{
+            .mCode = ErrorCode::RuleFileInvalid,
+            .mMessage = std::format("the file is not valid TOML: {}", error.description()),
+            .mLine = std::max(position.mLine, std::int32_t{1}),
+            .mColumn = std::max(position.mColumn, std::int32_t{1}),
+        });
+    }
+    return FileReader(text, parsed.table()).Read();
+}
+
+} // namespace CityGrammar::Detail
