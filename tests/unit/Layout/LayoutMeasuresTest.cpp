@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 using CityGrammar::Detail::CheckLayout;
@@ -16,6 +17,7 @@ using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutMeasures;
 using CityGrammar::Detail::MeasureLayout;
 using CityGrammar::Detail::Measures;
+using CityGrammar::Detail::MeasuresTable;
 using CityGrammar::Detail::Spread;
 using ExampleLayout::RectangleM;
 
@@ -237,4 +239,34 @@ TEST(LayoutMeasures, LeavesOutTheStoreysWhereThereIsNoMainBuilding) {
     const LayoutMeasures measures = MeasureChecked(layout);
     EXPECT_FALSE(measures.mSettlement.mMainBuildingStoreys.has_value());
     ExpectSpread(measures.mSettlement.mLotBuiltShare, 0.0, 0.0, 144.0 / 1020.0);
+}
+
+TEST(LayoutMeasures, WritesTheMeasuresOfTheExampleAsATable) {
+    // Each line is split in three, after the columns `Blocks m2` and `Other`.
+    const std::string expected = "            Area m2  Streets m2  Streets %  Blocks m2"
+                                 "  Blocks %  Footprints m2  Footprints %  Main  Other"
+                                 "  Block sizes m2    Lot sizes m2    Lot built %  Storeys\n"
+                                 "District 0    10000        1900       19.0       8100"
+                                 "      81.0           1608          16.1     4      1"
+                                 "  8100/8100/8100  1020/1020/5040  9.5/25.9/49.4    2/2/3\n"
+                                 "District 1    57600        5700        9.9      14032"
+                                 "      24.4           1600           2.8     4      0"
+                                 "  3996/4096/5940  2904/3036/4096  9.8/10.0/13.8    2/2/4\n"
+                                 "Settlement    67600        7600       11.2      22132"
+                                 "      32.7           3208           4.7     8      1"
+                                 "  3996/4096/8100  1020/2904/5040  9.5/13.2/49.4    2/2/4\n";
+    EXPECT_EQ(MeasuresTable(MeasureExample()), expected);
+}
+
+TEST(LayoutMeasures, WritesOnlyTheHeaderAndTheSettlementForAnEmptyLayout) {
+    const std::optional<LayoutMeasures> measures = MeasureLayout(Layout{});
+    ASSERT_TRUE(measures.has_value());
+    // Each line is split in three, after the columns `Blocks m2` and `Other`.
+    const std::string expected = "            Area m2  Streets m2  Streets %  Blocks m2"
+                                 "  Blocks %  Footprints m2  Footprints %  Main  Other"
+                                 "  Block sizes m2  Lot sizes m2  Lot built %  Storeys\n"
+                                 "Settlement        0           0          -          0"
+                                 "         -              0             -     0      0"
+                                 "               -             -            -        -\n";
+    EXPECT_EQ(MeasuresTable(*measures), expected);
 }
