@@ -15,4 +15,4 @@ The price is that no street is ever cut through an older District, and that a Se
 - **An exact number of Main Buildings**: every change to a Lot rule would move everything outside that District.
 - **Keeping Lots and buildings in place when their streets change**: we found no published method that fully solves this.
 - **Simulating the growth over the years**: published simulations take minutes, and small changes alter the whole place. A candidate for v2.
-- **Letting a later Phase rebuild an old centre**: a candidate for v2. It could become another sort of Phase.
+- **Letting a later Phase rebuild an older District**: a candidate for v2. It could become another sort of Phase.

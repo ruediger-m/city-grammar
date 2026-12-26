@@ -4,7 +4,7 @@ Six steps make a Settlement. Their order is fixed in C++, and each one works onl
 
 | Step | Produces | Decided by |
 |---|---|---|
-| **Growth** | The centre, the Main Streets, and the Districts with their outline, Era and District Kind | Code, with the Phases and with numbers from the Rule File |
+| **Growth** | The Centre, the Main Streets, and the Districts with their outline, Era and District Kind | Code, with the Phases and with numbers from the Rule File |
 | **Streets** | The smaller streets of each District | A technique the Rule File picks by name, with its numbers |
 | **Blocks** | The Blocks between the streets | Code alone |
 | **Lots** | Blocks cut into Lots, or left whole | A technique the Rule File picks by name, with its numbers |

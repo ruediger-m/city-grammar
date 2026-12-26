@@ -66,7 +66,7 @@ void ExpectNoSizes(const Measures& measures) {
     EXPECT_FALSE(measures.mMainBuildingStoreys.has_value());
 }
 
-// The example with Block 4 added in District 1, north of the old centre, as one Lot of
+// The example with Block 4 added in District 1, north of the older District, as one Lot of
 // 66 m by 66 m without Footprints.
 Layout ExampleWithEmptyLot() {
     Layout layout = ExampleLayout::Example();
@@ -86,7 +86,7 @@ TEST(LayoutMeasures, GivesOneEntryForEachDistrict) {
     EXPECT_EQ(MeasureExample().mDistricts.size(), 2U);
 }
 
-TEST(LayoutMeasures, MeasuresTheLandOfTheOldCentre) {
+TEST(LayoutMeasures, MeasuresTheLandOfTheOlderDistrict) {
     const LayoutMeasures measures = MeasureExample();
     ASSERT_EQ(measures.mDistricts.size(), 2U);
     ExpectLand(measures.mDistricts[0], 10000.0, 1900.0, 8100.0, 1608.0);
@@ -170,7 +170,7 @@ TEST(LayoutMeasures, CountsAFootprintForItsBlocksDistrictNotWhereItLies) {
     EXPECT_EQ(measures.mDistricts[1].mBlocks.mSquareM, 22132.0);
 }
 
-TEST(LayoutMeasures, GivesTheSizesOfTheOldCentre) {
+TEST(LayoutMeasures, GivesTheSizesOfTheOlderDistrict) {
     const LayoutMeasures measures = MeasureExample();
     ASSERT_EQ(measures.mDistricts.size(), 2U);
     const Measures& district = measures.mDistricts[0];
