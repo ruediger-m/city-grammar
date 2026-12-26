@@ -853,7 +853,7 @@ private:
             StopChainedComparison();
             return Invalid(left.mOffset);
         }
-        if (!leftValid || !RequireRightNumber(left, right)) {
+        if (!leftValid || !RequireRightNumber(*comparison, left, right)) {
             return Invalid(left.mOffset);
         }
         return Compare(*comparison, left, right);
@@ -890,15 +890,17 @@ private:
         return false;
     }
 
-    // The right side of a comparison whose left side is a number.
-    bool RequireRightNumber(const Operand& left, Operand& right) {
+    // The right side of `comparison`, whose left side is a number.
+    bool RequireRightNumber(Comparison comparison, const Operand& left, Operand& right) {
         const std::string what =
             left.mText.empty() ? std::string("a calculation") : std::format("`{}`", left.mText);
         if (right.mType == OperandType::Word) {
-            // A misspelt name gets its suggestion. Otherwise the word may well be meant as a word.
+            // A misspelt name gets its suggestion. Otherwise, after `is`, the word may well be
+            // meant as a word, but only `is` takes words, so after any other comparison it is no
+            // name.
             const std::optional<std::string_view> suggestion =
                 SuggestName(right.mText, ValueNames());
-            if (suggestion.has_value()) {
+            if (suggestion.has_value() || comparison != Comparison::Is) {
                 ReportUnknownName(right.mOffset, right.mText);
             } else {
                 Report(right.mOffset,

@@ -388,6 +388,15 @@ TEST(Notation, ReportsANumberComparedWithAName) {
     ExpectRead(ReadCondition("street.width is 12", MakeScope()));
 }
 
+TEST(Notation, ReportsAnUnknownNameAfterAComparisonThatTakesNoWords) {
+    // Only `is` can take a word, so after `<` a name that doesn't exist is no word but a mistake.
+    ExpectMistake(ReadCondition("lot.width < foo", MakeScope()), 13,
+                  "no Slider, choice or fact called `foo`");
+    ExpectMistake(ReadCondition("lot.width >= foo + 1", MakeScope()), 14,
+                  "no Slider, choice or fact called `foo`");
+    ExpectRead(ReadCondition("lot.width < front_depth", MakeScope()));
+}
+
 TEST(Notation, ReportsAWordThatIsNotAValueOfItsName) {
     ExpectMistake(ReadCondition("rank is big_cty", MakeScope()), 9,
                   "`big_cty` is not a value of `rank`. Did you mean `big_city`?");
