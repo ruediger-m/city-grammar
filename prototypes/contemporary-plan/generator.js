@@ -32,7 +32,8 @@ function cutSite(poly, o, out, key, level, main) {
   if (kl < 2 && kd < 2) { out.blocks.push({ p: poly, id: key, path: [] }); return; }
   const axis = o.axis && level === 0, acrossL = axis || (kl > 1 && (kd < 2 || l / o.blockL >= d / o.blockD)), k = acrossL ? kl : kd, r = acrossL ? ru : rv, n0 = acrossL ? u0 : v0;
   const j = axis ? Math.max(1, Math.round(k * .5)) : k % 2 ? (R('odd') < .5 ? (k - 1) / 2 : (k + 1) / 2) : k / 2, step = (r[1] - r[0]) / k;
-  const at = r[0] + step * j + (R('at') - .5) * step * .46 * o.vary, tilt = (R('tilt') - .5) * .16 * o.vary, n = unit(add(n0, left(n0), tilt));
+  const tee = o.tee && level > 1 && k === 2, sgn = key.endsWith('a') ? 1 : -1;
+  const at = r[0] + step * j + (tee ? sgn * (.16 + .12 * R('at')) * step : (R('at') - .5) * step * (o.tee ? .2 : .46) * o.vary), tilt = axis && o.slant ? (R('side') < .5 ? -1 : 1) * o.slant * (.8 + .4 * R('tilt')) : (R('tilt') - .5) * .16 * o.vary, n = unit(add(n0, left(n0), tilt));
   const last = k === 2 && (acrossL ? kd < 2 : kl < 2), path = o.paths && last && level > 1, w = axis ? o.axisW : path ? o.pathW : level < 2 ? o.wide : o.street;
   const c = centre(poly), o0 = add(c, n0, at - dot(c, n0)), A = half(poly, add(o0, n, -w / 2), neg(n)), B = half(poly, add(o0, n, w / 2), n);
   if (A.length < 3 || B.length < 3 || area(A) < 1500 || area(B) < 1500) { out.blocks.push({ p: poly, id: key, path: [] }); return; }
@@ -63,12 +64,14 @@ function edge(P, o, R, put, e) {
     let q = half(I, add(s.a, s.n, D), neg(s.n)); const skipNext = e.skip && e.skip(t, (i + 1) % T.length, T); if (!skipNext) q = half(q, add(t.a, t.n, D), t.n); if (q.length < 3) return;
     const r = range(q, s.u), x0 = dot(s.a, s.u), L0 = r[0] - x0, L = r[1] - r[0]; if (L < 9) return;
     // sequence of buildings and gaps
+    const own = e;
+    if (own.short && own.short(s)) e = { ...own, len: [16, 23], gapP: 1, gap: [8, 14], cornerGap: 1 };
     const seq = []; let sum = 0, k = 0; const lastGap = R('cg', i) < e.cornerGap;
     while (sum < L - e.len[0] * .6 && k < 40) { const w = Math.max(k ? 0 : D + 5, lerp(e.len[0], e.len[1], R('w', i, k))); if (k) { const gap = R('g', i, k) < e.gapP ? lerp(e.gap[0], e.gap[1], R('gw', i, k)) : 0; if (gap && sum + gap + e.len[0] < L) { seq.push([gap, 0]); sum += gap; } } seq.push([w, 1]); sum += w; k++; }
     if (lastGap) { const w = lerp(e.gap[0], e.gap[1], R('cw', i)); if (sum > e.len[0] * 1.5) { seq.push([w, 0]); sum += w; } }
     const fixed = seq.reduce((a, b) => a + (b[1] ? 0 : b[0]), 0), f = (L - fixed) / (sum - fixed); let x = r[0];
     seq.forEach(([w, on], m) => { if (!on) { x += w; return; } const w1 = w * f; let b = half(half(q, add([0, 0], s.u, x), s.u), add([0, 0], s.u, x + w1), neg(s.u)); const first = m === 0;
-      const jog = first || m === seq.length - 1 || x - r[0] < D + 1 ? 0 : Math.floor(R('j', i, m) * 3) * e.jog; if (jog) b = b.map(c => add(c, s.n, jog)); x += w1; if (b.length > 2 && area(b) > 70) { const rr = range(b, s.u); if (rr[1] - rr[0] > 7) put(b, e.storeys(R('st', i, m), s)); } });
+      const jog = first || m === seq.length - 1 || x - r[0] < D + 1 ? 0 : Math.floor(R('j', i, m) * 3) * e.jog; if (jog) b = b.map(c => add(c, s.n, jog)); x += w1; if (b.length > 2 && area(b) > 70) { const rr = range(b, s.u); if (rr[1] - rr[0] > 7) put(b, e.storeys(R('st', i, m), s)); } }); e = own;
   });
 }
 // part of the range along u in which the Block has nearly its full length across
@@ -102,14 +105,14 @@ function fillBlock(b, o, out) {
   const put = (p, st) => { mine.push(p); out.buildings.push({ r: [p], k: 'front', l: st, block: b.id }); };
   let type = o.place; if (type === 'bands') type = t < .3 ? 'edge' : t < .68 ? 'bars' : 'loose'; if (type === 'mix') type = pick(R('type'), o.mix);
   if (type === 'calm') type = t > .72 ? 'loose' : pick(R('type'), o.mix); b.type = type;
-  const st = (lo, hi) => (x, s) => { const v = lo + Math.floor(x * (hi - lo + 1)); return Math.max(2, v + (o.lower && t > .7 ? -1 : 0)); }, base = { garden: o.garden, depth: o.depth, len: [15, 26], jog: o.jog, storeys: st(o.st[0], o.st[1]) };
+  const st = (lo, hi) => (x, s) => { const v = lo + Math.floor(x * (hi - lo + 1)); return Math.max(2, v + (o.lower && t > .7 ? -1 : 0)); }, base = { garden: o.garden, depth: o.depth, len: [15, 26], jog: o.jog, storeys: st(o.st[0], o.st[1]), short: o.parkShort ? s => dot(s.n, S.n) > .9 && tS < 16 + o.blockD * .9 : null };
   const busy = s => dot(s.n, N.n) > .8 && t < .3, park = s => dot(s.n, S.n) > .8 && t > .66;
   if (type === 'edge') { edge(P, o, R, put, { ...base, gapP: o.gapP, gap: [o.gap * .75, o.gap * 1.5], cornerGap: o.cornerGap }); if (o.inner) middle(P, o, R, put, { ...base, inner: o.inner }, mine); }
   if (type === 'loose') { edge(P, o, R, put, { ...base, garden: o.garden + 1, depth: 15, len: [15, 22], gapP: 1, gap: [o.gap * .9, o.gap * 1.4], cornerGap: 1, jog: o.jog }); if (o.inner) middle(P, o, R, put, { ...base, inner: o.inner }, mine); }
   if (type === 'bars') { const s = longest(P), u = Math.abs(dot(s.u, N.u)) > .7 ? s.u : left(s.u); bars(P, o, R, put, { ...base, depth: 13, space: o.space, garden: o.garden + 1 }, u); }
   if (type === 'points') points(P, o, R, put, { ...base, depth: 16, len: [16, 22], space: o.space * .55, garden: o.garden + 1 });
   if (type === 'closed') { let k = 0; edge(P, o, R, put, { ...base, gapP: o.gapP * .5, gap: [6, o.gap * 1.2], cornerGap: o.cornerGap * .4 }); }
-  if (type === 'U') { const T = sides(P), cand = T.map((s, i) => [s, i]).filter(([s]) => s.L > 30).sort((a, z) => (R('open', a[1]) - (park(a[0]) ? 9 : 0) + (busy(a[0]) ? 9 : 0)) - (R('open', z[1]) - (park(z[0]) ? 9 : 0) + (busy(z[0]) ? 9 : 0)))[0][0]; edge(P, o, R, put, { ...base, gapP: o.gapP * .35, gap: [6, 14], cornerGap: .12, skip: s => dot(s.n, cand.n) > .97 }); }
+  if (type === 'U') { const T = sides(P), cand = T.map((s, i) => [s, i]).filter(([s]) => s.L > 30 && !(base.short && base.short(s))).sort((a, z) => (R('open', a[1]) - (park(a[0]) ? 9 : 0) + (busy(a[0]) ? 9 : 0)) - (R('open', z[1]) - (park(z[0]) ? 9 : 0) + (busy(z[0]) ? 9 : 0)))[0][0]; edge(P, o, R, put, { ...base, gapP: o.gapP * .35, gap: [6, 14], cornerGap: .12, skip: s => dot(s.n, cand.n) > .97 }); }
   if (type === 'angles') { const two = R('rot') < .5 ? 0 : 1; edge(P, o, (k, i, ...z) => k === 'cg' ? (i % 2 === two ? 0 : 1) : R(k, i, ...z), put, { ...base, gapP: 0, gap: [12, 20], cornerGap: .5 }); }
   // small Blocks: drop a building that comes too close to one it doesn't touch
   for (let i = mine.length - 1; i > 0; i--) if (mine.some((m, j) => { if (j >= i) return false; const d = polyDist(m, mine[i]); if (!d && overlap(m, mine[i])) return true; return d > .1 && d < 6 && !mine.some((z, k) => k !== i && k !== j && polyDist(z, m) < .1 && polyDist(z, mine[i]) < .1); })) { const p = mine.splice(i, 1)[0]; out.buildings = out.buildings.filter(b => b.r[0] !== p); }
@@ -134,7 +137,7 @@ function special(b, o, out, kind) { // placeholders: a square, and a kindergarte
 // ---------- Village edge ----------
 function villageStreets(o, out) {
   const R = (...k) => rnd(o.seed, 'v', ...k), W = o.siteW / 2, H = o.siteH, j = k => (R(k) - .5) * (o.net === 'ends' ? 24 : o.siteW > 220 ? 64 : 30) * o.vary, y0 = -H / 2, s = o.street, D = o.lotD;
-  const Q = [[-W, y0], [W, y0 + j(2) * .2], [W + j(3), y0 + H + j(4)], [-W + j(5), y0 + H + j(6)]]; out.outline = Q; const S = sides(Q), d = S[0].u;
+  const Q = [[-W, y0], [W, y0 + j(2) * .2], [W + j(3), y0 + H + j(4)], [-W + j(5), y0 + H + j(6)]]; if (o.kink) for (const i of [3, 2, 1]) { const z = sides(Q)[i]; if (z.L > 170) Q.splice(i + 1, 0, add(add(z.a, z.u, z.L * (.38 + .24 * R('kx', i))), z.n, -o.kink * (.7 + .6 * R('ky', i)))); } out.outline = Q; const S = sides(Q), d = S[0].u;
   out.under.push({ r: [box([0, 0], [1, 0], -900, 900, -900, 900)], k: 'field' }, { r: [box(S[0].a, d, -900, 900, -900, 0)], k: 'land' }, { r: [box(S[0].a, d, -900, 900, -10, .2)], k: 'street' }, { r: [Q], k: 'street' });
   for (let i = -14; i < 26; i++) { if (R('old', i) < .12) continue; const x = i * 21 + R('ox', i) * 5, w = 10 + R('ow', i) * 5, q = 13 + R('oy', i) * 5; out.buildings.push({ r: [box(S[0].a, d, x, x + w, -q - 11 - R('od', i) * 4, -q)], k: 'old', l: 2 }); if (R('os', i) < .6) out.buildings.push({ r: [box(S[0].a, d, x + 1, x + 9, -q - 34, -q - 24)], k: 'old', l: 1 }); }
   const reg = (p, side, extra) => { p = clean(p, .3); if (p.length > 2 && area(p) > 250) out.blocks.push({ p, front: side, id: 'v' + out.blocks.length, ...extra }); };
@@ -145,8 +148,8 @@ function villageStreets(o, out) {
       reg(L, { a: P(m - s / 2), u: up, L: end }); reg(Rr, { a: add(P(m + s / 2), up, end), u: neg(up), L: end }); out.circles.push({ c: add(P(m), up, end), r: 11 }); reg(half(T, P(m), neg(d)), { a: add(P(xa), up, end + 9), u: d, L: cw / 2, one: 1 }, { circle: 1 }); reg(half(T, P(m), d), { a: add(P(m), up, end + 9), u: d, L: cw / 2, one: 1 }, { circle: 1 }); }
     return; }
   // a loop: out from the village street, along the field side, and back. Houses on both sides
-  let I = inset(Q, [0, D + s / 2, D + s / 2, D + s / 2]); const cut = o.bend; // cut the two far corners
-  for (const [x, y] of [[S[1], S[2]], [S[2], S[3]]]) { const n = unit(add(x.n, y.n)), k = Math.min(...I.map(p => dot(p, n))); I = half(I, add([0, 0], n, k + cut), n); } I = clean(I, 2);
+  let I = inset(Q, S.map((_, i) => i ? D + s / 2 : 0)); const cut = o.bend; // cut the two far corners
+  for (const [x, y] of S.slice(1, -1).map((x, i) => [x, S[i + 2]]).filter(([x, y]) => dot(x.u, y.u) < .6)) { const n = unit(add(x.n, y.n)), k = Math.min(...I.map(p => dot(p, n))); I = half(I, add([0, 0], n, k + cut), n); } I = clean(I, 2);
   const T = sides(I), field = T.map((t, i) => ({ t, i })).filter(({ t }) => dot(t.n, S[0].n) < .9);
   field.forEach(({ t, i }) => { const p = T[(i + T.length - 1) % T.length], q = T[(i + 1) % T.length]; let r = half(Q, add(t.a, t.n, -s / 2), neg(t.n)); if (field.some(f => f.t === p)) r = half(r, t.a, unit(sub(t.u, neg(p.u)))); if (field.some(f => f.t === q)) r = half(r, t.b, unit(sub(neg(t.u), q.u))); reg(r, { a: add(t.b, t.n, -s / 2), u: neg(t.u), L: t.L }, { rim: 1 }); });
   // the inside: rows of two Lots back to back, with a street between the rows
@@ -190,7 +193,7 @@ function village(o, out) {
   const near = inner.slice().sort((a, b) => dot(centre(a.p), up) - dot(centre(b.p), up)); for (let i = 0; i < Math.min(o.flats, near.length); i++) near[i].flats = 1;
   for (const b of out.blocks) { out.greens.push([b.p]); villageLots(b, o, out); }
   // placeholders: rain basin in a far corner, a playground in larger areas
-  const rim = out.lots.filter(l => l.kind === 'single' && !l.block.circle), c = S[2].a, bas = rim.slice().sort((a, b) => len(sub(centre(a.p), c)) - len(sub(centre(b.p), c)))[0], skip = new Set(); if (bas && out.lots.length > 12) { skip.add(bas.id); out.basin.push(inset(bas.p, 4)); bas.use = 'basin'; }
+  const rim = out.lots.filter(l => l.kind === 'single' && !l.block.circle), c = out.outline.reduce((a, b) => a[0] + a[1] > b[0] + b[1] ? a : b), bas = rim.slice().sort((a, b) => len(sub(centre(a.p), c)) - len(sub(centre(b.p), c)))[0], skip = new Set(); if (bas && out.lots.length > 12) { skip.add(bas.id); out.basin.push(inset(bas.p, 4)); bas.use = 'basin'; }
   if (out.lots.length > 45) { const z = centre(out.outline), p = rim.filter(l => l !== bas).sort((a, b) => len(sub(centre(a.p), z)) - len(sub(centre(b.p), z)))[0]; if (p) { skip.add(p.id); p.use = 'play'; out.play.push(centre(p.p)); for (const s of sides(inset(p.p, 3))) for (let t = 0; t < s.L; t += 7) out.trees.push(add(s.a, s.u, t)); } }
   const has = l => out.buildings.some(b => b.lot === l.id && b.k === 'front'), groups = {}; for (const l of out.lots) (groups[l.block.id + '/' + l.group] ||= []).push(l);
   for (const g of Object.values(groups)) { if (g.length === 1) { if (!skip.has(g[0].id)) house(g[0], o, out); continue; }
@@ -202,7 +205,7 @@ function village(o, out) {
   out.lots = out.lots.filter(l => !l.gone);
   // one tree per Lot, a hedge along the fields
   for (const l of out.lots) if (!skip.has(l.id)) for (let i = 0; i < 12; i++) { const I = inset(l.p, 2.5); if (I.length < 3) break; const r = range(I, l.u), n = left(l.u), v = range(I, n), q = add(add([0, 0], l.u, lerp(r[0], r[1], rnd(o.seed, 'tr', l.id, i))), n, lerp(v[0], v[1], rnd(o.seed, 'ty', l.id, i))); if (inside(I, q) && out.circles.every(c => len(sub(q, c.c)) > c.r + 3) && out.buildings.every(b => b.lot !== l.id || ptDist(q, b.r[0]) > 3.4)) { out.trees.push([...q, 2.3]); break; } }
-  [1, 2, 3].forEach(i => { const s = S[i]; out.hedge.push(half(box(s.a, s.u, 0, s.L, -4, 0), s.a, left(neg(s.u)))); });
+  S.slice(1).forEach(s => { out.hedge.push(half(box(s.a, s.u, 0, s.L, -4, 0), s.a, left(neg(s.u)))); });
 }
 
 // ---------- everything ----------

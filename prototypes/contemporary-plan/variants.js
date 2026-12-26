@@ -23,4 +23,11 @@ const TABS = {
     { id: 'P', t: 'Closed edge with a few gaps', d: 'Large Blocks, built all around, broken by a few gaps.', o: { ...city, place: 'edge' } },
     { id: 'Q', t: 'One side open', d: 'Each Block is a U that opens to a street, or to the park where there is one.', o: { ...city, place: 'U' } },
     { id: 'R', t: 'Every Block differs', d: 'Each Block draws: nearly closed, one side open, or two angles with open corners.', o: { ...city, place: 'mix', mix: [[.4, 'closed'], [.35, 'U'], [.25, 'angles']] } }] } };
+// the owner's choices, and the same with corrections for what still looked wrong
+const pickV = (t, id) => TABS[t].v.find(z => z.id === id).o, chosen = { flats: { ...pickV('streets', 'G'), ...pickV('flats', 'C') }, village: pickV('village', 'L'), city: pickV('city', 'R') };
+TABS.chosen = { name: '5 Chosen', refs: ['freiham', 'karlsdorf', 'bahnstadt'], side: true, v: [
+  { id: 'C + G', t: 'Apartment area', d: 'As you chose it.', o: chosen.flats }, { id: 'L', t: 'Village edge', d: 'As you chose it.', o: chosen.village }, { id: 'R', t: 'Inner city', d: 'As you chose it.', o: chosen.city },
+  { id: 'C + G corrected', t: '', d: 'More streets end at another street, so fewer run straight through.', o: { ...chosen.flats, tee: 1 } },
+  { id: 'L corrected', t: '', d: 'The outer streets and the edge to the fields have a bend.', o: { ...chosen.village, kink: 16 } },
+  { id: 'R corrected', t: '', d: 'The green axis runs at an angle, which makes slanted Blocks. Short separate buildings stand at the park. Some streets end at another one.', o: { ...chosen.city, tee: 1, slant: .3, parkShort: 1 } }] };
 if (typeof module !== 'undefined') module.exports = TABS;
