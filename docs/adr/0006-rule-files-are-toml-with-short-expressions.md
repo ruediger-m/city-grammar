@@ -25,4 +25,4 @@ A rule can only ask about a fixed list of facts, such as the width of the street
 - A new fact needs a change in C++.
 - An error inside a rule has to name the line in the file, so our reader keeps track of where each text starts.
 - `format = 1` at the top is a whole number. It goes up only when older files would stop working, and the program then refuses an older file and says what to change. Nothing converts files automatically in v1.
-- A District Kind can be based on one other kind in the same file. Rule Files share nothing with each other in v1, so a rule that two Eras use is written twice.
+- A District Kind can be based on one other District Kind in the same file. Rule Files share nothing with each other in v1, so a rule that two Eras use is written twice.
