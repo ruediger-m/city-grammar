@@ -12,7 +12,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -105,7 +107,84 @@ Measures MeasuresOf(const Sums& sums) noexcept {
             .mMainBuildingStoreys = SpreadOf(sums.mStoreysOfEachMainBuilding)};
 }
 
+// The cells of one row of MeasuresTable, label first.
+using Row = std::vector<std::string>;
+
+std::string SquareMetresText(double squareM) {
+    return std::format("{:.0f}", squareM);
+}
+
+std::string ShareText(double share) {
+    return std::format("{:.1f}", share * 100.0);
+}
+
+std::string CountText(std::int64_t count) {
+    return std::format("{}", count);
+}
+
+std::string ShareCell(const std::optional<double>& share) {
+    return share ? ShareText(*share) : "-";
+}
+
+// `smallest/middle/largest`, each part written by `text`, or `-` when the Spread is missing.
+template <typename T, typename Text>
+std::string SpreadCell(const std::optional<Spread<T>>& spread, Text text) {
+    if (!spread) {
+        return "-";
+    }
+    return std::format("{}/{}/{}", text(spread->mSmallest), text(spread->mMiddle),
+                       text(spread->mLargest));
+}
+
+Row RowOf(std::string label, const Measures& measures) {
+    return {std::move(label),
+            SquareMetresText(measures.mAreaSquareM),
+            SquareMetresText(measures.mStreets.mSquareM),
+            ShareCell(measures.mStreets.mShare),
+            SquareMetresText(measures.mBlocks.mSquareM),
+            ShareCell(measures.mBlocks.mShare),
+            SquareMetresText(measures.mFootprints.mSquareM),
+            ShareCell(measures.mFootprints.mShare),
+            CountText(measures.mMainBuildings),
+            CountText(measures.mOtherBuildings),
+            SpreadCell(measures.mBlockSquareM, SquareMetresText),
+            SpreadCell(measures.mLotSquareM, SquareMetresText),
+            SpreadCell(measures.mLotBuiltShare, ShareText),
+            SpreadCell(measures.mMainBuildingStoreys, CountText)};
+}
+
 } // namespace
+
+std::string MeasuresTable(const LayoutMeasures& measures) {
+    std::vector<Row> rows;
+    rows.reserve(measures.mDistricts.size() + 2);
+    rows.push_back({"", "Area m2", "Streets m2", "Streets %", "Blocks m2", "Blocks %",
+                    "Footprints m2", "Footprints %", "Main", "Other", "Block sizes m2",
+                    "Lot sizes m2", "Lot built %", "Storeys"});
+    for (std::size_t i = 0; i < measures.mDistricts.size(); ++i) {
+        rows.push_back(RowOf(std::format("District {}", i), measures.mDistricts[i]));
+    }
+    rows.push_back(RowOf("Settlement", measures.mSettlement));
+
+    // Widths in bytes, which is right because the text is ASCII.
+    std::vector<std::size_t> widths(rows.front().size(), 0);
+    for (const Row& row : rows) {
+        for (std::size_t column = 0; column < row.size(); ++column) {
+            widths[column] = std::max(widths[column], row[column].size());
+        }
+    }
+    std::string table;
+    for (const Row& row : rows) {
+        // The last cell is right-aligned and never empty, so no line ends in spaces.
+        std::string line = std::format("{:<{}}", row.front(), widths.front());
+        for (std::size_t column = 1; column < row.size(); ++column) {
+            line += std::format("  {:>{}}", row[column], widths[column]);
+        }
+        table += line;
+        table += '\n';
+    }
+    return table;
+}
 
 std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
     std::vector<Sums> districts(layout.mDistricts.size());
