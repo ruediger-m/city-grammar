@@ -587,6 +587,18 @@ TEST(RuleFile, RejectsAChoicePerBuildingInAValueOfLots) {
     ExpectAccepted(Replace(kSmall, "width = 16", "width = \"side\""));
 }
 
+TEST(RuleFile, KeepsOnlyAWordThatIsNoKnownNameAsAPlainWord) {
+    const std::string fact = Replace(kSmall, "centre = \"form\"", "centre = \"rank\"");
+    ExpectMistake(fact, Find(fact, "rank\""), "can't be used in a calculation");
+    const std::string word = Replace(kSmall, "centre = \"form\"", "centre = \"market\"");
+    const Result<RuleFile> read = ReadRuleFile(word);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage;
+    const auto& centre = read->mKinds.at(0).mStreets->mValues.at(1).mValue.at(0).mDo.mValue;
+    EXPECT_EQ(centre.mKind, ValueKind::Word);
+    EXPECT_EQ(centre.mWord, "market");
+    ExpectAccepted(Replace(kSmall, "centre = \"form\"", "centre = \"centre.distance / 2\""));
+}
+
 TEST(RuleFile, KeepsBuildingsFactsOutOfPlacementButBuildingPartInStoreys) {
     const std::string placement = Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
                                           "Lot = [{ when = \"building.corner\", do = \"Front\" }, "

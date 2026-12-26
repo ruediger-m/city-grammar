@@ -1199,8 +1199,10 @@ private:
                 name.mIndex = static_cast<std::size_t>(choice - scope.mChoices.begin());
                 return located(NameValue(std::move(name)));
             }
-            // A name with a dot is a fact, and the calculation says what is wrong with it.
-            if (choice == scope.mChoices.end() && word.find('.') == std::string_view::npos) {
+            // A word that is no known name is kept for the technique. A fact, or a choice that
+            // can't be used here, is read as a calculation, which says what is wrong with it.
+            if (choice == scope.mChoices.end() && FindFact(word) == nullptr &&
+                word.find('.') == std::string_view::npos) {
                 return located(WordValue(word));
             }
         }
