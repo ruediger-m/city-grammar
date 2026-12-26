@@ -48,6 +48,16 @@ target_sources(
         src/Roofs/RoofCheck.hpp
         src/Roofs/StraightSkeleton.cpp
         src/Roofs/StraightSkeleton.hpp
+        src/Rules/Facts.cpp
+        src/Rules/Facts.hpp
+        src/Rules/Notation.cpp
+        src/Rules/Notation.hpp
+        src/Rules/Suggestion.cpp
+        src/Rules/Suggestion.hpp
+        src/Rules/Tokens.cpp
+        src/Rules/Tokens.hpp
+        src/Rules/Utf8.cpp
+        src/Rules/Utf8.hpp
     PUBLIC
         FILE_SET HEADERS
         BASE_DIRS include

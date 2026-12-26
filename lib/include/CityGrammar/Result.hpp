@@ -18,6 +18,9 @@ enum class ErrorCode : std::int32_t {
     /// A file could not be written: its folder doesn't exist, it is read-only or the disk is full,
     /// or what was to go in it was malformed.
     FileWriteFailed = 2,
+    /// A Rule File is not valid TOML, or breaks a rule of the Rule File language, and the line,
+    /// column and key path say where.
+    RuleFileInvalid = 3,
 };
 
 /// The code's name, such as "OutOfRange", for logs and messages. A value that is not one of the

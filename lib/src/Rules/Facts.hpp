@@ -1,0 +1,77 @@
+#pragma once
+
+#include <cstdint>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// The facts that the rules of a Rule File can ask about, and the shapes their rules end in. Both
+// are tables in the code, because each new kind of rule adds to them.
+
+namespace CityGrammar::Detail {
+
+/// A section of a Rule File: the step whose rules it holds.
+enum class Section : std::uint8_t {
+    /// How Blocks are cut into Lots.
+    Lots,
+    /// Where the buildings and the open land go on a Lot.
+    Placement,
+    /// How each building looks.
+    Buildings,
+};
+
+/// What values a fact takes.
+enum class FactKind : std::uint8_t {
+    /// A number, a length in metres or an area in square metres where it is one.
+    Number,
+    /// Yes or no.
+    YesNo,
+    /// One of the words of Fact::mWords.
+    Words,
+};
+
+/// A fact about the place a rule is applied to, such as the width of the street.
+struct Fact {
+    /// Its name in the notation, such as "street.width".
+    std::string_view mName;
+    /// What values it takes.
+    FactKind mKind;
+    /// The words it can be, for FactKind::Words, and empty otherwise.
+    std::span<const std::string_view> mWords;
+    // A fact that exists everywhere exists in all three sections.
+    /// Whether it exists in Section::Lots.
+    bool mInLots;
+    /// Whether it exists in Section::Placement.
+    bool mInPlacement;
+    /// Whether it exists in Section::Buildings.
+    bool mInBuildings;
+
+    /// Whether the fact exists in `section`.
+    [[nodiscard]] bool ExistsIn(Section section) const noexcept;
+};
+
+/// Every fact, each once.
+[[nodiscard]] std::span<const Fact> Facts() noexcept;
+
+/// The fact called `name`, or null when there is none.
+[[nodiscard]] const Fact* FindFact(std::string_view name) noexcept;
+
+/// The names of the facts that exist in `section`, in the order of Facts().
+[[nodiscard]] std::vector<std::string> FactsIn(Section section) noexcept;
+
+/// A shape that a rule can end in, which the program knows how to build.
+struct Shape {
+    /// Its name in the notation, such as "Front".
+    std::string_view mName;
+    /// The section whose rules can end in it.
+    Section mSection;
+};
+
+/// Every shape, each once.
+[[nodiscard]] std::span<const Shape> Shapes() noexcept;
+
+/// The shape called `name`, or null when there is none.
+[[nodiscard]] const Shape* FindShape(std::string_view name) noexcept;
+
+} // namespace CityGrammar::Detail
