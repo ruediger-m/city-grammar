@@ -20,6 +20,7 @@ using CityGrammar::ErrorCode;
 using CityGrammar::Result;
 using CityGrammar::Detail::CalculationKind;
 using CityGrammar::Detail::ChoicePer;
+using CityGrammar::Detail::CutDirection;
 using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::NameKind;
 using CityGrammar::Detail::ReadRuleFile;
@@ -27,6 +28,8 @@ using CityGrammar::Detail::RuleDefinition;
 using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::RuleKind;
 using CityGrammar::Detail::Shares;
+using CityGrammar::Detail::SideKind;
+using CityGrammar::Detail::SizeKind;
 using CityGrammar::Detail::SliderUnit;
 using CityGrammar::Detail::Technique;
 using CityGrammar::Detail::ValueKind;
@@ -226,6 +229,13 @@ TEST(RuleFile, ReadsEveryValueOfTenementsInTheExample) {
     const auto* fours = std::get_if<Shares>(&kind.mStoreys[0].mDo.mValue);
     ASSERT_NE(fours, nullptr);
     EXPECT_EQ(fours->mParts.size(), 2U);
+    ASSERT_TRUE(kind.mStoreys[1].mWhen.has_value());
+    EXPECT_EQ(kind.mStoreys[1].mWhen->mValue.mWord, "middle_sized_town");
+    const auto* threes = std::get_if<Shares>(&kind.mStoreys[1].mDo.mValue);
+    ASSERT_NE(threes, nullptr);
+    ASSERT_EQ(threes->mParts.size(), 2U);
+    EXPECT_EQ(threes->mParts[0].mResult, CityGrammar::Detail::NumberOrWord(3.0));
+    EXPECT_EQ(threes->mParts[1].mResult, CityGrammar::Detail::NumberOrWord(4.0));
     EXPECT_FALSE(kind.mStoreys[2].mWhen.has_value());
     EXPECT_TRUE(
         std::holds_alternative<CityGrammar::Detail::Calculation>(kind.mStoreys[2].mDo.mValue));
@@ -242,6 +252,23 @@ TEST(RuleFile, ReadsEveryValueOfTenementsInTheExample) {
     // Court is a rule of the section, at its index.
     EXPECT_EQ(yard->mCases[1].mDo.mValue.mShape.mKind, NameKind::Rule);
     EXPECT_EQ(yard->mCases[1].mDo.mValue.mShape.mIndex, 2U);
+    const RuleDefinition* lot = FindRule(kind.mPlacementRules, "Lot");
+    ASSERT_NE(lot, nullptr);
+    ASSERT_EQ(lot->mCases.size(), 1U);
+    EXPECT_EQ(lot->mCases[0].mDo.mValue.mKind, RuleKind::Cut);
+    EXPECT_EQ(lot->mCases[0].mDo.mValue.mParts.size(), 2U);
+    const RuleDefinition* court = FindRule(kind.mPlacementRules, "Court");
+    ASSERT_NE(court, nullptr);
+    ASSERT_EQ(court->mCases.size(), 1U);
+    const auto& courtCut = court->mCases[0].mDo.mValue;
+    EXPECT_EQ(courtCut.mKind, RuleKind::Cut);
+    EXPECT_EQ(courtCut.mDirection, CutDirection::Across);
+    ASSERT_TRUE(courtCut.mFrom.has_value());
+    EXPECT_EQ(courtCut.mFrom->mKind, SideKind::PairedSide);
+    ASSERT_EQ(courtCut.mParts.size(), 2U);
+    EXPECT_EQ(courtCut.mParts[0].mKind, SizeKind::Rectangle);
+    EXPECT_EQ(courtCut.mParts[0].mShape.mText, "SideWing");
+    EXPECT_EQ(courtCut.mParts[1].mKind, SizeKind::Rest);
 
     EXPECT_EQ(Names(kind.mBuildingsRules),
               (std::vector<std::string>{"StreetWall", "GroundFloor", "Floor"}));
@@ -250,6 +277,24 @@ TEST(RuleFile, ReadsEveryValueOfTenementsInTheExample) {
     ASSERT_EQ(ground->mCases.size(), 2U);
     EXPECT_EQ(ground->mCases[0].mWhen->mValue.mParts.size(), 2U);
     EXPECT_EQ(ground->mCases[0].mDo.mValue.mShape.mKind, NameKind::Shape);
+    EXPECT_EQ(ground->mCases[0].mDo.mValue.mShape.mText, "Shops");
+    EXPECT_FALSE(ground->mCases[1].mWhen.has_value());
+    EXPECT_EQ(ground->mCases[1].mDo.mValue.mShape.mKind, NameKind::Rule);
+    const RuleDefinition* wall = FindRule(kind.mBuildingsRules, "StreetWall");
+    ASSERT_NE(wall, nullptr);
+    const auto& wallCut = wall->mCases.at(0).mDo.mValue;
+    EXPECT_EQ(wallCut.mDirection, CutDirection::Up);
+    ASSERT_EQ(wallCut.mParts.size(), 2U);
+    EXPECT_EQ(wallCut.mParts[0].mKind, SizeKind::Length);
+    EXPECT_EQ(wallCut.mParts[1].mKind, SizeKind::Repeat);
+    EXPECT_EQ(wallCut.mParts[1].mShape.mText, "Floor");
+    const RuleDefinition* floor = FindRule(kind.mBuildingsRules, "Floor");
+    ASSERT_NE(floor, nullptr);
+    const auto& floorCut = floor->mCases.at(0).mDo.mValue;
+    EXPECT_EQ(floorCut.mDirection, CutDirection::Across);
+    ASSERT_EQ(floorCut.mParts.size(), 1U);
+    EXPECT_EQ(floorCut.mParts[0].mKind, SizeKind::Repeat);
+    EXPECT_EQ(floorCut.mParts[0].mShape.mText, "Window");
 }
 
 TEST(RuleFile, RowsTakeOverWhatTheyDontSayThemselves) {
@@ -263,8 +308,15 @@ TEST(RuleFile, RowsTakeOverWhatTheyDontSayThemselves) {
     // Its own.
     ASSERT_EQ(rows.mBelongs.size(), 1U);
     EXPECT_EQ(rows.mBelongs[0].mShare.mValue, 50.0);
+    EXPECT_EQ(rows.mBelongs[0].mWhen.mValue.mWord, "middle_sized_town");
     ASSERT_TRUE(rows.mLots.has_value());
+    EXPECT_EQ(Keys(*rows.mLots),
+              (std::vector<std::string>{"technique", "width", "depth", "leftover"}));
+    EXPECT_EQ(rows.mLots->mValues[0].mValue.at(0).mDo.mValue.mWord, "strips");
     EXPECT_EQ(rows.mLots->mValues[1].mValue.at(0).mDo.mValue.mNumber, 8.0);
+    EXPECT_EQ(rows.mLots->mValues[2].mValue.at(0).mDo.mValue.mNumber, 35.0);
+    EXPECT_EQ(rows.mLots->mValues[3].mValue.at(0).mDo.mValue.mWord, "join");
+    EXPECT_FALSE(rows.mStreets.has_value());
     ASSERT_EQ(rows.mStoreys.size(), 1U);
     EXPECT_EQ(rows.mStoreys[0].mDo.mPosition.mLine, 48);
     const RuleDefinition* yard = FindRule(rows.mPlacementRules, "Yard");
@@ -274,6 +326,10 @@ TEST(RuleFile, RowsTakeOverWhatTheyDontSayThemselves) {
     const RuleDefinition* court = FindRule(rows.mPlacementRules, "Court");
     ASSERT_NE(court, nullptr);
     EXPECT_EQ(court->mCases.at(0).mDo.mPosition.mLine, 50);
+    const auto& courtCut = court->mCases.at(0).mDo.mValue;
+    ASSERT_EQ(courtCut.mParts.size(), 2U);
+    EXPECT_EQ(courtCut.mParts[0].mKind, SizeKind::Rectangle);
+    EXPECT_EQ(courtCut.mParts[0].mShape.mText, "SideWing");
 
     // Taken over from tenements.
     ASSERT_EQ(rows.mChoices.size(), 1U);
@@ -369,6 +425,7 @@ TEST(RuleFile, PutsAMistakeOfTomlBeforeAnEarlierMistakeOfOurs) {
     EXPECT_EQ(error.mKeyPath, "");
     ExpectMistake(Replace(kSmall, "era = \"Test\"", "era = 5"), Find(kSmall, "\"Test\""),
                   "`era` must be a text");
+    ExpectAccepted(Replace(kSmall, "storeys = \"2\"", "storeys = 2"));
 }
 
 TEST(RuleFile, PutsAWrongFormatBeforeAnEarlierMistakeOfOurs) {
@@ -381,6 +438,7 @@ TEST(RuleFile, PutsAWrongFormatBeforeAnEarlierMistakeOfOurs) {
     ExpectMistake(Replace(kSmall, "format = 1", "format = 1.0"), {.mLine = 1, .mColumn = 10},
                   "whole number");
     ExpectMistake(Replace(kSmall, "format = 1\n", ""), {.mLine = 1, .mColumn = 1}, "format");
+    ExpectAccepted(Replace(kSmall, "format = 1\nera = \"Test\"", "era = \"Test\"\nformat = 1"));
 }
 
 TEST(RuleFile, NeedsAnEra) {
@@ -431,6 +489,7 @@ TEST(RuleFile, GivesTheFirstOfSeveralMistakesInOneSlider) {
 TEST(RuleFile, RejectsABadUnitLeftoverOrPer) {
     const std::string unit = Replace(kSmall, "unit = \"m\"", "unit = \"km\"");
     ExpectMistake(unit, Find(unit, "\"km\""), "`unit` is \"m\" or \"%\"");
+    ExpectAccepted(Replace(kSmall, "unit = \"m\"", "unit = \"%\""));
     const std::string leftover = Replace(kSmall, "leftover = \"join\"", "leftover = \"jion\"");
     const Error error = ExpectMistake(leftover, Find(leftover, "\"jion\""),
                                       "`leftover` is `green`, `join` or `cut`. Did you mean "
