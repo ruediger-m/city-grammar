@@ -222,7 +222,7 @@ FilePosition Earliest(const toml::node& node, FilePosition earliest) {
 constexpr std::array<std::string_view, 3> kTopKeys = {"format", "era", "sliders"};
 constexpr std::array<std::string_view, 6> kSliderKeys = {"value", "min",  "max",
                                                          "step",  "unit", "label"};
-constexpr std::array<std::string_view, 7> kKindKeys = {
+constexpr std::array<std::string_view, 7> kDistrictKindKeys = {
     "belongs", "streets", "lots", "choices", "placement", "buildings", "based_on"};
 constexpr std::array<std::string_view, 2> kPlacementKeys = {"storeys", "storeys_at_most"};
 constexpr std::array<std::string_view, 2> kChoiceKeys = {"per", "from"};
@@ -312,7 +312,7 @@ struct Entry {
 };
 
 // A District Kind as the file writes it, with its values still unread.
-struct RawKind {
+struct RawDistrictKind {
     std::string mName = {};
     FilePosition mFirst = {};
     std::optional<Entry> mBasedOn = {};
@@ -340,8 +340,8 @@ std::vector<Entry> TakeOverOneByOne(const std::vector<Entry>& base, const std::v
     return merged;
 }
 
-RawKind Merge(const RawKind& own, const RawKind& base) {
-    RawKind merged = own;
+RawDistrictKind Merge(const RawDistrictKind& own, const RawDistrictKind& base) {
+    RawDistrictKind merged = own;
     const auto takeWhole = [](std::optional<Entry>& entry, const std::optional<Entry>& from) {
         if (!entry.has_value()) {
             entry = from;
@@ -377,7 +377,7 @@ public:
             return Unexpected(std::move(*format));
         }
         RuleFile file;
-        std::vector<RawKind> kinds;
+        std::vector<RawDistrictKind> districtKinds;
         const toml::node* era = nullptr;
         for (const auto& [key, node] : InFileOrder(mRoot)) {
             const std::string_view name = key->str();
@@ -389,7 +389,7 @@ public:
             } else if (name == "sliders") {
                 ReadSliders(*node, file);
             } else if (const toml::table* table = node->as_table()) {
-                kinds.push_back(FindParts(*key, *table));
+                districtKinds.push_back(FindParts(*key, *table));
             } else {
                 ReportUnknownKey(*key, "", kTopKeys);
             }
@@ -401,12 +401,13 @@ public:
         } else {
             mMistakes.Add(PositionOf(*era), "era", "`era` must be a text");
         }
-        std::ranges::stable_sort(kinds, [](const RawKind& first, const RawKind& second) {
-            return Before(first.mFirst, second.mFirst);
-        });
-        for (const RawKind& kind : kinds) {
-            if (std::optional<DistrictKind> read = ReadKind(kind, kinds)) {
-                file.mKinds.push_back(std::move(*read));
+        std::ranges::stable_sort(districtKinds,
+                                 [](const RawDistrictKind& first, const RawDistrictKind& second) {
+                                     return Before(first.mFirst, second.mFirst);
+                                 });
+        for (const RawDistrictKind& districtKind : districtKinds) {
+            if (std::optional<DistrictKind> read = ReadDistrictKind(districtKind, districtKinds)) {
+                file.mDistrictKinds.push_back(std::move(*read));
             }
         }
         if (std::optional<Error> first = mMistakes.First()) {
@@ -668,10 +669,10 @@ private:
         return table;
     }
 
-    RawKind FindParts(const toml::key& kindKey, const toml::table& table) {
-        RawKind kind{.mName = std::string(kindKey.str()),
-                     .mFirst = Earliest(table, PositionOf(kindKey))};
-        const std::string& kindPath = kind.mName;
+    RawDistrictKind FindParts(const toml::key& districtKindKey, const toml::table& table) {
+        RawDistrictKind districtKind{.mName = std::string(districtKindKey.str()),
+                                     .mFirst = Earliest(table, PositionOf(districtKindKey))};
+        const std::string& districtKindPath = districtKind.mName;
         const auto entry = [](const toml::key& key, const toml::node& node, std::string path) {
             return Entry{.mName = std::string(key.str()),
                          .mKey = &key,
@@ -680,19 +681,20 @@ private:
         };
         for (const auto& [key, node] : InFileOrder(table)) {
             const std::string_view name = key->str();
-            const std::string path = Join(kindPath, name);
+            const std::string path = Join(districtKindPath, name);
             if (name == "based_on") {
-                kind.mBasedOn = entry(*key, *node, path);
+                districtKind.mBasedOn = entry(*key, *node, path);
             } else if (name == "belongs") {
-                kind.mBelongs = entry(*key, *node, path);
+                districtKind.mBelongs = entry(*key, *node, path);
             } else if (name == "streets" || name == "lots") {
                 if (TableOf(*key, *node, path) != nullptr) {
-                    (name == "streets" ? kind.mStreets : kind.mLots) = entry(*key, *node, path);
+                    (name == "streets" ? districtKind.mStreets : districtKind.mLots) =
+                        entry(*key, *node, path);
                 }
             } else if (name == "choices") {
                 if (const toml::table* choices = TableOf(*key, *node, path)) {
                     for (const auto& [choiceKey, choice] : InFileOrder(*choices)) {
-                        kind.mChoices.push_back(
+                        districtKind.mChoices.push_back(
                             entry(*choiceKey, *choice, Join(path, choiceKey->str())));
                     }
                 }
@@ -702,11 +704,12 @@ private:
                         const std::string_view partName = partKey->str();
                         const std::string partPath = Join(path, partName);
                         if (partName == "storeys") {
-                            kind.mStoreys = entry(*partKey, *part, partPath);
+                            districtKind.mStoreys = entry(*partKey, *part, partPath);
                         } else if (partName == "storeys_at_most") {
-                            kind.mStoreysAtMost = entry(*partKey, *part, partPath);
+                            districtKind.mStoreysAtMost = entry(*partKey, *part, partPath);
                         } else if (IsRuleName(partName)) {
-                            kind.mPlacementRules.push_back(entry(*partKey, *part, partPath));
+                            districtKind.mPlacementRules.push_back(
+                                entry(*partKey, *part, partPath));
                         } else {
                             ReportUnknownKey(*partKey, path, kPlacementKeys,
                                              "the name of a rule starts with a capital letter");
@@ -717,7 +720,7 @@ private:
                 if (const toml::table* buildings = TableOf(*key, *node, path)) {
                     for (const auto& [ruleKey, rule] : InFileOrder(*buildings)) {
                         if (IsRuleName(ruleKey->str())) {
-                            kind.mBuildingsRules.push_back(
+                            districtKind.mBuildingsRules.push_back(
                                 entry(*ruleKey, *rule, Join(path, ruleKey->str())));
                         } else {
                             ReportUnknownKey(*ruleKey, path, {},
@@ -726,32 +729,33 @@ private:
                     }
                 }
             } else {
-                ReportUnknownKey(*key, kindPath, kKindKeys);
+                ReportUnknownKey(*key, districtKindPath, kDistrictKindKeys);
             }
         }
-        return kind;
+        return districtKind;
     }
 
     // ---- The second pass over a District Kind: its values, read as it sees them
 
-    // The kind that `kind` is based on, or `kind` itself when it is based on none. Null after a
-    // mistake.
-    const RawKind* FindBase(const RawKind& kind, const std::vector<RawKind>& kinds) {
-        if (!kind.mBasedOn.has_value()) {
-            return &kind;
+    // The District Kind that `districtKind` is based on, or `districtKind` itself when it is based
+    // on none. Null after a mistake.
+    const RawDistrictKind* FindBase(const RawDistrictKind& districtKind,
+                                    const std::vector<RawDistrictKind>& districtKinds) {
+        if (!districtKind.mBasedOn.has_value()) {
+            return &districtKind;
         }
-        const Entry& basedOn = *kind.mBasedOn;
+        const Entry& basedOn = *districtKind.mBasedOn;
         const std::optional<std::string_view> name = basedOn.mNode->value<std::string_view>();
         if (!name.has_value()) {
             Report(PositionOf(*basedOn.mNode), basedOn.mPath,
                    "`based_on` must be the name of a District Kind");
             return nullptr;
         }
-        const auto base = std::ranges::find(kinds, *name, &RawKind::mName);
-        if (base == kinds.end()) {
+        const auto base = std::ranges::find(districtKinds, *name, &RawDistrictKind::mName);
+        if (base == districtKinds.end()) {
             std::vector<std::string_view> names;
-            for (const RawKind& other : kinds) {
-                if (other.mName != kind.mName) {
+            for (const RawDistrictKind& other : districtKinds) {
+                if (other.mName != districtKind.mName) {
                     names.emplace_back(other.mName);
                 }
             }
@@ -770,14 +774,16 @@ private:
         return &*base;
     }
 
-    std::optional<DistrictKind> ReadKind(const RawKind& own, const std::vector<RawKind>& kinds) {
-        const RawKind* base = FindBase(own, kinds);
+    std::optional<DistrictKind>
+    ReadDistrictKind(const RawDistrictKind& own,
+                     const std::vector<RawDistrictKind>& districtKinds) {
+        const RawDistrictKind* base = FindBase(own, districtKinds);
         if (base == nullptr) {
-            // Without its base, most of what the kind names would seem to be missing.
+            // Without its base, most of what the District Kind names would seem to be missing.
             return std::nullopt;
         }
-        const RawKind kind = base == &own ? own : Merge(own, *base);
-        DistrictKind read{.mName = kind.mName};
+        const RawDistrictKind districtKind = base == &own ? own : Merge(own, *base);
+        DistrictKind read{.mName = districtKind.mName};
         if (base != &own) {
             read.mBasedOn = base->mName;
         }
@@ -786,30 +792,30 @@ private:
         // The choices come first, because the other texts need their results.
         std::vector<Choice> choices;
         std::vector<std::optional<ChoicePer>> pers;
-        for (const Entry& entry : kind.mChoices) {
+        for (const Entry& entry : districtKind.mChoices) {
             choices.push_back(Choice{.mName = entry.mName});
             pers.emplace_back(std::nullopt);
         }
-        for (std::size_t i = 0; i < kind.mChoices.size(); ++i) {
+        for (std::size_t i = 0; i < districtKind.mChoices.size(); ++i) {
             for (Choice& choice : choices) {
                 choice.mAllowed = false;
             }
-            std::optional<ChoiceDefinition> choice = ReadChoice(kind.mChoices[i], choices);
+            std::optional<ChoiceDefinition> choice = ReadChoice(districtKind.mChoices[i], choices);
             if (choice.has_value()) {
                 pers[i] = choice->mPer;
                 choices[i].mResults = choice->mResults;
                 read.mChoices.push_back(std::move(*choice));
             } else {
-                mFailedNames.push_back(kind.mChoices[i].mName);
+                mFailedNames.push_back(districtKind.mChoices[i].mName);
             }
         }
 
         std::vector<std::string> placementRules;
-        for (const Entry& entry : kind.mPlacementRules) {
+        for (const Entry& entry : districtKind.mPlacementRules) {
             placementRules.push_back(entry.mName);
         }
         std::vector<std::string> buildingsRules;
-        for (const Entry& entry : kind.mBuildingsRules) {
+        for (const Entry& entry : districtKind.mBuildingsRules) {
             buildingsRules.push_back(entry.mName);
         }
         const auto scope = [&](std::vector<std::string> facts, auto allowed) {
@@ -826,33 +832,33 @@ private:
             return true;
         };
 
-        if (kind.mBelongs.has_value()) {
-            read.mBelongs = ReadBelongs(*kind.mBelongs, scope(FactsEverywhere(), none));
+        if (districtKind.mBelongs.has_value()) {
+            read.mBelongs = ReadBelongs(*districtKind.mBelongs, scope(FactsEverywhere(), none));
         }
-        if (kind.mStreets.has_value()) {
+        if (districtKind.mStreets.has_value()) {
             read.mStreets = ReadTechnique(
-                *kind.mStreets,
+                *districtKind.mStreets,
                 scope(FactsEverywhere(), [](ChoicePer per) { return per == ChoicePer::District; }));
         }
-        if (kind.mLots.has_value()) {
+        if (districtKind.mLots.has_value()) {
             read.mLots =
-                ReadTechnique(*kind.mLots, scope(FactsIn(Section::Lots), [](ChoicePer per) {
+                ReadTechnique(*districtKind.mLots, scope(FactsIn(Section::Lots), [](ChoicePer per) {
                     return per != ChoicePer::Building;
                 }));
         }
-        if (kind.mStoreys.has_value()) {
+        if (districtKind.mStoreys.has_value()) {
             // A side wing can be lower than its Main Building. Only rules may use the choices.
             std::vector<std::string> facts = FactsIn(Section::Placement);
             facts.emplace_back("building.part");
-            const Entry& entry = *kind.mStoreys;
+            const Entry& entry = *districtKind.mStoreys;
             const Scope storeys = scope(std::move(facts), none);
             read.mStoreys =
                 ReadCases<Storeys>(*entry.mNode, entry.mPath, storeys,
                                    [this](const toml::node& node, const std::string& path,
                                           const Scope& in) { return ReadStoreys(node, path, in); });
         }
-        if (kind.mStoreysAtMost.has_value()) {
-            const Entry& entry = *kind.mStoreysAtMost;
+        if (districtKind.mStoreysAtMost.has_value()) {
+            const Entry& entry = *districtKind.mStoreysAtMost;
             const Scope atMost = scope(FactsIn(Section::Placement), none);
             read.mStoreysAtMost = ReadCases<Calculation>(
                 *entry.mNode, entry.mPath, atMost,
@@ -863,11 +869,11 @@ private:
         Scope placement = scope(FactsIn(Section::Placement), all);
         placement.mSection = Section::Placement;
         placement.mRules = placementRules;
-        read.mPlacementRules = ReadRules(kind.mPlacementRules, placement);
+        read.mPlacementRules = ReadRules(districtKind.mPlacementRules, placement);
         Scope buildings = scope(FactsIn(Section::Buildings), all);
         buildings.mSection = Section::Buildings;
         buildings.mRules = buildingsRules;
-        read.mBuildingsRules = ReadRules(kind.mBuildingsRules, buildings);
+        read.mBuildingsRules = ReadRules(districtKind.mBuildingsRules, buildings);
 
         mFailedNames = failedBefore;
         return read;

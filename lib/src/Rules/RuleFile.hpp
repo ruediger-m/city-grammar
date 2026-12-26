@@ -202,7 +202,7 @@ struct RuleFile {
     /// Its Sliders in file order.
     std::vector<SliderDefinition> mSliders = {};
     /// Its District Kinds in file order: each where its table, or anything in it, first stands.
-    std::vector<DistrictKind> mKinds = {};
+    std::vector<DistrictKind> mDistrictKinds = {};
 };
 
 /// Reads the text of a Rule File, which the host has read from its file. Returns

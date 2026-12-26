@@ -180,8 +180,8 @@ TEST(RuleFile, ReadsEveryValueOfTenementsInTheExample) {
     const std::string example = ReadExample();
     const Result<RuleFile> read = ReadRuleFile(example);
     ASSERT_TRUE(read.has_value());
-    ASSERT_EQ(read->mKinds.size(), 2U);
-    const DistrictKind& kind = read->mKinds[0];
+    ASSERT_EQ(read->mDistrictKinds.size(), 2U);
+    const DistrictKind& kind = read->mDistrictKinds[0];
     EXPECT_EQ(kind.mName, "tenements");
     EXPECT_EQ(kind.mBasedOn, "");
 
@@ -301,7 +301,7 @@ TEST(RuleFile, RowsTakeOverWhatTheyDontSayThemselves) {
     const std::string example = ReadExample();
     const Result<RuleFile> read = ReadRuleFile(example);
     ASSERT_TRUE(read.has_value());
-    const DistrictKind& rows = read->mKinds.at(1);
+    const DistrictKind& rows = read->mDistrictKinds.at(1);
     EXPECT_EQ(rows.mName, "rows");
     EXPECT_EQ(rows.mBasedOn, "tenements");
 
@@ -348,7 +348,7 @@ TEST(RuleFile, AcceptsTheSmallFileOfTheseTests) {
     ExpectAccepted(kSmall);
     const Result<RuleFile> read = ReadRuleFile(kSmall);
     ASSERT_TRUE(read.has_value());
-    const auto& streets = read->mKinds.at(0).mStreets;
+    const auto& streets = read->mDistrictKinds.at(0).mStreets;
     ASSERT_TRUE(streets.has_value());
     const auto& centre = streets->mValues.at(1).mValue.at(0).mDo.mValue;
     EXPECT_EQ(centre.mKind, ValueKind::Name);
@@ -652,7 +652,7 @@ TEST(RuleFile, KeepsOnlyAWordThatIsNoKnownNameAsAPlainWord) {
     const std::string word = Replace(kSmall, "centre = \"form\"", "centre = \"market\"");
     const Result<RuleFile> read = ReadRuleFile(word);
     ASSERT_TRUE(read.has_value()) << read.error().mMessage;
-    const auto& centre = read->mKinds.at(0).mStreets->mValues.at(1).mValue.at(0).mDo.mValue;
+    const auto& centre = read->mDistrictKinds.at(0).mStreets->mValues.at(1).mValue.at(0).mDo.mValue;
     EXPECT_EQ(centre.mKind, ValueKind::Word);
     EXPECT_EQ(centre.mWord, "market");
     ExpectAccepted(Replace(kSmall, "centre = \"form\"", "centre = \"centre.distance / 2\""));
@@ -734,20 +734,21 @@ TEST(RuleFile, GivesTheFirstOfSeveralMistakes) {
     ExpectMistake(choice, Find(choice, "50%: left |"), "shares add up to 110");
 }
 
-TEST(RuleFile, KeepsTheOrderOfTheKindsInTheFile) {
+TEST(RuleFile, KeepsTheOrderOfTheDistrictKindsInTheFile) {
     const std::string text = std::string(kSmall) +
                              "\n[zoo.choices]\nkind = { per = \"lot\", from = \"rest: a\" }\n"
                              "\n[apple]\nbased_on = \"town\"\n\n[middle.placement]\nLot = "
                              "\"Green\"\n\n[middle]\nbased_on = \"town\"\n";
     const Result<RuleFile> read = ReadRuleFile(text);
     ASSERT_TRUE(read.has_value()) << read.error().mMessage << " " << read.error().mLine;
-    ASSERT_EQ(read->mKinds.size(), 4U);
-    EXPECT_EQ(read->mKinds[0].mName, "town");
-    EXPECT_EQ(read->mKinds[1].mName, "zoo");
-    EXPECT_EQ(read->mKinds[2].mName, "apple");
-    EXPECT_EQ(read->mKinds[3].mName, "middle");
+    ASSERT_EQ(read->mDistrictKinds.size(), 4U);
+    EXPECT_EQ(read->mDistrictKinds[0].mName, "town");
+    EXPECT_EQ(read->mDistrictKinds[1].mName, "zoo");
+    EXPECT_EQ(read->mDistrictKinds[2].mName, "apple");
+    EXPECT_EQ(read->mDistrictKinds[3].mName, "middle");
     // middle's own Lot replaces town's.
-    EXPECT_EQ(read->mKinds[3].mPlacementRules.at(0).mCases.at(0).mDo.mValue.mKind, RuleKind::Shape);
+    EXPECT_EQ(read->mDistrictKinds[3].mPlacementRules.at(0).mCases.at(0).mDo.mValue.mKind,
+              RuleKind::Shape);
 }
 
 TEST(RuleFile, NeverCrashesOnAFileCutShort) {
