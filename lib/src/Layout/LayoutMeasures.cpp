@@ -5,13 +5,13 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <span>
 #include <vector>
 
 namespace CityGrammar::Detail {
@@ -81,9 +81,12 @@ std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
     }
 
     // Through the indices, which CheckLayout has found in range.
-    for (const Block& block : layout.mBlocks) {
+    const auto sumsOf = [&districts](const Block& block) -> Sums& {
         CITY_GRAMMAR_ASSERT(block.mDistrict < districts.size(), "A Block names its District");
-        Sums& district = districts[block.mDistrict];
+        return districts[block.mDistrict];
+    };
+    for (const Block& block : layout.mBlocks) {
+        Sums& district = sumsOf(block);
         district.mTwiceBlocksSquareGu =
             district.mTwiceBlocksSquareGu + TwiceSignedArea(block.mArea);
     }
@@ -91,17 +94,14 @@ std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
         CITY_GRAMMAR_ASSERT(footprint.mLot < layout.mLots.size(), "A Footprint names its Lot");
         const Lot& lot = layout.mLots[footprint.mLot];
         CITY_GRAMMAR_ASSERT(lot.mBlock < layout.mBlocks.size(), "A Lot names its Block");
-        const Block& block = layout.mBlocks[lot.mBlock];
-        CITY_GRAMMAR_ASSERT(block.mDistrict < districts.size(), "A Block names its District");
-        Sums& district = districts[block.mDistrict];
+        Sums& district = sumsOf(layout.mBlocks[lot.mBlock]);
         if (footprint.mIsMainBuilding) {
             ++district.mMainBuildings;
         } else {
             ++district.mOtherBuildings;
         }
-        const std::span<const Ring> outline(&footprint.mOutline, 1);
         district.mTwiceFootprintsSquareGu =
-            district.mTwiceFootprintsSquareGu + TwiceSignedArea(outline);
+            district.mTwiceFootprintsSquareGu + TwiceSignedArea(footprint.mOutline);
     }
 
     LayoutMeasures measures;
