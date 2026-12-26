@@ -30,6 +30,10 @@ _Avoid_: Stage, step, period
 How important a place is when a **Phase** ends: village, small town, middle-sized town or big city. It follows from the number of **Main Buildings** unless someone sets it, and a **Borough** normally ranks as a big city.
 _Avoid_: Size, level, class
 
+**Region**:
+The part of Germany a **Settlement** stands in, chosen once for all of it. Rules can depend on it, above all in the **Pre-industrial** Era, where farms and houses differ more by Region than by century.
+_Avoid_: State, area, province
+
 **Main Street**:
 A street that leads outwards from the centre and is there before the smaller streets of a **District**.
 _Avoid_: Main road, highway, arterial
@@ -79,3 +83,7 @@ _Avoid_: Modern (in architecture it usually means the 1920s to 1970s)
 **Rule File**:
 The editable file that says how one **Era** builds. Changing it changes the **Settlement** without changing the program.
 _Avoid_: Style file, config, preset
+
+**Slider**:
+A number in a **Rule File** that can also be changed by dragging. Moving it changes the file, and with it every **District** of that **Era** that uses the number.
+_Avoid_: Parameter, setting, knob
