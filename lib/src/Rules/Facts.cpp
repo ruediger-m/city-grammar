@@ -1,0 +1,157 @@
+#include "Rules/Facts.hpp"
+
+#include <array>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace CityGrammar::Detail {
+
+namespace {
+
+constexpr std::array<std::string_view, 4> kRanks = {"village", "small_town", "middle_sized_town",
+                                                    "big_city"};
+constexpr std::array<std::string_view, 2> kRegions = {"north", "centre_and_south"};
+constexpr std::array<std::string_view, 3> kRoofs = {"flat", "gabled", "hipped"};
+constexpr std::array<std::string_view, 3> kBuildingParts = {"main_building", "side_wing",
+                                                            "rear_building"};
+constexpr std::array<std::string_view, 3> kWallFaces = {"street", "courtyard", "neighbour"};
+
+constexpr Fact Everywhere(std::string_view name, FactKind kind,
+                          std::span<const std::string_view> words = {}) {
+    return {.mName = name,
+            .mKind = kind,
+            .mWords = words,
+            .mInLots = true,
+            .mInPlacement = true,
+            .mInBuildings = true};
+}
+
+constexpr Fact InLotsAndPlacement(std::string_view name, FactKind kind) {
+    return {.mName = name,
+            .mKind = kind,
+            .mWords = {},
+            .mInLots = true,
+            .mInPlacement = true,
+            .mInBuildings = false};
+}
+
+constexpr Fact InPlacement(std::string_view name, FactKind kind) {
+    return {.mName = name,
+            .mKind = kind,
+            .mWords = {},
+            .mInLots = false,
+            .mInPlacement = true,
+            .mInBuildings = false};
+}
+
+constexpr Fact InBuildings(std::string_view name, FactKind kind,
+                           std::span<const std::string_view> words = {}) {
+    return {.mName = name,
+            .mKind = kind,
+            .mWords = words,
+            .mInLots = false,
+            .mInPlacement = false,
+            .mInBuildings = true};
+}
+
+constexpr auto kNumber = FactKind::Number;
+constexpr auto kYesNo = FactKind::YesNo;
+constexpr auto kWords = FactKind::Words;
+
+constexpr std::array kFacts = {
+    Everywhere("rank", kWords, kRanks),
+    Everywhere("region", kWords, kRegions),
+    Everywhere("centre.distance", kNumber),
+    // The number of Main Buildings the Phase asks for.
+    Everywhere("phase.main_buildings", kNumber),
+    Everywhere("street.main", kYesNo),
+    InLotsAndPlacement("street.width", kNumber),
+    InLotsAndPlacement("block.area", kNumber),
+    InLotsAndPlacement("block.depth", kNumber),
+    InPlacement("lot.width", kNumber),
+    InPlacement("lot.depth", kNumber),
+    InPlacement("lot.area", kNumber),
+    // 1 is the longest side of the Block, then on around it.
+    InPlacement("side.number", kNumber),
+    InPlacement("lot.corner", kYesNo),
+    InPlacement("block.park", kYesNo),
+    InPlacement("street.park", kYesNo),
+    InBuildings("building.storeys", kNumber),
+    InBuildings("building.eaves_height", kNumber),
+    InBuildings("storey.number", kNumber),
+    InBuildings("building.corner", kYesNo),
+    InBuildings("storey.top", kYesNo),
+    InBuildings("building.roof", kWords, kRoofs),
+    InBuildings("building.part", kWords, kBuildingParts),
+    InBuildings("wall.faces", kWords, kWallFaces),
+};
+
+constexpr std::array kShapes = {
+    Shape{.mName = "Front", .mSection = Section::Placement},
+    Shape{.mName = "SideWing", .mSection = Section::Placement},
+    Shape{.mName = "RearBuilding", .mSection = Section::Placement},
+    Shape{.mName = "Green", .mSection = Section::Placement},
+    // Paved.
+    Shape{.mName = "Courtyard", .mSection = Section::Placement},
+    // Belongs to the building it touches.
+    Shape{.mName = "Bay", .mSection = Section::Placement},
+    Shape{.mName = "Garage", .mSection = Section::Placement},
+    // A wall or a fence with a gate.
+    Shape{.mName = "Wall", .mSection = Section::Placement},
+    Shape{.mName = "Window", .mSection = Section::Buildings},
+    Shape{.mName = "Shops", .mSection = Section::Buildings},
+};
+
+} // namespace
+
+bool Fact::ExistsIn(Section section) const noexcept {
+    switch (section) {
+    case Section::Lots:
+        return mInLots;
+    case Section::Placement:
+        return mInPlacement;
+    case Section::Buildings:
+        return mInBuildings;
+    }
+    return false;
+}
+
+std::span<const Fact> Facts() noexcept {
+    return kFacts;
+}
+
+const Fact* FindFact(std::string_view name) noexcept {
+    for (const Fact& fact : kFacts) {
+        if (fact.mName == name) {
+            return &fact;
+        }
+    }
+    return nullptr;
+}
+
+std::vector<std::string> FactsIn(Section section) noexcept {
+    std::vector<std::string> names;
+    for (const Fact& fact : kFacts) {
+        if (fact.ExistsIn(section)) {
+            names.emplace_back(fact.mName);
+        }
+    }
+    return names;
+}
+
+std::span<const Shape> Shapes() noexcept {
+    return kShapes;
+}
+
+const Shape* FindShape(std::string_view name) noexcept {
+    for (const Shape& shape : kShapes) {
+        if (shape.mName == name) {
+            return &shape;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace CityGrammar::Detail
