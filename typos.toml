@@ -23,6 +23,10 @@ parcel = "lot"
 parcels = "lots"
 plot = "lot"
 plots = "lots"
+# The tests of the Rule File notation misspell names on purpose, to show that a mistake is found and
+# the right name suggested: tests/unit/Rules/.
+widht = "widht"
+yrad = "yrad"
 
 [default.extend-identifiers]
 PNGs = "PNGs"

@@ -13,6 +13,8 @@ std::string_view ToString(ErrorCode code) noexcept {
         return "OutOfRange";
     case ErrorCode::FileWriteFailed:
         return "FileWriteFailed";
+    case ErrorCode::RuleFileInvalid:
+        return "RuleFileInvalid";
     }
     return "Unknown";
 }

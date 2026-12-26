@@ -33,6 +33,9 @@ add_executable(
     unit/Roofs/SkeletonOutlines.hpp
     unit/Roofs/StraightSkeletonPropertiesTest.cpp
     unit/Roofs/StraightSkeletonTest.cpp
+    unit/Rules/FactsTest.cpp
+    unit/Rules/NotationTest.cpp
+    unit/Rules/SuggestionTest.cpp
     unit/SvgTest.cpp
     unit/TempFolder.hpp
 )
