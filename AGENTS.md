@@ -26,4 +26,4 @@ A pull request says `Closes #n` for the ticket it finishes, or `No ticket`. The 
 
 Single context: one `GLOSSARY.md` and `docs/adr/` at the repo root.
 
-Before you write an ADR, read the others. Where an earlier one covers the same subject, the new ADR links to it and says what still holds.
+Before you write an ADR, read the others. Where an earlier one covers the same subject and still partly holds, the new ADR links to it and says what still holds. One it replaces whole is deleted, as [ADR-FORMAT.md](.claude/skills/domain-modeling/ADR-FORMAT.md) says.
