@@ -94,7 +94,7 @@ function place(block, lots, o, out) {
     const ray = x => { let m = 1e9; loc.forEach((a, i) => { const b = loc[(i + 1) % loc.length]; if ((a[0] - x) * (b[0] - x) < 0) { const y = a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); if (y > .5 && y < m) m = y; } }); return m === 1e9 ? 0 : m; };
     const depth = (x0, x1) => Math.min(ray(x0 + .3), ray((x0 + x1) / 2 + .01), ray(x1 - .3)), w = lot.w, g = o.garden, F = o.front + (Rr('f') - .5) * 1.2, st = o.storeys;
     if (!lot.corner && R('gap') < o.gaps) continue;
-    if (o.kind === 'villa') { villa(lot, o, out, { R, W, depth, w, rect, put, cham }); continue; }
+    if (o.kind === 'villa') { villa({ ...lot, blockP: P }, o, out, { R, W, depth, w, rect, put, cham }); continue; }
     // front building: always the same depth, always on the building line
     if (lot.corner) { const t = lot.t, T = (x, y) => [t.a[0] + t.u[0] * x + t.n[0] * y, t.a[1] + t.u[1] * x + t.n[1] * y]; put(and(and([lot.p], or([[W(0, g), W(w + 40, g), W(w + 40, g + F), W(0, g + F)], [T(-40, g), T(lot.tw, g), T(lot.tw, g + F), T(-40, g + F)]])), [insetBy(P, g, cut)]), 'front', st, lot); continue; }
     const first = o.group && (lot.idx % o.group === 0) && lot.idx > 0, last = o.group && (lot.idx % o.group === o.group - 1) && lot.idx < lot.n - 1;
@@ -139,7 +139,7 @@ const rear = {
   middle(lot, o, c) { const { R, w, y0 } = c; if (R('stair') < .55) { const x = w * (.35 + .3 * R('sx')); c.put(c.rect(x - 2.2, x + 2.2, y0, y0 + 2 + 1.5 * R('sd')), 'wing', c.st, lot); } },
   // Rows: every wing on the same side, a comb
   comb(lot, o, c) { const { R, Rr, w, y0, avail } = c; if (R('odd') < o.odd) return; const ww = Math.min(o.wingW, w * .55), L = Math.min(avail - 3, o.wingL * (.7 + .5 * Rr('wl')) * (.9 + .2 * R('wl'))); if (L > 2) c.put(c.rect(0, ww, y0, y0 + L), 'wing', c.st - 1, lot); if (avail > L + 16 && R('sh') < .12) c.put(c.rect(0, 3.5, y0 + avail - 4, y0 + avail), 'shed', 1, lot); },
-  back2back(lot, o, c) { const { R, Rr, w, y0, avail } = c; if (o.group && (lot.idx % o.group === 0 || lot.idx % o.group === o.group - 1)) { const l = o.wingL * .7, a = lot.idx % o.group === 0; return c.put(a ? c.rect(w - o.wingW, w, y0, y0 + l) : c.rect(0, o.wingW, y0, y0 + l), 'wing', c.st - 1, lot); } if (R('odd') < o.odd) return; const ww = Math.min(o.wingW, w * .55), L = Math.min(avail - 3, o.wingL * (.75 + .5 * Rr('wl'))), r = lot.idx % 2 === 0 && lot.idx < lot.n - 1; if (L > 2) c.put(r ? c.rect(w - ww, w, y0, y0 + L) : c.rect(0, ww, y0, y0 + L), 'wing', c.st - 1, lot); },
+  back2back(lot, o, c) { const { R, Rr, w, y0, avail } = c; if (o.group && (lot.idx % o.group === 0 || lot.idx % o.group === o.group - 1)) { const l = o.wingL * .7, a = lot.idx % o.group === 0; return c.put(a ? c.rect(w - o.wingW, w, y0, y0 + l) : c.rect(0, o.wingW, y0, y0 + l), 'wing', c.st - 1, lot); } if (R('odd') < o.odd) return; const ww = Math.min(o.wingW, w * .55), L = Math.min(avail - 3, o.wingL * (o.wingVary ? 1 - o.wingVary + 2 * o.wingVary * rnd(o.seed, 'pairwl', lot.id.split('/')[0], lot.side, lot.idx >> 1) : .75 + .5 * Rr('wl'))), r = lot.idx % 2 === 0 && lot.idx < lot.n - 1; if (L > 2) c.put(r ? c.rect(w - ww, w, y0, y0 + L) : c.rect(0, ww, y0, y0 + L), 'wing', c.st - 1, lot); },
   none() {},
 };
 function middleRow(block, o, put) {
@@ -152,7 +152,9 @@ function middleRow(block, o, put) {
       x += 5 + R('gap', r, k) * 9; k++; } }
 }
 function villa(lot, o, out, c) {
-  const { R, w, depth } = c, dw = Math.min(w - 8, 12 + R('bw') * 5), dd = 11 + R('bd') * 5, g = o.garden + (lot.corner ? 0 : R('g') * .8); if (dw < 7 || depth(w * .3, w * .7) < g + dd + 3) return;
+  const { R, w, depth } = c, g = o.garden + (lot.corner ? 0 : R('g') * .8), k = lot.corner; // on a corner the second street is at x = w
+  const dw = Math.min(k ? w - g - 3 : w - 8, 12 + R('bw') * 5), dd = Math.min(11 + R('bd') * 5, k ? lot.tw - g - 3 : depth(w * .3, w * .7) - g - 3); if (dw < 7 || dd < 9) return;
+  if (k) { const x = w - g - dw, body = c.rect(x, x + dw, g, g + dd), in2 = insetBy(lot.blockP, g - .1, 0), fit = in2.length > 2 ? and(body, [in2]) : []; fit.forEach(p => { if (area(p) > 85) out.buildings.push({ r: [p], k: 'front', l: 2, lot: lot.id }); }); return; }
   const twin = !lot.corner && R('twinp') >= 0 && lot.n > 1 && rnd(o.seed, 'twin', lot.side, lot.id.split('/')[0], Math.floor(lot.idx / 2)) < o.twins && !(lot.idx === lot.n - 1 && lot.idx % 2 === 0), x = twin ? (lot.idx % 2 ? 0 : w - Math.min(dw, w - 5)) : (w - dw) / 2 + (R('x') - .5) * Math.max(0, w - dw - 8), W2 = twin ? Math.min(dw, w - 5) : dw;
   const parts = [...c.rect(x, x + W2, g, g + dd)]; if (R('bay') < .6) parts.push(...c.rect(x + W2 * .1, x + W2 * .5, g + dd - .5, g + dd + 3)); if (R('bay2') < .35) parts.push(...c.rect(x + W2 * .55, x + W2 * .9, g - 1.6, g + 1));
   const u = or(parts); u.forEach(p => { if (area(p) > 40) out.buildings.push({ r: [p], k: 'front', l: 2, lot: lot.id }); });
