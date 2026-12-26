@@ -104,6 +104,14 @@ const DistrictKind* FindKind(const RuleFile& file, std::string_view name) {
     return nullptr;
 }
 
+// Checks that `kind` has none of what the ticket leaves out: no `belongs`, no Buildings rules
+// and no `storeys_at_most`.
+void ExpectNothingLeftOut(const DistrictKind& kind) {
+    EXPECT_TRUE(kind.mBelongs.empty()) << kind.mName;
+    EXPECT_TRUE(kind.mBuildingsRules.empty()) << kind.mName;
+    EXPECT_TRUE(kind.mStoreysAtMost.empty()) << kind.mName;
+}
+
 struct ExpectedChoice {
     std::string mName;
     ChoicePer mPer;
@@ -143,9 +151,7 @@ TEST(EraRuleFiles, ReadsTheDistrictKindsAndSlidersOfGruenderzeit) {
     EXPECT_EQ(share.mLabel, "Rear buildings");
     for (const DistrictKind& kind : file->mDistrictKinds) {
         EXPECT_EQ(kind.mBasedOn, "") << kind.mName;
-        EXPECT_TRUE(kind.mBelongs.empty()) << kind.mName;
-        EXPECT_TRUE(kind.mBuildingsRules.empty()) << kind.mName;
-        EXPECT_TRUE(kind.mStoreysAtMost.empty()) << kind.mName;
+        ExpectNothingLeftOut(kind);
     }
 }
 
@@ -380,8 +386,7 @@ TEST(EraRuleFiles, ReadsTheDistrictKindsStreetsAndLotsOfContemporary) {
 
     for (const DistrictKind& kind : file->mDistrictKinds) {
         EXPECT_EQ(kind.mBasedOn, "") << kind.mName;
-        EXPECT_TRUE(kind.mBelongs.empty()) << kind.mName;
-        EXPECT_TRUE(kind.mBuildingsRules.empty()) << kind.mName;
+        ExpectNothingLeftOut(kind);
     }
 }
 
@@ -502,6 +507,10 @@ TEST(EraRuleFiles, ReadsTheDistrictKindsAndSlidersOfPreIndustrial) {
     EXPECT_EQ(joined.mStep, 5.0);
     EXPECT_EQ(joined.mUnit, SliderUnit::Percent);
     EXPECT_EQ(joined.mLabel, "Yards joined");
+    ASSERT_EQ(file->mDistrictKinds.size(), 3U);
+    EXPECT_EQ(file->mDistrictKinds[0].mBasedOn, "");
+    EXPECT_EQ(file->mDistrictKinds[1].mBasedOn, "");
+    EXPECT_EQ(file->mDistrictKinds[2].mBasedOn, "grown_town");
 }
 
 TEST(EraRuleFiles, ReadsTheChoicesAndRulesOfPreIndustrial) {
@@ -546,8 +555,7 @@ TEST(EraRuleFiles, ReadsTheChoicesAndRulesOfPreIndustrial) {
                      "LooseBarn", "CottageRow", "LongCottageRow", "Garden", "ShedRow"}));
     EXPECT_EQ(RuleNames(grown->mPlacementRules), (Words{"Lot", "GapRow", "Yard", "WingRow"}));
     for (const DistrictKind& kind : file->mDistrictKinds) {
-        EXPECT_TRUE(kind.mBelongs.empty()) << kind.mName;
-        EXPECT_TRUE(kind.mBuildingsRules.empty()) << kind.mName;
+        ExpectNothingLeftOut(kind);
         EXPECT_EQ(kind.mStoreys.size(), 2U) << kind.mName;
     }
 
