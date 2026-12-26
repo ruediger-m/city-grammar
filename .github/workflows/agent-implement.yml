@@ -117,6 +117,8 @@ jobs:
             --description "An agent run failed here. Its comment says how to retry" || true
           gh issue edit "$ISSUE_NUMBER" --remove-label "agent:implement" || true
           gh issue edit "$ISSUE_NUMBER" --remove-label "agent:blocked" || true
+          # A ticket of the spec queue that somebody starts by hand is not waiting any more.
+          gh issue edit "$ISSUE_NUMBER" --remove-label "agent:queued" || true
           gh issue edit "$ISSUE_NUMBER" --add-label "agent:in-progress"
 
       - name: Checkout

@@ -4,7 +4,7 @@ City Grammar generates Settlements from rules that differ by Era. It has a build
 
 - Use the terms in [GLOSSARY.md](GLOSSARY.md), in code, issues and documents. Architecture decisions go in `docs/adr/`.
 - This repo is public. Never name or link private repos, and never write personal data into files, issues or commits.
-- The factory lives in `.github/workflows/agent-*.yml` and `.sandcastle/`. `agent-implement` and `agent-review` are adapted to C++. `agent-implement-spec` and `agent-explore` still hold steps and prompts from the TypeScript course project they came from, and are switched off until they are adapted.
+- The factory lives in `.github/workflows/agent-*.yml` and `.sandcastle/`. Each workflow says at its top what starts it and what it does.
 
 ## Build and test
 

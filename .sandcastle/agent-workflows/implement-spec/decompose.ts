@@ -6,8 +6,8 @@ import { extractionPrompt } from "../shared/extraction-prompt";
 import { runWithExtraction } from "../shared/run-with-extraction";
 import { specDecompositionSchema } from "./decomposition-schema";
 
-// This loop writes tickets, not code, and the workflow step after this one is
-// what actually creates them.
+// The agent only thinks up the tickets. The workflow step after this one writes
+// them as issues.
 const result = await runWithExtraction({
   name: "decompose",
   agent: claudeAgent(),
