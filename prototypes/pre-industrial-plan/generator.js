@@ -238,10 +238,11 @@ function orchard(l, o, out, R, from) { const n = Math.min(26, Math.round(Math.ab
 function townHouse(l, o, out, c) {
   const { R, W, rect, put, mine } = c, w = l.w, gap = R('gap') < o.gapShare ? o.gapW * (.5 + R('gw')) : 0, wide = l.kind === 'wide';
   const deep = Math.max(0, ...l.p.map(q => dot(sub(q, l.a), l.n))), full = Math.abs(area(l.p)), D = Math.min(deep, (wide ? 11 : o.houseD) * (.76 + .5 * R('hd')));
+  const trim = q => and([tidy(q, .4, .06)], minus([l.p], out.road)).sort((a, b) => area(b) - area(a))[0] || q; // smoothing must not push a wall over the edge of the Lot
   if (!l.corner && R('open') < o.open) { out.walls.push([W(0, .3), W(w, .3)]); out.empty++; if (deep > 12) { const g = and([rect(.5, w - .5, deep - 8, deep - 1)], [l.p])[0]; if (g && area(g) > 20) put(tidy(g, .4, .06), 'rear', null); } return; }
-  const back = R('set') < .3 ? 0 : 1.1 * R('set2'), cut = (r, min = 14) => { let q = and([r], [l.p]); if (gap) q = q.flatMap(z => and([z], grow([l.p], -gap / 2))); q = q.filter(z => area(z) > min).sort((a, b) => area(b) - area(a)); return q.length ? tidy(q[0], .4, .06) : null; };
+  const back = R('set') < .3 ? 0 : 1.1 * R('set2'), cut = (r, min = 14) => { let q = and([r], [l.p]); if (gap) q = q.flatMap(z => and([z], grow([l.p], -gap / 2))); q = q.filter(z => area(z) > min).sort((a, b) => area(b) - area(a)); return q.length ? trim(q[0]) : null; };
   if (l.corner) { const far = 11.5 + 2 * R('cf'), body = and([rect(w - far, w + 30, -3, o.houseD * (.85 + .2 * R('hd')))], [l.p]).sort((a, b) => area(b) - area(a))[0]; if (!body || area(body) < 20) { out.empty++; return; } let q = body; const m = add(W(w, 0), [0, 0]);
-    for (let k = 17; Math.abs(area(q)) > 165 && k > 9; k--) { const z = and([body], [disc(m, k, 4).length ? box(m, unit(sub(mean(body), m)), -30, k, -40, 40) : body])[0]; if (z) q = z; } put(tidy(q, .4, .06), 'front', null); return; }
+    for (let k = 17; Math.abs(area(q)) > 165 && k > 9; k--) { const z = and([body], [disc(m, k, 4).length ? box(m, unit(sub(mean(body), m)), -30, k, -40, 40) : body])[0]; if (z) q = z; } put(trim(q), 'front', null); return; }
   const rest = deep - D, f = cut(rect(-3, w + 3, back < .3 ? -3 : back, rest < 4 ? deep + 1 : D), 16); if (!f || w < 3) { out.empty++; return; }
   put(f, 'front', c.gableOn && !wide ? [W(w / 2, 0), W(w / 2, Math.min(D, deep))] : [W(0, D / 2), W(w, D / 2)]);
   if (rest < 6) return; const side = R('side') < .5, ww = Math.min(w * .5, 4.2 + R('ww')), L = Math.min(rest - 1, 4 + 7 * R('wl'));
@@ -264,7 +265,7 @@ function centrePieces(o, out) {
 const YARDS = { mixed: t => t < .45 ? 'three' : t < .78 ? 'hook' : t < .86 ? 'four' : 'loose', closed: t => t < .7 ? 'three' : t < .85 ? 'four' : 'hook', loose: t => t < .75 ? 'loose' : 'hook' };
 const BASE = { seed: 1, bend: 1, uneven: .35, main: 13, lane: 8, alley: 0, sample: 4, snap: 20, deadEnds: .5, maxStreets: 60, guide: 0, reach: 0, junction: 60, gapStreets: 60, arm: 45, greenL: 290, greenW: 46, roadL: 300, arms: 4, churchOff: 38, fieldLane: true,
   farmW: 32, cottageW: 16, cottageD: 34, lotD: 62, depthOut: 62, lotVary: .2, minLot: 9, cornerMain: 20, cornerSide: 15, farmsMain: .75, farmsLane: .12, farmR: 170, sheds: .6, gable: .85, yards: 'mixed', series: 'village', minBlock: 260,
-  marketL: 48, marketW: 29, lotW: 7.8, houseD: 11.5, wideShare: .1, gapShare: .35, gapW: .9, wings: .6, rears: .55, open: .04, stagger: 0, ring: 0, attempts: 5, joined: .4, link: 0, townL: 230, armGap: 50, spArms: 4, cross: 62, rows: 4, rowGap: 38 };
+  marketL: 48, marketW: 29, lotW: 7.8, houseD: 11.5, wideShare: .1, gapShare: .35, gapW: .9, wings: .6, rears: .55, open: .04, stagger: 0, ring: 0, attempts: 5, joined: .6, link: 0, townL: 230, armGap: 50, spArms: 4, cross: 62, rows: 4, rowGap: 38 };
 // The number of Main Buildings is a target: try the streets at several sizes and take the one with the right length of street front
 const start = o => { const out = { streets: [], squares: [], yards: [], blocks: [], lots: [], buildings: [], trees: [], walls: [], water: [], empty: 0, centre: [0, 0] }; FORMS[o.form](o, out); if (o.reach && o.grow !== false) { growth(o, out); if (o.link) linkEnds(o, out); } return out; };
 const scaled = (o, f) => ({ ...o, reach: o.reach * f, townL: o.townL * f, greenL: o.greenL * f, roadL: o.roadL * f });
@@ -273,8 +274,10 @@ function generate(opt) {
   const front = f => 2 * start(scaled(o, f)).streets.reduce((t, s) => t + (s.out ? 0 : lengthOf(s.p)), 0), F = []; for (let f = .7; f < 1.5; f += .08) F.push([f, front(f)]);
   const pick = L => F.reduce((a, b) => Math.abs(b[1] - L) < Math.abs(a[1] - L) ? b : a); let z = pick(o.target * (o.town ? 9 : 19)), best = null;
   if (o.reach && o.grow !== false && !o.ring) { // lanes grow from the centre outwards until there is enough street front
-    let L = o.target * 19 / 2; for (let i = 0; i < 4; i++) { const f = (F.find(x => x[1] > 2.3 * L) || F[F.length - 1])[0], p = build({ ...scaled(o, f), enough: L }), off = Math.abs(p.stats.main - o.target); if (!best || off < best.off) best = { p, off }; if (off < o.target * .05) break; L *= o.target / p.stats.main; } return best.p; }
+    let L = o.target * 19 / 2; for (let i = 0; i < 4; i++) { const f = (F.find(x => x[1] > 2.3 * L) || F[F.length - 1])[0], p = build({ ...scaled(o, f), enough: L }), off = Math.abs(p.stats.main - o.target); if (!best || off < best.off) best = { p, off, f }; if (off < o.target * .05) break; L *= o.target / p.stats.main; }
+    for (const k of [.9, 1.1, .8, 1.2, .7, 1.35, .6, 1.5]) { if (best.off < o.target * .08) break; const p = build({ ...scaled(o, best.f * k), enough: o.target * 19 / 2 * k }), off = Math.abs(p.stats.main - o.target); if (off < best.off) best = { p, off, f: best.f }; } return best.p; }
   for (let i = 0; i < 4; i++) { const p = build(scaled(o, z[0])), off = Math.abs(p.stats.main - o.target); if (!best || off < best.off) best = { p, off }; const n = pick(o.target * z[1] / p.stats.main); if (n === z) break; z = n; }
+  for (const k of [0, .04, -.04, .08, -.08, .12, -.12, .16, -.16, .22, -.22]) { if (best.off < o.target * .08) break; const p = build(scaled(o, z[0] + k)), off = Math.abs(p.stats.main - o.target); if (off < best.off) best = { p, off }; }
   return best.p;
 }
 function build(o) {

@@ -1,6 +1,6 @@
 // Checks many seeds of every variant: node tools/check.cjs 1 20 [ids, e.g. DEF]
 const G = require('../generator.js'), V = require('../variants.js'), [, , A, Z, ids] = process.argv, sum = r => r.reduce((t, p) => t + Math.abs(G.area(p)), 0), fmt = a => { a.sort((x, y) => x - y); return `${a[0]}-${a[a.length >> 1]}-${a[a.length - 1]}`; };
-for (const T of Object.values(V)) for (const v of T.v) {
+delete V.chosen; for (const T of Object.values(V)) for (const v of T.v) {
   if (ids && !ids.includes(v.id)) continue; const c = { overlap: 0, road: 0, yard: 0, offLot: 0, noStreet: 0, lotOverlap: 0, church: 0, hall: 0, crash: 0 }, main = [], farms = [], ha = [], built = [], empty = []; let worst = [];
   for (let s = +A; s <= +Z; s++) { let p; try { p = G.generate({ ...v.o, seed: s }); } catch (e) { c.crash++; worst.push(s + ':' + e.message); continue; }
     main.push(p.stats.main); farms.push(p.stats.farms); ha.push(+p.stats.ha.toFixed(1)); built.push(Math.round(p.stats.cover * 100)); empty.push(p.empty);

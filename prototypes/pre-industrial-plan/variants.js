@@ -16,8 +16,9 @@ root.VARIANTS = {
     { id: 'H', t: 'Between two gates', d: 'The through road splits into three arms and joins again. Market and church lie between the arms.', o: { ...town, form: 'spindle', townL: 200, armGap: 48, spArms: 3 } },
     { id: 'I', t: 'Planned at one go', d: 'Three parallel streets with houses of one size, two Lots deep between them. The market is a piece left open.', o: { ...town, form: 'planned', rows: 3, rowGap: 37, townL: 165, cross: 84, lotVary: .08, wideShare: .03, bend: .4, uneven: .1, gapShare: 1, gapW: 1.7, wings: .3, open: .02 } }] },
   yards: { name: '4 Farmyards', refs: ['hochstedt', 'marzahn'], m: 200, v: [
-    { id: 'J', t: 'Mixed yards', d: 'Yards closed on three sides, hooks of house and barn, a few closed on four sides, a few loose ones.', o: { ...small, form: 'green', greenL: 240, greenW: 44, arm: 40, farmsMain: .82 } },
+    { id: 'J', t: 'Mixed yards', d: 'Yards closed on three sides, hooks of house and barn, a few closed on four sides, a few loose ones. Six in ten closed yards are joined to one building.', o: { ...small, form: 'green', greenL: 240, greenW: 44, arm: 40, farmsMain: .82 } },
     { id: 'K', t: 'Mostly closed yards', d: 'House and stable face each other and the barn closes the back. Most are joined to one building, as in Hochstedt.', o: { ...small, form: 'green', greenL: 240, greenW: 44, arm: 40, farmsMain: .82, yards: 'closed', joined: .8 } },
     { id: 'L', t: 'Loose yards', d: 'House, barn and stable stand apart without a fixed order.', o: { ...small, form: 'green', greenL: 240, greenW: 44, arm: 40, farmsMain: .82, yards: 'loose' } }] } };
+const V = root.VARIANTS; V.chosen = { name: '5 Chosen', refs: [], m: 520, v: [...V.small.v, V.large.v[1], V.town.v[0], V.town.v[2]] };
 if (typeof module !== 'undefined') module.exports = root.VARIANTS;
 })(typeof window !== 'undefined' ? window : globalThis);
