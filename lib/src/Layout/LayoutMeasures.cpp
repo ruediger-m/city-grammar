@@ -20,6 +20,12 @@ namespace CityGrammar::Detail {
 
 namespace {
 
+// Puts the values of `from` at the end of `to`.
+template <typename T>
+void Append(std::vector<T>& to, const std::vector<T>& from) {
+    to.insert(to.end(), from.begin(), from.end());
+}
+
 // What a District, or the Settlement, holds, with areas as exact sums of twice square grid units,
 // and the values its Spreads are taken from. Bounds: every area lies within the grid, at most
 // (2^31)^2 = 2^62 square grid units, so a sum of 2^63 twice such areas still stays within 2^127:
@@ -44,17 +50,10 @@ struct Sums {
         mTwiceStreetsSquareGu = mTwiceStreetsSquareGu + other.mTwiceStreetsSquareGu;
         mTwiceBlocksSquareGu = mTwiceBlocksSquareGu + other.mTwiceBlocksSquareGu;
         mTwiceFootprintsSquareGu = mTwiceFootprintsSquareGu + other.mTwiceFootprintsSquareGu;
-        mTwiceSquareGuOfEachBlock.insert(mTwiceSquareGuOfEachBlock.end(),
-                                         other.mTwiceSquareGuOfEachBlock.begin(),
-                                         other.mTwiceSquareGuOfEachBlock.end());
-        mTwiceSquareGuOfEachLot.insert(mTwiceSquareGuOfEachLot.end(),
-                                       other.mTwiceSquareGuOfEachLot.begin(),
-                                       other.mTwiceSquareGuOfEachLot.end());
-        mBuiltShareOfEachLot.insert(mBuiltShareOfEachLot.end(), other.mBuiltShareOfEachLot.begin(),
-                                    other.mBuiltShareOfEachLot.end());
-        mStoreysOfEachMainBuilding.insert(mStoreysOfEachMainBuilding.end(),
-                                          other.mStoreysOfEachMainBuilding.begin(),
-                                          other.mStoreysOfEachMainBuilding.end());
+        Append(mTwiceSquareGuOfEachBlock, other.mTwiceSquareGuOfEachBlock);
+        Append(mTwiceSquareGuOfEachLot, other.mTwiceSquareGuOfEachLot);
+        Append(mBuiltShareOfEachLot, other.mBuiltShareOfEachLot);
+        Append(mStoreysOfEachMainBuilding, other.mStoreysOfEachMainBuilding);
     }
 };
 
