@@ -6,6 +6,8 @@ Throwaway code for [ticket 12](https://github.com/ruediger-m/city-grammar/issues
 
 **To look at it:** download this folder and open `index.html` in a browser. It needs no server and nothing installed.
 
+**Answer:** the tab "4 Chosen", also in [chosen.jpg](chosen.jpg). The rules and values are in the ticket.
+
 - `index.html`: the page with the variants, the sliders and the real places at the same scale
 - `generator.js`: Streets, Blocks, Lots and Placement
 - `draw.js`: the drawing

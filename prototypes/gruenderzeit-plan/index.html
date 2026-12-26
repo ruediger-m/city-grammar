@@ -48,9 +48,13 @@ const TABS = {
     { id: 'L', t: 'Villas', d: 'Freestanding on 20 m wide Lots, 7.5 m front garden, some double villas.', o: { kind: 'villa', rear: 'none', lotW: 20, cornerW: 1.3, garden: 7.5, blockL: 200, blockD: 90, size: 600, street: 13, storeys: 2, streets: 'sectors' } },
     { id: 'I', t: 'Narrow rows, wings like a comb', d: '8 m wide, front garden, every wing on the same side.', o: { ...rows, rear: 'comb' } },
     { id: 'K', t: 'Short groups', d: '12 m wide town houses in groups of four, with gaps of 6 m between the groups.', o: { ...rows, rear: 'back2back', lotW: 12, garden: 4, group: 4, blockL: 150, wingW: 4.5, cornerW: 1.4, size: 520, streets: 'grid' } }] } };
+// the owner's choice, one picture per District Kind
+TABS.chosen = { name: '4 Chosen', refs: ['leipzig', 'bonn', 'lichterfelde'], side: true, v: [
+  { id: 'B2 + F', t: 'Dense tenements', d: 'Mirrored pairs, uneven Blocks, grids between old roads, Blocks of 140 × 84 m.', o: { rear: 'pairs', mix: uneven, streets: 'sectors' } },
+  { ...TABS.living.v[1], id: 'J2', t: 'Middle-class rows' }, { ...TABS.living.v[2], id: 'L' }] };
 const REFS = { leipzig: ['Leipzig, Südvorstadt', 'about 14 Main Buildings per Block, 50 % built on'], berlin: ['Berlin, Helmholtzplatz', 'about 23 Main Buildings per Block, 59 % built on'], bonn: ['Bonn, Südstadt', 'about 30 Main Buildings per Block, 48 % built on'], lichterfelde: ['Berlin, Lichterfelde West', 'about 20 Main Buildings per Block, 27 % built on'] };
 const SL = [['blockD', 'Block depth', 50, 130, 2, 'm'], ['blockL', 'Block length', 80, 280, 5, 'm'], ['street', 'Side street width', 10, 30, 1, 'm'], ['lotW', 'Lot width', 6, 30, 1, 'm'], ['lotD', 'Deepest Lot', 20, 60, 2, 'm'], ['wingL', 'Wing length', 3, 20, 1, 'm'], ['rearShare', 'Rear buildings', 0, 1, .05, '%'], ['yard', 'Courtyard depth', 6, 20, 1, 'm'], ['vary', 'Irregular streets', 0, 2.5, .1, '×'], ['lotVary', 'Irregular Lots', 0, .5, .02, '%'], ['gaps', 'Gaps in the row', 0, .3, .01, '%']];
-let st = { tab: 'rear', seed: 3, style: 'parts', lots: false, o: {}, rear: 'pairs' }; try { Object.assign(st, JSON.parse(decodeURIComponent(location.hash.slice(1)))); } catch (e) {}
+let st = { tab: 'chosen', seed: 3, style: 'parts', lots: false, o: {}, rear: 'pairs' }; try { Object.assign(st, JSON.parse(decodeURIComponent(location.hash.slice(1)))); } catch (e) {}
 const $ = q => document.querySelector(q), view = { x: 0, y: 0, m: 380 }, imgs = {}, live = [];
 const img = (r, s) => { const k = r + '-' + s; if (!imgs[k]) { imgs[k] = new Image(); imgs[k].onload = paint; imgs[k].src = `reference/${k}.png`; } return imgs[k]; };
 function paint() { for (const p of live) { const c = p.c, w = Math.round(c.clientWidth * devicePixelRatio); if (!w) continue; if (c.width !== w) c.width = c.height = w; const s = w / view.m;
@@ -63,7 +67,7 @@ function panel(html, cls) { const e = document.createElement('section'); if (cls
 function build() {
   const T = TABS[st.tab]; live.length = 0; $('#m').innerHTML = ''; $('#seed').value = st.seed; $('#style').setAttribute('aria-pressed', st.style === 'black'); $('#lots').setAttribute('aria-pressed', st.lots);
   $('#tabs').innerHTML = Object.entries(TABS).map(([k, t]) => `<button data-t="${k}" aria-pressed="${k === st.tab}">${t.name}</button>`).join('') + (T.pick ? ` <label>Behind the front <select id="pick">${TABS.rear.v.filter(v => !v.o.mix).map(v => `<option value="${v.o.rear}" ${v.o.rear === st.rear ? 'selected' : ''}>${v.id} ${v.t}</option>`).join('')}</select></label>` : '');
-  const list = T.v.map(v => ({ v })); list.splice(2, 0, { ref: T.refs[0] }); list.splice(T.at || list.length, 0, { ref: T.refs[1] });
+  const list = T.v.map(v => ({ v })); if (T.side) T.refs.forEach(r => list.push({ ref: r })); else { list.splice(2, 0, { ref: T.refs[0] }); list.splice(T.at || list.length, 0, { ref: T.refs[1] }); }
   for (const x of list) { if (x.ref) { const ref = x.ref, e = panel(`<div class="h"><h2>Real place: ${REFS[ref][0]}</h2><p>As it stands today, with war damage and newer buildings. ${REFS[ref][1][0].toUpperCase() + REFS[ref][1].slice(1)}.</p></div><canvas></canvas><div class="f">© OpenStreetMap contributors, openstreetmap.org/copyright</div>`, 'real'); live.push({ c: e.querySelector('canvas'), ref }); continue; }
     const v = x.v, plan = CityPrototype.generate({ ...(T.pick ? { rear: st.rear } : {}), ...v.o, ...st.o, seed: st.seed }), s = plan.stats;
     const e = panel(`<div class="h"><h2>${v.id} &nbsp;${v.t}</h2><p>${v.d}</p></div><canvas></canvas><div class="f">${s.main} Main Buildings, ${s.perBlock.toFixed(0)} per Block, ${(s.cover * 100).toFixed(0)} % built on, ${(s.street * 100).toFixed(0)} % streets and squares</div>`); live.push({ c: e.querySelector('canvas'), plan }); }
