@@ -15,7 +15,8 @@ Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks th
 | C++ files and their folders | PascalCase, after the main type or topic | `lib/src/Basics/RunTasks.hpp` |
 
 - Use the terms of the [glossary](../GLOSSARY.md) word for word, and British spelling (`Colour`, `Neighbours`).
-- A quantity ends in its unit: `M` for metres, `Gu` for grid units, `Ms` for milliseconds, `Px` for pixels (`mWidthM`).
+- A quantity ends in its unit: `M` for metres, `Gu` for grid units, `Ms` for milliseconds, `Px` for pixels (`mWidthM`). An area puts `Square` before the unit (`mAreaSquareM`). Twice an area starts with `Twice` and ends in the same unit (`mTwiceBlocksSquareGu`).
+- A list of the values that a sum or a `Spread` is taken from says `OfEach` (`mTwiceSquareGuOfEachBlock`), so its name can't be mistaken for the sum.
 - Places on the ground are `east` and `north`, and heights are `up`. `x`, `y` and `z` are for general maths.
 - Names that the standard library or Godot dictates keep their spelling (`begin`, `value_type`, `_ready`).
 

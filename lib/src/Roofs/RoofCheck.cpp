@@ -38,11 +38,11 @@ constexpr double kRoundingRelative = 0x1p-48;
 // What the check compares within, in metres, or square metres for twice an area.
 struct Tolerances {
     // Heights, and distances from a vertical face's plane.
-    double mPlane = 0.0;
+    double mPlaneM = 0.0;
     // Nodes nearer than this in a face's plane are taken as one.
-    double mTouch = 0.0;
+    double mTouchM = 0.0;
     // Twice the outline's area, against the sloping faces' areas.
-    double mArea = 0.0;
+    double mTwiceAreaSquareM = 0.0;
 };
 
 // A point in a face's own plane, in metres: east and north for a sloping face, which lies over
@@ -101,10 +101,10 @@ public:
         const double distanceM = std::max(std::fabs(mOriginEastM), std::fabs(mOriginNorthM));
         const double roundingM = kRoundingRelative * (distanceM + extentM);
         const double steepness = std::max(1.0, pitch);
-        mTolerances.mPlane = (kPlaneRelative * extentM + roundingM) * steepness;
-        mTolerances.mTouch = kTouchRelative * extentM + roundingM;
-        mTolerances.mArea = kPlaneRelative * TwiceArea(mPoints) +
-                            roundingM * extentM * static_cast<double>(outline.size());
+        mTolerances.mPlaneM = (kPlaneRelative * extentM + roundingM) * steepness;
+        mTolerances.mTouchM = kTouchRelative * extentM + roundingM;
+        mTolerances.mTwiceAreaSquareM = kPlaneRelative * TwiceArea(mPoints) +
+                                        roundingM * extentM * static_cast<double>(outline.size());
     }
 
     [[nodiscard]] const Tolerances& Within() const noexcept { return mTolerances; }
@@ -126,7 +126,7 @@ public:
         const double distanceM = DistanceFromEdge(edge, Plan(node));
         const double offM =
             mSpeeds[edge] == EdgeSpeed::Vertical ? distanceM : node.mHeight - mPitch * distanceM;
-        return std::fabs(offM) <= mTolerances.mPlane;
+        return std::fabs(offM) <= mTolerances.mPlaneM;
     }
 
     // A node in the plane of edge i's face: in plan for a Pitched edge, and for a Vertical one,
@@ -148,8 +148,8 @@ public:
     // How near two points in edge i's face must be to be taken as one: heights carry the
     // pitch's share of rounding.
     [[nodiscard]] double TouchIn(std::size_t edge) const noexcept {
-        return mSpeeds[edge] == EdgeSpeed::Vertical ? mTolerances.mTouch * std::max(1.0, mPitch)
-                                                    : mTolerances.mTouch;
+        return mSpeeds[edge] == EdgeSpeed::Vertical ? mTolerances.mTouchM * std::max(1.0, mPitch)
+                                                    : mTolerances.mTouchM;
     }
 
     [[nodiscard]] double TwiceOutlineArea() const { return TwiceArea(mPoints); }
@@ -332,7 +332,7 @@ bool IsClosed(const OutlineGeometry& geometry, std::span<const EdgeSpeed> speeds
     }
     std::vector<std::tuple<std::size_t, std::size_t, bool>> sides;
     sides.reserve(2 * arcs.size());
-    double twiceSlopesArea = 0.0;
+    double twiceSlopesSquareM = 0.0;
     std::vector<FacePoint> plan;
     for (std::size_t edge = 0; edge < skeleton.mFaces.size(); ++edge) {
         const std::vector<std::size_t>& face = skeleton.mFaces[edge];
@@ -346,7 +346,7 @@ bool IsClosed(const OutlineGeometry& geometry, std::span<const EdgeSpeed> speeds
             for (const std::size_t node : face) {
                 plan.push_back(geometry.Plan(skeleton.mNodes[node]));
             }
-            twiceSlopesArea += OutlineGeometry::TwiceArea(plan);
+            twiceSlopesSquareM += OutlineGeometry::TwiceArea(plan);
         }
     }
     if (sides.size() != 2 * arcs.size()) {
@@ -362,7 +362,8 @@ bool IsClosed(const OutlineGeometry& geometry, std::span<const EdgeSpeed> speeds
             return false;
         }
     }
-    return std::fabs(twiceSlopesArea - geometry.TwiceOutlineArea()) <= geometry.Within().mArea;
+    return std::fabs(twiceSlopesSquareM - geometry.TwiceOutlineArea()) <=
+           geometry.Within().mTwiceAreaSquareM;
 }
 
 } // namespace
