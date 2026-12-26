@@ -179,15 +179,15 @@ TEST(EraRuleFiles, ReadsTheStreetsLotsAndStoreysOfGruenderzeit) {
     const std::optional<RuleFile> file = ReadRules("gruenderzeit.toml");
     ASSERT_TRUE(file.has_value());
     struct Expected {
-        double mBlockLength;
-        double mBlockDepth;
-        double mSideStreet;
-        double mLotWidth;
+        double mBlockLengthM;
+        double mBlockDepthM;
+        double mSideStreetM;
+        double mLotWidthM;
     };
     const std::vector<Expected> expected = {
-        {.mBlockLength = 140, .mBlockDepth = 84, .mSideStreet = 15, .mLotWidth = 18},
-        {.mBlockLength = 165, .mBlockDepth = 80, .mSideStreet = 15, .mLotWidth = 8},
-        {.mBlockLength = 200, .mBlockDepth = 90, .mSideStreet = 13, .mLotWidth = 20},
+        {.mBlockLengthM = 140, .mBlockDepthM = 84, .mSideStreetM = 15, .mLotWidthM = 18},
+        {.mBlockLengthM = 165, .mBlockDepthM = 80, .mSideStreetM = 15, .mLotWidthM = 8},
+        {.mBlockLengthM = 200, .mBlockDepthM = 90, .mSideStreetM = 13, .mLotWidthM = 20},
     };
     ASSERT_EQ(file->mDistrictKinds.size(), expected.size());
     for (std::size_t i = 0; i < expected.size(); ++i) {
@@ -197,14 +197,14 @@ TEST(EraRuleFiles, ReadsTheStreetsLotsAndStoreysOfGruenderzeit) {
                                                "block_depth", "side_street", "wide_street"}));
         ExpectWord(*kind.mStreets, "technique", "grids_between_main_streets");
         ExpectNumber(*kind.mStreets, "main_street", 24);
-        ExpectNumber(*kind.mStreets, "block_length", expected[i].mBlockLength);
-        ExpectNumber(*kind.mStreets, "block_depth", expected[i].mBlockDepth);
-        ExpectNumber(*kind.mStreets, "side_street", expected[i].mSideStreet);
+        ExpectNumber(*kind.mStreets, "block_length", expected[i].mBlockLengthM);
+        ExpectNumber(*kind.mStreets, "block_depth", expected[i].mBlockDepthM);
+        ExpectNumber(*kind.mStreets, "side_street", expected[i].mSideStreetM);
         ExpectNumber(*kind.mStreets, "wide_street", 20);
         ASSERT_TRUE(kind.mLots.has_value()) << kind.mName;
         EXPECT_EQ(Keys(*kind.mLots), (Words{"technique", "width"}));
         ExpectWord(*kind.mLots, "technique", "strips");
-        ExpectNumber(*kind.mLots, "width", expected[i].mLotWidth);
+        ExpectNumber(*kind.mLots, "width", expected[i].mLotWidthM);
     }
 
     const auto expectFixedStoreys = [](const DistrictKind& kind, double storeys) {
