@@ -25,3 +25,5 @@ A pull request says `Closes #n` for the ticket it finishes, or `No ticket`. The 
 ### Domain docs
 
 Single context: one `GLOSSARY.md` and `docs/adr/` at the repo root.
+
+Before you write an ADR, read the others. Where an earlier one covers the same subject, the new ADR links to it and says what still holds.
