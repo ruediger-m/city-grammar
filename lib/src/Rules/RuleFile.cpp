@@ -958,15 +958,8 @@ private:
             return Located<Calculation>{.mValue = Calculation{.mNumber = *percent},
                                         .mPosition = PositionOf(node)};
         }
-        const std::optional<Text> text = TextOf(node);
-        if (!text.has_value()) {
-            Report(PositionOf(node), path,
-                   "`chance` must be a percentage, or a text with a calculation");
-            return std::nullopt;
-        }
-        return ReadText<Calculation>(*text, path, [&scope](std::string_view calculation) {
-            return ReadCalculation(calculation, scope);
-        });
+        return ReadCalculationText(node, path, scope,
+                                   "`chance` must be a percentage, or a text with a calculation");
     }
 
     // A calculation, or a number that becomes one.
@@ -980,10 +973,18 @@ private:
             return Located<Calculation>{.mValue = Calculation{.mNumber = *number},
                                         .mPosition = PositionOf(node)};
         }
+        return ReadCalculationText(node, path, scope,
+                                   "the value must be a number or a text with a calculation");
+    }
+
+    // A text with a calculation. `notText` is the message when the node is something else.
+    std::optional<Located<Calculation>> ReadCalculationText(const toml::node& node,
+                                                            const std::string& path,
+                                                            const Scope& scope,
+                                                            std::string_view notText) {
         const std::optional<Text> text = TextOf(node);
         if (!text.has_value()) {
-            Report(PositionOf(node), path,
-                   "the value must be a number or a text with a calculation");
+            Report(PositionOf(node), path, std::string(notText));
             return std::nullopt;
         }
         return ReadText<Calculation>(*text, path, [&scope](std::string_view calculation) {
