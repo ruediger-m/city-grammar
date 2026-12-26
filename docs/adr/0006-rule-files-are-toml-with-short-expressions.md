@@ -3,6 +3,8 @@
 A Rule File is a [TOML](https://toml.io) file. Names, values and Sliders are plain TOML, and each rule is a short text in it, in a small notation of our own:
 
 ```toml
+format = 1
+
 Yard = [
   { chance = "rear_share", do = "back { 11: Court | 10.5: RearBuilding | at least 6: Green }" },
   { do = "Court" },
