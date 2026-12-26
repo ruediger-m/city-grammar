@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 // Numbers that describe a Layout, District by District and for the whole Settlement. They only
@@ -95,5 +96,23 @@ struct LayoutMeasures {
 /// Returns std::nullopt when Clipper2 fails, which on the grid is our bug (Geometry/Clipper.hpp).
 /// Precondition: CheckLayout (Layout/LayoutCheck.hpp) finds no mistakes in `layout`.
 [[nodiscard]] std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept;
+
+/// Writes `measures` as a short text table: a header line, a row for each District, labelled
+/// `District 0`, `District 1`, … in the order of LayoutMeasures::mDistricts, and a last row
+/// labelled `Settlement`. The columns, with their headers, are:
+/// - the label, whose header is empty;
+/// - `Area m2`, the area;
+/// - `Streets m2`, `Streets %`, `Blocks m2`, `Blocks %`, `Footprints m2`, `Footprints %`, each
+///   land and its share of the area;
+/// - `Main`, `Other`, the counts of Main Buildings and of other buildings;
+/// - `Block sizes m2`, `Lot sizes m2`, `Lot built %`, `Storeys`, the Spreads.
+/// Square metres are whole numbers and shares are percent with one decimal, without a `%` sign.
+/// Counts and storeys are plain integers. A Spread is written `smallest/middle/largest`, such as
+/// `1020/1020/5040`, its parts in the same formats. A missing share or Spread is the cell `-`.
+/// Cells are separated by two spaces. The label column is left-aligned, and every other column is
+/// right-aligned to the width of its widest cell, header included. The text is ASCII, so `m2`
+/// stands for square metres. No line has trailing spaces, and each ends with `\n`. Only std::format
+/// turns numbers into text, so the table is the same on every system (ADR 0001).
+[[nodiscard]] std::string MeasuresTable(const LayoutMeasures& measures);
 
 } // namespace CityGrammar::Detail

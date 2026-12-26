@@ -10,9 +10,12 @@
 #include "Layout/StreetLand.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -105,7 +108,109 @@ Measures MeasuresOf(const Sums& sums) noexcept {
             .mMainBuildingStoreys = SpreadOf(sums.mStoreysOfEachMainBuilding)};
 }
 
+// The cells of one row of MeasuresTable, label first.
+using Row = std::vector<std::string>;
+
+std::string SquareMetresText(double squareM) {
+    return std::format("{:.0f}", squareM);
+}
+
+std::string ShareText(double share) {
+    return std::format("{:.1f}", share * 100.0);
+}
+
+std::string CountText(std::int64_t count) {
+    return std::format("{}", count);
+}
+
+std::string ShareCell(const std::optional<double>& share) {
+    return share ? ShareText(*share) : "-";
+}
+
+// `smallest/middle/largest`, each part written by `text`, or `-` when the Spread is missing.
+template <typename T, typename Text>
+std::string SpreadCell(const std::optional<Spread<T>>& spread, Text text) {
+    if (!spread) {
+        return "-";
+    }
+    return std::format("{}/{}/{}", text(spread->mSmallest), text(spread->mMiddle),
+                       text(spread->mLargest));
+}
+
+// A column of MeasuresTable after the label: its header, and how it writes the cell of a row. Each
+// header stays next to its cell, so the two can't fall out of order.
+struct Column {
+    const char* mHeader;
+    std::string (*mCell)(const Measures& measures);
+};
+
+constexpr std::array<Column, 13> kColumns = {{
+    {"Area m2", [](const Measures& m) { return SquareMetresText(m.mAreaSquareM); }},
+    {"Streets m2", [](const Measures& m) { return SquareMetresText(m.mStreets.mSquareM); }},
+    {"Streets %", [](const Measures& m) { return ShareCell(m.mStreets.mShare); }},
+    {"Blocks m2", [](const Measures& m) { return SquareMetresText(m.mBlocks.mSquareM); }},
+    {"Blocks %", [](const Measures& m) { return ShareCell(m.mBlocks.mShare); }},
+    {"Footprints m2", [](const Measures& m) { return SquareMetresText(m.mFootprints.mSquareM); }},
+    {"Footprints %", [](const Measures& m) { return ShareCell(m.mFootprints.mShare); }},
+    {"Main", [](const Measures& m) { return CountText(m.mMainBuildings); }},
+    {"Other", [](const Measures& m) { return CountText(m.mOtherBuildings); }},
+    {"Block sizes m2",
+     [](const Measures& m) { return SpreadCell(m.mBlockSquareM, SquareMetresText); }},
+    {"Lot sizes m2", [](const Measures& m) { return SpreadCell(m.mLotSquareM, SquareMetresText); }},
+    {"Lot built %", [](const Measures& m) { return SpreadCell(m.mLotBuiltShare, ShareText); }},
+    {"Storeys", [](const Measures& m) { return SpreadCell(m.mMainBuildingStoreys, CountText); }},
+}};
+
+Row RowOf(std::string label, const Measures& measures) {
+    Row row;
+    row.reserve(kColumns.size() + 1);
+    row.push_back(std::move(label));
+    for (const Column& column : kColumns) {
+        row.push_back(column.mCell(measures));
+    }
+    return row;
+}
+
+Row HeaderRow() {
+    Row row;
+    row.reserve(kColumns.size() + 1);
+    row.emplace_back();
+    for (const Column& column : kColumns) {
+        row.emplace_back(column.mHeader);
+    }
+    return row;
+}
+
 } // namespace
+
+std::string MeasuresTable(const LayoutMeasures& measures) {
+    std::vector<Row> rows;
+    rows.reserve(measures.mDistricts.size() + 2);
+    rows.push_back(HeaderRow());
+    for (std::size_t i = 0; i < measures.mDistricts.size(); ++i) {
+        rows.push_back(RowOf(std::format("District {}", i), measures.mDistricts[i]));
+    }
+    rows.push_back(RowOf("Settlement", measures.mSettlement));
+
+    // Widths in bytes, which is right because the text is ASCII.
+    std::vector<std::size_t> widths(rows.front().size(), 0);
+    for (const Row& row : rows) {
+        for (std::size_t column = 0; column < row.size(); ++column) {
+            widths[column] = std::max(widths[column], row[column].size());
+        }
+    }
+    std::string table;
+    for (const Row& row : rows) {
+        // The last cell is right-aligned and never empty, so no line ends in spaces.
+        std::string line = std::format("{:<{}}", row.front(), widths.front());
+        for (std::size_t column = 1; column < row.size(); ++column) {
+            line += std::format("  {:>{}}", row[column], widths[column]);
+        }
+        table += line;
+        table += '\n';
+    }
+    return table;
+}
 
 std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
     std::vector<Sums> districts(layout.mDistricts.size());
