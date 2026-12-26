@@ -86,4 +86,4 @@ _Avoid_: Style file, config, preset
 
 **Slider**:
 A number in a **Rule File** that can also be changed by dragging. Moving it changes the file, and with it every **District** of that **Era** that uses the number.
-_Avoid_: Parameter, setting, knob
+_Avoid_: Parameter, setting (for a number in a Rule File), knob
