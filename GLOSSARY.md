@@ -39,7 +39,7 @@ The point where a **Settlement** starts to grow and its first **Main Streets** m
 _Avoid_: Middle, downtown, core
 
 **Main Street**:
-A street that leads outwards from the centre and is there before the smaller streets of a **District**.
+A street that leads outwards from the **Centre** and is there before the smaller streets of a **District**.
 _Avoid_: Main road, highway, arterial
 
 **Block**:
