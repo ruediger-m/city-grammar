@@ -561,6 +561,24 @@ TEST(RuleFile, RejectsAChoiceWithANumberAndAWordAsResults) {
     ExpectAccepted(Replace(kSmall, "from = \"50%: 1 | rest: 2\"", "from = \"50%: 1 | rest: 2.5\""));
 }
 
+TEST(RuleFile, GivesTheFirstOfSeveralMistakesInOneChoice) {
+    // A mix in the first case comes before a mistake in the second.
+    const std::string mix =
+        Replace(kSmall, "from = \"50%: brick | rest: ochre\"",
+                "from = [{ when = \"street.main\", do = \"50%: 4 | rest: ochre\" }, "
+                "{ do = \"rest: brik |\" }]");
+    ExpectMistake(mix, Find(mix, "rest: ochre"), "`ochre` is a word");
+    ExpectAccepted(Replace(Replace(mix, "rest: brik |", "rest: 5"), "rest: ochre", "rest: 6"));
+    // A mistake in `from` comes before a bad `per` written after it.
+    const std::string per =
+        Replace(kSmall, "side = { per = \"lot\", from = \"50%: left | rest: right\" }",
+                "side = { from = \"50%: left | 60%: right\", per = \"house\" }");
+    ExpectMistake(per, Find(per, "50%: left"), "shares add up to 110");
+    const std::string onlyPer = Replace(per, "60%", "rest");
+    ExpectMistake(onlyPer, Find(onlyPer, "\"house\""), "`per` is `building`");
+    ExpectAccepted(Replace(onlyPer, "house", "lot"));
+}
+
 TEST(RuleFile, RejectsAChoicePerBuildingInAValueOfLots) {
     const std::string changed = Replace(kSmall, "width = 16", "width = \"colour\"");
     ExpectMistake(changed, Find(changed, "colour\""), "`colour` can't be used here");

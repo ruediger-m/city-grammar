@@ -1005,54 +1005,70 @@ private:
                        std::format("the choice `{}` needs `{}`", entry.mName, name));
             }
         }
-        if (per == nullptr || from == nullptr) {
+        if (from == nullptr) {
             return std::nullopt;
         }
-        const std::string perPath = Join(entry.mPath, "per");
-        const std::optional<std::string_view> perText = per->value<std::string_view>();
-        const auto found = perText.has_value() ? std::ranges::find(kPers, *perText) : kPers.end();
-        if (found == kPers.end()) {
-            Report(
-                PositionOf(*per), perPath,
-                WithSuggestion("`per` is `building`, `lot`, `pair`, `block` or `district`",
-                               perText.has_value() ? SuggestName(*perText, kPers) : std::nullopt));
-            return std::nullopt;
+        if (per != nullptr) {
+            const std::optional<std::string_view> perText = per->value<std::string_view>();
+            const auto found =
+                perText.has_value() ? std::ranges::find(kPers, *perText) : kPers.end();
+            if (found == kPers.end()) {
+                Report(PositionOf(*per), Join(entry.mPath, "per"),
+                       WithSuggestion("`per` is `building`, `lot`, `pair`, `block` or `district`",
+                                      perText.has_value() ? SuggestName(*perText, kPers)
+                                                          : std::nullopt));
+            } else {
+                choice.mPer = kPerValues[static_cast<std::size_t>(found - kPers.begin())];
+            }
         }
-        choice.mPer = kPerValues[static_cast<std::size_t>(found - kPers.begin())];
+        // Without a valid `per`, `from` is still read, so that an earlier mistake in it is found.
+        // ChoicePer::Building, the default, allows the most facts, so it adds no mistake of its
+        // own.
 
         // A choice can't ask about another choice: all of them stay out.
         Scope scope{.mSliders = mSliders, .mChoices = all, .mFacts = FactsForChoice(choice.mPer)};
-        const std::string fromPath = Join(entry.mPath, "from");
+        bool mixed = false;
         choice.mFrom =
-            ReadCases<Shares>(*from, fromPath, scope,
-                              [this](const toml::node& node, const std::string& path,
-                                     const Scope& in) { return ReadSharesValue(node, path, in); });
+            ReadCases<Shares>(*from, Join(entry.mPath, "from"), scope,
+                              [this, &choice, &mixed](const toml::node& node,
+                                                      const std::string& path, const Scope& in) {
+                                  std::optional<Located<Shares>> shares =
+                                      ReadSharesValue(node, path, in);
+                                  // Each case is checked as it is read, so a mix is found even when
+                                  // a later case has a mistake of its own.
+                                  if (shares.has_value() && !mixed) {
+                                      mixed = !AddResults(choice, *shares, path);
+                                  }
+                                  return shares;
+                              });
         if (mMistakes.Count() != before) {
             return std::nullopt;
         }
-        // The results of a choice are all numbers or all words, over all its shares.
-        for (std::size_t i = 0; i < choice.mFrom.size(); ++i) {
-            const Located<Shares>& shares = choice.mFrom[i].mDo;
-            const std::string path = from->is_array() ? Join(Indexed(fromPath, i), "do") : fromPath;
-            for (const Share& share : shares.mValue.mParts) {
-                const bool word = std::holds_alternative<std::string>(share.mResult);
-                if (!choice.mResults.empty() &&
-                    word != std::holds_alternative<std::string>(choice.mResults.front())) {
-                    Report(At(shares, share.mOffset), path,
-                           std::format("the results of `{}` must be all numbers or all words, and "
-                                       "`{}` is a {}",
-                                       choice.mName, ResultText(share.mResult),
-                                       word ? "word" : "number"));
-                    return std::nullopt;
-                }
-                if (std::ranges::none_of(choice.mResults, [&share](const NumberOrWord& result) {
-                        return SameResult(result, share.mResult);
-                    })) {
-                    choice.mResults.push_back(share.mResult);
-                }
+        return choice;
+    }
+
+    // Adds the results of `shares` to those of `choice`. Reports and returns false at the first
+    // result that is a number where the first result of the choice is a word, or the other way.
+    bool AddResults(ChoiceDefinition& choice, const Located<Shares>& shares,
+                    const std::string& path) {
+        for (const Share& share : shares.mValue.mParts) {
+            const bool word = std::holds_alternative<std::string>(share.mResult);
+            if (!choice.mResults.empty() &&
+                word != std::holds_alternative<std::string>(choice.mResults.front())) {
+                Report(At(shares, share.mOffset), path,
+                       std::format("the results of `{}` must be all numbers or all words, and "
+                                   "`{}` is a {}",
+                                   choice.mName, ResultText(share.mResult),
+                                   word ? "word" : "number"));
+                return false;
+            }
+            if (std::ranges::none_of(choice.mResults, [&share](const NumberOrWord& result) {
+                    return SameResult(result, share.mResult);
+                })) {
+                choice.mResults.push_back(share.mResult);
             }
         }
-        return choice;
+        return true;
     }
 
     std::optional<Located<Shares>> ReadSharesValue(const toml::node& node, const std::string& path,
