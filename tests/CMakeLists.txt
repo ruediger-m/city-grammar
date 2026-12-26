@@ -36,6 +36,7 @@ add_executable(
     unit/Rules/FactsTest.cpp
     unit/Rules/NotationTest.cpp
     unit/Rules/SuggestionTest.cpp
+    unit/Rules/Utf8Test.cpp
     unit/SvgTest.cpp
     unit/TempFolder.hpp
 )
