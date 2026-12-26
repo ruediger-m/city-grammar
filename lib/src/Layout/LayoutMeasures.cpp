@@ -85,8 +85,8 @@ std::optional<Spread<T>> SpreadOf(std::vector<T> values) noexcept {
 }
 
 // The Spread of exact areas, turned into square metres only now.
-std::optional<Spread<double>> SquareMetresOf(std::vector<Int128> twiceAreasSquareGu) noexcept {
-    const std::optional<Spread<Int128>> spread = SpreadOf(std::move(twiceAreasSquareGu));
+std::optional<Spread<double>> SquareMetresOf(std::vector<Int128> twiceSquareGuOfEach) noexcept {
+    const std::optional<Spread<Int128>> spread = SpreadOf(std::move(twiceSquareGuOfEach));
     if (!spread) {
         return std::nullopt;
     }
