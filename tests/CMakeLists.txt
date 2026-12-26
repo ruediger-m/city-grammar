@@ -36,6 +36,7 @@ add_executable(
     unit/Rules/EraRuleFilesTest.cpp
     unit/Rules/FactsTest.cpp
     unit/Rules/NotationTest.cpp
+    unit/Rules/RuleFileChecks.hpp
     unit/Rules/RuleFileTest.cpp
     unit/Rules/SuggestionTest.cpp
     unit/Rules/Utf8Test.cpp

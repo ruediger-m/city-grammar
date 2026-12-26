@@ -1,3 +1,4 @@
+#include "RuleFileChecks.hpp"
 #include "Rules/Notation.hpp"
 #include "Rules/RuleFile.hpp"
 
@@ -6,8 +7,6 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -40,6 +39,10 @@ using CityGrammar::Detail::SliderUnit;
 using CityGrammar::Detail::Technique;
 using CityGrammar::Detail::Value;
 using CityGrammar::Detail::ValueKind;
+using RuleFileChecks::FindRule;
+using RuleFileChecks::Keys;
+using RuleFileChecks::ReadTestRules;
+using RuleFileChecks::RuleNames;
 
 namespace {
 
@@ -48,10 +51,7 @@ using Results = std::vector<NumberOrWord>;
 
 // The Rule File `name` in tests/rules, read. Fails the test when it can't be read.
 std::optional<RuleFile> ReadRules(std::string_view name) {
-    std::ifstream file(std::string(CITY_GRAMMAR_TEST_RULES "/") + std::string(name),
-                       std::ios::binary);
-    EXPECT_TRUE(file.good()) << name;
-    const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    const std::string text = ReadTestRules(name);
     const Result<RuleFile> read = ReadRuleFile(text);
     if (!read.has_value()) {
         ADD_FAILURE() << name << ": " << read.error().mMessage << " at " << read.error().mLine
@@ -67,22 +67,6 @@ Words KindNames(const RuleFile& file) {
         names.push_back(kind.mName);
     }
     return names;
-}
-
-Words RuleNames(const std::vector<RuleDefinition>& rules) {
-    Words names;
-    for (const RuleDefinition& rule : rules) {
-        names.push_back(rule.mName);
-    }
-    return names;
-}
-
-Words Keys(const Technique& technique) {
-    Words keys;
-    for (const auto& value : technique.mValues) {
-        keys.push_back(value.mKey);
-    }
-    return keys;
 }
 
 // The first case of the value `key` of `technique`. Fails the test when there is none.
@@ -117,16 +101,6 @@ const DistrictKind* FindKind(const RuleFile& file, std::string_view name) {
         }
     }
     ADD_FAILURE() << "no District Kind " << name;
-    return nullptr;
-}
-
-const RuleDefinition* FindRule(const DistrictKind& kind, std::string_view name) {
-    for (const RuleDefinition& rule : kind.mPlacementRules) {
-        if (rule.mName == name) {
-            return &rule;
-        }
-    }
-    ADD_FAILURE() << "no rule " << name << " in " << kind.mName;
     return nullptr;
 }
 
@@ -247,10 +221,10 @@ TEST(EraRuleFiles, ReadsTheChoicesAndRulesOfGruenderzeit) {
     EXPECT_EQ(RuleNames(tenements.mPlacementRules), (Words{"Lot", "Yard", "Wing"}));
     EXPECT_EQ(RuleNames(rows.mPlacementRules), (Words{"Lot", "Yard", "Wing"}));
     EXPECT_EQ(RuleNames(villas.mPlacementRules), (Words{"Lot", "House"}));
-    const RuleDefinition* yard = FindRule(tenements, "Yard");
+    const RuleDefinition* yard = FindRule(tenements.mPlacementRules, "Yard");
     ASSERT_NE(yard, nullptr);
     EXPECT_EQ(yard->mCases.size(), 6U);
-    const RuleDefinition* house = FindRule(villas, "House");
+    const RuleDefinition* house = FindRule(villas.mPlacementRules, "House");
     ASSERT_NE(house, nullptr);
     EXPECT_EQ(house->mCases.size(), 2U);
 }
@@ -259,7 +233,7 @@ TEST(EraRuleFiles, ReadsAConditionWithBracketsAndAMinInGruenderzeit) {
     const std::optional<RuleFile> file = ReadRules("gruenderzeit.toml");
     ASSERT_TRUE(file.has_value());
     const DistrictKind& tenements = file->mDistrictKinds.at(0);
-    const RuleDefinition* yard = FindRule(tenements, "Yard");
+    const RuleDefinition* yard = FindRule(tenements.mPlacementRules, "Yard");
     ASSERT_NE(yard, nullptr);
     ASSERT_EQ(yard->mCases.size(), 6U);
 
@@ -332,7 +306,7 @@ TEST(EraRuleFiles, ReadsACutFromThePairedSideAndACutWithRestTwiceInGruenderzeit)
     const std::optional<RuleFile> file = ReadRules("gruenderzeit.toml");
     ASSERT_TRUE(file.has_value());
     const DistrictKind& villas = file->mDistrictKinds.at(2);
-    const RuleDefinition* house = FindRule(villas, "House");
+    const RuleDefinition* house = FindRule(villas.mPlacementRules, "House");
     ASSERT_NE(house, nullptr);
     ASSERT_EQ(house->mCases.size(), 2U);
 
@@ -464,7 +438,7 @@ TEST(EraRuleFiles, ReadsAConditionWithBracketsAndARepeatInContemporary) {
     const std::optional<RuleFile> file = ReadRules("contemporary.toml");
     ASSERT_TRUE(file.has_value());
     const DistrictKind& inner = file->mDistrictKinds.at(1);
-    const RuleDefinition* edge = FindRule(inner, "Edge");
+    const RuleDefinition* edge = FindRule(inner.mPlacementRules, "Edge");
     ASSERT_NE(edge, nullptr);
     ASSERT_EQ(edge->mCases.size(), 4U);
 
@@ -503,7 +477,7 @@ TEST(EraRuleFiles, ReadsAConditionWithBracketsAndARepeatInContemporary) {
     EXPECT_EQ(repeat.mParts[0].mShape.mIndex, 4U);
 
     // around { 3: Green | 16: Edge | rest: Court }
-    const RuleDefinition* lot = FindRule(file->mDistrictKinds.at(0), "Lot");
+    const RuleDefinition* lot = FindRule(file->mDistrictKinds.at(0).mPlacementRules, "Lot");
     ASSERT_NE(lot, nullptr);
     const Rule& around = lot->mCases.at(2).mDo.mValue;
     EXPECT_EQ(around.mDirection, CutDirection::Around);
@@ -578,7 +552,7 @@ TEST(EraRuleFiles, ReadsTheChoicesAndRulesOfPreIndustrial) {
     }
 
     // across from house_side { 8.5: Front | rest: GateBuilding | 7: SideWing }
-    const RuleDefinition* yardRow = FindRule(*village, "YardRow");
+    const RuleDefinition* yardRow = FindRule(village->mPlacementRules, "YardRow");
     ASSERT_NE(yardRow, nullptr);
     const Rule& fourSided = yardRow->mCases.at(0).mDo.mValue;
     ASSERT_TRUE(fourSided.mFrom.has_value());
