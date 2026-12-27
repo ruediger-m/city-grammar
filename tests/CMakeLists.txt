@@ -8,13 +8,13 @@ add_executable(
     fakes/FakeExecutors.hpp
     fakes/RecordingLogSink.hpp
     unit/AssertTest.cpp
+    unit/Blocks/BentNet.hpp
+    unit/Blocks/BlocksTest.cpp
     unit/Buildings/BuildingMeshTest.cpp
     unit/Buildings/ExampleBuildings.hpp
     unit/Buildings/GablesTest.cpp
     unit/Buildings/MeshChecks.hpp
     unit/Buildings/TriangulateTest.cpp
-    unit/Blocks/BentNet.hpp
-    unit/Blocks/BlocksTest.cpp
     unit/DrawLayoutTest.cpp
     unit/ExecutorTest.cpp
     unit/FloatingPointTest.cpp
