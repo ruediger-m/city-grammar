@@ -4,7 +4,7 @@ extends RefCounted
 ## Here a Layout is a Dictionary, in metres east and north of the Centre:
 ## - "ground": a list of areas in drawing order, each with its "kind", such as "street", and its
 ##   "rings", none of which is a hole
-## - "buildings": each with its "part", such as "main_building", its "storeys" and its "ring"
+## - "buildings": each with its "shape", such as "main_building", its "storeys" and its "ring"
 ##
 ## Each ring is a PackedVector2Array and runs anticlockwise, seen with north up.
 
@@ -13,12 +13,12 @@ const GROUND := {
 	"garden": Color("cfdcb4"), "green": Color("bcd19a"), "court": Color("e2dccb"),
 	"plaza": Color("e9e2d2"), "path": Color("f6f2e8"), "water": Color("a9c7d8"),
 }
-const PARTS := {
+const SHAPES := {
 	"main_building": Color("8c3f2f"), "side_wing": Color("cf8a5b"),
 	"rear_building": Color("e0b45a"), "amenity": Color("4c5b78"),
 }
 const WALL := Color("f0e6d2")
-const OUTLINE := Color(0.2, 0.1, 0.06, 0.55)
+const EDGE := Color(0.2, 0.1, 0.06, 0.55)
 const STOREY_M := 3.1
 
 ## The ground lies in thin layers, each a little above the one drawn before it.
@@ -47,12 +47,12 @@ static func plan_mesh(layout: Dictionary) -> ArrayMesh:
 		for ring: PackedVector2Array in area.rings:
 			_add_filled(ring, GROUND[area.kind], points, colours)
 	for building: Dictionary in layout.buildings:
-		_add_filled(building.ring, PARTS[building.part], points, colours)
+		_add_filled(building.ring, SHAPES[building.shape], points, colours)
 	return _mesh_2d(Mesh.PRIMITIVE_TRIANGLES, points, colours)
 
 
-## The outlines of the buildings, one pixel wide at any zoom.
-static func outline_mesh(layout: Dictionary) -> ArrayMesh:
+## The edges of the Footprints, one pixel wide at any zoom.
+static func edges_mesh(layout: Dictionary) -> ArrayMesh:
 	var points := PackedVector2Array()
 	for building: Dictionary in layout.buildings:
 		var ring: PackedVector2Array = building.ring
@@ -61,7 +61,7 @@ static func outline_mesh(layout: Dictionary) -> ArrayMesh:
 			points.append(ring[i])
 	var colours := PackedColorArray()
 	colours.resize(points.size())
-	colours.fill(OUTLINE)
+	colours.fill(EDGE)
 	return _mesh_2d(Mesh.PRIMITIVE_LINES, points, colours)
 
 
@@ -86,7 +86,7 @@ static func buildings_mesh(layout: Dictionary) -> ArrayMesh:
 	for building: Dictionary in layout.buildings:
 		var ring: PackedVector2Array = building.ring
 		var up := height_m(building)
-		_add_level(ring, up, PARTS[building.part], points, normals, colours)
+		_add_level(ring, up, SHAPES[building.shape], points, normals, colours)
 		for i in ring.size():
 			var from := ring[i - 1]
 			var to := ring[i]

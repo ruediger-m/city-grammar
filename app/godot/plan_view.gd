@@ -11,8 +11,8 @@ const LARGEST_M := 6000.0
 ## What the shorter side of the view shows at most after a double click, in metres.
 const NEAR_M := 420.0
 const ZOOM_STEP := 1.15
-## Outlines appear when a metre has this many pixels.
-const OUTLINE_PX_PER_M := 0.8
+## The edges of the Footprints appear when a metre has this many pixels.
+const EDGES_PX_PER_M := 0.8
 const FARTHEST_M := 3000.0
 
 ## The place in the middle of the view.
@@ -27,7 +27,7 @@ var _bounds := Rect2(-500.0, -500.0, 1000.0, 1000.0)
 var _whole := true
 
 @onready var _drawing: Node2D = $Drawing
-@onready var _outlines: MeshInstance2D = $Drawing/Outlines
+@onready var _edges: MeshInstance2D = $Drawing/Edges
 @onready var _scale_bar: Control = $ScaleBar
 
 
@@ -40,7 +40,7 @@ func _ready() -> void:
 ## Draws a Layout, as shapes.gd describes it.
 func show_layout(layout: Dictionary) -> void:
 	$Drawing/Areas.mesh = Shapes.plan_mesh(layout)
-	_outlines.mesh = Shapes.outline_mesh(layout)
+	_edges.mesh = Shapes.edges_mesh(layout)
 	_bounds = Shapes.bounds(layout)
 	_fit()
 
@@ -139,5 +139,5 @@ func _update() -> void:
 		Vector2(px_per_m, 0.0), Vector2(0.0, -px_per_m),
 		size / 2.0 + Vector2(-centre.x, centre.y) * px_per_m
 	)
-	_outlines.visible = px_per_m >= OUTLINE_PX_PER_M
+	_edges.visible = px_per_m >= EDGES_PX_PER_M
 	_scale_bar.px_per_m = px_per_m

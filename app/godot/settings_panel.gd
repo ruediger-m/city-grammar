@@ -17,7 +17,7 @@ func _ready() -> void:
 
 
 func _add_new() -> void:
-	_add({"era": "Contemporary", "main_buildings": 200, "kind": "Chosen by the rules"})
+	_add({"era": "Contemporary", "main_buildings": 200, "district_kind": "Chosen by the rules"})
 
 
 func _add(phase: Dictionary) -> void:

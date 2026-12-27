@@ -48,12 +48,12 @@ func _tab(era: String, used: bool) -> Button:
 func _slider_list(era: String) -> VBoxContainer:
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for kind: String in Example.SLIDERS[era]:
+	for district_kind: String in Example.SLIDERS[era]:
 		var heading := Label.new()
-		heading.text = kind
+		heading.text = district_kind
 		heading.theme_type_variation = "Heading"
 		list.add_child(heading)
-		for slider: Dictionary in Example.SLIDERS[era][kind]:
+		for slider: Dictionary in Example.SLIDERS[era][district_kind]:
 			var row := SliderRow.instantiate()
 			list.add_child(row)
 			row.show_slider(slider)

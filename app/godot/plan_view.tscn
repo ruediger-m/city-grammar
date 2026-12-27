@@ -22,7 +22,7 @@ color = Color(0.875, 0.898, 0.765, 1)
 
 [node name="Areas" type="MeshInstance2D" parent="Drawing"]
 
-[node name="Outlines" type="MeshInstance2D" parent="Drawing"]
+[node name="Edges" type="MeshInstance2D" parent="Drawing"]
 
 [node name="Styles" type="HBoxContainer" parent="."]
 layout_mode = 1
