@@ -5,6 +5,7 @@
 #include "Geometry/Int128.hpp"
 #include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
+#include "Roofs/RoofProfiles.hpp"
 #include "Roofs/StraightSkeleton.hpp"
 
 #include <algorithm>
@@ -22,6 +23,8 @@
 // drawn from a seed.
 namespace SkeletonOutlines {
 
+using CityGrammar::Detail::EdgeProfile;
+using CityGrammar::Detail::EdgeSide;
 using CityGrammar::Detail::EdgeSpeed;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::kGridUnitsPerMetre;
@@ -652,6 +655,99 @@ inline std::optional<Ring> RandomOutline(Family family, std::uint64_t seed) {
     return outline;
 }
 
+namespace Internal {
+
+// Gives each edge along one line with the edge before it that edge's value, as the skeleton asks.
+// Two rounds carry a value along every run of edges on one line, even one that wraps past the
+// first edge. Usable outlines never double back, so a zero cross product means one line.
+template <typename Value>
+void CarryAlongLines(const Ring& outline, std::vector<Value>& values) {
+    const std::size_t count = outline.size();
+    for (int round = 0; round < 2; ++round) {
+        for (std::size_t edge = 0; edge < count; ++edge) {
+            const std::size_t before = (edge + count - 1) % count;
+            const GridPoint& from = outline[before];
+            const GridPoint& corner = outline[edge];
+            const GridPoint& to = outline[(edge + 1) % count];
+            const std::int64_t cross = ((corner.mEast - from.mEast) * (to.mNorth - corner.mNorth)) -
+                                       ((corner.mNorth - from.mNorth) * (to.mEast - corner.mEast));
+            if (cross == 0) {
+                values[edge] = values[before];
+            }
+        }
+    }
+}
+
+} // namespace Internal
+
+/// Random sides for the edges of a family's outline of a seed, for the profiled roofs: each edge a
+/// shared wall one time in three, and of the others, one in two at the street. Edges along one line
+/// take the side of the edge before them. Where that leaves every edge a shared wall, every edge is
+/// at the street. They are drawn apart from the outline and the speeds.
+inline std::vector<EdgeSide> RandomSides(Family family, std::uint64_t seed, const Ring& outline) {
+    Draws draws(~(seed * 8 + static_cast<std::uint64_t>(family)) ^ 0x5151U);
+    std::vector<EdgeSide> sides;
+    for (std::size_t edge = 0; edge < outline.size(); ++edge) {
+        switch (draws.Within(0, 5)) {
+        case 0:
+        case 1:
+            sides.push_back(EdgeSide::SharedWall);
+            break;
+        case 2:
+        case 3:
+            sides.push_back(EdgeSide::Street);
+            break;
+        default:
+            sides.push_back(EdgeSide::Other);
+            break;
+        }
+    }
+    Internal::CarryAlongLines(outline, sides);
+    if (std::all_of(sides.begin(), sides.end(),
+                    [](EdgeSide side) { return side == EdgeSide::SharedWall; })) {
+        sides.assign(outline.size(), EdgeSide::Street);
+    }
+    return sides;
+}
+
+/// Random profiles for the edges of a family's outline of a seed: each edge a wall one time in
+/// four, and otherwise a face with an upright part half the time, of up to 1.5 m, a slope from 0.1
+/// to 3, and half the time a change of slope up to 4 m above the upright part, to another slope
+/// from 0.1 to 3. Edges along one line take the profile of the edge before them. Where that leaves
+/// every edge a wall, none is.
+inline std::vector<EdgeProfile> RandomProfiles(Family family, std::uint64_t seed,
+                                               const Ring& outline) {
+    Draws draws(~(seed * 8 + static_cast<std::uint64_t>(family)) ^ 0xA7A7U);
+    // Values drawn one after the other: compilers evaluate the arguments of one call in different
+    // orders.
+    const auto slope = [&draws] {
+        return static_cast<double>(draws.Within(1, 30)) / 10.0;
+    };
+    std::vector<EdgeProfile> profiles;
+    for (std::size_t edge = 0; edge < outline.size(); ++edge) {
+        EdgeProfile profile = CityGrammar::Detail::kWallFace;
+        profile.mWall = draws.Within(0, 3) == 0;
+        if (draws.Within(0, 1) == 0) {
+            profile.mUprightM = static_cast<double>(draws.Within(1, 15)) / 10.0;
+        }
+        profile.mSlope = slope();
+        if (draws.Within(0, 1) == 0) {
+            const double aboveM = static_cast<double>(draws.Within(1, 40)) / 10.0;
+            profile.mChange = CityGrammar::Detail::SlopeChange{
+                .mHeightM = profile.mUprightM + aboveM, .mSlope = slope()};
+        }
+        profiles.push_back(profile);
+    }
+    Internal::CarryAlongLines(outline, profiles);
+    if (std::all_of(profiles.begin(), profiles.end(),
+                    [](const EdgeProfile& profile) { return profile.mWall; })) {
+        for (EdgeProfile& profile : profiles) {
+            profile.mWall = false;
+        }
+    }
+    return profiles;
+}
+
 /// Random speeds for the edges of a family's outline of a seed: each edge Vertical one time in
 /// three, except that an edge along one line with the edge before it takes that edge's speed, as
 /// the skeleton asks. Where that leaves no edge Pitched, every edge is. They are drawn apart from
@@ -663,21 +759,7 @@ inline std::vector<EdgeSpeed> RandomSpeeds(Family family, std::uint64_t seed, co
     for (std::size_t edge = 0; edge < count; ++edge) {
         speeds.push_back(draws.Within(0, 2) == 0 ? EdgeSpeed::Vertical : EdgeSpeed::Pitched);
     }
-    // Two rounds carry a speed along every run of edges on one line, even one that wraps past
-    // the first edge. Usable outlines never double back, so a zero cross product means one line.
-    for (int round = 0; round < 2; ++round) {
-        for (std::size_t edge = 0; edge < count; ++edge) {
-            const std::size_t before = (edge + count - 1) % count;
-            const GridPoint& from = outline[before];
-            const GridPoint& corner = outline[edge];
-            const GridPoint& to = outline[(edge + 1) % count];
-            const std::int64_t cross = ((corner.mEast - from.mEast) * (to.mNorth - corner.mNorth)) -
-                                       ((corner.mNorth - from.mNorth) * (to.mEast - corner.mEast));
-            if (cross == 0) {
-                speeds[edge] = speeds[before];
-            }
-        }
-    }
+    Internal::CarryAlongLines(outline, speeds);
     if (std::none_of(speeds.begin(), speeds.end(),
                      [](EdgeSpeed speed) { return speed == EdgeSpeed::Pitched; })) {
         speeds.assign(count, EdgeSpeed::Pitched);
