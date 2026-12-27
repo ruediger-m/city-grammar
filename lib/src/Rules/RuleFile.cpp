@@ -245,8 +245,9 @@ constexpr std::string_view kPerHectare = "main_buildings_per_hectare";
 constexpr std::array<std::string_view, 10> kDistrictKindKeys = {
     "belongs",   "streets",   "lots",     "choices", "placement",
     "buildings", "amenities", "based_on", kPer100M,  kPerHectare};
-constexpr std::array<std::string_view, 4> kPlacementKeys = {"storeys", "storeys_at_most", "roof",
-                                                            "roof_pitch"};
+constexpr std::array<std::string_view, 8> kPlacementKeys = {
+    "storeys",     "storeys_at_most",     "roof",          "roof_pitch",
+    "base_height", "ground_floor_height", "storey_height", "attic_height"};
 constexpr std::array<std::string_view, 2> kChoiceKeys = {"per", "from"};
 constexpr std::array<std::string_view, 3> kCaseKeys = {"do", "when", "chance"};
 constexpr std::array<std::string_view, 2> kBelongsKeys = {"when", "share"};
@@ -344,6 +345,14 @@ Value WordValue(std::string_view word) {
 
 // ---- What the first pass finds ------------------------------------------------------------------
 
+// The lowest plain number that a key allows.
+enum class Lowest : std::uint8_t {
+    // Any number above 0, such as a slope.
+    AboveZero,
+    // 0 and any number above, such as a height.
+    Zero,
+};
+
 // A key and its value, with the key path that names it.
 struct Entry {
     std::string mName = {};
@@ -364,6 +373,10 @@ struct RawDistrictKind {
     std::optional<Entry> mStoreysAtMost = {};
     std::optional<Entry> mRoof = {};
     std::optional<Entry> mRoofPitch = {};
+    std::optional<Entry> mBaseHeight = {};
+    std::optional<Entry> mGroundFloorHeight = {};
+    std::optional<Entry> mStoreyHeight = {};
+    std::optional<Entry> mAtticHeight = {};
     // `main_buildings_per_100_m` or `main_buildings_per_hectare`, whichever stands first.
     std::optional<Entry> mMainBuildingsFit = {};
     std::vector<Entry> mChoices = {};
@@ -400,6 +413,10 @@ RawDistrictKind Merge(const RawDistrictKind& own, const RawDistrictKind& base) {
     takeWhole(merged.mStoreysAtMost, base.mStoreysAtMost);
     takeWhole(merged.mRoof, base.mRoof);
     takeWhole(merged.mRoofPitch, base.mRoofPitch);
+    takeWhole(merged.mBaseHeight, base.mBaseHeight);
+    takeWhole(merged.mGroundFloorHeight, base.mGroundFloorHeight);
+    takeWhole(merged.mStoreyHeight, base.mStoreyHeight);
+    takeWhole(merged.mAtticHeight, base.mAtticHeight);
     // Either key of its own replaces the base's, whichever key that has.
     takeWhole(merged.mMainBuildingsFit, base.mMainBuildingsFit);
     merged.mChoices = TakeOverOneByOne(base.mChoices, own.mChoices);
@@ -853,6 +870,14 @@ private:
                             districtKind.mRoof = entry(*partKey, *part, partPath);
                         } else if (partName == "roof_pitch") {
                             districtKind.mRoofPitch = entry(*partKey, *part, partPath);
+                        } else if (partName == "base_height") {
+                            districtKind.mBaseHeight = entry(*partKey, *part, partPath);
+                        } else if (partName == "ground_floor_height") {
+                            districtKind.mGroundFloorHeight = entry(*partKey, *part, partPath);
+                        } else if (partName == "storey_height") {
+                            districtKind.mStoreyHeight = entry(*partKey, *part, partPath);
+                        } else if (partName == "attic_height") {
+                            districtKind.mAtticHeight = entry(*partKey, *part, partPath);
                         } else if (IsRuleName(partName)) {
                             districtKind.mPlacementRules.push_back(
                                 entry(*partKey, *part, partPath));
@@ -1054,9 +1079,28 @@ private:
             read.mRoofPitch = ReadCases<Calculation>(
                 *entry.mNode, entry.mPath, pitchScope,
                 [this](const toml::node& node, const std::string& path, const Scope& in) {
-                    return ReadRoofPitch(node, path, in);
+                    return ReadNumberFrom(node, path, in, "roof_pitch", Lowest::AboveZero);
                 });
         }
+        // The heights may ask what the storeys may, and nothing that is only known afterwards.
+        const auto readHeight = [this, &buildingScope](const std::optional<Entry>& height,
+                                                       std::string_view key) {
+            Cases<Calculation> cases;
+            if (height.has_value()) {
+                const Scope heightScope = buildingScope({});
+                cases = ReadCases<Calculation>(
+                    *height->mNode, height->mPath, heightScope,
+                    [this, key](const toml::node& node, const std::string& path, const Scope& in) {
+                        return ReadNumberFrom(node, path, in, key, Lowest::Zero);
+                    });
+            }
+            return cases;
+        };
+        read.mBaseHeightM = readHeight(districtKind.mBaseHeight, "base_height");
+        read.mGroundFloorHeightM =
+            readHeight(districtKind.mGroundFloorHeight, "ground_floor_height");
+        read.mStoreyHeightM = readHeight(districtKind.mStoreyHeight, "storey_height");
+        read.mAtticHeightM = readHeight(districtKind.mAtticHeight, "attic_height");
         Scope placement = scope(FactsIn(Section::Placement), all);
         placement.mSection = Section::Placement;
         placement.mRules = placementRules;
@@ -1518,18 +1562,27 @@ private:
                                            .mExact = shares->mExact};
     }
 
-    // The slope of a roof: a calculation, or a plain number above 0, which may stand in a text.
-    std::optional<Located<Calculation>> ReadRoofPitch(const toml::node& node,
-                                                      const std::string& path, const Scope& scope) {
-        std::optional<Located<Calculation>> pitch = ReadCalculationValue(node, path, scope);
-        if (pitch.has_value() && pitch->mValue.mKind == CalculationKind::Number &&
-            pitch->mValue.mNumber <= 0.0) {
+    // A calculation, or a plain number that may stand in a text and is not below `lowest`, such as
+    // the slope of a roof or a height. `key` is what the message calls it.
+    std::optional<Located<Calculation>> ReadNumberFrom(const toml::node& node,
+                                                       const std::string& path, const Scope& scope,
+                                                       std::string_view key, Lowest lowest) {
+        std::optional<Located<Calculation>> read = ReadCalculationValue(node, path, scope);
+        if (!read.has_value() || read->mValue.mKind != CalculationKind::Number) {
+            return read;
+        }
+        const double number = read->mValue.mNumber;
+        if (lowest == Lowest::AboveZero && number <= 0.0) {
             Report(PositionOf(node), path,
-                   std::format("`roof_pitch` must be above 0, not {}",
-                               NumberText(pitch->mValue.mNumber)));
+                   std::format("`{}` must be above 0, not {}", key, NumberText(number)));
             return std::nullopt;
         }
-        return pitch;
+        if (lowest == Lowest::Zero && number < 0.0) {
+            Report(PositionOf(node), path,
+                   std::format("`{}` must be at least 0, not {}", key, NumberText(number)));
+            return std::nullopt;
+        }
+        return read;
     }
 
     std::vector<RuleDefinition> ReadRules(const std::vector<Entry>& entries, const Scope& scope) {

@@ -16,8 +16,8 @@ constexpr std::array<std::string_view, 2> kRegions = {"north", "centre_and_south
 // In the order of RoofKind.
 constexpr std::array<std::string_view, 5> kRoofs = {"flat", "gabled", "hipped", "mansard",
                                                     "steep_to_street"};
-constexpr std::array<std::string_view, 3> kBuildingParts = {"main_building", "side_wing",
-                                                            "rear_building"};
+constexpr std::array<std::string_view, 5> kBuildingParts = {"main_building", "side_wing",
+                                                            "rear_building", "garage", "shed"};
 constexpr std::array<std::string_view, 3> kWallFaces = {"street", "courtyard", "neighbour"};
 // `none` first, so that the names of the Amenities follow in the order of AmenityKind.
 constexpr std::array<std::string_view, 15> kAmenityWords = {
@@ -131,6 +131,8 @@ constexpr std::array kShapes = {
     Shape{.mName = "Church", .mSection = Section::Placement},
     // A small one in a courtyard, which the rules for the courtyard place, not `amenities`.
     Shape{.mName = "Playground", .mSection = Section::Placement},
+    // A garden shed.
+    Shape{.mName = "Shed", .mSection = Section::Placement},
     Shape{.mName = "Window", .mSection = Section::Buildings},
     Shape{.mName = "Shops", .mSection = Section::Buildings},
     // A piece of wall or roof with nothing on it.
