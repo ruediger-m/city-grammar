@@ -20,4 +20,4 @@ Four rules make this hold:
 - The Rule File language can only offer functions that round the same everywhere, so it has no sine or power function.
 - A library that helps to make the Layout is pinned to one version. An update that changes a Layout has to wait for the next major version.
 - The checks compare example Settlements exactly on both systems.
-- From 1.0.0 on, this also holds between versions with the same first number ([ADR 0007](0007-a-settlement-file-keeps-its-layout.md)).
+- From 1.0.0 on, this also holds between versions with the same first number ([ADR 0008](0008-a-settlement-file-keeps-its-layout.md)).
