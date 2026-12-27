@@ -70,6 +70,10 @@ _Avoid_: Plan (for what the drawing shows), map
 The 2D drawing of a **Layout**, on screen or in a file.
 _Avoid_: Layout (for the drawing), map
 
+**Map**:
+A **Plan** laid out to print, with a title, a legend, a scale bar and a north arrow. A Plan without them is not a Map.
+_Avoid_: Sheet (one piece of paper), poster
+
 ### Rules
 
 **Era**:
