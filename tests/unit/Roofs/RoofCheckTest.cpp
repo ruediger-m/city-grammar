@@ -299,3 +299,35 @@ TEST(RoofCheck, FindsAChangeLineTakenForAnArc) {
     cycle.mRoof.mArcs.push_back({.mFrom = line.mFrom, .mTo = line.mTo});
     EXPECT_EQ(cycle.Check(), RoofFault::NotATree);
 }
+
+TEST(RoofCheck, TakesAChangeOfSlopeWithinItsToleranceAndNoFurther) {
+    // The street's face made with a slope of 1.7 that changes at 2.9 m to 1.7: both pieces lie in
+    // one plane, so moving the height of the change in the profile moves only the heights its
+    // pieces must keep to. Heights are checked within 1e-10 of the outline's extent of 18 m, plus
+    // about 2e-13 m for its distance from the origin, times the steepest slope: about 3.06e-9 m.
+    SteepRoof roof;
+    roof.mProfiles[0].mChange = SlopeChange{.mHeightM = 2.9, .mSlope = 1.7};
+    const std::optional<ProfiledRoof> made = MakeProfiledRoof(roof.mOutline, roof.mProfiles);
+    ASSERT_TRUE(made.has_value());
+    roof.mRoof = *made;
+    ASSERT_EQ(roof.Check(), RoofFault::None);
+    const auto checkedWithChangeAt = [&roof](double heightM) {
+        SteepRoof moved = roof;
+        moved.mProfiles[0].mChange->mHeightM = heightM;
+        return moved.Check();
+    };
+    // Lower: the first slope's piece reaches above where its part ends. Higher: the second slope's
+    // piece starts below where its part begins.
+    EXPECT_EQ(checkedWithChangeAt(2.9 - 1.5e-9), RoofFault::None);
+    EXPECT_EQ(checkedWithChangeAt(2.9 + 1.5e-9), RoofFault::None);
+    EXPECT_EQ(checkedWithChangeAt(2.9 - 6e-9), RoofFault::FaceOffItsEdge);
+    EXPECT_EQ(checkedWithChangeAt(2.9 + 6e-9), RoofFault::FaceOffItsEdge);
+}
+
+TEST(RoofCheck, FindsAnUprightPieceOffItsPlane) {
+    // The top of the back's upright part moved 0.1 m inwards, off the vertical plane of its edge.
+    SteepRoof moved;
+    const std::vector<std::size_t>& nodes = moved.Piece(2, RoofPart::Upright).mNodes;
+    moved.mRoof.mNodes[nodes[2]].mNorth -= 0.1;
+    EXPECT_EQ(moved.Check(), RoofFault::FaceOffItsEdge);
+}
