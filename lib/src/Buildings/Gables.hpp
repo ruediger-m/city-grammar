@@ -1,0 +1,67 @@
+#pragma once
+
+#include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
+#include "Roofs/RoofProfiles.hpp"
+#include "Roofs/StraightSkeleton.hpp"
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+// Which way a building's ridge runs, how deep the building is, and which of its edges are gables.
+// Every question here has an exact answer from the grid, so a building gets the same gables however
+// it is moved, mirrored or turned by a right angle.
+
+namespace CityGrammar::Detail {
+
+/// How far a building's outline may span, east and north: 1.5 * 2^20 grid units, 1536 m, far more
+/// than any building. It keeps the sums of Gables.cpp within 128 bits.
+inline constexpr std::int64_t kBuildingSpanGu = 3 * (std::int64_t{1} << 19);
+
+/// The ridge of a building and its depth, from the smallest rectangle around its outline that has
+/// a side along one of its edges. The ridge follows the rectangle's longer side, and its shorter
+/// side is the depth.
+struct Ridge {
+    /// The ridge's direction in grid units east and north, of any length but zero.
+    std::int64_t mEast = 1;
+    std::int64_t mNorth = 0;
+    /// The depth in grid units is mDepthTimesScale / sqrt(mScaleSquared), kept apart so that it is
+    /// compared exactly.
+    std::int64_t mDepthTimesScale = 0;
+    std::int64_t mScaleSquared = 1;
+};
+
+/// The sides of an outline's edges for its roof: edges along one straight line form one side of
+/// the building and take one side. That is a shared wall if any of them is one, else at the street
+/// if any of them is, else other. MakeStraightSkeleton and MakeProfiledRoof ask the same of edges
+/// along one line. Precondition: `sides` has one entry per edge, and the outline is one
+/// MakeStraightSkeleton takes.
+[[nodiscard]] std::vector<EdgeSide> SidesAlongLines(const Ring& outline,
+                                                    std::span<const EdgeSide> sides);
+
+/// The ridge of an outline. Of rectangles equally small, the one along the edge that comes first
+/// counts. Where that rectangle is a square, the ridge follows the first edge at the street, or the
+/// first edge where none is. Preconditions: the outline is one MakeStraightSkeleton takes, it spans
+/// at most kBuildingSpanGu east and north, and `sides` has one entry per edge.
+[[nodiscard]] Ridge RidgeOf(const Ring& outline, std::span<const EdgeSide> sides);
+
+/// Whether a ridge's building is deeper than `depthGu` grid units, exactly.
+[[nodiscard]] bool IsDeeperThan(const Ridge& ridge, std::int64_t depthGu) noexcept;
+
+/// The speeds of a gabled roof's edges: Vertical for a gable or a shared wall, Pitched for one that
+/// slopes. An edge runs across the ridge where the dot product of their unit vectors lies strictly
+/// between -0.6 and 0.6, and along it otherwise. Only sides of the building at least 0.45 of the
+/// depth long count, so small steps don't become gables: edges along one line count as one side.
+/// Shared walls are always Vertical. If every long enough shared wall runs along the ridge, the
+/// ridge turns by a right angle, as on a pair of houses. If some run along it and some across, as
+/// on a corner house, only the shared walls are Vertical. Otherwise every long enough side across
+/// the ridge is a gable, and every other edge slopes. Preconditions: as for RidgeOf, with `sides`
+/// from SidesAlongLines and `ridge` from RidgeOf.
+[[nodiscard]] std::vector<EdgeSpeed>
+GabledSpeeds(const Ring& outline, std::span<const EdgeSide> sides, const Ridge& ridge);
+
+/// The speeds of a hipped roof's edges: Vertical for a shared wall, Pitched for every other edge.
+[[nodiscard]] std::vector<EdgeSpeed> HippedSpeeds(std::span<const EdgeSide> sides);
+
+} // namespace CityGrammar::Detail
