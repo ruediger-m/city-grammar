@@ -572,15 +572,15 @@ TEST(EraRuleFiles, ReadsTheChoicesAndRulesOfPreIndustrial) {
     ASSERT_NE(village, nullptr);
     ASSERT_NE(grown, nullptr);
 
-    ExpectChoices(*village,
-                  {{"form", ChoicePer::District, {Word("crossing"), Word("green"), Word("road")}},
+    ASSERT_NO_FATAL_FAILURE(ExpectChoices(
+        *village, {{"form", ChoicePer::District, {Word("crossing"), Word("green"), Word("road")}},
                    {"use", ChoicePer::Lot, {Word("farm"), Word("cottage")}},
                    {"house_side", ChoicePer::Lot, {Word("left"), Word("right")}},
                    {"gable_on", ChoicePer::Lot, {Word("yes"), Word("no")}},
                    {"yard",
                     ChoicePer::Lot,
                     {Word("three_sided"), Word("four_sided"), Word("hook"), Word("loose")}},
-                   {"joined", ChoicePer::Lot, {Word("yes"), Word("no")}}});
+                   {"joined", ChoicePer::Lot, {Word("yes"), Word("no")}}}));
     ExpectChoices(*grown, {{"use", ChoicePer::Lot, {Word("wide"), Word("narrow")}},
                            {"house_side", ChoicePer::Lot, {Word("left"), Word("right")}},
                            {"gap", ChoicePer::Lot, {0.9, 0.0}},
@@ -689,12 +689,13 @@ TEST(EraRuleFiles, PlannedTownTakesOverWhatItDoesntSayFromGrownTown) {
     EXPECT_EQ(planned->mLots->mValues.at(1).mValue.at(1).mDo.mValue.mNumber, 7.8);
 
     // Its own use, gap and wing in place of those of grown_town, which keep their order.
-    ExpectChoices(*planned, {{"use", ChoicePer::Lot, {Word("wide"), Word("narrow")}},
-                             {"house_side", ChoicePer::Lot, {Word("left"), Word("right")}},
-                             {"gap", ChoicePer::Lot, {1.7}},
-                             {"depth", ChoicePer::Lot, {9.0, 11.0, 13.0}},
-                             {"wing", ChoicePer::Lot, {Word("yes"), Word("no")}},
-                             {"rear", ChoicePer::Lot, {Word("yes"), Word("no")}}});
+    ASSERT_NO_FATAL_FAILURE(
+        ExpectChoices(*planned, {{"use", ChoicePer::Lot, {Word("wide"), Word("narrow")}},
+                                 {"house_side", ChoicePer::Lot, {Word("left"), Word("right")}},
+                                 {"gap", ChoicePer::Lot, {1.7}},
+                                 {"depth", ChoicePer::Lot, {9.0, 11.0, 13.0}},
+                                 {"wing", ChoicePer::Lot, {Word("yes"), Word("no")}},
+                                 {"rear", ChoicePer::Lot, {Word("yes"), Word("no")}}}));
     EXPECT_EQ(planned->mChoices[0].mFrom.at(0).mDo.mValue.mParts.at(0).mPercent, 3.0);
     EXPECT_EQ(planned->mChoices[4].mFrom.at(0).mDo.mValue.mParts.at(0).mPercent, 30.0);
     EXPECT_EQ(planned->mChoices[5].mFrom.at(0).mDo.mValue.mParts.at(0).mPercent, 70.0);
