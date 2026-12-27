@@ -18,8 +18,12 @@
 using CityGrammar::Error;
 using CityGrammar::ErrorCode;
 using CityGrammar::Result;
+using CityGrammar::Detail::AmenityDefinition;
+using CityGrammar::Detail::AmenityKind;
+using CityGrammar::Detail::AmenityWhere;
 using CityGrammar::Detail::CalculationKind;
 using CityGrammar::Detail::ChoicePer;
+using CityGrammar::Detail::ConditionKind;
 using CityGrammar::Detail::CutDirection;
 using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::NameKind;
@@ -887,6 +891,227 @@ TEST(RuleFile, NeverCrashesOnAFileCutShort) {
     EXPECT_EQ(errors + files, example.size() + 1);
     EXPECT_GT(errors, 0U);
     EXPECT_GT(files, 0U);
+}
+
+// ---- Amenities
+
+// The names of the Amenities of `kind`, in their order.
+std::vector<std::string> AmenityNames(const DistrictKind& kind) {
+    std::vector<std::string> names;
+    for (const AmenityDefinition& amenity : kind.mAmenities) {
+        names.push_back(amenity.mName);
+    }
+    return names;
+}
+
+// The single number of a size with one case and neither `when` nor `chance`, or -1.
+double OnlyNumber(const CityGrammar::Detail::Cases<CityGrammar::Detail::Calculation>& size) {
+    if (size.size() != 1 || size[0].mWhen.has_value() || size[0].mChance.has_value() ||
+        size[0].mDo.mValue.mKind != CalculationKind::Number) {
+        return -1.0;
+    }
+    return size[0].mDo.mValue.mNumber;
+}
+
+TEST(RuleFile, ReadsEveryLineOfTheAmenitiesOfTheSpec) {
+    const std::string file = ReadTestRules("amenities.toml");
+    const Result<RuleFile> read = ReadRuleFile(file);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage << " at " << read.error().mLine << ":"
+                                  << read.error().mColumn;
+    const DistrictKind& kind = read->mDistrictKinds.at(0);
+    ASSERT_EQ(AmenityNames(kind),
+              (std::vector<std::string>{"square", "church", "school", "market_hall", "court"}));
+    const AmenityDefinition& square = kind.mAmenities[0];
+    EXPECT_EQ(square.mKind, AmenityKind::Square);
+    EXPECT_EQ(square.mPosition.mLine, 28);
+    EXPECT_EQ(square.mPosition.mColumn, 1);
+    ASSERT_TRUE(square.mOnePer.has_value());
+    EXPECT_EQ(square.mOnePer->mValue, 250.0);
+    EXPECT_EQ(square.mOnePer->mPosition.mColumn, 27);
+    EXPECT_FALSE(square.mAtMost.has_value());
+    EXPECT_EQ(square.mWhere.mValue, AmenityWhere::MainStreet);
+    EXPECT_FALSE(square.mWhen.has_value());
+    EXPECT_TRUE(square.mWidth.empty());
+    EXPECT_TRUE(square.mLength.empty());
+    EXPECT_TRUE(square.mArea.empty());
+
+    const AmenityDefinition& church = kind.mAmenities[1];
+    EXPECT_EQ(church.mKind, AmenityKind::Church);
+    EXPECT_EQ(church.mOnePer->mValue, 600.0);
+    EXPECT_EQ(church.mWhere.mValue, AmenityWhere::Square);
+    EXPECT_EQ(OnlyNumber(church.mWidth), 26.0);
+    EXPECT_EQ(OnlyNumber(church.mLength), 50.0);
+    EXPECT_TRUE(church.mArea.empty());
+
+    const AmenityDefinition& school = kind.mAmenities[2];
+    EXPECT_EQ(school.mKind, AmenityKind::School);
+    EXPECT_EQ(school.mOnePer->mValue, 300.0);
+    EXPECT_EQ(school.mWhere.mValue, AmenityWhere::SideStreet);
+    EXPECT_EQ(OnlyNumber(school.mWidth), 60.0);
+
+    const AmenityDefinition& hall = kind.mAmenities[3];
+    EXPECT_EQ(hall.mKind, AmenityKind::MarketHall);
+    EXPECT_EQ(hall.mOnePer->mValue, 1000.0);
+    EXPECT_EQ(hall.mWhere.mValue, AmenityWhere::MainStreet);
+    EXPECT_EQ(OnlyNumber(hall.mWidth), 60.0);
+    ASSERT_TRUE(hall.mWhen.has_value());
+    EXPECT_EQ(hall.mWhen->mValue.mKind, ConditionKind::IsWord);
+    EXPECT_EQ(hall.mWhen->mValue.mName.mText, "rank");
+    EXPECT_EQ(hall.mWhen->mValue.mWord, "big_city");
+
+    const AmenityDefinition& court = kind.mAmenities[4];
+    EXPECT_EQ(court.mKind, AmenityKind::Court);
+    EXPECT_FALSE(court.mOnePer.has_value());
+    ASSERT_TRUE(court.mAtMost.has_value());
+    EXPECT_EQ(court.mAtMost->mValue, 1);
+    EXPECT_EQ(court.mWhere.mValue, AmenityWhere::Corner);
+    ASSERT_TRUE(court.mWhen.has_value());
+    EXPECT_EQ(court.mWhen->mValue.mKind, ConditionKind::Not);
+}
+
+TEST(RuleFile, TakesOverTheAmenitiesLineByLine) {
+    const std::string file = ReadTestRules("amenities.toml");
+    const Result<RuleFile> read = ReadRuleFile(file);
+    ASSERT_TRUE(read.has_value());
+    const DistrictKind& rows = read->mDistrictKinds.at(1);
+    EXPECT_EQ(rows.mBasedOn, "tenements");
+    // Those it doesn't have itself in their order, its own `school` in place of the other, and
+    // its new ones after them.
+    ASSERT_EQ(AmenityNames(rows),
+              (std::vector<std::string>{"square", "church", "school", "market_hall", "court",
+                                        "park", "market_square"}));
+    // Taken over.
+    EXPECT_EQ(rows.mAmenities[1].mPosition.mLine, 29);
+    EXPECT_EQ(OnlyNumber(rows.mAmenities[1].mLength), 50.0);
+    EXPECT_EQ(rows.mAmenities[4].mAtMost->mValue, 1);
+    // Its own line replaces the whole line, so the width of the other is gone.
+    const AmenityDefinition& school = rows.mAmenities[2];
+    EXPECT_EQ(school.mPosition.mLine, 39);
+    EXPECT_EQ(school.mOnePer->mValue, 400.0);
+    EXPECT_TRUE(school.mWidth.empty());
+}
+
+TEST(RuleFile, AcceptsAnAmenityWithNeitherOnePerNorAtMost) {
+    const std::string file = ReadTestRules("amenities.toml");
+    const Result<RuleFile> read = ReadRuleFile(file);
+    ASSERT_TRUE(read.has_value());
+    const AmenityDefinition& park = read->mDistrictKinds.at(1).mAmenities.at(5);
+    EXPECT_EQ(park.mKind, AmenityKind::Park);
+    EXPECT_FALSE(park.mOnePer.has_value());
+    EXPECT_FALSE(park.mAtMost.has_value());
+    EXPECT_EQ(park.mWhere.mValue, AmenityWhere::OuterEdge);
+    EXPECT_EQ(OnlyNumber(park.mWidth), 40.0);
+    ASSERT_TRUE(park.mWhen.has_value());
+    EXPECT_EQ(park.mWhen->mValue.mKind, ConditionKind::Compare);
+}
+
+TEST(RuleFile, ReadsTheSizeOfAnAmenityAsACalculationOrCases) {
+    const std::string file = ReadTestRules("amenities.toml");
+    const Result<RuleFile> read = ReadRuleFile(file);
+    ASSERT_TRUE(read.has_value());
+    const AmenityDefinition& market = read->mDistrictKinds.at(1).mAmenities.at(6);
+    EXPECT_EQ(market.mKind, AmenityKind::MarketSquare);
+    EXPECT_EQ(market.mWhere.mValue, AmenityWhere::Centre);
+    ASSERT_EQ(market.mArea.size(), 1U);
+    EXPECT_EQ(market.mArea[0].mDo.mValue.mKind, CalculationKind::Product);
+    ASSERT_EQ(market.mLength.size(), 2U);
+    ASSERT_TRUE(market.mLength[0].mWhen.has_value());
+    EXPECT_EQ(market.mLength[0].mWhen->mValue.mSides.at(0).mName.mText, "phase.main_buildings");
+    EXPECT_EQ(market.mLength[0].mDo.mValue.mNumber, 32.0);
+    EXPECT_FALSE(market.mLength[1].mWhen.has_value());
+    EXPECT_EQ(market.mLength[1].mDo.mValue.mNumber, 23.0);
+}
+
+TEST(RuleFile, AcceptsTheAmenityOfALotInStoreysAndRulesThatEndInChurchOrPlayground) {
+    const std::string file = ReadTestRules("amenities.toml");
+    const Result<RuleFile> read = ReadRuleFile(file);
+    ASSERT_TRUE(read.has_value());
+    const DistrictKind& kind = read->mDistrictKinds.at(0);
+    ASSERT_EQ(kind.mStoreys.size(), 2U);
+    const auto& when = kind.mStoreys[0].mWhen;
+    ASSERT_TRUE(when.has_value());
+    EXPECT_EQ(when->mValue.mName.mText, "lot.amenity");
+    EXPECT_EQ(when->mValue.mWord, "school");
+    const RuleDefinition* lot = FindRule(kind.mPlacementRules, "Lot");
+    ASSERT_NE(lot, nullptr);
+    ASSERT_EQ(lot->mCases.size(), 3U);
+    EXPECT_EQ(lot->mCases[0].mDo.mValue.mKind, RuleKind::Shape);
+    EXPECT_EQ(lot->mCases[0].mDo.mValue.mShape.mText, "Church");
+    // A rule named after an Amenity is an ordinary rule.
+    EXPECT_EQ(lot->mCases[1].mDo.mValue.mShape.mKind, NameKind::Rule);
+    EXPECT_EQ(lot->mCases[1].mDo.mValue.mShape.mText, "School");
+    const RuleDefinition* yard = FindRule(kind.mPlacementRules, "Yard");
+    ASSERT_NE(yard, nullptr);
+    EXPECT_EQ(yard->mCases.at(0).mDo.mValue.mParts.at(0).mShape.mText, "Playground");
+    EXPECT_EQ(yard->mCases.at(0).mDo.mValue.mParts.at(0).mShape.mKind, NameKind::Shape);
+    const RuleDefinition* floor = FindRule(kind.mBuildingsRules, "Floor");
+    ASSERT_NE(floor, nullptr);
+    EXPECT_EQ(floor->mCases.at(0).mWhen->mValue.mName.mText, "building.amenity");
+}
+
+// kSmall with a line of `amenities`, which the tests below change in one place.
+std::string WithAmenities() {
+    return std::string(kSmall) +
+           "\n[town.amenities]\n"
+           "school = { one_per = 300, where = \"side_street\", width = 60, when = \"rank is "
+           "big_city\" }\n";
+}
+
+TEST(RuleFile, RejectsMistakesInTheAmenities) {
+    ExpectAccepted(WithAmenities());
+    const std::string unknown = Replace(WithAmenities(), "school =", "scool =");
+    const Error error = ExpectMistake(unknown, Find(unknown, "scool"),
+                                      "no Amenity called `scool`. Did you mean `school`?");
+    EXPECT_EQ(error.mKeyPath, "town.amenities.scool");
+    const std::string where = Replace(WithAmenities(), "\"side_street\"", "\"sidestreet\"");
+    ExpectMistake(where, Find(where, "\"sidestreet\""), "Did you mean `side_street`?");
+    const std::string key = Replace(WithAmenities(), "width = 60", "widht = 60");
+    ExpectMistake(key, Find(key, "widht"), "no key called `widht`. Did you mean `width`?");
+    const std::string zero = Replace(WithAmenities(), "one_per = 300", "one_per = 0");
+    ExpectMistake(zero, Find(zero, "0, where"), "`one_per` must be above 0");
+    const std::string half = Replace(WithAmenities(), "one_per = 300", "at_most = 1.5");
+    ExpectMistake(half, Find(half, "1.5"), "`at_most` must be a whole number above 0");
+    const std::string lotFact = Replace(WithAmenities(), "rank is big_city", "street.width > 10");
+    ExpectMistake(lotFact, Find(lotFact, "street.width > 10"), "`street.width` can't be used here");
+    const std::string inSize =
+        Replace(WithAmenities(), "width = 60", "width = [{ when = \"lot.corner\", do = 60 }]");
+    ExpectMistake(inSize, Find(inSize, "lot.corner"), "`lot.corner` can't be used here");
+}
+
+TEST(RuleFile, NeedsWhereAndATableForAnAmenity) {
+    const std::string noWhere = Replace(WithAmenities(), "where = \"side_street\", ", "");
+    ExpectMistake(noWhere, Find(noWhere, "school ="), "the Amenity `school` needs `where`");
+    const std::string notTable = Replace(WithAmenities(), "school = {", "school = 3\nchurch = {");
+    ExpectMistake(notTable, Find(notTable, "3\n"), "an Amenity is a table");
+    const std::string amenitiesNumber = Replace(kSmall, "lots = {", "amenities = 1\nlots = {");
+    ExpectMistake(amenitiesNumber, Find(amenitiesNumber, "1\nlots"), "`amenities` must be a table");
+    const std::string negative = Replace(WithAmenities(), "one_per = 300", "at_most = -2");
+    ExpectMistake(negative, Find(negative, "-2"), "`at_most` must be a whole number above 0");
+}
+
+TEST(RuleFile, ChecksTheAmenityOfALotOrBuilding) {
+    const std::string lot = "Lot = \"back { 12: Front | rest: Green }\"";
+    const std::string unknown =
+        Replace(kSmall, lot,
+                "Lot = [{ when = \"lot.amenity is scool\", do = \"Front\" }, { do = \"Green\" }]");
+    ExpectMistake(unknown, Find(unknown, "scool"), "Did you mean `school`?");
+    ExpectAccepted(
+        Replace(kSmall, lot,
+                "Lot = [{ when = \"lot.amenity is none\", do = \"Front\" }, { do = \"Church\" }]"));
+    const std::string floor = "Floor = \"across { repeat 2.5: Window }\"";
+    const std::string inBuildings =
+        Replace(kSmall, floor,
+                "Floor = [{ when = \"lot.amenity is school\", do = \"Window\" }, "
+                "{ do = \"Window\" }]");
+    ExpectMistake(inBuildings, Find(inBuildings, "lot.amenity"),
+                  "`lot.amenity` can't be used here");
+    ExpectAccepted(Replace(kSmall, floor,
+                           "Floor = [{ when = \"building.amenity is court\", do = \"Window\" }, "
+                           "{ do = \"Window\" }]"));
+    const std::string inPlacement = Replace(
+        kSmall, lot,
+        "Lot = [{ when = \"building.amenity is court\", do = \"Front\" }, { do = \"Green\" }]");
+    ExpectMistake(inPlacement, Find(inPlacement, "building.amenity"), "can't be used here");
 }
 
 } // namespace

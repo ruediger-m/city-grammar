@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Rules/Facts.hpp"
 #include "Rules/Notation.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -170,6 +171,51 @@ struct RuleDefinition {
     Cases<Rule> mCases = {};
 };
 
+/// Where an Amenity goes.
+enum class AmenityWhere : std::uint8_t {
+    /// `centre`: at the Centre.
+    Centre,
+    /// `main_street`: on a Main Street.
+    MainStreet,
+    /// `side_street`: on a street that is no Main Street.
+    SideStreet,
+    /// `corner`: on a corner.
+    Corner,
+    /// `square`: on a square.
+    Square,
+    /// `park`: by a park.
+    Park,
+    /// `outer_edge`: at the outer edge of the Settlement.
+    OuterEdge,
+    /// `field_side`: on the side towards the fields.
+    FieldSide,
+};
+
+/// A line of `amenities`: how many of one Amenity a District Kind gets, where, and how big.
+/// Without `one_per` and `at_most`, each Phase gets one.
+struct AmenityDefinition {
+    /// Which Amenity it is.
+    AmenityKind mKind = AmenityKind::Green;
+    /// Its name, such as "market_hall".
+    std::string mName = {};
+    /// Where its name stands.
+    FilePosition mPosition = {};
+    /// Each Phase gets its number of Main Buildings divided by this, rounded: above 0.
+    std::optional<Located<double>> mOnePer = std::nullopt;
+    /// How many the whole Settlement has at most, older Phases included: above 0.
+    std::optional<Located<std::int64_t>> mAtMost = std::nullopt;
+    /// Where it goes.
+    Located<AmenityWhere> mWhere = {};
+    /// When the District Kind has it at all, by the facts for everywhere and the Sliders.
+    std::optional<Located<Condition>> mWhen = std::nullopt;
+    /// Its width in metres, empty when the file says nothing.
+    Cases<Calculation> mWidth = {};
+    /// Its length in metres, empty when the file says nothing.
+    Cases<Calculation> mLength = {};
+    /// Its area in square metres, empty when the file says nothing.
+    Cases<Calculation> mArea = {};
+};
+
 /// The number of storeys: a calculation, or shares whose results are all numbers.
 using Storeys = std::variant<Calculation, Shares>;
 
@@ -195,6 +241,8 @@ struct DistrictKind {
     std::vector<RuleDefinition> mPlacementRules = {};
     /// The rules of Buildings: those it takes over in their order, then its own.
     std::vector<RuleDefinition> mBuildingsRules = {};
+    /// Its Amenities: those it takes over in their order, then its own.
+    std::vector<AmenityDefinition> mAmenities = {};
 };
 
 /// A Rule File, read.

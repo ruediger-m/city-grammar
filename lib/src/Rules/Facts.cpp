@@ -17,6 +17,11 @@ constexpr std::array<std::string_view, 3> kRoofs = {"flat", "gabled", "hipped"};
 constexpr std::array<std::string_view, 3> kBuildingParts = {"main_building", "side_wing",
                                                             "rear_building"};
 constexpr std::array<std::string_view, 3> kWallFaces = {"street", "courtyard", "neighbour"};
+// `none` first, so that the names of the Amenities follow in the order of AmenityKind.
+constexpr std::array<std::string_view, 15> kAmenityWords = {
+    "none",       "green",    "market_square", "church", "town_hall",
+    "square",     "school",   "kindergarten",  "park",   "playground",
+    "rain_basin", "cemetery", "market_hall",   "court",  "station"};
 
 constexpr Fact Everywhere(std::string_view name, FactKind kind,
                           std::span<const std::string_view> words = {}) {
@@ -50,10 +55,11 @@ constexpr Fact InLotsAndPlacement(std::string_view name, FactKind kind) {
             .mInBuildings = false};
 }
 
-constexpr Fact InPlacement(std::string_view name, FactKind kind) {
+constexpr Fact InPlacement(std::string_view name, FactKind kind,
+                           std::span<const std::string_view> words = {}) {
     return {.mName = name,
             .mKind = kind,
-            .mWords = {},
+            .mWords = words,
             .mEverywhere = false,
             .mInLots = false,
             .mInPlacement = true,
@@ -93,6 +99,8 @@ constexpr std::array kFacts = {
     InPlacement("lot.corner", kYesNo),
     InPlacement("block.park", kYesNo),
     InPlacement("street.park", kYesNo),
+    // The Amenity the Lot is for, or `none`.
+    InPlacement("lot.amenity", kWords, kAmenityWords),
     InBuildings("building.storeys", kNumber),
     InBuildings("building.eaves_height", kNumber),
     InBuildings("storey.number", kNumber),
@@ -101,6 +109,8 @@ constexpr std::array kFacts = {
     InBuildings("building.roof", kWords, kRoofs),
     InBuildings("building.part", kWords, kBuildingParts),
     InBuildings("wall.faces", kWords, kWallFaces),
+    // The Amenity the building is for, or `none`.
+    InBuildings("building.amenity", kWords, kAmenityWords),
 };
 
 constexpr std::array kShapes = {
@@ -115,6 +125,10 @@ constexpr std::array kShapes = {
     Shape{.mName = "Garage", .mSection = Section::Placement},
     // A wall or a fence with a gate.
     Shape{.mName = "Wall", .mSection = Section::Placement},
+    // With nave, tower and choir.
+    Shape{.mName = "Church", .mSection = Section::Placement},
+    // A small one in a courtyard, which the rules for the courtyard place, not `amenities`.
+    Shape{.mName = "Playground", .mSection = Section::Placement},
     Shape{.mName = "Window", .mSection = Section::Buildings},
     Shape{.mName = "Shops", .mSection = Section::Buildings},
 };
@@ -154,6 +168,10 @@ std::vector<std::string> FactsIn(Section section) noexcept {
         }
     }
     return names;
+}
+
+std::span<const std::string_view> AmenityNames() noexcept {
+    return std::span<const std::string_view>(kAmenityWords).subspan(1);
 }
 
 std::span<const Shape> Shapes() noexcept {

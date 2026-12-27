@@ -227,8 +227,8 @@ FilePosition Earliest(const toml::node& node, FilePosition earliest) {
 constexpr std::array<std::string_view, 3> kTopKeys = {"format", "era", "sliders"};
 constexpr std::array<std::string_view, 6> kSliderKeys = {"value", "min",  "max",
                                                          "step",  "unit", "label"};
-constexpr std::array<std::string_view, 7> kDistrictKindKeys = {
-    "belongs", "streets", "lots", "choices", "placement", "buildings", "based_on"};
+constexpr std::array<std::string_view, 8> kDistrictKindKeys = {
+    "belongs", "streets", "lots", "choices", "placement", "buildings", "amenities", "based_on"};
 constexpr std::array<std::string_view, 2> kPlacementKeys = {"storeys", "storeys_at_most"};
 constexpr std::array<std::string_view, 2> kChoiceKeys = {"per", "from"};
 constexpr std::array<std::string_view, 3> kCaseKeys = {"do", "when", "chance"};
@@ -237,6 +237,14 @@ constexpr std::array<std::string_view, 3> kLeftovers = {"green", "join", "cut"};
 constexpr std::array<std::string_view, 5> kPers = {"building", "lot", "pair", "block", "district"};
 constexpr std::array<ChoicePer, 5> kPerValues = {
     ChoicePer::Building, ChoicePer::Lot, ChoicePer::Pair, ChoicePer::Block, ChoicePer::District};
+constexpr std::array<std::string_view, 7> kAmenityKeys = {"one_per", "at_most", "where", "when",
+                                                          "width",   "length",  "area"};
+constexpr std::array<std::string_view, 8> kAmenityPlaces = {
+    "centre", "main_street", "side_street", "corner", "square", "park", "outer_edge", "field_side"};
+constexpr std::array<AmenityWhere, 8> kAmenityPlaceValues = {
+    AmenityWhere::Centre,    AmenityWhere::MainStreet, AmenityWhere::SideStreet,
+    AmenityWhere::Corner,    AmenityWhere::Square,     AmenityWhere::Park,
+    AmenityWhere::OuterEdge, AmenityWhere::FieldSide};
 constexpr double kHundred = 100.0;
 
 // A rule's name starts with a capital letter, as the names of shapes do. Outside ASCII, only the
@@ -336,6 +344,7 @@ struct RawDistrictKind {
     std::vector<Entry> mChoices = {};
     std::vector<Entry> mPlacementRules = {};
     std::vector<Entry> mBuildingsRules = {};
+    std::vector<Entry> mAmenities = {};
 };
 
 // `base`, with each entry of `own` in place of the one of the same name, and the others after it.
@@ -367,6 +376,7 @@ RawDistrictKind Merge(const RawDistrictKind& own, const RawDistrictKind& base) {
     merged.mChoices = TakeOverOneByOne(base.mChoices, own.mChoices);
     merged.mPlacementRules = TakeOverOneByOne(base.mPlacementRules, own.mPlacementRules);
     merged.mBuildingsRules = TakeOverOneByOne(base.mBuildingsRules, own.mBuildingsRules);
+    merged.mAmenities = TakeOverOneByOne(base.mAmenities, own.mAmenities);
     return merged;
 }
 
@@ -831,6 +841,13 @@ private:
                         }
                     }
                 }
+            } else if (name == "amenities") {
+                if (const toml::table* amenities = TableOf(*key, *node, path)) {
+                    for (const auto& [amenityKey, amenity] : InFileOrder(*amenities)) {
+                        districtKind.mAmenities.push_back(
+                            entry(*amenityKey, *amenity, Join(path, amenityKey->str())));
+                    }
+                }
             } else {
                 ReportUnknownKey(*key, districtKindPath, kDistrictKindKeys);
             }
@@ -977,6 +994,12 @@ private:
         buildings.mSection = Section::Buildings;
         buildings.mRules = buildingsRules;
         read.mBuildingsRules = ReadRules(districtKind.mBuildingsRules, buildings);
+        const Scope amenities = scope(FactsEverywhere(), none);
+        for (const Entry& entry : districtKind.mAmenities) {
+            if (std::optional<AmenityDefinition> amenity = ReadAmenity(entry, amenities)) {
+                read.mAmenities.push_back(std::move(*amenity));
+            }
+        }
 
         mFailedNames = failedBefore;
         return read;
@@ -1393,6 +1416,88 @@ private:
         }
         return ReadText<Rule>(*text, path,
                               [&scope](std::string_view rule) { return ReadRule(rule, scope); });
+    }
+
+    // A line of `amenities`, or none after a mistake in it.
+    std::optional<AmenityDefinition> ReadAmenity(const Entry& entry, const Scope& scope) {
+        const std::size_t before = mMistakes.Count() + mHiddenCount;
+        AmenityDefinition amenity{.mName = entry.mName, .mPosition = PositionOf(*entry.mKey)};
+        const std::span<const std::string_view> names = AmenityNames();
+        const auto kind = std::ranges::find(names, entry.mName);
+        if (kind == names.end()) {
+            Report(amenity.mPosition, entry.mPath,
+                   WithSuggestion(std::format("no Amenity called `{}`", entry.mName),
+                                  SuggestName(entry.mName, names)));
+        } else {
+            amenity.mKind = static_cast<AmenityKind>(kind - names.begin());
+        }
+        const toml::table* table = entry.mNode->as_table();
+        if (table == nullptr) {
+            Report(PositionOf(*entry.mNode), entry.mPath,
+                   "an Amenity is a table, such as `{ one_per = 300, where = \"side_street\" }`");
+            return std::nullopt;
+        }
+        CheckKeys(*table, entry.mPath, kAmenityKeys);
+        if (const toml::node* onePer = table->get("one_per")) {
+            const std::string path = Join(entry.mPath, "one_per");
+            const std::optional<double> number = ReadNumber(*onePer, path, "one_per");
+            if (number.has_value() && *number <= 0.0) {
+                Report(PositionOf(*onePer), path,
+                       std::format("`one_per` must be above 0, not {}", NumberText(*number)));
+            } else if (number.has_value()) {
+                amenity.mOnePer =
+                    Located<double>{.mValue = *number, .mPosition = PositionOf(*onePer)};
+            }
+        }
+        if (const toml::node* atMost = table->get("at_most")) {
+            const toml::value<std::int64_t>* whole = atMost->as_integer();
+            if (whole == nullptr || whole->get() <= 0) {
+                Report(PositionOf(*atMost), Join(entry.mPath, "at_most"),
+                       "`at_most` must be a whole number above 0");
+            } else {
+                amenity.mAtMost =
+                    Located<std::int64_t>{.mValue = whole->get(), .mPosition = PositionOf(*atMost)};
+            }
+        }
+        if (const toml::node* where = table->get("where")) {
+            const std::optional<std::string_view> word = where->value<std::string_view>();
+            const auto found =
+                word.has_value() ? std::ranges::find(kAmenityPlaces, *word) : kAmenityPlaces.end();
+            if (found == kAmenityPlaces.end()) {
+                Report(PositionOf(*where), Join(entry.mPath, "where"),
+                       WithSuggestion("`where` is `centre`, `main_street`, `side_street`, "
+                                      "`corner`, `square`, `park`, `outer_edge` or `field_side`",
+                                      word.has_value() ? SuggestName(*word, kAmenityPlaces)
+                                                       : std::nullopt));
+            } else {
+                amenity.mWhere =
+                    Located<AmenityWhere>{.mValue = kAmenityPlaceValues[static_cast<std::size_t>(
+                                              found - kAmenityPlaces.begin())],
+                                          .mPosition = PositionOf(*where)};
+            }
+        } else {
+            Report(amenity.mPosition, entry.mPath,
+                   std::format("the Amenity `{}` needs `where`", entry.mName));
+        }
+        if (const toml::node* when = table->get("when")) {
+            amenity.mWhen = ReadConditionValue(*when, Join(entry.mPath, "when"), scope);
+        }
+        const auto size = [&](std::string_view name, Cases<Calculation>& target) {
+            if (const toml::node* node = table->get(name)) {
+                target = ReadCases<Calculation>(
+                    *node, Join(entry.mPath, name), scope,
+                    [this](const toml::node& value, const std::string& path, const Scope& in) {
+                        return ReadCalculationValue(value, path, in);
+                    });
+            }
+        };
+        size("width", amenity.mWidth);
+        size("length", amenity.mLength);
+        size("area", amenity.mArea);
+        if (mMistakes.Count() + mHiddenCount != before) {
+            return std::nullopt;
+        }
+        return amenity;
     }
 
     Lines mLines;

@@ -3,11 +3,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <set>
 #include <string>
 #include <string_view>
 #include <vector>
 
+using CityGrammar::Detail::AmenityKind;
+using CityGrammar::Detail::AmenityNames;
 using CityGrammar::Detail::Fact;
 using CityGrammar::Detail::FactKind;
 using CityGrammar::Detail::Facts;
@@ -63,8 +66,8 @@ TEST(Facts, HoldTheFactsOfEachSection) {
     EXPECT_TRUE(Contains(buildings, "wall.faces"));
     EXPECT_FALSE(Contains(buildings, "street.width"));
     EXPECT_EQ(lots.size(), 8U);
-    EXPECT_EQ(placement.size(), 15U);
-    EXPECT_EQ(buildings.size(), 13U);
+    EXPECT_EQ(placement.size(), 16U);
+    EXPECT_EQ(buildings.size(), 14U);
 
     const Fact* rank = FindFact("rank");
     ASSERT_NE(rank, nullptr);
@@ -80,10 +83,39 @@ TEST(Shapes, BelongToPlacementOrBuildings) {
         EXPECT_TRUE(names.insert(shape.mName).second) << shape.mName;
         EXPECT_EQ(FindShape(shape.mName), &shape);
     }
-    EXPECT_EQ(names.size(), 10U);
+    EXPECT_EQ(names.size(), 12U);
+    for (const std::string_view placement : {"Church", "Playground"}) {
+        ASSERT_NE(FindShape(placement), nullptr) << placement;
+        EXPECT_EQ(FindShape(placement)->mSection, Section::Placement) << placement;
+    }
     ASSERT_NE(FindShape("Courtyard"), nullptr);
     EXPECT_EQ(FindShape("Courtyard")->mSection, Section::Placement);
     ASSERT_NE(FindShape("Shops"), nullptr);
     EXPECT_EQ(FindShape("Shops")->mSection, Section::Buildings);
     EXPECT_EQ(FindShape("Yard"), nullptr);
+}
+
+TEST(Facts, NameTheAmenityOfALotAndOfABuilding) {
+    const std::vector<std::string_view> names(AmenityNames().begin(), AmenityNames().end());
+    EXPECT_EQ(names, (std::vector<std::string_view>{"green", "market_square", "church", "town_hall",
+                                                    "square", "school", "kindergarten", "park",
+                                                    "playground", "rain_basin", "cemetery",
+                                                    "market_hall", "court", "station"}));
+    // AmenityKind follows the same order.
+    EXPECT_EQ(names.at(static_cast<std::size_t>(AmenityKind::MarketSquare)), "market_square");
+    EXPECT_EQ(names.at(static_cast<std::size_t>(AmenityKind::Station)), "station");
+    std::vector<std::string_view> words = {"none"};
+    words.insert(words.end(), names.begin(), names.end());
+    const Fact* lot = FindFact("lot.amenity");
+    ASSERT_NE(lot, nullptr);
+    EXPECT_EQ(lot->mKind, FactKind::Words);
+    EXPECT_EQ(std::vector<std::string_view>(lot->mWords.begin(), lot->mWords.end()), words);
+    EXPECT_TRUE(Contains(FactsIn(Section::Placement), "lot.amenity"));
+    EXPECT_FALSE(Contains(FactsIn(Section::Buildings), "lot.amenity"));
+    const Fact* building = FindFact("building.amenity");
+    ASSERT_NE(building, nullptr);
+    EXPECT_EQ(std::vector<std::string_view>(building->mWords.begin(), building->mWords.end()),
+              words);
+    EXPECT_TRUE(Contains(FactsIn(Section::Buildings), "building.amenity"));
+    EXPECT_FALSE(Contains(FactsIn(Section::Placement), "building.amenity"));
 }
