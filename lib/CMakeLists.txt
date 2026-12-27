@@ -46,6 +46,8 @@ target_sources(
         src/Plan/Svg.cpp
         src/Roofs/RoofCheck.cpp
         src/Roofs/RoofCheck.hpp
+        src/Roofs/RoofProfiles.cpp
+        src/Roofs/RoofProfiles.hpp
         src/Roofs/StraightSkeleton.cpp
         src/Roofs/StraightSkeleton.hpp
         src/Rules/Facts.cpp

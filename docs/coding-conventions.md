@@ -50,7 +50,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 ## Geometry
 
 - Positions in a Layout are `GridPoint`s: whole numbers of grid units, each 1/1024 m, within ±2³⁰ units. Only `MetresToGu`, `GuToMetres` and `TwiceAreaToSquareMetres` convert, and no other code in `lib/` scales by `kGridUnitsPerMetre`.
-- Decide on which side a point lies, or where two lines cross, with the exact functions in `Geometry/Predicates.hpp`, never with a tolerance.
+- Decide on which side a point lies, or where two lines cross, with the exact functions in `Geometry/Predicates.hpp`, never with a tolerance. The one exception is when events coincide on a roof with several slopes ([ADR 0007](adr/0007-roofs-with-several-slopes-use-a-tolerance.md)).
 - Directions are vectors, and slopes are ratios, a rise over a run. No angles.
 - Clipper2 joins, cuts and offsets polygons, and only `Geometry/Clipper.cpp` calls it. Never use its round joins, which call `sin` and `cos`, nor its triangulator, which is in beta.
 - Rings that a Layout keeps are in the canonical form of `Geometry/Rings.hpp`, so the order in which Clipper2 works never shows.
