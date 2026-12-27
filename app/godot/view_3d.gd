@@ -12,6 +12,8 @@ const ViewMoves := preload("res://view_moves.gd")
 const TURN_PER_PX := 0.006
 
 var _buildings: Array = []
+## Whether the left button moves the view. After a double click it doesn't, until pressed again.
+var _grabbed := false
 ## The height of what the left button has grabbed.
 var _grabbed_up := 0.0
 ## The rectangle around the buildings of the Settlement, in metres east and north.
@@ -70,6 +72,7 @@ func _gui_input(event: InputEvent) -> void:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
 				var target: Variant = hit(event.position)
+				_grabbed = not event.double_click
 				_grabbed_up = 0.0 if target == null else target.y
 				if event.double_click and target != null:
 					place_chosen.emit(Shapes.place_of(target))
@@ -81,7 +84,7 @@ func _gui_input(event: InputEvent) -> void:
 				return
 		accept_event()
 	elif event is InputEventMouseMotion:
-		if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		if _grabbed and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			_whole = false
 			_camera.move(
 				_grabbed_up, _to_pixels(event.position - event.relative), _to_pixels(event.position)

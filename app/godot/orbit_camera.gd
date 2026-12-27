@@ -38,9 +38,7 @@ func move(grabbed_up: float, from: Vector2, to: Vector2) -> void:
 	var after: Variant = ground.intersects_ray(position, project_ray_normal(to))
 	if before == null or after == null:
 		return
-	# Near the horizon a pixel is hundreds of metres long.
-	focus += (before - after).limit_length(distance_m * 0.25)
-	focus = Vector3(focus.x, 0.0, focus.z).limit_length(FARTHEST_M) + Vector3.UP * focus.y
+	_shift(before - after)
 	_update()
 
 
@@ -52,13 +50,14 @@ func turn(clockwise: float, down: float) -> void:
 	_update()
 
 
-## Changes the distance to a point in space by a factor. The point stays where it is on screen.
+## Changes the distance to a point in space by a factor. The point stays where it is on screen,
+## unless it is very far away.
 func zoom(factor: float, target: Vector3) -> void:
 	stop()
 	var wanted := clampf(distance_m * factor, NEAREST_M, FARTHEST_M)
 	factor = wanted / distance_m
+	_shift((target - focus) * (1.0 - factor))
 	distance_m = wanted
-	focus = target + (focus - target) * factor
 	_update()
 
 
@@ -100,6 +99,12 @@ func _glide(to: Vector3, to_distance_m: float, to_slope: float, seconds: float) 
 	_moves.tween_property(self, "distance_m", to_distance_m, seconds)
 	_moves.tween_property(self, "slope", to_slope, seconds)
 	_moves.tween_method(func(_share: float) -> void: _update(), 0.0, 1.0, seconds)
+
+
+## Shifts the focus, but not too far at once: near the horizon a pixel is hundreds of metres long.
+func _shift(by: Vector3) -> void:
+	focus += by.limit_length(distance_m * 0.25)
+	focus = Vector3(focus.x, 0.0, focus.z).limit_length(FARTHEST_M) + Vector3.UP * focus.y
 
 
 func _update() -> void:

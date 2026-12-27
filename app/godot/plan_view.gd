@@ -21,6 +21,8 @@ var centre := Vector2.ZERO
 var across_m := 1100.0
 
 var _moves: Tween
+## Whether the left button moves the view. After a double click it doesn't, until pressed again.
+var _grabbed := false
 ## The rectangle around the buildings of the Settlement, in metres east and north.
 var _bounds := Rect2(-500.0, -500.0, 1000.0, 1000.0)
 ## Whether the view shows the whole Settlement, and goes on doing so when its size changes.
@@ -73,6 +75,7 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
+				_grabbed = not event.double_click
 				if event.double_click:
 					place_chosen.emit(place_at(event.position))
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
@@ -80,7 +83,9 @@ func _gui_input(event: InputEvent) -> void:
 			_:
 				return
 		accept_event()
-	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+	elif (
+		event is InputEventMouseMotion and _grabbed and event.button_mask & MOUSE_BUTTON_MASK_LEFT
+	):
 		_stop()
 		centre += Vector2(-event.relative.x, event.relative.y) * _metres_per_px()
 		centre = centre.limit_length(FARTHEST_M)

@@ -5,7 +5,7 @@ extends Node
 const Example := preload("res://example/example.gd")
 const Shapes := preload("res://shapes.gd")
 const ViewMoves := preload("res://view_moves.gd")
-const CHECKS := 29
+const CHECKS := 30
 
 var _checked := 0
 var _failed := false
@@ -26,6 +26,7 @@ func _ready() -> void:
 	await _check_double_click()
 	await _check_filling()
 	await _check_whole()
+	await _check_horizon()
 	await _check_borders()
 	await _check_phases()
 	# An error in a script ends its function without a word to the caller.
@@ -116,6 +117,20 @@ func _check_whole() -> void:
 	_check(view.get_node("Viewport/Camera").heading == heading, "The 3D view looks the same way")
 
 
+func _check_horizon() -> void:
+	var view: Control = _main.get_node("%View3D")
+	var camera: Camera3D = view.get_node("Viewport/Camera")
+	var middle := view.size / 2.0
+	await _drag(view, MOUSE_BUTTON_RIGHT, middle, middle + Vector2.UP * 90.0)
+	var point := Vector2(middle.x, 0.0)
+	while view.hit(point) == null:
+		point.y += 1.0
+	var focus: Vector3 = camera.focus
+	var distance: float = camera.distance_m
+	await _wheel(view, MOUSE_BUTTON_WHEEL_UP, point)
+	_check(camera.focus.distance_to(focus) < distance, "The wheel near the horizon doesn't jump away")
+
+
 func _check_borders() -> void:
 	var plan: Control = _main.get_node("%Plan")
 	await _check_border(_main.get_node("%Settings"), Vector2.RIGHT, "of the settings")
@@ -192,16 +207,27 @@ func _wheel(view: Control, button: MouseButton, point: Vector2) -> void:
 	await get_tree().process_frame
 
 
+## Like a hand does it: the mouse moves a little before it lets go.
 func _double_click(view: Control, point: Vector2) -> void:
-	for twice: bool in [false, true]:
-		_press(view, MOUSE_BUTTON_LEFT, point, true, twice)
-		_press(view, MOUSE_BUTTON_LEFT, point, false)
+	await _click_at(view, point)
+	_press(view, MOUSE_BUTTON_LEFT, point, true, true)
+	await _frames()
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion.position = view.global_position + point + Vector2.RIGHT
+	motion.relative = Vector2.RIGHT
+	_window.push_input(motion, true)
+	_press(view, MOUSE_BUTTON_LEFT, point + Vector2.RIGHT, false)
 	await _glided()
 
 
 func _click(control: Control) -> void:
-	_press(control, MOUSE_BUTTON_LEFT, control.size / 2.0, true)
-	_press(control, MOUSE_BUTTON_LEFT, control.size / 2.0, false)
+	await _click_at(control, control.size / 2.0)
+
+
+func _click_at(control: Control, point: Vector2) -> void:
+	_press(control, MOUSE_BUTTON_LEFT, point, true)
+	_press(control, MOUSE_BUTTON_LEFT, point, false)
 	await _frames()
 
 
