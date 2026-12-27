@@ -664,4 +664,30 @@ TEST(Placement, RollsAKeptResultAgainThatTheChoiceCannotHave) {
     EXPECT_GT(sixes, 10U);
 }
 
+// The Fronts that `Lot = "Front"` makes on Lot 0, 18 m wide, whose back is a zigzag between 38 and
+// 40 m deep with `backCorners` corners, so that the Front, which takes the Lot's shape, has two
+// corners more.
+std::size_t FrontsOnZigzagLot(std::int64_t backCorners) {
+    const std::optional<RuleFile> file = WithPlacement("Lot = \"Front\"");
+    if (!file.has_value()) {
+        return 0;
+    }
+    Layout layout = MakeLots({.mDistrictKind = "test"});
+    Ring outline{AtM(0, 0), AtM(18, 0)};
+    for (std::int64_t corner = 0; corner < backCorners; ++corner) {
+        const double eastM =
+            18.0 - (18.0 * static_cast<double>(corner) / static_cast<double>(backCorners - 1));
+        outline.push_back(AtM(eastM, corner % 2 == 0 ? 40.0 : 38.0));
+    }
+    Rings area{outline};
+    MakeCanonical(area);
+    layout.mLots[0].mArea = area;
+    return Place(layout, 0, *file, Settings()).mFootprints.size();
+}
+
+TEST(Placement, LeavesOutABuildingWithMoreThan12Corners) {
+    EXPECT_EQ(FrontsOnZigzagLot(10), 1U);
+    EXPECT_EQ(FrontsOnZigzagLot(11), 0U);
+}
+
 } // namespace
