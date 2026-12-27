@@ -1,15 +1,13 @@
 #include "Buildings/BuildingMesh.hpp"
 
 #include "Basics/Assert.hpp"
-#include "Basics/Logging.hpp"
 #include "Buildings/Gables.hpp"
 #include "Buildings/Triangulate.hpp"
 #include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Roofs/StraightSkeleton.hpp"
 
-#include <CityGrammar/Log.hpp>
-
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -500,7 +498,7 @@ const char* NameOf(RoofKind roof) noexcept {
     return "unknown";
 }
 
-BuildingMesh MakeBuildingMesh(const Building& building, LogSink* logSink) {
+BuildingMesh MakeBuildingMesh(const Building& building) {
     const Ring& outline = building.mOutline;
     CITY_GRAMMAR_ASSERT(outline.size() >= 3 && outline.size() <= 12,
                         "an outline has 3 to 12 points");
@@ -519,7 +517,7 @@ BuildingMesh MakeBuildingMesh(const Building& building, LogSink* logSink) {
 
     RoofKind asked = building.mRoof;
     double slope = building.mSlope;
-    const bool threeCorners = outline.size() == 3;
+    const bool threeCorners = CornersOf(outline) == 3;
     if (threeCorners && asked != RoofKind::Flat) {
         asked = RoofKind::Hipped;
         slope = kThreeCornersSlope;
@@ -556,11 +554,7 @@ BuildingMesh MakeBuildingMesh(const Building& building, LogSink* logSink) {
             return {};
         }
     }
-    if (mesh->mRoof != asked) {
-        Log(logSink, LogLevel::Debug, LogSource::Settlement,
-            "A building with {} corners got a {} roof, because its {} roof couldn't be made.",
-            outline.size(), NameOf(mesh->mRoof), NameOf(asked));
-    }
+    mesh->mIsSimplerRoof = mesh->mRoof != asked;
     return std::move(*mesh);
 }
 

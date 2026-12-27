@@ -1,14 +1,12 @@
 #include "Buildings/BuildingMesh.hpp"
 
+#include "Basics/RunTasks.hpp"
 #include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
-#include "fakes/RecordingLogSink.hpp"
 #include "unit/Buildings/ExampleBuildings.hpp"
 #include "unit/Buildings/MeshChecks.hpp"
 #include "unit/Roofs/SkeletonChecks.hpp"
 #include "unit/Roofs/SkeletonOutlines.hpp"
-
-#include <CityGrammar/Log.hpp>
 
 #include <gtest/gtest.h>
 
@@ -36,7 +34,6 @@ using CityGrammar::Detail::MeshPoint;
 using CityGrammar::Detail::PieceKind;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::RoofKind;
-using CityGrammar::Testing::RecordingLogSink;
 using ExampleBuildings::Make;
 using SkeletonOutlines::At;
 using SkeletonOutlines::Family;
@@ -68,7 +65,7 @@ constexpr int kMostFailures = 5;
 
 // The mesh of a building, checked sound by the tests' own check.
 BuildingMesh SoundMesh(const Building& building) {
-    BuildingMesh mesh = MakeBuildingMesh(building, nullptr);
+    BuildingMesh mesh = MakeBuildingMesh(building);
     EXPECT_EQ(MeshChecks::FaultOf(mesh, building), "");
     return mesh;
 }
@@ -246,15 +243,28 @@ TEST(BuildingMesh, ASharedWallAlongTheRidgeTurnsIt) {
 
 TEST(BuildingMesh, ABuildingWithThreeCornersGetsAHippedRoof) {
     const Building building = Example("three corners");
-    RecordingLogSink log;
-    const BuildingMesh mesh = MakeBuildingMesh(building, &log);
-    EXPECT_EQ(MeshChecks::FaultOf(mesh, building), "");
+    const BuildingMesh mesh = SoundMesh(building);
     EXPECT_EQ(mesh.mRoof, RoofKind::Hipped);
     // Its incircle's radius is (9 + 12 - 15) / 2 = 3 m, at a slope of 0.65.
     EXPECT_NEAR(TopOf(mesh), 4.95, kFloatM);
     EXPECT_EQ(PointsAt(mesh, TopOf(mesh)).size(), 1U);
     // A rule, not a roof that couldn't be made.
-    EXPECT_TRUE(log.Records().empty());
+    EXPECT_FALSE(mesh.mIsSimplerRoof);
+}
+
+TEST(BuildingMesh, APointInTheMiddleOfASideIsNoFourthCorner) {
+    // The same three corners with a point in the middle of the south side, on its line and as far
+    // off it as rounding to the grid can put it.
+    for (const std::int64_t offGu : {0, -1}) {
+        Building building = Example("three corners");
+        building.mOutline = {
+            At(0, 0), {.mEast = 6 * kGridUnitsPerMetre, .mNorth = offGu}, At(12, 0), At(0, 9)};
+        building.mSides = ExampleBuildings::Free(4);
+        const BuildingMesh mesh = SoundMesh(building);
+        EXPECT_EQ(mesh.mRoof, RoofKind::Hipped) << offGu;
+        EXPECT_FALSE(mesh.mIsSimplerRoof) << offGu;
+        EXPECT_NEAR(TopOf(mesh), 4.95, kMillimetre) << offGu;
+    }
 }
 
 TEST(BuildingMesh, ABuildingWithThreeCornersKeepsAFlatRoof) {
@@ -487,7 +497,7 @@ TEST(BuildingMesh, TheTestsOwnCheckFindsKnownMistakes) {
             Make(Rectangle(eastM, northM, 1, 1), ExampleBuildings::Free(4), RoofKind::Flat, 1.0);
         box.mWallBottomM = 10.0;
         box.mEavesM = 11.0;
-        const BuildingMesh extra = MakeBuildingMesh(box, nullptr);
+        const BuildingMesh extra = MakeBuildingMesh(box);
         const auto base = static_cast<std::uint32_t>(covered.mPoints.size());
         covered.mPoints.insert(covered.mPoints.end(), extra.mPoints.begin(), extra.mPoints.end());
         for (const auto& triangle : extra.mTriangles) {
@@ -562,28 +572,89 @@ TEST(BuildingMesh, TheTestsOwnCheckHoldsItsTolerancesOnBothSides) {
     }
 }
 
-TEST(BuildingMesh, TheLogSaysWhenARoofCantBeMade) {
+TEST(BuildingMesh, TheMeshSaysWhenARoofCantBeMade) {
     // Shared walls all round leave no edge to slope, so neither the mansard nor a simpler sloping
     // roof can be made.
     Building building = Example("mansard");
     building.mSides.assign(4, EdgeSide::SharedWall);
     building.mParapetM = 0.6;
-    RecordingLogSink log;
-    const BuildingMesh mesh = MakeBuildingMesh(building, &log);
-    EXPECT_EQ(MeshChecks::FaultOf(mesh, building), "");
+    const BuildingMesh mesh = SoundMesh(building);
     EXPECT_EQ(mesh.mRoof, RoofKind::Flat);
+    EXPECT_TRUE(mesh.mIsSimplerRoof);
     EXPECT_EQ(PiecesOf(mesh, PieceKind::Parapet), 12U);
-    const auto records = log.Records();
-    ASSERT_EQ(records.size(), 1U);
-    EXPECT_EQ(records[0].mLevel, CityGrammar::LogLevel::Debug);
-    EXPECT_EQ(records[0].mSource, CityGrammar::LogSource::Settlement);
-    EXPECT_EQ(records[0].mMessage,
-              "A building with 4 corners got a flat roof, because its mansard roof couldn't be "
-              "made.");
-    // A roof that can be made writes nothing.
-    RecordingLogSink quiet;
-    (void)MakeBuildingMesh(Example("mansard"), &quiet);
-    EXPECT_TRUE(quiet.Records().empty());
+    // A flat roof that was asked for isn't a simpler one, nor is a roof that can be made.
+    building.mRoof = RoofKind::Flat;
+    EXPECT_FALSE(SoundMesh(building).mIsSimplerRoof);
+    EXPECT_FALSE(SoundMesh(Example("mansard")).mIsSimplerRoof);
+}
+
+TEST(BuildingMesh, ABuildingCanBeMadeInsideATask) {
+    // Also one that gets a simpler roof: the library must not log from inside a task.
+    Building building = Example("mansard");
+    building.mSides.assign(4, EdgeSide::SharedWall);
+    BuildingMesh mesh;
+    const auto task = [&](std::size_t) {
+        mesh = MakeBuildingMesh(building);
+    };
+    CityGrammar::Detail::RunTasks(nullptr, 1, task);
+    EXPECT_EQ(MeshChecks::FaultOf(mesh, building), "");
+    EXPECT_TRUE(mesh.mIsSimplerRoof);
+}
+
+namespace {
+
+// A point in metres turned by the direction (a, b) and rounded to the grid, as a Layout holds it.
+GridPoint TurnedAt(double eastM, double northM, int a, int b) {
+    const double length = std::sqrt(static_cast<double>((a * a) + (b * b)));
+    const double east = ((eastM * a) - (northM * b)) / length;
+    const double north = ((eastM * b) + (northM * a)) / length;
+    return At(east, north);
+}
+
+} // namespace
+
+TEST(BuildingMesh, ATurnedBuildingKeepsItsSharedWallsAndGables) {
+    // Rounding to the grid bends most sides with a point in the middle. A house 9 m along the
+    // street and 12 m deep, whose neighbour covers 8 m of its side: the whole side is a gable up to
+    // the ridge. And a free house with a point on a gable end, each piece on its own too short or
+    // just long enough for a gable: it has the volume of the ticket's.
+    int bent = 0;
+    for (int a = 1; a <= 20; ++a) {
+        for (int b = 1; b <= 20; ++b) {
+            SCOPED_TRACE(std::to_string(a) + ", " + std::to_string(b));
+            const Ring outline{TurnedAt(0, 0, a, b), TurnedAt(9, 0, a, b), TurnedAt(9, 8, a, b),
+                               TurnedAt(9, 12, a, b), TurnedAt(0, 12, a, b)};
+            const std::vector<EdgeSide> sides{EdgeSide::Street, EdgeSide::SharedWall,
+                                              EdgeSide::Other, EdgeSide::Other, EdgeSide::Other};
+            const std::int64_t cross =
+                ((outline[2].mEast - outline[1].mEast) * (outline[3].mNorth - outline[2].mNorth)) -
+                ((outline[2].mNorth - outline[1].mNorth) * (outline[3].mEast - outline[2].mEast));
+            bent += cross != 0 ? 1 : 0;
+            for (const RoofKind roof : ExampleBuildings::kRoofs) {
+                const BuildingMesh mesh = SoundMesh(Make(outline, sides, roof, 0.75));
+                EXPECT_EQ(mesh.mRoof, roof);
+                // Both pieces of the shared side are walls all the way up.
+                EXPECT_EQ(std::count_if(mesh.mPieces.begin(), mesh.mPieces.end(),
+                                        [](const MeshPiece& piece) {
+                                            return piece.mKind == PieceKind::WallAboveEaves &&
+                                                   (piece.mEdge == 1U || piece.mEdge == 2U);
+                                        }),
+                          roof == RoofKind::Flat ? 0 : 2)
+                    << CityGrammar::Detail::NameOf(roof);
+                if (roof == RoofKind::Gabled) {
+                    EXPECT_NEAR(TopOf(mesh), 7.5, 2e-3);
+                    EXPECT_EQ(PiecesOf(mesh, PieceKind::FirstSlope), 2U);
+                }
+            }
+            const Building free =
+                Make({TurnedAt(0, 0, a, b), TurnedAt(10, 0, a, b), TurnedAt(10, 3, a, b),
+                      TurnedAt(10, 8, a, b), TurnedAt(0, 8, a, b)},
+                     ExampleBuildings::Free(5), RoofKind::Gabled, 1.05);
+            EXPECT_NEAR(MeshChecks::VolumeOf(SoundMesh(free), free), 408.0, 0.2);
+        }
+    }
+    // Most of the sides are bent, so the test isn't about straight ones.
+    EXPECT_GT(bent, 300);
 }
 
 namespace {
@@ -777,7 +848,7 @@ constexpr std::array<Counts, 6> kCounts{{
     {.mFamily = Family::Cells, .mOutlines = 985, .mSimpler = 25, .mFlat = 18},
     {.mFamily = Family::TurnedCells, .mOutlines = 981, .mSimpler = 69, .mFlat = 63},
     {.mFamily = Family::RoundedCells, .mOutlines = 979, .mSimpler = 35, .mFlat = 26},
-    {.mFamily = Family::NearParallel, .mOutlines = 949, .mSimpler = 165, .mFlat = 93},
+    {.mFamily = Family::NearParallel, .mOutlines = 949, .mSimpler = 178, .mFlat = 108},
 }};
 
 // The building of a family's outline of a seed with a roof: random sides, walls from 0.5 m below
@@ -826,10 +897,8 @@ TEST_P(BuildingMeshProperties, EveryBuildingIsClosed) {
         ++outlines;
         for (const RoofKind roof : ExampleBuildings::kRoofs) {
             const Building building = RandomBuilding(family, seed, *outline, roof);
-            const BuildingMesh mesh = MakeBuildingMesh(building, nullptr);
-            const RoofKind asked =
-                outline->size() == 3 && roof != RoofKind::Flat ? RoofKind::Hipped : roof;
-            if (mesh.mRoof != asked) {
+            const BuildingMesh mesh = MakeBuildingMesh(building);
+            if (mesh.mIsSimplerRoof) {
                 ++simpler;
                 flat += mesh.mRoof == RoofKind::Flat ? 1 : 0;
             }
@@ -874,14 +943,9 @@ TEST(BuildingMesh, ARoofThatCantBeMadeGivesWayToTheGabledOneThenTheHippedOne) {
         SCOPED_TRACE(CityGrammar::Detail::NameOf(roof));
         const Building building =
             Make(stepped, sides({1, 1, 0, 0, 1, 0, 1, 1, 1, 0}), roof, 0.9, 0.6);
-        RecordingLogSink log;
-        const BuildingMesh mesh = MakeBuildingMesh(building, &log);
-        EXPECT_EQ(MeshChecks::FaultOf(mesh, building), "");
+        const BuildingMesh mesh = SoundMesh(building);
         EXPECT_EQ(mesh.mRoof, RoofKind::Gabled);
-        ASSERT_EQ(log.Records().size(), 1U);
-        EXPECT_EQ(log.Records()[0].mMessage,
-                  std::string("A building with 10 corners got a gabled roof, because its ") +
-                      CityGrammar::Detail::NameOf(roof) + " roof couldn't be made.");
+        EXPECT_TRUE(mesh.mIsSimplerRoof);
     }
     const Ring plus{{.mEast = 16384, .mNorth = 26624}, {.mEast = 10240, .mNorth = 26624},
                     {.mEast = 10240, .mNorth = 18432}, {.mEast = 6144, .mNorth = 18432},

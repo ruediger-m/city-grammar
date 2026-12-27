@@ -66,7 +66,7 @@ int Run(const std::string& path) {
     std::size_t written = 0;
     for (const auto& [name, building] : ExampleBuildings::All()) {
         const CityGrammar::Detail::BuildingMesh mesh =
-            CityGrammar::Detail::MakeBuildingMesh(building, nullptr);
+            CityGrammar::Detail::MakeBuildingMesh(building);
         float lowX = 0.0F;
         float highX = 0.0F;
         for (const CityGrammar::Detail::MeshPoint& point : mesh.mPoints) {

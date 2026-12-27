@@ -16,7 +16,8 @@
 // offsets and edges are at most sqrt(2) S long. A dot or cross product of two of them is at most
 // 2 S^2, below 2^43 in magnitude, and so is a rectangle's side times its scale. Its area times the
 // square of its scale is at most 4 S^4, and that times another square of a scale 8 S^6, below
-// 2^127. A side of the building squared, times 400 and a squared scale, stays below 2^94.
+// 2^127. A side of the building squared, times 400 and a squared scale, stays below 2^94, and a
+// cross product squared below 2^86.
 
 namespace CityGrammar::Detail {
 
@@ -30,12 +31,33 @@ std::int64_t Cross(const GridVector& a, const GridVector& b) noexcept {
     return (a.mEast * b.mNorth) - (a.mNorth * b.mEast);
 }
 
-// Whether the edge goes on along the line of the edge before it.
+std::int64_t SquaredLength(const GridVector& v) noexcept {
+    return Dot(v, v);
+}
+
+// Whether the edge goes on along the line of the edge before it, as SidesAlongLines says.
 bool GoesOn(const Ring& outline, std::size_t edge) {
     const std::size_t count = outline.size();
     const GridVector before = EdgeOf(outline, (edge + count - 1) % count);
     const GridVector after = EdgeOf(outline, edge);
-    return Cross(before, after) == 0 && Dot(before, after) > 0;
+    if (Dot(before, after) <= 0) {
+        return false;
+    }
+    const std::int64_t cross = Cross(before, after);
+    if (cross == 0) {
+        return true;
+    }
+    // On short edges a grid unit is a real bend, and many of them could go round a corner.
+    constexpr std::int64_t kShortestSquareGu = kShortestRoundedEdgeGu * kShortestRoundedEdgeGu;
+    if (SquaredLength(before) < kShortestSquareGu || SquaredLength(after) < kShortestSquareGu) {
+        return false;
+    }
+    // Rounding moves a point by at most sqrt(1/2) grid units, and so the line between its
+    // neighbours too. So the point of a straight side lies at most sqrt(2) off that line: its
+    // distance is |cross| / |chord|, compared as squares.
+    const GridVector chord{.mEast = before.mEast + after.mEast,
+                           .mNorth = before.mNorth + after.mNorth};
+    return Multiply(cross, cross) <= Multiply(2, SquaredLength(chord));
 }
 
 // The sides of the building: runs of edges along one line, as the first edge and the count.
@@ -83,16 +105,16 @@ GridVector RunVector(const Ring& outline, const Run& run) {
     return sum;
 }
 
-std::int64_t SquaredLength(const GridVector& v) noexcept {
-    return Dot(v, v);
-}
-
 } // namespace
 
 GridVector EdgeOf(const Ring& outline, std::size_t edge) {
     const GridPoint& from = outline[edge];
     const GridPoint& to = outline[(edge + 1) % outline.size()];
     return {.mEast = to.mEast - from.mEast, .mNorth = to.mNorth - from.mNorth};
+}
+
+std::size_t CornersOf(const Ring& outline) {
+    return RunsOf(outline).size();
 }
 
 std::vector<EdgeSide> SidesAlongLines(const Ring& outline, std::span<const EdgeSide> sides) {

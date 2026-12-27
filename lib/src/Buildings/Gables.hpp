@@ -20,6 +20,10 @@ namespace CityGrammar::Detail {
 /// than any building. It keeps the sums of Gables.cpp within 128 bits.
 inline constexpr std::int64_t kBuildingSpanGu = 3 * (std::int64_t{1} << 19);
 
+/// The shortest edge, in grid units, a quarter of a metre, that can go on along a line it is only
+/// rounded off (SidesAlongLines).
+inline constexpr std::int64_t kShortestRoundedEdgeGu = 256;
+
 /// A direction or an offset on the grid, in grid units east and north.
 struct GridVector {
     std::int64_t mEast = 0;
@@ -47,10 +51,19 @@ struct Ridge {
 /// The sides of an outline's edges for its roof: edges along one straight line form one side of
 /// the building and take one side. That is a shared wall if any of them is one, else at the street
 /// if any of them is, else other. MakeStraightSkeleton and MakeProfiledRoof ask the same of edges
-/// along one line. Precondition: `sides` has one entry per edge, and the outline is one
+/// along one line. Two edges also lie along one line where only the rounding to the grid bends
+/// them, as on most sides of a turned building that have a point in the middle: where that point
+/// lies at most sqrt(2) grid units off the line between its neighbours, and both edges are at least
+/// kShortestRoundedEdgeGu long. Otherwise the slope beside a shared wall would cut the wall off at
+/// the eaves. Precondition: `sides` has one entry per edge, and the outline is one
 /// MakeStraightSkeleton takes.
 [[nodiscard]] std::vector<EdgeSide> SidesAlongLines(const Ring& outline,
                                                     std::span<const EdgeSide> sides);
+
+/// How many corners an outline has: its points but those in the middle of a side, where one edge
+/// goes on along the line of the one before it, as SidesAlongLines says. Precondition: the outline
+/// is one MakeStraightSkeleton takes.
+[[nodiscard]] std::size_t CornersOf(const Ring& outline);
 
 /// The ridge of an outline. Of rectangles equally small, the one along the edge that comes first
 /// counts. Where that rectangle is a square, the ridge follows the first edge at the street, or the

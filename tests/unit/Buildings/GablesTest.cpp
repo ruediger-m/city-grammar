@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <vector>
 
+using CityGrammar::Detail::CornersOf;
 using CityGrammar::Detail::EdgeSide;
 using CityGrammar::Detail::EdgeSpeed;
 using CityGrammar::Detail::GabledSpeeds;
@@ -17,6 +18,7 @@ using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::HippedSpeeds;
 using CityGrammar::Detail::IsDeeperThan;
 using CityGrammar::Detail::kGridUnitsPerMetre;
+using CityGrammar::Detail::kShortestRoundedEdgeGu;
 using CityGrammar::Detail::Ridge;
 using CityGrammar::Detail::RidgeOf;
 using CityGrammar::Detail::Ring;
@@ -140,6 +142,51 @@ TEST(Gables, EdgesAlongOneLineAreOneSide) {
     const Ring wrapped{At(10, 0), At(20, 0), At(20, 10), At(0, 10), At(0, 0)};
     EXPECT_EQ(SidesAlongLines(wrapped, std::vector{kOther, kOther, kOther, kOther, kShared}),
               (std::vector{kShared, kOther, kOther, kOther, kShared}));
+}
+
+TEST(Gables, ASideThatOnlyRoundingBendsIsOneSide) {
+    // Whether a shared wall on the first piece of a bent side makes both pieces one.
+    const auto isOneSide = [](const Ring& outline) {
+        std::vector<EdgeSide> sides = Free(outline.size());
+        sides[0] = kShared;
+        return SidesAlongLines(outline, sides)[1] == kShared;
+    };
+    // The south side of a building 20 m wide, whose middle point lies off its line, outwards and
+    // inwards: 1 grid unit is within sqrt(2), and 2 are not.
+    for (const std::int64_t offGu : {-2, -1, 0, 1, 2}) {
+        const Ring outline{
+            At(0, 0), {.mEast = 10 * kMetre, .mNorth = offGu}, At(20, 0), At(20, 10), At(0, 10)};
+        EXPECT_EQ(isOneSide(outline), offGu >= -1 && offGu <= 1) << offGu;
+        EXPECT_EQ(CornersOf(outline), offGu >= -1 && offGu <= 1 ? 4U : 5U) << offGu;
+    }
+    // On a diagonal side, a point 1 grid unit off on both axes lies exactly sqrt(2) off the line.
+    // One more to the east is farther.
+    for (const std::int64_t eastGu : {1, 2}) {
+        const Ring outline{At(0, 0),
+                           {.mEast = (5 * kMetre) + eastGu, .mNorth = (5 * kMetre) - 1},
+                           At(10, 10),
+                           At(0, 20)};
+        EXPECT_EQ(isOneSide(outline), eastGu == 1) << eastGu;
+    }
+    // A short edge that is bent is an edge of its own, whichever of the two it is, but a straight
+    // one goes on.
+    for (const std::int64_t shortGu : {kShortestRoundedEdgeGu, kShortestRoundedEdgeGu - 1}) {
+        for (const std::int64_t eastGu : {shortGu, (20 * kMetre) - shortGu}) {
+            for (const std::int64_t offGu : {-1, 0}) {
+                const Ring outline{
+                    At(0, 0), {.mEast = eastGu, .mNorth = offGu}, At(20, 0), At(20, 10), At(0, 10)};
+                EXPECT_EQ(isOneSide(outline), offGu == 0 || shortGu == kShortestRoundedEdgeGu)
+                    << eastGu << ", " << offGu;
+            }
+        }
+    }
+}
+
+TEST(Gables, PointsInTheMiddleOfASideAreNoCorners) {
+    EXPECT_EQ(CornersOf({At(0, 0), At(12, 0), At(0, 9)}), 3U);
+    EXPECT_EQ(CornersOf({At(0, 0), At(6, 0), At(12, 0), At(0, 9)}), 3U);
+    EXPECT_EQ(CornersOf({At(6, 0), At(12, 0), At(0, 9), At(0, 0)}), 3U);
+    EXPECT_EQ(CornersOf(Rectangle(0, 0, 10, 8)), 4U);
 }
 
 TEST(Gables, SharedWallsAreAlwaysWallsAndGablesAcrossTheRidge) {

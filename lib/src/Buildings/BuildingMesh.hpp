@@ -3,8 +3,6 @@
 #include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
 
-#include <CityGrammar/Log.hpp>
-
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -111,6 +109,9 @@ struct BuildingMesh {
     std::vector<MeshPiece> mPieces;
     /// The roof that was made: the one asked for, or a simpler one.
     RoofKind mRoof = RoofKind::Flat;
+    /// Whether mRoof is a simpler roof, because the one asked for couldn't be made. The hipped roof
+    /// that a building with three corners always gets isn't one.
+    bool mIsSimplerRoof = false;
 };
 
 /// The roof's name, for the log: "flat", "gabled", "hipped", "mansard" or "steep to the street".
@@ -128,14 +129,15 @@ struct BuildingMesh {
 ///   so that the parapet's inner line would lose a corner or fall apart.
 ///
 /// Shared walls go all the way up under every roof, and edges along one line count as one side
-/// (SidesAlongLines). A building with three corners always gets a hipped roof with a slope of 0.65,
-/// unless a flat one is asked for. If the roof asked for can't be made, the building gets the
-/// gabled one, then the hipped one, then the flat one, each unless it was the one asked for, and a
-/// debug record in the log says so. The flat roof can always be made.
+/// (SidesAlongLines). A building with three corners (CornersOf) always gets a hipped roof with a
+/// slope of 0.65, unless a flat one is asked for. If the roof asked for can't be made, the building
+/// gets the gabled one, then the hipped one, then the flat one, each unless it was the one asked
+/// for, and mIsSimplerRoof says so. The flat roof can always be made.
 ///
 /// Every flat piece has its own points and one normal, from the plane of the whole piece. Corners
 /// that `float` can't tell apart become one point, and triangles left without an area go away.
-/// Preconditions: the Building's comments hold, and the library isn't inside an executor task.
-[[nodiscard]] BuildingMesh MakeBuildingMesh(const Building& building, LogSink* logSink);
+/// It may run inside an executor task, so it logs nothing: whoever makes the meshes of many
+/// buildings logs how many got a simpler roof. Precondition: the Building's comments hold.
+[[nodiscard]] BuildingMesh MakeBuildingMesh(const Building& building);
 
 } // namespace CityGrammar::Detail
