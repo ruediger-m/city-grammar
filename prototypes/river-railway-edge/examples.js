@@ -1,0 +1,43 @@
+// PROTOTYPE. The variants on the page and the Settlements for tools/check.cjs
+(function (root) {
+const vil = [{ form: 'large', target: 150 }, { target: 120, kinds: { village_edge: 1 } }, { target: 100, kinds: { village_edge: 1 } }];
+const mix = { tenements: .45, rows: .4, villas: .15 }, town = x => [{ form: 'grown', target: 130, rank: 1 }, { target: 900, kinds: mix, ...x }];
+const bor = (a, b) => [{ form: 'green', target: 22 }, { target: 700, kinds: { tenements: .8, rows: .2 }, grow: 'along', ...a }, { target: 350, kinds: { inner_city: .5, apartments: .5 }, ...b }];
+root.EXAMPLES = { village: { phases: vil }, town: { phases: town({ grow: 'along' }) }, borough: { borough: true, phases: bor() } };
+const small5 = [{ form: 'grown', target: 130, rank: 1 }, ...Array.from({ length: 5 }, () => ({ target: 140, kinds: { tenements: .6, rows: .4 } }))];
+const before = { ragged: .16, soft: .1, taper: 1, dMin: 170, dMax: 520 }, crescent = { taper: .3, dMin: 170, dMax: 230 };
+const river = x => ({ w: 60, ...x }), rail = x => ({ dist: 430, ...x });
+const G = { bank: 'green', strip: 34, street: 9 }, Q = { bank: 'quay', strip: 17, street: 13 }, L = { bank: 'backs', strip: 7, street: 0 };
+const cityRiver = x => river({ w: 50, dist: 400, ...Q, every: 330, ...x }), cityRail = x => rail({ dist: 470, w: 26, level: 'embankment', strip: 6, ...x });
+root.TABS = {
+  bank: { name: '1 What lies on the bank', m: 1500, ref: 'nienburg', v: [
+    { id: 'A', t: 'Backs of Lots', d: 'Gardens and courtyards reach the water where no Main Street runs.', o: { river: river(L), phases: town() } },
+    { id: 'B', t: 'Green strip', d: 'A meadow about 25 m wide, then a street. The houses look across it to the water.', o: { river: river(G), phases: town() } },
+    { id: 'C', t: 'Quay street', d: 'A street right on the water with a row of trees.', o: { river: river(Q), phases: town() } }] },
+  bridge: { name: '2 When it crosses the river', m: 1700, ref: 'rinteln', v: [
+    { id: 'D', t: 'Early', d: 'The far bank counts as 120 m further away.', o: { river: river({ ...G, pen: 120 }), phases: town() } },
+    { id: 'E', t: 'Later', d: 'The far bank counts as 260 m further away.', o: { river: river({ ...G, pen: 260 }), phases: town() } },
+    { id: 'F', t: 'Not yet', d: 'The far bank counts as 500 m further away. Only the bridge and the road are there.', o: { river: river({ ...G, pen: 500 }), phases: town() } }] },
+  width: { name: '3 How wide', m: 1500, ref: 'nienburg', v: [
+    { id: 'w1', t: 'Stream, 12 m', d: '', o: { river: river({ ...G, w: 12, strip: 18, bend: 60, step: 170, pen: 60, every: 260 }), phases: town() } },
+    { id: 'w2', t: 'River, 45 m', d: '', o: { river: river({ ...G, w: 45 }), phases: town() } },
+    { id: 'w3', t: 'Large river, 90 m', d: '', o: { river: river({ ...G, w: 90, pen: 380, every: 800, bend: 30 }), phases: town() } }] },
+  pull: { name: '4 Growing towards the station', m: 1700, ref: 'luckenwalde', v: [
+    { id: 'H', t: 'Not at all', d: 'The town grows evenly. The station street runs out to the railway.', o: { rail: rail({ dist: 560 }), pull: 0, phases: town() } },
+    { id: 'I', t: 'A little', d: '35 % further towards the station.', o: { rail: rail({ dist: 560 }), pull: .35, phases: town() } },
+    { id: 'J', t: 'Strongly', d: '80 % further towards the station.', o: { rail: rail({ dist: 560 }), pull: .8, phases: town() } }] },
+  track: { name: '5 Beside the railway', m: 900, ref: 'wurzen', at: 'station', v: [
+    { id: 'K', t: 'On the ground, backs of Lots', d: 'The railway is 12 m wide and has level crossings. Lots end at the track.', o: { rail: rail({ dist: 400 }), pull: .35, phases: town() } },
+    { id: 'M', t: 'On the ground, streets beside it', d: 'A street on both sides of the railway.', o: { rail: rail({ dist: 400, bank: 'street', strip: 14, street: 10 }), pull: .35, phases: town() } },
+    { id: 'N', t: 'On an embankment', d: '26 m wide and 5 m high, with a street under it at every crossing.', o: { rail: rail({ dist: 400, w: 26, strip: 4, level: 'embankment' }), pull: .35, phases: town() } }] },
+  both: { name: '6 Borough with both', m: 1700, ref: 'moabit', v: [
+    { id: 'P', t: 'River and railway on opposite sides', d: '', o: { borough: true, river: cityRiver(), rail: cityRail(), phases: bor() } },
+    { id: 'R', t: 'Both close to the Centre', d: '', o: { borough: true, river: cityRiver({ dist: 280 }), rail: cityRail({ dist: 330 }), phases: bor() } },
+    { id: 'S', t: 'The railway crosses the river', d: '', o: { borough: true, river: cityRiver({ dist: 300, angle: 0.4 }), rail: cityRail({ dist: 360, angle: 1.9 }), phases: bor() } }] },
+  edge: { name: "7 A Borough's edge", m: 1900, ref: 'moabit', v: [
+    { id: 'T', t: 'Only the streets run on', d: 'Main Streets, river and railway go on over plain grey. Smaller streets end after 70 m.', o: { borough: true, river: cityRiver({ dist: 280 }), rail: cityRail({ dist: 330 }), phases: bor() } },
+    { id: 'U', t: 'Pale Blocks', d: 'One more ring of Blocks, without buildings, that fades out.', o: { borough: true, beyond: 'blocks', river: cityRiver({ dist: 280 }), rail: cityRail({ dist: 330 }), phases: bor() } },
+    { id: 'V', t: 'Pale Blocks with buildings', d: 'The same ring, with plain grey buildings.', o: { borough: true, beyond: 'buildings', river: cityRiver({ dist: 280 }), rail: cityRail({ dist: 330 }), phases: bor() } }] } };
+root.REFS = { nienburg: ['Nienburg on the Weser', 'The river is 79 m wide. The old centre keeps back from it.'], rinteln: ['Rinteln on the Weser', 'One bridge. The far bank is built along the bridge road first.'], luckenwalde: ['Luckenwalde', 'Old centre bottom right, railway on the left, a grid of streets between them.'], wurzen: ['Wurzen', 'The station lies below the town, with a street straight to it.'], moabit: ['Berlin, Moabit', 'Quay streets with trees along the Spree, railway at the top.'] };
+if (typeof module !== 'undefined') module.exports = root.EXAMPLES;
+})(typeof window !== 'undefined' ? window : globalThis);
