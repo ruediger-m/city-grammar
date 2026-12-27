@@ -63,7 +63,7 @@ A building in its own right, not a shed, annex, side wing or rear building of an
 _Avoid_: House (on its own), structure
 
 **Amenity**:
-Something a **Settlement** has for everyone, not for one household, such as a square, a park, a church or a school. It takes a **Lot**, a **Block** or more, and its building, if it has one, is a **Main Building**.
+Something a **Settlement** has for everyone, not for one household, such as a square, a park, a church or a school. It takes a **Lot**, a **Block** or more, and its building, if it has one, is a **Main Building**. On the **Plan**, its building has a colour of its own.
 _Avoid_: Special building, public place, facility
 
 **Footprint**:
