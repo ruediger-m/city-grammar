@@ -13,8 +13,7 @@ on:
       - cmake/**
       - CMakeLists.txt
       - CMakePresets.json
-      - lib/CMakeLists.txt
-      - lib/include/**
+      - lib/**
       - vcpkg.json
 
 permissions:

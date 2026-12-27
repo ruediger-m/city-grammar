@@ -73,19 +73,26 @@ add_test(
         --rendering-method forward_plus --rendering-driver d3d12 --audio-driver Dummy
         --disable-vsync res://screenshot.tscn -- "${PROJECT_BINARY_DIR}/app.png"
 )
-# The screenshot is a check of our own, so a test shows that it rejects a blank picture.
-add_test(
-    NAME app.screenshot-rejects-blank
-    COMMAND
-        "${CMAKE_COMMAND}" "-DGODOT=${CITY_GRAMMAR_GODOT}"
-        "-DPROJECT=${CMAKE_CURRENT_SOURCE_DIR}/godot" "-DPICTURE=${PROJECT_BINARY_DIR}/blank.png"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/CheckBlankScreenshot.cmake"
-)
+# The screenshot is a check of our own, so tests show that it rejects a blank picture and one from
+# another driver.
+foreach(case blank driver)
+    add_test(
+        NAME app.screenshot-rejects-${case}
+        COMMAND
+            "${CMAKE_COMMAND}" "-DGODOT=${CITY_GRAMMAR_GODOT}"
+            "-DPROJECT=${CMAKE_CURRENT_SOURCE_DIR}/godot"
+            "-DPICTURE=${PROJECT_BINARY_DIR}/rejected-${case}.png" "-DCASE=${case}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/CheckRejectedScreenshot.cmake"
+    )
+endforeach()
+set(screenshotTests app.screenshot app.screenshot-rejects-blank app.screenshot-rejects-driver)
 set_tests_properties(app.import PROPERTIES FIXTURES_SETUP app-imported)
+# One at a time: on a new machine, two Godots that start together both create the folders of the
+# shader cache, and one of them reports errors.
 set_tests_properties(
-    app.screenshot app.screenshot-rejects-blank PROPERTIES FIXTURES_REQUIRED app-imported
+    ${screenshotTests} PROPERTIES FIXTURES_REQUIRED app-imported RESOURCE_LOCK shader-cache
 )
-set_tests_properties(app.screenshot-rejects-blank PROPERTIES TIMEOUT 120)
+set_tests_properties(app.import ${screenshotTests} PROPERTIES TIMEOUT 120)
 set_tests_properties(
-    app.import app.screenshot PROPERTIES TIMEOUT 120 FAIL_REGULAR_EXPRESSION "ERROR:;WARNING:"
+    app.import app.screenshot PROPERTIES FAIL_REGULAR_EXPRESSION "ERROR:;WARNING:"
 )
