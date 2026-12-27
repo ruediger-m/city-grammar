@@ -1,5 +1,12 @@
 extends RefCounted
 ## Turns the areas and buildings of a Layout into meshes, for the Plan and the 3D view.
+##
+## Here a Layout is a Dictionary, in metres east and north of the Centre:
+## - "ground": a list of areas in drawing order, each with its "kind", such as "street", and its
+##   "rings", none of which is a hole
+## - "buildings": each with its "part", such as "main_building", its "storeys" and its "ring"
+##
+## Each ring is a PackedVector2Array and runs anticlockwise, seen with north up.
 
 const GROUND := {
 	"field": Color("dfe5c3"), "street": Color("ffffff"), "land": Color("e6ead0"),

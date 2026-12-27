@@ -1,7 +1,8 @@
 extends RefCounted
 ## The stand-in for a generated Settlement: a small town from a prototype, with its Phases, Rule
 ## Files and Sliders. The app has all of it from here. Once the library generates Settlements, this
-## folder goes, with the lines that use it in main.gd, settings_panel.gd and rules_panel.gd.
+## folder goes, with the lines that use it in main.gd, settings_panel.gd, rules_panel.gd and
+## test/operate.gd.
 
 const NAME := "Small town"
 const SEED := 3
@@ -57,12 +58,7 @@ const RULE_FILES := {
 }
 
 
-## The ground and the buildings, in metres east and north of the Centre:
-## - "ground": a list of areas in drawing order, each with its "kind", such as "street", and its
-##   "rings", none of which is a hole
-## - "buildings": each with its "part", such as "main_building", the index of its "phase", its
-##   "storeys" and its "ring"
-## Each ring is a PackedVector2Array and runs anticlockwise, seen with north up.
+## The Layout, as shapes.gd describes it. Each building also has the index of its "phase".
 static func layout() -> Dictionary:
 	var data: Dictionary = JSON.parse_string(_text("res://example/small_town.json"))
 	for area: Dictionary in data.ground:

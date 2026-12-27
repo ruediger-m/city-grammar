@@ -37,7 +37,7 @@ func _ready() -> void:
 	_fit()
 
 
-## Draws a Layout, as main.gd describes it.
+## Draws a Layout, as shapes.gd describes it.
 func show_layout(layout: Dictionary) -> void:
 	$Drawing/Areas.mesh = Shapes.plan_mesh(layout)
 	_outlines.mesh = Shapes.outline_mesh(layout)

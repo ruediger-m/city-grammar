@@ -32,7 +32,7 @@ func _ready() -> void:
 	_fit()
 
 
-## Shows a Layout, as main.gd describes it.
+## Shows a Layout, as shapes.gd describes it.
 func show_layout(layout: Dictionary) -> void:
 	_buildings = layout.buildings
 	$Viewport/Ground.mesh = Shapes.ground_mesh(layout)
