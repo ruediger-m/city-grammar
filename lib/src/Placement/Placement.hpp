@@ -71,7 +71,9 @@ struct LotPlacement {
 /// centroid.
 ///
 /// A Lot with no edge at a street, or whose District Kind has no rule `Lot`, stays green as a
-/// whole. When Clipper2 fails, which on the grid is our bug, the piece it worked on is left out.
+/// whole. When Clipper2 fails, which on the grid is our bug, the piece it worked on is left out,
+/// and when it fails to grow the land of the streets, no edge is at a street and the whole Lot
+/// stays green.
 ///
 /// Returns ErrorCode::RuleFileInvalid, with the position and key path of a rule's case, when rules
 /// call each other more than kMostRuleLevels deep or make more than kMostPartsOnLot parts.
