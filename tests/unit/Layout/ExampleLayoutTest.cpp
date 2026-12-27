@@ -23,6 +23,7 @@
 using CityGrammar::Detail::Block;
 using CityGrammar::Detail::Boolean;
 using CityGrammar::Detail::BooleanOperation;
+using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::Layout;
@@ -30,12 +31,16 @@ using CityGrammar::Detail::Lot;
 using CityGrammar::Detail::MakeCanonical;
 using CityGrammar::Detail::OffsetJoin;
 using CityGrammar::Detail::OffsetRings;
+using CityGrammar::Detail::OpenLand;
+using CityGrammar::Detail::OpenLandKind;
 using CityGrammar::Detail::Path;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
+using CityGrammar::Detail::RoofType;
 using CityGrammar::Detail::Street;
 using CityGrammar::Detail::StreetLand;
 using CityGrammar::Detail::TwiceSignedArea;
+using CityGrammar::Detail::WallLine;
 using ExampleLayout::Example;
 
 namespace {
@@ -128,8 +133,9 @@ TEST(ExampleLayout, HasSeveralBlocksAndLotsNeighboursThatShareAWallAndARearBuild
     const Layout layout = Example();
     EXPECT_GE(layout.mBlocks.size(), 2U);
     EXPECT_GE(layout.mLots.size(), 2U);
-    EXPECT_TRUE(std::ranges::any_of(
-        layout.mFootprints, [](const Footprint& footprint) { return !footprint.mIsMainBuilding; }));
+    EXPECT_TRUE(std::ranges::any_of(layout.mFootprints, [](const Footprint& footprint) {
+        return footprint.mPart != CityGrammar::Detail::BuildingPart::MainBuilding;
+    }));
     // Every shared wall is an edge of another Footprint as well.
     std::size_t sharedWalls = 0;
     for (const Footprint& footprint : layout.mFootprints) {
@@ -147,6 +153,38 @@ TEST(ExampleLayout, HasSeveralBlocksAndLotsNeighboursThatShareAWallAndARearBuild
         }
     }
     EXPECT_GE(sharedWalls, 2U);
+}
+
+TEST(ExampleLayout, HasThePartsThatPlacementAdds) {
+    const Layout layout = Example();
+    // A Pair of Lots that name each other.
+    ASSERT_TRUE(layout.mLots[0].mPartner.has_value());
+    EXPECT_EQ(layout.mLots[0].mPartner, 1U);
+    EXPECT_EQ(layout.mLots[1].mPartner, 0U);
+    // A building of each part, each that isn't a Main Building with the one it belongs to.
+    for (const BuildingPart part :
+         {BuildingPart::MainBuilding, BuildingPart::SideWing, BuildingPart::RearBuilding,
+          BuildingPart::Garage, BuildingPart::Shed}) {
+        EXPECT_TRUE(std::ranges::any_of(layout.mFootprints, [part](const Footprint& footprint) {
+            return footprint.mPart == part;
+        }));
+    }
+    for (const Footprint& footprint : layout.mFootprints) {
+        EXPECT_EQ(footprint.mMainBuilding.has_value(),
+                  footprint.mPart != BuildingPart::MainBuilding);
+    }
+    EXPECT_TRUE(std::ranges::any_of(layout.mFootprints, [](const Footprint& footprint) {
+        return footprint.mRoofType == RoofType::Mansard;
+    }));
+    // Open land of each kind.
+    for (const OpenLandKind kind : {OpenLandKind::Green, OpenLandKind::Courtyard,
+                                    OpenLandKind::Playground, OpenLandKind::Garden}) {
+        EXPECT_TRUE(std::ranges::any_of(
+            layout.mOpenLand, [kind](const OpenLand& land) { return land.mKind == kind; }));
+    }
+    EXPECT_FALSE(layout.mWalls.empty());
+    EXPECT_TRUE(
+        std::ranges::any_of(layout.mLots, [](const Lot& lot) { return lot.mAmenity.has_value(); }));
 }
 
 TEST(ExampleLayout, KeepsItsRingsCanonicalAndAWallForEachEdge) {
@@ -176,6 +214,11 @@ TEST(ExampleLayout, KeepsItsRingsCanonicalAndAWallForEachEdge) {
     for (const Footprint& footprint : layout.mFootprints) {
         expectCanonical(Rings{footprint.mOutline});
         EXPECT_EQ(footprint.mSharedWalls.size(), footprint.mOutline.size());
+        EXPECT_EQ(footprint.mFaces.size(), footprint.mOutline.size());
+        EXPECT_EQ(footprint.mNeighbourEavesGu.size(), footprint.mOutline.size());
+    }
+    for (const OpenLand& land : layout.mOpenLand) {
+        expectCanonical(land.mArea);
     }
 }
 
@@ -193,6 +236,19 @@ TEST(ExampleLayout, NestsEachElementInTheOneItNames) {
         ASSERT_LT(footprint.mLot, layout.mLots.size());
         EXPECT_TRUE(
             LiesWithin(std::span(&footprint.mOutline, 1), layout.mLots[footprint.mLot].mArea));
+    }
+    for (const OpenLand& land : layout.mOpenLand) {
+        ASSERT_LT(land.mBlock, layout.mBlocks.size());
+        EXPECT_TRUE(LiesWithin(land.mArea, layout.mBlocks[land.mBlock].mArea));
+        ASSERT_TRUE(land.mLot.has_value());
+        ASSERT_LT(*land.mLot, layout.mLots.size());
+        EXPECT_EQ(layout.mLots[*land.mLot].mBlock, land.mBlock);
+        EXPECT_TRUE(LiesWithin(land.mArea, layout.mLots[*land.mLot].mArea));
+    }
+    for (const WallLine& wall : layout.mWalls) {
+        ASSERT_TRUE(wall.mLot.has_value());
+        ASSERT_LT(*wall.mLot, layout.mLots.size());
+        EXPECT_EQ(layout.mLots[*wall.mLot].mBlock, wall.mBlock);
     }
 }
 
