@@ -4,13 +4,18 @@ extends RefCounted
 ## folder goes, with the lines that use it in main.gd, settings_panel.gd, rules_panel.gd and
 ## test/operate.gd.
 
+const Eras := preload("res://eras.gd")
+
 const NAME := "Small town"
 const SEED := 3
 
 ## The Phases, oldest first. "made" is the number of Main Buildings really made.
 const PHASES: Array[Dictionary] = [
-	{"era": "Pre-industrial", "main_buildings": 130, "district_kind": "Old town centre, grown", "made": 123},
-	{"era": "Gründerzeit", "main_buildings": 900, "district_kind": "Chosen by the rules", "made": 902},
+	{
+		"era": "Pre-industrial", "main_buildings": 130, "district_kind": "Old town centre, grown",
+		"made": 123,
+	},
+	{"era": "Gründerzeit", "main_buildings": 900, "district_kind": Eras.CHOSEN_BY_RULES, "made": 902},
 ]
 
 ## The Sliders of each Era, by District Kind, with the values in the Rule Files next to this script.

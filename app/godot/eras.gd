@@ -6,6 +6,8 @@ const COLOURS := {
 	"Gründerzeit": Color("d9796a"),
 	"Contemporary": Color("6fb0cf"),
 }
+## What a Phase says when it leaves its District Kind to the Rule File.
+const CHOSEN_BY_RULES := "Chosen by the rules"
 const DISTRICT_KINDS := {
 	"Pre-industrial": ["Village", "Old town centre, grown", "Old town centre, planned"],
 	"Gründerzeit": ["Dense tenements", "Middle-class rows", "Villas"],

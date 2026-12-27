@@ -2,6 +2,7 @@ extends ScrollContainer
 ## The settings of a Settlement. Only the list of Phases can be tried out so far, and it changes
 ## nothing but itself.
 
+const Eras := preload("res://eras.gd")
 const Example := preload("res://example/example.gd")
 const PhaseRow := preload("res://phase_row.tscn")
 
@@ -17,7 +18,7 @@ func _ready() -> void:
 
 
 func _add_new() -> void:
-	_add({"era": "Contemporary", "main_buildings": 200, "district_kind": "Chosen by the rules"})
+	_add({"era": "Contemporary", "main_buildings": 200, "district_kind": Eras.CHOSEN_BY_RULES})
 
 
 func _add(phase: Dictionary) -> void:

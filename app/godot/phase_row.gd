@@ -43,7 +43,7 @@ func _show_district_kinds() -> void:
 	var era := _era.get_item_text(_era.selected)
 	%Chip.color = Eras.COLOURS[era]
 	_district_kind.clear()
-	_district_kind.add_item("Chosen by the rules")
+	_district_kind.add_item(Eras.CHOSEN_BY_RULES)
 	for district_kind: String in Eras.DISTRICT_KINDS[era]:
 		_district_kind.add_item(district_kind)
 
