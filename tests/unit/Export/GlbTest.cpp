@@ -391,6 +391,9 @@ TEST(Glb, TurnsBySmallAnglesExactly) {
     EXPECT_NEAR(other[1], -5e-7, 5e-7 * 1e-12);
     const std::array<double, 3> turned = TurnFront(rotation);
     EXPECT_NEAR(turned[0], 0.000001, 1e-18);
+    // The file has the same numbers.
+    const std::vector<double> inFile = RotationInFile({.mEast = 0.000001, .mNorth = -1.0});
+    EXPECT_EQ(inFile, std::vector<double>(rotation.begin(), rotation.end()));
 }
 
 TEST(Glb, JoinsPiecesOfOneMaterialIntoOnePrimitive) {
