@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
-"""Fail when a dependency of the library or the command-line tool goes the wrong way (ADR 0002).
+"""Fail when a dependency of the library, the tool or the app goes the wrong way (ADR 0002).
 
 The library, lib/: every folder in lib/src/ is a layer, and a file may include headers of its own
 layer and of the layers before it in LAYERS. Public headers belong to a layer too, and include only
 public ones. Our own private headers are included in quotes, so a private header in angle brackets,
 such as <Basics/Hash.hpp>, is a mistake anywhere in lib/.
 
-The command-line tool, cli/: it sees only the library's public headers. An include in quotes names
-a file in cli/, an include of <CityGrammar/...> names a public header, and an include in angle
-brackets that starts with a private folder of the library is a mistake. Other includes in angle
-brackets, such as <vector> and <CLI/CLI.hpp>, are fine. Its CMake files must not use the target
-city-grammar-internal, although a comment may name it.
+The hosts, the command-line tool in cli/ and the Godot app in app/: each sees only the library's
+public headers, and never the other host. An include in quotes names a file in the host's own
+folder, an include of <CityGrammar/...> names a public header, and an include in angle brackets that
+starts with a private folder of the library is a mistake. Other includes in angle brackets, such as
+<vector> and <CLI/CLI.hpp>, are fine. Its CMake files must not use the target city-grammar-internal,
+although a comment may name it.
 
 What it doesn't find: it reads the text and never runs CMake or the preprocessor. So a target's name
 put together from variables, such as ${name}-internal, and an include directory in lib/src/ get
-through in the tool's CMake files. An include of <Basics/Hash.hpp> is still a mistake then, but one
+through in a host's CMake files. An include of <Basics/Hash.hpp> is still a mistake then, but one
 of <Hash.hpp>, found through the include directory lib/src/Basics/, or of a macro is not.
 """
 
@@ -38,6 +39,9 @@ PUBLIC_HEADERS = {
     "Plan.hpp": "Plan",
     "Result.hpp": "Basics",
 }
+
+# The folders of the programs on top of the library.
+HOSTS = ("cli", "app")
 
 INCLUDE = re.compile(r'^\s*#\s*include\s*(?:"([^"]+)"|<([^>]+)>)', re.MULTILINE)
 
@@ -97,22 +101,25 @@ def is_cmake(path: str) -> bool:
     return path.endswith((".cmake", "/CMakeLists.txt"))
 
 
-def tool_cmake_problems(path: str, text: str) -> list[str]:
-    """What is wrong with a CMake file of the command-line tool, which links city-grammar only."""
+def host_cmake_problems(path: str, text: str) -> list[str]:
+    """What is wrong with a CMake file of a host, which links city-grammar only."""
     code = CMAKE_ARGUMENT_OR_COMMENT.sub(lambda match: match.group(1) or "", text)
     if INTERNAL_TARGET.search(code):
-        return [f"{path}: uses city-grammar-internal. The tool links city-grammar only."]
+        return [f"{path}: uses city-grammar-internal. A host links city-grammar only."]
     return []
 
 
-def tool_problems(path: str, text: str, files: dict[str, str]) -> list[str]:
-    """What is wrong with a C++ file of the command-line tool, which may use only public headers."""
+def host_problems(path: str, text: str, files: dict[str, str]) -> list[str]:
+    """What is wrong with a C++ file of a host, which may use only public headers."""
     found = []
+    folder = path.partition("/")[0]
     for quoted_header, angle_header in INCLUDE.findall(text):
         if quoted_header:
             target = posixpath.normpath(posixpath.join(posixpath.dirname(path), quoted_header))
-            if not target.startswith("cli/") or target not in files:
-                found.append(f'{path}: includes "{quoted_header}", which is not a file in cli/')
+            if not target.startswith(f"{folder}/") or target not in files:
+                found.append(
+                    f'{path}: includes "{quoted_header}", which is not a file in {folder}/'
+                )
         elif angle_header.startswith("CityGrammar/"):
             if angle_header.removeprefix("CityGrammar/") not in PUBLIC_HEADERS:
                 found.append(f"{path}: includes <{angle_header}>, which is not a public header")
@@ -128,9 +135,9 @@ def problems(files: dict[str, str]) -> list[str]:
         if path.startswith("lib/"):
             found += library_problems(path, text)
         elif is_cmake(path):
-            found += tool_cmake_problems(path, text)
+            found += host_cmake_problems(path, text)
         else:
-            found += tool_problems(path, text, files)
+            found += host_problems(path, text, files)
     return found
 
 
@@ -159,6 +166,11 @@ def self_test() -> None:
             "add_executable(tool Main.cpp) #[[ not city-grammar-internal ]]\n"
             'target_link_libraries(tool PRIVATE city-grammar city-grammar-internal-free "#")\n'
         ),
+        "app/src/Extension.cpp": (
+            '#include "Sink.hpp"\n#include <CityGrammar/Low.hpp>\n#include <godot_cpp/godot.hpp>\n'
+        ),
+        "app/src/Sink.hpp": "",
+        "app/CMakeLists.txt": "target_link_libraries(app PRIVATE city-grammar godot-cpp)\n",
     }
     assert problems(good) == [], problems(good)
     link_internal = "target_link_libraries(tool PRIVATE city-grammar-internal)"
@@ -190,6 +202,9 @@ def self_test() -> None:
         ("cli/CMakeLists.txt", '# a comment\nset(hash "#")\n' + link_internal, uses_internal),
         ("cli/CMakeLists.txt", "set(hash [[#]])\n" + link_internal, uses_internal),
         ("cli/CMakeLists.txt", "set(hash \\#)\n" + link_internal, uses_internal),
+        ("app/src/Sink.hpp", '#include "../../cli/Options.hpp"', "not a file in app/"),
+        ("app/src/Sink.hpp", "#include <Low/B.hpp>", "a private header of the library"),
+        ("app/CMakeLists.txt", link_internal, uses_internal),
         # A string that names the target counts as a use. It can use other words.
         ("cli/CMakeLists.txt", 'message(STATUS "not city-grammar-internal")', uses_internal),
     ]
@@ -197,25 +212,26 @@ def self_test() -> None:
         found = problems({**good, path: text})
         correct = len(found) == 1 and found[0].startswith(f"{path}: ") and reason in found[0]
         assert correct, f"{path}: {text}: {found}"
-    print(f"The check finds each of {len(cases)} mistakes, and passes a correct library and tool.")
+    print(f"The check finds each of {len(cases)} mistakes, and passes correct files.")
 
 
 def main() -> int:
     paths = [
         path
-        for folder in ("lib/include", "lib/src", "cli")
+        for folder in ("lib/include", "lib/src", *HOSTS)
         for path in (ROOT / folder).rglob("*")
         if path.is_file()
-        and (path.suffix in CPP_SUFFIXES or (folder == "cli" and is_cmake(path.as_posix())))
+        and (path.suffix in CPP_SUFFIXES or (folder in HOSTS and is_cmake(path.as_posix())))
     ]
     files = {path.relative_to(ROOT).as_posix(): path.read_text(encoding="utf-8") for path in paths}
     found = problems(files)
     for problem in found:
         print(problem, file=sys.stderr)
     has_library = any(path.startswith("lib/") for path in files)
-    if not has_library or "cli/CMakeLists.txt" not in files or found:
+    has_hosts = all(f"{host}/CMakeLists.txt" in files for host in HOSTS)
+    if not has_library or not has_hosts or found:
         return 1
-    print(f"Dependencies go the right way in all {len(files)} files of the library and the tool.")
+    print(f"Dependencies go the right way in all {len(files)} files of the library, tool and app.")
     return 0
 
 
