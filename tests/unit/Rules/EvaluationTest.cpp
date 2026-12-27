@@ -353,9 +353,6 @@ TEST(Evaluation, AChanceAppliesAboutAsOftenAsItSays) {
     EXPECT_LT(applied, 2200);
 }
 
-// A Choice is kept with the facts of the first place that asks. If the case's `chance`, which
-// asks about `height`, were rolled although its `when` fails, `height` would be kept without a
-// result, because `street.main` is false there.
 TEST(Evaluation, GivesAKeptResultOfAChoiceWithoutRollingIt) {
     const std::optional<RuleFile> file = ReadSmall("2");
     ASSERT_TRUE(file.has_value());
@@ -379,6 +376,9 @@ TEST(Evaluation, GivesAKeptResultOfAChoiceWithoutRollingIt) {
     EXPECT_EQ(evaluator.ChoiceResult(height, sideStreet, place), NumberOrWord(2.0));
 }
 
+// A Choice is kept with the facts of the first place that asks. If the case's `chance`, which
+// asks about `height`, were rolled although its `when` fails, `height` would be kept without a
+// result, because `street.main` is false there.
 TEST(Evaluation, WhenIsAskedBeforeChanceIsRolled) {
     const std::optional<RuleFile> file = ReadSmall(
         "2",
