@@ -12,11 +12,12 @@ function drawMix(cv, S, view, opt = {}) {
   const old = S.old; for (const l of old.lots) fill([l.p], c.block); for (const b of old.blocks) if (b.kind) fill([b.p], c.green); path(S.phases.length > 1 ? S.oldRoad : old.road); g.fillStyle = c.street; g.fill('evenodd');
   if (S.phases.length > 1) for (const m of S.mains) if (m.from && !m.fork) stroke([m.p[0], m.p[1]], c.street, 9 * s);
   for (const b of old.blocks) if (b.kind === 'green' || b.kind === 'yard') fill([b.p], c.green); for (const y of old.yards) fill([y.p], c.yard);
-  for (const r of S.islands) fill(r, c.green); each(S.greens, c.green); each(S.courts, c.court); each(S.squares, c.square); each(S.plazas, c.plaza); each(S.parks, c.park); each(S.cemeteries, c.cemetery); each(S.water, c.water); each(S.basins, '#b9d0dc');
-  if (S.obst && S.obst.length) drawLines(g, S, { fill, stroke, each, path, c, s, bw, X, Y });
-  if (!bw) { for (const p of S.paths) stroke(p, c.path, 2.4 * s); for (const q of S.play) { g.fillStyle = c.play; g.beginPath(); g.arc(X(q[0]), Y(q[1]), 5 * s, 0, 7); g.fill(); }
+  for (const r of S.islands) fill(r, c.green); each(S.greens, c.green); each(S.courts, c.court); each(S.squares, c.square); each(S.plazas, c.plaza); each(S.greens2 || [], c.square); each(S.parks, c.park); each(S.cemeteries, c.cemetery); each(S.water, c.water); each(S.basins, '#b9d0dc');
+  if (S.obst && S.obst.length) drawLines(g, S, { fill, stroke, each, path, c, s, bw, X, Y, flat: opt.flat });
+  if (!bw) { for (const p of S.paths) stroke(p, c.path, 2.4 * s); if (opt.flat) return; for (const q of S.play) { g.fillStyle = c.play; g.beginPath(); g.arc(X(q[0]), Y(q[1]), 5 * s, 0, 7); g.fill(); }
     if (opt.lots) for (const l of [...S.lots, ...old.lots]) { path([l.p]); g.strokeStyle = c.lot; g.lineWidth = Math.max(.5, .3 * s); g.stroke(); }
     g.fillStyle = c.tree; if (s > .28) for (const t of S.trees) { g.beginPath(); g.arc(X(t[0]), Y(t[1]), (t[2] || 2.6) * s, 0, 7); g.fill(); } for (const w of S.walls) stroke(w, c.wall, Math.max(.6, .5 * s)); }
+  if (opt.flat) return;
   if (mode === 'slant') { // seen from the south at a slant: walls 3.1 m per storey, the roof as a flat top 2.5 m higher
     const list = S.buildings.map(b => ({ b, y: Math.max(...b.r[0].map(q => q[1])) })).sort((a, z) => z.y - a.y), W = { front: ['#a8513f', '#6d2f23'], wing: ['#d29468', '#a5683f'], rear: ['#dfb866', '#b08a3c'], public: ['#5d6d8e', '#39445c'], shed: ['#cdbfa2', '#a39474'], bay: ['#a8513f', '#6d2f23'] };
     for (const { b } of list) { const h = (b.l * 3.1 + (b.k === 'shed' ? 0 : 2.5)) * .75, r = b.r[0], up = r.map(q => [q[0], q[1] + h]), w = W[b.k] || W.rear; r.forEach((q, i) => { const j = (i + 1) % r.length; path([[q, r[j], up[j], up[i]]]); g.fillStyle = w[1]; g.fill(); }); path([up]); g.fillStyle = b.k === 'public' ? w[0] : STO[Math.min(6, b.l)]; g.fill(); g.strokeStyle = 'rgba(50,25,15,.6)'; g.lineWidth = Math.max(.4, .2 * s); g.stroke(); } }
@@ -28,12 +29,14 @@ function drawMix(cv, S, view, opt = {}) {
 }
 
 // the river, the railway, what lies beside them and what crosses them
-function drawLines(g, S, { fill, stroke, each, path, c, s, bw }) {
+function drawLines(g, S0, { fill, stroke, each, path, c, s, bw, flat }) {
+  const old = S0.phases.every(p => p.era === 'Pre-industrial'), S = { ...S0, obst: S0.obst.filter(o => !(old && o.k === 'rail')), bridges: S0.bridges.filter(b => !(old && b.o.k === 'rail')) }; // no railway before the Gründerzeit, only its land
   const W = '#a9c7d8', off = (p, d) => CityObs.beside(p, d);
-  for (const o of S.obst) if (o.k === 'river') { if (!bw) { fill(o.body, '#d3dfb4'); if (o.bank === 'quay') fill(o.urban, '#e9e2d2'); } fill(o.quay, c.street); fill(o.real, bw ? '#d5dde2' : W); }
-  else { if (!bw) { fill(o.body, '#d9dcc0'); fill(o.quay, c.street); } fill(o.real, bw ? '#eeeeee' : '#cfc7b8'); }
+  for (const o of S.obst) if (o.k === 'river') { if (!bw) { fill(o.body, '#d3dfb4'); if (o.bank === 'quay') fill(o.urban, '#e9e2d2'); } fill(o.quay, c.street); for (const b of S.bridges) if (b.o === o) fill(b.land, c.street); fill(o.real, bw ? '#d5dde2' : W); }
+  else { if (!bw) { fill(o.body, '#d9dcc0'); fill(o.quay, c.street); for (const b of S.bridges) if (b.o === o) fill(b.land, c.street); } fill(o.real, bw ? '#eeeeee' : '#cfc7b8'); }
   for (const b of S.bridges) if (b.o.k === 'river') { fill(b.r, '#ffffff'); if (!bw) { path(b.r); g.strokeStyle = '#8a8378'; g.lineWidth = Math.max(.6, .5 * s); g.stroke(); } }
-  for (const o of S.obst) if (o.k === 'rail') { const n = o.v.tracks || 2, lift = o.v.level === 'embankment' || o.v.level === 'viaduct';
+  for (const o of S.obst) if (o.k === 'rail') { const n = o.v.tracks || 2, lift = o.v.level === 'embankment'; if (flat && lift) { for (const b of S.bridges) if (b.o === o) fill(b.r, '#ffffff'); continue; }
+    if (S.station && !bw) for (const k of [1, -1]) { const a = off(o.axis, k * 5.8), at = CityObs.nearest(S.station.B, a), u = at.u; g.lineCap = 'butt'; stroke([[at.m[0] - u[0] * 70, at.m[1] - u[1] * 70], [at.m[0] + u[0] * 70, at.m[1] + u[1] * 70]], lift ? '#e9e2d2' : '#efe9dc', 3.4 * s); g.lineCap = 'round'; }
     if (!lift) for (const b of S.bridges) if (b.o === o) fill(b.r, '#ffffff');
     const R = S.obst.find(z => z.k === 'river'); if (R) { const x = CityMix.and(o.real, R.real); if (x.length) { fill(x, '#cfc7b8'); path(x); g.strokeStyle = '#6d665b'; g.lineWidth = Math.max(.8, .6 * s); g.stroke(); } }
     if (lift && !bw) { for (const k of [1, -1]) stroke(off(o.axis, k * o.w / 2), '#8d8471', Math.max(.8, .8 * s)); if (o.v.level === 'embankment') for (const k of [1, -1]) { const a = off(o.axis, k * o.w / 2), b = off(o.axis, k * (o.w / 2 - 6)); for (let i = 1; i < a.length; i++) { const L = Math.hypot(a[i][0] - a[i - 1][0], a[i][1] - a[i - 1][1]), m = Math.max(1, Math.round(L / 7)); for (let q = 0; q < m; q++) { const f = q / m, z = q % 2 ? .5 : 1, p = [0, 1].map(d => a[i - 1][d] + (a[i][d] - a[i - 1][d]) * f), r = [0, 1].map(d => b[i - 1][d] + (b[i][d] - b[i - 1][d]) * f); stroke([r, [0, 1].map(d => r[d] + (p[d] - r[d]) * z)], '#a49a85', Math.max(.4, .35 * s)); } } } }

@@ -39,8 +39,10 @@ function way(S, m, cross_) {
     const X = add(q, d, hit.t), o = hit.o, s = nearest(X, o.line), side = dot(sub(X, s.m), left(s.u)) > 0 ? 1 : -1, n = left(s.u).map(v => -v * side), W = 2 * o.half; // side 1 = the Centre's side
     const own = S.cross.find(c => c.m === m && c.o === o), gap = S.cross.filter(c => c.o === o && c.m !== m).every(c => len(sub(c.q, X)) > o.v.every);
     if (cross_ && (own || (gap && dot(d, n) > .55 && !(S.stationNear && S.stationNear(o, X))))) { const e = add(X, n, W + 14); out.push(X, e); if (!own) S.cross.push({ o, m, q: add(X, n, W / 2), n, w: m.w }); L += hit.t + W; q = e; d = unit(add(d, n, .8)); m.past = o; m.after = d; continue; }
-    const c = S.cross.filter(c => c.o === o).sort((a, b) => len(sub(a.q, X)) - len(sub(b.q, X)))[0], turn = c && len(sub(c.q, X)) < 700 ? Math.sign(dot(sub(X, c.q), s.u)) || 1 : dot(d, s.u) >= 0 ? 1 : -1;
-    if (!follow(S, m, out, X, o, side, turn)) { m.rest = [...out, X]; m.stop = X; return false; } break;
+    let Y = X; const c = S.cross.filter(c => c.o === o).sort((a, b) => len(sub(a.q, X)) - len(sub(b.q, X)))[0], turn = c && len(sub(c.q, X)) < 700 ? Math.sign(dot(sub(X, c.q), s.u)) || 1 : dot(d, s.u) >= 0 ? 1 : -1;
+    { // it would run beside the bank for long before it gets there: turn to the bank at once
+      const h = Math.abs(dot(sub(q, X), n)), al = Math.abs(dot(sub(X, q), s.u)); if (g === 0 && h > 1 && h < 120 && al > 1.3 * h) for (const k of [.8, 1.2, 1.7]) { const b = nearest(q, o.line), T = add(add(b.m, b.u, turn * h * k), n, -o.half), v = unit(sub(T, q)); if (rayFirst(q, v, S.O) < 200 || P.inside(S.O, add(q, v, 3))) continue; Y = T; break; } }
+    if (!follow(S, m, out, Y, o, side, turn)) { m.rest = [...out, Y]; m.stop = Y; return false; } break;
   }
   m.rest = out; return true;
 }
