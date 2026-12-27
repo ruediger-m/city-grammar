@@ -48,15 +48,30 @@ std::optional<Found> FirstNumber(Evaluator& evaluator, const Cases<T>& cases, st
     return std::nullopt;
 }
 
-// A height in metres from `cases`, or `fallback` when none applies with a number of at least 0.
-double Height(Evaluator& evaluator, const Cases<Calculation>& cases, std::string_view key,
-              const FactValues& facts, const Place& place, double fallback) {
-    const std::optional<Found> found = FirstNumber(
+// The number that the first case of the calculations `cases` gives that applies and whose number
+// `usable` accepts.
+template <class Usable>
+std::optional<Found> FirstCalculated(Evaluator& evaluator, const Cases<Calculation>& cases,
+                                     std::string_view key, const FactValues& facts,
+                                     const Place& place, Usable usable) {
+    return FirstNumber(
         evaluator, cases, key, facts, place,
         [&](const Calculation& calculation, std::size_t /*caseNumber*/) {
             return evaluator.Calculate(calculation, facts, place);
         },
-        [](double height) { return height >= 0.0; });
+        usable);
+}
+
+// Any finite number, which the caller rounds or bounds itself.
+constexpr auto kAnyNumber = [](double /*number*/) {
+    return true;
+};
+
+// A height in metres from `cases`, or `fallback` when none applies with a number of at least 0.
+double Height(Evaluator& evaluator, const Cases<Calculation>& cases, std::string_view key,
+              const FactValues& facts, const Place& place, double fallback) {
+    const std::optional<Found> found = FirstCalculated(evaluator, cases, key, facts, place,
+                                                       [](double height) { return height >= 0.0; });
     return found.has_value() ? found->mValue : fallback;
 }
 
@@ -95,7 +110,7 @@ BuildingValues WorkOutBuildingValues(const RuleFile& file, std::size_t districtK
                 return calculation != nullptr ? evaluator.Calculate(*calculation, here, place)
                                               : std::nullopt;
             },
-            [](double /*number*/) { return true; });
+            kAnyNumber);
         if (storeys.has_value()) {
             values.mStoreys = WholeStoreys(storeys->mValue);
             values.mStoreysFrom = CaseSource{.mDistrictKind = kind.mName,
@@ -103,12 +118,8 @@ BuildingValues WorkOutBuildingValues(const RuleFile& file, std::size_t districtK
                                              .mName = "storeys",
                                              .mCase = static_cast<std::uint32_t>(storeys->mCase)};
         }
-        const std::optional<Found> atMost = FirstNumber(
-            evaluator, kind.mStoreysAtMost, "storeys_at_most", here, place,
-            [&](const Calculation& calculation, std::size_t /*caseNumber*/) {
-                return evaluator.Calculate(calculation, here, place);
-            },
-            [](double /*number*/) { return true; });
+        const std::optional<Found> atMost = FirstCalculated(
+            evaluator, kind.mStoreysAtMost, "storeys_at_most", here, place, kAnyNumber);
         if (atMost.has_value()) {
             values.mStoreys = std::min(values.mStoreys, WholeStoreys(atMost->mValue));
         }
@@ -134,12 +145,9 @@ BuildingValues WorkOutBuildingValues(const RuleFile& file, std::size_t districtK
     }
     here.Set("building.roof", std::string(RoofNames()[static_cast<std::size_t>(values.mRoof)]));
     if (values.mRoof != RoofKind::Flat) {
-        const std::optional<Found> pitch = FirstNumber(
-            evaluator, kind.mRoofPitch, "roof_pitch", here, place,
-            [&](const Calculation& calculation, std::size_t /*caseNumber*/) {
-                return evaluator.Calculate(calculation, here, place);
-            },
-            [](double slope) { return slope > 0.0; });
+        const std::optional<Found> pitch =
+            FirstCalculated(evaluator, kind.mRoofPitch, "roof_pitch", here, place,
+                            [](double slope) { return slope > 0.0; });
         values.mRoofPitch = pitch.has_value() ? pitch->mValue : kRoofPitch;
     }
 
