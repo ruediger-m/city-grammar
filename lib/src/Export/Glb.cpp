@@ -264,6 +264,9 @@ struct Primitive {
     std::uint64_t mIndexOffset = 0;
     std::array<float, 3> mMin{};
     std::array<float, 3> mMax{};
+
+    // The bytes of its indices, before they are filled up to a multiple of 4.
+    [[nodiscard]] std::uint64_t IndexBytes() const { return mIndexCount * (mIsWide ? 4U : 2U); }
 };
 
 // Where everything goes in the buffer.
@@ -321,7 +324,7 @@ BufferPlan PlanBuffer(const GlbScene& scene) {
             primitive.mIndexOffset = plan.mIndexBytes;
             plan.mPointBytes += kPointBytes * primitive.mPointCount;
             // Each run of indices starts on a multiple of 4 bytes, so 4-byte ones are aligned.
-            plan.mIndexBytes += RoundUpTo4(primitive.mIndexCount * (primitive.mIsWide ? 4U : 2U));
+            plan.mIndexBytes += RoundUpTo4(primitive.IndexBytes());
         }
     }
     return plan;
@@ -690,7 +693,7 @@ void WriteBuffer(ByteWriter& writer, const GlbScene& scene, const BufferPlan& pl
                 base += piece.mPointCount;
             }
             // The zeros up to a multiple of 4 bytes are there already.
-            const std::uint64_t indexBytes = primitive.mIndexCount * (primitive.mIsWide ? 4U : 2U);
+            const std::uint64_t indexBytes = primitive.IndexBytes();
             writer.Skip(static_cast<std::size_t>(RoundUpTo4(indexBytes) - indexBytes));
         }
     }
