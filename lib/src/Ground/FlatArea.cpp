@@ -3,6 +3,7 @@
 #include "Basics/Assert.hpp"
 #include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Geometry/Predicates.hpp"
 
 // GCC sees a null pointer that earcut can't reach: its list of nodes is never empty there.
 #if defined(__GNUC__) && !defined(__clang__)
@@ -15,21 +16,11 @@
 #endif
 
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <vector>
 
 namespace CityGrammar::Detail {
-
-namespace {
-
-// Twice the signed area of a triangle, in square grid units. Within the grid limit, differences
-// stay below 2^31 and products below 2^62, which Int128 holds with room to spare.
-Int128 TwiceTriangleArea(const GridPoint& a, const GridPoint& b, const GridPoint& c) noexcept {
-    return Multiply(b.mEast - a.mEast, c.mNorth - a.mNorth) -
-           Multiply(b.mNorth - a.mNorth, c.mEast - a.mEast);
-}
-
-} // namespace
 
 std::optional<CoverFault>
 TrianglesCoverArea(std::span<const Ring> area,
@@ -47,13 +38,13 @@ TrianglesCoverArea(std::span<const Ring> area,
     }
     Int128 twiceSquareGu;
     for (const auto& triangle : triangles) {
-        const Int128 twice =
-            TwiceTriangleArea(points[triangle[0]], points[triangle[1]], points[triangle[2]]);
-        if (twice <= Int128{}) {
+        const std::int64_t twice =
+            TwiceSignedArea(points[triangle[0]], points[triangle[1]], points[triangle[2]]);
+        if (twice <= 0) {
             return CoverFault::NoArea;
         }
         // Each triangle's area is at most 2^62, and there are fewer than 2^32 of them.
-        twiceSquareGu = twiceSquareGu + twice;
+        twiceSquareGu = twiceSquareGu + Int128{twice};
     }
     if (twiceSquareGu != TwiceSignedArea(area)) {
         return CoverFault::WrongArea;

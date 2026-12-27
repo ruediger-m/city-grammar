@@ -45,7 +45,8 @@ enum class CoverFault : std::uint8_t {
 /// The first fault of triangles that should cover an area, or nothing. Each corner is an index into
 /// the points of the area's rings, one after another in their order. Every triangle must have an
 /// area above zero, and together they must have the area of the rings, outer rings counted positive
-/// and holes negative. Exact: on the grid every product is taken in Int128.
+/// and holes negative. Exact on the whole grid: each triangle's area is TwiceSignedArea of
+/// Geometry/Predicates.hpp, and their sum is taken in Int128.
 [[nodiscard]] std::optional<CoverFault>
 TrianglesCoverArea(std::span<const Ring> area,
                    std::span<const std::array<std::uint32_t, 3>> triangles);
