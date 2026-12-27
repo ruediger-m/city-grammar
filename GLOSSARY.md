@@ -27,7 +27,7 @@ One stretch of a **Settlement**'s growth, with one **Era** and a target number o
 _Avoid_: Stage, step, period
 
 **Rank**:
-How important a place is when a **Phase** ends: village, small town, middle-sized town or big city. It follows from the number of **Main Buildings** unless someone sets it, and a **Borough** normally ranks as a big city.
+How important a place is when a **Phase** ends: village, small town, middle-sized town or big city. It follows from the number of **Main Buildings** unless someone sets it. A **Settlement** that began as a town is at least a small town, however small it is, and a **Borough** normally ranks as a big city.
 _Avoid_: Size, level, class
 
 **Region**:
@@ -69,6 +69,10 @@ _Avoid_: Plan (for what the drawing shows), map
 **Plan**:
 The 2D drawing of a **Layout**, on screen or in a file.
 _Avoid_: Layout (for the drawing), map
+
+**Map**:
+A **Plan** laid out to print, with a title, a legend, a scale bar and a north arrow. A Plan without them is not a Map.
+_Avoid_: Sheet (one piece of paper), poster
 
 ### Rules
 
