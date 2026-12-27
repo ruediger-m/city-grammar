@@ -16,9 +16,12 @@
 #include <tuple>
 #include <vector>
 
-// What every straight skeleton must be, checked for the corpus's tests and for the property tests
-// over random outlines. It is the tests' own account of a closed roof, written apart from the
-// library's CheckRoof, so that a roof the library lets through is checked again.
+// What every straight skeleton and every profiled roof must be, checked for the corpus's tests and
+// for the property tests over random outlines. It is the tests' own account of a closed roof,
+// written apart from the library's CheckRoof, so that a roof the library lets through is checked
+// again. A profiled roof is checked by its pieces, each of one part of one edge's face: they meet
+// along change lines as faces meet along arcs, so the arcs still form a tree and the change lines
+// close loops with them.
 namespace SkeletonChecks {
 
 using CityGrammar::Detail::ChangeLine;

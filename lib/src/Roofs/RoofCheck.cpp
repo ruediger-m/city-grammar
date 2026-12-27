@@ -18,6 +18,12 @@
 // The roof's nodes carry rounding, so the check compares them within tolerances: far above the
 // rounding of `double` on a building, far below anything it would show. Every comparison is
 // written so that a value that isn't finite fails it.
+//
+// A profiled roof is checked by its pieces, as a straight skeleton is by its faces. Each piece lies
+// in the plane of its part, between the heights where the part begins and ends, and stands on its
+// edge if it is the edge's lowest part, or else on a change line of its edge. The arcs must still
+// form a tree; the change lines close loops with them, and must be the sides of two pieces, once
+// each way, as arcs are. The tolerances of heights grow with the steepest slope.
 
 namespace CityGrammar::Detail {
 
