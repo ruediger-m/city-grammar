@@ -2,14 +2,23 @@
 
 #include <concepts>
 #include <cstdint>
+#include <string_view>
 
 namespace CityGrammar::Detail {
 
 /// One fixed id for each generation step or rule that draws random values, so that each draws its
 /// own. The list is append-only: a new step or rule adds a value at the end, and values are never
 /// reused or renumbered, so a new step doesn't reshuffle the others. A value whose step is gone
-/// stays in the list, marked retired. Nothing draws yet, so the list is empty; it starts at 1.
-enum class StreamId : std::uint32_t {};
+/// stays in the list, marked retired. It starts at 1.
+enum class StreamId : std::uint32_t {
+    /// The result of a Choice, in every step. A Choice per Lot that `lots` uses is rolled before
+    /// the Lot is cut, and stays the same in Placement.
+    Choice = 1,
+    /// Whether the `chance` of a case applies.
+    Chance = 2,
+    /// Shares without a name, such as those of `storeys`.
+    Shares = 3,
+};
 
 /// The odd 64-bit constant nearest 2^64 divided by the golden ratio. Adding it is SplitMix64's
 /// step, and multiplying by it spreads an integer's low bits over the whole word.
@@ -69,6 +78,18 @@ template <std::integral... Coordinates>
 [[nodiscard]] constexpr std::uint64_t Hash(std::uint64_t seed, StreamId stream,
                                            Coordinates... coordinates) noexcept {
     return HashPrefix(seed, stream).Hash(coordinates...);
+}
+
+/// Our own 64-bit FNV-1a over the bytes of `text`, UTF-8 for a name of a Rule File, so that a name
+/// can be a coordinate of `Hash`. Changing what this returns changes every Settlement, so the
+/// values are pinned by a test.
+[[nodiscard]] constexpr std::uint64_t HashText(std::string_view text) noexcept {
+    std::uint64_t hash = 0xCBF29CE484222325ULL;
+    for (const char character : text) {
+        hash ^= static_cast<std::uint8_t>(character);
+        hash *= 0x100000001B3ULL;
+    }
+    return hash;
 }
 
 /// A hash's top 53 bits as a double in [0, 1), every value equally likely.

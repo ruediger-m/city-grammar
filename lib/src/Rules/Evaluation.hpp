@@ -1,0 +1,188 @@
+#pragma once
+
+#include "Basics/Hash.hpp"
+#include "Rules/Facts.hpp"
+#include "Rules/Notation.hpp"
+#include "Rules/RuleFile.hpp"
+
+#include <compare>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+// Works out what the trees of Notation.hpp and the Cases of RuleFile.hpp give at a place: the
+// numbers of calculations, the yes or no of conditions, which case applies, what shares pick and
+// the result of each Choice. It knows no geometry: the step that applies a rule says where it is
+// applied, with the facts there and the indices that key its rolls.
+//
+// A calculation that divides by zero, or whose result isn't finite, gives no value, and so does a
+// condition that asks such a calculation, or a Choice that has no result there. A case whose
+// condition or chance gives no value doesn't apply.
+//
+// Every roll is ToUnitDouble(Hash(seed, StreamId, ...)) * 100, a number in [0, 100) (ADR 0001).
+// Its words are indices of the Layout, which stay right when a later Phase adds more, and names
+// hashed with HashText. Nothing hashes a position in a list of the Rule File, so adding a Choice
+// or a rule rolls no other again.
+
+namespace CityGrammar::Detail {
+
+/// The value of a fact: a number, yes or no, or one of the fact's words.
+using FactValue = std::variant<double, bool, std::string>;
+
+/// The facts at a place.
+struct FactValues {
+    /// One value for each entry of Facts(), in its order, empty where the place doesn't have it.
+    std::vector<std::optional<FactValue>> mValues =
+        std::vector<std::optional<FactValue>>(Facts().size());
+
+    /// Gives the fact called `name` its value. The fact exists, and the value is of its kind: a
+    /// double for a number, a bool for yes or no, and one of its words for words.
+    void Set(std::string_view name, FactValue value) noexcept;
+
+    /// The value of the fact at `fact` in Facts(). The place has it, because the reader refused
+    /// every text that asks about a fact where it doesn't exist: asking for another is a mistake
+    /// in our code.
+    [[nodiscard]] const FactValue& Get(std::size_t fact) const noexcept;
+};
+
+/// Where a rule is applied: the indices of the elements around it, which key its rolls. What a
+/// place lacks, such as a Lot for a whole Block, stays 0.
+struct Place {
+    /// The Phase.
+    std::size_t mPhase = 0;
+    /// The District's index in the Layout.
+    std::size_t mDistrict = 0;
+    /// The Block's index in the Layout.
+    std::size_t mBlock = 0;
+    /// The Lot's number among the Lots of its Block, in the order of the Layout's Lots.
+    std::size_t mLot = 0;
+    /// The number of the Lot's partner in its Pair, the same way, if it has one.
+    std::optional<std::size_t> mPartner = std::nullopt;
+    /// The key of the innermost repeated part around the place, from KeyOfRepeatedPart, or 0 when
+    /// there is none. It is the building of a Choice per building.
+    std::uint64_t mBuilding = 0;
+    /// The key of the piece the rule is applied to, from KeyOfPart and KeyOfRepeatedPart, with
+    /// every part from the Lot's rule down. The whole Lot is 0.
+    std::uint64_t mPiece = 0;
+};
+
+/// The key of part `part`, counted from 0 in the order of its cut, of the piece keyed `parent`.
+/// The whole Lot is 0.
+[[nodiscard]] constexpr std::uint64_t KeyOfPart(std::uint64_t parent, std::size_t part) noexcept {
+    // Counted from 1, because MixBits keeps 0 as 0.
+    return MixBits(parent ^ ((static_cast<std::uint64_t>(part) + 1U) * kGoldenGamma));
+}
+
+/// The key of the copy `copy`, counted from 0, of the repeated part `part` of the piece keyed
+/// `parent`. Each copy is a building of its own.
+[[nodiscard]] constexpr std::uint64_t KeyOfRepeatedPart(std::uint64_t parent, std::size_t part,
+                                                        std::size_t copy) noexcept {
+    return MixBits(KeyOfPart(parent, part) ^
+                   ((static_cast<std::uint64_t>(copy) + 1U) * kGoldenGamma));
+}
+
+/// The result that `shares` pick for the roll `roll`, in [0, 100), with the Sliders at their
+/// values in `sliders`. Going through the parts in order and adding up their percentages, a
+/// Slider's being its value and `rest` 100 minus the others, it is the first part where `roll` is
+/// below the sum. When rounding leaves none, it is the last part with a share above 0.
+[[nodiscard]] NumberOrWord
+PickShare(const Shares& shares, std::span<const SliderDefinition> sliders, double roll) noexcept;
+
+/// Carries out the texts of one District Kind of a Rule File, for one seed. It keeps the result of
+/// each Choice for each element once it is rolled, so that every rule that asks gets the same one.
+/// It refers to the Rule File, which outlives it, and reads the Sliders at their current values,
+/// so moving a Slider only changes that number.
+class Evaluator {
+public:
+    /// An Evaluator for the District Kind at `districtKind` in `file`, which exists.
+    Evaluator(const RuleFile& file, std::size_t districtKind, std::uint64_t seed) noexcept;
+
+    /// The number that `calculation` gives with `facts` at `place`, or none when it divides by
+    /// zero, a result isn't finite, or a Choice it names has no result.
+    [[nodiscard]] std::optional<double> Calculate(const Calculation& calculation,
+                                                  const FactValues& facts, const Place& place);
+
+    /// Whether `condition` holds with `facts` at `place`, or none when any calculation or Choice
+    /// in it gives no value, even where `and` or `or` would not need it.
+    [[nodiscard]] std::optional<bool> Holds(const Condition& condition, const FactValues& facts,
+                                            const Place& place);
+
+    /// The result of the Choice at `choice` in the District Kind's choices for the element around
+    /// `place` that it is picked once for. The first time, it is rolled, with its `from` cases
+    /// worked out with `facts`, and kept for the element. None when no case applies.
+    [[nodiscard]] std::optional<NumberOrWord>
+    ChoiceResult(std::size_t choice, const FactValues& facts, const Place& place);
+
+    /// The number of the first case of `cases` that applies at `place`, counted from 0, or none.
+    /// `when` is asked first, then `chance` is rolled: the case applies when the roll is below
+    /// it. The roll belongs to the piece, the rule `ruleName` and the case. For the keys of
+    /// Placement, such as `storeys`, the key is the rule's name.
+    template <class T>
+    [[nodiscard]] std::optional<std::size_t>
+    FirstCase(const Cases<T>& cases, std::string_view ruleName, const FactValues& facts,
+              const Place& place) {
+        for (std::size_t i = 0; i < cases.size(); ++i) {
+            if (Applies(cases[i].mWhen, cases[i].mChance,
+                        RuleRoll(StreamId::Chance, place, ruleName, i), facts, place)) {
+                return i;
+            }
+        }
+        return std::nullopt;
+    }
+
+    /// What `shares` without a name pick at `place`, in the case `caseNumber` of the rule
+    /// `ruleName`, whose roll belongs to the piece, the rule and the case, as FirstCase says.
+    [[nodiscard]] NumberOrWord Pick(const Shares& shares, std::string_view ruleName,
+                                    std::size_t caseNumber, const Place& place) const noexcept;
+
+private:
+    // Which element a Choice's result is kept for: the indices that its ChoicePer leaves 0.
+    struct ChoiceKey {
+        std::size_t mChoice = 0;
+        std::size_t mDistrict = 0;
+        std::size_t mBlock = 0;
+        std::size_t mLot = 0;
+        std::uint64_t mBuilding = 0;
+
+        friend auto operator<=>(const ChoiceKey&, const ChoiceKey&) = default;
+    };
+
+    // Whether a case with `when` and `chance` applies, rolling `roll` for the chance.
+    [[nodiscard]] bool Applies(const std::optional<Located<Condition>>& when,
+                               const std::optional<Located<Calculation>>& chance,
+                               std::uint64_t roll, const FactValues& facts, const Place& place);
+
+    // The hash of a roll of `stream` for the rule `ruleName` and its case `caseNumber`.
+    [[nodiscard]] std::uint64_t RuleRoll(StreamId stream, const Place& place,
+                                         std::string_view ruleName,
+                                         std::size_t caseNumber) const noexcept;
+
+    const RuleFile* mFile;
+    const DistrictKind* mKind;
+    std::uint64_t mSeed;
+    std::map<ChoiceKey, std::optional<NumberOrWord>> mChoiceResults = {};
+};
+
+/// The share of one District Kind.
+struct BelongsShare {
+    /// The share of its first case of `belongs` that applies, in percent, or 0 when it has none.
+    double mPercent = 0.0;
+    /// mPercent, scaled so that the shares of all District Kinds add up to 100. 0 for all of them
+    /// when none has a share above 0.
+    double mScaledPercent = 0.0;
+};
+
+/// The share of each District Kind of `file`, in its order, by `everywhere`, the facts for
+/// everywhere, and the Sliders at their current values. The share is of the Main Buildings of a
+/// Phase, not of its land. A District Kind without `belongs`, or with no case that applies, gets
+/// 0: it is only used when a person names it.
+[[nodiscard]] std::vector<BelongsShare> BelongsShares(const RuleFile& file,
+                                                      const FactValues& everywhere) noexcept;
+
+} // namespace CityGrammar::Detail

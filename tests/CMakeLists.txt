@@ -35,6 +35,7 @@ add_executable(
     unit/Roofs/StraightSkeletonPropertiesTest.cpp
     unit/Roofs/StraightSkeletonTest.cpp
     unit/Rules/EraRuleFilesTest.cpp
+    unit/Rules/EvaluationTest.cpp
     unit/Rules/FactsTest.cpp
     unit/Rules/NotationTest.cpp
     unit/Rules/RuleFileChecks.hpp
