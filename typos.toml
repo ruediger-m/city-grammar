@@ -5,8 +5,8 @@
 # It skips hidden files and folders, such as .github and .clang-tidy. Nearly all it finds there are
 # words that GitHub and clang-tidy dictate, such as `labeled`.
 [files]
-# The glossary names the words to avoid.
-extend-exclude = ["GLOSSARY.md"]
+# The glossary names the words to avoid, and Godot's .uid files hold random letters.
+extend-exclude = ["GLOSSARY.md", "*.uid"]
 
 [default]
 locale = "en-gb"
@@ -25,8 +25,8 @@ extend-ignore-re = [
 # Godot spells its colours the American way: Color(...) and other classes, and properties such as
 # albedo_color. Our own names say colour.
 [type.godot]
-extend-glob = ["*.gd", "*.tscn", "*.tres"]
-extend-ignore-re = ["\\bColor\\(", "\\w+_color\\b", "/colors/", "draw_(center|colored_polygon)"]
+extend-glob = ["*.gd", "*.tscn", "*.tres", "project.godot"]
+extend-ignore-re = ["\\bColor\\(", "\\w+_color(_\\w+)?\\b", "/colors/", "draw_(center|colored_polygon)", "\\.normalized\\("]
 
 [type.godot.extend-identifiers]
 Color = "Color"
