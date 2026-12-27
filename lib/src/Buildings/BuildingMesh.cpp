@@ -283,22 +283,26 @@ std::optional<std::vector<GroundPoint>> InnerLine(const Building& building,
     return inner;
 }
 
-// The flat roof at the eaves, with its parapet if `parapet`, or nothing when the parapet can't be
-// made.
-std::optional<std::vector<Piece>> FlatPieces(const Building& building, const MeshFrame& frame,
-                                             bool parapet) {
+// The flat roof at the eaves without a parapet: the outline itself.
+std::vector<Piece> FlatPiecesWithoutParapet(const Building& building, const MeshFrame& frame) {
+    Piece roof{.mKind = PieceKind::FlatRoof, .mEdge = std::nullopt, .mCorners = {}, .mNormal = kUp};
+    for (const GridPoint& point : building.mOutline) {
+        roof.mCorners.push_back(frame.At(point, building.mEavesM));
+    }
+    std::vector<Piece> pieces;
+    pieces.push_back(std::move(roof));
+    return pieces;
+}
+
+// The flat roof at the eaves inside its parapet, with the parapet, or nothing when the parapet
+// can't be made.
+std::optional<std::vector<Piece>> FlatPiecesWithParapet(const Building& building,
+                                                        const MeshFrame& frame) {
     const Ring& outline = building.mOutline;
     const std::size_t count = outline.size();
     const double eavesM = building.mEavesM;
     std::vector<Piece> pieces;
     Piece roof{.mKind = PieceKind::FlatRoof, .mEdge = std::nullopt, .mCorners = {}, .mNormal = kUp};
-    if (!parapet) {
-        for (const GridPoint& point : outline) {
-            roof.mCorners.push_back(frame.At(point, eavesM));
-        }
-        pieces.push_back(std::move(roof));
-        return pieces;
-    }
     const std::optional<std::vector<GroundPoint>> inner = InnerLine(building, frame);
     if (!inner) {
         return std::nullopt;
@@ -539,15 +543,14 @@ BuildingMesh MakeBuildingMesh(const Building& building, LogSink* logSink) {
         }
     }
     if (!mesh && building.mParapetM > 0.0) {
-        if (const std::optional<std::vector<Piece>> roof = FlatPieces(building, frame, true)) {
+        if (const std::optional<std::vector<Piece>> roof = FlatPiecesWithParapet(building, frame)) {
             mesh = Assemble(walls, *roof, RoofKind::Flat);
         }
     }
     if (!mesh) {
         // Every point of the outline is exact as a `float`, so the walls and this roof always
         // become triangles.
-        mesh = Assemble(walls, FlatPieces(building, frame, false).value_or(std::vector<Piece>{}),
-                        RoofKind::Flat);
+        mesh = Assemble(walls, FlatPiecesWithoutParapet(building, frame), RoofKind::Flat);
         CITY_GRAMMAR_ASSERT(mesh.has_value(), "a flat roof can always be made");
         if (!mesh) {
             return {};
