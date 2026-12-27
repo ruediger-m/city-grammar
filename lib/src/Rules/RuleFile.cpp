@@ -76,6 +76,18 @@ std::string WithSuggestion(std::string message, std::optional<std::string_view> 
     return message;
 }
 
+// The words as a message lists them, such as "`green`, `join` or `cut`".
+std::string OneOf(std::span<const std::string_view> words) {
+    std::string text;
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        if (index > 0) {
+            text += index + 1 == words.size() ? " or " : ", ";
+        }
+        text += std::format("`{}`", words[index]);
+    }
+    return text;
+}
+
 // The number as the file would write it, such as "12.5".
 std::string NumberText(double number) {
     return std::format("{}", number);
@@ -239,9 +251,9 @@ constexpr std::array<ChoicePer, 5> kPerValues = {
     ChoicePer::Building, ChoicePer::Lot, ChoicePer::Pair, ChoicePer::Block, ChoicePer::District};
 constexpr std::array<std::string_view, 7> kAmenityKeys = {"one_per", "at_most", "where", "when",
                                                           "width",   "length",  "area"};
-constexpr std::array<std::string_view, 8> kAmenityPlaces = {
+constexpr std::array<std::string_view, 8> kAmenityWhereWords = {
     "centre", "main_street", "side_street", "corner", "square", "park", "outer_edge", "field_side"};
-constexpr std::array<AmenityWhere, 8> kAmenityPlaceValues = {
+constexpr std::array<AmenityWhere, 8> kAmenityWhereValues = {
     AmenityWhere::Centre,    AmenityWhere::MainStreet, AmenityWhere::SideStreet,
     AmenityWhere::Corner,    AmenityWhere::Square,     AmenityWhere::Park,
     AmenityWhere::OuterEdge, AmenityWhere::FieldSide};
@@ -1142,16 +1154,9 @@ private:
             return std::nullopt;
         }
         if (per != nullptr) {
-            const std::optional<std::string_view> perText = per->value<std::string_view>();
-            const auto found =
-                perText.has_value() ? std::ranges::find(kPers, *perText) : kPers.end();
-            if (found == kPers.end()) {
-                Report(PositionOf(*per), Join(entry.mPath, "per"),
-                       WithSuggestion("`per` is `building`, `lot`, `pair`, `block` or `district`",
-                                      perText.has_value() ? SuggestName(*perText, kPers)
-                                                          : std::nullopt));
-            } else {
-                choice.mPer = kPerValues[static_cast<std::size_t>(found - kPers.begin())];
+            if (const std::optional<std::size_t> index =
+                    ReadWordOf(*per, Join(entry.mPath, "per"), "per", kPers)) {
+                choice.mPer = kPerValues.at(*index);
             }
         }
         // Without a valid `per`, `from` is still read, so that an earlier mistake in it is found.
@@ -1284,16 +1289,29 @@ private:
         return technique;
     }
 
-    std::optional<Located<Value>> ReadLeftover(const toml::node& node, const std::string& path) {
+    // The place in `words` of the word that `node` holds, or none after a mistake, which says that
+    // `key` is one of `words`.
+    std::optional<std::size_t> ReadWordOf(const toml::node& node, const std::string& path,
+                                          std::string_view key,
+                                          std::span<const std::string_view> words) {
         const std::optional<std::string_view> word = node.value<std::string_view>();
-        if (!word.has_value() || std::ranges::find(kLeftovers, *word) == kLeftovers.end()) {
-            Report(
-                PositionOf(node), path,
-                WithSuggestion("`leftover` is `green`, `join` or `cut`",
-                               word.has_value() ? SuggestName(*word, kLeftovers) : std::nullopt));
+        const auto found = word.has_value() ? std::ranges::find(words, *word) : words.end();
+        if (found == words.end()) {
+            Report(PositionOf(node), path,
+                   WithSuggestion(std::format("`{}` is {}", key, OneOf(words)),
+                                  word.has_value() ? SuggestName(*word, words) : std::nullopt));
             return std::nullopt;
         }
-        return Located<Value>{.mValue = WordValue(*word), .mPosition = PositionOf(node)};
+        return static_cast<std::size_t>(found - words.begin());
+    }
+
+    std::optional<Located<Value>> ReadLeftover(const toml::node& node, const std::string& path) {
+        const std::optional<std::size_t> index = ReadWordOf(node, path, "leftover", kLeftovers);
+        if (!index.has_value()) {
+            return std::nullopt;
+        }
+        return Located<Value>{.mValue = WordValue(kLeftovers.at(*index)),
+                              .mPosition = PositionOf(node)};
     }
 
     // A value of a technique: a number, a calculation, the bare name of a Slider or a choice, or a
@@ -1460,20 +1478,10 @@ private:
             }
         }
         if (const toml::node* where = table->get("where")) {
-            const std::optional<std::string_view> word = where->value<std::string_view>();
-            const auto found =
-                word.has_value() ? std::ranges::find(kAmenityPlaces, *word) : kAmenityPlaces.end();
-            if (found == kAmenityPlaces.end()) {
-                Report(PositionOf(*where), Join(entry.mPath, "where"),
-                       WithSuggestion("`where` is `centre`, `main_street`, `side_street`, "
-                                      "`corner`, `square`, `park`, `outer_edge` or `field_side`",
-                                      word.has_value() ? SuggestName(*word, kAmenityPlaces)
-                                                       : std::nullopt));
-            } else {
-                amenity.mWhere =
-                    Located<AmenityWhere>{.mValue = kAmenityPlaceValues[static_cast<std::size_t>(
-                                              found - kAmenityPlaces.begin())],
-                                          .mPosition = PositionOf(*where)};
+            if (const std::optional<std::size_t> index =
+                    ReadWordOf(*where, Join(entry.mPath, "where"), "where", kAmenityWhereWords)) {
+                amenity.mWhere = Located<AmenityWhere>{.mValue = kAmenityWhereValues.at(*index),
+                                                       .mPosition = PositionOf(*where)};
             }
         } else {
             Report(amenity.mPosition, entry.mPath,
