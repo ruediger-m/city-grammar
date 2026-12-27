@@ -18,6 +18,12 @@ target_sources(
         src/Basics/ThreadPool.cpp
         src/Blocks/Blocks.cpp
         src/Blocks/Blocks.hpp
+        src/Buildings/BuildingMesh.cpp
+        src/Buildings/BuildingMesh.hpp
+        src/Buildings/Gables.cpp
+        src/Buildings/Gables.hpp
+        src/Buildings/Triangulate.cpp
+        src/Buildings/Triangulate.hpp
         src/Geometry/Clipper.cpp
         src/Geometry/Clipper.hpp
         src/Geometry/Grid.cpp
