@@ -58,6 +58,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 
 - A change in behaviour comes with its tests, in `tests/unit/<Topic>Test.cpp`. Test names are sentences: `TEST(ThreadPool, RunsEveryTaskExactlyOnce)`.
 - A test that skips its check under some condition also shows that the check ran, for example by counting the cases it checked and expecting enough of them.
+- A failed `ASSERT_*` in a helper ends only the helper, not the test. A test that goes on to read what the helper checked calls it inside `ASSERT_NO_FATAL_FAILURE`, so it never reads something that isn't there.
 - The command-line tool is tested as a program, by CTest cases in `tests/CMakeLists.txt` that run `tests/cli/CheckTool.cmake`, because only a separate process tells stdout, stderr and the exit code apart.
 - Our own code runs for real in tests. Only what the host passes in, the executor and the log sink, has fakes, in `tests/fakes/`.
 - A branch that runs only when a library fails because of a bug of our own, such as `AddBlocks` when Clipper2 fails, needs no test and gets no seam for one. It still logs an error or passes the failure on, and the `///` comment of its function says what happens then. The guard around the library, such as `CallClipper`, asserts that the library did not fail, and has a test with a failure. A failure that a valid input or the host can cause has a test.
