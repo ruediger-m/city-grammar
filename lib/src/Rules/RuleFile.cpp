@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <span>
@@ -1009,12 +1010,19 @@ private:
         if (districtKind.mMainBuildingsFit.has_value()) {
             read.mMainBuildingsFit = ReadMainBuildingsFit(*districtKind.mMainBuildingsFit);
         }
-        if (districtKind.mStoreys.has_value()) {
-            // A side wing can be lower than its Main Building. Only rules may use the choices.
+        // The facts of Placement and `building.part`: a side wing can be lower than its Main
+        // Building, and have another roof. Only rules may use the choices.
+        const auto buildingScope = [&scope, &none](std::initializer_list<std::string_view> more) {
             std::vector<std::string> facts = FactsIn(Section::Placement);
             facts.emplace_back("building.part");
+            for (const std::string_view fact : more) {
+                facts.emplace_back(fact);
+            }
+            return scope(std::move(facts), none);
+        };
+        if (districtKind.mStoreys.has_value()) {
             const Entry& entry = *districtKind.mStoreys;
-            const Scope storeys = scope(std::move(facts), none);
+            const Scope storeys = buildingScope({});
             read.mStoreys =
                 ReadCases<Storeys>(*entry.mNode, entry.mPath, storeys,
                                    [this](const toml::node& node, const std::string& path,
@@ -1030,11 +1038,9 @@ private:
                 });
         }
         if (districtKind.mRoof.has_value()) {
-            // The same facts as for the storeys. `building.roof` is what it picks.
-            std::vector<std::string> facts = FactsIn(Section::Placement);
-            facts.emplace_back("building.part");
+            // Not `building.roof`, which is what it picks.
             const Entry& entry = *districtKind.mRoof;
-            const Scope roofScope = scope(std::move(facts), none);
+            const Scope roofScope = buildingScope({});
             read.mRoof = ReadCases<WordOrShares<RoofKind>>(
                 *entry.mNode, entry.mPath, roofScope,
                 [this](const toml::node& node, const std::string& path, const Scope& in) {
@@ -1043,11 +1049,8 @@ private:
         }
         if (districtKind.mRoofPitch.has_value()) {
             // The roof is picked first, so the slope can ask about it.
-            std::vector<std::string> facts = FactsIn(Section::Placement);
-            facts.emplace_back("building.part");
-            facts.emplace_back("building.roof");
             const Entry& entry = *districtKind.mRoofPitch;
-            const Scope pitchScope = scope(std::move(facts), none);
+            const Scope pitchScope = buildingScope({"building.roof"});
             read.mRoofPitch = ReadCases<Calculation>(
                 *entry.mNode, entry.mPath, pitchScope,
                 [this](const toml::node& node, const std::string& path, const Scope& in) {
