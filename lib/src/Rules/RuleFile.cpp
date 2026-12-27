@@ -239,8 +239,11 @@ FilePosition Earliest(const toml::node& node, FilePosition earliest) {
 constexpr std::array<std::string_view, 3> kTopKeys = {"format", "era", "sliders"};
 constexpr std::array<std::string_view, 6> kSliderKeys = {"value", "min",  "max",
                                                          "step",  "unit", "label"};
-constexpr std::array<std::string_view, 8> kDistrictKindKeys = {
-    "belongs", "streets", "lots", "choices", "placement", "buildings", "amenities", "based_on"};
+constexpr std::string_view kPer100M = "main_buildings_per_100_m";
+constexpr std::string_view kPerHectare = "main_buildings_per_hectare";
+constexpr std::array<std::string_view, 10> kDistrictKindKeys = {
+    "belongs",   "streets",   "lots",     "choices", "placement",
+    "buildings", "amenities", "based_on", kPer100M,  kPerHectare};
 constexpr std::array<std::string_view, 2> kPlacementKeys = {"storeys", "storeys_at_most"};
 constexpr std::array<std::string_view, 2> kChoiceKeys = {"per", "from"};
 constexpr std::array<std::string_view, 3> kCaseKeys = {"do", "when", "chance"};
@@ -353,6 +356,8 @@ struct RawDistrictKind {
     std::optional<Entry> mLots = {};
     std::optional<Entry> mStoreys = {};
     std::optional<Entry> mStoreysAtMost = {};
+    // `main_buildings_per_100_m` or `main_buildings_per_hectare`, whichever stands first.
+    std::optional<Entry> mMainBuildingsFit = {};
     std::vector<Entry> mChoices = {};
     std::vector<Entry> mPlacementRules = {};
     std::vector<Entry> mBuildingsRules = {};
@@ -385,6 +390,8 @@ RawDistrictKind Merge(const RawDistrictKind& own, const RawDistrictKind& base) {
     takeWhole(merged.mLots, base.mLots);
     takeWhole(merged.mStoreys, base.mStoreys);
     takeWhole(merged.mStoreysAtMost, base.mStoreysAtMost);
+    // Either key of its own replaces the base's, whichever key that has.
+    takeWhole(merged.mMainBuildingsFit, base.mMainBuildingsFit);
     merged.mChoices = TakeOverOneByOne(base.mChoices, own.mChoices);
     merged.mPlacementRules = TakeOverOneByOne(base.mPlacementRules, own.mPlacementRules);
     merged.mBuildingsRules = TakeOverOneByOne(base.mBuildingsRules, own.mBuildingsRules);
@@ -853,6 +860,14 @@ private:
                         }
                     }
                 }
+            } else if (name == kPer100M || name == kPerHectare) {
+                if (districtKind.mMainBuildingsFit.has_value()) {
+                    Report(PositionOf(*key), path,
+                           std::format("a District Kind has `{}` or `{}`, not both", kPer100M,
+                                       kPerHectare));
+                } else {
+                    districtKind.mMainBuildingsFit = entry(*key, *node, path);
+                }
             } else if (name == "amenities") {
                 if (const toml::table* amenities = TableOf(*key, *node, path)) {
                     for (const auto& [amenityKey, amenity] : InFileOrder(*amenities)) {
@@ -977,6 +992,9 @@ private:
                 ReadTechnique(*districtKind.mLots, scope(FactsIn(Section::Lots), [](ChoicePer per) {
                     return per != ChoicePer::Building;
                 }));
+        }
+        if (districtKind.mMainBuildingsFit.has_value()) {
+            read.mMainBuildingsFit = ReadMainBuildingsFit(*districtKind.mMainBuildingsFit);
         }
         if (districtKind.mStoreys.has_value()) {
             // A side wing can be lower than its Main Building. Only rules may use the choices.
@@ -1434,6 +1452,34 @@ private:
         }
         return ReadText<Rule>(*text, path,
                               [&scope](std::string_view rule) { return ReadRule(rule, scope); });
+    }
+
+    // How many Main Buildings fit: a plain number above 0, or none after a mistake.
+    std::optional<MainBuildingsFit> ReadMainBuildingsFit(const Entry& entry) {
+        const toml::node& node = *entry.mNode;
+        if (node.is_array()) {
+            Report(PositionOf(node), entry.mPath,
+                   std::format("`{}` is one plain number, not a list of cases", entry.mName));
+            return std::nullopt;
+        }
+        if (node.is_string()) {
+            Report(PositionOf(node), entry.mPath,
+                   std::format("`{}` is a plain number, not a text", entry.mName));
+            return std::nullopt;
+        }
+        const std::optional<double> number = ReadNumber(node, entry.mPath, entry.mName);
+        if (!number.has_value()) {
+            return std::nullopt;
+        }
+        if (*number <= 0.0) {
+            Report(PositionOf(node), entry.mPath,
+                   std::format("`{}` must be above 0, not {}", entry.mName, NumberText(*number)));
+            return std::nullopt;
+        }
+        return MainBuildingsFit{
+            .mPer = entry.mName == kPer100M ? MainBuildingsPer::HundredMetresOfStreetFront
+                                            : MainBuildingsPer::HectareOfBlocks,
+            .mCount = Located<double>{.mValue = *number, .mPosition = PositionOf(node)}};
     }
 
     // A line of `amenities`, or none after a mistake in it.
