@@ -14,6 +14,10 @@ _Avoid_: City (for a generated place), map, world
 A Settlement that is a piece of a larger city, generated without the rest of that city. Its streets continue past its edge.
 _Avoid_: Quarter, neighbourhood
 
+**Surroundings**:
+The pale streets, **Blocks** and plain buildings drawn beyond the edge of a **Borough**, to show that the city goes on. They are not part of the **Layout**, and their buildings never count as **Main Buildings**.
+_Avoid_: Context, background
+
 **District**:
 A part of a **Settlement** built in one **Era** and one **District Kind**. A Settlement grows outwards District by District, so it can mix Eras.
 _Avoid_: Quarter, zone, ward
@@ -43,8 +47,12 @@ A street that leads outwards from the **Centre** and is there before the smaller
 _Avoid_: Main road, highway, arterial
 
 **Block**:
-The land between streets, always inside one **District**. The river, the railway or the edge of the District can take the place of a street.
+The land between streets, always inside one **District**. The railway or the edge of the District can take the place of a street.
 _Avoid_: City block, superblock
+
+**Bank**:
+The land between the river and the nearest **Blocks**: a green strip or a quay, with a street along it.
+_Avoid_: Shore, waterfront, embankment (that is the railway's)
 
 **Lot**:
 A piece of a **Block** that is built on as one property. A Block can also stay whole, as a single Lot.
@@ -67,7 +75,7 @@ The **Districts**, streets, **Blocks**, **Lots** and **Footprints** of a **Settl
 _Avoid_: Plan (for what the drawing shows), map
 
 **Plan**:
-The 2D drawing of a **Layout**, on screen or in a file.
+The 2D drawing of a **Layout**, on screen or in a file. For a **Borough** it also shows the **Surroundings**.
 _Avoid_: Layout (for the drawing), map
 
 **Map**:
