@@ -345,6 +345,14 @@ Value WordValue(std::string_view word) {
 
 // ---- What the first pass finds ------------------------------------------------------------------
 
+// The lowest plain number that a key allows.
+enum class Lowest : std::uint8_t {
+    // Any number above 0, such as a slope.
+    AboveZero,
+    // 0 and any number above, such as a height.
+    Zero,
+};
+
 // A key and its value, with the key path that names it.
 struct Entry {
     std::string mName = {};
@@ -1071,7 +1079,7 @@ private:
             read.mRoofPitch = ReadCases<Calculation>(
                 *entry.mNode, entry.mPath, pitchScope,
                 [this](const toml::node& node, const std::string& path, const Scope& in) {
-                    return ReadRoofPitch(node, path, in);
+                    return ReadNumberFrom(node, path, in, "roof_pitch", Lowest::AboveZero);
                 });
         }
         // The heights may ask what the storeys may, and nothing that is only known afterwards.
@@ -1083,7 +1091,7 @@ private:
                 cases = ReadCases<Calculation>(
                     *height->mNode, height->mPath, heightScope,
                     [this, key](const toml::node& node, const std::string& path, const Scope& in) {
-                        return ReadHeight(node, path, in, key);
+                        return ReadNumberFrom(node, path, in, key, Lowest::Zero);
                     });
             }
             return cases;
@@ -1554,33 +1562,27 @@ private:
                                            .mExact = shares->mExact};
     }
 
-    // The slope of a roof: a calculation, or a plain number above 0, which may stand in a text.
-    std::optional<Located<Calculation>> ReadRoofPitch(const toml::node& node,
-                                                      const std::string& path, const Scope& scope) {
-        std::optional<Located<Calculation>> pitch = ReadCalculationValue(node, path, scope);
-        if (pitch.has_value() && pitch->mValue.mKind == CalculationKind::Number &&
-            pitch->mValue.mNumber <= 0.0) {
+    // A calculation, or a plain number that may stand in a text and is not below `lowest`, such as
+    // the slope of a roof or a height. `key` is what the message calls it.
+    std::optional<Located<Calculation>> ReadNumberFrom(const toml::node& node,
+                                                       const std::string& path, const Scope& scope,
+                                                       std::string_view key, Lowest lowest) {
+        std::optional<Located<Calculation>> read = ReadCalculationValue(node, path, scope);
+        if (!read.has_value() || read->mValue.mKind != CalculationKind::Number) {
+            return read;
+        }
+        const double number = read->mValue.mNumber;
+        if (lowest == Lowest::AboveZero && number <= 0.0) {
             Report(PositionOf(node), path,
-                   std::format("`roof_pitch` must be above 0, not {}",
-                               NumberText(pitch->mValue.mNumber)));
+                   std::format("`{}` must be above 0, not {}", key, NumberText(number)));
             return std::nullopt;
         }
-        return pitch;
-    }
-
-    // A height in metres: a calculation, or a plain number of at least 0, which may stand in a
-    // text. `key` is what the message calls it.
-    std::optional<Located<Calculation>> ReadHeight(const toml::node& node, const std::string& path,
-                                                   const Scope& scope, std::string_view key) {
-        std::optional<Located<Calculation>> height = ReadCalculationValue(node, path, scope);
-        if (height.has_value() && height->mValue.mKind == CalculationKind::Number &&
-            height->mValue.mNumber < 0.0) {
+        if (lowest == Lowest::Zero && number < 0.0) {
             Report(PositionOf(node), path,
-                   std::format("`{}` must be at least 0, not {}", key,
-                               NumberText(height->mValue.mNumber)));
+                   std::format("`{}` must be at least 0, not {}", key, NumberText(number)));
             return std::nullopt;
         }
-        return height;
+        return read;
     }
 
     std::vector<RuleDefinition> ReadRules(const std::vector<Entry>& entries, const Scope& scope) {
