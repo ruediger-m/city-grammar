@@ -23,6 +23,9 @@ namespace CityGrammar::Detail {
 
 namespace {
 
+// The number of OpenLandKinds.
+constexpr std::size_t kOpenLandKinds = static_cast<std::size_t>(OpenLandKind::Garden) + 1;
+
 // Puts the values of `from` at the end of `to`.
 template <typename T>
 void Append(std::vector<T>& to, const std::vector<T>& from) {
@@ -40,6 +43,8 @@ struct Sums {
     Int128 mTwiceStreetsSquareGu = {};
     Int128 mTwiceBlocksSquareGu = {};
     Int128 mTwiceFootprintsSquareGu = {};
+    // Indexed by OpenLandKind.
+    std::array<Int128, kOpenLandKinds> mTwiceOpenLandSquareGu = {};
     std::vector<Int128> mTwiceSquareGuOfEachBlock = {};
     std::vector<Int128> mTwiceSquareGuOfEachLot = {};
     std::vector<double> mBuiltShareOfEachLot = {};
@@ -53,6 +58,10 @@ struct Sums {
         mTwiceStreetsSquareGu = mTwiceStreetsSquareGu + other.mTwiceStreetsSquareGu;
         mTwiceBlocksSquareGu = mTwiceBlocksSquareGu + other.mTwiceBlocksSquareGu;
         mTwiceFootprintsSquareGu = mTwiceFootprintsSquareGu + other.mTwiceFootprintsSquareGu;
+        for (std::size_t kind = 0; kind < kOpenLandKinds; ++kind) {
+            mTwiceOpenLandSquareGu[kind] =
+                mTwiceOpenLandSquareGu[kind] + other.mTwiceOpenLandSquareGu[kind];
+        }
         Append(mTwiceSquareGuOfEachBlock, other.mTwiceSquareGuOfEachBlock);
         Append(mTwiceSquareGuOfEachLot, other.mTwiceSquareGuOfEachLot);
         Append(mBuiltShareOfEachLot, other.mBuiltShareOfEachLot);
@@ -96,12 +105,20 @@ std::optional<Spread<double>> SquareMetresOf(std::vector<Int128> twiceSquareGuOf
 }
 
 Measures MeasuresOf(const Sums& sums) noexcept {
+    const auto openLand = [&sums](OpenLandKind kind) {
+        return LandOf(sums.mTwiceOpenLandSquareGu[static_cast<std::size_t>(kind)],
+                      sums.mTwiceAreaSquareGu);
+    };
     return {.mMainBuildings = sums.mMainBuildings,
             .mOtherBuildings = sums.mOtherBuildings,
             .mAreaSquareM = TwiceAreaToSquareMetres(sums.mTwiceAreaSquareGu),
             .mStreets = LandOf(sums.mTwiceStreetsSquareGu, sums.mTwiceAreaSquareGu),
             .mBlocks = LandOf(sums.mTwiceBlocksSquareGu, sums.mTwiceAreaSquareGu),
             .mFootprints = LandOf(sums.mTwiceFootprintsSquareGu, sums.mTwiceAreaSquareGu),
+            .mGreen = openLand(OpenLandKind::Green),
+            .mCourtyards = openLand(OpenLandKind::Courtyard),
+            .mPlaygrounds = openLand(OpenLandKind::Playground),
+            .mGardens = openLand(OpenLandKind::Garden),
             .mBlockSquareM = SquareMetresOf(sums.mTwiceSquareGuOfEachBlock),
             .mLotSquareM = SquareMetresOf(sums.mTwiceSquareGuOfEachLot),
             .mLotBuiltShare = SpreadOf(sums.mBuiltShareOfEachLot),
@@ -144,7 +161,7 @@ struct Column {
     std::string (*mCell)(const Measures& measures);
 };
 
-constexpr std::array<Column, 13> kColumns = {{
+constexpr std::array<Column, 21> kColumns = {{
     {"Area m2", [](const Measures& m) { return SquareMetresText(m.mAreaSquareM); }},
     {"Streets m2", [](const Measures& m) { return SquareMetresText(m.mStreets.mSquareM); }},
     {"Streets %", [](const Measures& m) { return ShareCell(m.mStreets.mShare); }},
@@ -152,6 +169,14 @@ constexpr std::array<Column, 13> kColumns = {{
     {"Blocks %", [](const Measures& m) { return ShareCell(m.mBlocks.mShare); }},
     {"Footprints m2", [](const Measures& m) { return SquareMetresText(m.mFootprints.mSquareM); }},
     {"Footprints %", [](const Measures& m) { return ShareCell(m.mFootprints.mShare); }},
+    {"Green m2", [](const Measures& m) { return SquareMetresText(m.mGreen.mSquareM); }},
+    {"Green %", [](const Measures& m) { return ShareCell(m.mGreen.mShare); }},
+    {"Courtyards m2", [](const Measures& m) { return SquareMetresText(m.mCourtyards.mSquareM); }},
+    {"Courtyards %", [](const Measures& m) { return ShareCell(m.mCourtyards.mShare); }},
+    {"Playgrounds m2", [](const Measures& m) { return SquareMetresText(m.mPlaygrounds.mSquareM); }},
+    {"Playgrounds %", [](const Measures& m) { return ShareCell(m.mPlaygrounds.mShare); }},
+    {"Gardens m2", [](const Measures& m) { return SquareMetresText(m.mGardens.mSquareM); }},
+    {"Gardens %", [](const Measures& m) { return ShareCell(m.mGardens.mShare); }},
     {"Main", [](const Measures& m) { return CountText(m.mMainBuildings); }},
     {"Other", [](const Measures& m) { return CountText(m.mOtherBuildings); }},
     {"Block sizes m2",
@@ -249,7 +274,7 @@ std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
         const Lot& lot = layout.mLots[footprint.mLot];
         CITY_GRAMMAR_ASSERT(lot.mBlock < layout.mBlocks.size(), "A Lot names its Block");
         Sums& district = sumsOf(layout.mBlocks[lot.mBlock]);
-        if (footprint.mIsMainBuilding) {
+        if (footprint.mPart == BuildingPart::MainBuilding) {
             ++district.mMainBuildings;
             district.mStoreysOfEachMainBuilding.push_back(footprint.mStoreys);
         } else {
@@ -260,6 +285,12 @@ std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
             district.mTwiceFootprintsSquareGu + twiceFootprintSquareGu;
         twiceBuiltSquareGu[footprint.mLot] =
             twiceBuiltSquareGu[footprint.mLot] + twiceFootprintSquareGu;
+    }
+    for (const OpenLand& land : layout.mOpenLand) {
+        CITY_GRAMMAR_ASSERT(land.mBlock < layout.mBlocks.size(), "Open land names its Block");
+        Int128& sum = sumsOf(layout.mBlocks[land.mBlock])
+                          .mTwiceOpenLandSquareGu[static_cast<std::size_t>(land.mKind)];
+        sum = sum + TwiceSignedArea(land.mArea);
     }
     for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
         const Lot& lot = layout.mLots[i];

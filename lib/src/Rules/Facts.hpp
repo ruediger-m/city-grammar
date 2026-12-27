@@ -99,8 +99,8 @@ enum class AmenityKind : std::uint8_t {
 /// AmenityKind. The facts `lot.amenity` and `building.amenity` are one of them or `none`.
 [[nodiscard]] std::span<const std::string_view> AmenityNames() noexcept;
 
-/// Which roof a building gets, in the order of RoofNames(). The Layout knows only some of them yet,
-/// as its own RoofType.
+/// Which roof a building gets, in the order of RoofNames(). The Layout keeps it as its own
+/// RoofType.
 enum class RoofKind : std::uint8_t {
     /// `flat`
     Flat,

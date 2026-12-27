@@ -51,6 +51,14 @@ struct Measures {
     Land mBlocks = {};
     /// The land of the Footprints.
     Land mFootprints = {};
+    /// The open land of the kind OpenLandKind::Green.
+    Land mGreen = {};
+    /// The open land of the kind OpenLandKind::Courtyard.
+    Land mCourtyards = {};
+    /// The open land of the kind OpenLandKind::Playground.
+    Land mPlaygrounds = {};
+    /// The open land of the kind OpenLandKind::Garden.
+    Land mGardens = {};
     /// The area of each Block, in square metres; std::nullopt when there is no Block.
     std::optional<Spread<double>> mBlockSquareM = std::nullopt;
     /// The area of each Lot, in square metres; std::nullopt when there is no Lot.
@@ -81,7 +89,9 @@ struct LayoutMeasures {
 /// - The area of a District is that of its outline, holes taken off.
 /// - The land of the streets in a District is the part of StreetLand inside its outline. Street
 ///   land outside every District counts for none of them, nor for the Settlement.
-/// - The land of the Blocks, or of the Footprints, is the sum of their areas.
+/// - The land of the Blocks, or of the Footprints, is the sum of their areas. Open land belongs to
+///   the District of the Block that OpenLand::mBlock names, and its land of each OpenLandKind is
+///   the sum of the areas of that kind.
 /// - The Settlement's area, land and counts are the sums of the Districts'.
 /// - The Spreads cover the areas of the Blocks and of the Lots, the built share of each Lot and the
 ///   storeys of each Main Building. The built share of a Lot is the summed area of the Footprints
@@ -102,8 +112,9 @@ struct LayoutMeasures {
 /// labelled `Settlement`. The columns, with their headers, are:
 /// - the label, whose header is empty;
 /// - `Area m2`, the area;
-/// - `Streets m2`, `Streets %`, `Blocks m2`, `Blocks %`, `Footprints m2`, `Footprints %`, each
-///   land and its share of the area;
+/// - `Streets m2`, `Streets %`, `Blocks m2`, `Blocks %`, `Footprints m2`, `Footprints %`,
+///   `Green m2`, `Green %`, `Courtyards m2`, `Courtyards %`, `Playgrounds m2`, `Playgrounds %`,
+///   `Gardens m2`, `Gardens %`, each land and its share of the area;
 /// - `Main`, `Other`, the counts of Main Buildings and of other buildings;
 /// - `Block sizes m2`, `Lot sizes m2`, `Lot built %`, `Storeys`, the Spreads.
 /// Square metres are whole numbers and shares are percent with one decimal, without a `%` sign.

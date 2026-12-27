@@ -24,6 +24,8 @@ enum class LayoutElement : std::uint8_t {
     Block,
     Lot,
     Footprint,
+    OpenLand,
+    WallLine,
 };
 
 /// An element of a Layout: its kind and its index in its list.
@@ -41,7 +43,8 @@ struct LayoutMistake {
         // The data itself. When there are any of these, the geometry isn't checked.
 
         /// mFirst names an element that isn't there, mSecond: a Block's District, a Lot's Block or
-        /// a Footprint's Lot.
+        /// partner, a Footprint's Lot or Main Building, or the Block or Lot of open land or of a
+        /// wall line.
         IndexOutOfRange,
         /// mFirst has a point outside the grid limit. For a street, its land has to fit too: every
         /// point lies within the limit less twice its half width and kStreetReachGu.
@@ -62,6 +65,20 @@ struct LayoutMistake {
         TooFewStoreys,
         /// Footprint mFirst hasn't one shared-wall entry for each edge of its outline.
         SharedWallsNotOnePerEdge,
+        /// Lot mFirst names itself as its partner.
+        LotIsOwnPartner,
+        /// Lot mFirst names Lot mSecond as its partner, but Lot mSecond doesn't name it back.
+        PartnersNotMutual,
+        /// Footprint mFirst is a Main Building, but names a Main Building it belongs to.
+        MainBuildingBelongsToAnother,
+        /// Footprint mFirst names Footprint mSecond as its Main Building, which isn't one.
+        NotAMainBuilding,
+        /// Footprint mFirst hasn't one entry of mFaces for each edge of its outline.
+        FacesNotOnePerEdge,
+        /// Footprint mFirst hasn't one entry of mNeighbourEavesGu for each edge of its outline.
+        NeighbourEavesNotOnePerEdge,
+        /// Wall line mFirst has fewer than two points.
+        WallLineTooShort,
 
         // The geometry.
 
@@ -76,6 +93,9 @@ struct LayoutMistake {
         /// The centre lines of streets mFirst and mSecond cross, touch or run along each other
         /// other than at a point that both hold.
         StreetsMeetWithoutSharedPoint,
+        /// Footprint mFirst reaches outside Lot mSecond, its own, by more than rounding to the grid
+        /// explains.
+        FootprintOutsideLot,
     };
 
     Kind mKind = Kind::IndexOutOfRange;
@@ -102,7 +122,8 @@ inline constexpr std::int64_t kStreetReachGu = 2 * kRoundingGu;
 /// Every mistake CheckLayout finds in `layout`, sorted by kind and then by the elements they name,
 /// each once; empty when there is none. The checks:
 /// - The data: every LayoutMistake::Kind before BuildingsOverlap. When there are any of these, it
-///   returns them alone, since the geometry functions need sound input.
+///   returns them alone, since the geometry functions need sound input. The rings of open land
+///   are checked as those of a Block, and the points of a wall line against the grid limit.
 /// - Buildings overlap: two Footprints whose common area keeps something after it has been shrunk
 ///   by kRoundingGu from every side. Neighbours may share a wall. Along a wall that runs along a
 ///   grid axis, an overlap of up to 4 grid units passes and one of 5 is a mistake. Along a slanted
@@ -117,6 +138,9 @@ inline constexpr std::int64_t kStreetReachGu = 2 * kRoundingGu;
 ///   with slanted edges.
 /// - The streets don't connect: they don't form one network through the points their centre lines
 ///   share, or two centre lines cross or touch without such a point.
+/// - A Footprint reaches outside its Lot: the part of it outside the Lot keeps something after it
+///   has been shrunk by kRoundingGu from every side, as for buildings that overlap. Along a wall
+///   that runs along a grid axis, 4 grid units outside pass and 5 are a mistake.
 /// When Clipper2 fails, which on the grid is our bug (Geometry/Clipper.hpp), the check couldn't
 /// show the elements sound, so it reports the mistake it was looking for.
 [[nodiscard]] std::vector<LayoutMistake> CheckLayout(const Layout& layout) noexcept;

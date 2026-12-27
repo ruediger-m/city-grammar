@@ -13,6 +13,7 @@
 #include <vector>
 
 using CityGrammar::Detail::CheckLayout;
+using CityGrammar::Detail::Land;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutMeasures;
 using CityGrammar::Detail::MeasureLayout;
@@ -89,28 +90,69 @@ TEST(LayoutMeasures, GivesOneEntryForEachDistrict) {
 TEST(LayoutMeasures, MeasuresTheLandOfTheOlderDistrict) {
     const LayoutMeasures measures = MeasureExample();
     ASSERT_EQ(measures.mDistricts.size(), 2U);
-    ExpectLand(measures.mDistricts[0], 10000.0, 1900.0, 8100.0, 1608.0);
+    ExpectLand(measures.mDistricts[0], 10000.0, 1900.0, 8100.0, 1716.0);
 }
 
 TEST(LayoutMeasures, MeasuresTheLandOfTheDistrictAroundIt) {
     const LayoutMeasures measures = MeasureExample();
     ASSERT_EQ(measures.mDistricts.size(), 2U);
-    ExpectLand(measures.mDistricts[1], 57600.0, 5700.0, 14032.0, 1600.0);
+    ExpectLand(measures.mDistricts[1], 57600.0, 5700.0, 14032.0, 1616.0);
 }
 
 TEST(LayoutMeasures, SumsTheDistrictsForTheSettlement) {
-    ExpectLand(MeasureExample().mSettlement, 67600.0, 7600.0, 22132.0, 3208.0);
+    ExpectLand(MeasureExample().mSettlement, 67600.0, 7600.0, 22132.0, 3332.0);
+}
+
+TEST(LayoutMeasures, MeasuresTheOpenLandOfEachKind) {
+    // The green and the courtyard lie in the older District, the playground and the garden in the
+    // one around it.
+    const LayoutMeasures measures = MeasureExample();
+    ASSERT_EQ(measures.mDistricts.size(), 2U);
+    const Measures& older = measures.mDistricts[0];
+    EXPECT_EQ(older.mGreen, (Land{.mSquareM = 1800.0, .mShare = 1800.0 / 10000.0}));
+    EXPECT_EQ(older.mCourtyards, (Land{.mSquareM = 528.0, .mShare = 528.0 / 10000.0}));
+    EXPECT_EQ(older.mPlaygrounds, (Land{.mSquareM = 0.0, .mShare = 0.0}));
+    EXPECT_EQ(older.mGardens, (Land{.mSquareM = 0.0, .mShare = 0.0}));
+    const Measures& around = measures.mDistricts[1];
+    EXPECT_EQ(around.mGreen, (Land{.mSquareM = 0.0, .mShare = 0.0}));
+    EXPECT_EQ(around.mCourtyards, (Land{.mSquareM = 0.0, .mShare = 0.0}));
+    EXPECT_EQ(around.mPlaygrounds, (Land{.mSquareM = 320.0, .mShare = 320.0 / 57600.0}));
+    EXPECT_EQ(around.mGardens, (Land{.mSquareM = 400.0, .mShare = 400.0 / 57600.0}));
+    const Measures& settlement = measures.mSettlement;
+    EXPECT_EQ(settlement.mGreen, (Land{.mSquareM = 1800.0, .mShare = 1800.0 / 67600.0}));
+    EXPECT_EQ(settlement.mCourtyards, (Land{.mSquareM = 528.0, .mShare = 528.0 / 67600.0}));
+    EXPECT_EQ(settlement.mPlaygrounds, (Land{.mSquareM = 320.0, .mShare = 320.0 / 67600.0}));
+    EXPECT_EQ(settlement.mGardens, (Land{.mSquareM = 400.0, .mShare = 400.0 / 67600.0}));
+}
+
+TEST(LayoutMeasures, CountsOpenLandForTheDistrictOfItsBlockAndSumsEachKind) {
+    // A second green, on Block 2 in the District around the older one, and the first moved to
+    // Block 1 by its index, though it lies in the older District.
+    Layout layout = ExampleLayout::Example();
+    layout.mOpenLand[1].mBlock = 1;
+    layout.mOpenLand[1].mLot.reset();
+    layout.mOpenLand.push_back({.mKind = CityGrammar::Detail::OpenLandKind::Green,
+                                .mBlock = 2,
+                                .mLot = 5,
+                                .mArea = {RectangleM(140, 10, 160, 20)}});
+    const LayoutMeasures measures = MeasureChecked(layout);
+    ASSERT_EQ(measures.mDistricts.size(), 2U);
+    EXPECT_EQ(measures.mDistricts[0].mGreen.mSquareM, 0.0);
+    EXPECT_EQ(measures.mDistricts[1].mGreen.mSquareM, 2000.0);
+    EXPECT_EQ(measures.mSettlement.mGreen.mSquareM, 2000.0);
 }
 
 TEST(LayoutMeasures, CountsMainBuildingsAndOtherBuildings) {
     const LayoutMeasures measures = MeasureExample();
     ASSERT_EQ(measures.mDistricts.size(), 2U);
     EXPECT_EQ(measures.mDistricts[0].mMainBuildings, 4U);
-    EXPECT_EQ(measures.mDistricts[0].mOtherBuildings, 1U);
+    // The rear building, the side wing and the garage.
+    EXPECT_EQ(measures.mDistricts[0].mOtherBuildings, 3U);
     EXPECT_EQ(measures.mDistricts[1].mMainBuildings, 4U);
-    EXPECT_EQ(measures.mDistricts[1].mOtherBuildings, 0U);
+    // The shed.
+    EXPECT_EQ(measures.mDistricts[1].mOtherBuildings, 1U);
     EXPECT_EQ(measures.mSettlement.mMainBuildings, 8U);
-    EXPECT_EQ(measures.mSettlement.mOtherBuildings, 1U);
+    EXPECT_EQ(measures.mSettlement.mOtherBuildings, 4U);
 }
 
 TEST(LayoutMeasures, GivesNoDistrictsAndOnlyZerosForAnEmptyLayout) {
@@ -130,8 +172,9 @@ TEST(LayoutMeasures, GivesNoDistrictsAndOnlyZerosForAnEmptyLayout) {
 }
 
 TEST(LayoutMeasures, CountsLotsAndFootprintsForTheDistrictOfTheirBlockWhateverTheOrder) {
-    // The Blocks, Lots and Footprints of the example in reverse order, their indices changed to
-    // match: Block 0 is now in District 1, and the first Lots and Footprints belong to District 1.
+    // The Blocks, Lots and Footprints of the example in reverse order, their indices and those of
+    // the open land and walls changed to match: Block 0 is now in District 1, and the first Lots
+    // and Footprints belong to District 1.
     const Layout example = ExampleLayout::Example();
     Layout reversed = example;
     reversed.mBlocks.assign(example.mBlocks.rbegin(), example.mBlocks.rend());
@@ -139,9 +182,28 @@ TEST(LayoutMeasures, CountsLotsAndFootprintsForTheDistrictOfTheirBlockWhateverTh
     for (CityGrammar::Detail::Lot& lot : reversed.mLots) {
         lot.mBlock = Reversed(lot.mBlock, example.mBlocks.size());
     }
+    for (CityGrammar::Detail::Lot& lot : reversed.mLots) {
+        if (lot.mPartner.has_value()) {
+            lot.mPartner = Reversed(*lot.mPartner, example.mLots.size());
+        }
+    }
     reversed.mFootprints.assign(example.mFootprints.rbegin(), example.mFootprints.rend());
     for (CityGrammar::Detail::Footprint& footprint : reversed.mFootprints) {
         footprint.mLot = Reversed(footprint.mLot, example.mLots.size());
+        if (footprint.mMainBuilding.has_value()) {
+            footprint.mMainBuilding =
+                Reversed(*footprint.mMainBuilding, example.mFootprints.size());
+        }
+    }
+    for (CityGrammar::Detail::OpenLand& land : reversed.mOpenLand) {
+        land.mBlock = Reversed(land.mBlock, example.mBlocks.size());
+        ASSERT_TRUE(land.mLot.has_value());
+        land.mLot = Reversed(*land.mLot, example.mLots.size());
+    }
+    for (CityGrammar::Detail::WallLine& wall : reversed.mWalls) {
+        wall.mBlock = Reversed(wall.mBlock, example.mBlocks.size());
+        ASSERT_TRUE(wall.mLot.has_value());
+        wall.mLot = Reversed(*wall.mLot, example.mLots.size());
     }
     ASSERT_EQ(reversed.mBlocks[0].mDistrict, 1U);
     ASSERT_EQ(reversed.mLots[0].mBlock, 0U);
@@ -151,8 +213,9 @@ TEST(LayoutMeasures, CountsLotsAndFootprintsForTheDistrictOfTheirBlockWhateverTh
     ASSERT_TRUE(measures.has_value());
     EXPECT_EQ(*measures, MeasureExample());
     ASSERT_EQ(measures->mDistricts.size(), 2U);
-    EXPECT_EQ(measures->mDistricts[0].mOtherBuildings, 1U);
-    EXPECT_EQ(measures->mDistricts[0].mFootprints.mSquareM, 1608.0);
+    EXPECT_EQ(measures->mDistricts[0].mOtherBuildings, 3U);
+    EXPECT_EQ(measures->mDistricts[0].mFootprints.mSquareM, 1716.0);
+    EXPECT_EQ(measures->mDistricts[0].mGreen.mSquareM, 1800.0);
 }
 
 TEST(LayoutMeasures, CountsAFootprintForItsBlocksDistrictNotWhereItLies) {
@@ -165,8 +228,8 @@ TEST(LayoutMeasures, CountsAFootprintForItsBlocksDistrictNotWhereItLies) {
     EXPECT_EQ(measures.mDistricts[0].mFootprints.mSquareM, 0.0);
     EXPECT_EQ(measures.mDistricts[0].mBlocks.mSquareM, 0.0);
     EXPECT_EQ(measures.mDistricts[1].mMainBuildings, 8U);
-    EXPECT_EQ(measures.mDistricts[1].mOtherBuildings, 1U);
-    EXPECT_EQ(measures.mDistricts[1].mFootprints.mSquareM, 3208.0);
+    EXPECT_EQ(measures.mDistricts[1].mOtherBuildings, 4U);
+    EXPECT_EQ(measures.mDistricts[1].mFootprints.mSquareM, 3332.0);
     EXPECT_EQ(measures.mDistricts[1].mBlocks.mSquareM, 22132.0);
 }
 
@@ -176,7 +239,7 @@ TEST(LayoutMeasures, GivesTheSizesOfTheOlderDistrict) {
     const Measures& district = measures.mDistricts[0];
     ExpectSpread(district.mBlockSquareM, 8100.0, 8100.0, 8100.0);
     ExpectSpread(district.mLotSquareM, 1020.0, 1020.0, 5040.0);
-    ExpectSpread(district.mLotBuiltShare, 480.0 / 5040.0, 264.0 / 1020.0, 504.0 / 1020.0);
+    ExpectSpread(district.mLotBuiltShare, 480.0 / 5040.0, 300.0 / 1020.0, 504.0 / 1020.0);
     ExpectSpread<std::int32_t>(district.mMainBuildingStoreys, 2, 2, 3);
 }
 
@@ -186,7 +249,7 @@ TEST(LayoutMeasures, GivesTheSizesOfTheDistrictAroundIt) {
     const Measures& district = measures.mDistricts[1];
     ExpectSpread(district.mBlockSquareM, 3996.0, 4096.0, 5940.0);
     ExpectSpread(district.mLotSquareM, 2904.0, 3036.0, 4096.0);
-    ExpectSpread(district.mLotBuiltShare, 400.0 / 4096.0, 400.0 / 3996.0, 400.0 / 2904.0);
+    ExpectSpread(district.mLotBuiltShare, 400.0 / 4096.0, 416.0 / 3996.0, 400.0 / 2904.0);
     ExpectSpread<std::int32_t>(district.mMainBuildingStoreys, 2, 2, 4);
 }
 
@@ -202,7 +265,7 @@ TEST(LayoutMeasures, TakesTheSizesOfAllDistrictsTogetherForTheSettlement) {
 TEST(LayoutMeasures, GivesALotWithoutFootprintsTheBuiltShareZero) {
     const LayoutMeasures measures = MeasureChecked(ExampleWithEmptyLot());
     ASSERT_EQ(measures.mDistricts.size(), 2U);
-    ExpectSpread(measures.mDistricts[1].mLotBuiltShare, 0.0, 400.0 / 3996.0, 400.0 / 2904.0);
+    ExpectSpread(measures.mDistricts[1].mLotBuiltShare, 0.0, 416.0 / 3996.0, 400.0 / 2904.0);
     ExpectSpread(measures.mSettlement.mLotBuiltShare, 0.0, 400.0 / 3036.0, 504.0 / 1020.0);
 }
 
@@ -231,10 +294,11 @@ TEST(LayoutMeasures, LeavesOutEverySizeOfTheSettlementForAnEmptyLayout) {
 }
 
 TEST(LayoutMeasures, LeavesOutTheStoreysWhereThereIsNoMainBuilding) {
-    // Only the rear building, Footprint 2, stays.
+    // Only the rear building, Footprint 2, stays, without the Main Building it belongs to.
     Layout layout = ExampleLayout::Example();
-    const CityGrammar::Detail::Footprint rear = layout.mFootprints[2];
-    ASSERT_FALSE(rear.mIsMainBuilding);
+    CityGrammar::Detail::Footprint rear = layout.mFootprints[2];
+    ASSERT_EQ(rear.mPart, CityGrammar::Detail::BuildingPart::RearBuilding);
+    rear.mMainBuilding.reset();
     layout.mFootprints = {rear};
     const LayoutMeasures measures = MeasureChecked(layout);
     EXPECT_FALSE(measures.mSettlement.mMainBuildingStoreys.has_value());
@@ -242,18 +306,31 @@ TEST(LayoutMeasures, LeavesOutTheStoreysWhereThereIsNoMainBuilding) {
 }
 
 TEST(LayoutMeasures, WritesTheMeasuresOfTheExampleAsATable) {
-    // Each line is split in three, after the columns `Blocks m2` and `Other`.
+    // Each line is split in six, after the columns `Blocks m2`, `Footprints %`, `Courtyards %`,
+    // `Gardens %` and `Other`.
     const std::string expected = "            Area m2  Streets m2  Streets %  Blocks m2"
-                                 "  Blocks %  Footprints m2  Footprints %  Main  Other"
+                                 "  Blocks %  Footprints m2  Footprints %"
+                                 "  Green m2  Green %  Courtyards m2  Courtyards %"
+                                 "  Playgrounds m2  Playgrounds %  Gardens m2  Gardens %"
+                                 "  Main  Other"
                                  "  Block sizes m2    Lot sizes m2    Lot built %  Storeys\n"
                                  "District 0    10000        1900       19.0       8100"
-                                 "      81.0           1608          16.1     4      1"
-                                 "  8100/8100/8100  1020/1020/5040  9.5/25.9/49.4    2/2/3\n"
+                                 "      81.0           1716          17.2"
+                                 "      1800     18.0            528           5.3"
+                                 "               0            0.0           0        0.0"
+                                 "     4      3"
+                                 "  8100/8100/8100  1020/1020/5040  9.5/29.4/49.4    2/2/3\n"
                                  "District 1    57600        5700        9.9      14032"
-                                 "      24.4           1600           2.8     4      0"
-                                 "  3996/4096/5940  2904/3036/4096  9.8/10.0/13.8    2/2/4\n"
+                                 "      24.4           1616           2.8"
+                                 "         0      0.0              0           0.0"
+                                 "             320            0.6         400        0.7"
+                                 "     4      1"
+                                 "  3996/4096/5940  2904/3036/4096  9.8/10.4/13.8    2/2/4\n"
                                  "Settlement    67600        7600       11.2      22132"
-                                 "      32.7           3208           4.7     8      1"
+                                 "      32.7           3332           4.9"
+                                 "      1800      2.7            528           0.8"
+                                 "             320            0.5         400        0.6"
+                                 "     8      4"
                                  "  3996/4096/8100  1020/2904/5040  9.5/13.2/49.4    2/2/4\n";
     EXPECT_EQ(MeasuresTable(MeasureExample()), expected);
 }
@@ -261,12 +338,19 @@ TEST(LayoutMeasures, WritesTheMeasuresOfTheExampleAsATable) {
 TEST(LayoutMeasures, WritesOnlyTheHeaderAndTheSettlementForAnEmptyLayout) {
     const std::optional<LayoutMeasures> measures = MeasureLayout(Layout{});
     ASSERT_TRUE(measures.has_value());
-    // Each line is split in three, after the columns `Blocks m2` and `Other`.
+    // Each line is split in six, after the columns `Blocks m2`, `Footprints %`, `Courtyards %`,
+    // `Gardens %` and `Other`.
     const std::string expected = "            Area m2  Streets m2  Streets %  Blocks m2"
-                                 "  Blocks %  Footprints m2  Footprints %  Main  Other"
+                                 "  Blocks %  Footprints m2  Footprints %"
+                                 "  Green m2  Green %  Courtyards m2  Courtyards %"
+                                 "  Playgrounds m2  Playgrounds %  Gardens m2  Gardens %"
+                                 "  Main  Other"
                                  "  Block sizes m2  Lot sizes m2  Lot built %  Storeys\n"
                                  "Settlement        0           0          -          0"
-                                 "         -              0             -     0      0"
+                                 "         -              0             -"
+                                 "         0        -              0             -"
+                                 "               0              -           0          -"
+                                 "     0      0"
                                  "               -             -            -        -\n";
     EXPECT_EQ(MeasuresTable(*measures), expected);
 }
