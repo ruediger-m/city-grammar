@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs every check a change has to pass on this system: formatting, spelling, build, tests, licences,
-# and on Linux clang-tidy. The commit hook in tools/hooks/ runs it too.
+# and on Linux clang-tidy. The commit hook in tools/hooks/ runs it too. The Godot app has a check of
+# its own, `cmake --workflow --preset app`.
 #
 # GitHub also builds with the sanitizers and on Windows, for every pull request, and checks the
 # workflows and shell scripts when they change.

@@ -80,8 +80,8 @@ public:
     /// verbose logging.
     [[nodiscard]] virtual LogLevel HighestLevel() const noexcept = 0;
 
-    /// Writes one record. It must not throw, because the library lets no exception out and the
-    /// Godot app builds with exceptions off (ADR 0002).
+    /// Writes one record. It must not throw, because the library lets no exception out, and Godot
+    /// handles none (ADR 0002).
     virtual void Write(const LogRecord& record) noexcept = 0;
 
 protected:

@@ -7,8 +7,9 @@
 .vscode/
 .idea/
 
-# Godot
+# Godot, and the extension built for it
 .godot/
+/app/godot/bin/
 
 # Node, for the factory scripts
 node_modules/
