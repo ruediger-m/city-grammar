@@ -5,7 +5,7 @@ extends Node
 const Example := preload("res://example/example.gd")
 const Shapes := preload("res://shapes.gd")
 const ViewMoves := preload("res://view_moves.gd")
-const CHECKS := 26
+const CHECKS := 29
 
 var _checked := 0
 var _failed := false
@@ -117,11 +117,19 @@ func _check_whole() -> void:
 
 
 func _check_borders() -> void:
-	var settings: Control = _main.get_node("%Settings")
-	var width := settings.size.x
-	var border := Vector2(width + 3.0, 200.0)
-	await _drag(settings, MOUSE_BUTTON_LEFT, border, border + Vector2(80.0, 0.0))
-	_check(absf(settings.size.x - width - 80.0) < 2.0, "The border of the settings can be dragged")
+	var plan: Control = _main.get_node("%Plan")
+	await _check_border(_main.get_node("%Settings"), Vector2.RIGHT, "of the settings")
+	await _check_border(plan, Vector2.RIGHT, "between the Plan and the 3D view")
+	await _check_border(plan.get_parent(), Vector2.DOWN, "below the views")
+	await _check_border(_main.get_node("%Rules/Parts/SliderScroll"), Vector2.RIGHT, "of the Sliders")
+
+
+## Drags the border on the right of a part, or below it, and checks that the part grows by as much.
+func _check_border(part: Control, way: Vector2, which: String) -> void:
+	var length := part.size.dot(way)
+	var border := part.size * (Vector2.ONE - way) / 2.0 + way * (length + 3.0)
+	await _drag(part, MOUSE_BUTTON_LEFT, border, border + way * 40.0)
+	_check(absf(part.size.dot(way) - length - 40.0) < 2.0, "The border %s can be dragged" % which)
 
 
 func _check_phases() -> void:
