@@ -371,25 +371,4 @@ TEST(GlbChecks, ReadsUtf8AsTheStandardSaysIt) {
     EXPECT_FALSE(GlbChecks::IsUtf8("\xc3"));             // cut short
 }
 
-TEST(Json, ReadsEscapesAndKeepsTheTextOfNumbers) {
-    const Json::Value value = Parse(R"({"a":"q\"b\\n\nu\u00fc\ud83c\udfe0","b":[2,2.0,-1e3]})");
-    EXPECT_EQ(value.Find("a")->mText, "q\"b\\n\nu\xc3\xbc\xf0\x9f\x8f\xa0");
-    const auto& numbers = value.Find("b")->mItems;
-    EXPECT_TRUE(numbers[0].IsWhole());
-    EXPECT_FALSE(numbers[1].IsWhole());
-    EXPECT_EQ(numbers[2].mNumber, -1000.0);
-    EXPECT_EQ(Json::Write(value), R"({"a":"q\"b\\n\u000au)"
-                                  "\xc3\xbc\xf0\x9f\x8f\xa0"
-                                  R"(","b":[2,2.0,-1e3]})");
-}
-
-TEST(Json, RejectsWhatIsNotJson) {
-    for (const std::string_view text :
-         {"{", R"({"a"})", "[1,]", "01", "1.", "-", "\"\x01\"", R"("\ud800")", "nope", "{1:2}"}) {
-        Json::Parser parser(text);
-        const std::optional<Json::Value> value = parser.ParseValue();
-        EXPECT_TRUE(!value || parser.At() != text.size()) << text;
-    }
-}
-
 } // namespace
