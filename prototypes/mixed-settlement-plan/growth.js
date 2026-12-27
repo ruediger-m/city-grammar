@@ -60,13 +60,14 @@ const atR = (S, m, R) => { // the Main Street from the old edge out to distance 
   const c = S.center, pts = [m.p[0]]; for (let i = 1; i < m.p.length; i++) { if (len(sub(m.p[i], c)) >= R && i > 1) { const a = m.p[i - 1], b = m.p[i]; let t = 1; for (let k = 0; k <= 40; k++) if (len(sub(mix(a, b, k / 40), c)) >= R) { t = k / 40; break; } pts.push(mix(a, b, t)); return pts; } pts.push(m.p[i]); }
   const e = m.p[m.p.length - 1]; let lo = 0, hi = 4000; for (let k = 0; k < 40; k++) { const t = (lo + hi) / 2; len(sub(add(e, m.d, t), c)) < R ? lo = t : hi = t; } if (lo > 1) pts.push(add(e, m.d, lo)); return pts;
 };
-function wedge(S, k, R, ph, part) { // the land between two Main Streets out to R; part = share of the angle that is used
+function wedge(S, k, R, ph, part, ks) { // the land between two Main Streets out to R; part = share of the angle that is used
   const M = S.mains, A = M[k], B = M[(k + 1) % M.length], c = S.center, f = ph.grow === 'along' ? [1 + (S.o.soft ?? .1), 1 - (S.o.soft ?? .1)] : [1, 1], j = (...x) => 1 + (rnd(S.o.seed, 'edge', S.phases.length, k, ...x) - .5) * 1.6 * S.o.ragged;
-  const jm = i => 1 + (rnd(S.o.seed, 'edgeM', S.phases.length, i) - .5) * 2 * S.o.ragged, a = atR(S, A, R * f[0] * jm(k)), b = atR(S, B, R * f[0] * jm((k + 1) % M.length)), a0 = ang(sub(a[a.length - 1], c)), span0 = norm(ang(sub(b[b.length - 1], c)) - a0) || TAU, span = span0 * (part || 1), n = Math.max(ph.grow === 'along' ? (span > 1 ? 2 : 1) : 0, Math.round(span * R / 330) - (part ? 0 : 1)), pts = [];
-  for (let i = 1; i <= n; i++) { const t = part ? i / n : i / (n + 1), far = part && i === n ? 1 : ph.grow === 'along' ? f[1] + (f[0] - f[1]) * Math.abs(2 * t - 1) ** 2 : 1; pts.push(add(c, dirOf(a0 + span * t), R * far * j(i))); }
+  const jm = i => 1 + (rnd(S.o.seed, 'edgeM', S.phases.length, i) - .5) * 2 * S.o.ragged, tp = S.o.taper ?? 1, free = (own, other) => !!(ks && !part && tp < 1 && !ks.includes(other)), eA = free(k, (k + M.length - 1) % M.length), eB = free(k, (k + 1) % M.length),
+    old = m => rayOut(c, unit(sub(m.q, c)), S.O), end = (m, i, e) => { const r = R * f[0] * jm(i), o = old(m); return e && r > o ? o + (r - o) * tp : r; }, a = atR(S, A, end(A, k, eA)), b = atR(S, B, end(B, (k + 1) % M.length, eB)), a0 = ang(sub(a[a.length - 1], c)), span0 = norm(ang(sub(b[b.length - 1], c)) - a0) || TAU, span = span0 * (part || 1), n = Math.max(eA || eB ? 2 : 0, ph.grow === 'along' ? (span > 1 ? 2 : 1) : 0, Math.round(span * R / 330) - (part ? 0 : 1)), pts = [];
+  for (let i = 1; i <= n; i++) { const t = part ? i / n : i / (n + 1), far = part && i === n ? 1 : ph.grow === 'along' ? f[1] + (f[0] - f[1]) * Math.abs(2 * t - 1) ** 2 : 1; const dir = dirOf(a0 + span * t), o = rayOut(c, dir, S.O), g = Math.min(eA ? tp + (1 - tp) * Math.min(1, t * 1.8) : 1, eB ? tp + (1 - tp) * Math.min(1, (1 - t) * 1.8) : 1), r = R * far * j(i); pts.push(add(c, dir, r > o ? o + (r - o) * g : r)); }
   return { ring: [c, ...a, ...pts, ...(part ? [] : b.reverse())], a, b, k, part, a0, span };
 }
-function region(S, ks, R, ph, part) { const W = ks.map(k => wedge(S, k, R, ph, part)); return W.map(w => ({ w, polys: minus([w.ring], [S.O]) })); }
+function region(S, ks, R, ph, part) { const W = ks.map(k => wedge(S, k, R, ph, part, ks)); return W.map(w => ({ w, polys: minus([w.ring], [S.O]) })); }
 function prepareMains(S, est) { // no gap between two Main Streets may get too wide
   const c = S.center, A = m => norm(ang(sub(m.q, c)));
   for (let guard = 0; guard < 8; guard++) {
@@ -118,7 +119,7 @@ function laterPhase(S, ph, last) {
   const idx = S.phases.length, before = S.total, kinds = Object.entries(ph.kinds), main = kinds[0][0], era = KINDS[main].era; ph = { grow: 'along', split: 'sides', park: 'old', edge: 'rows', ...ph }; // chosen by the owner
   const gross = 1 / kinds.reduce((t, [k, s]) => t + s / KINDS[k].gross, 0), need0 = ph.target / gross * 1e4, rO = Math.sqrt(area(S.O) / Math.PI), wb = ph.border || (era === 'v' ? 9 : 16); S.mw = era === 'v' ? 12 : S.mainW;
   prepareMains(S, Math.sqrt((need0 + area(S.O)) / Math.PI) * .95);
-  const M = S.mains, all = M.map((_, i) => i), dMin = era === 'v' ? 165 : 170, dMax = era === 'v' ? 300 : 520, areaAt = (ks, R, part) => region(S, ks, R, ph, part).reduce((t, x) => t + sum(x.polys), 0);
+  const M = S.mains, all = M.map((_, i) => i), dMin = era === 'v' ? 165 : S.o.dMin || 170, dMax = era === 'v' ? 300 : S.o.dMax || 520, areaAt = (ks, R, part) => region(S, ks, R, ph, part).reduce((t, x) => t + sum(x.polys), 0);
   const solve = (ks, A, part) => { let lo = 40, hi = 3000; for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; areaAt(ks, m, part) < A ? lo = m : hi = m; } return (lo + hi) / 2; };
   const mid = k => { const a = ang(sub(M[k].q, S.center)); return a + (norm(ang(sub(M[(k + 1) % M.length].q, S.center)) - a) || TAU) / 2; }, depthOf = (ks, R) => ks.reduce((t, k) => t + R - rayOut(S.center, dirOf(mid(k)), S.O), 0) / ks.length;
   let ks = all, part = 0, pref = ph.side !== undefined ? ph.side : rnd(S.o.seed, 'side', idx) * TAU, need = need0;

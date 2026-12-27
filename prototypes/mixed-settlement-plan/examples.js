@@ -5,11 +5,16 @@ const mix = { tenements: .45, rows: .4, villas: .15 }, town = x => [{ form: 'gro
 const bor = (a, b) => [{ form: 'green', target: 22 }, { target: 700, kinds: { tenements: .8, rows: .2 }, grow: 'along', ...a }, { target: 350, kinds: { inner_city: .5, apartments: .5 }, ...b }];
 root.EXAMPLES = { village: { phases: vil }, town: { phases: town({ grow: 'along' }) }, borough: { borough: true, phases: bor() } };
 const small5 = [{ form: 'grown', target: 130, rank: 1 }, ...Array.from({ length: 5 }, () => ({ target: 140, kinds: { tenements: .6, rows: .4 } }))];
+const calm = { ragged: .07, soft: .07 }, ring = { ...calm, taper: .6, dMin: 120, dMax: 350 }, crescent = { ...calm, taper: .3, dMin: 170, dMax: 230 };
 root.TABS = {
   chosen: { name: 'Chosen', m: 1500, mode: 'parts', names: 0, v: [
     { id: '1', t: 'Village with a new edge', d: 'A village of 150, then 120 and 100 at the edge.', seed: 2, o: { phases: vil } },
     { id: '2', t: 'Small town', d: 'An old centre of 130, then 900 of the Gründerzeit in three District Kinds.', seed: 3, o: { phases: town() } },
     { id: '3', t: 'Borough with a village inside', d: 'A village of 22, then 700 of the Gründerzeit, then 350 Contemporary ones.', seed: 1, o: { borough: true, phases: bor() } }] },
+  round: { name: '10 Rounder Borough', m: 1500, ref: 'rixdorf', mode: 'eras', v: [
+    { id: 'W', t: 'As it was', d: 'The last Phase takes as few sides as possible and sticks out.', seed: 1, o: { borough: true, phases: bor() } },
+    { id: 'X', t: 'Closed ring', d: 'The last Phase goes all round, in a thinner ring. The whole outline is calmer.', seed: 1, o: { ...ring, borough: true, phases: bor() } },
+    { id: 'Y', t: 'Crescent', d: 'The last Phase covers part of the way round, at most 230 m deep, and gets thinner towards its ends.', seed: 1, o: { ...crescent, borough: true, phases: bor() } }] },
   growth: { name: '1 Growth, B but softer', m: 1300, ref: 'naumburg', v: [
     { id: 'B1', t: 'Softer', d: 'Along the Main Streets the town reaches 10 % further than on average, between them 10 % less.', o: { phases: town() } },
     { id: 'B2', t: 'Softest', d: 'Only 5 % further and 5 % less.', o: { soft: .05, phases: town({ grow: 'along' }) } }] },
