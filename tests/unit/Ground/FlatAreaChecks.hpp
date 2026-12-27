@@ -153,6 +153,7 @@ inline std::string FaultOf(std::span<const Ring> area, double heightM, const Gri
         const auto east = static_cast<std::int64_t>(point.mPosition[0] * kGridUnitsPerMetre);
         const auto north = static_cast<std::int64_t>(-point.mPosition[2] * kGridUnitsPerMetre);
         if (static_cast<float>(east) != point.mPosition[0] * kGridUnitsPerMetre ||
+            static_cast<float>(north) != -point.mPosition[2] * kGridUnitsPerMetre ||
             !areaPoints.contains({east, north})) {
             return "a point isn't a point of the area";
         }
