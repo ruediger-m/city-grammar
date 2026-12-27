@@ -51,6 +51,9 @@ namespace {
 // Positions and heights that `float` rounds, in metres.
 constexpr double kFloatM = 1e-5;
 
+// How far a building at the edge of the grid may lie from the same one at its origin, in metres.
+constexpr double kFarM = 1e-4;
+
 // Volumes, in cubic metres.
 constexpr double kVolume = 1e-3;
 
@@ -363,6 +366,34 @@ TEST(BuildingMesh, TheLTUAndHShapesGetEveryRoof) {
     }
 }
 
+namespace {
+
+// Adds a triangle with its own points, all with one normal.
+void AddTriangle(BuildingMesh& mesh, const std::array<std::array<float, 3>, 3>& corners,
+                 const std::array<float, 3>& normal) {
+    const auto at = static_cast<std::uint32_t>(mesh.mPoints.size());
+    for (const std::array<float, 3>& corner : corners) {
+        mesh.mPoints.push_back({.mPosition = corner, .mNormal = normal});
+    }
+    mesh.mTriangles.push_back({at, at + 1, at + 2});
+}
+
+// Adds a flat triangle 1 cm wide, 20 m up, facing up and again facing down, so the mesh stays
+// closed. Its lowest side runs east to west `insideM` south of the point, which lies inside it
+// where `insideM` is above zero and outside where it is below.
+void AddFlatPair(BuildingMesh& mesh, const MeshChecks::GroundPoint& point, double insideM) {
+    const auto at = [](double eastM, double northM) {
+        return std::array<float, 3>{static_cast<float>(eastM), 20.0F, static_cast<float>(-northM)};
+    };
+    const std::array<float, 3> a = at(point.mEast - 0.005, point.mNorth - insideM);
+    const std::array<float, 3> b = at(point.mEast + 0.005, point.mNorth - insideM);
+    const std::array<float, 3> c = at(point.mEast, point.mNorth - insideM + 0.01);
+    AddTriangle(mesh, {a, b, c}, {0.0F, 1.0F, 0.0F});
+    AddTriangle(mesh, {a, c, b}, {0.0F, -1.0F, 0.0F});
+}
+
+} // namespace
+
 TEST(BuildingMesh, TheTestsOwnCheckFindsKnownMistakes) {
     const Building building = Example("gabled 10 x 8");
     const BuildingMesh mesh = SoundMesh(building);
@@ -417,6 +448,33 @@ TEST(BuildingMesh, TheTestsOwnCheckFindsKnownMistakes) {
         }
     }
     expectFault(insideOut, "the volume isn't above zero");
+    // A floor under the walls: the sides along their bottom then have a side back.
+    BuildingMesh floored = mesh;
+    {
+        const auto at = static_cast<std::uint32_t>(floored.mPoints.size());
+        for (const GridPoint& point : building.mOutline) {
+            floored.mPoints.push_back(
+                {.mPosition = {static_cast<float>(CityGrammar::Detail::GuToMetres(point.mEast)),
+                               static_cast<float>(building.mWallBottomM),
+                               -static_cast<float>(CityGrammar::Detail::GuToMetres(point.mNorth))},
+                 .mNormal = {0.0F, -1.0F, 0.0F}});
+        }
+        // Clockwise seen from above, so counter-clockwise from below.
+        floored.mTriangles.push_back({at, at + 2, at + 1});
+        floored.mTriangles.push_back({at, at + 3, at + 2});
+    }
+    expectFault(floored, "sides back");
+    // A small flat triangle above the roof beside every point of the coverage check, both ways
+    // round, so that each point lies near a side and none is tried.
+    BuildingMesh crowded = mesh;
+    const std::vector<MeshChecks::GroundPoint> outline = MeshChecks::OutlineOf(building);
+    for (int i = 0; i <= MeshChecks::kLattice; ++i) {
+        for (int j = 0; j <= MeshChecks::kLattice; ++j) {
+            AddFlatPair(crowded, MeshChecks::LatticePoint(outline, i, j),
+                        -0.5 * MeshChecks::kNearSideM);
+        }
+    }
+    expectFault(crowded, "the coverage was tried at only 0 points");
     // A roof that covers the outline twice: a closed box above the roof. And one that covers
     // ground outside it: the same box in the notch of an L.
     for (const auto& [name, eastM, northM] :
@@ -454,6 +512,56 @@ TEST(BuildingMesh, TheTestsOwnCheckFindsKnownMistakes) {
     }
 }
 
+TEST(BuildingMesh, TheTestsOwnCheckHoldsItsTolerancesOnBothSides) {
+    const Building building = Example("gabled 10 x 8");
+    const BuildingMesh mesh = SoundMesh(building);
+    // A normal of nearly unit length passes, and one a little longer than the tolerance doesn't.
+    for (const auto& [scale, fault] :
+         {std::pair{1.0 + (0.5 * MeshChecks::kUnitTolerance), ""},
+          std::pair{1.0 + (2.0 * MeshChecks::kUnitTolerance), "a normal isn't of unit length"}}) {
+        BuildingMesh scaled = mesh;
+        for (float& value : scaled.mPoints.front().mNormal) {
+            value = static_cast<float>(static_cast<double>(value) * scale);
+        }
+        EXPECT_EQ(MeshChecks::FaultOf(scaled, building), fault) << scale;
+    }
+    // An upright sliver inside the building, both ways round with one normal, so that one of its
+    // triangles faces inwards. Its normal counts only where it is thicker than kThinSquareM.
+    constexpr float kHeightM = 0x1p-23F; // one step of a `float` between 1 and 2
+    for (const auto& [factor, fault] :
+         {std::pair{0.8, ""}, std::pair{1.2, "has a normal that points inwards"}}) {
+        const auto lengthM =
+            static_cast<float>(factor * MeshChecks::kThinSquareM / static_cast<double>(kHeightM));
+        const std::array<float, 3> a{5.0F, 1.0F, -4.0F};
+        const std::array<float, 3> b{5.0F + lengthM, 1.0F, -4.0F};
+        const std::array<float, 3> c{5.0F, 1.0F + kHeightM, -4.0F};
+        BuildingMesh sliver = mesh;
+        AddTriangle(sliver, {a, b, c}, {0.0F, 0.0F, 1.0F});
+        AddTriangle(sliver, {a, c, b}, {0.0F, 0.0F, 1.0F});
+        const std::string found = MeshChecks::FaultOf(sliver, building);
+        if (std::string(fault).empty()) {
+            EXPECT_EQ(found, "") << factor;
+        } else {
+            EXPECT_NE(found.find(fault), std::string::npos) << factor << " / " << found;
+        }
+    }
+    // A small flat triangle above the roof, both ways round, around a point that the coverage
+    // check tries, which it then covers twice facing up and once facing down. The check skips the
+    // point where a side of the triangle lies nearer than kNearSideM.
+    const MeshChecks::GroundPoint tried =
+        MeshChecks::LatticePoint(MeshChecks::OutlineOf(building), 5, 5);
+    for (const auto& [factor, fault] : {std::pair{0.5, ""}, std::pair{2.0, "the roof covers"}}) {
+        BuildingMesh covered = mesh;
+        AddFlatPair(covered, tried, factor * MeshChecks::kNearSideM);
+        const std::string found = MeshChecks::FaultOf(covered, building);
+        if (std::string(fault).empty()) {
+            EXPECT_EQ(found, "") << factor;
+        } else {
+            EXPECT_NE(found.find(fault), std::string::npos) << factor << " / " << found;
+        }
+    }
+}
+
 TEST(BuildingMesh, TheLogSaysWhenARoofCantBeMade) {
     // Shared walls all round leave no edge to slope, so neither the mansard nor a simpler sloping
     // roof can be made.
@@ -480,21 +588,38 @@ TEST(BuildingMesh, TheLogSaysWhenARoofCantBeMade) {
 
 namespace {
 
-// Each piece kind's count, and the positions of all points, both ways within a tolerance, after
-// the first mesh's are moved by `toOther`.
+// Pieces of one kind whose areas seen from above differ by no more than this, in square metres,
+// count as the same.
+constexpr double kSameAreaSquareM = 1e-3;
+
+// How the first mesh differs from the other, after its points are moved by `toOther`, or nothing:
+// in the roof made, in the count or the area seen from above of a piece kind, or in a point that
+// has none within `toleranceM` on each axis in the other mesh, either way round.
 template <typename Transform>
-void ExpectSameMesh(const BuildingMesh& mesh, const BuildingMesh& other, double toleranceM,
-                    Transform toOther) {
-    EXPECT_EQ(mesh.mRoof, other.mRoof);
+std::string DifferenceOf(const BuildingMesh& mesh, const BuildingMesh& other, double toleranceM,
+                         Transform toOther) {
+    if (mesh.mRoof != other.mRoof) {
+        return std::string("the roofs differ: ") + CityGrammar::Detail::NameOf(mesh.mRoof) +
+               " and " + CityGrammar::Detail::NameOf(other.mRoof);
+    }
     for (const PieceKind kind :
          {PieceKind::WallBelowEaves, PieceKind::WallAboveEaves, PieceKind::Upright,
           PieceKind::FirstSlope, PieceKind::SecondSlope, PieceKind::FlatRoof, PieceKind::Parapet}) {
-        EXPECT_EQ(PiecesOf(mesh, kind), PiecesOf(other, kind));
-        EXPECT_NEAR(AreaOf(mesh, kind), AreaOf(other, kind), 1e-3);
+        const std::string name = std::to_string(static_cast<int>(kind));
+        if (PiecesOf(mesh, kind) != PiecesOf(other, kind)) {
+            return "the count of pieces of kind " + name + " differs";
+        }
+        if (std::fabs(AreaOf(mesh, kind) - AreaOf(other, kind)) > kSameAreaSquareM) {
+            return "the area of pieces of kind " + name + " differs";
+        }
     }
     std::vector<std::array<float, 3>> moved;
     for (const MeshPoint& point : mesh.mPoints) {
         moved.push_back(toOther(point.mPosition));
+    }
+    std::vector<std::array<float, 3>> others;
+    for (const MeshPoint& point : other.mPoints) {
+        others.push_back(point.mPosition);
     }
     const auto near = [toleranceM](const std::array<float, 3>& a, const std::array<float, 3>& b) {
         for (std::size_t i = 0; i < 3; ++i) {
@@ -504,19 +629,20 @@ void ExpectSameMesh(const BuildingMesh& mesh, const BuildingMesh& other, double 
         }
         return true;
     };
-    const auto expectEach = [&near](const auto& points, const auto& others) {
-        for (const std::array<float, 3>& point : points) {
-            EXPECT_TRUE(std::any_of(others.begin(), others.end(),
-                                    [&](const std::array<float, 3>& o) { return near(point, o); }))
-                << "(" << point[0] << ", " << point[1] << ", " << point[2] << ")";
+    for (const auto& [points, them] : {std::pair{&moved, &others}, std::pair{&others, &moved}}) {
+        for (const std::array<float, 3>& point : *points) {
+            if (std::none_of(them->begin(), them->end(),
+                             [&](const std::array<float, 3>& o) { return near(point, o); })) {
+                return "no point near (" + std::to_string(point[0]) + ", " +
+                       std::to_string(point[1]) + ", " + std::to_string(point[2]) + ")";
+            }
         }
-    };
-    std::vector<std::array<float, 3>> others;
-    for (const MeshPoint& point : other.mPoints) {
-        others.push_back(point.mPosition);
     }
-    expectEach(moved, others);
-    expectEach(others, moved);
+    return "";
+}
+
+std::array<float, 3> Unmoved(const std::array<float, 3>& position) {
+    return position;
 }
 
 // The buildings whose ridge doesn't depend on which edge comes first: every shape of the corpus
@@ -548,6 +674,35 @@ std::vector<Building> BuildingsThatDontDependOnTheirStart() {
 
 } // namespace
 
+TEST(BuildingMesh, TheSamenessCheckHoldsItsTolerancesOnBothSides) {
+    const BuildingMesh mesh = SoundMesh(Example("flat 10 x 8"));
+    // Every point moved a little less than the tolerance, and a little more.
+    for (const auto& [factor, same] : {std::pair{0.8, true}, std::pair{1.2, false}}) {
+        const double byM = factor * kFarM;
+        const std::string difference =
+            DifferenceOf(mesh, mesh, kFarM, [byM](std::array<float, 3> p) {
+                p[0] = static_cast<float>(static_cast<double>(p[0]) + byM);
+                return p;
+            });
+        EXPECT_EQ(difference.empty(), same) << factor << " / " << difference;
+    }
+    // Flat roofs one grid unit wider than the other, whose areas differ by less than
+    // kSameAreaSquareM where they are 0.9 m deep, and by more where they are 1.2 m deep.
+    for (const auto& [depthM, same] : {std::pair{0.9, true}, std::pair{1.2, false}}) {
+        const double widthM = 10.0;
+        const double wider = widthM + (1.0 / static_cast<double>(kGridUnitsPerMetre));
+        const auto flat = [depthM](double eastM) {
+            return SoundMesh(Make(Rectangle(0, 0, eastM, depthM), ExampleBuildings::Free(4),
+                                  RoofKind::Flat, 1.0));
+        };
+        const std::string difference = DifferenceOf(flat(widthM), flat(wider), 0.01, Unmoved);
+        EXPECT_EQ(difference.empty(), same) << depthM << " / " << difference;
+        if (!same) {
+            EXPECT_NE(difference.find("the area"), std::string::npos) << difference;
+        }
+    }
+}
+
 TEST(BuildingMesh, ABuildingIsTheSameMirroredMovedOrStartedElsewhere) {
     constexpr std::int64_t kEastGu = 123'456'789;
     constexpr std::int64_t kNorthGu = -98'765'432;
@@ -562,15 +717,17 @@ TEST(BuildingMesh, ABuildingIsTheSameMirroredMovedOrStartedElsewhere) {
         for (std::size_t edge = 0; edge < count; ++edge) {
             mirrored.mSides[edge] = building.mSides[(2 * count - 2 - edge) % count];
         }
-        ExpectSameMesh(mesh, SoundMesh(mirrored), kFloatM, [](std::array<float, 3> p) {
-            p[0] = -p[0];
-            return p;
-        });
+        EXPECT_EQ(DifferenceOf(mesh, SoundMesh(mirrored), kFloatM,
+                               [](std::array<float, 3> p) {
+                                   p[0] = -p[0];
+                                   return p;
+                               }),
+                  "");
         // Moved, with its zero point.
         Building moved = building;
         moved.mOutline = SkeletonOutlines::Moved(building.mOutline, kEastGu, kNorthGu);
         moved.mZero = {.mEast = kEastGu, .mNorth = kNorthGu};
-        ExpectSameMesh(mesh, SoundMesh(moved), kFloatM, [](std::array<float, 3> p) { return p; });
+        EXPECT_EQ(DifferenceOf(mesh, SoundMesh(moved), kFloatM, Unmoved), "");
         // Started at each of its other points.
         for (std::size_t first = 1; first < count; ++first) {
             Building started = building;
@@ -578,8 +735,7 @@ TEST(BuildingMesh, ABuildingIsTheSameMirroredMovedOrStartedElsewhere) {
             for (std::size_t edge = 0; edge < count; ++edge) {
                 started.mSides[edge] = building.mSides[(first + edge) % count];
             }
-            ExpectSameMesh(mesh, SoundMesh(started), kFloatM,
-                           [](std::array<float, 3> p) { return p; });
+            EXPECT_EQ(DifferenceOf(mesh, SoundMesh(started), kFloatM, Unmoved), "");
         }
     }
 }
@@ -597,8 +753,7 @@ TEST(BuildingMesh, ABuildingAtTheEdgeOfTheGridIsAsPreciseAsAtItsOrigin) {
             Building far = building;
             far.mOutline = SkeletonOutlines::Moved(building.mOutline, eastGu, northGu);
             far.mZero = {.mEast = eastGu, .mNorth = northGu};
-            ExpectSameMesh(SoundMesh(building), SoundMesh(far), 1e-4,
-                           [](std::array<float, 3> p) { return p; });
+            EXPECT_EQ(DifferenceOf(SoundMesh(building), SoundMesh(far), kFarM, Unmoved), "");
         }
     }
 }

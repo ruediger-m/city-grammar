@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <string>
 #include <utility>
@@ -147,6 +148,23 @@ constexpr double kNearSideM = 1e-4;
 constexpr double kUnitTolerance = 1e-5;
 constexpr double kThinSquareM = 1e-9;
 
+/// Sample point (i, j) of the coverage check, for i and j from 0 to kLattice: from a little
+/// outside the outline's box to a little beyond it.
+inline GroundPoint LatticePoint(const std::vector<GroundPoint>& outline, int i, int j) {
+    double lowEast = std::numeric_limits<double>::infinity();
+    double highEast = -lowEast;
+    double lowNorth = lowEast;
+    double highNorth = -lowEast;
+    for (const GroundPoint& point : outline) {
+        lowEast = std::min(lowEast, point.mEast);
+        highEast = std::max(highEast, point.mEast);
+        lowNorth = std::min(lowNorth, point.mNorth);
+        highNorth = std::max(highNorth, point.mNorth);
+    }
+    return {.mEast = lowEast + ((highEast - lowEast) * ((i - 0.4142) / (kLattice - 2.0))),
+            .mNorth = lowNorth + ((highNorth - lowNorth) * ((j - 0.7321) / (kLattice - 2.0)))};
+}
+
 /// What is wrong with a building's mesh, the first fault found, or nothing:
 /// - an index outside the points;
 /// - a triangle with two corners at one point;
@@ -216,18 +234,7 @@ inline std::string FaultOf(const BuildingMesh& mesh, const Building& building) {
     if (!(VolumeOf(mesh, building) > 0.0)) {
         return "the normals point inwards: the volume isn't above zero";
     }
-    // The roof seen from above: every triangle that faces up or down.
     const std::vector<GroundPoint> outline = OutlineOf(building);
-    double lowEast = outline[0].mEast;
-    double highEast = lowEast;
-    double lowNorth = outline[0].mNorth;
-    double highNorth = lowNorth;
-    for (const GroundPoint& point : outline) {
-        lowEast = std::min(lowEast, point.mEast);
-        highEast = std::max(highEast, point.mEast);
-        lowNorth = std::min(lowNorth, point.mNorth);
-        highNorth = std::max(highNorth, point.mNorth);
-    }
     // The triangles that face up or down, seen from above, with their boxes.
     struct Flat {
         std::array<GroundPoint, 3> mCorners;
@@ -258,10 +265,7 @@ inline std::string FaultOf(const BuildingMesh& mesh, const Building& building) {
     int tried = 0;
     for (int i = 0; i <= kLattice; ++i) {
         for (int j = 0; j <= kLattice; ++j) {
-            // From a little outside the box to a little beyond it.
-            const GroundPoint point{
-                .mEast = lowEast + ((highEast - lowEast) * ((i - 0.4142) / (kLattice - 2.0))),
-                .mNorth = lowNorth + ((highNorth - lowNorth) * ((j - 0.7321) / (kLattice - 2.0)))};
+            const GroundPoint point = LatticePoint(outline, i, j);
             bool nearSide = false;
             for (std::size_t k = 0; k < outline.size() && !nearSide; ++k) {
                 nearSide = DistanceToSegment(point, outline[k], outline[(k + 1) % outline.size()]) <
