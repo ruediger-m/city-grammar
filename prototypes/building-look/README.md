@@ -13,7 +13,7 @@ Throwaway code for [Prototype: the 3D look of the buildings](https://github.com/
 - `data/`: three Layouts from [the mixed Settlement prototype](https://github.com/ruediger-m/city-grammar/tree/prototype/mixed-settlement-plan/prototypes/mixed-settlement-plan)
 - `tools/export-layout.html` and `tools/unpack.py`: how `data/` was made. The page has to lie in the folder of that prototype and be opened with `#0`, `#1` or `#2`
 - `tools/sheet.py`, `tools/grid.py`: put screenshots next to each other
-- `round1-*.jpg`: the three directions. `round2-*.jpg`: direction B with fresher colours, and the choices for roofs, windows, churches, trees and detail
+- `round1-*.jpg`: the three directions. `round2-*.jpg`: direction B with fresher colours, and the choices for roofs, windows, churches, trees and detail. `round2-simple.jpg`: only walls and roofs, as in the "simple" export
 
 Screenshots: `godot --path . -- --shoot=out --looks=A,B,C --shots=old,town:10:-20:170:34:20:street`. A shot is a place, and then the point to look at, distance, height angle, direction and a name.
 
