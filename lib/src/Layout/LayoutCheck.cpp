@@ -131,6 +131,12 @@ void CheckIndices(const Layout& layout, Mistakes& mistakes) {
         }
         if (lot.has_value() && *lot >= layout.mLots.size()) {
             Report(mistakes, Kind::IndexOutOfRange, element, At(LayoutElement::Lot, *lot));
+        } else if (lot.has_value() && block < layout.mBlocks.size() &&
+                   layout.mLots[*lot].mBlock < layout.mBlocks.size() &&
+                   layout.mLots[*lot].mBlock != block) {
+            // A Block out of range is reported above. MeasureLayout counts the land for the
+            // District of its Block, so the Lot has to be in that Block.
+            Report(mistakes, Kind::LotNotInItsBlock, element, At(LayoutElement::Lot, *lot));
         }
     };
     for (std::size_t i = 0; i < layout.mOpenLand.size(); ++i) {
@@ -574,6 +580,8 @@ std::string Describe(const LayoutMistake& mistake) {
         return std::format("{} hasn't one neighbour's eaves entry for each edge", first);
     case Kind::WallLineTooShort:
         return std::format("{} has fewer than two points", first);
+    case Kind::LotNotInItsBlock:
+        return std::format("{} names {}, which isn't in its Block", first, second);
     case Kind::BuildingsOverlap:
         return std::format("{} and {} overlap", first, second);
     case Kind::LotAwayFromStreets:

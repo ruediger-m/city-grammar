@@ -352,6 +352,19 @@ TEST(LayoutCheck, FindsAWallLineOfFewerThanTwoPoints) {
                                        "wall line 1 has fewer than two points"}));
 }
 
+TEST(LayoutCheck, FindsOpenLandOrAWallLineWhoseLotIsInAnotherBlock) {
+    Layout layout = Example();
+    ASSERT_GE(layout.mBlocks.size(), 2U);
+    // Lot 0 is in Block 0, which the first open land and wall line name.
+    ASSERT_EQ(layout.mLots[0].mBlock, 0U);
+    layout.mOpenLand[0].mBlock = 1;
+    layout.mOpenLand[0].mLot = 0;
+    layout.mWalls[0].mBlock = 1;
+    layout.mWalls[0].mLot = 0;
+    EXPECT_EQ(Mistakes(layout), (Lines{"open land 0 names Lot 0, which isn't in its Block",
+                                       "wall line 0 names Lot 0, which isn't in its Block"}));
+}
+
 TEST(LayoutCheck, ChecksNoGeometryWhenTheDataHasMistakes) {
     Layout layout = Example();
     layout.mFootprints[1].mOutline = layout.mFootprints[0].mOutline;

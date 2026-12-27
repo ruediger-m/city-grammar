@@ -79,6 +79,8 @@ struct LayoutMistake {
         NeighbourEavesNotOnePerEdge,
         /// Wall line mFirst has fewer than two points.
         WallLineTooShort,
+        /// Open land or wall line mFirst names Lot mSecond, which isn't in the Block it names.
+        LotNotInItsBlock,
 
         // The geometry.
 
