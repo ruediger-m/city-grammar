@@ -138,13 +138,20 @@ jobs:
           # 2. The standards: docs/coding-conventions.md, docs/adr/ and
           #    GLOSSARY.md, in the checkout.
           # 3. The spec. Whatever issue this PR closes — found in the PR body,
-          #    which is the one thing here we do read from the PR. If there is
-          #    no `Closes #n`, the Spec axis reports "no spec available"
-          #    rather than inventing one.
+          #    which is the one thing here we do read from the PR. With no
+          #    `Closes #n`, the Spec axis reports "no spec available" rather
+          #    than inventing one. The agent is not given the body, so the file
+          #    says which case it is: a `No ticket` line, which is a valid
+          #    answer and not a finding, or neither line. A reason may follow
+          #    `No ticket` after a full stop or colon. It comes first, because
+          #    a sentence can mention a `Closes #n`.
           gh pr view "$PR_NUMBER" --json body --jq .body > /tmp/pr-body.md
           issue=$(grep -oiE '(closes|fixes|resolves) #[0-9]+' /tmp/pr-body.md \
             | head -n1 | grep -oE '[0-9]+' || true)
-          if [ -n "$issue" ]; then
+          if grep -qiE '^[[:space:]]*no ticket([.:]|[[:space:]]*$)' /tmp/pr-body.md; then
+            echo "No spec to check: the author declared that this PR has no ticket. That is allowed, and not a finding." \
+              > /tmp/review-spec.md
+          elif [ -n "$issue" ]; then
             gh issue view "$issue" --json number,title,body \
               --jq '"# Ticket #" + (.number|tostring) + ": " + .title + "\n\n" + .body' \
               > /tmp/review-spec.md

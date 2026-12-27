@@ -13,7 +13,9 @@ namespace {
 constexpr std::array<std::string_view, 4> kRanks = {"village", "small_town", "middle_sized_town",
                                                     "big_city"};
 constexpr std::array<std::string_view, 2> kRegions = {"north", "centre_and_south"};
-constexpr std::array<std::string_view, 3> kRoofs = {"flat", "gabled", "hipped"};
+// In the order of RoofKind.
+constexpr std::array<std::string_view, 5> kRoofs = {"flat", "gabled", "hipped", "mansard",
+                                                    "steep_to_street"};
 constexpr std::array<std::string_view, 3> kBuildingParts = {"main_building", "side_wing",
                                                             "rear_building"};
 constexpr std::array<std::string_view, 3> kWallFaces = {"street", "courtyard", "neighbour"};
@@ -131,6 +133,28 @@ constexpr std::array kShapes = {
     Shape{.mName = "Playground", .mSection = Section::Placement},
     Shape{.mName = "Window", .mSection = Section::Buildings},
     Shape{.mName = "Shops", .mSection = Section::Buildings},
+    // A piece of wall or roof with nothing on it.
+    Shape{.mName = "Plain", .mSection = Section::Buildings},
+    Shape{.mName = "Door", .mSection = Section::Buildings},
+    // A gate that a cart can pass, to the courtyard or into a barn.
+    Shape{.mName = "Gateway", .mSection = Section::Buildings},
+    Shape{.mName = "ShutteredWindow", .mSection = Section::Buildings},
+    // A window in timber framing.
+    Shape{.mName = "TimberWindow", .mSection = Section::Buildings},
+    // Timber framing without a window.
+    Shape{.mName = "TimberWall", .mSection = Section::Buildings},
+    // A tall window with a balcony in front.
+    Shape{.mName = "Balcony", .mSection = Section::Buildings},
+    // A strip that sticks out under the eaves.
+    Shape{.mName = "Cornice", .mSection = Section::Buildings},
+    // A flat strip between two storeys.
+    Shape{.mName = "Band", .mSection = Section::Buildings},
+    // A small window with a roof of its own, on a roof.
+    Shape{.mName = "Dormer", .mSection = Section::Buildings},
+    // Near the ridge.
+    Shape{.mName = "Chimney", .mSection = Section::Buildings},
+    // They fill their piece of the roof.
+    Shape{.mName = "SolarPanels", .mSection = Section::Buildings},
 };
 
 } // namespace
@@ -172,6 +196,10 @@ std::vector<std::string> FactsIn(Section section) noexcept {
 
 std::span<const std::string_view> AmenityNames() noexcept {
     return std::span<const std::string_view>(kAmenityWords).subspan(1);
+}
+
+std::span<const std::string_view> RoofNames() noexcept {
+    return kRoofs;
 }
 
 std::span<const Shape> Shapes() noexcept {
