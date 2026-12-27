@@ -28,9 +28,9 @@ void Terminate(godot::ModuleInitializationLevel /*level*/) {}
 extern "C" GDExtensionBool GDE_EXPORT
 CityGrammarInit(GDExtensionInterfaceGetProcAddress getProcAddress,
                 GDExtensionClassLibraryPtr library, GDExtensionInitialization* initialisation) {
-    godot::GDExtensionBinding::InitObject init(getProcAddress, library, initialisation);
-    init.register_initializer(Initialise);
-    init.register_terminator(Terminate);
-    init.set_minimum_library_initialization_level(godot::MODULE_INITIALIZATION_LEVEL_SCENE);
-    return init.init();
+    godot::GDExtensionBinding::InitObject binding(getProcAddress, library, initialisation);
+    binding.register_initializer(Initialise);
+    binding.register_terminator(Terminate);
+    binding.set_minimum_library_initialization_level(godot::MODULE_INITIALIZATION_LEVEL_SCENE);
+    return binding.init();
 }
