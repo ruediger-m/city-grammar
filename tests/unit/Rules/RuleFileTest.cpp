@@ -1,5 +1,6 @@
 #include "Rules/RuleFile.hpp"
 
+#include "RuleFileChecks.hpp"
 #include "Rules/Notation.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -9,8 +10,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -32,15 +31,16 @@ using CityGrammar::Detail::Shares;
 using CityGrammar::Detail::SideKind;
 using CityGrammar::Detail::SizeKind;
 using CityGrammar::Detail::SliderUnit;
-using CityGrammar::Detail::Technique;
 using CityGrammar::Detail::ValueKind;
+using RuleFileChecks::FindRule;
+using RuleFileChecks::Keys;
+using RuleFileChecks::ReadTestRules;
+using RuleFileChecks::RuleNames;
 
 namespace {
 
 std::string ReadExample() {
-    std::ifstream file(CITY_GRAMMAR_TEST_RULES "/example.toml", std::ios::binary);
-    EXPECT_TRUE(file.good());
-    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    return ReadTestRules("example.toml");
 }
 
 // A small file without mistakes, which the tests below change in one place.
@@ -125,31 +125,6 @@ Error ExpectMistake(std::string_view text, Where where, std::string_view message
     EXPECT_EQ(error.mColumn, where.mColumn) << error.mMessage;
     EXPECT_NE(error.mMessage.find(message), std::string::npos) << error.mMessage;
     return error;
-}
-
-const RuleDefinition* FindRule(const std::vector<RuleDefinition>& rules, std::string_view name) {
-    for (const RuleDefinition& rule : rules) {
-        if (rule.mName == name) {
-            return &rule;
-        }
-    }
-    return nullptr;
-}
-
-std::vector<std::string> Names(const std::vector<RuleDefinition>& rules) {
-    std::vector<std::string> names;
-    for (const RuleDefinition& rule : rules) {
-        names.push_back(rule.mName);
-    }
-    return names;
-}
-
-std::vector<std::string> Keys(const Technique& technique) {
-    std::vector<std::string> keys;
-    for (const auto& value : technique.mValues) {
-        keys.push_back(value.mKey);
-    }
-    return keys;
 }
 
 // ---- The example
@@ -241,7 +216,7 @@ TEST(RuleFile, ReadsEveryValueOfTenementsInTheExample) {
     EXPECT_TRUE(
         std::holds_alternative<CityGrammar::Detail::Calculation>(kind.mStoreys[2].mDo.mValue));
 
-    EXPECT_EQ(Names(kind.mPlacementRules), (std::vector<std::string>{"Lot", "Yard", "Court"}));
+    EXPECT_EQ(RuleNames(kind.mPlacementRules), (std::vector<std::string>{"Lot", "Yard", "Court"}));
     const RuleDefinition* yard = FindRule(kind.mPlacementRules, "Yard");
     ASSERT_NE(yard, nullptr);
     ASSERT_EQ(yard->mCases.size(), 2U);
@@ -271,7 +246,7 @@ TEST(RuleFile, ReadsEveryValueOfTenementsInTheExample) {
     EXPECT_EQ(courtCut.mParts[0].mShape.mText, "SideWing");
     EXPECT_EQ(courtCut.mParts[1].mKind, SizeKind::Rest);
 
-    EXPECT_EQ(Names(kind.mBuildingsRules),
+    EXPECT_EQ(RuleNames(kind.mBuildingsRules),
               (std::vector<std::string>{"StreetWall", "GroundFloor", "Floor"}));
     const RuleDefinition* ground = FindRule(kind.mBuildingsRules, "GroundFloor");
     ASSERT_NE(ground, nullptr);
@@ -335,9 +310,9 @@ TEST(RuleFile, RowsTakeOverWhatTheyDontSayThemselves) {
     // Taken over from tenements.
     ASSERT_EQ(rows.mChoices.size(), 1U);
     EXPECT_EQ(rows.mChoices[0].mName, "colour");
-    EXPECT_EQ(Names(rows.mBuildingsRules),
+    EXPECT_EQ(RuleNames(rows.mBuildingsRules),
               (std::vector<std::string>{"StreetWall", "GroundFloor", "Floor"}));
-    EXPECT_EQ(Names(rows.mPlacementRules), (std::vector<std::string>{"Lot", "Yard", "Court"}));
+    EXPECT_EQ(RuleNames(rows.mPlacementRules), (std::vector<std::string>{"Lot", "Yard", "Court"}));
     const RuleDefinition* lot = FindRule(rows.mPlacementRules, "Lot");
     ASSERT_NE(lot, nullptr);
     EXPECT_EQ(lot->mCases.at(0).mDo.mPosition.mLine, 26);
