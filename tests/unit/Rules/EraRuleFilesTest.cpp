@@ -753,9 +753,10 @@ TEST(EraRuleFiles, ReadsTheRoofsOfGruenderzeit) {
 TEST(EraRuleFiles, ReadsTheRoofsOfContemporary) {
     const std::optional<RuleFile> file = ReadRules("contemporary.toml");
     ASSERT_TRUE(file.has_value());
-    ExpectRoofs(*file, {{.mKind = "apartments", .mRoof = "flat", .mRoofPitch = ""},
-                        {.mKind = "inner_city", .mRoof = "flat", .mRoofPitch = ""},
-                        {.mKind = "village_edge", .mRoof = "gabled", .mRoofPitch = "0.75"}});
+    ASSERT_NO_FATAL_FAILURE(
+        ExpectRoofs(*file, {{.mKind = "apartments", .mRoof = "flat", .mRoofPitch = ""},
+                            {.mKind = "inner_city", .mRoof = "flat", .mRoofPitch = ""},
+                            {.mKind = "village_edge", .mRoof = "gabled", .mRoofPitch = "0.75"}}));
     const DistrictKind* edge = FindKind(*file, "village_edge");
     ASSERT_NE(edge, nullptr);
     ASSERT_EQ(edge->mRoof.size(), 1U);
@@ -765,9 +766,10 @@ TEST(EraRuleFiles, ReadsTheRoofsOfContemporary) {
 TEST(EraRuleFiles, ReadsTheRoofsOfPreIndustrialAndPlannedTownTakesThemOver) {
     const std::optional<RuleFile> file = ReadRules("pre_industrial.toml");
     ASSERT_TRUE(file.has_value());
-    ExpectRoofs(*file, {{.mKind = "village", .mRoof = "gabled", .mRoofPitch = "1.05"},
-                        {.mKind = "grown_town", .mRoof = "gabled", .mRoofPitch = "1.2"},
-                        {.mKind = "planned_town", .mRoof = "gabled", .mRoofPitch = "1.2"}});
+    ASSERT_NO_FATAL_FAILURE(
+        ExpectRoofs(*file, {{.mKind = "village", .mRoof = "gabled", .mRoofPitch = "1.05"},
+                            {.mKind = "grown_town", .mRoof = "gabled", .mRoofPitch = "1.2"},
+                            {.mKind = "planned_town", .mRoof = "gabled", .mRoofPitch = "1.2"}}));
     const DistrictKind* grown = FindKind(*file, "grown_town");
     const DistrictKind* planned = FindKind(*file, "planned_town");
     ASSERT_NE(grown, nullptr);
