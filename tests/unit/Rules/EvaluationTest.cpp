@@ -119,10 +119,9 @@ std::optional<double> Calculate(std::string_view text) {
                                PlacementFacts(), Place{});
 }
 
-const RuleDefinition& TestRule(const RuleFile& file) {
-    const RuleDefinition* rule = FindRule(file.mDistrictKinds[0].mPlacementRules, "Test");
-    EXPECT_NE(rule, nullptr);
-    return *rule;
+// The rule `Test` of kFile, which a caller checks for before it reads it.
+const RuleDefinition* TestRule(const RuleFile& file) {
+    return FindRule(file.mDistrictKinds[0].mPlacementRules, "Test");
 }
 
 // What the condition `text` gives, as the `when` of the rule Test.
@@ -132,13 +131,17 @@ std::optional<bool> Holds(std::string_view text, const FactValues& facts = Place
     if (!file.has_value()) {
         return std::nullopt;
     }
+    const RuleDefinition* test = TestRule(*file);
+    EXPECT_NE(test, nullptr);
+    if (test == nullptr || test->mCases.empty() || !test->mCases[0].mWhen.has_value()) {
+        ADD_FAILURE() << "no `when` in the rule Test";
+        return std::nullopt;
+    }
     Evaluator evaluator(*file, 0, kSeed);
-    const auto& when = TestRule(*file).mCases[0].mWhen;
-    EXPECT_TRUE(when.has_value());
-    return when.has_value() ? evaluator.Holds(when->mValue, facts, Place{}) : std::nullopt;
+    return evaluator.Holds(test->mCases[0].mWhen->mValue, facts, Place{});
 }
 
-// The index of the slider or choice called `name`.
+// The index of the Slider called `name`.
 std::size_t SliderIndex(const RuleFile& file, std::string_view name) {
     for (std::size_t i = 0; i < file.mSliders.size(); ++i) {
         if (file.mSliders[i].mName == name) {
@@ -149,6 +152,7 @@ std::size_t SliderIndex(const RuleFile& file, std::string_view name) {
     return 0;
 }
 
+// The index of the Choice called `name` in `kind`.
 std::size_t ChoiceIndex(const DistrictKind& kind, std::string_view name) {
     for (std::size_t i = 0; i < kind.mChoices.size(); ++i) {
         if (kind.mChoices[i].mName == name) {
@@ -284,11 +288,13 @@ TEST(Evaluation, ADivisionByZeroLetsTheNextCaseWin) {
         R"([{ when = "lot.depth / (width - 10) > 1", do = "1" }, { do = "2" }])",
         R"([{ when = "street.width / 0 < 5", do = "Green" }, { when = "street.main", do = "Front" }])");
     ASSERT_TRUE(file.has_value());
+    const RuleDefinition* test = TestRule(*file);
+    ASSERT_NE(test, nullptr);
     Evaluator evaluator(*file, 0, kSeed);
     EXPECT_EQ(evaluator.FirstCase(file->mDistrictKinds[0].mStoreysAtMost, "storeys_at_most",
                                   PlacementFacts(), Place{}),
               1U);
-    EXPECT_EQ(evaluator.FirstCase(TestRule(*file).mCases, "Test", PlacementFacts(), Place{}), 1U);
+    EXPECT_EQ(evaluator.FirstCase(test->mCases, "Test", PlacementFacts(), Place{}), 1U);
 }
 
 TEST(Evaluation, TheFirstCaseThatAppliesWins) {
@@ -308,20 +314,23 @@ TEST(Evaluation, NoCaseMayApply) {
     const std::optional<RuleFile> file =
         ReadSmall("2", R"([{ when = "lot.corner", do = "Green" }, { chance = 0, do = "Front" }])");
     ASSERT_TRUE(file.has_value());
+    const RuleDefinition* test = TestRule(*file);
+    ASSERT_NE(test, nullptr);
     Evaluator evaluator(*file, 0, kSeed);
-    EXPECT_EQ(evaluator.FirstCase(TestRule(*file).mCases, "Test", PlacementFacts(), Place{}),
-              std::nullopt);
+    EXPECT_EQ(evaluator.FirstCase(test->mCases, "Test", PlacementFacts(), Place{}), std::nullopt);
 }
 
 TEST(Evaluation, ChanceZeroNeverAppliesAndChanceHundredAlwaysDoes) {
     const std::optional<RuleFile> file =
         ReadSmall("2", R"([{ chance = 0, do = "Green" }, { chance = 100, do = "Front" }])");
     ASSERT_TRUE(file.has_value());
+    const RuleDefinition* test = TestRule(*file);
+    ASSERT_NE(test, nullptr);
     Evaluator evaluator(*file, 0, kSeed);
     const FactValues facts = PlacementFacts();
     for (std::size_t piece = 0; piece < 1000; ++piece) {
         const Place place{.mBlock = piece % 7, .mLot = piece, .mPiece = KeyOfPart(0, piece)};
-        EXPECT_EQ(evaluator.FirstCase(TestRule(*file).mCases, "Test", facts, place), 1U);
+        EXPECT_EQ(evaluator.FirstCase(test->mCases, "Test", facts, place), 1U);
     }
 }
 
@@ -329,12 +338,14 @@ TEST(Evaluation, AChanceAppliesAboutAsOftenAsItSays) {
     const std::optional<RuleFile> file =
         ReadSmall("2", R"([{ chance = "share", do = "Green" }, { do = "Front" }])");
     ASSERT_TRUE(file.has_value());
+    const RuleDefinition* test = TestRule(*file);
+    ASSERT_NE(test, nullptr);
     Evaluator evaluator(*file, 0, kSeed);
     const FactValues facts = PlacementFacts();
     int applied = 0;
     for (std::size_t lot = 0; lot < 10000; ++lot) {
         const Place place{.mBlock = lot / 100, .mLot = lot % 100};
-        applied += evaluator.FirstCase(TestRule(*file).mCases, "Test", facts, place) == 0U ? 1 : 0;
+        applied += evaluator.FirstCase(test->mCases, "Test", facts, place) == 0U ? 1 : 0;
     }
     // The Slider `share` is 20.
     EXPECT_GT(applied, 1800);
@@ -349,11 +360,13 @@ TEST(Evaluation, WhenIsAskedBeforeChanceIsRolled) {
         "2",
         R"([{ when = "lot.corner", chance = "height * 100", do = "Green" }, { do = "Front" }])");
     ASSERT_TRUE(file.has_value());
+    const RuleDefinition* test = TestRule(*file);
+    ASSERT_NE(test, nullptr);
     Evaluator evaluator(*file, 0, kSeed);
     FactValues sideStreet = PlacementFacts();
     sideStreet.Set("street.main", false);
     const Place place{.mBlock = 3, .mLot = 4};
-    EXPECT_EQ(evaluator.FirstCase(TestRule(*file).mCases, "Test", sideStreet, place), 1U);
+    EXPECT_EQ(evaluator.FirstCase(test->mCases, "Test", sideStreet, place), 1U);
     const std::size_t height = ChoiceIndex(file->mDistrictKinds[0], "height");
     EXPECT_TRUE(evaluator.ChoiceResult(height, PlacementFacts(), place).has_value());
 
@@ -361,7 +374,7 @@ TEST(Evaluation, WhenIsAskedBeforeChanceIsRolled) {
     Evaluator other(*file, 0, kSeed);
     FactValues corner = sideStreet;
     corner.Set("lot.corner", true);
-    EXPECT_EQ(other.FirstCase(TestRule(*file).mCases, "Test", corner, place), 1U);
+    EXPECT_EQ(other.FirstCase(test->mCases, "Test", corner, place), 1U);
     EXPECT_EQ(other.ChoiceResult(height, PlacementFacts(), place), std::nullopt);
 }
 
