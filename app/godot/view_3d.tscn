@@ -66,6 +66,19 @@ anchor_bottom = 1.0
 mouse_filter = 2
 expand_mode = 1
 
+[node name="Whole" type="Button" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -40.0
+offset_top = 8.0
+offset_right = -8.0
+grow_horizontal = 0
+tooltip_text = "Show all of the Settlement"
+theme_type_variation = &"ViewButton"
+text = "Whole Settlement"
+
 [node name="Fill" type="Button" parent="."]
 layout_mode = 1
 anchors_preset = 3

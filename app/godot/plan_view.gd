@@ -21,6 +21,10 @@ var centre := Vector2.ZERO
 var across_m := 1100.0
 
 var _moves: Tween
+## The rectangle around the Settlement, in metres east and north.
+var _bounds := Rect2(-500.0, -500.0, 1000.0, 1000.0)
+## Whether the view shows the whole Settlement, and goes on doing so when its size changes.
+var _whole := true
 
 @onready var _drawing: Node2D = $Drawing
 @onready var _outlines: MeshInstance2D = $Drawing/Outlines
@@ -28,14 +32,17 @@ var _moves: Tween
 
 
 func _ready() -> void:
-	resized.connect(_update)
-	_update()
+	resized.connect(_fit)
+	$Whole.pressed.connect(show_whole)
+	_fit()
 
 
 ## Draws a Layout, as main.gd describes it.
 func show_layout(layout: Dictionary) -> void:
 	$Drawing/Areas.mesh = Shapes.plan_mesh(layout)
 	_outlines.mesh = Shapes.outline_mesh(layout)
+	_bounds = Shapes.bounds(layout)
+	_fit()
 
 
 ## Turns the arrow. The angle is the way the 3D view looks, clockwise from north.
@@ -46,10 +53,14 @@ func show_direction(angle: float) -> void:
 ## Moves to a place, and closer if the view shows more than its surroundings.
 func go_to(place: Vector2) -> void:
 	_stop()
-	_moves = create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
-	_moves.tween_property(self, "centre", place, 0.4)
-	_moves.tween_property(self, "across_m", minf(across_m, NEAR_M), 0.4)
-	_moves.tween_method(func(_share: float) -> void: _update(), 0.0, 1.0, 0.4)
+	_glide(place, minf(across_m, NEAR_M))
+
+
+## Moves so that the whole Settlement is in view.
+func show_whole() -> void:
+	_stop()
+	_whole = true
+	_glide(_bounds.get_center(), _whole_across_m())
 
 
 ## The place under a point of the view.
@@ -89,9 +100,33 @@ func _zoom(step: float, event: InputEventMouseButton) -> void:
 	_update()
 
 
+func _glide(to: Vector2, to_across_m: float) -> void:
+	_moves = create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	_moves.tween_property(self, "centre", to, 0.4)
+	_moves.tween_property(self, "across_m", to_across_m, 0.4)
+	_moves.tween_method(func(_share: float) -> void: _update(), 0.0, 1.0, 0.4)
+
+
+## Ends a move by itself, because someone moves the view now.
 func _stop() -> void:
+	_whole = false
 	if _moves:
 		_moves.kill()
+
+
+func _whole_across_m() -> float:
+	var sides := size.max(Vector2.ONE)
+	var metres_per_px := maxf(_bounds.size.x / sides.x, _bounds.size.y / sides.y)
+	return metres_per_px * minf(sides.x, sides.y) * 1.12
+
+
+func _fit() -> void:
+	if _whole:
+		if _moves:
+			_moves.kill()
+		centre = _bounds.get_center()
+		across_m = _whole_across_m()
+	_update()
 
 
 func _metres_per_px() -> float:

@@ -26,7 +26,7 @@ extend-ignore-re = [
 # albedo_color. Our own names say colour.
 [type.godot]
 extend-glob = ["*.gd", "*.tscn", "*.tres", "project.godot"]
-extend-ignore-re = ["\\bColor\\(", "\\w+_color(_\\w+)?\\b", "/colors/", "draw_(center|colored_polygon)", "\\.normalized\\("]
+extend-ignore-re = ["\\bColor\\(", "\\w+_color(_\\w+)?\\b", "/colors/", "\\b(draw|get)_center\\b", "draw_colored_polygon", "\\.normalized\\("]
 
 [type.godot.extend-identifiers]
 Color = "Color"

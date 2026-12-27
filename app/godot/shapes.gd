@@ -23,6 +23,15 @@ static func height_m(building: Dictionary) -> float:
 	return building.storeys * STOREY_M + 1.0
 
 
+## The rectangle around all buildings, in metres east and north.
+static func bounds(layout: Dictionary) -> Rect2:
+	var around := Rect2(layout.buildings[0].ring[0], Vector2.ZERO)
+	for building: Dictionary in layout.buildings:
+		for corner: Vector2 in building.ring:
+			around = around.expand(corner)
+	return around
+
+
 ## Everything filled in the Plan. Its x runs east and its y north, in metres.
 static func plan_mesh(layout: Dictionary) -> ArrayMesh:
 	var points := PackedVector2Array()

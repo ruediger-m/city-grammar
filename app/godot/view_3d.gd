@@ -14,6 +14,10 @@ const TURN_PER_PX := 0.006
 var _buildings: Array = []
 ## The height of what the left button has grabbed.
 var _grabbed_up := 0.0
+## The rectangle around the Settlement, in metres east and north.
+var _bounds := Rect2(-500.0, -500.0, 1000.0, 1000.0)
+## Whether the view shows the whole Settlement, and goes on doing so when its size changes.
+var _whole := true
 
 @onready var _viewport: SubViewport = $Viewport
 @onready var _camera: Camera3D = $Viewport/Camera
@@ -23,6 +27,7 @@ func _ready() -> void:
 	$Picture.texture = _viewport.get_texture()
 	resized.connect(_fit)
 	visibility_changed.connect(_draw_if_visible)
+	$Whole.pressed.connect(show_whole)
 	_camera.moved.connect(func() -> void: turned.emit(_camera.heading))
 	_fit()
 
@@ -32,9 +37,18 @@ func show_layout(layout: Dictionary) -> void:
 	_buildings = layout.buildings
 	$Viewport/Ground.mesh = Shapes.ground_mesh(layout)
 	$Viewport/Buildings.mesh = Shapes.buildings_mesh(layout)
+	_bounds = Shapes.bounds(layout)
+	_fit()
+
+
+## Moves so that the whole Settlement is in view. The view goes on looking the same way.
+func show_whole() -> void:
+	_whole = true
+	_camera.show_all(_bounds, 0.4)
 
 
 func go_to(place: Vector2) -> void:
+	_whole = false
 	_camera.go_to(place)
 
 
@@ -70,10 +84,12 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 	elif event is InputEventMouseMotion:
 		if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			_whole = false
 			_camera.move(
 				_grabbed_up, _to_pixels(event.position - event.relative), _to_pixels(event.position)
 			)
 		elif event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+			_whole = false
 			_camera.turn(event.relative.x * TURN_PER_PX, event.relative.y * TURN_PER_PX)
 		else:
 			return
@@ -84,6 +100,7 @@ func _zoom(step: float, event: InputEventMouseButton) -> void:
 	# A touchpad sends parts of a step.
 	var factor := pow(step, event.factor if event.factor > 0.0 else 1.0)
 	var target: Variant = hit(event.position)
+	_whole = false
 	_camera.zoom(factor, _camera.focus if target == null else target)
 
 
@@ -123,6 +140,8 @@ func _draw_if_visible() -> void:
 ## The 3D picture has all the pixels of the screen, however Windows scales the rest of the app.
 func _fit() -> void:
 	_viewport.size = Vector2i((size * _scale()).round()).max(Vector2i.ONE)
+	if _whole:
+		_camera.show_all(_bounds, 0.0)
 
 
 func _to_pixels(point: Vector2) -> Vector2:

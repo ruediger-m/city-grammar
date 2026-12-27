@@ -2,7 +2,8 @@ extends Node
 ## Operates the app with mouse and keyboard events and checks what happens, then quits. The exit
 ## code is 0 only if every check holds, and each one that doesn't is an error in the output.
 
-const CHECKS := 21
+const Example := preload("res://example/example.gd")
+const CHECKS := 26
 
 var _checked := 0
 var _failed := false
@@ -17,10 +18,12 @@ func _ready() -> void:
 	add_child(_window)
 	_window.add_child(_main)
 	await _frames()
+	_check(_sees_all(), "Both views start with the whole Settlement")
 	await _check_plan()
 	await _check_view_3d()
 	await _check_double_click()
 	await _check_filling()
+	await _check_whole()
 	await _check_borders()
 	await _check_phases()
 	# An error in a script ends its function without a word to the caller.
@@ -88,6 +91,7 @@ func _check_double_click() -> void:
 func _check_filling() -> void:
 	var plan: Control = _main.get_node("%Plan")
 	var width := plan.size.x
+	var centre: Vector2 = plan.centre
 	await _click(plan.get_node("Fill"))
 	_check(plan.size.x == 1280.0 and not _main.get_node("%Rules").visible, "The Plan fills the window")
 	var escape := InputEventKey.new()
@@ -96,6 +100,18 @@ func _check_filling() -> void:
 	_window.push_input(escape, true)
 	await _frames()
 	_check(plan.size.x == width and _main.get_node("%View3D").visible, "Escape brings all back")
+	_check(plan.centre == centre, "Filling the window doesn't move the Plan")
+
+
+func _check_whole() -> void:
+	var view: Control = _main.get_node("%View3D")
+	var heading: float = view.get_node("Viewport/Camera").heading
+	_check(not _sees_all(), "After the double click, the views show only a part")
+	await _click(_main.get_node("%Plan/Whole"))
+	await _click(view.get_node("Whole"))
+	await get_tree().create_timer(0.6).timeout
+	_check(_sees_all(), "The buttons bring back the whole Settlement")
+	_check(view.get_node("Viewport/Camera").heading == heading, "The 3D view looks the same way")
 
 
 func _check_borders() -> void:
@@ -118,6 +134,22 @@ func _check_phases() -> void:
 
 func _eras(list: Control) -> Array:
 	return list.get_children().map(func(row: Node) -> String: return row.get_node("%Era").text)
+
+
+## Whether every building is in both views.
+func _sees_all() -> bool:
+	var plan: Control = _main.get_node("%Plan")
+	var camera: Camera3D = _main.get_node("%View3D/Viewport/Camera")
+	var shown := Rect2(plan.place_at(Vector2.ZERO), Vector2.ZERO).expand(plan.place_at(plan.size))
+	var picture := camera.get_viewport().get_visible_rect()
+	for building: Dictionary in Example.layout().buildings:
+		for corner: Vector2 in building.ring:
+			var point := Vector3(corner.x, 0.0, -corner.y)
+			if not shown.has_point(corner) or camera.is_position_behind(point):
+				return false
+			if not picture.has_point(camera.unproject_position(point)):
+				return false
+	return true
 
 
 ## The place on the ground that the camera looks at.
