@@ -111,12 +111,12 @@ width       = { per = "building", from = "25%: 10 | 25%: 11 | 25%: 12.5 | 25%: 1
 depth       = { per = "building", from = "25%: 9 | 25%: 10 | 25%: 11 | 25%: 12" }
 
 [village_edge.placement]
-roof       = "gabled"
-roof_pitch = 0.75
 storeys = [
   { when = "lot.width > 24", do = "3" },
   { do = "2" },
 ]
+roof       = "gabled"
+roof_pitch = 0.75
 Lot = [
   { when = "lot.width > 24", do = "back { 4: Green | 13: FlatsRow | at least 3: Green }" },
   { when = "lot.width < 13", do = "back { 4.5: Green | 11.5: HalfRow | at least 3: Green }" },

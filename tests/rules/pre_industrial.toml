@@ -38,7 +38,7 @@ vary = 20
 leftover = "green"
 
 [village.placement]
-storeys = [ { when = "building.part is main_building", do = "40%: 1 | 60%: 2" }, { do = 1 } ]
+storeys    = [ { when = "building.part is main_building", do = "40%: 1 | 60%: 2" }, { do = 1 } ]
 roof       = "gabled"
 roof_pitch = 1.05
 Lot = [
@@ -89,7 +89,7 @@ vary = 20
 leftover = "green"
 
 [grown_town.placement]
-storeys = [ { when = "building.part is main_building", do = "50%: 2 | 50%: 3" }, { do = 1 } ]
+storeys    = [ { when = "building.part is main_building", do = "50%: 2 | 50%: 3" }, { do = 1 } ]
 roof       = "gabled"
 roof_pitch = 1.2
 Lot = [
