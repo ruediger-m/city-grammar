@@ -6,7 +6,7 @@ Throwaway code for [Prototype: a mixed Settlement](https://github.com/ruediger-m
 
 **To look at it:** download this folder and open `index.html` in a browser. It needs no server and nothing installed.
 
-**Answer:** the tab "Chosen", also in [chosen.jpg](chosen.jpg). The rules and values are in the ticket. The other tabs show the variants of the last rounds.
+**Answer:** the tab "Chosen", also in [chosen.jpg](chosen.jpg). The rules and values are in the ticket. The other tabs show the variants that were compared. Tabs 1 to 9 came before the calmer outline of tab 10, which now applies to them too, except in tab 1 and variant W.
 
 - `index.html`: the page with the variants and the real places at the same scale
 - `examples.js`: the Phases of each variant
