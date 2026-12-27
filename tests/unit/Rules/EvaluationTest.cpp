@@ -18,7 +18,6 @@
 #include <vector>
 
 using CityGrammar::Result;
-using CityGrammar::Detail::BelongsShare;
 using CityGrammar::Detail::BelongsShares;
 using CityGrammar::Detail::Calculation;
 using CityGrammar::Detail::ChoicePer;
@@ -703,13 +702,11 @@ TEST(Evaluation, BelongsOfTheExampleForABigCity) {
     ASSERT_EQ(file->mDistrictKinds.size(), 2U);
     ASSERT_EQ(file->mDistrictKinds[0].mName, "tenements");
     ASSERT_EQ(file->mDistrictKinds[1].mName, "rows");
-    const std::vector<BelongsShare> shares = BelongsShares(*file, PlacementFacts());
+    const std::vector<double> shares = BelongsShares(*file, PlacementFacts());
     ASSERT_EQ(shares.size(), 2U);
-    EXPECT_EQ(shares[0].mPercent, 70.0);
-    EXPECT_EQ(shares[1].mPercent, 0.0);
-    // Alone, tenements take every Main Building.
-    EXPECT_EQ(shares[0].mScaledPercent, 100.0);
-    EXPECT_EQ(shares[1].mScaledPercent, 0.0);
+    // Only tenements belong in a big city, so their 70 becomes every Main Building.
+    EXPECT_EQ(shares[0], 100.0);
+    EXPECT_EQ(shares[1], 0.0);
 }
 
 TEST(Evaluation, BelongsSharesAreScaledTo100) {
@@ -717,13 +714,12 @@ TEST(Evaluation, BelongsSharesAreScaledTo100) {
     ASSERT_TRUE(file.has_value());
     FactValues town = PlacementFacts();
     town.Set("rank", std::string("middle_sized_town"));
-    const std::vector<BelongsShare> shares = BelongsShares(*file, town);
+    const std::vector<double> shares = BelongsShares(*file, town);
     ASSERT_EQ(shares.size(), 2U);
-    EXPECT_EQ(shares[0].mPercent, 40.0);
-    EXPECT_EQ(shares[1].mPercent, 50.0);
-    EXPECT_DOUBLE_EQ(shares[0].mScaledPercent, 400.0 / 9.0);
-    EXPECT_DOUBLE_EQ(shares[1].mScaledPercent, 500.0 / 9.0);
-    EXPECT_DOUBLE_EQ(shares[0].mScaledPercent + shares[1].mScaledPercent, 100.0);
+    // The file says 40 and 50.
+    EXPECT_DOUBLE_EQ(shares[0], 400.0 / 9.0);
+    EXPECT_DOUBLE_EQ(shares[1], 500.0 / 9.0);
+    EXPECT_DOUBLE_EQ(shares[0] + shares[1], 100.0);
 }
 
 TEST(Evaluation, WithoutABelongsThatAppliesEveryShareIsZero) {
@@ -731,8 +727,5 @@ TEST(Evaluation, WithoutABelongsThatAppliesEveryShareIsZero) {
     ASSERT_TRUE(file.has_value());
     FactValues village = PlacementFacts();
     village.Set("rank", std::string("village"));
-    for (const BelongsShare& share : BelongsShares(*file, village)) {
-        EXPECT_EQ(share.mPercent, 0.0);
-        EXPECT_EQ(share.mScaledPercent, 0.0);
-    }
+    EXPECT_EQ(BelongsShares(*file, village), std::vector<double>({0.0, 0.0}));
 }

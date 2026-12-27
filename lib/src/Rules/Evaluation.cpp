@@ -373,23 +373,22 @@ std::uint64_t Evaluator::RuleRoll(StreamId stream, const Place& place, std::stri
                 HashText(ruleName), caseNumber);
 }
 
-std::vector<BelongsShare> BelongsShares(const RuleFile& file,
-                                        const FactValues& everywhere) noexcept {
-    std::vector<BelongsShare> shares(file.mDistrictKinds.size());
+std::vector<double> BelongsShares(const RuleFile& file, const FactValues& everywhere) noexcept {
+    std::vector<double> shares(file.mDistrictKinds.size());
     double sum = 0.0;
     for (std::size_t kind = 0; kind < file.mDistrictKinds.size(); ++kind) {
         // `belongs` asks only about the facts for everywhere and the Sliders, so it rolls nothing.
         Evaluator evaluator(file, kind, 0);
         for (const BelongsCase& belongsCase : file.mDistrictKinds[kind].mBelongs) {
             if (evaluator.Holds(belongsCase.mWhen.mValue, everywhere, Place{}).value_or(false)) {
-                shares[kind].mPercent = belongsCase.mShare.mValue;
+                shares[kind] = belongsCase.mShare.mValue;
                 break;
             }
         }
-        sum += shares[kind].mPercent;
+        sum += shares[kind];
     }
-    for (BelongsShare& share : shares) {
-        share.mScaledPercent = sum > 0.0 ? share.mPercent * 100.0 / sum : 0.0;
+    for (double& share : shares) {
+        share = sum > 0.0 ? share * 100.0 / sum : 0.0;
     }
     return shares;
 }

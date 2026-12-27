@@ -185,20 +185,13 @@ private:
     std::map<ChoiceKey, std::optional<NumberOrWord>> mChoiceResults = {};
 };
 
-/// The share of one District Kind.
-struct BelongsShare {
-    /// The share of its first case of `belongs` that applies, in percent, or 0 when it has none.
-    double mPercent = 0.0;
-    /// mPercent, scaled so that the shares of all District Kinds add up to 100. 0 for all of them
-    /// when none has a share above 0.
-    double mScaledPercent = 0.0;
-};
-
-/// The share of each District Kind of `file`, in its order, by `everywhere`, the facts for
-/// everywhere, and the Sliders at their current values. The share is of the Main Buildings of a
-/// Phase, not of its land. A District Kind without `belongs`, or with no case that applies, gets
-/// 0: it is only used when a person names it.
-[[nodiscard]] std::vector<BelongsShare> BelongsShares(const RuleFile& file,
-                                                      const FactValues& everywhere) noexcept;
+/// The share of each District Kind of `file` in percent, in its order, by `everywhere`, the facts
+/// for everywhere, and the Sliders at their current values. The share is of the Main Buildings of a
+/// Phase, not of its land. It comes from the first case of `belongs` that applies, and the shares
+/// are scaled so that they add up to 100. A District Kind without `belongs`, or with no case that
+/// applies, gets 0: it is only used when a person names it. When none has a share above 0, all are
+/// 0.
+[[nodiscard]] std::vector<double> BelongsShares(const RuleFile& file,
+                                                const FactValues& everywhere) noexcept;
 
 } // namespace CityGrammar::Detail
