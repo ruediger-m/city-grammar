@@ -17,6 +17,10 @@ add_executable(
     unit/Buildings/TriangulateTest.cpp
     unit/DrawLayoutTest.cpp
     unit/ExecutorTest.cpp
+    unit/Export/GlbChecks.hpp
+    unit/Export/GlbChecksTest.cpp
+    unit/Export/GlbTest.cpp
+    unit/Export/Json.hpp
     unit/FloatingPointTest.cpp
     unit/Geometry/ClipperTest.cpp
     unit/Geometry/GeometryTestPoints.hpp
@@ -89,3 +93,11 @@ add_executable(city-grammar-buildings-obj tools/BuildingsObj.cpp unit/Buildings/
 target_include_directories(city-grammar-buildings-obj PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-buildings-obj PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-buildings-obj)
+
+# Writes the buildings of the tests side by side into one GLB file, to look at by hand, or with
+# `large` a file as large as the largest real one, and says how long that took. Not a test:
+# city-grammar-buildings-glb <file.glb> [large].
+add_executable(city-grammar-buildings-glb tools/BuildingsGlb.cpp unit/Buildings/ExampleBuildings.hpp)
+target_include_directories(city-grammar-buildings-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-buildings-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-buildings-glb)
