@@ -4,16 +4,20 @@ const Kit = preload("res://kit.gd")
 const Houses = preload("res://houses.gd")
 const Looks = preload("res://looks.gd")
 const PLACES := {"old": "Pre-industrial", "gruender": "Gründerzeit", "new": "Contemporary", "churches": "Churches", "village": "Village", "town": "Small town", "borough": "Borough"}
-const NAMES := {"detail": ["Little", "Medium", "Rich"], "roofs": ["One slope", "With mansards"], "colours": ["Model", "Natural", "Picture book"], "light": ["Soft midday", "Afternoon", "Evening"], "trees": ["No trees", "Trees"]}
+const TOPS := ["pyramid", "saddle", "onion", "spire"]
+const NAMES := {"detail": ["Little", "Medium", "Rich"], "windows": ["None", "Flat", "Set back"], "roofs": ["One slope", "With mansards"], "colours": ["Model", "Natural", "Picture book"], "light": ["Soft midday", "Afternoon", "Evening"], "trees": ["No trees", "Trees"], "churches": ["Lower", "Medium", "Higher"], "tops": ["Pyramid", "Saddle", "Onion", "Spire"], "far": ["Full", "Simpler", "All simpler"]}
 # ready-made cameras: place, target x, target y, distance, height angle, direction
 const SHOTS := {"old": ["old", 6, 6, 98, 17, 12], "gruender": ["gruender", 11, 0, 132, 15, 10], "new": ["new", 5, 0, 136, 18, 12], "churches": ["churches", 5, 0, 330, 9, 0], "village": ["village", 0, 0, 420, 38, 20], "town": ["town", 0, 0, 520, 40, 20], "borough": ["borough", 0, 0, 700, 40, 20]}
 
+const EXTRA := {"trees": 1, "churches": 1, "tops": 0, "far": 0}
 var look: Dictionary = Looks.PRESETS.B.duplicate()
 var place := "gruender"
 var mats := {}
 var world: Node3D
 var tree_nodes := []
 var labels := []
+var extra := []
+const FAR := 330.0      # metres from which the simpler meshes show
 var B := []
 var grid := {}
 var sun := DirectionalLight3D.new()
@@ -28,10 +32,11 @@ var info: Label
 var stats := ""
 
 func _ready() -> void:
-	look.trees = 1
+	look.merge(EXTRA)
 	for n in Looks.COLOURS:
-		var m := StandardMaterial3D.new(); m.roughness = .95; m.metallic_specular = .2
+		var m := StandardMaterial3D.new(); m.roughness = .95; m.metallic_specular = .2; m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
 		if n in ["glass", "solar"]: m.roughness = .25; m.metallic_specular = .6
+		if n in ["street", "land", "garden", "green", "court", "plaza", "path", "field"]: m.metallic_specular = 0; m.roughness = 1
 		mats[n] = m
 	add_child(sun); add_child(cam); sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.shadow_blur = 1.2
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we); cam.near = 1; cam.far = 6000; cam.fov = 35
@@ -43,6 +48,19 @@ func _ready() -> void:
 		var kv := a.trim_prefix("--").split("="); args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	if args.has("shoot"): await shoot(args); get_tree().quit(); return
 	make_ui(); go(place); fill_ui()
+	if args.has("test"):  # presses every button once, and turns, moves and zooms with the mouse
+		await get_tree().process_frame; await get_tree().process_frame
+		var names := []
+		for row in ui.get_children(): for b in row.get_children(): if b is Button: names.append([row.get_index(), b.get_index()])
+		for n in names:
+			await get_tree().process_frame
+			ui.get_child(n[0]).get_child(n[1]).pressed.emit(); if n[0] == 0: go("village"); fill_ui()
+			await get_tree().process_frame; await get_tree().process_frame
+		var was := [yaw, at, dist]
+		for b in [MOUSE_BUTTON_MASK_LEFT, MOUSE_BUTTON_MASK_RIGHT]: var e := InputEventMouseMotion.new(); e.position = Vector2(700, 300); e.relative = Vector2(40, 10); e.button_mask = b; Input.parse_input_event(e)
+		var w := InputEventMouseButton.new(); w.position = Vector2(700, 300); w.button_index = MOUSE_BUTTON_WHEEL_UP; w.pressed = true; Input.parse_input_event(w)
+		for i in 3: await get_tree().process_frame
+		print("pressed %d buttons; turned %s, moved %s, zoomed %s" % [names.size(), was[0] != yaw, was[1] != at, was[2] != dist]); get_tree().quit(); return
 	if args.has("page"):  # a picture of the whole page
 		for i in 8: await get_tree().process_frame
 		await RenderingServer.frame_post_draw
@@ -106,7 +124,7 @@ func load_layout(p: String) -> Dictionary:
 				if (x[1] - x[0]) * (x[3] - x[2]) < best and e.L > 3:
 					best = (x[1] - x[0]) * (x[3] - x[2]); c = e.u * (x[0] + x[1]) / 2 + e.n * (x[2] + x[3]) / 2; dir = e.u if x[1] - x[0] > x[3] - x[2] else e.n; L = maxf(x[1] - x[0], x[3] - x[2]); W = minf(x[1] - x[0], x[3] - x[2])
 			if dir.x < 0: dir = -dir
-			b.church = ["", L, W, "gothic" if b.phase == 1 else ("village" if L < 35 else "town"), "spire" if b.phase == 1 else "pyramid"]; b.c = c; b.dir = dir
+			b.church = ["", L, W, "gothic" if b.phase == 1 else ("village" if L < 35 else "town"), "spire" if b.phase == 1 else TOPS[look.tops]]; b.c = c; b.dir = dir
 		else: b.erase("church")
 	B = d.buildings
 	return d
@@ -136,18 +154,23 @@ func rebuild() -> void:
 		for q in b.p: r = r.expand(q)
 		for x in range(floori(r.position.x / 16), floori(r.end.x / 16) + 1): for y in range(floori(r.position.y / 16), floori(r.end.y / 16) + 1):
 			grid.get_or_add(Vector2i(x, y), []).append(i)
-	var per := 24; var n := ceili(B.size() / float(per)); var kits := []; kits.resize(n)
-	var id := WorkerThreadPool.add_group_task(func(g): kits[g] = make(g * per, mini(B.size(), (g + 1) * per)), n)
+	var cells := {}  # buildings that stand together share one mesh
+	for i in B.size(): cells.get_or_add(Vector2i((B[i].p[0] / 90).floor()) if layout else Vector2i.ZERO, []).append(i)
+	var two: bool = look.far == 1 and layout; var C := cells.values(); var n := C.size() * (2 if two else 1); var kits := []; kits.resize(n)
+	var id := WorkerThreadPool.add_group_task(func(g): kits[g] = make(C[g % C.size()], g >= C.size()), n)
 	WorkerThreadPool.wait_for_group_task_completion(id)
-	var tri := 0
-	for k: Kit in kits:
-		var m := MeshInstance3D.new(); m.mesh = k.mesh(mats); world.add_child(m); tri += k.triangles()
+	var tri := 0; var far := 0; var bytes := 0
+	for g in n:
+		var k: Kit = kits[g]; var m := MeshInstance3D.new(); m.mesh = k.mesh(mats); world.add_child(m)
+		if g >= C.size(): m.visibility_range_begin = FAR; far += k.triangles(); continue
+		tri += k.triangles(); if two: m.visibility_range_end = FAR
+		for z in k.surfs: bytes += k.surfs[z].v.size() * 24 + k.surfs[z].i.size() * (2 if k.surfs[z].v.size() < 65536 else 4)
 	ground(d); trees(d)
-	stats = "%d buildings, %d k triangles, %.1f s" % [B.size(), tri / 1000, (Time.get_ticks_msec() - t) / 1000.0]; print(place, " ", look, " ", stats)
+	stats = "%d buildings, %d k triangles%s, %.1f MB, %.1f s" % [B.size(), tri / 1000, " (%d k far away)" % (far / 1000) if two else "", bytes / 1e6, (Time.get_ticks_msec() - t) / 1000.0]; print(place, " ", look, " ", stats)
 
-func make(a: int, z: int) -> Kit:
-	var h := Houses.new(); h.k = Kit.new(); h.look = look; h.cover = covered
-	for i in range(a, z):
+func make(ids: Array, far: bool) -> Kit:
+	var h := Houses.new(); h.k = Kit.new(); h.look = look.duplicate(); h.look.far = far or look.far == 2; h.cover = covered
+	for i in ids:
 		var b: Dictionary = B[i]; h.r.seed = hash([place, b.get("seed", i), 9])
 		if b.has("church"):
 			var c: Array = b.church
@@ -197,9 +220,10 @@ func trees(d: Dictionary) -> void:
 func shoot(args: Dictionary) -> void:
 	DirAccess.make_dir_recursive_absolute(args.shoot); var last := ""
 	for l in args.get("looks", "A,B,C").split(","):
-		var t: int = look.trees; look = Looks.PRESETS[l[0]].duplicate(); look.trees = t; var tag: String = l
+		look = Looks.PRESETS[l[0]].duplicate(); look.merge(EXTRA); var tag: String = l
 		for z in l.split("+").slice(1): var kv: PackedStringArray = z.split(":"); look[kv[0]] = int(kv[1])
 		tag = tag.replace(":", "").replace("+", "_"); paint()
+		if args.has("fps"): await speed(args.fps); continue
 		for s in args.get("shots", "old,gruender,new,churches").split(","):
 			var v: PackedStringArray = s.split(":")
 			if v[0] + str(look) != last: place = v[0]; go(place); last = v[0] + str(look)
@@ -208,6 +232,27 @@ func shoot(args: Dictionary) -> void:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("%s/%s_%s%s.png" % [args.shoot, v[0], (v[6] + "_") if v.size() > 6 else "", tag])
 
+func speed(p: String) -> void:  # frames per second with five copies next to each other, and the size of a real GLB file
+	go(p); var doc := GLTFDocument.new(); var st := GLTFState.new(); var only := Node3D.new()
+	for m in world.get_children(): if m is MeshInstance3D and m.visibility_range_begin == 0: only.add_child(m.duplicate())
+	if p == "village": doc.append_from_scene(only, st); print("  GLB without trees, by Godot: %.1f MB" % (doc.generate_buffer(st).size() / 1e6))
+	var trees_ := Node3D.new(); var joined := 0; var count := 0
+	for m in world.get_children(): if m is MultiMeshInstance3D:
+		count += m.multimesh.instance_count
+		for i in m.multimesh.instance_count: var x := MeshInstance3D.new(); x.mesh = m.multimesh.mesh; x.transform = m.multimesh.get_instance_transform(i); trees_.add_child(x)
+		for j in m.multimesh.mesh.get_surface_count(): joined += m.multimesh.instance_count * (m.multimesh.mesh.surface_get_array_len(j) * 24 + m.multimesh.mesh.surface_get_array_index_len(j) * 2)
+	st = GLTFState.new(); doc = GLTFDocument.new(); doc.append_from_scene(trees_, st); print("  %d trees: %.2f MB sharing two models, %.1f MB joined" % [count, doc.generate_buffer(st).size() / 1e6, joined / 1e6])
+	for i in [1, 2, 3, 4]: var w: Node3D = world.duplicate(); add_child(w); w.position = Vector3([0, 1500, 1500, 0, -1500][i], 0, [0, 0, -1500, -1500, 0][i]); extra.append(w)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	for v in [["all", 0, 0, 2600, 42, 20], ["one Borough", 0, 0, 1000, 42, 20], ["street", -190, -190, 200, 30, 35]]:
+		at = Vector2(v[1], v[2]); dist = v[3]; pitch = v[4]; yaw = v[5]; place_cam()
+		for i in 30: await get_tree().process_frame
+		var t := Time.get_ticks_usec()
+		for i in 150: await get_tree().process_frame
+		print("  %s: %d frames per second, %d k triangles drawn" % [v[0], 150e6 / (Time.get_ticks_usec() - t), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+	for w in extra: w.queue_free()
+	extra = []
+
 # ---- the page around it
 func make_ui() -> void:
 	var c := CanvasLayer.new(); add_child(c); var p := PanelContainer.new(); c.add_child(p); p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); p.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -215,22 +260,23 @@ func make_ui() -> void:
 
 func fill_ui() -> void:
 	for x in ui.get_children(): x.queue_free()
-	var row := func(title: String) -> HBoxContainer:
-		var h := HBoxContainer.new(); var t := Label.new(); t.text = title; h.add_child(t); ui.add_child(h); return h
-	var but := func(h: HBoxContainer, text: String, on: bool, f: Callable) -> void:
+	var row := func(title: String) -> HFlowContainer:
+		var h := HFlowContainer.new(); var t := Label.new(); t.text = title; h.add_child(t); ui.add_child(h); return h
+	var but := func(h: HFlowContainer, text: String, on: bool, f: Callable) -> void:
 		var b := Button.new(); b.text = text; b.toggle_mode = true; b.button_pressed = on; b.focus_mode = Control.FOCUS_NONE; b.pressed.connect(f); h.add_child(b)
-	var a: HBoxContainer = row.call("Show ")
+	var a: HFlowContainer = row.call("Show ")
 	for p in PLACES: but.call(a, PLACES[p], p == place, func(): go(p); fill_ui())
-	var h: HBoxContainer = row.call("Direction ")
+	var h: HFlowContainer = row.call("Direction ")
 	for l in Looks.PRESETS:
 		var on := true
 		for z in Looks.PRESETS[l]: if look[z] != Looks.PRESETS[l][z]: on = false
-		but.call(h, "  %s  " % l, on, func(): var t: int = look.trees; look = Looks.PRESETS[l].duplicate(); look.trees = t; paint(); rebuild(); fill_ui())
+		but.call(h, "  %s  " % l, on, func(): look.merge(Looks.PRESETS[l], true); paint(); rebuild(); fill_ui())
 	for z in NAMES:
-		var t := Label.new(); t.text = "   " + z.capitalize() + " "; h.add_child(t)
+		if z == "light": h = row.call("")
+		var t := Label.new(); t.text = "   " + {"tops": "Old church tops", "churches": "Church height", "far": "Far away"}.get(z, z.capitalize()) + " "; h.add_child(t)
 		for i in NAMES[z].size(): but.call(h, NAMES[z][i], look[z] == i, func():
 			look[z] = i; paint()
-			if z in ["detail", "roofs", "trees"]: rebuild()
+			if z not in ["colours", "light"]: rebuild()
 			fill_ui())
 	info = Label.new(); info.text = stats + ".  Drag: turn.  Right drag: move.  Wheel: zoom."; ui.add_child(info)
 

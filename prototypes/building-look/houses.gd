@@ -72,7 +72,7 @@ func style(b: Dictionary) -> Dictionary:
 		s.wall = pick(["wall_white", 6, "wall_cream", 2, "wall_sand", 2, "wall_brick", 2, "wall_grey", 2, "wall_ochre", 1])
 		if kind == "inner_city": s.merge({"gf": 4.2, "shop": true}, true)
 		if kind == "village_edge":
-			s.merge({"sh": 2.8, "gf": 2.9, "roof": "gable", "tan": .75, "over": .5, "parapet": 0.0, "setback": false, "roofm": pick(["roof_anthracite", 4, "roof_red", 3, "roof_brown", 1]), "wall": pick(["wall_white", 7, "wall_cream", 2, "wall_grey", 1, "wall_ochre", 1]), "axis": 3.0, "win": Vector2(1.3, 1.4), "sill": .8, "balcony": "", "glassdoor": true, "solar": r.randf() < .5, "chimneys": 1, "door": Vector2(1.2, 2.2)}, true)
+			s.merge({"sh": 2.8, "gf": 2.9, "roof": "gable", "tan": .75, "over": .5, "parapet": 0.0, "setback": false, "roofm": pick(["roof_anthracite", 4, "roof_red", 4, "roof_brown", 2]), "wall": pick(["wall_white", 6, "wall_cream", 3, "wall_grey", 1, "wall_ochre", 1, "wall_sand", 1, "wood_brown", 1, "wall_blue", .6]), "axis": 3.0, "win": Vector2(1.3, 1.4), "sill": .8, "balcony": "", "glassdoor": true, "solar": r.randf() < .5, "chimneys": 1, "door": Vector2(1.2, 2.2)}, true)
 			if l >= 3: s.balcony = "yard"
 			if part in ["garage", "wing"]: s.merge({"roof": "flat", "roofm": "roof_green", "solar": false, "parapet": .15, "win": Vector2.ZERO, "door": Vector2(2.5, 2.1), "chimneys": 0, "over": 0.0}, true)
 	if part == "public":
@@ -97,19 +97,52 @@ func build(b: Dictionary, s: Dictionary, idx: int) -> void:
 	for e: Kit.Edge in E: facade(e, b, s, ea, parts, idx, E)
 	if flat: flat_roof(p, E, b, s, ea, idx)
 	else:
-		k.roof(parts, ea, .14 if d > 0 else 0.0, "roof_edge")
+		k.roof(parts, ea, .14 if d > 0 and not look.get("far", false) else 0.0, "roof_edge")
 		if d > 0: extras(E, p, b, s, ea, parts, ridge)
+		if b.k == "public" and b.phase == 1: grand(E, b, s, ea, parts, ridge)
+
+func grand(E: Array, b: Dictionary, s: Dictionary, ea: float, parts: Array, ridge: Dictionary) -> void:  # public buildings of the Gründerzeit
+	var e: Kit.Edge = null
+	for x: Kit.Edge in E: if not x.party and (e == null or (x.street and not e.street) or (x.street == e.street and x.L > e.L)): e = x
+	if e == null or e.L < 14: return
+	if b.l == 1:  # market hall: a raised strip of windows along the ridge
+		var c := Vector2.ZERO; var dir: Vector2 = ridge.dir
+		for q in b.p: c += q / b.p.size()
+		var hl := 0.0
+		for q in b.p: hl = maxf(hl, absf((q - c).dot(dir)))
+		hl *= .62; var o := dir.orthogonal() * 3.2; var q := PackedVector2Array([c - dir * hl - o, c + dir * hl - o, c + dir * hl + o, c - dir * hl + o])
+		if Kit.area(q) < 0: q.reverse()
+		var h := ea + minf(5.0, Kit.roof_h(parts, c + o)); var F := mass(q, h - 1.5, h + 2.4, .55, "trim_stone", s.roofm, .4)
+		if look.windows > 0: for g: Kit.Edge in F: for i in int(g.L / 2.2): k.quad(g, "glass", g.L * (i + .5) / int(g.L / 2.2) - .85, g.L * (i + .5) / int(g.L / 2.2) + .85, h + .5, h + 2.0, .04)
+	var w := clampf(e.L * .26, 7, 13); var c := e.L / 2; var h1 := ea + 1.0; var D := minf((1.0 + w * .45) / s.tan + .6, ridge.short * .5)
+	var F := mass(PackedVector2Array([e.at(c - w / 2, .9), e.at(c + w / 2, .9), e.at(c + w / 2, -D), e.at(c - w / 2, -D)]), -.5, h1, .9, s.wall, s.roofm, .25, [0, 2])
+	if look.windows == 0: return
+	var g: Kit.Edge = F[0]; var n := maxi(3, roundi(w / 3.2)); if n % 2 == 0: n -= 1
+	var y: float = s.base
+	for l in b.l:
+		for i in n:
+			var x := g.L * (i + .5) / n; var door: bool = l == 0 and i == n / 2; var ww: Vector2 = s.door if door else s.win; var y0: float = .05 if door else y + s.sill
+			if ww.x > g.L / n - .4: ww.x = g.L / n - .4
+			window(g, [x - ww.x / 2, x + ww.x / 2, y0, y0 + ww.y, "door" if door else "win", l, i], s, "gable" if not door else "door")
+		y += s.gf if l == 0 else s.sh
+	if look.detail > 0: k.box(g, s.trim, -.1, g.L + .1, h1 - .5, h1, 0, .3)
 
 func set_roof(E: Array, s: Dictionary, ridge: Dictionary, b: Dictionary) -> void:
 	var long_party := false
 	for e in E: if e.party and not ridge.g.has(e) and e.L > ridge.short * .9: long_party = true
+	var wide: bool = b.k == "public" and b.phase == 1 and ridge.short > 17
+	var small: bool = b.kind in ["village", "town"] and (b.p.size() == 3 or ridge.g.is_empty() and Kit.area(b.p) < 90)
+	if small: s.tan = .65; s.dormers = 0
+	if b.k == "rear" and ridge.short > 13: s.tan = minf(s.tan, .8)
 	for e: Kit.Edge in E:
 		var t: float = s.tan; e.over = s.over if not e.party else 0.0; var m: String = s.roofm
 		match s.roof:
 			"gable":
 				if ridge.g.has(e) or (e.party and b.k in ["wing", "rear"]) or (long_party and e.L < ridge.short * .9): e.over = 0.0 if e.party else minf(s.over, .22); continue
 				e.planes = [[t, 0.0]]; e.mats = [m]
-			"hip": e.planes = [[t, 0.0]]; e.mats = [m]
+			"hip":
+				e.planes = [[t, 0.0]]; e.mats = [m]
+				if wide: e.planes = [[t, 0.0], [.05, 5.0]]; e.mats = [m, "roof_tin"]  # nearly flat on top
 			"ridge":
 				if e.party: continue
 				e.planes = [[t, 0.0]]; e.mats = [m]
@@ -137,9 +170,9 @@ func flat_roof(p: PackedVector2Array, E: Array, b: Dictionary, s: Dictionary, ea
 	var F := Kit.edges_of(q); var top := ea + 3.0
 	for e: Kit.Edge in F:
 		var h := []; var n := int(e.L / 2.6)
-		if cover.call(e.at(e.L / 2, .4), idx) < ea + 1:
+		if look.windows > 0 and cover.call(e.at(e.L / 2, .4), idx) < ea + 1:
 			for i in n: h.append([e.L * (i + .5) / n - .95, e.L * (i + .5) / n + .95, ea + .15, ea + 2.5])
-		k.wall(e, "wall_white" if s.wall != "wall_white" else "wall_grey", ea, top, h if look.detail > 1 else [])
+		k.wall(e, "wall_white" if s.wall != "wall_white" else "wall_grey", ea, top, h if look.windows > 1 else [])
 		for z in h: window(e, z, s, "plain")
 		if look.detail > 0: k.box(e, s.trim, 0, e.L, top - .02, top + .3, -.3, .5)
 	k.level(s.roofm if s.roofm == "roof_gravel" else "roof_gravel", q, top + .05)
@@ -160,7 +193,7 @@ func facade(e: Kit.Edge, b: Dictionary, s: Dictionary, ea: float, parts: Array, 
 			if not x.party and (cand == null or (x.street and not cand.street) or (x.street == cand.street and x.L > cand.L + .5)): cand = x
 		door_edge = cand == e; door_at = n / 2 if door_edge else -1
 		if s.get("barn", false) and door_edge: door_at = n / 2
-	if n > 0 and not (e.party and fire and d == 0):
+	if n > 0 and look.windows > 0 and not (e.party and fire and d == 0):
 		for l in b.l:
 			for i in n:
 				var c := step * (i + .5); var w: Vector2 = s.win; var sill: float = s.sill; var kind := "win"
@@ -179,9 +212,10 @@ func facade(e: Kit.Edge, b: Dictionary, s: Dictionary, ea: float, parts: Array, 
 				if cover.call(e.at(c, .5), idx) > y + .3 or cover.call(e.at(c - w.x / 2, .5), idx) > y + .3 or cover.call(e.at(c + w.x / 2, .5), idx) > y + .3: continue
 				holes.append([c - w.x / 2, c + w.x / 2, y, y + w.y, kind, l, i])
 	# walls, by material
-	var pl: float = s.plinth; var mid: float = s.base + s.gf if up != low else ea; var cut := holes if d > 1 else []
+	var pl: float = s.plinth; var mid: float = s.base + s.gf if up != low else ea; var cut := holes if look.windows > 1 else []
 	if d > 0 and pl > 0: k.wall(e, "plinth", -.5, pl, cut)
 	k.wall(e, low, pl if d > 0 and pl > 0 else -.5, mid, cut); k.wall(e, up, mid, ea, cut)
+	if e.planes.size() == 1 and e.planes[0][1] > 0: k.wall(e, up, ea, ea + e.planes[0][1])  # the roof starts above the storeys
 	var prof := []
 	if e.planes.is_empty() and not parts.is_empty():
 		for q: Kit.Part in parts:
@@ -191,7 +225,7 @@ func facade(e: Kit.Edge, b: Dictionary, s: Dictionary, ea: float, parts: Array, 
 	if s.timber and d > 0 and not e.party: timber(e, holes, floors, s, ea, prof, b.l)
 	for z in holes: window(e, z, s, z[4])
 	# windows in the gable
-	if not prof.is_empty() and not e.party and s.win.x > 0 and b.k != "shed" and e.L > 4:
+	if not prof.is_empty() and look.windows > 0 and not e.party and s.win.x > 0 and b.k != "shed" and e.L > 4:
 		for f: PackedVector2Array in prof:
 			var top := 0.0; var c := 0.0
 			for q in f: if q.y > top: top = q.y; c = q.x
@@ -214,9 +248,9 @@ func facade(e: Kit.Edge, b: Dictionary, s: Dictionary, ea: float, parts: Array, 
 	if s.wall2 != "" and d > 1 and GF.has(b.kind) and fine:  # grooves in the ground floor
 		for i in range(1, 6): k.box(e, "trim_stone", 0, e.L, pl + (s.gf - .4) * i / 6.0, pl + (s.gf - .4) * i / 6.0 + .05, 0, .03)
 	if s.bay and fine and e.L > 7 and b.l > 1 and (b.kind != "villas" or door_edge): bay(e, b, s, floors, ea, n, step, up)
-	if s.balcony == "yard" and not e.street and e.L > 9 or (s.balcony == "yard" and e.street and b.kind == "apartments" and e.L > 14 and r.randf() < .4):
+	if s.balcony == "yard" and not e.street and e.L > 9 or (s.balcony == "yard" and e.street and b.kind == "apartments" and e.L > 14 and r.randf() < .25):
 		for z in holes:
-			if z[4] == "win" and z[5] > 0 and z[6] % 2 == 0 and z[1] - z[0] > 1.0: balcony(e, (z[0] + z[1]) / 2, z[2] - .1, minf(3.4, step * 1.35), 1.6, b.kind)
+			if z[4] == "win" and z[5] > 0 and z[6] % 2 == 0 and z[1] - z[0] > 1.0: balcony(e, (z[0] + z[1]) / 2, z[2] - .1, minf(3.2, step * 1.3), 1.5, b.kind)
 	if GF.has(b.kind) and fine and not s.bay and b.l > 2 and e.L > 14 and r.randf() < .45:
 		for z in holes:
 			if z[4] == "win" and z[5] in [1, 2] and z[6] in [1, n - 2]: balcony(e, (z[0] + z[1]) / 2, z[2] - .75, 2.2, 1.0, b.kind)
@@ -229,10 +263,16 @@ func window(e: Kit.Edge, z: Array, s: Dictionary, kind: String) -> void:
 	var d: int = look.detail; var t0: float = z[0]; var t1: float = z[1]; var h0: float = z[2]; var h1: float = z[3]
 	var pane := "glass"
 	if kind == "door": pane = "door"
-	elif kind == "gate": pane = "gate"
-	if d == 0:
+	elif kind == "gate": pane = "door"
+	var deep: bool = look.windows > 1 and kind != "gable" and not look.get("far", false)
+	if d == 0 and not deep:
 		k.quad(e, pane, t0, t1, h0, h1, .03); return
-	var o := .05; var f := .09; var deep := d > 1 and kind != "gable"
+	if look.get("far", false) and not e.street and z.size() > 5 and z[5] < 9:  # towards the yard: only a pane
+		k.quad(e, pane, t0 + .06, t1 - .06, h0 + .06, h1 - .06, .05); return
+	if look.get("far", false):  # towards the street: one frame and one pane
+		var x := .07 if s.trim != "frame_dark" else .04
+		k.quad(e, s.trim if s.cornice > 0 else s.frame, t0 - x, t1 + x, h0 - x, h1 + x, .04); k.quad(e, pane, t0 + .1, t1 - .1, h0 + .1, h1 - .1, .09); return
+	var o := .05; var f := .09
 	if deep:
 		var g := .2; var m: String = s.trim if s.cornice > 0 or s.trim == "frame_dark" else s.frame; o = -g + .03
 		k.face(m, PackedVector3Array([e.pt(t0, h0, 0), e.pt(t0, h0, -g), e.pt(t0, h1, -g), e.pt(t0, h1, 0)]))
@@ -304,7 +344,7 @@ func bay(e: Kit.Edge, b: Dictionary, s: Dictionary, floors: Array, ea: float, n:
 			for l in range(1, b.l):
 				var y: float = floors[l] + s.sill
 				if y + s.win.y < y1: hs.append([g.L / 2 - minf(ww, g.L / 2 - .12), g.L / 2 + minf(ww, g.L / 2 - .12), y, y + s.win.y, "win", 5, 0])
-			k.wall(g, up, y0, y1, hs if look.detail > 1 else [])
+			k.wall(g, up, y0, y1, hs if look.windows > 1 else [])
 			for z in hs: window(g, z, s, "bay")
 			k.box(g, s.trim, 0, g.L, y1 - .2, y1 + .05, 0, .12); k.box(g, s.trim, 0, g.L, y0 - .15, y0, 0, .08)
 			k.face(s.roofm, PackedVector3Array([g.pt(0, y1 + .05, .12), g.pt(g.L, y1 + .05, .12), e.pt(t, y1 + .75, 0)]))
@@ -312,13 +352,15 @@ func bay(e: Kit.Edge, b: Dictionary, s: Dictionary, floors: Array, ea: float, n:
 
 func balcony(e: Kit.Edge, c: float, h: float, w: float, o: float, kind: String) -> void:
 	var t0 := c - w / 2; var t1 := c + w / 2
+	if look.get("far", false):  # one box instead of a slab and three rails
+		k.box(e, "railing" if not GF.has(kind) else "frame_dark", t0, t1, h - .2, h + 1.05, 0, o); return
 	k.box(e, "concrete", t0, t1, h - .2, h, 0, o)
-	var m := "railing" if not GF.has(kind) else "railing_iron"
+	var m := "railing" if not GF.has(kind) else "frame_dark"
 	k.box(e, m, t0, t1, h + .12, h + 1.05, o - .06, o); k.box(e, m, t0, t0 + .05, h + .12, h + 1.05, 0, o - .06); k.box(e, m, t1 - .05, t1, h + .12, h + 1.05, 0, o - .06)
 
 # ---- on the roof
 func extras(E: Array, p: PackedVector2Array, b: Dictionary, s: Dictionary, ea: float, parts: Array, ridge: Dictionary) -> void:
-	if look.roofs > 0 and s.dormers > 0:
+	if s.dormers > 0:
 		for e: Kit.Edge in E:
 			if e.planes.is_empty() or e.L < 4 or (s.roof == "berlin" and not e.street) or (b.kind == "villas" and not e.street): continue
 			var man: bool = s.roof == "mansard"; var n := maxi(1, roundi((e.L - .5) / s.axis))
@@ -407,13 +449,13 @@ func arch(e: Kit.Edge, c: float, h0: float, w: float, h: float, pointed: bool, t
 # kind: village | town | gothic, top: saddle | pyramid | onion | spire. dir points from the tower to the choir.
 func church(c: Vector2, dir: Vector2, L: float, W: float, kind: String, top: String) -> void:
 	var g := {"village": [6.0, 1.15, 2.9, 14.5, "wall_white", "roof_red", 1.1, 2.6, false], "town": [11.5, 1.3, 4.2, 30.0, "wall_cream", "roof_redbrown", 1.8, 6.5, true], "gothic": [14.0, 1.35, 4.6, 37.0, "wall_brick", "roof_slate", 2.0, 8.0, true]}[kind] as Array
-	var nh: float = g[0]; var tw: float = g[2]; var th: float = g[3]; var wall: String = g[4]; var rm: String = g[5]; var pointed: bool = g[8]; var trim := "trim_stone" if kind != "village" else "trim_stone"
+	var up: float = [.75, 1.0, 1.3][look.get("churches", 1)]; var nh: float = g[0]; var tw: float = g[2]; var th: float = maxf(g[3] * up, nh + 4.0); var wall: String = g[4]; var rm: String = g[5]; var pointed: bool = g[8]; var trim := "trim_stone" if kind != "village" else "trim_stone"
 	var s := dir.orthogonal(); if dir.cross(s) < 0: s = -s
 	var x0 := -L / 2; var choir := minf(W * .75, L * .26); var nave := [x0 + tw * 1.7, L / 2 - choir]
 	var rect := func(a: float, b: float, w: float) -> PackedVector2Array: return PackedVector2Array([c + dir * a - s * w, c + dir * b - s * w, c + dir * b + s * w, c + dir * a + s * w])
 	var windows := func(E: Array, ids: Array, h0: float, h: float, w: float, gap: float) -> void:
 		for i in ids:
-			var e: Kit.Edge = E[i]; var n := int(e.L / gap)
+			var e: Kit.Edge = E[i]; var n := int(e.L / gap) if look.windows > 0 else 0
 			for j in n:
 				arch(e, e.L * (j + .5) / n, h0, w, h, pointed, trim)
 				if look.detail > 0 and j > 0 and kind != "village": k.box(e, wall, e.L * j / n - .4, e.L * j / n + .4, 0, h0 + h * .8, 0, .9)
@@ -428,7 +470,7 @@ func church(c: Vector2, dir: Vector2, L: float, W: float, kind: String, top: Str
 	for e in E: k.wall(e, wall, -.5, th)
 	for e: Kit.Edge in E:
 		if trimm: for h in [.36, .7, .985]: k.box(e, trim, -.12, e.L + .12, th * h, th * h + .3, 0, .15)
-		var two := tw > 3.5
+		var two := tw > 3.5; if look.windows == 0: continue
 		for x in ([.3, .7] if two else [.5]): arch(e, e.L * x, th * .76, 1.1 if not two else 1.4, th * .16, pointed, trim)
 		arch(e, e.L / 2, th * .48, .9 if not two else 1.3, th * .1, pointed, trim)
 		if e.n.dot(dir) < -.9:
@@ -436,16 +478,16 @@ func church(c: Vector2, dir: Vector2, L: float, W: float, kind: String, top: Str
 	var turn := dir.angle() + PI / 8; var R := tw * 1.08
 	match top:
 		"saddle": mass(T, th - .1, th, 1.6, wall, rm, .3, [1, 3] if absf(E[1].u.dot(dir)) < .5 else [0, 2])
-		"pyramid": mass(T, th - .1, th, 3.0 if kind == "village" else 3.4, wall, rm if kind == "village" else "roof_slate", .35)
+		"pyramid": mass(T, th - .1, th, (3.0 if kind == "village" else 3.4) * up, wall, rm if kind == "village" else "roof_slate", .35)
 		"onion":
 			var m := "roof_copper"; k.surfs.size(); mass(T, th - .1, th, .5, wall, m, .35)
 			lathe(tc, 8, turn, [[R * .72, th + tw * .25], [R * .74, th + tw * .75], [R * .98, th + tw * 1.15], [R * .92, th + tw * 1.55], [R * .5, th + tw * 2.0], [R * .3, th + tw * 2.3], [R * .3, th + tw * 2.75], [R * .4, th + tw * 2.95], [R * .3, th + tw * 3.2], [0.0, th + tw * 4.3]], m)
 		"spire":
-			var H := tw * (5.2 if kind == "gothic" else 4.4)
+			var H := tw * up * (5.2 if kind == "gothic" else 4.4)
 			if kind == "gothic":
 				for e: Kit.Edge in E: k.flat(e, wall, PackedVector2Array([Vector2(.3, 0), Vector2(e.L - .3, 0), Vector2(e.L / 2, e.L * .75)]), th, 0); k.face("roof_copper", PackedVector3Array([e.pt(.3, th, 0), e.pt(e.L / 2, th + e.L * .75, 0), Kit.to3(tc, th + e.L * .8)])); k.face("roof_copper", PackedVector3Array([e.pt(e.L / 2, th + e.L * .75, 0), e.pt(e.L - .3, th, 0), Kit.to3(tc, th + e.L * .8)]))
 				for q in T: mass(square(q.lerp(tc, .12), dir, .55), th * .9, th + 2.2, 5.0, wall, "roof_copper", .05)
 			else: mass(T, th - .1, th, .9, wall, rm, .3)
 			lathe(tc, 8, turn, [[R * .98, th], [R * .8, th + tw * .8], [0.0, th + H]], "roof_copper" if kind == "gothic" else "roof_slate")
-	var tip := {"saddle": 0.0, "pyramid": tw * (3.0 if kind == "village" else 3.4), "onion": tw * 4.3, "spire": tw * (5.2 if kind == "gothic" else 4.4)}[top] as float
+	var tip := {"saddle": 0.0, "pyramid": tw * up * (3.0 if kind == "village" else 3.4), "onion": tw * 4.3, "spire": tw * up * (5.2 if kind == "gothic" else 4.4)}[top] as float
 	if tip > 0 and trimm: var g2 := Kit.Edge.new(tc - s * .05, tc + s * .05); k.box(g2, "gold", 0, .1, th + tip - .3, th + tip + 1.6, -.1, 0); k.box(g2, "gold", -.45, .55, th + tip + .9, th + tip + 1.0, -.1, 0)
