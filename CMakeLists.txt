@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 4.2)
 project(CityGrammar VERSION 0.1.0 LANGUAGES CXX)
 
 option(BUILD_TESTING "Build the tests" ON)
+option(CITY_GRAMMAR_APP "Build the Godot app, on Windows only" OFF)
 
 # CITY_GRAMMAR_ASSERT checks preconditions and invariants (docs/coding-conventions.md). Left empty,
 # it follows NDEBUG: on in Debug builds, off in Release.
@@ -25,4 +26,9 @@ add_subdirectory(cli)
 if(BUILD_TESTING)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+if(CITY_GRAMMAR_APP)
+    enable_testing()
+    add_subdirectory(app)
 endif()
