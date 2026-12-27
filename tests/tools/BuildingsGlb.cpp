@@ -53,6 +53,8 @@ constexpr double kJsonBytesPerBuilding = 1000.0;
 
 constexpr std::size_t kWall = 0;
 constexpr std::size_t kRoof = 1;
+// The object at the top, which every building is below.
+constexpr std::size_t kTop = 0;
 
 std::size_t MaterialOf(PieceKind kind) {
     switch (kind) {
@@ -161,7 +163,7 @@ GlbScene ExampleScene() {
         scene.mObjects.push_back(
             {.mName = name,
              .mMesh = scene.mMeshes.size(),
-             .mParent = 0,
+             .mParent = kTop,
              .mPositionM = {eastM - low, 0.0, 0.0},
              .mExtras = {{.mName = "roof",
                           .mValue = std::string(CityGrammar::Detail::NameOf(mesh.mRoof))}}});
@@ -197,7 +199,7 @@ GlbScene LargeScene() {
         scene.mObjects.push_back(
             {.mName = name,
              .mMesh = scene.mMeshes.size(),
-             .mParent = 0,
+             .mParent = kTop,
              .mPositionM = {kLargeSpacingM * static_cast<double>(i % kLargeRow), 0.0,
                             kLargeSpacingM * static_cast<double>(row)},
              .mExtras = {{.mName = "storeys", .mValue = std::int64_t{3}},
