@@ -1,0 +1,37 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="script"]
+
+[sub_resource type="ProceduralSkyMaterial" id="sky_material"]
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_material")
+
+[sub_resource type="Environment" id="environment"]
+background_mode = 2
+sky = SubResource("sky")
+
+[sub_resource type="StandardMaterial3D" id="grass"]
+albedo_color = Color(0.42, 0.5, 0.33, 1)
+
+[sub_resource type="PlaneMesh" id="ground"]
+material = SubResource("grass")
+size = Vector2(8000, 8000)
+
+[node name="Main" type="Node3D"]
+script = ExtResource("script")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("environment")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-42, 35, 0)
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("ground")
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(0, 60, 120)
+rotation_degrees = Vector3(-20, 0, 0)
+current = true
+far = 8000.0

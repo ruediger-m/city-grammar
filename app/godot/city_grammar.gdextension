@@ -1,0 +1,8 @@
+[configuration]
+
+entry_symbol = "CityGrammarInit"
+compatibility_minimum = "4.7"
+
+[libraries]
+
+windows.debug.x86_64 = "res://bin/city-grammar-app.dll"
