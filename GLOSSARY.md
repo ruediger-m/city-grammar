@@ -51,7 +51,7 @@ The land between streets, always inside one **District**. The river, the railway
 _Avoid_: City block, superblock
 
 **Bank**:
-The land beside the river that stays free of **Blocks**, either a green strip or a quay. Its width never changes, even when a later **Phase** turns the strip into a quay.
+The land beside the river that stays free of **Blocks**, either a green strip or a quay.
 _Avoid_: Shore, waterfront, embankment (that is the railway's)
 
 **Lot**:
