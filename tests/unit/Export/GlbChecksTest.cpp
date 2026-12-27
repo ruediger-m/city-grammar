@@ -114,6 +114,27 @@ TEST(GlbChecks, PassesAGoodFile) {
     EXPECT_TRUE(problems.empty()) << problems.front();
 }
 
+// The other side of the edges that "a normal too long", "a normal too short" and "a rotation that
+// isn't 1 long" pin below.
+TEST(GlbChecks, AcceptsNormalsAndRotationsWithinTheirTolerance) {
+    for (const float normalZ : {1.0004F, 0.9996F}) {
+        Bytes binary = GoodBinary();
+        PutFloat(binary, 20, normalZ);
+        const std::vector<std::string> problems =
+            Problems(GlbChecks::PackText(std::string(kGoodJson), binary));
+        EXPECT_TRUE(problems.empty()) << normalZ << ": " << problems.front();
+    }
+    // 1 + 0.0014² is 1 + 9.8e-7 long, and 1 + 0.0015² would be 1 + 1.1e-6.
+    for (const std::string_view rotation : {"[0,1,0,0.0014]", "[0,1,0,0.0015]"}) {
+        Json::Value json = Parse(kGoodJson);
+        Set(Item(json, "nodes", 1), "rotation", rotation);
+        const std::vector<std::string> problems = Problems(GlbChecks::Pack(json, GoodBinary()));
+        EXPECT_EQ(Mentions(problems, "nodes[1].rotation: isn't 1 long"),
+                  rotation == "[0,1,0,0.0015]")
+            << rotation;
+    }
+}
+
 TEST(GlbChecks, FindsEachMistakeInTheJsonOrTheBuffer) {
     using Bin = std::optional<Bytes>;
     using V = Json::Value;
