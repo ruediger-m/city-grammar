@@ -35,6 +35,7 @@ constexpr std::uint32_t kBinaryChunkType = 0x004E4942U; // "BIN\0"
 constexpr std::uint64_t kHeaderBytes = 12;
 constexpr std::uint64_t kChunkHeaderBytes = 8;
 constexpr int kUnsignedShort = 5123;
+constexpr int kFloat = 5126;
 constexpr int kUnsignedInt = 5125;
 constexpr int kArrayBuffer = 34962;
 constexpr int kElementArrayBuffer = 34963;
@@ -328,21 +329,7 @@ BufferPlan PlanBuffer(const GlbScene& scene) {
 
 // JSON, written without spaces.
 
-void AppendInteger(std::string& json, std::uint64_t value) {
-    std::array<char, 24> buffer{};
-    const std::to_chars_result result =
-        std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
-    json.append(buffer.data(), result.ptr);
-}
-
-void AppendSigned(std::string& json, std::int64_t value) {
-    std::array<char, 24> buffer{};
-    const std::to_chars_result result =
-        std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
-    json.append(buffer.data(), result.ptr);
-}
-
-// The shortest decimal that reads back to the same number, in any locale.
+// A whole number, or the shortest decimal that reads back to the same number, in any locale.
 template <class Number>
 void AppendNumber(std::string& json, Number value) {
     std::array<char, 32> buffer{};
@@ -416,7 +403,7 @@ void AppendExtras(std::string& json, const std::vector<GlbExtra>& extras) {
         if (const auto* text = std::get_if<std::string>(&value)) {
             AppendText(json, *text);
         } else if (const auto* whole = std::get_if<std::int64_t>(&value)) {
-            AppendSigned(json, *whole);
+            AppendNumber(json, *whole);
         } else if (const auto* number = std::get_if<double>(&value)) {
             // A number that reads like a whole one keeps its point, so it comes back as a number.
             const std::size_t start = json.size();
@@ -438,7 +425,7 @@ void AppendNode(std::string& json, const GlbObject& object,
     AppendText(json, object.mName);
     if (object.mMesh) {
         json += ",\"mesh\":";
-        AppendInteger(json, *object.mMesh);
+        AppendNumber(json, *object.mMesh);
     }
     if (!children.empty()) {
         json += ",\"children\":[";
@@ -446,7 +433,7 @@ void AppendNode(std::string& json, const GlbObject& object,
             if (i > 0) {
                 json += ',';
             }
-            AppendInteger(json, children[i]);
+            AppendNumber(json, children[i]);
         }
         json += ']';
     }
@@ -513,13 +500,13 @@ void AppendMeshesAndAccessors(std::string& json, const GlbScene& scene, const Bu
                 json += ',';
             }
             json += "{\"attributes\":{\"POSITION\":";
-            AppendInteger(json, accessor);
+            AppendNumber(json, accessor);
             json += ",\"NORMAL\":";
-            AppendInteger(json, accessor + 1);
+            AppendNumber(json, accessor + 1);
             json += "},\"indices\":";
-            AppendInteger(json, accessor + 2);
+            AppendNumber(json, accessor + 2);
             json += ",\"material\":";
-            AppendInteger(json, primitive.mMaterial);
+            AppendNumber(json, primitive.mMaterial);
             json += '}';
             accessor += 3;
 
@@ -527,27 +514,31 @@ void AppendMeshesAndAccessors(std::string& json, const GlbScene& scene, const Bu
             accessors += "\"bufferView\":0";
             if (primitive.mPointOffset != 0) {
                 accessors += ",\"byteOffset\":";
-                AppendInteger(accessors, primitive.mPointOffset);
+                AppendNumber(accessors, primitive.mPointOffset);
             }
-            accessors += ",\"componentType\":5126,\"count\":";
-            AppendInteger(accessors, primitive.mPointCount);
+            accessors += ",\"componentType\":";
+            AppendNumber(accessors, kFloat);
+            accessors += ",\"count\":";
+            AppendNumber(accessors, primitive.mPointCount);
             accessors += ",\"type\":\"VEC3\",\"max\":";
             AppendNumbers(accessors, primitive.mMax);
             accessors += ",\"min\":";
             AppendNumbers(accessors, primitive.mMin);
             accessors += "},{\"bufferView\":0,\"byteOffset\":";
-            AppendInteger(accessors, primitive.mPointOffset + kNormalOffset);
-            accessors += ",\"componentType\":5126,\"count\":";
-            AppendInteger(accessors, primitive.mPointCount);
+            AppendNumber(accessors, primitive.mPointOffset + kNormalOffset);
+            accessors += ",\"componentType\":";
+            AppendNumber(accessors, kFloat);
+            accessors += ",\"count\":";
+            AppendNumber(accessors, primitive.mPointCount);
             accessors += ",\"type\":\"VEC3\"},{\"bufferView\":1";
             if (primitive.mIndexOffset != 0) {
                 accessors += ",\"byteOffset\":";
-                AppendInteger(accessors, primitive.mIndexOffset);
+                AppendNumber(accessors, primitive.mIndexOffset);
             }
             accessors += ",\"componentType\":";
-            AppendInteger(accessors, primitive.mIsWide ? kUnsignedInt : kUnsignedShort);
+            AppendNumber(accessors, primitive.mIsWide ? kUnsignedInt : kUnsignedShort);
             accessors += ",\"count\":";
-            AppendInteger(accessors, primitive.mIndexCount);
+            AppendNumber(accessors, primitive.mIndexCount);
             accessors += ",\"type\":\"SCALAR\"}";
         }
         json += "]}";
@@ -576,7 +567,7 @@ std::string MakeJson(const GlbScene& scene, const BufferPlan& plan) {
             if (i > 0) {
                 json += ',';
             }
-            AppendInteger(json, roots[i]);
+            AppendNumber(json, roots[i]);
         }
         json += ']';
     }
@@ -611,19 +602,19 @@ std::string MakeJson(const GlbScene& scene, const BufferPlan& plan) {
     if (!scene.mMeshes.empty()) {
         AppendMeshesAndAccessors(json, scene, plan);
         json += ",\"bufferViews\":[{\"buffer\":0,\"byteLength\":";
-        AppendInteger(json, plan.mPointBytes);
+        AppendNumber(json, plan.mPointBytes);
         json += ",\"byteStride\":";
-        AppendInteger(json, kPointBytes);
+        AppendNumber(json, kPointBytes);
         json += ",\"target\":";
-        AppendInteger(json, kArrayBuffer);
+        AppendNumber(json, kArrayBuffer);
         json += "},{\"buffer\":0,\"byteOffset\":";
-        AppendInteger(json, plan.mPointBytes);
+        AppendNumber(json, plan.mPointBytes);
         json += ",\"byteLength\":";
-        AppendInteger(json, plan.mIndexBytes);
+        AppendNumber(json, plan.mIndexBytes);
         json += ",\"target\":";
-        AppendInteger(json, kElementArrayBuffer);
+        AppendNumber(json, kElementArrayBuffer);
         json += "}],\"buffers\":[{\"byteLength\":";
-        AppendInteger(json, plan.mPointBytes + plan.mIndexBytes);
+        AppendNumber(json, plan.mPointBytes + plan.mIndexBytes);
         json += "}]";
     }
     json += '}';
