@@ -8,7 +8,7 @@ signal place_chosen(place: Vector2)
 signal turned(heading: float)
 
 const Shapes := preload("res://shapes.gd")
-const ZOOM_STEP := 1.15
+const ViewMoves := preload("res://view_moves.gd")
 const TURN_PER_PX := 0.006
 
 var _buildings: Array = []
@@ -44,7 +44,7 @@ func show_layout(layout: Dictionary) -> void:
 ## Moves so that the whole Settlement is in view. The view goes on looking the same way.
 func show_whole() -> void:
 	_whole = true
-	_camera.show_all(_bounds, 0.4)
+	_camera.show_all(_bounds, ViewMoves.GLIDE_S)
 
 
 func go_to(place: Vector2) -> void:
@@ -58,8 +58,8 @@ func hit(point: Vector2) -> Variant:
 	var ray := _camera.project_ray_normal(_to_pixels(point))
 	var on_ground: Variant = Plane.PLANE_XZ.intersects_ray(from, ray)
 	var nearest := INF if on_ground == null else from.distance_to(on_ground)
-	var start := Vector2(from.x, -from.z)
-	var along := Vector2(ray.x, -ray.z)
+	var start := Shapes.place_of(from)
+	var along := Shapes.place_of(ray)
 	for building: Dictionary in _buildings:
 		nearest = minf(nearest, _distance_to(building, start, along, from.y, ray.y))
 	return null if nearest == INF else from + ray * nearest
@@ -72,11 +72,9 @@ func _gui_input(event: InputEvent) -> void:
 				var target: Variant = hit(event.position)
 				_grabbed_up = 0.0 if target == null else target.y
 				if event.double_click and target != null:
-					place_chosen.emit(Vector2(target.x, -target.z))
-			MOUSE_BUTTON_WHEEL_UP:
-				_zoom(1.0 / ZOOM_STEP, event)
-			MOUSE_BUTTON_WHEEL_DOWN:
-				_zoom(ZOOM_STEP, event)
+					place_chosen.emit(Shapes.place_of(target))
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				_zoom(ViewMoves.zoom_factor(event), event.position)
 			MOUSE_BUTTON_RIGHT:
 				pass
 			_:
@@ -96,10 +94,8 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
-func _zoom(step: float, event: InputEventMouseButton) -> void:
-	# A touchpad sends parts of a step.
-	var factor := pow(step, event.factor if event.factor > 0.0 else 1.0)
-	var target: Variant = hit(event.position)
+func _zoom(factor: float, point: Vector2) -> void:
+	var target: Variant = hit(point)
 	_whole = false
 	_camera.zoom(factor, _camera.focus if target == null else target)
 

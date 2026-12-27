@@ -3,6 +3,8 @@ extends Node
 ## code is 0 only if every check holds, and each one that doesn't is an error in the output.
 
 const Example := preload("res://example/example.gd")
+const Shapes := preload("res://shapes.gd")
+const ViewMoves := preload("res://view_moves.gd")
 const CHECKS := 26
 
 var _checked := 0
@@ -83,7 +85,7 @@ func _check_double_click() -> void:
 	point = view.size * Vector2(0.6, 0.7)
 	var target: Vector3 = view.hit(point)
 	await _double_click(view, point)
-	place = Vector2(target.x, -target.z)
+	place = Shapes.place_of(target)
 	_check(plan.centre.distance_to(place) < 0.1, "A double click in 3D moves the Plan")
 	_check(_seen(camera).distance_to(place) < 0.1, "It moves the 3D view as well")
 
@@ -109,7 +111,7 @@ func _check_whole() -> void:
 	_check(not _sees_all(), "After the double click, the views show only a part")
 	await _click(_main.get_node("%Plan/Whole"))
 	await _click(view.get_node("Whole"))
-	await get_tree().create_timer(0.6).timeout
+	await _glided()
 	_check(_sees_all(), "The buttons bring back the whole Settlement")
 	_check(view.get_node("Viewport/Camera").heading == heading, "The 3D view looks the same way")
 
@@ -144,7 +146,7 @@ func _sees_all() -> bool:
 	var picture := camera.get_viewport().get_visible_rect()
 	for building: Dictionary in Example.layout().buildings:
 		for corner: Vector2 in building.ring:
-			var point := Vector3(corner.x, 0.0, -corner.y)
+			var point := Shapes.at(corner, 0.0)
 			if not shown.has_point(corner) or camera.is_position_behind(point):
 				return false
 			if not picture.has_point(camera.unproject_position(point)):
@@ -154,7 +156,7 @@ func _sees_all() -> bool:
 
 ## The place on the ground that the camera looks at.
 func _seen(camera: Camera3D) -> Vector2:
-	return Vector2(camera.focus.x, -camera.focus.z)
+	return Shapes.place_of(camera.focus)
 
 
 func _check(holds: bool, what: String) -> void:
@@ -186,8 +188,7 @@ func _double_click(view: Control, point: Vector2) -> void:
 	for twice: bool in [false, true]:
 		_press(view, MOUSE_BUTTON_LEFT, point, true, twice)
 		_press(view, MOUSE_BUTTON_LEFT, point, false)
-	# Both views take 0.4 s to get there.
-	await get_tree().create_timer(0.6).timeout
+	await _glided()
 
 
 func _click(control: Control) -> void:
@@ -206,6 +207,11 @@ func _press(
 	event.pressed = pressed
 	event.double_click = twice
 	_window.push_input(event, true)
+
+
+## Waits until both views have got where they were going.
+func _glided() -> void:
+	await get_tree().create_timer(ViewMoves.GLIDE_S + 0.2).timeout
 
 
 func _frames() -> void:

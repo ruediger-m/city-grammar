@@ -6,11 +6,11 @@ extends Control
 signal place_chosen(place: Vector2)
 
 const Shapes := preload("res://shapes.gd")
+const ViewMoves := preload("res://view_moves.gd")
 const SMALLEST_M := 40.0
 const LARGEST_M := 6000.0
 ## What the shorter side of the view shows at most after a double click, in metres.
 const NEAR_M := 420.0
-const ZOOM_STEP := 1.15
 ## The edges of the Footprints appear when a metre has this many pixels.
 const EDGES_PX_PER_M := 0.8
 const FARTHEST_M := 3000.0
@@ -75,10 +75,8 @@ func _gui_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT:
 				if event.double_click:
 					place_chosen.emit(place_at(event.position))
-			MOUSE_BUTTON_WHEEL_UP:
-				_zoom(1.0 / ZOOM_STEP, event)
-			MOUSE_BUTTON_WHEEL_DOWN:
-				_zoom(ZOOM_STEP, event)
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				_zoom(ViewMoves.zoom_factor(event), event.position)
 			_:
 				return
 		accept_event()
@@ -90,21 +88,19 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
-func _zoom(step: float, event: InputEventMouseButton) -> void:
+func _zoom(factor: float, point: Vector2) -> void:
 	_stop()
-	# A touchpad sends parts of a step.
-	var factor := pow(step, event.factor if event.factor > 0.0 else 1.0)
-	var place := place_at(event.position)
+	var place := place_at(point)
 	across_m = clampf(across_m * factor, SMALLEST_M, LARGEST_M)
-	centre += place - place_at(event.position)
+	centre += place - place_at(point)
 	_update()
 
 
 func _glide(to: Vector2, to_across_m: float) -> void:
 	_moves = create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
-	_moves.tween_property(self, "centre", to, 0.4)
-	_moves.tween_property(self, "across_m", to_across_m, 0.4)
-	_moves.tween_method(func(_share: float) -> void: _update(), 0.0, 1.0, 0.4)
+	_moves.tween_property(self, "centre", to, ViewMoves.GLIDE_S)
+	_moves.tween_property(self, "across_m", to_across_m, ViewMoves.GLIDE_S)
+	_moves.tween_method(func(_share: float) -> void: _update(), 0.0, 1.0, ViewMoves.GLIDE_S)
 
 
 ## Ends a move by itself, because someone moves the view now.

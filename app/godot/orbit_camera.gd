@@ -6,6 +6,7 @@ extends Camera3D
 signal moved
 
 const Shapes := preload("res://shapes.gd")
+const ViewMoves := preload("res://view_moves.gd")
 const NEAREST_M := 12.0
 const FARTHEST_M := 4000.0
 ## How far away the camera is at most after a double click, in metres.
@@ -64,7 +65,7 @@ func zoom(factor: float, target: Vector3) -> void:
 ## Moves to a place, and closer if it is far away.
 func go_to(place: Vector2) -> void:
 	stop()
-	_glide(Shapes.at(place, 0.0), minf(distance_m, NEAR_M), slope, 0.4)
+	_glide(Shapes.at(place, 0.0), minf(distance_m, NEAR_M), slope, ViewMoves.GLIDE_S)
 
 
 ## Moves so that everything within a rectangle on the ground is in view, in so many seconds. It
