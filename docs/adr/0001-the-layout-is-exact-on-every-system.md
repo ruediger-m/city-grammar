@@ -1,6 +1,6 @@
 # The Layout is exact on every system
 
-The same seed, settings and Rule Files give the same Layout on Windows and on Linux, to the last digit, within one version of City Grammar. A Layout is made of yes-or-no choices, so one tiny rounding difference can move a street and change everything built after it. The pictures the factory makes on Linux would then not show the Settlement the owner sees on Windows. Buildings in 3D only have to match to about 1 mm, because nobody can see a smaller difference.
+The same seed, settings and Rule Files give the same Layout on Windows and on Linux, to the last digit. A Layout is made of yes-or-no choices, so one tiny rounding difference can move a street and change everything built after it. The pictures the factory makes on Linux would then not show the Settlement the owner sees on Windows. Buildings in 3D only have to match to about 1 mm, because nobody can see a smaller difference.
 
 Four rules make this hold:
 
@@ -18,6 +18,6 @@ Four rules make this hold:
 ## Consequences
 
 - The Rule File language can only offer functions that round the same everywhere, so it has no sine or power function.
-- A library that helps to make the Layout is pinned to one version. Updating it can change Settlements.
+- A library that helps to make the Layout is pinned to one version. An update that changes a Layout has to wait for the next major version.
 - The checks compare example Settlements exactly on both systems.
-- Nothing is promised between versions: a later version may turn the same seed into a different Settlement.
+- From 1.0.0 on, this also holds between versions with the same first number ([ADR 0007](0007-a-settlement-file-keeps-its-layout.md)).

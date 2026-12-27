@@ -1,6 +1,6 @@
 # Growth never changes what is already there
 
-A Settlement grows in Phases, and no Phase changes what an earlier one built, except what stands on the land of the river and the railway. Most real towns grew outwards like this, and it keeps live editing calm: a changed rule or Phase must not move things on the far side of the Settlement. Four rules make it hold:
+A Settlement grows in Phases, and no Phase changes what an earlier one built, except what stands on the land of the river and the railway. Most real towns grew outwards like this, and it keeps live editing calm: a changed Phase never moves what is older. A changed street rule makes everything again from the first Phase that uses it. Four rules make it hold:
 
 - **Rank is counted at the end of each Phase**, not once for the finished Settlement. A Gründerzeit District keeps its small-town storeys when a large Contemporary Phase follows.
 - **Districts meet at a street, the river or the railway.** The later District continues the older one's streets from there. No Block belongs to two Districts, so every step after Growth can work District by District.
