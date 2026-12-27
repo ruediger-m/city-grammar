@@ -31,6 +31,8 @@ add_executable(
     unit/Layout/LayoutMeasuresTest.cpp
     unit/Layout/StreetLandTest.cpp
     unit/LogTest.cpp
+    unit/Placement/HandMadeLots.hpp
+    unit/Placement/PlacementTest.cpp
     unit/PlanTest.cpp
     unit/ResultTest.cpp
     unit/Roofs/ProfiledRoofTest.cpp

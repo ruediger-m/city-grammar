@@ -356,6 +356,29 @@ TEST(Evaluation, AChanceAppliesAboutAsOftenAsItSays) {
 // A Choice is kept with the facts of the first place that asks. If the case's `chance`, which
 // asks about `height`, were rolled although its `when` fails, `height` would be kept without a
 // result, because `street.main` is false there.
+TEST(Evaluation, GivesAKeptResultOfAChoiceWithoutRollingIt) {
+    const std::optional<RuleFile> file = ReadSmall("2");
+    ASSERT_TRUE(file.has_value());
+    const std::size_t height = ChoiceIndex(file->mDistrictKinds[0], "height");
+    const Place place{.mBlock = 3, .mLot = 4};
+    // Off a Main Street, no case of `height` applies, so only the kept result gives one.
+    FactValues sideStreet = PlacementFacts();
+    sideStreet.Set("street.main", false);
+    Evaluator evaluator(*file, 0, kSeed);
+    evaluator.Keep(height, place, NumberOrWord(2.0));
+    EXPECT_EQ(evaluator.ChoiceResult(height, sideStreet, place), NumberOrWord(2.0));
+    // It is kept for the Lot, so another piece of it gets it too.
+    EXPECT_EQ(
+        evaluator.ChoiceResult(height, sideStreet, Place{.mBlock = 3, .mLot = 4, .mPiece = 9}),
+        NumberOrWord(2.0));
+    // And not for another Lot.
+    EXPECT_EQ(evaluator.ChoiceResult(height, sideStreet, Place{.mBlock = 3, .mLot = 5}),
+              std::nullopt);
+    // A result that is kept already stays.
+    evaluator.Keep(height, place, NumberOrWord(1.0));
+    EXPECT_EQ(evaluator.ChoiceResult(height, sideStreet, place), NumberOrWord(2.0));
+}
+
 TEST(Evaluation, WhenIsAskedBeforeChanceIsRolled) {
     const std::optional<RuleFile> file = ReadSmall(
         "2",

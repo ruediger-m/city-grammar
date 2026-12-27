@@ -43,6 +43,10 @@ target_sources(
         src/Layout/LayoutMeasures.hpp
         src/Layout/StreetLand.cpp
         src/Layout/StreetLand.hpp
+        src/Placement/LotFrame.cpp
+        src/Placement/LotFrame.hpp
+        src/Placement/Placement.cpp
+        src/Placement/Placement.hpp
         src/Plan/DrawLayout.cpp
         src/Plan/DrawLayout.hpp
         src/Plan/Png.cpp

@@ -298,6 +298,12 @@ std::optional<NumberOrWord> Evaluator::ChoiceResult(std::size_t choice, const Fa
     return result;
 }
 
+void Evaluator::Keep(std::size_t choice, const Place& place, NumberOrWord result) {
+    CITY_GRAMMAR_ASSERT(choice < mKind->mChoices.size(), "the Choice exists");
+    mChoiceResults.emplace(ElementOf(choice, mKind->mChoices[choice].mPer, place),
+                           std::move(result));
+}
+
 Evaluator::ChoiceKey Evaluator::ElementOf(std::size_t choice, ChoicePer per,
                                           const Place& place) noexcept {
     ChoiceKey key{.mChoice = choice, .mPhase = place.mPhase};
