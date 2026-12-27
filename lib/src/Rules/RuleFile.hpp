@@ -134,7 +134,8 @@ struct Technique {
 struct BelongsCase {
     /// When the District Kind belongs, by the facts for everywhere and the Sliders.
     Located<Condition> mWhen = {};
-    /// How much of the land it then takes, in percent from 0 to 100.
+    /// The share of the Main Buildings of a Phase it then takes, not of its land, in percent from 0
+    /// to 100.
     Located<double> mShare = {};
 };
 
