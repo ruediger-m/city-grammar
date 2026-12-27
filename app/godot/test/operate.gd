@@ -1,0 +1,181 @@
+extends Node
+## Operates the app with mouse and keyboard events and checks what happens, then quits. The exit
+## code is 0 only if every check holds, and each one that doesn't is an error in the output.
+
+const CHECKS := 21
+
+var _checked := 0
+var _failed := false
+var _window := SubViewport.new()
+
+@onready var _main: Control = load("res://main.tscn").instantiate()
+
+
+func _ready() -> void:
+	OS.low_processor_usage_mode = false
+	_window.size = Vector2i(1280, 720)
+	add_child(_window)
+	_window.add_child(_main)
+	await _frames()
+	await _check_plan()
+	await _check_view_3d()
+	await _check_double_click()
+	await _check_filling()
+	await _check_borders()
+	await _check_phases()
+	# An error in a script ends its function without a word to the caller.
+	_check(_checked == CHECKS - 1, "Only %d of %d checks ran" % [_checked + 1, CHECKS])
+	get_tree().quit(1 if _failed else 0)
+
+
+func _check_plan() -> void:
+	var plan: Control = _main.get_node("%Plan")
+	var from := plan.size * Vector2(0.4, 0.6)
+	var to := plan.size * Vector2(0.7, 0.3)
+	var place: Vector2 = plan.place_at(from)
+	await _drag(plan, MOUSE_BUTTON_LEFT, from, to)
+	_check(plan.place_at(to).distance_to(place) < 0.1, "The Plan follows the left button")
+	var across: float = plan.across_m
+	await _wheel(plan, MOUSE_BUTTON_WHEEL_UP, to)
+	_check(plan.across_m < across, "The wheel zooms into the Plan")
+	_check(plan.place_at(to).distance_to(place) < 0.1, "The Plan zooms at the cursor")
+	var centre: Vector2 = plan.centre
+	await _drag(plan, MOUSE_BUTTON_RIGHT, from, to)
+	_check(plan.centre == centre, "The right button does nothing on the Plan")
+
+
+func _check_view_3d() -> void:
+	var view: Control = _main.get_node("%View3D")
+	var camera: Camera3D = view.get_node("Viewport/Camera")
+	var from := view.size * Vector2(0.4, 0.7)
+	var to := view.size * Vector2(0.6, 0.6)
+	var target: Vector3 = view.hit(from)
+	await _drag(view, MOUSE_BUTTON_LEFT, from, to)
+	_check(view.hit(to).distance_to(target) < 1.0, "The 3D view follows the left button")
+	var distance: float = camera.distance_m
+	target = view.hit(to)
+	await _wheel(view, MOUSE_BUTTON_WHEEL_UP, to)
+	_check(camera.distance_m < distance, "The wheel zooms into the 3D view")
+	_check(view.hit(to).distance_to(target) < 1.0, "The 3D view zooms at the cursor")
+	var focus: Vector3 = camera.focus
+	await _drag(view, MOUSE_BUTTON_RIGHT, from, to)
+	_check(camera.heading > 0.1, "The right button turns the 3D view")
+	_check(camera.focus == focus, "Turning stays at the same place")
+	var arrow: Control = _main.get_node("%Plan/Arrow")
+	_check(is_equal_approx(arrow.angle, camera.heading), "The arrow shows where the 3D view looks")
+	for step in 60:
+		await _wheel(view, MOUSE_BUTTON_WHEEL_UP, to)
+	_check(camera.distance_m < 20.0 and camera.position.y > 1.0, "The wheel zooms to the street")
+
+
+func _check_double_click() -> void:
+	var plan: Control = _main.get_node("%Plan")
+	var view: Control = _main.get_node("%View3D")
+	var camera: Camera3D = view.get_node("Viewport/Camera")
+	var point := plan.size * Vector2(0.3, 0.4)
+	var place: Vector2 = plan.place_at(point)
+	await _double_click(plan, point)
+	_check(plan.centre.distance_to(place) < 0.1, "A double click on the Plan moves the Plan")
+	_check(_seen(camera).distance_to(place) < 0.1, "It moves the 3D view too")
+	point = view.size * Vector2(0.6, 0.7)
+	var target: Vector3 = view.hit(point)
+	await _double_click(view, point)
+	place = Vector2(target.x, -target.z)
+	_check(plan.centre.distance_to(place) < 0.1, "A double click in 3D moves the Plan")
+	_check(_seen(camera).distance_to(place) < 0.1, "It moves the 3D view as well")
+
+
+func _check_filling() -> void:
+	var plan: Control = _main.get_node("%Plan")
+	var width := plan.size.x
+	await _click(plan.get_node("Fill"))
+	_check(plan.size.x == 1280.0 and not _main.get_node("%Rules").visible, "The Plan fills the window")
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	_window.push_input(escape, true)
+	await _frames()
+	_check(plan.size.x == width and _main.get_node("%View3D").visible, "Escape brings all back")
+
+
+func _check_borders() -> void:
+	var settings: Control = _main.get_node("%Settings")
+	var width := settings.size.x
+	var border := Vector2(width + 3.0, 200.0)
+	await _drag(settings, MOUSE_BUTTON_LEFT, border, border + Vector2(80.0, 0.0))
+	_check(absf(settings.size.x - width - 80.0) < 2.0, "The border of the settings can be dragged")
+
+
+func _check_phases() -> void:
+	var list: Control = _main.get_node("%Settings").get_node("%Phases")
+	var add: Button = _main.get_node("%Settings").get_node("%AddPhase")
+	await _click(add)
+	_check(_eras(list) == ["Pre-industrial", "Gründerzeit", "Contemporary"], "A Phase is added")
+	await _click(list.get_child(2).get_node("%Up"))
+	await _click(list.get_child(0).get_node("%Remove"))
+	_check(_eras(list) == ["Contemporary", "Gründerzeit"], "Phases are moved and removed")
+
+
+func _eras(list: Control) -> Array:
+	return list.get_children().map(func(row: Node) -> String: return row.get_node("%Era").text)
+
+
+## The place on the ground that the camera looks at.
+func _seen(camera: Camera3D) -> Vector2:
+	return Vector2(camera.focus.x, -camera.focus.z)
+
+
+func _check(holds: bool, what: String) -> void:
+	_checked += 1
+	if not holds:
+		_failed = true
+		push_error("Doesn't hold: %s." % what)
+
+
+func _drag(view: Control, button: MouseButton, from: Vector2, to: Vector2) -> void:
+	_press(view, button, from, true)
+	for step in 10:
+		var motion := InputEventMouseMotion.new()
+		motion.button_mask = 1 << (button - 1)
+		motion.position = view.global_position + from.lerp(to, (step + 1) / 10.0)
+		motion.relative = (to - from) / 10.0
+		_window.push_input(motion, true)
+	_press(view, button, to, false)
+	await _frames()
+
+
+func _wheel(view: Control, button: MouseButton, point: Vector2) -> void:
+	_press(view, button, point, true)
+	_press(view, button, point, false)
+	await get_tree().process_frame
+
+
+func _double_click(view: Control, point: Vector2) -> void:
+	for twice: bool in [false, true]:
+		_press(view, MOUSE_BUTTON_LEFT, point, true, twice)
+		_press(view, MOUSE_BUTTON_LEFT, point, false)
+	# Both views take 0.4 s to get there.
+	await get_tree().create_timer(0.6).timeout
+
+
+func _click(control: Control) -> void:
+	_press(control, MOUSE_BUTTON_LEFT, control.size / 2.0, true)
+	_press(control, MOUSE_BUTTON_LEFT, control.size / 2.0, false)
+	await _frames()
+
+
+func _press(
+	control: Control, button: MouseButton, point: Vector2, pressed: bool, twice := false
+) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.button_mask = 1 << (button - 1) if pressed else 0
+	event.position = control.global_position + point
+	event.pressed = pressed
+	event.double_click = twice
+	_window.push_input(event, true)
+
+
+func _frames() -> void:
+	for frame in 3:
+		await get_tree().process_frame

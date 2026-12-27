@@ -1,0 +1,128 @@
+format = 1
+era = "Pre-industrial"
+
+[sliders]
+joined_share = { value = 60, min = 0, max = 100, step = 5, unit = "%", label = "Yards joined" }
+junctions = { value = 55, min = 40, max = 90, step = 5, unit = "m", label = "Distance between lanes" }
+town_lot = { value = 8.7, min = 6, max = 14, step = 0.1, unit = "m", label = "Lot width" }
+
+# ---------- Villages ----------
+[village.choices]
+form       = { per = "district", from = [
+  { when = "phase.main_buildings > 45", do = "100%: crossing" },
+  { do = "34%: green | 33%: road | 33%: crossing" },
+] }
+use        = { per = "lot", from = [
+  { when = "street.main and phase.main_buildings <= 45", do = "80%: farm | 20%: cottage" },
+  { when = "street.main and centre.distance <= 170", do = "62%: farm | 38%: cottage" },
+  { when = "street.main", do = "22%: farm | 78%: cottage" },
+  { do = "16%: farm | 84%: cottage" },
+] }
+house_side = { per = "lot", from = "50%: left | 50%: right" }
+gable_on   = { per = "lot", from = "85%: yes | 15%: no" }
+yard       = { per = "lot", from = "45%: three_sided | 8%: four_sided | 33%: hook | 14%: loose" }
+joined     = { per = "lot", from = "joined_share: yes | rest: no" }   # joined_share is a Slider, 60 %
+
+[village.streets]
+technique = "grown_lanes"
+centre = "form"
+main_street = [ { when = "phase.main_buildings > 45", do = 15 }, { do = 13 } ]
+lane = 9
+junctions = "junctions"
+follow_centre = 90
+dead_ends = 15
+
+[village.lots]
+technique = "nearest_front"
+width = [ { when = "use is farm", do = 32 }, { do = 16 } ]
+depth = [ { when = "use is farm", do = 62 }, { do = 34 } ]
+vary = 20
+leftover = "green"
+
+[village.placement]
+storeys = [ { when = "building.part is main_building", do = "40%: 1 | 60%: 2" }, { do = 1 } ]
+Lot = [
+  { when = "use is farm and gable_on is yes and yard is loose", do = "back { 17: HouseRow | 7: Courtyard | 10: LooseBarn | rest: Green }" },
+  { when = "use is farm and gable_on is yes and joined is yes and not yard is hook", do = "back { 17: YardRow | 10: RearBuilding | rest: Green }" },
+  { when = "use is farm and gable_on is yes", do = "back { 17: YardRow | 6: Courtyard | 10: RearBuilding | rest: Green }" },
+  { when = "use is farm", do = "back { 9: LongHouseRow | 12: Courtyard | 10: RearBuilding | rest: Green }" },
+  { when = "gable_on is yes", do = "back { 1: Green | 10.5: CottageRow | rest: Garden }" },
+  { do = "back { 1: Green | 7.3: LongCottageRow | rest: Garden }" },
+]
+YardRow = [
+  { when = "yard is four_sided", do = "across from house_side { 8.5: Front | rest: GateBuilding | 7: SideWing }" },
+  { when = "yard is three_sided", do = "across from house_side { 8.5: Front | rest: GateYard | 7: SideWing }" },
+  { do = "across from house_side { 8.5: Front | rest: GateYard }" },
+]
+HouseRow       = "across from house_side { 8.5: Front | rest: Courtyard }"
+LongHouseRow   = "across from house_side { 17: Front | rest: GateYard }"
+GateYard       = "back { 0.4: Wall | rest: Courtyard }"
+GateBuilding   = "back { 6: SideWing | rest: Courtyard }"
+LooseBarn      = "across from house_side { rest: Courtyard | 16: RearBuilding }"
+CottageRow     = "across from house_side { 7.3: Front | rest: Green }"
+LongCottageRow = "across from house_side { 10.5: Front | rest: Green }"
+Garden = [ { chance = 60, do = "back { 5: Green | 5.5: ShedRow | rest: Green }" }, { do = "Green" } ]
+ShedRow = "across from house_side { rest: Green | 7: RearBuilding }"
+
+# ---------- Old town centres ----------
+[grown_town.choices]
+use        = { per = "lot", from = [ { when = "street.main", do = "24%: wide | 76%: narrow" }, { do = "10%: wide | 90%: narrow" } ] }
+house_side = { per = "lot", from = "50%: left | 50%: right" }
+gap        = { per = "lot", from = "35%: 0.9 | 65%: 0" }
+depth      = { per = "lot", from = "25%: 9 | 50%: 11 | 25%: 13" }
+wing       = { per = "lot", from = "60%: yes | 40%: no" }
+rear       = { per = "lot", from = "70%: yes | 30%: no" }
+
+[grown_town.streets]
+technique = "grown_lanes"
+centre = "market"
+main_street = 8
+lane = 6.2
+junctions = 46
+follow_centre = 50
+
+[grown_town.lots]
+technique = "nearest_front"
+width = [ { when = "use is wide", do = 14 }, { do = "town_lot" } ]
+depth = 32
+vary = 20
+leftover = "green"
+
+[grown_town.placement]
+storeys = [ { when = "building.part is main_building", do = "50%: 2 | 50%: 3" }, { do = 1 } ]
+Lot = [
+  { when = "not lot.corner", chance = 9, do = "back { 0.4: Wall | rest: Courtyard }" },
+  { when = "gap > 0", do = "back { depth: GapRow | rest: Yard }" },
+  { do = "back { depth: Front | rest: Yard }" },
+]
+GapRow = "across from house_side { rest: Front | gap: Courtyard }"
+Yard = [
+  { when = "lot.corner", do = "Courtyard" },
+  { when = "wing is yes and rear is yes", do = "back { 7: WingRow | at least 3: Courtyard | 7.5: RearBuilding }" },
+  { when = "wing is yes", do = "back { 7: WingRow | rest: Courtyard }" },
+  { do = "Courtyard" },
+]
+WingRow = "across from house_side { 4: SideWing | rest: Courtyard }"
+
+[planned_town]
+based_on = "grown_town"
+
+[planned_town.streets]
+technique = "parallel_streets"
+rows = 3
+row_distance = 37
+cross_streets = 84
+main_street = 8
+lane = 6.2
+
+[planned_town.lots]
+technique = "nearest_front"
+width = [ { when = "use is wide", do = 14 }, { do = 7.8 } ]
+depth = 32
+vary = 8
+leftover = "green"
+
+[planned_town.choices]
+use  = { per = "lot", from = "3%: wide | 97%: narrow" }
+gap  = { per = "lot", from = "100%: 1.7" }
+wing = { per = "lot", from = "30%: yes | 70%: no" }

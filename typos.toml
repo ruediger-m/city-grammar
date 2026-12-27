@@ -22,10 +22,19 @@ extend-ignore-re = [
     "set_minimum_library_initialization_level",
 ]
 
-# Godot spells its colours the American way: Color(...) and properties such as albedo_color.
+# Godot spells its colours the American way: Color(...) and other classes, and properties such as
+# albedo_color. Our own names say colour.
 [type.godot]
-extend-glob = ["*.gd", "*.tscn"]
-extend-ignore-re = ["\\bColor\\(", "\\w+_color\\b"]
+extend-glob = ["*.gd", "*.tscn", "*.tres"]
+extend-ignore-re = ["\\bColor\\(", "\\w+_color\\b", "/colors/", "draw_(center|colored_polygon)"]
+
+[type.godot.extend-identifiers]
+Color = "Color"
+ColorRect = "ColorRect"
+PackedColorArray = "PackedColorArray"
+ARRAY_COLOR = "ARRAY_COLOR"
+color = "color"
+colors = "colors"
 
 [default.extend-words]
 # The tools are called sanitizers.

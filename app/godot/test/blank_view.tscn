@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[node name="BlankView" type="Control"]
+
+[node name="Plan" type="ColorRect" parent="." groups=["views"]]
+offset_right = 400.0
+offset_bottom = 400.0
+color = Color(0.4, 0.5, 0.3, 1)
+
+[node name="View3D" type="Control" parent="." groups=["views"]]
+offset_left = 400.0
+offset_right = 800.0
+offset_bottom = 400.0
+
+[node name="Text" type="Label" parent="."]
+text = "Not everything here has one colour, but both views do."

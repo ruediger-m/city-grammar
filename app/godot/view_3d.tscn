@@ -1,0 +1,83 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://view_3d.gd" id="script"]
+[ext_resource type="Script" path="res://orbit_camera.gd" id="camera"]
+[ext_resource type="Script" path="res://fill_button.gd" id="fill"]
+
+[sub_resource type="Environment" id="environment"]
+background_mode = 1
+background_color = Color(0.812, 0.886, 0.941, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.859, 0.898, 0.949, 1)
+ambient_light_energy = 0.45
+
+[sub_resource type="StandardMaterial3D" id="painted"]
+vertex_color_use_as_albedo = true
+vertex_color_is_srgb = true
+
+[sub_resource type="StandardMaterial3D" id="field_material"]
+albedo_color = Color(0.875, 0.898, 0.765, 1)
+
+[sub_resource type="PlaneMesh" id="field"]
+material = SubResource("field_material")
+size = Vector2(16000, 16000)
+
+[node name="View3D" type="Control" groups=["views"]]
+clip_contents = true
+custom_minimum_size = Vector2(200, 120)
+script = ExtResource("script")
+
+[node name="Viewport" type="SubViewport" parent="."]
+own_world_3d = true
+msaa_3d = 2
+render_target_update_mode = 4
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="Viewport"]
+environment = SubResource("environment")
+
+[node name="Sun" type="DirectionalLight3D" parent="Viewport"]
+rotation_degrees = Vector3(-46, 48, 0)
+light_color = Color(1, 0.953, 0.878, 1)
+light_energy = 0.75
+shadow_enabled = true
+directional_shadow_max_distance = 2500.0
+
+[node name="Field" type="MeshInstance3D" parent="Viewport"]
+position = Vector3(0, -0.6, 0)
+mesh = SubResource("field")
+
+[node name="Ground" type="MeshInstance3D" parent="Viewport"]
+material_override = SubResource("painted")
+cast_shadow = 0
+
+[node name="Buildings" type="MeshInstance3D" parent="Viewport"]
+material_override = SubResource("painted")
+
+[node name="Camera" type="Camera3D" parent="Viewport"]
+fov = 35.0
+far = 9000.0
+script = ExtResource("camera")
+
+[node name="Picture" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+expand_mode = 1
+
+[node name="Fill" type="Button" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -38.0
+offset_top = -38.0
+offset_right = -8.0
+offset_bottom = -8.0
+tooltip_text = "Fill the window, or go back (Esc)"
+theme_type_variation = &"ViewButton"
+toggle_mode = true
+script = ExtResource("fill")

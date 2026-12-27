@@ -1,0 +1,108 @@
+extends Control
+## The Plan on screen: north is up. The left button moves it, the wheel zooms at the cursor, and a
+## double click chooses a place. Places are in metres east and north of the Centre.
+
+## Someone double-clicked this place.
+signal place_chosen(place: Vector2)
+
+const Shapes := preload("res://shapes.gd")
+const SMALLEST_M := 40.0
+const LARGEST_M := 6000.0
+## What the shorter side of the view shows at most after a double click, in metres.
+const NEAR_M := 420.0
+const ZOOM_STEP := 1.15
+## Outlines appear when a metre has this many pixels.
+const OUTLINE_PX_PER_M := 0.8
+const FARTHEST_M := 3000.0
+
+## The place in the middle of the view.
+var centre := Vector2.ZERO
+## How many metres the shorter side of the view shows.
+var across_m := 1100.0
+
+var _moves: Tween
+
+@onready var _drawing: Node2D = $Drawing
+@onready var _outlines: MeshInstance2D = $Drawing/Outlines
+@onready var _scale_bar: Control = $ScaleBar
+
+
+func _ready() -> void:
+	resized.connect(_update)
+	_update()
+
+
+## Draws a Layout, as main.gd describes it.
+func show_layout(layout: Dictionary) -> void:
+	$Drawing/Areas.mesh = Shapes.plan_mesh(layout)
+	_outlines.mesh = Shapes.outline_mesh(layout)
+
+
+## Turns the arrow. The angle is the way the 3D view looks, clockwise from north.
+func show_direction(angle: float) -> void:
+	$Arrow.angle = angle
+
+
+## Moves to a place, and closer if the view shows more than its surroundings.
+func go_to(place: Vector2) -> void:
+	_stop()
+	_moves = create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	_moves.tween_property(self, "centre", place, 0.4)
+	_moves.tween_property(self, "across_m", minf(across_m, NEAR_M), 0.4)
+	_moves.tween_method(func(_share: float) -> void: _update(), 0.0, 1.0, 0.4)
+
+
+## The place under a point of the view.
+func place_at(point: Vector2) -> Vector2:
+	var offset := (point - size / 2.0) * _metres_per_px()
+	return centre + Vector2(offset.x, -offset.y)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_LEFT:
+				if event.double_click:
+					place_chosen.emit(place_at(event.position))
+			MOUSE_BUTTON_WHEEL_UP:
+				_zoom(1.0 / ZOOM_STEP, event)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				_zoom(ZOOM_STEP, event)
+			_:
+				return
+		accept_event()
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		_stop()
+		centre += Vector2(-event.relative.x, event.relative.y) * _metres_per_px()
+		centre = centre.limit_length(FARTHEST_M)
+		_update()
+		accept_event()
+
+
+func _zoom(step: float, event: InputEventMouseButton) -> void:
+	_stop()
+	# A touchpad sends parts of a step.
+	var factor := pow(step, event.factor if event.factor > 0.0 else 1.0)
+	var place := place_at(event.position)
+	across_m = clampf(across_m * factor, SMALLEST_M, LARGEST_M)
+	centre += place - place_at(event.position)
+	_update()
+
+
+func _stop() -> void:
+	if _moves:
+		_moves.kill()
+
+
+func _metres_per_px() -> float:
+	return across_m / maxf(1.0, minf(size.x, size.y))
+
+
+func _update() -> void:
+	var px_per_m := 1.0 / _metres_per_px()
+	_drawing.transform = Transform2D(
+		Vector2(px_per_m, 0.0), Vector2(0.0, -px_per_m),
+		size / 2.0 + Vector2(-centre.x, centre.y) * px_per_m
+	)
+	_outlines.visible = px_per_m >= OUTLINE_PX_PER_M
+	_scale_bar.px_per_m = px_per_m

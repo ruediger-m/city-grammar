@@ -1,0 +1,103 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://phase_row.gd" id="script"]
+
+[node name="PhaseRow" type="VBoxContainer"]
+script = ExtResource("script")
+
+[node name="Line" type="HSeparator" parent="."]
+
+[node name="First" type="HBoxContainer" parent="."]
+
+[node name="Chip" type="ColorRect" parent="First"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(10, 10)
+size_flags_vertical = 4
+
+[node name="Number" type="Label" parent="First"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(12, 0)
+
+[node name="Era" type="OptionButton" parent="First"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+tooltip_text = "Era"
+fit_to_longest_item = false
+clip_text = true
+
+[node name="MainBuildings" type="SpinBox" parent="First"]
+unique_name_in_owner = true
+tooltip_text = "Main Buildings"
+min_value = 10.0
+max_value = 10000.0
+step = 10.0
+value = 200.0
+
+[node name="Up" type="Button" parent="First"]
+unique_name_in_owner = true
+tooltip_text = "Move up"
+theme_type_variation = &"IconButton"
+text = "↑"
+
+[node name="Down" type="Button" parent="First"]
+unique_name_in_owner = true
+tooltip_text = "Move down"
+theme_type_variation = &"IconButton"
+text = "↓"
+
+[node name="Remove" type="Button" parent="First"]
+unique_name_in_owner = true
+tooltip_text = "Remove this Phase"
+theme_type_variation = &"IconButton"
+text = "×"
+
+[node name="Second" type="HBoxContainer" parent="."]
+
+[node name="Space" type="Control" parent="Second"]
+custom_minimum_size = Vector2(28, 0)
+
+[node name="Kind" type="OptionButton" parent="Second"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+tooltip_text = "District Kind"
+fit_to_longest_item = false
+clip_text = true
+
+[node name="Made" type="Label" parent="Second"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(66, 0)
+tooltip_text = "Main Buildings really made"
+mouse_filter = 0
+theme_type_variation = &"Dim"
+
+[node name="More" type="Button" parent="Second"]
+unique_name_in_owner = true
+tooltip_text = "More for this Phase"
+theme_type_variation = &"IconButton"
+toggle_mode = true
+text = "…"
+
+[node name="RankRow" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+
+[node name="Space" type="Control" parent="RankRow"]
+custom_minimum_size = Vector2(28, 0)
+
+[node name="Name" type="Label" parent="RankRow"]
+theme_type_variation = &"Dim"
+text = "Rank"
+
+[node name="Rank" type="OptionButton" parent="RankRow"]
+size_flags_horizontal = 3
+item_count = 5
+popup/item_0/text = "By size"
+popup/item_0/id = 0
+popup/item_1/text = "Village"
+popup/item_1/id = 1
+popup/item_2/text = "Small town"
+popup/item_2/id = 2
+popup/item_3/text = "Middle-sized town"
+popup/item_3/id = 3
+popup/item_4/text = "Big city"
+popup/item_4/id = 4

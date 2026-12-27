@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://slider_row.gd" id="script"]
+
+[node name="SliderRow" type="VBoxContainer"]
+theme_override_constants/separation = 0
+script = ExtResource("script")
+
+[node name="Texts" type="HBoxContainer" parent="."]
+
+[node name="Name" type="Label" parent="Texts"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_type_variation = &"Dim"
+clip_text = true
+
+[node name="Value" type="Label" parent="Texts"]
+unique_name_in_owner = true
+theme_type_variation = &"Dim"
+
+[node name="Bar" type="HSlider" parent="."]
+unique_name_in_owner = true
+tooltip_text = "Not connected yet"
+editable = false
+scrollable = false
