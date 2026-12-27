@@ -6,7 +6,7 @@
 <script>
 const $ = q => document.querySelector(q), MODES = { parts: 'Parts', eras: 'Eras', storeys: 'Storeys', slant: 'Slanted view', black: 'Black' }, KEY = { parts: [['front', 'main'], ['wing', 'side wing'], ['rear', 'rear building, barn'], ['public', 'church, school, court'], ['park', 'park'], ['square', 'square'], ['cemetery', 'cemetery']].map(([k, t]) => [COL[k], t]), eras: [[ERA[0][0], 'Pre-industrial'], [ERA.g[0], 'Gründerzeit'], [ERA.c[0], 'Contemporary'], [COL.public, 'church, school, court']], storeys: STO.slice(1).map((c, i) => [c, i + 1 + (i ? '' : ' storey')]), black: [] }; KEY.slant = KEY.storeys;
 const mid = S => [0, 1].map(i => S.O.map(q => q[i])).map(a => (Math.min(...a) + Math.max(...a)) / 2), AT = { park: S => S.park ? centreOf(S.park.p) : mid(S), tip: S => S.tipAt ? S.tipAt.slice().sort((a, b) => Math.hypot(a.q[0] - S.center[0], a.q[1] - S.center[1]) - Math.hypot(b.q[0] - S.center[0], b.q[1] - S.center[1]))[0].q : mid(S) }, centreOf = p => [0, 1].map(i => p.reduce((t, q) => t + q[i], 0) / p.length);
-let st = { tab: 'growth', seed: 1, mode: '', lots: false, dist: false }; try { Object.assign(st, JSON.parse(decodeURIComponent(location.hash.slice(1)))); } catch (e) {}
+let st = { tab: 'chosen', seed: 1, mode: '', lots: false, dist: false }; try { Object.assign(st, JSON.parse(decodeURIComponent(location.hash.slice(1)))); } catch (e) {}
 const tipAt = {}, view = { x: 0, y: 0, m: 1300 }, live = [], imgs = {}, cache = {}; if (!TABS[st.tab]) st.tab = Object.keys(TABS)[0];
 const mode = () => st.mode || TABS[st.tab].mode || 'parts';
 const img = r => { if (!imgs[r]) { imgs[r] = new Image(); imgs[r].onload = paint; imgs[r].src = `reference/${r}-parts.png`; } return imgs[r]; };

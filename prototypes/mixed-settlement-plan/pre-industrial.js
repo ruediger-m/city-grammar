@@ -91,7 +91,7 @@ function cutOut(out, p, L, w, o, key, main = true) { // built up to L, beyond th
 }
 // the first place, going outwards, where a churchyard of radius r touches no street
 function clearSpot(out, from, dirs, off, r) { const road = or(out.streets.flatMap(s => body(s, .5)).concat(out.squares.map(q => q.p))); for (let k = 0; k < 24; k++) for (const d of dirs) { const c = add(from, d, off + k * 3); if (!and([disc(c, r)], road).length) return c; } return add(from, dirs[0], off); }
-function churchYard(o, out, c, town, u) { const r = town ? 21.4 : 19, e = u || unit([1, .25 * (rnd(o.seed, 'east') - .5)]), n = left(e); out.yards.push({ p: Array.from({ length: 11 }, (_, i) => { const a = i * 2 * Math.PI / 11, k = .9 + .2 * rnd(o.seed, 'cy', i); return add(add(c, e, Math.cos(a) * r * 1.25 * k), n, Math.sin(a) * r * k); }), c, u: e, town }); }
+function churchYard(o, out, c, town, u) { const r = town ? 18.4 : 19, long = town ? 1.7 : 1.25, e = u || unit([1, .25 * (rnd(o.seed, 'east') - .5)]), n = left(e); out.yards.push({ p: Array.from({ length: 11 }, (_, i) => { const a = i * 2 * Math.PI / 11, k = .9 + .2 * rnd(o.seed, 'cy', i); return add(add(c, e, Math.cos(a) * r * long * k), n, Math.sin(a) * r * k); }), c, u: e, town }); }
 function churchBeside(o, out, q, d, k) { const n = left(d); churchYard(o, out, clearSpot(out, q, [mul(n, k)], o.main / 2 + 20, 24), false); }
 function market(o, out, angs) { // a crooked rectangle at the place where the Main Streets meet
   const R = (...k) => rnd(o.seed, 'mk', ...k), t = angs[0], u = [Math.cos(t), Math.sin(t)], w = o.marketL, h = o.marketW, j = k => (R(k) - .5) * 5, n = left(u);

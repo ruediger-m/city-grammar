@@ -246,7 +246,7 @@ function build(S, z, R, idx, rank, push) {
 }
 
 function generate(o) {
-  const S = { o: { seed: 1, ragged: .16, tips: 'square', count: 'phase', ...o }, mainW: 24, buildings: [], streets: [], rings: [], islands: [], lots: [], greens: [], courts: [], squares: [], plazas: [], parks: [], cemeteries: [], basins: [], water: [], trees: [], walls: [], play: [], paths: [], inner: [], phases: [], once: {}, onceNow: {}, forks: [], sites: [], failed: [], tipSquares: 0, total: 0 };
+  const S = { o: { seed: 1, ragged: .16, tips: 'square', count: 'settlement', ...o }, mainW: 24, buildings: [], streets: [], rings: [], islands: [], lots: [], greens: [], courts: [], squares: [], plazas: [], parks: [], cemeteries: [], basins: [], water: [], trees: [], walls: [], play: [], paths: [], inner: [], phases: [], once: {}, onceNow: {}, forks: [], sites: [], failed: [], tipSquares: 0, total: 0 };
   if (o.mainW) S.mainW = o.mainW; firstPhase(S, o.phases[0]); S.total = S.phases[0].made; if (S.phases[0].town) S.once.townhall = 1;
   o.phases.slice(1).forEach((p, i, a) => laterPhase(S, p, i === a.length - 1));
   // roads through the fields, or the streets of the city around a Borough

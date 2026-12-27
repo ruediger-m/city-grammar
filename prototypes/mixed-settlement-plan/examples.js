@@ -6,6 +6,10 @@ const bor = (a, b) => [{ form: 'green', target: 22 }, { target: 700, kinds: { te
 root.EXAMPLES = { village: { phases: vil }, town: { phases: town({ grow: 'along' }) }, borough: { borough: true, phases: bor() } };
 const small5 = [{ form: 'grown', target: 130, rank: 1 }, ...Array.from({ length: 5 }, () => ({ target: 140, kinds: { tenements: .6, rows: .4 } }))];
 root.TABS = {
+  chosen: { name: 'Chosen', m: 1500, mode: 'parts', names: 0, v: [
+    { id: '1', t: 'Village with a new edge', d: 'A village of 150, then 120 and 100 at the edge.', seed: 2, o: { phases: vil } },
+    { id: '2', t: 'Small town', d: 'An old centre of 130, then 900 of the Gründerzeit in three District Kinds.', seed: 3, o: { phases: town() } },
+    { id: '3', t: 'Borough with a village inside', d: 'A village of 22, then 700 of the Gründerzeit, then 350 Contemporary ones.', seed: 1, o: { borough: true, phases: bor() } }] },
   growth: { name: '1 Growth, B but softer', m: 1300, ref: 'naumburg', v: [
     { id: 'B1', t: 'Softer', d: 'Along the Main Streets the town reaches 10 % further than on average, between them 10 % less.', o: { phases: town() } },
     { id: 'B2', t: 'Softest', d: 'Only 5 % further and 5 % less.', o: { soft: .05, phases: town({ grow: 'along' }) } }] },
@@ -31,8 +35,8 @@ root.TABS = {
     { id: 'Q', t: 'Middle-sized town', d: 'The same Phase, but as if the town had more than 2,000 Main Buildings.', o: { phases: town({ grow: 'along', rank: 2 }) } },
     { id: 'R', t: 'Borough: counts as a big city', d: 'The village keeps its low houses.', o: { borough: true, phases: bor() } }] },
   count: { name: '8 Counting schools and squares', m: 1500, mode: 'parts', names: 1, v: [
-    { id: 'S', t: 'Each Phase counts only itself', d: 'As decided so far. An old centre and five Phases of 140: every Phase rounds down to nothing.', o: { phases: small5 } },
-    { id: 'T', t: 'The Settlement counts what it has', d: 'The same six Phases. The parts add up, so a school comes with the Phase that makes it due.', o: { count: 'settlement', phases: small5 } }] },
+    { id: 'S', t: 'Each Phase counts only itself', d: 'As decided so far. An old centre and five Phases of 140: every Phase rounds down to nothing.', o: { count: 'phase', phases: small5 } },
+    { id: 'T', t: 'The Settlement counts what it has', d: 'The same six Phases. The parts add up, so a school comes with the Phase that makes it due.', o: { phases: small5 } }] },
   church: { name: '9 Town church and old centre', m: 260, bar: 50, ref: 'naumburg', mode: 'parts', v: [
     { id: 'U', t: 'Grown old centre', d: 'Church about 44 × 22 m in a churchyard of 1,800 m².', o: { phases: [{ form: 'grown', target: 130, rank: 1 }] } },
     { id: 'V', t: 'Planned old centre', d: 'The church stands inside the rows, next to the market.', o: { phases: [{ form: 'planned', target: 130, rank: 1 }] } }] } };
