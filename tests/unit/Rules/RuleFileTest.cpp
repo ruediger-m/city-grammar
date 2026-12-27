@@ -931,29 +931,29 @@ TEST(RuleFile, ReadsEveryLineOfTheAmenitiesOfTheSpec) {
     EXPECT_FALSE(square.mAtMost.has_value());
     EXPECT_EQ(square.mWhere.mValue, AmenityWhere::MainStreet);
     EXPECT_FALSE(square.mWhen.has_value());
-    EXPECT_TRUE(square.mWidth.empty());
-    EXPECT_TRUE(square.mLength.empty());
-    EXPECT_TRUE(square.mArea.empty());
+    EXPECT_TRUE(square.mWidthM.empty());
+    EXPECT_TRUE(square.mLengthM.empty());
+    EXPECT_TRUE(square.mAreaSquareM.empty());
 
     const AmenityDefinition& church = kind.mAmenities[1];
     EXPECT_EQ(church.mKind, AmenityKind::Church);
     EXPECT_EQ(church.mOnePer->mValue, 600.0);
     EXPECT_EQ(church.mWhere.mValue, AmenityWhere::Square);
-    EXPECT_EQ(OnlyNumber(church.mWidth), 26.0);
-    EXPECT_EQ(OnlyNumber(church.mLength), 50.0);
-    EXPECT_TRUE(church.mArea.empty());
+    EXPECT_EQ(OnlyNumber(church.mWidthM), 26.0);
+    EXPECT_EQ(OnlyNumber(church.mLengthM), 50.0);
+    EXPECT_TRUE(church.mAreaSquareM.empty());
 
     const AmenityDefinition& school = kind.mAmenities[2];
     EXPECT_EQ(school.mKind, AmenityKind::School);
     EXPECT_EQ(school.mOnePer->mValue, 300.0);
     EXPECT_EQ(school.mWhere.mValue, AmenityWhere::SideStreet);
-    EXPECT_EQ(OnlyNumber(school.mWidth), 60.0);
+    EXPECT_EQ(OnlyNumber(school.mWidthM), 60.0);
 
     const AmenityDefinition& hall = kind.mAmenities[3];
     EXPECT_EQ(hall.mKind, AmenityKind::MarketHall);
     EXPECT_EQ(hall.mOnePer->mValue, 1000.0);
     EXPECT_EQ(hall.mWhere.mValue, AmenityWhere::MainStreet);
-    EXPECT_EQ(OnlyNumber(hall.mWidth), 60.0);
+    EXPECT_EQ(OnlyNumber(hall.mWidthM), 60.0);
     ASSERT_TRUE(hall.mWhen.has_value());
     EXPECT_EQ(hall.mWhen->mValue.mKind, ConditionKind::IsWord);
     EXPECT_EQ(hall.mWhen->mValue.mName.mText, "rank");
@@ -982,13 +982,13 @@ TEST(RuleFile, TakesOverTheAmenitiesLineByLine) {
                                         "park", "market_square"}));
     // Taken over.
     EXPECT_EQ(rows.mAmenities[1].mPosition.mLine, 29);
-    EXPECT_EQ(OnlyNumber(rows.mAmenities[1].mLength), 50.0);
+    EXPECT_EQ(OnlyNumber(rows.mAmenities[1].mLengthM), 50.0);
     EXPECT_EQ(rows.mAmenities[4].mAtMost->mValue, 1);
     // Its own line replaces the whole line, so the width of the other is gone.
     const AmenityDefinition& school = rows.mAmenities[2];
     EXPECT_EQ(school.mPosition.mLine, 39);
     EXPECT_EQ(school.mOnePer->mValue, 400.0);
-    EXPECT_TRUE(school.mWidth.empty());
+    EXPECT_TRUE(school.mWidthM.empty());
 }
 
 TEST(RuleFile, AcceptsAnAmenityWithNeitherOnePerNorAtMost) {
@@ -1000,7 +1000,7 @@ TEST(RuleFile, AcceptsAnAmenityWithNeitherOnePerNorAtMost) {
     EXPECT_FALSE(park.mOnePer.has_value());
     EXPECT_FALSE(park.mAtMost.has_value());
     EXPECT_EQ(park.mWhere.mValue, AmenityWhere::OuterEdge);
-    EXPECT_EQ(OnlyNumber(park.mWidth), 40.0);
+    EXPECT_EQ(OnlyNumber(park.mWidthM), 40.0);
     ASSERT_TRUE(park.mWhen.has_value());
     EXPECT_EQ(park.mWhen->mValue.mKind, ConditionKind::Compare);
 }
@@ -1012,14 +1012,14 @@ TEST(RuleFile, ReadsTheSizeOfAnAmenityAsACalculationOrCases) {
     const AmenityDefinition& market = read->mDistrictKinds.at(1).mAmenities.at(6);
     EXPECT_EQ(market.mKind, AmenityKind::MarketSquare);
     EXPECT_EQ(market.mWhere.mValue, AmenityWhere::Centre);
-    ASSERT_EQ(market.mArea.size(), 1U);
-    EXPECT_EQ(market.mArea[0].mDo.mValue.mKind, CalculationKind::Product);
-    ASSERT_EQ(market.mLength.size(), 2U);
-    ASSERT_TRUE(market.mLength[0].mWhen.has_value());
-    EXPECT_EQ(market.mLength[0].mWhen->mValue.mSides.at(0).mName.mText, "phase.main_buildings");
-    EXPECT_EQ(market.mLength[0].mDo.mValue.mNumber, 32.0);
-    EXPECT_FALSE(market.mLength[1].mWhen.has_value());
-    EXPECT_EQ(market.mLength[1].mDo.mValue.mNumber, 23.0);
+    ASSERT_EQ(market.mAreaSquareM.size(), 1U);
+    EXPECT_EQ(market.mAreaSquareM[0].mDo.mValue.mKind, CalculationKind::Product);
+    ASSERT_EQ(market.mLengthM.size(), 2U);
+    ASSERT_TRUE(market.mLengthM[0].mWhen.has_value());
+    EXPECT_EQ(market.mLengthM[0].mWhen->mValue.mSides.at(0).mName.mText, "phase.main_buildings");
+    EXPECT_EQ(market.mLengthM[0].mDo.mValue.mNumber, 32.0);
+    EXPECT_FALSE(market.mLengthM[1].mWhen.has_value());
+    EXPECT_EQ(market.mLengthM[1].mDo.mValue.mNumber, 23.0);
 }
 
 TEST(RuleFile, AcceptsTheAmenityOfALotInStoreysAndRulesThatEndInChurchOrPlayground) {

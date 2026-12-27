@@ -209,11 +209,11 @@ struct AmenityDefinition {
     /// When the District Kind has it at all, by the facts for everywhere and the Sliders.
     std::optional<Located<Condition>> mWhen = std::nullopt;
     /// Its width in metres, empty when the file says nothing.
-    Cases<Calculation> mWidth = {};
+    Cases<Calculation> mWidthM = {};
     /// Its length in metres, empty when the file says nothing.
-    Cases<Calculation> mLength = {};
+    Cases<Calculation> mLengthM = {};
     /// Its area in square metres, empty when the file says nothing.
-    Cases<Calculation> mArea = {};
+    Cases<Calculation> mAreaSquareM = {};
 };
 
 /// The number of storeys: a calculation, or shares whose results are all numbers.

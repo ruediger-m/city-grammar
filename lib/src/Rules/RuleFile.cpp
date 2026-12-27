@@ -1499,9 +1499,9 @@ private:
                     });
             }
         };
-        size("width", amenity.mWidth);
-        size("length", amenity.mLength);
-        size("area", amenity.mArea);
+        size("width", amenity.mWidthM);
+        size("length", amenity.mLengthM);
+        size("area", amenity.mAreaSquareM);
         if (mMistakes.Count() + mHiddenCount != before) {
             return std::nullopt;
         }
