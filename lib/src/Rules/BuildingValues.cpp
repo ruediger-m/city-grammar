@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -88,6 +89,9 @@ BuildingValues WorkOutBuildingValues(const RuleFile& file, std::size_t districtK
                                      std::uint64_t seed, const FactValues& facts,
                                      std::string_view part, const Place& place) noexcept {
     CITY_GRAMMAR_ASSERT(districtKind < file.mDistrictKinds.size(), "the District Kind exists");
+    const std::span<const std::string_view> parts = FindFact("building.part")->mWords;
+    CITY_GRAMMAR_ASSERT(std::ranges::find(parts, part) != parts.end(),
+                        "the part is a word of `building.part`");
     const DistrictKind& kind = file.mDistrictKinds[districtKind];
     Evaluator evaluator(file, districtKind, seed);
     FactValues here = facts;
