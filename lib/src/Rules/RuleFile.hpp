@@ -292,7 +292,8 @@ struct DistrictKind {
     /// mRoofPitch.
     Cases<WordOrShares<RoofKind>> mRoof = {};
     /// The slope of its roofs as a rise over a run, 1 for 45 degrees, empty when the file says
-    /// nothing. A plain number in the file is above 0. It counts only for gabled and hipped roofs.
+    /// nothing. A plain number in the file, also one in a text, is above 0. It counts only for
+    /// gabled and hipped roofs.
     Cases<Calculation> mRoofPitch = {};
     /// The rules of Placement: those it takes over in their order, then its own.
     std::vector<RuleDefinition> mPlacementRules = {};

@@ -1493,6 +1493,10 @@ TEST(RuleFile, RejectsARoofPitchThatIsNotAboveZero) {
     const std::string inCase = WithRoof("roof_pitch = [{ when = \"building.roof is hipped\", do = "
                                         "-0.5 }, { do = 1 }]");
     ExpectMistake(inCase, Find(inCase, "-0.5"), "`roof_pitch` must be above 0, not -0.5");
+    // A number in a text is a plain number too.
+    const std::string zeroText = WithRoof("roof_pitch = \"0\"");
+    ExpectMistake(zeroText, Find(zeroText, "\"0\""), "`roof_pitch` must be above 0, not 0");
+    ExpectAccepted(WithRoof("roof_pitch = \"0.75\""));
     const std::string storeyFact = WithRoof("roof_pitch = \"storey.number / 2\"");
     ExpectMistake(storeyFact, Find(storeyFact, "storey.number"),
                   "`storey.number` can't be used here");

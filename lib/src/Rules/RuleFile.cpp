@@ -1518,11 +1518,12 @@ private:
                                            .mExact = shares->mExact};
     }
 
-    // The slope of a roof: a calculation, or a plain number above 0.
+    // The slope of a roof: a calculation, or a plain number above 0, which may stand in a text.
     std::optional<Located<Calculation>> ReadRoofPitch(const toml::node& node,
                                                       const std::string& path, const Scope& scope) {
         std::optional<Located<Calculation>> pitch = ReadCalculationValue(node, path, scope);
-        if (pitch.has_value() && node.is_number() && pitch->mValue.mNumber <= 0.0) {
+        if (pitch.has_value() && pitch->mValue.mKind == CalculationKind::Number &&
+            pitch->mValue.mNumber <= 0.0) {
             Report(PositionOf(node), path,
                    std::format("`roof_pitch` must be above 0, not {}",
                                NumberText(pitch->mValue.mNumber)));
