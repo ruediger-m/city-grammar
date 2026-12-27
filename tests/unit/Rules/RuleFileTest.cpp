@@ -896,7 +896,7 @@ TEST(RuleFile, NeverCrashesOnAFileCutShort) {
 // ---- Amenities
 
 // The names of the Amenities of `kind`, in their order.
-std::vector<std::string> AmenityNames(const DistrictKind& kind) {
+std::vector<std::string> AmenityNamesOf(const DistrictKind& kind) {
     std::vector<std::string> names;
     for (const AmenityDefinition& amenity : kind.mAmenities) {
         names.push_back(amenity.mName);
@@ -919,7 +919,7 @@ TEST(RuleFile, ReadsEveryLineOfTheAmenitiesOfTheSpec) {
     ASSERT_TRUE(read.has_value()) << read.error().mMessage << " at " << read.error().mLine << ":"
                                   << read.error().mColumn;
     const DistrictKind& kind = read->mDistrictKinds.at(0);
-    ASSERT_EQ(AmenityNames(kind),
+    ASSERT_EQ(AmenityNamesOf(kind),
               (std::vector<std::string>{"square", "church", "school", "market_hall", "court"}));
     const AmenityDefinition& square = kind.mAmenities[0];
     EXPECT_EQ(square.mKind, AmenityKind::Square);
@@ -977,7 +977,7 @@ TEST(RuleFile, TakesOverTheAmenitiesLineByLine) {
     EXPECT_EQ(rows.mBasedOn, "tenements");
     // Those it doesn't have itself in their order, its own `school` in place of the other, and
     // its new ones after them.
-    ASSERT_EQ(AmenityNames(rows),
+    ASSERT_EQ(AmenityNamesOf(rows),
               (std::vector<std::string>{"square", "church", "school", "market_hall", "court",
                                         "park", "market_square"}));
     // Taken over.
