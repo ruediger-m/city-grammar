@@ -36,7 +36,8 @@ Write your verdict on the branch, after your fixes, to /tmp/review-verdict.md:
     commit, citing the rule by heading.
 
     ## Spec: PASS | CHANGES REQUESTED
-    One line of reasoning, then each finding you fixed.
+    One line of reasoning, then each finding you fixed. If the spec file says
+    the author declared no ticket, the verdict is PASS, and the line says so.
 
     ## Rules this review wanted and could not find
     Anything you wanted to fail the change for that no standard covers.
