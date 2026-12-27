@@ -15,7 +15,7 @@ A Settlement that is a piece of a larger city, generated without the rest of tha
 _Avoid_: Quarter, neighbourhood
 
 **Surroundings**:
-The pale streets, **Blocks** and plain buildings drawn beyond the edge of a **Borough**, to show that the city goes on. They are not part of the **Layout** and are never counted.
+The pale streets, **Blocks** and plain buildings drawn beyond the edge of a **Borough**, to show that the city goes on. They are not part of the **Layout**, and their buildings never count as **Main Buildings**.
 _Avoid_: Context, background
 
 **District**:
@@ -75,7 +75,7 @@ The **Districts**, streets, **Blocks**, **Lots** and **Footprints** of a **Settl
 _Avoid_: Plan (for what the drawing shows), map
 
 **Plan**:
-The 2D drawing of a **Layout**, on screen or in a file.
+The 2D drawing of a **Layout**, on screen or in a file. For a **Borough** it also shows the **Surroundings**.
 _Avoid_: Layout (for the drawing), map
 
 **Map**:
