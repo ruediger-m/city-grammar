@@ -74,6 +74,14 @@ _Avoid_: Layout (for the drawing), map
 A **Plan** laid out to print, with a title, a legend, a scale bar and a north arrow. A Plan without them is not a Map.
 _Avoid_: Sheet (one piece of paper), poster
 
+**Preset**:
+A ready-made **Settlement** to start from, with its seed, **Phases** and other settings. It holds no rules, so whatever **Rule Files** are in use apply to it too.
+_Avoid_: Template, example
+
+**Settlement File**:
+The file that keeps what a **Settlement** is made from: its seed, **Phases** and other settings, and the **Rule Files** that were changed. A later version of City Grammar may make a different **Settlement** from it.
+_Avoid_: Project, save, scene
+
 ### Rules
 
 **Era**:
