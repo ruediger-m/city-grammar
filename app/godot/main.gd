@@ -62,5 +62,9 @@ func _fit_scale() -> void:
 	window.min_size = Vector2i(SMALLEST * scaling)
 
 
+## A number with a comma between each three digits, such as 12,345.
 func _grouped(number: int) -> String:
-	return str(number) if number < 1000 else "%d,%03d" % [number / 1000, number % 1000]
+	var text := str(number)
+	for comma in range(text.length() - 3, 0, -3):
+		text = text.insert(comma, ",")
+	return text
