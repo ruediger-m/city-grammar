@@ -192,7 +192,8 @@ enum class AmenityWhere : std::uint8_t {
 };
 
 /// A line of `amenities`: how many of one Amenity a District Kind gets, where, and how big.
-/// Without `one_per` and `at_most`, each Phase gets one.
+/// Without `one_per` and `at_most`, each Phase gets one. With both, `at_most` limits what `one_per`
+/// asks for.
 struct AmenityDefinition {
     /// Which Amenity it is.
     AmenityKind mKind = AmenityKind::Green;
@@ -200,7 +201,8 @@ struct AmenityDefinition {
     std::string mName = {};
     /// Where its name stands.
     FilePosition mPosition = {};
-    /// Each Phase gets its number of Main Buildings divided by this, rounded: above 0.
+    /// One is due for this many Main Buildings, above 0. The whole Settlement counts: each Phase
+    /// adds its part, and what older Phases already have is taken off.
     std::optional<Located<double>> mOnePer = std::nullopt;
     /// How many the whole Settlement has at most, older Phases included: above 0.
     std::optional<Located<std::int64_t>> mAtMost = std::nullopt;

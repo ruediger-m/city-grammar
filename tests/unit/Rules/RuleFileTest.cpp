@@ -1078,6 +1078,18 @@ TEST(RuleFile, RejectsMistakesInTheAmenities) {
     ExpectMistake(inSize, Find(inSize, "lot.corner"), "`lot.corner` can't be used here");
 }
 
+TEST(RuleFile, AcceptsAnAmenityWithBothOnePerAndAtMost) {
+    const std::string both =
+        Replace(WithAmenities(), "one_per = 300", "one_per = 300, at_most = 2");
+    const Result<RuleFile> read = ReadRuleFile(both);
+    ASSERT_TRUE(read.has_value());
+    const AmenityDefinition& school = read->mDistrictKinds.at(0).mAmenities.at(0);
+    ASSERT_TRUE(school.mOnePer.has_value());
+    EXPECT_EQ(school.mOnePer->mValue, 300.0);
+    ASSERT_TRUE(school.mAtMost.has_value());
+    EXPECT_EQ(school.mAtMost->mValue, 2);
+}
+
 TEST(RuleFile, LetsTheSizeAndWhenOfAnAmenityAskTheSliders) {
     const std::string sliders = Replace(WithAmenities(), "width = 60, when = \"rank is big_city\"",
                                         "width = \"width * 3\", when = \"share > 10\"");
