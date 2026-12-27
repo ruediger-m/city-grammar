@@ -1,7 +1,8 @@
 name: App
 
-# Builds the Godot app on Windows, starts it and takes a picture of its 3D view, for every pull
-# request that touches the app or what it is built from. The build workflow doesn't build the app.
+# Builds the Godot app on Windows, operates it, takes pictures of its window and packs it, for
+# every pull request that touches the app or what it is built from. The build workflow doesn't build
+# the app.
 #
 # This check can't be a required one: for other pull requests it never runs, and GitHub would wait
 # for it forever.
@@ -63,14 +64,15 @@ jobs:
           7z x -y -bso0 -bsp0 -o"$folder" "$folder/godot.zip"
           echo "GODOT=$folder/Godot_v${VERSION}_win64.exe" >> "$GITHUB_ENV"
 
-      # The tests import the project, start the app and take the picture, each with a time limit.
+      # The tests import the project, operate the app, take the pictures and pack it, each with a time
+      # limit.
       - name: Configure, build and test
         run: cmake --workflow --preset app
 
-      - name: Keep the picture
+      - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: app-screenshot
-          path: out/build/app/app.png
+          name: app-screenshots
+          path: out/build/app/app-*.png
           if-no-files-found: warn

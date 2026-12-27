@@ -1,4 +1,4 @@
-City Grammar generates Settlements from rules that differ by Era. It has a build and some general code, and does not generate anything yet.
+City Grammar generates Settlements from rules that differ by Era. It has a build, some general code and the window of its app, and does not generate anything yet.
 
 ## Before you work
 
@@ -9,11 +9,12 @@ City Grammar generates Settlements from rules that differ by Era. It has a build
 ## Build and test
 
 - `cmake --workflow --preset linux` (or `windows`) configures, builds and runs every test. It needs CMake 4.2, a C++20 compiler, Python, and [vcpkg](https://github.com/microsoft/vcpkg) with `VCPKG_ROOT` set to its folder; Linux also needs Ninja and GCC 15.
-- `cmake --workflow --preset app` builds the Godot app, on Windows only, and tests that it starts and draws its 3D view. It needs the standard edition of [Godot 4.7.2](https://github.com/godotengine/godot/releases/tag/4.7.2-stable), without .NET, and `GODOT` set to the path of its program. The picture is `out/build/app/app.png`. To start the app afterwards, run `& $env:GODOT --path app/godot` in PowerShell, or add `--editor` to open the project in Godot. Close Godot before you build again, because it keeps the extension's file open.
+- `cmake --workflow --preset app` builds the Godot app, on Windows only, and tests it: it operates the window, takes pictures of it at three sizes, and packs it. It needs the standard edition of [Godot 4.7.2](https://github.com/godotengine/godot/releases/tag/4.7.2-stable), without .NET, and `GODOT` set to the path of its program. The pictures are `out/build/app/app-*.png`. To start the app afterwards, run `& $env:GODOT --path app/godot` in PowerShell, or add `--editor` to open the project in Godot. Close Godot before you build again, because it keeps the extension's file open.
+- `cmake --workflow --preset app-pack` packs the app to try it out on another Windows PC, which needs neither Godot nor Visual Studio nor this repo. Copy the folder `out/build/app/pack/City Grammar`, or the zip file next to it, and start `City Grammar.exe` in it. Only `City Grammar.pck` and `city-grammar-app.dll` change from one version to the next. This is not the release build.
 - After the first time, `cmake --build --preset linux` and `ctest --preset linux` are enough.
 - `tools/check.sh` runs every check of this system except the app's: formatting, spelling, build, tests, licences and, on Linux, clang-tidy. It needs [typos](https://github.com/crate-ci/typos) (`pipx install typos==1.53.0`, or `pip`). On Linux it also needs Clang 21 with `clang-format-21`, and `clang-tidy-22` with `run-clang-tidy-22`. `git config core.hooksPath tools/hooks` runs it before each commit, as the factory does.
 - [docs/coding-conventions.md](docs/coding-conventions.md) has the rules for C++ code. Read it before you write or review any.
-- [.github/workflows/build.yml](.github/workflows/build.yml) runs the same on Linux and Windows for every pull request, and checks formatting, spelling and licences. [.github/workflows/app.yml](.github/workflows/app.yml) builds and tests the app on Windows when a pull request changes it or what it is built from, and keeps the picture as `app-screenshot`. [.github/workflows/script-check.yml](.github/workflows/script-check.yml) checks the workflows and shell scripts, with actionlint and ShellCheck, when a pull request changes them.
+- [.github/workflows/build.yml](.github/workflows/build.yml) runs the same on Linux and Windows for every pull request, and checks formatting, spelling and licences. [.github/workflows/app.yml](.github/workflows/app.yml) builds and tests the app on Windows when a pull request changes it or what it is built from, and keeps the pictures as `app-screenshots`. [.github/workflows/script-check.yml](.github/workflows/script-check.yml) checks the workflows and shell scripts, with actionlint and ShellCheck, when a pull request changes them.
 
 ## Agent skills
 

@@ -60,20 +60,41 @@ file(CONFIGURE
     NEWLINE_STYLE UNIX
 )
 
+# The app in a folder and a zip file, to try it out on another PC.
+set(packApp
+    "${CMAKE_COMMAND}" "-DGODOT=${CITY_GRAMMAR_GODOT}" "-DPROJECT=${CMAKE_CURRENT_SOURCE_DIR}/godot"
+    "-DEXTENSION=$<TARGET_FILE:city-grammar-app>"
+)
+add_custom_target(
+    city-grammar-app-pack
+    COMMAND
+        ${packApp} "-DFOLDER=${PROJECT_BINARY_DIR}/pack/City Grammar"
+        "-DZIP=${PROJECT_BINARY_DIR}/pack/City Grammar.zip" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/PackApp.cmake"
+    DEPENDS city-grammar-app
+    VERBATIM
+)
+
 # Godot can hang instead of failing, such as without a graphics driver, so each test has a time
 # limit. It also exits with 0 after many errors, so any error or warning in its output is a failure.
-add_test(
-    NAME app.import
-    COMMAND "${CITY_GRAMMAR_GODOT}" --headless --path "${CMAKE_CURRENT_SOURCE_DIR}/godot" --import
-)
-add_test(
-    NAME app.screenshot
-    COMMAND
-        "${CITY_GRAMMAR_GODOT}" --path "${CMAKE_CURRENT_SOURCE_DIR}/godot"
-        --rendering-method forward_plus --rendering-driver d3d12 --audio-driver Dummy
-        --disable-vsync res://screenshot.tscn -- "${PROJECT_BINARY_DIR}/app.png"
-)
-# The screenshot is a check of our own, so tests show that it rejects a blank picture and one from
+set(godotProject "${CITY_GRAMMAR_GODOT}" --path "${CMAKE_CURRENT_SOURCE_DIR}/godot")
+add_test(NAME app.import COMMAND ${godotProject} --headless --import)
+# The whole window: a small laptop, a common screen, and 4K as Windows scales it by default.
+set(pictures "1280x720 1" "1920x1080 1" "3840x2160 1.5")
+foreach(picture IN LISTS pictures)
+    separate_arguments(picture)
+    list(GET picture 0 size)
+    add_test(
+        NAME app.screenshot-${size}
+        COMMAND
+            ${godotProject} --rendering-method forward_plus --rendering-driver d3d12
+            --audio-driver Dummy --disable-vsync res://screenshot.tscn --
+            "${PROJECT_BINARY_DIR}/app-${size}.png" ${picture}
+    )
+    list(APPEND screenshotTests app.screenshot-${size})
+endforeach()
+set(cleanTests app.import ${screenshotTests} app.operate app.packed-start)
+# The screenshot is a check of our own, so tests show that it rejects blank views and a picture from
 # another driver.
 foreach(case blank driver)
     add_test(
@@ -84,15 +105,34 @@ foreach(case blank driver)
             "-DPICTURE=${PROJECT_BINARY_DIR}/rejected-${case}.png" "-DCASE=${case}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/CheckRejectedScreenshot.cmake"
     )
+    list(APPEND screenshotTests app.screenshot-rejects-${case})
 endforeach()
-set(screenshotTests app.screenshot app.screenshot-rejects-blank app.screenshot-rejects-driver)
+add_test(NAME app.operate COMMAND ${godotProject} --headless res://test/operate.tscn)
+add_test(
+    NAME app.pack
+    COMMAND
+        ${packApp} "-DFOLDER=${PROJECT_BINARY_DIR}/pack-test/City Grammar" -P
+        "${CMAKE_CURRENT_SOURCE_DIR}/PackApp.cmake"
+)
+# From another folder, as someone would start it who has only the packed one.
+add_test(
+    NAME app.packed-start
+    COMMAND
+        "${PROJECT_BINARY_DIR}/pack-test/City Grammar/City Grammar.exe" --headless --quit-after 5
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}"
+)
 set_tests_properties(app.import PROPERTIES FIXTURES_SETUP app-imported)
+set_tests_properties(app.pack PROPERTIES FIXTURES_SETUP app-packed)
+set_tests_properties(app.packed-start PROPERTIES FIXTURES_REQUIRED app-packed)
+set_tests_properties(
+    ${screenshotTests} app.operate app.pack PROPERTIES FIXTURES_REQUIRED app-imported
+)
 # One at a time: on a new machine, two Godots that start together both create the folders of the
 # shader cache, and one of them reports errors.
+set_tests_properties(${screenshotTests} PROPERTIES RESOURCE_LOCK shader-cache)
 set_tests_properties(
-    ${screenshotTests} PROPERTIES FIXTURES_REQUIRED app-imported RESOURCE_LOCK shader-cache
+    ${cleanTests} ${screenshotTests} app.pack PROPERTIES TIMEOUT 120
 )
-set_tests_properties(app.import ${screenshotTests} PROPERTIES TIMEOUT 120)
-set_tests_properties(
-    app.import app.screenshot PROPERTIES FAIL_REGULAR_EXPRESSION "ERROR:;WARNING:"
-)
+set_tests_properties(${cleanTests} PROPERTIES FAIL_REGULAR_EXPRESSION "ERROR:;WARNING:")
+# Without its extension or its project, the packed app may still end with 0.
+set_tests_properties(app.packed-start PROPERTIES PASS_REGULAR_EXPRESSION "City Grammar .* is loaded")

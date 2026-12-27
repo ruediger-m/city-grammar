@@ -1,0 +1,102 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://settings_panel.gd" id="script"]
+
+[node name="Settings" type="ScrollContainer"]
+custom_minimum_size = Vector2(330, 0)
+theme_type_variation = &"PanelScroll"
+horizontal_scroll_mode = 0
+script = ExtResource("script")
+
+[node name="List" type="VBoxContainer" parent="."]
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="SettlementHeading" type="HBoxContainer" parent="List"]
+
+[node name="Name" type="Label" parent="List/SettlementHeading"]
+size_flags_horizontal = 3
+theme_type_variation = &"Heading"
+text = "Settlement"
+
+[node name="Note" type="Label" parent="List/SettlementHeading"]
+theme_type_variation = &"NotYet"
+text = "not connected yet"
+
+[node name="Settlement" type="GridContainer" parent="List"]
+columns = 2
+
+[node name="PresetName" type="Label" parent="List/Settlement"]
+custom_minimum_size = Vector2(76, 0)
+theme_type_variation = &"Dim"
+text = "Preset"
+
+[node name="Preset" type="Button" parent="List/Settlement"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+tooltip_text = "Not connected yet"
+disabled = true
+alignment = 0
+
+[node name="SeedName" type="Label" parent="List/Settlement"]
+theme_type_variation = &"Dim"
+text = "Seed"
+
+[node name="SeedRow" type="HBoxContainer" parent="List/Settlement"]
+
+[node name="Seed" type="SpinBox" parent="List/Settlement/SeedRow"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+tooltip_text = "Not connected yet"
+max_value = 999999.0
+editable = false
+
+[node name="Another" type="Button" parent="List/Settlement/SeedRow"]
+tooltip_text = "Not connected yet"
+disabled = true
+text = "Another one"
+
+[node name="BoroughName" type="Control" parent="List/Settlement"]
+
+[node name="Borough" type="CheckBox" parent="List/Settlement"]
+tooltip_text = "A piece of a larger city: its streets go on past its edge. Not connected yet"
+disabled = true
+text = "Borough"
+
+[node name="ObstaclesName" type="Label" parent="List/Settlement"]
+theme_type_variation = &"Dim"
+text = "Obstacles"
+
+[node name="Obstacles" type="HBoxContainer" parent="List/Settlement"]
+
+[node name="River" type="CheckBox" parent="List/Settlement/Obstacles"]
+tooltip_text = "Not connected yet"
+disabled = true
+text = "River"
+
+[node name="Railway" type="CheckBox" parent="List/Settlement/Obstacles"]
+tooltip_text = "Not connected yet"
+disabled = true
+text = "Railway"
+
+[node name="PhasesHeading" type="HBoxContainer" parent="List"]
+
+[node name="Name" type="Label" parent="List/PhasesHeading"]
+size_flags_horizontal = 3
+theme_type_variation = &"Heading"
+text = "Phases, oldest first"
+
+[node name="Note" type="Label" parent="List/PhasesHeading"]
+tooltip_text = "You can change this list, but the views go on showing the example."
+mouse_filter = 0
+theme_type_variation = &"NotYet"
+text = "changes no view yet"
+
+[node name="Phases" type="VBoxContainer" parent="List"]
+unique_name_in_owner = true
+theme_override_constants/separation = 8
+
+[node name="AddPhase" type="Button" parent="List"]
+unique_name_in_owner = true
+size_flags_horizontal = 0
+text = "+ Add a Phase"

@@ -9,9 +9,9 @@
 set(renderer --rendering-method forward_plus --rendering-driver d3d12)
 set(scene)
 if(CASE STREQUAL "blank")
-    # A scene without a camera.
-    set(scene res://test/blank.tscn)
-    set(reason "The picture has only one colour.")
+    # A window whose two views are empty.
+    set(scene res://test/blank_view.tscn)
+    set(reason "The view Plan has only one colour.")
 elseif(CASE STREQUAL "driver")
     # OpenGL through ANGLE, which comes with Godot. It also works on GitHub's Windows machines,
     # where Vulkan and plain OpenGL have no driver.
@@ -26,7 +26,7 @@ file(REMOVE "${PICTURE}")
 execute_process(
     COMMAND
         "${GODOT}" --path "${PROJECT}" ${renderer} --audio-driver Dummy --disable-vsync
-        res://screenshot.tscn -- "${PICTURE}" ${scene}
+        res://screenshot.tscn -- "${PICTURE}" 1280x720 1 ${scene}
     TIMEOUT 100
     RESULT_VARIABLE exitCode
     OUTPUT_VARIABLE out
