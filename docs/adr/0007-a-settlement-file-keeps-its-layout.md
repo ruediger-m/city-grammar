@@ -8,5 +8,5 @@ We first promised nothing between versions, because every improvement to the gen
 
 - A mistake in the Layout can only be corrected in the next major version, or by a new setting that is off for older files.
 - The values that shape the Layout in the Rule Files that ship stay the same within a major version too.
-- The fingerprints of the example Settlements may not change between 1.0.0 and 2.0.0.
+- The example Settlements that the checks compare exactly may not change between 1.0.0 and 2.0.0.
 - Each major version adds an old generator to the download, so new ones should be rare.
