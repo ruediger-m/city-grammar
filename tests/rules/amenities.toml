@@ -1,0 +1,41 @@
+format = 1
+era = "Test"
+
+[sliders]
+lot_width = { value = 18, min = 9, max = 40, step = 0.5, unit = "m", label = "Lot width" }
+
+# ---------- Dense tenements, with the Amenities of the spec ----------
+[tenements]
+lots = { technique = "strips", width = "lot_width", depth = 60, leftover = "join" }
+
+[tenements.placement]
+storeys = [{ when = "lot.amenity is school", do = 3 }, { do = 2 }]
+Lot = [
+  { when = "lot.amenity is church", do = "Church" },
+  { when = "lot.amenity is school", do = "School" },
+  { do = "back { 12.5: Front | rest: Yard }" },
+]
+Yard   = "back { 6: Playground | rest: Green }"
+School = "back { 20: Front | rest: Playground }"
+
+[tenements.buildings]
+Floor = [
+  { when = "building.amenity is school", do = "across { repeat 3.5: Window }" },
+  { do = "across { repeat 2.7: Window }" },
+]
+
+[tenements.amenities]
+square      = { one_per = 250,  where = "main_street" }
+church      = { one_per = 600,  where = "square", width = 26, length = 50 }
+school      = { one_per = 300,  where = "side_street", width = 60 }
+market_hall = { one_per = 1000, where = "main_street", width = 60, when = "rank is big_city" }
+court       = { at_most = 1,    where = "corner", when = "not rank is village" }
+
+# ---------- Rows: the same, except for what is written here ----------
+[rows]
+based_on = "tenements"
+
+[rows.amenities]
+school        = { one_per = 400, where = "side_street" }
+park          = { where = "outer_edge", width = 40, when = "phase.main_buildings >= 100" }
+market_square = { at_most = 1, where = "centre", area = "phase.main_buildings * 2", length = [{ when = "phase.main_buildings >= 100", do = 32 }, { do = 23 }] }
