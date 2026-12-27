@@ -143,6 +143,10 @@ struct EdgeProfile {
     friend bool operator==(const EdgeProfile&, const EdgeProfile&) noexcept = default;
 };
 
+/// Whether a profile is one MakeProfiledRoof takes, and CheckRoof accepts: a wall, or finite slopes
+/// above zero, a finite upright part of zero or more, and a finite change of slope above it.
+[[nodiscard]] bool IsUsableProfile(const EdgeProfile& profile) noexcept;
+
 /// A line where one piece of an edge's face ends and the next one begins: the top of its upright
 /// part, or where its slope changes. It is level, and runs the way its edge does.
 struct ChangeLine {

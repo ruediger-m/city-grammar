@@ -1778,21 +1778,6 @@ private:
     bool mFailed = false;
 };
 
-// Whether a profile is one MakeProfiledRoof takes: a wall, or finite slopes above zero, a finite
-// upright part of zero or more, and a finite change of slope above it.
-bool IsUsableProfile(const EdgeProfile& profile) noexcept {
-    if (profile.mWall) {
-        return true;
-    }
-    if (!std::isfinite(profile.mSlope) || !(profile.mSlope > 0.0) ||
-        !std::isfinite(profile.mUprightM) || !(profile.mUprightM >= 0.0)) {
-        return false;
-    }
-    return !profile.mChange ||
-           (std::isfinite(profile.mChange->mHeightM) && std::isfinite(profile.mChange->mSlope) &&
-            profile.mChange->mHeightM > profile.mUprightM && profile.mChange->mSlope > 0.0);
-}
-
 // Whether two profiles make the same face: two walls, or two roof faces with the same parts.
 bool SameFace(const EdgeProfile& a, const EdgeProfile& b) noexcept {
     return a.mWall == b.mWall && (a.mWall || a == b);
@@ -1900,6 +1885,19 @@ Schedule WeightedSchedule(std::span<const EdgeProfile> profiles) {
 }
 
 } // namespace
+
+bool IsUsableProfile(const EdgeProfile& profile) noexcept {
+    if (profile.mWall) {
+        return true;
+    }
+    if (!std::isfinite(profile.mSlope) || !(profile.mSlope > 0.0) ||
+        !std::isfinite(profile.mUprightM) || !(profile.mUprightM >= 0.0)) {
+        return false;
+    }
+    return !profile.mChange ||
+           (std::isfinite(profile.mChange->mHeightM) && std::isfinite(profile.mChange->mSlope) &&
+            profile.mChange->mHeightM > profile.mUprightM && profile.mChange->mSlope > 0.0);
+}
 
 std::optional<StraightSkeleton> MakeStraightSkeleton(const Ring& outline, double pitch,
                                                      std::span<const EdgeSpeed> speeds) {

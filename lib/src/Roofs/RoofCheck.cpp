@@ -446,18 +446,6 @@ RoofPart LowestPart(const EdgeProfile& profile) noexcept {
     return profile.mUprightM > 0.0 ? RoofPart::Upright : RoofPart::FirstSlope;
 }
 
-// Whether a profile is one a profiled roof can have, as MakeProfiledRoof asks.
-bool IsUsable(const EdgeProfile& profile) noexcept {
-    if (profile.mWall) {
-        return true;
-    }
-    return std::isfinite(profile.mSlope) && profile.mSlope > 0.0 &&
-           std::isfinite(profile.mUprightM) && profile.mUprightM >= 0.0 &&
-           (!profile.mChange ||
-            (std::isfinite(profile.mChange->mHeightM) && std::isfinite(profile.mChange->mSlope) &&
-             profile.mChange->mHeightM > profile.mUprightM && profile.mChange->mSlope > 0.0));
-}
-
 // The steepest slope of the profiles, which the tolerances of heights grow with.
 double SteepnessOf(std::span<const EdgeProfile> profiles) noexcept {
     double steepness = 1.0;
@@ -627,7 +615,7 @@ RoofFault CheckRoof(const Ring& outline, std::span<const EdgeProfile> profiles,
         return RoofFault::NotATree;
     }
     if (outline.empty() || profiles.size() != outline.size() ||
-        !std::all_of(profiles.begin(), profiles.end(), IsUsable)) {
+        !std::all_of(profiles.begin(), profiles.end(), IsUsableProfile)) {
         return RoofFault::FaceOffItsEdge;
     }
     const OutlineGeometry geometry(outline, SteepnessOf(profiles));
