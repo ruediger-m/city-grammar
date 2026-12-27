@@ -134,6 +134,18 @@ inline bool IsNear(const GridPoint& from, const GridPoint& to, const GridPoint& 
     return std::hypot(pointEast - (along * east), pointNorth - (along * north)) < margin;
 }
 
+/// Whether the point lies less than `margin` from a side of a ring.
+inline bool IsNearRings(const std::vector<Ring>& rings, const GridPoint& point, double margin) {
+    for (const Ring& ring : rings) {
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            if (IsNear(ring[i], ring[(i + 1) % ring.size()], point, margin)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /// What is wrong with the mesh of a flat area made with this height and zero point, the first
 /// fault found, or nothing. `samples` random points are tried within the area's box, besides the
 /// centroid of every triangle.
@@ -242,15 +254,7 @@ inline std::string FaultOf(std::span<const Ring> area, double heightM, const Gri
     }
     std::size_t tried = 0;
     for (const GridPoint& point : tries) {
-        if (marginGu > 0 && std::ranges::any_of(finerArea, [&](const Ring& ring) {
-                for (std::size_t i = 0; i < ring.size(); ++i) {
-                    if (IsNear(ring[i], ring[(i + 1) % ring.size()], point,
-                               static_cast<double>(marginGu * kFiner))) {
-                        return true;
-                    }
-                }
-                return false;
-            })) {
+        if (marginGu > 0 && IsNearRings(finerArea, point, static_cast<double>(marginGu * kFiner))) {
             continue;
         }
         const int inArea = AreaCount(finerArea, point);
