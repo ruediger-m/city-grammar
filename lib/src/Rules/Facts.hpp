@@ -6,8 +6,8 @@
 #include <string_view>
 #include <vector>
 
-// The facts that the rules of a Rule File can ask about, and the shapes their rules end in. Both
-// are tables in the code, because each new kind of rule adds to them.
+// The facts that the rules of a Rule File can ask about, the shapes their rules end in, and the
+// names of the Amenities. They are tables in the code, because each new kind of rule adds to them.
 
 namespace CityGrammar::Detail {
 
@@ -62,6 +62,42 @@ struct Fact {
 
 /// The names of the facts that exist in `section`, in the order of Facts().
 [[nodiscard]] std::vector<std::string> FactsIn(Section section) noexcept;
+
+/// Which Amenity something is, in the order of AmenityNames().
+enum class AmenityKind : std::uint8_t {
+    /// `green`
+    Green,
+    /// `market_square`
+    MarketSquare,
+    /// `church`
+    Church,
+    /// `town_hall`
+    TownHall,
+    /// `square`
+    Square,
+    /// `school`
+    School,
+    /// `kindergarten`
+    Kindergarten,
+    /// `park`
+    Park,
+    /// `playground`
+    Playground,
+    /// `rain_basin`
+    RainBasin,
+    /// `cemetery`
+    Cemetery,
+    /// `market_hall`
+    MarketHall,
+    /// `court`
+    Court,
+    /// `station`
+    Station,
+};
+
+/// The names of the Amenities in a Rule File, such as "market_square", in the order of
+/// AmenityKind. The facts `lot.amenity` and `building.amenity` are one of them or `none`.
+[[nodiscard]] std::span<const std::string_view> AmenityNames() noexcept;
 
 /// A shape that a rule can end in, which the program knows how to build.
 struct Shape {
