@@ -604,4 +604,64 @@ TEST(Placement, AddsWhatItMadeWithTheMainBuildingsOfTheLayout) {
     EXPECT_TRUE(CheckLayout(layout).empty());
 }
 
+TEST(Placement, LeavesALotWithNoEdgeAtAStreetGreen) {
+    const std::optional<RuleFile> file = WithPlacement("Lot = \"Front\"");
+    ASSERT_TRUE(file.has_value());
+    Layout layout = MakeLots({.mDistrictKind = "test"});
+    // The street moves 100 m south, out of reach of every edge. Such a Layout fails CheckLayout,
+    // so the result isn't added to it.
+    for (GridPoint& point : layout.mStreets[0].mCentreLine) {
+        point.mNorth -= MetresToGu(100.0);
+    }
+    const Result<LotPlacement> result = PlaceLot(layout, 0, *file, Settings());
+    ASSERT_TRUE(result.has_value());
+    const LotPlacement& placed = result.value();
+    EXPECT_TRUE(placed.mFootprints.empty());
+    ASSERT_EQ(placed.mOpenLand.size(), 1U);
+    EXPECT_EQ(placed.mOpenLand[0].mKind, OpenLandKind::Green);
+    EXPECT_EQ(placed.mOpenLand[0].mArea, layout.mLots[0].mArea);
+}
+
+TEST(Placement, LeavesALotGreenWhenItsDistrictKindHasNoRuleLot) {
+    const std::optional<RuleFile> file = WithPlacement("Row = \"Front\"");
+    ASSERT_TRUE(file.has_value());
+    const Layout layout = MakeLots({.mDistrictKind = "test"});
+    const LotPlacement placed = Place(layout, 0, *file, Settings());
+    EXPECT_TRUE(placed.mFootprints.empty());
+    ASSERT_EQ(placed.mOpenLand.size(), 1U);
+    EXPECT_EQ(placed.mOpenLand[0].mKind, OpenLandKind::Green);
+    EXPECT_EQ(placed.mOpenLand[0].mArea, layout.mLots[0].mArea);
+}
+
+// The width of the one Front that `across { width: Front | rest: Green }` makes on Lot 0, which
+// keeps `kept` as the result of `width`.
+double WidthOfFrontKeeping(double keptM, std::uint64_t seed) {
+    const std::optional<RuleFile> file =
+        WithPlacement("Lot = \"across { width: Front | rest: Green }\"",
+                      "width = { per = \"lot\", from = \"50%: 4 | 50%: 6\" }");
+    if (!file.has_value()) {
+        return 0.0;
+    }
+    Layout layout = MakeLots({.mDistrictKind = "test"});
+    layout.mLots[0].mKeptChoices = {KeptChoice{.mChoice = "width", .mResult = keptM}};
+    const LotPlacement placed = Place(layout, 0, *file, Settings(seed));
+    EXPECT_EQ(placed.mFootprints.size(), 1U);
+    return placed.mFootprints.empty() ? 0.0 : WidthM(placed.mFootprints[0].mOutline);
+}
+
+TEST(Placement, RollsAKeptResultAgainThatTheChoiceCannotHave) {
+    std::size_t fours = 0;
+    std::size_t sixes = 0;
+    for (std::uint64_t seed = 0; seed < 50; ++seed) {
+        EXPECT_EQ(WidthOfFrontKeeping(6.0, seed), 6.0);
+        const double rolledM = WidthOfFrontKeeping(5.0, seed);
+        fours += rolledM == 4.0 ? 1U : 0U;
+        sixes += rolledM == 6.0 ? 1U : 0U;
+    }
+    // 5 m isn't a result of `width`, so it is rolled again, and gives either.
+    EXPECT_EQ(fours + sixes, 50U);
+    EXPECT_GT(fours, 10U);
+    EXPECT_GT(sixes, 10U);
+}
+
 } // namespace
