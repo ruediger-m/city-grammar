@@ -14,6 +14,10 @@ _Avoid_: City (for a generated place), map, world
 A Settlement that is a piece of a larger city, generated without the rest of that city. Its streets continue past its edge.
 _Avoid_: Quarter, neighbourhood
 
+**Surroundings**:
+The pale streets, **Blocks** and plain buildings drawn beyond the edge of a **Borough**, to show that the city goes on. They are not part of the **Layout** and are never counted.
+_Avoid_: Context, background
+
 **District**:
 A part of a **Settlement** built in one **Era** and one **District Kind**. A Settlement grows outwards District by District, so it can mix Eras.
 _Avoid_: Quarter, zone, ward
@@ -45,6 +49,10 @@ _Avoid_: Main road, highway, arterial
 **Block**:
 The land between streets, always inside one **District**. The river, the railway or the edge of the District can take the place of a street.
 _Avoid_: City block, superblock
+
+**Bank**:
+The land beside the river that stays free of **Blocks**, either a green strip or a quay. Its width never changes, even when a later **Phase** turns the strip into a quay.
+_Avoid_: Shore, waterfront, embankment (that is the railway's)
 
 **Lot**:
 A piece of a **Block** that is built on as one property. A Block can also stay whole, as a single Lot.
