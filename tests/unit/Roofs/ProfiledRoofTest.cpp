@@ -397,7 +397,9 @@ TEST(ProfiledRoof, ASteepRoofOnAShallowHouseMeetsTheBackBeforeItsSlopeChanges) {
     // The back rises 0.9 m upright, then slopes.
     EXPECT_EQ(PiecesOf(roof, 2, RoofPart::Upright), 1U);
     EXPECT_EQ(PiecesOf(roof, 2, RoofPart::FirstSlope), 1U);
-    for (const SkeletonNode& node : ChangeNodes(roof, 2)) {
+    const std::vector<SkeletonNode> back = ChangeNodes(roof, 2);
+    ASSERT_EQ(back.size(), 2U);
+    for (const SkeletonNode& node : back) {
         EXPECT_EQ(node.mNorth, 12.5);
         EXPECT_EQ(node.mHeight, 0.9);
     }
