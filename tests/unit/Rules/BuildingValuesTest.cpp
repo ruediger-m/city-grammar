@@ -299,3 +299,25 @@ TEST(BuildingValues, AHeightWithoutACaseThatAppliesKeepsItsDefault) {
     EXPECT_EQ(values.mStoreyHeightM, 2.8);
     EXPECT_EQ(values.mBaseHeightM, 0.0);
 }
+
+TEST(BuildingValues, ACaseOfStoreysAtMostWhoseNumberCantBeUsedLetsTheNextOneWin) {
+    // The street is 18 m wide: 3 / (street.width - 18) is no number.
+    const std::optional<RuleFile> file =
+        ReadPlacement("storeys = 5\nstoreys_at_most = [{ do = \"3 / (street.width - 18)\" }, "
+                      "{ do = 3 }]");
+    ASSERT_TRUE(file.has_value());
+    EXPECT_EQ(ValuesOf(*file).mStoreys, 3);
+}
+
+TEST(BuildingValues, WhereTheStoreysCameFromStaysWithStoreysWhenStoreysAtMostLowersThem) {
+    const std::optional<RuleFile> file =
+        ReadPlacement("storeys = [{ when = \"lot.corner\", do = 6 }, { do = 5 }]\n"
+                      "storeys_at_most = 2");
+    ASSERT_TRUE(file.has_value());
+    const BuildingValues values = ValuesOf(*file);
+    EXPECT_EQ(values.mStoreys, 2);
+    EXPECT_EQ(values.mStoreysFrom, (CaseSource{.mDistrictKind = "town",
+                                               .mSection = Section::Placement,
+                                               .mName = "storeys",
+                                               .mCase = 1}));
+}
