@@ -1490,7 +1490,7 @@ private:
         if (const toml::node* when = table->get("when")) {
             amenity.mWhen = ReadConditionValue(*when, Join(entry.mPath, "when"), scope);
         }
-        const auto size = [&](std::string_view name, Cases<Calculation>& target) {
+        const auto readSize = [&](std::string_view name, Cases<Calculation>& target) {
             if (const toml::node* node = table->get(name)) {
                 target = ReadCases<Calculation>(
                     *node, Join(entry.mPath, name), scope,
@@ -1499,9 +1499,9 @@ private:
                     });
             }
         };
-        size("width", amenity.mWidthM);
-        size("length", amenity.mLengthM);
-        size("area", amenity.mAreaSquareM);
+        readSize("width", amenity.mWidthM);
+        readSize("length", amenity.mLengthM);
+        readSize("area", amenity.mAreaSquareM);
         if (mMistakes.Count() + mHiddenCount != before) {
             return std::nullopt;
         }
