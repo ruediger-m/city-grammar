@@ -14,7 +14,7 @@ const TURN_PER_PX := 0.006
 var _buildings: Array = []
 ## The height of what the left button has grabbed.
 var _grabbed_up := 0.0
-## The rectangle around the Settlement, in metres east and north.
+## The rectangle around the buildings of the Settlement, in metres east and north.
 var _bounds := Rect2(-500.0, -500.0, 1000.0, 1000.0)
 ## Whether the view shows the whole Settlement, and goes on doing so when its size changes.
 var _whole := true

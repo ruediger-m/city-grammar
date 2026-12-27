@@ -21,7 +21,7 @@ var centre := Vector2.ZERO
 var across_m := 1100.0
 
 var _moves: Tween
-## The rectangle around the Settlement, in metres east and north.
+## The rectangle around the buildings of the Settlement, in metres east and north.
 var _bounds := Rect2(-500.0, -500.0, 1000.0, 1000.0)
 ## Whether the view shows the whole Settlement, and goes on doing so when its size changes.
 var _whole := true

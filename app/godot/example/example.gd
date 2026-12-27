@@ -2,7 +2,8 @@ extends RefCounted
 ## The stand-in for a generated Settlement: a small town from a prototype, with its Phases, Rule
 ## Files and Sliders. The app has all of it from here. Once the library generates Settlements, this
 ## folder goes, with the lines that use it in main.gd, settings_panel.gd, rules_panel.gd and
-## test/operate.gd.
+## test/operate.gd, the texts that name it in main.tscn and settings_panel.tscn, and the
+## include_filter that packs it in export_presets.cfg.
 
 const Eras := preload("res://eras.gd")
 
