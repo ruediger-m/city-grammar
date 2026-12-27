@@ -85,8 +85,8 @@ TEST(Shapes, BelongToPlacementOrBuildings) {
         EXPECT_TRUE(names.insert(shape.mName).second) << shape.mName;
         EXPECT_EQ(FindShape(shape.mName), &shape);
     }
-    EXPECT_EQ(names.size(), 24U);
-    for (const std::string_view placement : {"Church", "Playground"}) {
+    EXPECT_EQ(names.size(), 25U);
+    for (const std::string_view placement : {"Church", "Playground", "Garage", "Shed"}) {
         ASSERT_NE(FindShape(placement), nullptr) << placement;
         EXPECT_EQ(FindShape(placement)->mSection, Section::Placement) << placement;
     }
@@ -129,6 +129,27 @@ TEST(Shapes, HaveTheReadyMadePartsOfWallsAndRoofsInBuildings) {
         ASSERT_NE(FindShape(part), nullptr) << part;
         EXPECT_EQ(FindShape(part)->mSection, Section::Buildings) << part;
     }
+}
+
+TEST(Shapes, KeepTheirOrderWithTheShedAfterThePlayground) {
+    std::vector<std::string_view> placement;
+    for (const Shape& shape : Shapes()) {
+        if (shape.mSection == Section::Placement) {
+            placement.push_back(shape.mName);
+        }
+    }
+    EXPECT_EQ(placement, (std::vector<std::string_view>{"Front", "SideWing", "RearBuilding",
+                                                        "Green", "Courtyard", "Bay", "Garage",
+                                                        "Wall", "Church", "Playground", "Shed"}));
+}
+
+TEST(Facts, NameThePartsOfABuildingWithGarageAndShedAtTheEnd) {
+    const Fact* part = FindFact("building.part");
+    ASSERT_NE(part, nullptr);
+    EXPECT_EQ(part->mKind, FactKind::Words);
+    EXPECT_EQ(std::vector<std::string_view>(part->mWords.begin(), part->mWords.end()),
+              (std::vector<std::string_view>{"main_building", "side_wing", "rear_building",
+                                             "garage", "shed"}));
 }
 
 TEST(Facts, NameTheRoofOfABuilding) {

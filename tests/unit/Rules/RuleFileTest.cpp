@@ -1502,6 +1502,87 @@ TEST(RuleFile, RejectsARoofPitchThatIsNotAboveZero) {
                   "`storey.number` can't be used here");
 }
 
+// ---- The heights of a building
+
+TEST(RuleFile, ReadsTheFourHeightsOfABuilding) {
+    const std::string heights =
+        WithRoof("base_height = 0.5\nground_floor_height = \"3 + 1\"\n"
+                 "storey_height = [{ when = \"building.part is side_wing\", do = 2.9 }, "
+                 "{ do = \"3.2\" }]\nattic_height = \"street.width / 20\"");
+    const Result<RuleFile> read = ReadRuleFile(heights);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage;
+    const DistrictKind& town = read->mDistrictKinds.at(0);
+    EXPECT_EQ(DescribeCases(town.mBaseHeightM), "0.5");
+    EXPECT_EQ(DescribeCases(town.mGroundFloorHeightM), "(calculation)");
+    EXPECT_EQ(DescribeCases(town.mStoreyHeightM), "when building.part is side_wing: 2.9; 3.2");
+    EXPECT_EQ(DescribeCases(town.mAtticHeightM), "(calculation)");
+    EXPECT_EQ(town.mBaseHeightM.at(0).mDo.mPosition.mLine, Find(heights, "base_height").mLine);
+}
+
+TEST(RuleFile, LeavesTheHeightsEmptyWhenTheFileSaysNothing) {
+    const Result<RuleFile> read = ReadRuleFile(kSmall);
+    ASSERT_TRUE(read.has_value());
+    const DistrictKind& town = read->mDistrictKinds.at(0);
+    EXPECT_TRUE(town.mBaseHeightM.empty());
+    EXPECT_TRUE(town.mGroundFloorHeightM.empty());
+    EXPECT_TRUE(town.mStoreyHeightM.empty());
+    EXPECT_TRUE(town.mAtticHeightM.empty());
+}
+
+TEST(RuleFile, TakesOverEachHeightOnItsOwn) {
+    const std::string text =
+        WithRoof("base_height = 0.5\nground_floor_height = 4\nstorey_height = 3.2\n"
+                 "attic_height = 0.8") +
+        "\n[village]\nbased_on = \"town\"\n\n[village.placement]\nstorey_height = 2.6\n"
+        "attic_height = 0\n";
+    const Result<RuleFile> read = ReadRuleFile(text);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage;
+    const DistrictKind& village = read->mDistrictKinds.at(1);
+    EXPECT_EQ(village.mName, "village");
+    EXPECT_EQ(DescribeCases(village.mBaseHeightM), "0.5");
+    EXPECT_EQ(DescribeCases(village.mGroundFloorHeightM), "4");
+    EXPECT_EQ(DescribeCases(village.mStoreyHeightM), "2.6");
+    EXPECT_EQ(DescribeCases(village.mAtticHeightM), "0");
+    const DistrictKind& town = read->mDistrictKinds.at(0);
+    EXPECT_EQ(DescribeCases(town.mStoreyHeightM), "3.2");
+    EXPECT_EQ(DescribeCases(town.mAtticHeightM), "0.8");
+}
+
+TEST(RuleFile, RejectsANegativeHeight) {
+    const std::string negative = WithRoof("storey_height = -1");
+    const Error error =
+        ExpectMistake(negative, Find(negative, "-1"), "`storey_height` must be at least 0, not -1");
+    EXPECT_EQ(error.mKeyPath, "town.placement.storey_height");
+    EXPECT_EQ(error.mLine, Find(negative, "storey_height").mLine);
+    // The notation has no minus before a number, so a text can't hold a negative one.
+    const std::string inText = WithRoof("base_height = \"-0.5\"");
+    const Error textError = ExpectMistake(inText, Find(inText, "-0.5"), "found `-`");
+    EXPECT_EQ(textError.mKeyPath, "town.placement.base_height");
+    const std::string inCase = WithRoof(
+        "attic_height = [{ when = \"building.part is side_wing\", do = -0.2 }, { do = 1 }]");
+    ExpectMistake(inCase, Find(inCase, "-0.2"), "`attic_height` must be at least 0, not -0.2");
+    const std::string ground = WithRoof("ground_floor_height = -4");
+    const Error groundError = ExpectMistake(ground, Find(ground, "-4"),
+                                            "`ground_floor_height` must be at least 0, not -4");
+    EXPECT_EQ(groundError.mKeyPath, "town.placement.ground_floor_height");
+    ExpectAccepted(WithRoof("storey_height = 0"));
+}
+
+TEST(RuleFile, LetsTheHeightsAskWhatTheStoreysMayAsk) {
+    ExpectAccepted(WithRoof("storey_height = [{ when = \"building.part is garage\", do = 2.4 }, "
+                            "{ when = \"lot.corner and street.width > 20\", do = 3.5 }, "
+                            "{ do = 3 }]"));
+    const std::string roof =
+        WithRoof("attic_height = [{ when = \"building.roof is flat\", do = 1 }, { do = 0 }]");
+    ExpectMistake(roof, Find(roof, "building.roof"), "`building.roof` can't be used here");
+    const std::string choice = WithRoof("base_height = \"height / 2\"");
+    ExpectMistake(choice, Find(choice, "height / 2"), "can't be used here");
+    const std::string storey = WithRoof("storey_height = \"storey.number\"");
+    ExpectMistake(storey, Find(storey, "storey.number"), "`storey.number` can't be used here");
+    const std::string typo = WithRoof("storey_heights = 3");
+    ExpectMistake(typo, Find(typo, "storey_heights"), "Did you mean `storey_height`?");
+}
+
 TEST(RuleFile, KeepsTheRoofPartsOutOfPlacement) {
     const std::string dormer = Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
                                        "Lot = \"back { 12: Front | rest: Dormer }\"");
