@@ -1,6 +1,6 @@
 # One library that knows nothing about its host
 
-City Grammar is one library. The command-line tool and the Godot app sit on top of it, use only its public headers and never depend on each other, and only the app knows Godot. The library starts no threads, and no exception leaves it. The host passes in what runs the library's tasks and where its log goes, and a failure comes back as a `Result`. Godot brings its own worker threads and builds extensions with exceptions off, so a library that did either itself would fit the tool but not the app.
+City Grammar is one library. The command-line tool and the Godot app sit on top of it, use only its public headers and never depend on each other, and only the app knows Godot. The library starts no threads, and no exception leaves it. The host passes in what runs the library's tasks and where its log goes, and a failure comes back as a `Result`. Godot brings its own worker threads and catches no exception that an extension lets out, so a library that did either itself would fit the tool but not the app.
 
 Inside the library, dependencies go one way: basics, geometry, roofs, generation steps, then plan drawing and export. An automatic check enforces it.
 

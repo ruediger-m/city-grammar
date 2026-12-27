@@ -99,6 +99,25 @@ enum class AmenityKind : std::uint8_t {
 /// AmenityKind. The facts `lot.amenity` and `building.amenity` are one of them or `none`.
 [[nodiscard]] std::span<const std::string_view> AmenityNames() noexcept;
 
+/// Which roof a building gets, in the order of RoofNames(). The Layout knows only some of them yet,
+/// as its own RoofType.
+enum class RoofKind : std::uint8_t {
+    /// `flat`
+    Flat,
+    /// `gabled`: slopes on two sides, with vertical gables.
+    Gabled,
+    /// `hipped`: slopes on all sides.
+    Hipped,
+    /// `mansard`: steep below and flatter above.
+    Mansard,
+    /// `steep_to_street`: steep at the street, nearly flat behind.
+    SteepToStreet,
+};
+
+/// The names of the roofs in a Rule File, such as "gabled", in the order of RoofKind. The fact
+/// `building.roof` is one of them.
+[[nodiscard]] std::span<const std::string_view> RoofNames() noexcept;
+
 /// A shape that a rule can end in, which the program knows how to build.
 struct Shape {
     /// Its name in the notation, such as "Front".

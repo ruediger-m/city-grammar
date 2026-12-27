@@ -10,8 +10,22 @@ extend-exclude = ["GLOSSARY.md"]
 
 [default]
 locale = "en-gb"
-# Names that a compiler or library dictates: its options, Clipper2's joins and lodepng's fields.
-extend-ignore-re = ["-fsanitize=\\S+", "JoinType::Miter", "info_\\w+\\.color"]
+# Names that a compiler or library dictates: its options, Clipper2's joins, lodepng's fields and what
+# loads a Godot extension.
+extend-ignore-re = [
+    "-fsanitize=\\S+",
+    "JoinType::Miter",
+    "info_\\w+\\.color",
+    "ModuleInitializationLevel",
+    "MODULE_INITIALIZATION_LEVEL_\\w+",
+    "GDExtensionInitialization",
+    "set_minimum_library_initialization_level",
+]
+
+# Godot spells its colours the American way: Color(...) and properties such as albedo_color.
+[type.godot]
+extend-glob = ["*.gd", "*.tscn"]
+extend-ignore-re = ["\\bColor\\(", "\\w+_color\\b"]
 
 [default.extend-words]
 # The tools are called sanitizers.

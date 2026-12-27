@@ -4,14 +4,19 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <format>
 #include <fstream>
 #include <iterator>
+#include <span>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 // What the tests of Rule Files share: reading a file from tests/rules, listing the names in what
-// was read, and checking how many Main Buildings fit.
+// was read, checking how many Main Buildings fit, and writing roofs and church towers as short
+// texts.
 namespace RuleFileChecks {
 
 /// The text of the Rule File `name` in tests/rules. Fails the test when it can't be read.
@@ -58,6 +63,94 @@ inline void ExpectMainBuildingsFit(const CityGrammar::Detail::DistrictKind& kind
     ASSERT_TRUE(kind.mMainBuildingsFit.has_value()) << kind.mName;
     EXPECT_EQ(kind.mMainBuildingsFit->mPer, per) << kind.mName;
     EXPECT_EQ(kind.mMainBuildingsFit->mCount.mValue, count) << kind.mName;
+}
+
+/// The condition `when`, short: "building.part is main_building" for a word, and "(condition)"
+/// for any other.
+inline std::string DescribeWhen(const CityGrammar::Detail::Condition& when) {
+    if (when.mKind == CityGrammar::Detail::ConditionKind::IsWord) {
+        return std::format("{} is {}", when.mName.mText, when.mWord);
+    }
+    return "(condition)";
+}
+
+/// What a case gives, short, after its condition: "when building.part is main_building: 0.75".
+template <class T>
+std::string DescribeCase(const CityGrammar::Detail::Case<T>& read, std::string_view what) {
+    std::string text;
+    if (read.mWhen.has_value()) {
+        text += std::format("when {}: ", DescribeWhen(read.mWhen->mValue));
+    }
+    if (read.mChance.has_value()) {
+        text += "(chance) ";
+    }
+    return text + std::string(what);
+}
+
+/// Shares, as the file writes them, such as "50%: mansard | rest: gabled".
+inline std::string DescribeShares(const CityGrammar::Detail::Shares& shares) {
+    std::string text;
+    for (const CityGrammar::Detail::Share& share : shares.mParts) {
+        if (!text.empty()) {
+            text += " | ";
+        }
+        switch (share.mKind) {
+        case CityGrammar::Detail::ShareKind::Percent:
+            text += std::format("{}%", share.mPercent);
+            break;
+        case CityGrammar::Detail::ShareKind::Slider:
+            text += share.mSlider.mText;
+            break;
+        case CityGrammar::Detail::ShareKind::Rest:
+            text += "rest";
+            break;
+        }
+        const std::string* word = std::get_if<std::string>(&share.mResult);
+        const double* number = std::get_if<double>(&share.mResult);
+        text += word != nullptr ? std::format(": {}", *word)
+                                : std::format(": {}", number != nullptr ? *number : 0.0);
+    }
+    return text;
+}
+
+/// Cases of a word or shares, short, such as "when building.part is main_building: 50%: mansard |
+/// 50%: gabled; gabled". A word is named out of `words`, in the order of Word.
+template <class Word>
+std::string
+DescribeCases(const CityGrammar::Detail::Cases<CityGrammar::Detail::WordOrShares<Word>>& cases,
+              std::span<const std::string_view> words) {
+    std::string text;
+    for (const auto& read : cases) {
+        if (!text.empty()) {
+            text += "; ";
+        }
+        std::string what;
+        if (const auto* word = std::get_if<Word>(&read.mDo.mValue)) {
+            what = words[static_cast<std::size_t>(*word)];
+        } else if (const auto* shares =
+                       std::get_if<CityGrammar::Detail::Shares>(&read.mDo.mValue)) {
+            what = DescribeShares(*shares);
+        }
+        text += DescribeCase(read, what);
+    }
+    return text;
+}
+
+/// Cases of a calculation, short, such as "when building.roof is hipped: 0.9; 0.75". A calculation
+/// that is more than a number is "(calculation)".
+inline std::string
+DescribeCases(const CityGrammar::Detail::Cases<CityGrammar::Detail::Calculation>& cases) {
+    std::string text;
+    for (const auto& read : cases) {
+        if (!text.empty()) {
+            text += "; ";
+        }
+        const CityGrammar::Detail::Calculation& value = read.mDo.mValue;
+        text += DescribeCase(read, value.mKind == CityGrammar::Detail::CalculationKind::Number
+                                       ? std::format("{}", value.mNumber)
+                                       : std::string("(calculation)"));
+    }
+    return text;
 }
 
 } // namespace RuleFileChecks

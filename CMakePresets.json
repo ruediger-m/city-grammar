@@ -41,6 +41,17 @@
       }
     },
     {
+      "name": "app",
+      "displayName": "Windows, the Godot app",
+      "description": "Builds the app without the other tests. GODOT is the path of Godot's program.",
+      "inherits": "windows-release",
+      "cacheVariables": {
+        "BUILD_TESTING": "OFF",
+        "CITY_GRAMMAR_APP": "ON",
+        "CITY_GRAMMAR_GODOT": "$env{GODOT}"
+      }
+    },
+    {
       "name": "linux",
       "displayName": "Linux, GCC, Release",
       "inherits": "base",
@@ -83,6 +94,12 @@
       "configuration": "Release"
     },
     {
+      "name": "app",
+      "configurePreset": "app",
+      "configuration": "Release",
+      "targets": ["city-grammar-app"]
+    },
+    {
       "name": "linux",
       "configurePreset": "linux"
     },
@@ -116,6 +133,12 @@
       "configuration": "Release"
     },
     {
+      "name": "app",
+      "inherits": "base",
+      "configurePreset": "app",
+      "configuration": "Release"
+    },
+    {
       "name": "linux",
       "inherits": "base",
       "configurePreset": "linux"
@@ -141,6 +164,14 @@
         { "type": "configure", "name": "windows-release" },
         { "type": "build", "name": "windows-release" },
         { "type": "test", "name": "windows-release" }
+      ]
+    },
+    {
+      "name": "app",
+      "steps": [
+        { "type": "configure", "name": "app" },
+        { "type": "build", "name": "app" },
+        { "type": "test", "name": "app" }
       ]
     },
     {
