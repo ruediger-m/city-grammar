@@ -1271,11 +1271,9 @@ TEST(RuleFile, SuggestsTheRightKeyForHowManyMainBuildingsFit) {
     EXPECT_EQ(error.mKeyPath, "town.main_buildings_per_100m");
 }
 
-} // namespace
-
 // ---- Roofs, the parts of walls and roofs, and church towers
 
-// The cases of a rule, short: what each gives, after its condition, such as "when lot.corner: ...".
+// The names that the cases of a rule end in, case after case, in the order they stand.
 std::vector<std::string> ShapesOf(const RuleDefinition& rule) {
     std::vector<std::string> shapes;
     for (const auto& read : rule.mCases) {
@@ -1290,7 +1288,7 @@ std::vector<std::string> ShapesOf(const RuleDefinition& rule) {
     return shapes;
 }
 
-TEST(RuleFile, ReadsTheRoofsFacadePartsAndChurchTowerOfTheSpec) {
+TEST(RuleFile, ReadsTheRoofsThePartsOfWallsAndRoofsAndTheChurchTowerOfTheSpec) {
     const std::string file = ReadTestRules("buildings.toml");
     const Result<RuleFile> read = ReadRuleFile(file);
     ASSERT_TRUE(read.has_value()) << read.error().mMessage << " at " << read.error().mLine << ":"
@@ -1454,10 +1452,10 @@ TEST(RuleFile, AcceptsADistrictKindWithoutRoofOrTower) {
     EXPECT_TRUE(town.mAmenities.at(0).mTowerTop.empty());
 }
 
-// kSmall with `roof` and `roof_pitch` written as `roof`, which the tests below change.
-std::string WithRoof(std::string_view roof) {
+// kSmall with the line `line` after `storeys_at_most`, such as a `roof` or a `roof_pitch`.
+std::string WithRoof(std::string_view line) {
     return Replace(kSmall, "storeys_at_most = \"4\"",
-                   std::format("storeys_at_most = \"4\"\n{}", roof));
+                   std::format("storeys_at_most = \"4\"\n{}", line));
 }
 
 TEST(RuleFile, RejectsMistakesInTheRoof) {
@@ -1495,8 +1493,9 @@ TEST(RuleFile, RejectsARoofPitchThatIsNotAboveZero) {
     const std::string inCase = WithRoof("roof_pitch = [{ when = \"building.roof is hipped\", do = "
                                         "-0.5 }, { do = 1 }]");
     ExpectMistake(inCase, Find(inCase, "-0.5"), "`roof_pitch` must be above 0, not -0.5");
-    const std::string lotFact = WithRoof("roof_pitch = \"storey.number / 2\"");
-    ExpectMistake(lotFact, Find(lotFact, "storey.number"), "`storey.number` can't be used here");
+    const std::string storeyFact = WithRoof("roof_pitch = \"storey.number / 2\"");
+    ExpectMistake(storeyFact, Find(storeyFact, "storey.number"),
+                  "`storey.number` can't be used here");
 }
 
 TEST(RuleFile, KeepsTheRoofPartsOutOfPlacement) {
@@ -1528,3 +1527,5 @@ TEST(RuleFile, RejectsMistakesInAChurchTower) {
     ExpectMistake(topNumber, Find(topNumber, "3,"),
                   "`tower_top` is `saddle_roof`, `pyramid`, `onion` or `spire`");
 }
+
+} // namespace
