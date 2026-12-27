@@ -67,7 +67,7 @@ TEST(DrawLayout, DrawsFromTheDistrictsUpToTheFootprints) {
         {.mKind = ShapeKind::Area, .mColour = kLayoutColours.mDistrict, .mLineCount = 1},
         // The District around the other one, with its hole.
         {.mKind = ShapeKind::Area, .mColour = kLayoutColours.mDistrict, .mLineCount = 2},
-        // The land of all streets, with the old centre's block as its hole.
+        // The land of all streets, with the older District's Block as its hole.
         {.mKind = ShapeKind::Area, .mColour = kLayoutColours.mStreetLand, .mLineCount = 2},
         {.mKind = ShapeKind::Area, .mColour = kLayoutColours.mBlock, .mLineCount = 1},
         {.mKind = ShapeKind::Area, .mColour = kLayoutColours.mBlock, .mLineCount = 1},
