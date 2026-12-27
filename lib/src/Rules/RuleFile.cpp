@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <span>
@@ -244,7 +245,8 @@ constexpr std::string_view kPerHectare = "main_buildings_per_hectare";
 constexpr std::array<std::string_view, 10> kDistrictKindKeys = {
     "belongs",   "streets",   "lots",     "choices", "placement",
     "buildings", "amenities", "based_on", kPer100M,  kPerHectare};
-constexpr std::array<std::string_view, 2> kPlacementKeys = {"storeys", "storeys_at_most"};
+constexpr std::array<std::string_view, 4> kPlacementKeys = {"storeys", "storeys_at_most", "roof",
+                                                            "roof_pitch"};
 constexpr std::array<std::string_view, 2> kChoiceKeys = {"per", "from"};
 constexpr std::array<std::string_view, 3> kCaseKeys = {"do", "when", "chance"};
 constexpr std::array<std::string_view, 2> kBelongsKeys = {"when", "share"};
@@ -252,8 +254,12 @@ constexpr std::array<std::string_view, 3> kLeftovers = {"green", "join", "cut"};
 constexpr std::array<std::string_view, 5> kPers = {"building", "lot", "pair", "block", "district"};
 constexpr std::array<ChoicePer, 5> kPerValues = {
     ChoicePer::Building, ChoicePer::Lot, ChoicePer::Pair, ChoicePer::Block, ChoicePer::District};
-constexpr std::array<std::string_view, 7> kAmenityKeys = {"one_per", "at_most", "where", "when",
-                                                          "width",   "length",  "area"};
+constexpr std::array<std::string_view, 9> kAmenityKeys = {
+    "one_per", "at_most", "where", "when", "width", "length", "area", "tower_height", "tower_top"};
+// The keys of `amenities` that only `church` can have.
+constexpr std::array<std::string_view, 2> kTowerKeys = {"tower_height", "tower_top"};
+// In the order of TowerTop.
+constexpr std::array<std::string_view, 4> kTowerTops = {"saddle_roof", "pyramid", "onion", "spire"};
 constexpr std::array<std::string_view, 8> kAmenityWhereWords = {
     "centre", "main_street", "side_street", "corner", "square", "park", "outer_edge", "field_side"};
 constexpr std::array<AmenityWhere, 8> kAmenityWhereValues = {
@@ -356,6 +362,8 @@ struct RawDistrictKind {
     std::optional<Entry> mLots = {};
     std::optional<Entry> mStoreys = {};
     std::optional<Entry> mStoreysAtMost = {};
+    std::optional<Entry> mRoof = {};
+    std::optional<Entry> mRoofPitch = {};
     // `main_buildings_per_100_m` or `main_buildings_per_hectare`, whichever stands first.
     std::optional<Entry> mMainBuildingsFit = {};
     std::vector<Entry> mChoices = {};
@@ -390,6 +398,8 @@ RawDistrictKind Merge(const RawDistrictKind& own, const RawDistrictKind& base) {
     takeWhole(merged.mLots, base.mLots);
     takeWhole(merged.mStoreys, base.mStoreys);
     takeWhole(merged.mStoreysAtMost, base.mStoreysAtMost);
+    takeWhole(merged.mRoof, base.mRoof);
+    takeWhole(merged.mRoofPitch, base.mRoofPitch);
     // Either key of its own replaces the base's, whichever key that has.
     takeWhole(merged.mMainBuildingsFit, base.mMainBuildingsFit);
     merged.mChoices = TakeOverOneByOne(base.mChoices, own.mChoices);
@@ -839,6 +849,10 @@ private:
                             districtKind.mStoreys = entry(*partKey, *part, partPath);
                         } else if (partName == "storeys_at_most") {
                             districtKind.mStoreysAtMost = entry(*partKey, *part, partPath);
+                        } else if (partName == "roof") {
+                            districtKind.mRoof = entry(*partKey, *part, partPath);
+                        } else if (partName == "roof_pitch") {
+                            districtKind.mRoofPitch = entry(*partKey, *part, partPath);
                         } else if (IsRuleName(partName)) {
                             districtKind.mPlacementRules.push_back(
                                 entry(*partKey, *part, partPath));
@@ -996,12 +1010,19 @@ private:
         if (districtKind.mMainBuildingsFit.has_value()) {
             read.mMainBuildingsFit = ReadMainBuildingsFit(*districtKind.mMainBuildingsFit);
         }
-        if (districtKind.mStoreys.has_value()) {
-            // A side wing can be lower than its Main Building. Only rules may use the choices.
+        // The facts of Placement and `building.part`: a side wing can be lower than its Main
+        // Building, and have another roof. Only rules may use the choices.
+        const auto buildingScope = [&scope, &none](std::initializer_list<std::string_view> more) {
             std::vector<std::string> facts = FactsIn(Section::Placement);
             facts.emplace_back("building.part");
+            for (const std::string_view fact : more) {
+                facts.emplace_back(fact);
+            }
+            return scope(std::move(facts), none);
+        };
+        if (districtKind.mStoreys.has_value()) {
             const Entry& entry = *districtKind.mStoreys;
-            const Scope storeys = scope(std::move(facts), none);
+            const Scope storeys = buildingScope({});
             read.mStoreys =
                 ReadCases<Storeys>(*entry.mNode, entry.mPath, storeys,
                                    [this](const toml::node& node, const std::string& path,
@@ -1014,6 +1035,26 @@ private:
                 *entry.mNode, entry.mPath, atMost,
                 [this](const toml::node& node, const std::string& path, const Scope& in) {
                     return ReadCalculationValue(node, path, in);
+                });
+        }
+        if (districtKind.mRoof.has_value()) {
+            // Not `building.roof`, which is what it picks.
+            const Entry& entry = *districtKind.mRoof;
+            const Scope roofScope = buildingScope({});
+            read.mRoof = ReadCases<WordOrShares<RoofKind>>(
+                *entry.mNode, entry.mPath, roofScope,
+                [this](const toml::node& node, const std::string& path, const Scope& in) {
+                    return ReadWordOrShares<RoofKind>(node, path, in, "roof", RoofNames());
+                });
+        }
+        if (districtKind.mRoofPitch.has_value()) {
+            // The roof is picked first, so the slope can ask about it.
+            const Entry& entry = *districtKind.mRoofPitch;
+            const Scope pitchScope = buildingScope({"building.roof"});
+            read.mRoofPitch = ReadCases<Calculation>(
+                *entry.mNode, entry.mPath, pitchScope,
+                [this](const toml::node& node, const std::string& path, const Scope& in) {
+                    return ReadRoofPitch(node, path, in);
                 });
         }
         Scope placement = scope(FactsIn(Section::Placement), all);
@@ -1427,6 +1468,70 @@ private:
                                 .mExact = shares->mExact};
     }
 
+    // A word out of `words`, or shares whose results are all such words. `key` is what the
+    // messages call the value. The words of Word follow the order of `words`.
+    template <class Word>
+    std::optional<Located<WordOrShares<Word>>>
+    ReadWordOrShares(const toml::node& node, const std::string& path, const Scope& scope,
+                     std::string_view key, std::span<const std::string_view> words) {
+        const std::string expected =
+            std::format("`{}` is {}, or shares of these words", key, OneOf(words));
+        const std::optional<Text> text = TextOf(node);
+        if (!text.has_value()) {
+            Report(PositionOf(node), path, expected);
+            return std::nullopt;
+        }
+        if (text->mText.find(':') == std::string_view::npos) {
+            const auto found = std::ranges::find(words, text->mText);
+            if (found == words.end()) {
+                Report(PositionOf(node), path,
+                       WithSuggestion(expected, SuggestName(text->mText, words)));
+                return std::nullopt;
+            }
+            return Located<WordOrShares<Word>>{.mValue = static_cast<Word>(found - words.begin()),
+                                               .mPosition = text->mPosition,
+                                               .mExact = text->mExact};
+        }
+        std::optional<Located<Shares>> shares = ReadText<Shares>(
+            *text, path, [&scope](std::string_view value) { return ReadShares(value, scope); });
+        if (!shares.has_value()) {
+            return std::nullopt;
+        }
+        for (const Share& share : shares->mValue.mParts) {
+            const std::string* word = std::get_if<std::string>(&share.mResult);
+            if (word == nullptr) {
+                Report(At(*shares, share.mOffset), path,
+                       std::format("the results of `{}` must be words, and `{}` is a number", key,
+                                   ResultText(share.mResult)));
+                return std::nullopt;
+            }
+            if (std::ranges::find(words, *word) == words.end()) {
+                Report(At(*shares, share.mOffset), path,
+                       WithSuggestion(std::format("`{}` is no result for `{}`, which is {}", *word,
+                                                  key, OneOf(words)),
+                                      SuggestName(*word, words)));
+                return std::nullopt;
+            }
+        }
+        return Located<WordOrShares<Word>>{.mValue = std::move(shares->mValue),
+                                           .mPosition = shares->mPosition,
+                                           .mExact = shares->mExact};
+    }
+
+    // The slope of a roof: a calculation, or a plain number above 0, which may stand in a text.
+    std::optional<Located<Calculation>> ReadRoofPitch(const toml::node& node,
+                                                      const std::string& path, const Scope& scope) {
+        std::optional<Located<Calculation>> pitch = ReadCalculationValue(node, path, scope);
+        if (pitch.has_value() && pitch->mValue.mKind == CalculationKind::Number &&
+            pitch->mValue.mNumber <= 0.0) {
+            Report(PositionOf(node), path,
+                   std::format("`roof_pitch` must be above 0, not {}",
+                               NumberText(pitch->mValue.mNumber)));
+            return std::nullopt;
+        }
+        return pitch;
+    }
+
     std::vector<RuleDefinition> ReadRules(const std::vector<Entry>& entries, const Scope& scope) {
         std::vector<RuleDefinition> rules;
         for (const Entry& entry : entries) {
@@ -1502,6 +1607,15 @@ private:
             return std::nullopt;
         }
         CheckKeys(*table, entry.mPath, kAmenityKeys);
+        const bool church = kind != names.end() && amenity.mKind == AmenityKind::Church;
+        if (kind != names.end() && !church) {
+            for (const auto& [key, node] : InFileOrder(*table)) {
+                if (std::ranges::find(kTowerKeys, key->str()) != kTowerKeys.end()) {
+                    Report(PositionOf(*key), Join(entry.mPath, key->str()),
+                           std::format("only `church` can have `{}`", key->str()));
+                }
+            }
+        }
         if (const toml::node* onePer = table->get("one_per")) {
             const std::string path = Join(entry.mPath, "one_per");
             const std::optional<double> number = ReadNumber(*onePer, path, "one_per");
@@ -1548,6 +1662,16 @@ private:
         readSize("width", amenity.mWidthM);
         readSize("length", amenity.mLengthM);
         readSize("area", amenity.mAreaSquareM);
+        if (church) {
+            readSize("tower_height", amenity.mTowerHeightM);
+            if (const toml::node* top = table->get("tower_top")) {
+                amenity.mTowerTop = ReadCases<WordOrShares<TowerTop>>(
+                    *top, Join(entry.mPath, "tower_top"), scope,
+                    [this](const toml::node& node, const std::string& path, const Scope& in) {
+                        return ReadWordOrShares<TowerTop>(node, path, in, "tower_top", kTowerTops);
+                    });
+            }
+        }
         if (mMistakes.Count() + mHiddenCount != before) {
             return std::nullopt;
         }
@@ -1566,6 +1690,10 @@ private:
 };
 
 } // namespace
+
+std::span<const std::string_view> TowerTopNames() noexcept {
+    return kTowerTops;
+}
 
 Result<RuleFile> ReadRuleFile(std::string_view text) noexcept {
     // toml++ sees nothing of a key with too many parts behind the ones it may have.

@@ -15,7 +15,9 @@ fullness      = { per = "block", from = "25%: nearly_empty | 50%: normal | 25%: 
 rear_building = { per = "pair", from = "rear_share: yes | rest: no" }   # rear_share is a Slider, 50 %
 
 [tenements.placement]
-storeys = "4"
+storeys    = "4"
+roof       = [{ when = "building.part is main_building", do = "50%: mansard | 25%: steep_to_street | 25%: gabled" }, { do = "gabled" }]
+roof_pitch = [{ when = "building.part is main_building", do = 0.75 }, { do = 0.32 }]
 Lot  = "back { 12.5: Front | rest: Yard }"
 Yard = [
   { when = "lot.corner", do = "Courtyard" },
@@ -37,7 +39,9 @@ lots = { technique = "strips", width = 8 }
 wing_length = { per = "pair", from = "25%: 6 | 25%: 9 | 25%: 11 | 25%: 14" }
 
 [rows.placement]
-storeys = [{ when = "building.part is side_wing", do = 2 }, { do = 3 }]
+storeys    = [{ when = "building.part is side_wing", do = 2 }, { do = 3 }]
+roof       = [{ when = "building.part is main_building", do = "50%: mansard | 50%: gabled" }, { do = "gabled" }]
+roof_pitch = [{ when = "building.part is main_building", do = 0.75 }, { do = 0.32 }]
 Lot  = "back { 3: Green | 12.5: Front | rest: Yard }"
 Yard = [
   { when = "not lot.corner", chance = 92, do = "back { min(wing_length, lot.depth - 18.5): Wing | rest: Green }" },
@@ -57,7 +61,9 @@ width  = { per = "building", from = "25%: 12 | 25%: 13.5 | 25%: 15 | 25%: 17" }
 depth  = { per = "building", from = "25%: 11 | 25%: 12.5 | 25%: 14 | 25%: 16" }
 
 [villas.placement]
-storeys = "2"
+storeys    = "2"
+roof       = "50%: hipped | 50%: mansard"
+roof_pitch = 0.9
 Lot   = "back { 7.5: Green | depth: House | at least 3: Green }"
 House = [
   { when = "double is yes", do = "across from paired_side { width: Front | at least 5: Green }" },

@@ -17,6 +17,8 @@ using CityGrammar::Detail::Facts;
 using CityGrammar::Detail::FactsIn;
 using CityGrammar::Detail::FindFact;
 using CityGrammar::Detail::FindShape;
+using CityGrammar::Detail::RoofKind;
+using CityGrammar::Detail::RoofNames;
 using CityGrammar::Detail::Section;
 using CityGrammar::Detail::Shape;
 using CityGrammar::Detail::Shapes;
@@ -83,7 +85,7 @@ TEST(Shapes, BelongToPlacementOrBuildings) {
         EXPECT_TRUE(names.insert(shape.mName).second) << shape.mName;
         EXPECT_EQ(FindShape(shape.mName), &shape);
     }
-    EXPECT_EQ(names.size(), 12U);
+    EXPECT_EQ(names.size(), 24U);
     for (const std::string_view placement : {"Church", "Playground"}) {
         ASSERT_NE(FindShape(placement), nullptr) << placement;
         EXPECT_EQ(FindShape(placement)->mSection, Section::Placement) << placement;
@@ -118,4 +120,28 @@ TEST(Facts, NameTheAmenityOfALotAndOfABuilding) {
               words);
     EXPECT_TRUE(Contains(FactsIn(Section::Buildings), "building.amenity"));
     EXPECT_FALSE(Contains(FactsIn(Section::Placement), "building.amenity"));
+}
+
+TEST(Shapes, HaveTheReadyMadePartsOfWallsAndRoofsInBuildings) {
+    for (const std::string_view part :
+         {"Plain", "Door", "Gateway", "ShutteredWindow", "TimberWindow", "TimberWall", "Balcony",
+          "Cornice", "Band", "Dormer", "Chimney", "SolarPanels"}) {
+        ASSERT_NE(FindShape(part), nullptr) << part;
+        EXPECT_EQ(FindShape(part)->mSection, Section::Buildings) << part;
+    }
+}
+
+TEST(Facts, NameTheRoofOfABuilding) {
+    const std::vector<std::string_view> names(RoofNames().begin(), RoofNames().end());
+    EXPECT_EQ(names, (std::vector<std::string_view>{"flat", "gabled", "hipped", "mansard",
+                                                    "steep_to_street"}));
+    // RoofKind follows the same order.
+    EXPECT_EQ(names.at(static_cast<std::size_t>(RoofKind::Mansard)), "mansard");
+    EXPECT_EQ(names.at(static_cast<std::size_t>(RoofKind::SteepToStreet)), "steep_to_street");
+    const Fact* roof = FindFact("building.roof");
+    ASSERT_NE(roof, nullptr);
+    EXPECT_EQ(roof->mKind, FactKind::Words);
+    EXPECT_EQ(std::vector<std::string_view>(roof->mWords.begin(), roof->mWords.end()), names);
+    EXPECT_TRUE(Contains(FactsIn(Section::Buildings), "building.roof"));
+    EXPECT_FALSE(Contains(FactsIn(Section::Placement), "building.roof"));
 }
