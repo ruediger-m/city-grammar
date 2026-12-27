@@ -49,18 +49,18 @@ inline double DotOf(const Vector3& a, const Vector3& b) {
 }
 
 /// A point on the ground in metres east and north of the building's zero point.
-struct PlanPoint {
+struct GroundPoint {
     double mEast = 0.0;
     double mNorth = 0.0;
 };
 
-inline PlanPoint PlanOf(const Position& position) {
+inline GroundPoint GroundOf(const Position& position) {
     return {.mEast = static_cast<double>(position[0]), .mNorth = -static_cast<double>(position[2])};
 }
 
 /// The building's outline in metres from its zero point.
-inline std::vector<PlanPoint> OutlineOf(const Building& building) {
-    std::vector<PlanPoint> outline;
+inline std::vector<GroundPoint> OutlineOf(const Building& building) {
+    std::vector<GroundPoint> outline;
     for (const GridPoint& point : building.mOutline) {
         outline.push_back({.mEast = GuToMetres(point.mEast - building.mZero.mEast),
                            .mNorth = GuToMetres(point.mNorth - building.mZero.mNorth)});
@@ -68,17 +68,17 @@ inline std::vector<PlanPoint> OutlineOf(const Building& building) {
     return outline;
 }
 
-inline double TwiceArea(const PlanPoint& a, const PlanPoint& b, const PlanPoint& c) {
+inline double TwiceArea(const GroundPoint& a, const GroundPoint& b, const GroundPoint& c) {
     return ((b.mEast - a.mEast) * (c.mNorth - a.mNorth)) -
            ((b.mNorth - a.mNorth) * (c.mEast - a.mEast));
 }
 
 /// The area of the outline in square metres.
-inline double AreaOf(const std::vector<PlanPoint>& outline) {
+inline double AreaOf(const std::vector<GroundPoint>& outline) {
     double twice = 0.0;
     for (std::size_t i = 0; i < outline.size(); ++i) {
-        const PlanPoint& a = outline[i];
-        const PlanPoint& b = outline[(i + 1) % outline.size()];
+        const GroundPoint& a = outline[i];
+        const GroundPoint& b = outline[(i + 1) % outline.size()];
         twice += (a.mEast * b.mNorth) - (b.mEast * a.mNorth);
     }
     return twice / 2.0;
@@ -105,11 +105,11 @@ inline double VolumeOf(const BuildingMesh& mesh, const Building& building) {
 using Side = std::pair<Position, Position>;
 
 /// Whether the point lies inside the outline, by the crossings of a ray to the east.
-inline bool Inside(const std::vector<PlanPoint>& outline, const PlanPoint& point) {
+inline bool Inside(const std::vector<GroundPoint>& outline, const GroundPoint& point) {
     bool inside = false;
     for (std::size_t i = 0; i < outline.size(); ++i) {
-        const PlanPoint& a = outline[i];
-        const PlanPoint& b = outline[(i + 1) % outline.size()];
+        const GroundPoint& a = outline[i];
+        const GroundPoint& b = outline[(i + 1) % outline.size()];
         if ((a.mNorth > point.mNorth) != (b.mNorth > point.mNorth) &&
             point.mEast < a.mEast + ((point.mNorth - a.mNorth) * (b.mEast - a.mEast) /
                                      (b.mNorth - a.mNorth))) {
@@ -119,8 +119,8 @@ inline bool Inside(const std::vector<PlanPoint>& outline, const PlanPoint& point
     return inside;
 }
 
-/// The distance from a point to a segment, in plan.
-inline double DistanceToSegment(const PlanPoint& p, const PlanPoint& a, const PlanPoint& b) {
+/// The distance from a point to a segment, seen from above.
+inline double DistanceToSegment(const GroundPoint& p, const GroundPoint& a, const GroundPoint& b) {
     const double eastM = b.mEast - a.mEast;
     const double northM = b.mNorth - a.mNorth;
     const double squared = (eastM * eastM) + (northM * northM);
@@ -137,8 +137,8 @@ inline double DistanceToSegment(const PlanPoint& p, const PlanPoint& a, const Pl
 /// odd fraction so that it rarely meets a side.
 constexpr int kLattice = 41;
 
-/// Points nearer than this to a side of a triangle or the outline, in plan, aren't tried, in
-/// metres: there a `float` can't say on which side they lie.
+/// Points nearer than this to a side of a triangle or the outline, seen from above, aren't tried,
+/// in metres: there a `float` can't say on which side they lie.
 constexpr double kNearSideM = 1e-4;
 
 /// Normals within this of unit length, and triangles whose normal times twice their area is
@@ -216,30 +216,30 @@ inline std::string FaultOf(const BuildingMesh& mesh, const Building& building) {
     if (!(VolumeOf(mesh, building) > 0.0)) {
         return "the normals point inwards: the volume isn't above zero";
     }
-    // The roof seen from above: every triangle that faces up or down, in plan.
-    const std::vector<PlanPoint> outline = OutlineOf(building);
+    // The roof seen from above: every triangle that faces up or down.
+    const std::vector<GroundPoint> outline = OutlineOf(building);
     double lowEast = outline[0].mEast;
     double highEast = lowEast;
     double lowNorth = outline[0].mNorth;
     double highNorth = lowNorth;
-    for (const PlanPoint& point : outline) {
+    for (const GroundPoint& point : outline) {
         lowEast = std::min(lowEast, point.mEast);
         highEast = std::max(highEast, point.mEast);
         lowNorth = std::min(lowNorth, point.mNorth);
         highNorth = std::max(highNorth, point.mNorth);
     }
-    // The triangles that face up or down, in plan, with their boxes.
+    // The triangles that face up or down, seen from above, with their boxes.
     struct Flat {
-        std::array<PlanPoint, 3> mCorners;
+        std::array<GroundPoint, 3> mCorners;
         double mTwiceArea = 0.0;
-        PlanPoint mLow;
-        PlanPoint mHigh;
+        GroundPoint mLow;
+        GroundPoint mHigh;
     };
     std::vector<Flat> flats;
     for (const auto& triangle : mesh.mTriangles) {
         Flat flat;
         for (std::size_t k = 0; k < 3; ++k) {
-            flat.mCorners[k] = PlanOf(mesh.mPoints[triangle[k]].mPosition);
+            flat.mCorners[k] = GroundOf(mesh.mPoints[triangle[k]].mPosition);
         }
         flat.mTwiceArea = TwiceArea(flat.mCorners[0], flat.mCorners[1], flat.mCorners[2]);
         if (std::fabs(flat.mTwiceArea) <= kThinSquareM) {
@@ -247,7 +247,7 @@ inline std::string FaultOf(const BuildingMesh& mesh, const Building& building) {
         }
         flat.mLow = flat.mCorners[0];
         flat.mHigh = flat.mCorners[0];
-        for (const PlanPoint& corner : flat.mCorners) {
+        for (const GroundPoint& corner : flat.mCorners) {
             flat.mLow = {.mEast = std::min(flat.mLow.mEast, corner.mEast - kNearSideM),
                          .mNorth = std::min(flat.mLow.mNorth, corner.mNorth - kNearSideM)};
             flat.mHigh = {.mEast = std::max(flat.mHigh.mEast, corner.mEast + kNearSideM),
@@ -259,7 +259,7 @@ inline std::string FaultOf(const BuildingMesh& mesh, const Building& building) {
     for (int i = 0; i <= kLattice; ++i) {
         for (int j = 0; j <= kLattice; ++j) {
             // From a little outside the box to a little beyond it.
-            const PlanPoint point{
+            const GroundPoint point{
                 .mEast = lowEast + ((highEast - lowEast) * ((i - 0.4142) / (kLattice - 2.0))),
                 .mNorth = lowNorth + ((highNorth - lowNorth) * ((j - 0.7321) / (kLattice - 2.0)))};
             bool nearSide = false;
@@ -279,8 +279,8 @@ inline std::string FaultOf(const BuildingMesh& mesh, const Building& building) {
                 }
                 bool inside = true;
                 for (std::size_t k = 0; k < 3; ++k) {
-                    const PlanPoint& from = flat.mCorners[k];
-                    const PlanPoint& to = flat.mCorners[(k + 1) % 3];
+                    const GroundPoint& from = flat.mCorners[k];
+                    const GroundPoint& to = flat.mCorners[(k + 1) % 3];
                     if (DistanceToSegment(point, from, to) < kNearSideM) {
                         nearSide = true;
                     }

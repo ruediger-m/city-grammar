@@ -134,10 +134,11 @@ double AreaOf(const BuildingMesh& mesh, PieceKind kind) {
         for (std::size_t t = piece.mFirstTriangle; t < piece.mFirstTriangle + piece.mTriangleCount;
              ++t) {
             const auto& triangle = mesh.mTriangles[t];
-            area += MeshChecks::TwiceArea(MeshChecks::PlanOf(mesh.mPoints[triangle[0]].mPosition),
-                                          MeshChecks::PlanOf(mesh.mPoints[triangle[1]].mPosition),
-                                          MeshChecks::PlanOf(mesh.mPoints[triangle[2]].mPosition)) /
-                    2.0;
+            area +=
+                MeshChecks::TwiceArea(MeshChecks::GroundOf(mesh.mPoints[triangle[0]].mPosition),
+                                      MeshChecks::GroundOf(mesh.mPoints[triangle[1]].mPosition),
+                                      MeshChecks::GroundOf(mesh.mPoints[triangle[2]].mPosition)) /
+                2.0;
         }
     }
     return area;

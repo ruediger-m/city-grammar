@@ -122,7 +122,7 @@ std::vector<EdgeSide> SidesAlongLines(const Ring& outline, std::span<const EdgeS
 Ridge RidgeOf(const Ring& outline, std::span<const EdgeSide> sides) {
     CITY_GRAMMAR_ASSERT(sides.size() == outline.size(), "one side per edge");
     CITY_GRAMMAR_ASSERT(!outline.empty() && SpansAtMost(outline, kBuildingSpanGu),
-                        "a building's outline spans at most kBuildingSpanGu");
+                        "an outline spans at most kBuildingSpanGu");
     const GridPoint& origin = outline.front();
     bool found = false;
     Int128 bestArea;
@@ -181,7 +181,7 @@ std::vector<EdgeSpeed> GabledSpeeds(const Ring& outline, std::span<const EdgeSid
                                     const Ridge& ridge) {
     CITY_GRAMMAR_ASSERT(sides.size() == outline.size(), "one side per edge");
     CITY_GRAMMAR_ASSERT(SpansAtMost(outline, kBuildingSpanGu),
-                        "a building's outline spans at most kBuildingSpanGu");
+                        "an outline spans at most kBuildingSpanGu");
     const std::vector<Run> runs = RunsOf(outline);
     // |D| >= 0.45 depth, as 400 |D|^2 scale^2 >= 81 (depth scale)^2.
     const Int128 depthSquared = Multiply(ridge.mDepthTimesScale, ridge.mDepthTimesScale);

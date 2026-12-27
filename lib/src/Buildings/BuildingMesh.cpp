@@ -49,7 +49,7 @@ struct Point3 {
 };
 
 // A point on the ground in metres east and north of the zero point.
-struct PlanPoint {
+struct GroundPoint {
     double mEast = 0.0;
     double mNorth = 0.0;
 };
@@ -77,18 +77,18 @@ EdgeVector EdgeOf(const Ring& outline, std::size_t edge) {
 // Where the building's points go, relative to its zero point. The difference is taken on the grid
 // before it becomes a `double`, and the roof's nodes are moved by the zero point in `double`, so a
 // building far from the Settlement's origin is as precise as one near it.
-class Placement {
+class MeshFrame {
 public:
-    explicit Placement(const Building& building)
+    explicit MeshFrame(const Building& building)
         : mBuilding(building), mZeroEastM(GuToMetres(building.mZero.mEast)),
           mZeroNorthM(GuToMetres(building.mZero.mNorth)) {}
 
-    [[nodiscard]] PlanPoint OnGround(const GridPoint& point) const {
+    [[nodiscard]] GroundPoint OnGround(const GridPoint& point) const {
         return {.mEast = GuToMetres(point.mEast - mBuilding.mZero.mEast),
                 .mNorth = GuToMetres(point.mNorth - mBuilding.mZero.mNorth)};
     }
 
-    [[nodiscard]] static Point3 At(const PlanPoint& point, double upM) noexcept {
+    [[nodiscard]] static Point3 At(const GroundPoint& point, double upM) noexcept {
         return {.mX = point.mEast, .mY = upM, .mZ = 0.0 - point.mNorth};
     }
 
@@ -140,7 +140,7 @@ Point3 SlopeNormal(const EdgeVector& edge, double slope) {
 
 constexpr Point3 kUp{.mX = 0.0, .mY = 1.0, .mZ = 0.0};
 
-std::vector<Piece> WallsBelowEaves(const Building& building, const Placement& placement) {
+std::vector<Piece> WallsBelowEaves(const Building& building, const MeshFrame& frame) {
     const Ring& outline = building.mOutline;
     std::vector<Piece> walls;
     for (std::size_t edge = 0; edge < outline.size(); ++edge) {
@@ -149,15 +149,15 @@ std::vector<Piece> WallsBelowEaves(const Building& building, const Placement& pl
         walls.push_back(
             {.mKind = PieceKind::WallBelowEaves,
              .mEdge = edge,
-             .mCorners = {placement.At(from, building.mWallBottomM),
-                          placement.At(to, building.mWallBottomM),
-                          placement.At(to, building.mEavesM), placement.At(from, building.mEavesM)},
+             .mCorners = {frame.At(from, building.mWallBottomM),
+                          frame.At(to, building.mWallBottomM), frame.At(to, building.mEavesM),
+                          frame.At(from, building.mEavesM)},
              .mNormal = WallNormal(EdgeOf(outline, edge))});
     }
     return walls;
 }
 
-std::vector<Piece> SkeletonPieces(const Building& building, const Placement& placement,
+std::vector<Piece> SkeletonPieces(const Building& building, const MeshFrame& frame,
                                   const StraightSkeleton& skeleton,
                                   std::span<const EdgeSpeed> speeds, double slope) {
     std::vector<Piece> pieces;
@@ -169,14 +169,14 @@ std::vector<Piece> SkeletonPieces(const Building& building, const Placement& pla
                     .mCorners = {},
                     .mNormal = wall ? WallNormal(direction) : SlopeNormal(direction, slope)};
         for (const std::size_t node : skeleton.mFaces[edge]) {
-            piece.mCorners.push_back(placement.AtNode(skeleton.mNodes, node));
+            piece.mCorners.push_back(frame.AtNode(skeleton.mNodes, node));
         }
         pieces.push_back(std::move(piece));
     }
     return pieces;
 }
 
-std::vector<Piece> ProfiledPieces(const Building& building, const Placement& placement,
+std::vector<Piece> ProfiledPieces(const Building& building, const MeshFrame& frame,
                                   const ProfiledRoof& roof, std::span<const EdgeProfile> profiles) {
     std::vector<Piece> pieces;
     for (const RoofPiece& roofPiece : roof.mPieces) {
@@ -202,14 +202,14 @@ std::vector<Piece> ProfiledPieces(const Building& building, const Placement& pla
             break;
         }
         for (const std::size_t node : roofPiece.mNodes) {
-            piece.mCorners.push_back(placement.AtNode(roof.mNodes, node));
+            piece.mCorners.push_back(frame.AtNode(roof.mNodes, node));
         }
         pieces.push_back(std::move(piece));
     }
     return pieces;
 }
 
-double TwiceArea(const PlanPoint& a, const PlanPoint& b, const PlanPoint& c) noexcept {
+double TwiceArea(const GroundPoint& a, const GroundPoint& b, const GroundPoint& c) noexcept {
     return ((b.mEast - a.mEast) * (c.mNorth - a.mNorth)) -
            ((b.mNorth - a.mNorth) * (c.mEast - a.mEast));
 }
@@ -219,7 +219,8 @@ double Sign(double value) noexcept {
 }
 
 // Whether two segments meet, touching included.
-bool SegmentsMeet(const PlanPoint& p, const PlanPoint& q, const PlanPoint& r, const PlanPoint& s) {
+bool SegmentsMeet(const GroundPoint& p, const GroundPoint& q, const GroundPoint& r,
+                  const GroundPoint& s) {
     const double pqr = Sign(TwiceArea(p, q, r));
     const double pqs = Sign(TwiceArea(p, q, s));
     const double rsp = Sign(TwiceArea(r, s, p));
@@ -239,25 +240,25 @@ bool SegmentsMeet(const PlanPoint& p, const PlanPoint& q, const PlanPoint& r, co
 // The parapet's inner line, kParapetThicknessM inside the outline, one point per outline point, or
 // nothing where it would lose a corner or fall apart: where one of its edges would vanish or turn
 // round, or two of them, or one of them and the outline, would meet.
-std::optional<std::vector<PlanPoint>> InnerLine(const Building& building,
-                                                const Placement& placement) {
+std::optional<std::vector<GroundPoint>> InnerLine(const Building& building,
+                                                  const MeshFrame& frame) {
     const Ring& outline = building.mOutline;
     const std::size_t count = outline.size();
-    std::vector<PlanPoint> outer;
+    std::vector<GroundPoint> outer;
     for (const GridPoint& point : outline) {
-        outer.push_back(placement.OnGround(point));
+        outer.push_back(frame.OnGround(point));
     }
-    std::vector<PlanPoint> inner;
+    std::vector<GroundPoint> inner;
     for (std::size_t corner = 0; corner < count; ++corner) {
         const EdgeVector before = EdgeOf(outline, (corner + count - 1) % count);
         const EdgeVector after = EdgeOf(outline, corner);
         // Inward normals: to the left of a counter-clockwise outline.
         const double beforeLength = LengthOf(before);
         const double afterLength = LengthOf(after);
-        const PlanPoint inBefore{.mEast = -static_cast<double>(before.mNorth) / beforeLength,
-                                 .mNorth = static_cast<double>(before.mEast) / beforeLength};
-        const PlanPoint inAfter{.mEast = -static_cast<double>(after.mNorth) / afterLength,
-                                .mNorth = static_cast<double>(after.mEast) / afterLength};
+        const GroundPoint inBefore{.mEast = -static_cast<double>(before.mNorth) / beforeLength,
+                                   .mNorth = static_cast<double>(before.mEast) / beforeLength};
+        const GroundPoint inAfter{.mEast = -static_cast<double>(after.mNorth) / afterLength,
+                                  .mNorth = static_cast<double>(after.mEast) / afterLength};
         // Where both edges' inner lines cross: the sum of the normals, scaled so that it lies at
         // the parapet's thickness from both. Along one straight line, simply off the corner.
         double scale = kParapetThicknessM;
@@ -296,7 +297,7 @@ std::optional<std::vector<PlanPoint>> InnerLine(const Building& building,
 
 // The flat roof at the eaves, with its parapet if `parapet`, or nothing when the parapet can't be
 // made.
-std::optional<std::vector<Piece>> FlatPieces(const Building& building, const Placement& placement,
+std::optional<std::vector<Piece>> FlatPieces(const Building& building, const MeshFrame& frame,
                                              bool parapet) {
     const Ring& outline = building.mOutline;
     const std::size_t count = outline.size();
@@ -305,12 +306,12 @@ std::optional<std::vector<Piece>> FlatPieces(const Building& building, const Pla
     Piece roof{.mKind = PieceKind::FlatRoof, .mEdge = std::nullopt, .mCorners = {}, .mNormal = kUp};
     if (!parapet) {
         for (const GridPoint& point : outline) {
-            roof.mCorners.push_back(placement.At(point, eavesM));
+            roof.mCorners.push_back(frame.At(point, eavesM));
         }
         pieces.push_back(std::move(roof));
         return pieces;
     }
-    const std::optional<std::vector<PlanPoint>> inner = InnerLine(building, placement);
+    const std::optional<std::vector<GroundPoint>> inner = InnerLine(building, frame);
     if (!inner) {
         return std::nullopt;
     }
@@ -318,28 +319,28 @@ std::optional<std::vector<Piece>> FlatPieces(const Building& building, const Pla
     for (std::size_t edge = 0; edge < count; ++edge) {
         const std::size_t next = (edge + 1) % count;
         const Point3 normal = WallNormal(EdgeOf(outline, edge));
-        const PlanPoint from = placement.OnGround(outline[edge]);
-        const PlanPoint to = placement.OnGround(outline[next]);
-        const PlanPoint& innerFrom = (*inner)[edge];
-        const PlanPoint& innerTo = (*inner)[next];
+        const GroundPoint from = frame.OnGround(outline[edge]);
+        const GroundPoint to = frame.OnGround(outline[next]);
+        const GroundPoint& innerFrom = (*inner)[edge];
+        const GroundPoint& innerTo = (*inner)[next];
         pieces.push_back({.mKind = PieceKind::Parapet,
                           .mEdge = edge,
-                          .mCorners = {Placement::At(from, eavesM), Placement::At(to, eavesM),
-                                       Placement::At(to, topM), Placement::At(from, topM)},
+                          .mCorners = {MeshFrame::At(from, eavesM), MeshFrame::At(to, eavesM),
+                                       MeshFrame::At(to, topM), MeshFrame::At(from, topM)},
                           .mNormal = normal});
         pieces.push_back(
             {.mKind = PieceKind::Parapet,
              .mEdge = edge,
-             .mCorners = {Placement::At(from, topM), Placement::At(to, topM),
-                          Placement::At(innerTo, topM), Placement::At(innerFrom, topM)},
+             .mCorners = {MeshFrame::At(from, topM), MeshFrame::At(to, topM),
+                          MeshFrame::At(innerTo, topM), MeshFrame::At(innerFrom, topM)},
              .mNormal = kUp});
         pieces.push_back(
             {.mKind = PieceKind::Parapet,
              .mEdge = edge,
-             .mCorners = {Placement::At(innerTo, eavesM), Placement::At(innerFrom, eavesM),
-                          Placement::At(innerFrom, topM), Placement::At(innerTo, topM)},
+             .mCorners = {MeshFrame::At(innerTo, eavesM), MeshFrame::At(innerFrom, eavesM),
+                          MeshFrame::At(innerFrom, topM), MeshFrame::At(innerTo, topM)},
              .mNormal = {.mX = -normal.mX, .mY = 0.0, .mZ = -normal.mZ}});
-        roof.mCorners.push_back(Placement::At(innerFrom, eavesM));
+        roof.mCorners.push_back(MeshFrame::At(innerFrom, eavesM));
     }
     pieces.push_back(std::move(roof));
     return pieces;
@@ -347,7 +348,7 @@ std::optional<std::vector<Piece>> FlatPieces(const Building& building, const Pla
 
 // The pieces of a sloping roof, or nothing when it can't be made.
 std::optional<std::vector<Piece>> SlopingPieces(RoofKind kind, const Building& building,
-                                                const Placement& placement,
+                                                const MeshFrame& frame,
                                                 std::span<const EdgeSide> sides, double slope) {
     const Ring& outline = building.mOutline;
     std::vector<EdgeSpeed> speeds;
@@ -385,13 +386,13 @@ std::optional<std::vector<Piece>> SlopingPieces(RoofKind kind, const Building& b
         if (!roof) {
             return std::nullopt;
         }
-        return ProfiledPieces(building, placement, *roof, profiles);
+        return ProfiledPieces(building, frame, *roof, profiles);
     }
     const std::optional<StraightSkeleton> skeleton = MakeStraightSkeleton(outline, slope, speeds);
     if (!skeleton) {
         return std::nullopt;
     }
-    return SkeletonPieces(building, placement, *skeleton, speeds, slope);
+    return SkeletonPieces(building, frame, *skeleton, speeds, slope);
 }
 
 std::array<float, 3> ToFloats(const Point3& point) noexcept {
@@ -510,7 +511,7 @@ const char* NameOf(RoofKind roof) noexcept {
 BuildingMesh MakeBuildingMesh(const Building& building, LogSink* logSink) {
     const Ring& outline = building.mOutline;
     CITY_GRAMMAR_ASSERT(outline.size() >= 3 && outline.size() <= 12,
-                        "a building's outline has 3 to 12 points");
+                        "an outline has 3 to 12 points");
     CITY_GRAMMAR_ASSERT(building.mSides.size() == outline.size(), "one side per edge");
     CITY_GRAMMAR_ASSERT(IsWithinReach(building), "a building lies near its zero point");
     CITY_GRAMMAR_ASSERT(std::isfinite(building.mWallBottomM) && std::isfinite(building.mEavesM) &&
@@ -520,9 +521,9 @@ BuildingMesh MakeBuildingMesh(const Building& building, LogSink* logSink) {
                         "a building's slope is finite and above zero");
     CITY_GRAMMAR_ASSERT(std::isfinite(building.mParapetM) && building.mParapetM >= 0.0,
                         "a parapet is finite and zero or more high");
-    const Placement placement(building);
+    const MeshFrame frame(building);
     const std::vector<EdgeSide> sides = SidesAlongLines(outline, building.mSides);
-    const std::vector<Piece> walls = WallsBelowEaves(building, placement);
+    const std::vector<Piece> walls = WallsBelowEaves(building, frame);
 
     RoofKind asked = building.mRoof;
     double slope = building.mSlope;
@@ -541,7 +542,7 @@ BuildingMesh MakeBuildingMesh(const Building& building, LogSink* logSink) {
         }
         for (const RoofKind kind : tries) {
             if (const std::optional<std::vector<Piece>> roof =
-                    SlopingPieces(kind, building, placement, sides, slope)) {
+                    SlopingPieces(kind, building, frame, sides, slope)) {
                 mesh = Assemble(walls, *roof, kind);
                 if (mesh) {
                     break;
@@ -550,16 +551,15 @@ BuildingMesh MakeBuildingMesh(const Building& building, LogSink* logSink) {
         }
     }
     if (!mesh && building.mParapetM > 0.0) {
-        if (const std::optional<std::vector<Piece>> roof = FlatPieces(building, placement, true)) {
+        if (const std::optional<std::vector<Piece>> roof = FlatPieces(building, frame, true)) {
             mesh = Assemble(walls, *roof, RoofKind::Flat);
         }
     }
     if (!mesh) {
         // Every point of the outline is exact as a `float`, so the walls and this roof always
         // become triangles.
-        mesh =
-            Assemble(walls, FlatPieces(building, placement, false).value_or(std::vector<Piece>{}),
-                     RoofKind::Flat);
+        mesh = Assemble(walls, FlatPieces(building, frame, false).value_or(std::vector<Piece>{}),
+                        RoofKind::Flat);
         CITY_GRAMMAR_ASSERT(mesh.has_value(), "a flat roof can always be made");
         if (!mesh) {
             return {};

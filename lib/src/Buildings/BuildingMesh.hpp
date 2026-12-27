@@ -17,7 +17,7 @@
 
 namespace CityGrammar::Detail {
 
-/// How far every point of a building's outline may lie from its zero point, east and north: 2^21
+/// How far every point of a Building's mOutline may lie from its zero point, east and north: 2^21
 /// grid units, 2048 m. Within it every point of the outline is exact as a `float`, and the roof's
 /// nodes are within a quarter of a millimetre.
 inline constexpr std::int64_t kBuildingReachGu = std::int64_t{1} << 21;

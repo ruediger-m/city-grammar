@@ -15,7 +15,7 @@
 
 namespace CityGrammar::Detail {
 
-/// How far a building's outline may span, east and north: 1.5 * 2^20 grid units, 1536 m, far more
+/// How far a Building's mOutline may span, east and north: 1.5 * 2^20 grid units, 1536 m, far more
 /// than any building. It keeps the sums of Gables.cpp within 128 bits.
 inline constexpr std::int64_t kBuildingSpanGu = 3 * (std::int64_t{1} << 19);
 
