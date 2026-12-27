@@ -168,13 +168,13 @@ Ridge RidgeOf(const Ring& outline, std::span<const EdgeSide> sides) {
     }
     return {.mEast = direction.mEast,
             .mNorth = direction.mNorth,
-            .mDepthTimesScale = std::min(bestAlong, bestAcross),
-            .mScaleSquared = bestScaleSquared};
+            .mDepthTimesScaleSquareGu = std::min(bestAlong, bestAcross),
+            .mScaleSquaredSquareGu = bestScaleSquared};
 }
 
 bool IsDeeperThan(const Ridge& ridge, std::int64_t depthGu) noexcept {
-    return Multiply(ridge.mDepthTimesScale, ridge.mDepthTimesScale) >
-           Multiply(depthGu, depthGu) * Int128(ridge.mScaleSquared);
+    return Multiply(ridge.mDepthTimesScaleSquareGu, ridge.mDepthTimesScaleSquareGu) >
+           Multiply(depthGu, depthGu) * Int128(ridge.mScaleSquaredSquareGu);
 }
 
 std::vector<EdgeSpeed> GabledSpeeds(const Ring& outline, std::span<const EdgeSide> sides,
@@ -184,9 +184,10 @@ std::vector<EdgeSpeed> GabledSpeeds(const Ring& outline, std::span<const EdgeSid
                         "an outline spans at most kBuildingSpanGu");
     const std::vector<Run> runs = RunsOf(outline);
     // |D| >= 0.45 depth, as 400 |D|^2 scale^2 >= 81 (depth scale)^2.
-    const Int128 depthSquared = Multiply(ridge.mDepthTimesScale, ridge.mDepthTimesScale);
+    const Int128 depthSquared =
+        Multiply(ridge.mDepthTimesScaleSquareGu, ridge.mDepthTimesScaleSquareGu);
     const auto longEnough = [&](const Vector& side) {
-        return Multiply(400 * SquaredLength(side), ridge.mScaleSquared) >=
+        return Multiply(400 * SquaredLength(side), ridge.mScaleSquaredSquareGu) >=
                Int128(81) * depthSquared;
     };
     // |cos| < 0.6, as 25 (D.r)^2 < 9 |D|^2 |r|^2.

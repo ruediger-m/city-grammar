@@ -26,10 +26,11 @@ struct Ridge {
     /// The ridge's direction in grid units east and north, of any length but zero.
     std::int64_t mEast = 1;
     std::int64_t mNorth = 0;
-    /// The depth in grid units is mDepthTimesScale / sqrt(mScaleSquared), kept apart so that it is
-    /// compared exactly.
-    std::int64_t mDepthTimesScale = 0;
-    std::int64_t mScaleSquared = 1;
+    /// The depth in grid units is mDepthTimesScaleSquareGu / sqrt(mScaleSquaredSquareGu), kept
+    /// apart so that it is compared exactly. The scale is the length of the edge the rectangle lies
+    /// along, in grid units, so both are square grid units.
+    std::int64_t mDepthTimesScaleSquareGu = 0;
+    std::int64_t mScaleSquaredSquareGu = 1;
 };
 
 /// The sides of an outline's edges for its roof: edges along one straight line form one side of
