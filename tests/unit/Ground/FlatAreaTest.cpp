@@ -9,11 +9,14 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -26,6 +29,8 @@ using CityGrammar::Detail::GroundMesh;
 using CityGrammar::Detail::kFlatAreaReachGu;
 using CityGrammar::Detail::kGridLimitGu;
 using CityGrammar::Detail::MakeFlatAreaMesh;
+using CityGrammar::Detail::MeshPoint;
+using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::TrianglesCoverArea;
@@ -221,12 +226,144 @@ TEST(FlatArea, ReachesSixteenKilometresFromItsZeroPoint) {
     EXPECT_EQ(mesh->mPoints.front().mPosition[0], -16384.0F);
 }
 
+// Checks the mesh of an area that earcut can't cut as it is, near its rings only to
+// kCrossingMarginGu.
+void ExpectCoveredWithinMargin(const Rings& area) {
+    const std::optional<GroundMesh> mesh = MakeFlatAreaMesh(area, 0.5, area.front().front());
+    ASSERT_TRUE(mesh.has_value());
+    EXPECT_EQ(FlatAreaChecks::FaultOf(area, 0.5, area.front().front(), *mesh, 200,
+                                      FlatAreaChecks::kCrossingMarginGu),
+              "");
+}
+
+TEST(FlatArea, CoversAnAreaWhoseHolesCrossByRounding) {
+    EXPECT_TRUE(FlatAreaChecks::Crosses(ExampleAreas::HolesThatCross()));
+    ASSERT_NO_FATAL_FAILURE(ExpectCoveredWithinMargin(ExampleAreas::HolesThatCross()));
+}
+
+TEST(FlatArea, CoversAnAreaWhoseHoleReachesThroughItsOuterRingByRounding) {
+    EXPECT_TRUE(FlatAreaChecks::Crosses(ExampleAreas::HoleThroughTheOuterRing()));
+    ASSERT_NO_FATAL_FAILURE(ExpectCoveredWithinMargin(ExampleAreas::HoleThroughTheOuterRing()));
+}
+
+TEST(FlatArea, CoversAnAreaWhoseOuterRingRunsBackBesideItself) {
+    ASSERT_NO_FATAL_FAILURE(ExpectCoveredWithinMargin(ExampleAreas::OuterRingRunningBack()));
+}
+
+TEST(FlatArea, CoversAnAreaWhoseRingsCrossTheSameWayAtTheEdgeOfTheGrid) {
+    const Rings here = ExampleAreas::HoleThroughTheOuterRing();
+    Rings there = here;
+    for (Ring& ring : there) {
+        for (GridPoint& point : ring) {
+            point = {.mEast = point.mEast + kGridLimitGu - 91241,
+                     .mNorth = point.mNorth + kGridLimitGu - 137725};
+        }
+    }
+    const std::optional<GroundMesh> meshHere = MakeFlatAreaMesh(here, 0.0, here[0][0]);
+    const std::optional<GroundMesh> meshThere = MakeFlatAreaMesh(there, 0.0, there[0][0]);
+    ASSERT_TRUE(meshHere.has_value());
+    ASSERT_TRUE(meshThere.has_value());
+    EXPECT_EQ(meshThere->mTriangles, meshHere->mTriangles);
+    EXPECT_TRUE(std::ranges::equal(meshThere->mPoints, meshHere->mPoints, {}, &MeshPoint::mPosition,
+                                   &MeshPoint::mPosition));
+}
+
+TEST(FlatArea, GivesNothingForAnAreaWithoutLand) {
+    // A hole as large as the outer ring.
+    EXPECT_EQ(
+        MakeFlatAreaMesh(Rings{Square(0.0, 0.0, 10.0), Square(0.0, 0.0, 10.0, true)}, 0.0, kOrigin)
+            .has_value(),
+        false);
+}
+
+// A square of 100 m, turned, without `count` buildings of whole metres along its sides, which may
+// overlap: the land of a Block that is built on as a whole. Corners that lie on slanted sides of
+// others are rounded beside them, so in many of these areas rings cross.
+std::vector<Rings> BlockWithoutBuildings(std::uint64_t seed, int count) {
+    using GeometryTestPoints::DrawWithin;
+    std::uint64_t index = 0;
+    const auto draw = [&](std::int64_t low, std::int64_t high) {
+        return static_cast<double>(DrawWithin(seed, index++, low, high));
+    };
+    const double sine = draw(0, 1000) / 1000.0;
+    const double cosine = std::sqrt(1.0 - (sine * sine));
+    const auto at = [&](double acrossM, double backM) {
+        return GridPoint{.mEast = MetresToGu((acrossM * cosine) - (backM * sine)),
+                         .mNorth = MetresToGu((acrossM * sine) + (backM * cosine))};
+    };
+    const auto rectangle = [&](double leftM, double frontM, double widthM, double depthM) {
+        return Ring{at(leftM, frontM), at(leftM + widthM, frontM),
+                    at(leftM + widthM, frontM + depthM), at(leftM, frontM + depthM)};
+    };
+    std::vector<Ring> buildings;
+    for (int i = 0; i < count; ++i) {
+        const double leftM = draw(0, 95);
+        const double frontM = draw(0, 95);
+        const double widthM = draw(3, 20);
+        const double depthM = draw(3, 12);
+        buildings.push_back(rectangle(leftM, frontM, widthM, depthM));
+    }
+    return BooleanAreas(BooleanOperation::Difference, Rings{rectangle(0.0, 0.0, 100.0, 100.0)},
+                        buildings)
+        .value_or(std::vector<Rings>{});
+}
+
+TEST(FlatArea, CoversTurnedBlocksWithoutTheirBuildings) {
+    std::size_t crossing = 0;
+    for (std::uint64_t seed = 1; seed <= 100; ++seed) {
+        for (const Rings& area : BlockWithoutBuildings(seed, 30)) {
+            const bool crosses = FlatAreaChecks::Crosses(area);
+            crossing += crosses ? 1 : 0;
+            const std::optional<GroundMesh> mesh = MakeFlatAreaMesh(area, 0.5, kOrigin);
+            ASSERT_TRUE(mesh.has_value()) << "seed " << seed;
+            ASSERT_EQ(FlatAreaChecks::FaultOf(area, 0.5, kOrigin, *mesh, 50,
+                                              crosses ? FlatAreaChecks::kCrossingMarginGu : 0),
+                      "")
+                << "seed " << seed;
+        }
+    }
+    // The areas this test is for.
+    EXPECT_GE(crossing, 20U);
+}
+
+// Every system cuts an area into the same triangles, in the same order. Above 80 points earcut
+// sorts them with std::sort, which leaves points of the same rank in another order on Windows than
+// on Linux, and these areas have thousands of those. If this fails on one system only, that order
+// shows; if it fails on all, earcut, Clipper2 or our code cuts differently than before.
+TEST(FlatArea, CutsLargeAreasTheSameOnEverySystem) {
+    using CityGrammar::Detail::MixBits;
+    std::vector<Rings> areas{ExampleAreas::ManyHoles(), ExampleAreas::Holes(20),
+                             ExampleAreas::Comb(1000), ExampleAreas::Jagged(4000)};
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+        for (Rings& area : BlockWithoutBuildings(seed, 30)) {
+            areas.push_back(std::move(area));
+        }
+    }
+    std::uint64_t hash = 0;
+    for (const Rings& area : areas) {
+        const std::optional<GroundMesh> mesh = MakeFlatAreaMesh(area, 0.0, kOrigin);
+        ASSERT_TRUE(mesh.has_value());
+        for (const auto& point : mesh->mPoints) {
+            for (const float value : point.mPosition) {
+                hash = MixBits(hash ^ std::bit_cast<std::uint32_t>(value));
+            }
+        }
+        for (const auto& triangle : mesh->mTriangles) {
+            for (const std::uint32_t corner : triangle) {
+                hash = MixBits(hash ^ corner);
+            }
+        }
+    }
+    EXPECT_EQ(hash, 8258262495882030479ULL);
+}
+
 // Random areas with holes, cut out by Clipper2, of which none is given up on.
 TEST(FlatArea, CoversAThousandRandomAreasWithHolesExactlyOnce) {
     using GeometryTestPoints::DrawWithin;
     std::size_t withHoles = 0;
     std::size_t givenUp = 0;
-    // Areas whose rings Clipper2 made cross by rounding, which a Layout never holds.
+    // Areas whose rings Clipper2 made cross by rounding. A Layout keeps what Clipper2 gives, and
+    // CheckLayout doesn't look for two rings that cross, so these count like all others.
     std::size_t crossing = 0;
     for (std::uint64_t seed = 1; withHoles < 1000; ++seed) {
         // Overlapping triangles and squares, with small triangles and squares taken out of them.
@@ -273,10 +410,8 @@ TEST(FlatArea, CoversAThousandRandomAreasWithHolesExactlyOnce) {
             if (area.size() < 2) {
                 continue;
             }
-            if (FlatAreaChecks::Crosses(area)) {
-                ++crossing;
-                continue;
-            }
+            const bool crosses = FlatAreaChecks::Crosses(area);
+            crossing += crosses ? 1 : 0;
             ++withHoles;
             const GridPoint zero{draw(-kFlatAreaReachGu / 2, kFlatAreaReachGu / 2), draw(0, 5000)};
             const std::optional<GroundMesh> mesh = MakeFlatAreaMesh(area, 0.5, zero);
@@ -284,11 +419,14 @@ TEST(FlatArea, CoversAThousandRandomAreasWithHolesExactlyOnce) {
                 ++givenUp;
                 continue;
             }
-            ASSERT_EQ(FlatAreaChecks::FaultOf(area, 0.5, zero, *mesh, 50), "") << "seed " << seed;
+            ASSERT_EQ(FlatAreaChecks::FaultOf(area, 0.5, zero, *mesh, 50,
+                                              crosses ? FlatAreaChecks::kCrossingMarginGu : 0),
+                      "")
+                << "seed " << seed;
         }
     }
     EXPECT_EQ(givenUp, 0U);
-    // The crossings are rare, but the check finds them.
+    // Crossings are rare here, so few areas are checked with a margin along their rings.
     EXPECT_GT(crossing, 0U);
     EXPECT_LT(crossing, 50U);
 }

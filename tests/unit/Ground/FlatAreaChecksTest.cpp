@@ -6,6 +6,8 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -88,10 +90,7 @@ TEST(FlatAreaChecks, PassRingsThatTouchAtAPoint) {
 }
 
 TEST(FlatAreaChecks, FindHolesThatCross) {
-    // Two holes that cross by part of a grid unit, as Clipper2 once made them.
-    EXPECT_TRUE(Crosses(Rings{{{1077, 2745}, {4213, 2612}, {4213, 4493}, {1159, 4475}},
-                              {{2332, 3677}, {1512, 4282}, {2332, 4300}},
-                              {{1636, 3981}, {1636, 4102}, {1757, 4102}, {1757, 3981}}}));
+    EXPECT_TRUE(Crosses(ExampleAreas::HolesThatCross()));
 }
 
 TEST(FlatAreaChecks, FindAHoleWhoseCornerCrossesTheOuterRing) {
@@ -100,6 +99,36 @@ TEST(FlatAreaChecks, FindAHoleWhoseCornerCrossesTheOuterRing) {
     EXPECT_TRUE(Crosses(
         Rings{Square(0.0, 0.0, 20.0),
               {AtM(0.0, 10.0), AtM(6.0, 4.0), AtM(6.0, 16.0), AtM(0.0, 14.0), AtM(-2.0, 12.0)}}));
+}
+
+TEST(FlatAreaChecks, WithAMarginPassAStripThatWideAndFindAWiderOne) {
+    // The mesh of a square whose every side lies some grid units further out or in.
+    const Rings area{Square(0.0, 0.0, 10.0)};
+    const auto faultOff = [&](std::int64_t offGu) {
+        const std::int64_t endGu = AtM(10.0, 0.0).mEast + offGu;
+        const Rings grown{{{-offGu, -offGu}, {endGu, -offGu}, {endGu, endGu}, {-offGu, endGu}}};
+        return FaultOf(area, 1.0, kOrigin, MeshOf(grown), 200, 2);
+    };
+    // A strip outside is larger at the corners by a few square grid units.
+    EXPECT_EQ(faultOff(1), "");
+    EXPECT_EQ(faultOff(-2), "");
+    EXPECT_EQ(faultOff(3), "the area is off by more than a strip along the rings");
+    EXPECT_EQ(faultOff(-3), "the area is off by more than a strip along the rings");
+}
+
+TEST(FlatAreaChecks, WithAMarginFindAGapAndATriangleTwice) {
+    // Small enough beside the length of the rings that the areas alone don't tell.
+    const Rings area = ExampleAreas::Comb(400);
+    GroundMesh mesh = MeshOf(area);
+    ASSERT_EQ(FaultOf(area, 1.0, kOrigin, mesh, 200, 2), "");
+    const std::array<std::uint32_t, 3> last = mesh.mTriangles.back();
+    mesh.mTriangles.push_back(last);
+    EXPECT_NE(FaultOf(area, 1.0, kOrigin, mesh, 200, 2).find("is covered 2 times"),
+              std::string::npos);
+    const Rings square = ExampleAreas::SquareWithHole();
+    GroundMesh gap = MeshOf(square);
+    gap.mTriangles.pop_back();
+    EXPECT_NE(FaultOf(square, 1.0, kOrigin, gap, 200, 2), "");
 }
 
 TEST(FlatAreaChecks, FindRingsThatRunAlongEachOther) {

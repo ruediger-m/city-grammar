@@ -2,11 +2,13 @@
 
 #include "Basics/Hash.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Ground/GroundMesh.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <set>
@@ -63,10 +65,10 @@ inline bool StrictlyOn(const GridPoint& from, const GridPoint& to, const GridPoi
            point.mNorth <= std::max(from.mNorth, to.mNorth);
 }
 
-/// Whether the rings of an area cross each other or themselves, which an area in a Layout never
-/// does, or run along each other for more than a point. Clipper2 rounds the points where it cuts
-/// to the grid, which can make its rings cross by less than a grid unit. Rings that touch at a
-/// single point don't cross. Products stay below 2^63 within 2^30 grid units of each other.
+/// Whether the rings of an area cross each other or themselves, or run along each other for more
+/// than a point. Clipper2 rounds the points where it cuts to the grid, which can make its rings
+/// cross by less than a grid unit, and a Layout keeps such rings. Rings that touch at a single
+/// point don't cross. Products stay below 2^63 within 2^30 grid units of each other.
 inline bool Crosses(std::span<const Ring> area) {
     struct Side {
         GridPoint mFrom;
@@ -117,11 +119,31 @@ inline bool Crosses(std::span<const Ring> area) {
     return false;
 }
 
+/// How far from its rings the mesh of an area whose rings cross may differ from it, in grid units.
+inline constexpr std::int64_t kCrossingMarginGu = 2;
+
+/// Whether the point lies less than `margin` from the segment from `from` to `to`.
+inline bool IsNear(const GridPoint& from, const GridPoint& to, const GridPoint& point,
+                   double margin) {
+    const auto east = static_cast<double>(to.mEast - from.mEast);
+    const auto north = static_cast<double>(to.mNorth - from.mNorth);
+    const auto pointEast = static_cast<double>(point.mEast - from.mEast);
+    const auto pointNorth = static_cast<double>(point.mNorth - from.mNorth);
+    const double along = std::clamp(
+        ((pointEast * east) + (pointNorth * north)) / ((east * east) + (north * north)), 0.0, 1.0);
+    return std::hypot(pointEast - (along * east), pointNorth - (along * north)) < margin;
+}
+
 /// What is wrong with the mesh of a flat area made with this height and zero point, the first
 /// fault found, or nothing. `samples` random points are tried within the area's box, besides the
 /// centroid of every triangle.
+///
+/// With a `marginGu` above 0, for an area whose rings cross, the mesh may differ from the area that
+/// far from its rings: its points needn't be points of the area, points nearer to a ring aren't
+/// tried, and the areas may differ by a strip that wide along all rings.
 inline std::string FaultOf(std::span<const Ring> area, double heightM, const GridPoint& zero,
-                           const GroundMesh& mesh, std::uint64_t samples = 200) {
+                           const GroundMesh& mesh, std::uint64_t samples = 200,
+                           std::int64_t marginGu = 0) {
     // The area's points as offsets from the zero point, on the finer grid.
     std::vector<Ring> finerArea;
     std::set<std::array<std::int64_t, 2>> areaPoints;
@@ -154,7 +176,7 @@ inline std::string FaultOf(std::span<const Ring> area, double heightM, const Gri
         const auto north = static_cast<std::int64_t>(-point.mPosition[2] * kGridUnitsPerMetre);
         if (static_cast<float>(east) != point.mPosition[0] * kGridUnitsPerMetre ||
             static_cast<float>(north) != -point.mPosition[2] * kGridUnitsPerMetre ||
-            !areaPoints.contains({east, north})) {
+            (marginGu == 0 && !areaPoints.contains({east, north}))) {
             return "a point isn't a point of the area";
         }
         finerPoints.push_back({.mEast = east * kFiner, .mNorth = north * kFiner});
@@ -165,6 +187,7 @@ inline std::string FaultOf(std::span<const Ring> area, double heightM, const Gri
         GridPoint mHigh;
     };
     std::vector<Triangle> triangles;
+    double twiceArea = 0.0;
     for (const auto& indices : mesh.mTriangles) {
         Triangle triangle;
         for (std::size_t k = 0; k < 3; ++k) {
@@ -177,11 +200,28 @@ inline std::string FaultOf(std::span<const Ring> area, double heightM, const Gri
         if (TwiceArea(a, b, c) <= 0) {
             return "a triangle isn't counter-clockwise from above";
         }
+        twiceArea += static_cast<double>(TwiceArea(a, b, c));
         triangle.mLow = {.mEast = std::min({a.mEast, b.mEast, c.mEast}),
                          .mNorth = std::min({a.mNorth, b.mNorth, c.mNorth})};
         triangle.mHigh = {.mEast = std::max({a.mEast, b.mEast, c.mEast}),
                           .mNorth = std::max({a.mNorth, b.mNorth, c.mNorth})};
         triangles.push_back(triangle);
+    }
+    if (marginGu > 0) {
+        double length = 0.0;
+        for (const Ring& ring : finerArea) {
+            for (std::size_t i = 0; i < ring.size(); ++i) {
+                const GridPoint& next = ring[(i + 1) % ring.size()];
+                length += std::hypot(static_cast<double>(next.mEast - ring[i].mEast),
+                                     static_cast<double>(next.mNorth - ring[i].mNorth));
+            }
+        }
+        const double twiceRings =
+            CityGrammar::Detail::ToDouble(CityGrammar::Detail::TwiceSignedArea(finerArea));
+        if (std::abs(twiceArea - twiceRings) >
+            2.0 * length * static_cast<double>(marginGu * kFiner)) {
+            return "the area is off by more than a strip along the rings";
+        }
     }
     // The centroids of the triangles, which a gap can't hide from, and points spread over the box.
     std::vector<GridPoint> tries;
@@ -202,6 +242,17 @@ inline std::string FaultOf(std::span<const Ring> area, double heightM, const Gri
     }
     std::size_t tried = 0;
     for (const GridPoint& point : tries) {
+        if (marginGu > 0 && std::ranges::any_of(finerArea, [&](const Ring& ring) {
+                for (std::size_t i = 0; i < ring.size(); ++i) {
+                    if (IsNear(ring[i], ring[(i + 1) % ring.size()], point,
+                               static_cast<double>(marginGu * kFiner))) {
+                        return true;
+                    }
+                }
+                return false;
+            })) {
+            continue;
+        }
         const int inArea = AreaCount(finerArea, point);
         if (inArea < 0) {
             continue;

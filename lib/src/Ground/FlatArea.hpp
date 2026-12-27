@@ -26,8 +26,12 @@ inline constexpr std::int64_t kFlatAreaReachGu = std::int64_t{1} << 24;
 /// y up, z to the south. A point in the middle of a straight side may be left out.
 ///
 /// earcut cuts the area. It doesn't promise a right result, so TrianglesCoverArea checks each one
-/// exactly, and when that fails the function returns nothing: whoever calls it logs that the area
-/// was left out. Precondition: every point lies within kFlatAreaReachGu of `zero`, east and north,
+/// exactly. Where that fails, the rings mostly cross by less than a grid unit, because Clipper2
+/// rounded their points to the grid, and a Layout can hold such an area. Then the crossings are
+/// resolved, which can split the area and moves its edge by about a grid unit, 1 mm, and each part
+/// is cut and checked exactly too. When a part still fails, or no land is left, the function
+/// returns nothing: whoever calls it logs that the area was left out. The triangles are the same on
+/// every system. Precondition: every point lies within kFlatAreaReachGu of `zero`, east and north,
 /// and the area isn't empty.
 [[nodiscard]] std::optional<GroundMesh> MakeFlatAreaMesh(std::span<const Ring> area, double heightM,
                                                          const GridPoint& zero);

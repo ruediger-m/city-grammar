@@ -126,6 +126,34 @@ inline Rings Holes(int side) {
     return area;
 }
 
+// Areas that earcut can't cut as they are, because Clipper2 rounded their points to the grid, each
+// taken from a random one. A Layout can hold such areas.
+
+/// Two holes that cross by part of a grid unit.
+inline Rings HolesThatCross() {
+    return {{{1077, 2745}, {4213, 2612}, {4213, 4493}, {1159, 4475}},
+            {{2332, 3677}, {1512, 4282}, {2332, 4300}},
+            {{1636, 3981}, {1636, 4102}, {1757, 4102}, {1757, 3981}}};
+}
+
+/// A Block with a building on its slanted west side: a corner of the building reaches out through
+/// that side by part of a grid unit, where Clipper2 rounds the crossing back to the corner.
+inline Rings HoleThroughTheOuterRing() {
+    return {{{0, 0}, {91241, 46484}, {44757, 137725}, {-46484, 91241}},
+            {{-37652, 73905}, {-42765, 83942}, {-41852, 84406}, {-36739, 74369}}};
+}
+
+/// The open land of a Lot whose outer ring runs out along a slanted line and back beside it, less
+/// than a grid unit away.
+inline Rings OuterRingRunningBack() {
+    return {{{4407745, 1343411}, {4417013, 1363958}, {4385928, 1377980}, {4409013, 1367567},
+             {4412139, 1374499}, {4420140, 1370891}, {4428403, 1389209}, {4376935, 1412425},
+             {4368672, 1394107}, {4367551, 1391621}, {4366041, 1388273}, {4381952, 1381096},
+             {4380915, 1378797}, {4365004, 1385974}, {4362704, 1380875}, {4356277, 1366627},
+             {4372189, 1359449}, {4374365, 1358468}, {4382017, 1375433}, {4386759, 1385947},
+             {4374365, 1358468}, {4376660, 1357433}}};
+}
+
 /// The areas, with their names, for the OBJ tool.
 inline std::vector<std::pair<std::string, Rings>> All() {
     return {{"square with a hole", SquareWithHole()},
