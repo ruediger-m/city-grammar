@@ -24,6 +24,7 @@ using CityGrammar::Detail::Comparison;
 using CityGrammar::Detail::ConditionKind;
 using CityGrammar::Detail::CutDirection;
 using CityGrammar::Detail::DistrictKind;
+using CityGrammar::Detail::MainBuildingsPer;
 using CityGrammar::Detail::NameKind;
 using CityGrammar::Detail::NumberOrWord;
 using CityGrammar::Detail::ReadRuleFile;
@@ -131,6 +132,22 @@ NumberOrWord Word(const char* word) {
     return std::string(word);
 }
 
+struct ExpectedFit {
+    std::string mKind;
+    MainBuildingsPer mPer;
+    double mCount;
+};
+
+// Checks how many Main Buildings fit in each District Kind of `file`, in file order.
+void ExpectMainBuildingsFit(const RuleFile& file, const std::vector<ExpectedFit>& expected) {
+    ASSERT_EQ(file.mDistrictKinds.size(), expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        const DistrictKind& kind = file.mDistrictKinds[i];
+        EXPECT_EQ(kind.mName, expected[i].mKind);
+        RuleFileChecks::ExpectMainBuildingsFit(kind, expected[i].mPer, expected[i].mCount);
+    }
+}
+
 } // namespace
 
 // ---- Gründerzeit
@@ -206,6 +223,18 @@ TEST(EraRuleFiles, ReadsTheStreetsLotsAndStoreysOfGruenderzeit) {
     EXPECT_EQ(std::get<Calculation>(rows.mStoreys[0].mDo.mValue).mNumber, 2.0);
     EXPECT_FALSE(rows.mStoreys[1].mWhen.has_value());
     EXPECT_EQ(std::get<Calculation>(rows.mStoreys[1].mDo.mValue).mNumber, 3.0);
+}
+
+TEST(EraRuleFiles, ReadsHowManyMainBuildingsFitInGruenderzeit) {
+    const std::optional<RuleFile> file = ReadRules("gruenderzeit.toml");
+    ASSERT_TRUE(file.has_value());
+    ASSERT_NO_FATAL_FAILURE(ExpectMainBuildingsFit(
+        *file, {{"tenements", MainBuildingsPer::HundredMetresOfStreetFront, 4.3},
+                {"rows", MainBuildingsPer::HundredMetresOfStreetFront, 10.1},
+                {"villas", MainBuildingsPer::HectareOfBlocks, 11.9}}));
+    // The number itself, where it stands in the file.
+    EXPECT_EQ(file->mDistrictKinds[0].mMainBuildingsFit->mCount.mPosition.mLine, 9);
+    EXPECT_EQ(file->mDistrictKinds[0].mMainBuildingsFit->mCount.mPosition.mColumn, 28);
 }
 
 TEST(EraRuleFiles, ReadsTheChoicesAndRulesOfGruenderzeit) {
@@ -372,7 +401,7 @@ TEST(EraRuleFiles, ReadsTheDistrictKindsStreetsAndLotsOfContemporary) {
     const DistrictKind& edge = file->mDistrictKinds.at(2);
     ASSERT_TRUE(edge.mStreets.has_value());
     EXPECT_EQ(Keys(*edge.mStreets), (Words{"technique", "street", "block_length"}));
-    ExpectWord(*edge.mStreets, "technique", "loop");
+    ExpectWord(*edge.mStreets, "technique", "plain_rows");
     ExpectNumber(*edge.mStreets, "street", 8);
     ExpectNumber(*edge.mStreets, "block_length", 125);
     ASSERT_TRUE(edge.mLots.has_value());
@@ -389,6 +418,15 @@ TEST(EraRuleFiles, ReadsTheDistrictKindsStreetsAndLotsOfContemporary) {
         EXPECT_EQ(kind.mBasedOn, "") << kind.mName;
         ExpectNothingLeftOut(kind);
     }
+}
+
+TEST(EraRuleFiles, ReadsHowManyMainBuildingsFitInContemporary) {
+    const std::optional<RuleFile> file = ReadRules("contemporary.toml");
+    ASSERT_TRUE(file.has_value());
+    ExpectMainBuildingsFit(*file,
+                           {{"apartments", MainBuildingsPer::HundredMetresOfStreetFront, 2.8},
+                            {"inner_city", MainBuildingsPer::HundredMetresOfStreetFront, 3.6},
+                            {"village_edge", MainBuildingsPer::HundredMetresOfStreetFront, 6.7}});
 }
 
 TEST(EraRuleFiles, ReadsTheChoicesStoreysAndRulesOfContemporary) {
@@ -514,6 +552,16 @@ TEST(EraRuleFiles, ReadsTheDistrictKindsAndSlidersOfPreIndustrial) {
     EXPECT_EQ(file->mDistrictKinds[0].mBasedOn, "");
     EXPECT_EQ(file->mDistrictKinds[1].mBasedOn, "");
     EXPECT_EQ(file->mDistrictKinds[2].mBasedOn, "grown_town");
+}
+
+TEST(EraRuleFiles, SaysNothingAboutHowManyMainBuildingsFitInPreIndustrial) {
+    // The first Phase of a Pre-industrial Settlement doesn't need it.
+    const std::optional<RuleFile> file = ReadRules("pre_industrial.toml");
+    ASSERT_TRUE(file.has_value());
+    ASSERT_EQ(file->mDistrictKinds.size(), 3U);
+    for (const DistrictKind& kind : file->mDistrictKinds) {
+        EXPECT_FALSE(kind.mMainBuildingsFit.has_value()) << kind.mName;
+    }
 }
 
 TEST(EraRuleFiles, ReadsTheChoicesAndRulesOfPreIndustrial) {

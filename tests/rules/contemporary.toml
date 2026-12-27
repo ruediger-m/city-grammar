@@ -6,6 +6,7 @@ era = "Contemporary"
 
 # ---------- Apartment estates ----------
 [apartments]
+main_buildings_per_100_m = 2.8
 lots = { technique = "whole_block" }
 
 [apartments.streets]
@@ -49,6 +50,7 @@ MiddleRow = "across { rest: Green | 17: Front | rest: Green }"
 
 # ---------- Inner city ----------
 [inner_city]
+main_buildings_per_100_m = 3.6
 lots = { technique = "whole_block" }
 
 [inner_city.streets]
@@ -84,8 +86,11 @@ Piece = [
 ShortPiece = "across { rest: Front | 11: Green }"
 
 # ---------- Village edge ----------
+[village_edge]
+main_buildings_per_100_m = 6.7
+
 [village_edge.streets]
-technique = "loop"
+technique = "plain_rows"
 street = 8
 block_length = 125
 
