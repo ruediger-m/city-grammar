@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -29,6 +30,8 @@ using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::MainBuildingsPer;
 using CityGrammar::Detail::NameKind;
 using CityGrammar::Detail::ReadRuleFile;
+using CityGrammar::Detail::RoofKind;
+using CityGrammar::Detail::RoofNames;
 using CityGrammar::Detail::RuleDefinition;
 using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::RuleKind;
@@ -36,7 +39,9 @@ using CityGrammar::Detail::Shares;
 using CityGrammar::Detail::SideKind;
 using CityGrammar::Detail::SizeKind;
 using CityGrammar::Detail::SliderUnit;
+using CityGrammar::Detail::TowerTop;
 using CityGrammar::Detail::ValueKind;
+using RuleFileChecks::DescribeCases;
 using RuleFileChecks::ExpectMainBuildingsFit;
 using RuleFileChecks::FindRule;
 using RuleFileChecks::Keys;
@@ -875,8 +880,9 @@ TEST(RuleFile, LimitsThePartsOfAKeyAlone) {
     ExpectMistake(both, Find(both, "= = 2", 2), "not valid TOML");
 }
 
-TEST(RuleFile, NeverCrashesOnAFileCutShort) {
-    const std::string example = ReadExample();
+// Reads `example` cut off after every byte, and checks that each one is read or has a mistake with
+// a place in the file.
+void ExpectNoCrashWhenCutShort(const std::string& example) {
     std::size_t errors = 0;
     std::size_t files = 0;
     for (std::size_t length = 0; length <= example.size(); ++length) {
@@ -893,6 +899,13 @@ TEST(RuleFile, NeverCrashesOnAFileCutShort) {
     EXPECT_EQ(errors + files, example.size() + 1);
     EXPECT_GT(errors, 0U);
     EXPECT_GT(files, 0U);
+}
+
+TEST(RuleFile, NeverCrashesOnAFileCutShort) {
+    for (const std::string_view name : {"example.toml", "buildings.toml"}) {
+        SCOPED_TRACE(name);
+        ExpectNoCrashWhenCutShort(ReadTestRules(name));
+    }
 }
 
 // ---- Amenities
@@ -1259,3 +1272,255 @@ TEST(RuleFile, SuggestsTheRightKeyForHowManyMainBuildingsFit) {
 }
 
 } // namespace
+
+// ---- Roofs, the parts of walls and roofs, and church towers
+
+constexpr std::array<std::string_view, 4> kTowerTopNames = {"saddle_roof", "pyramid", "onion",
+                                                            "spire"};
+
+// The cases of a rule, short: what each gives, after its condition, such as "when lot.corner: ...".
+std::vector<std::string> ShapesOf(const RuleDefinition& rule) {
+    std::vector<std::string> shapes;
+    for (const auto& read : rule.mCases) {
+        const CityGrammar::Detail::Rule& value = read.mDo.mValue;
+        if (value.mKind == RuleKind::Shape) {
+            shapes.push_back(value.mShape.mText);
+        }
+        for (const auto& part : value.mParts) {
+            shapes.push_back(part.mShape.mText);
+        }
+    }
+    return shapes;
+}
+
+TEST(RuleFile, ReadsTheRoofsFacadePartsAndChurchTowerOfTheSpec) {
+    const std::string file = ReadTestRules("buildings.toml");
+    const Result<RuleFile> read = ReadRuleFile(file);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage << " at " << read.error().mLine << ":"
+                                  << read.error().mColumn;
+    const DistrictKind& kind = read->mDistrictKinds.at(0);
+    EXPECT_EQ(kind.mName, "tenements");
+
+    // The roof: shares for the Main Building, a word for the others.
+    ASSERT_EQ(kind.mRoof.size(), 2U);
+    EXPECT_EQ(DescribeCases<RoofKind>(kind.mRoof, RoofNames()),
+              "when building.part is main_building: 50%: mansard | 25%: steep_to_street | 25%: "
+              "gabled; gabled");
+    EXPECT_EQ(std::get<RoofKind>(kind.mRoof[1].mDo.mValue), RoofKind::Gabled);
+    EXPECT_EQ(kind.mRoof[1].mDo.mPosition.mLine, 10);
+    EXPECT_EQ(DescribeCases(kind.mRoofPitch), "when building.part is main_building: 0.75; 0.32");
+
+    // Every rule for the buildings, ending in the new shapes.
+    ASSERT_EQ(RuleNames(kind.mBuildingsRules),
+              (std::vector<std::string>{"StreetWall", "GroundFloor", "Floor", "StreetRoof"}));
+    const auto shapes = [&kind](std::string_view name) {
+        const RuleDefinition* rule = FindRule(kind.mBuildingsRules, name);
+        EXPECT_NE(rule, nullptr) << name;
+        return rule != nullptr ? ShapesOf(*rule) : std::vector<std::string>{};
+    };
+    EXPECT_EQ(shapes("StreetWall"),
+              (std::vector<std::string>{"GroundFloor", "Band", "Floor", "Cornice"}));
+    EXPECT_EQ(shapes("GroundFloor"), (std::vector<std::string>{"Shops", "Door", "Gateway"}));
+    EXPECT_EQ(shapes("Floor"), (std::vector<std::string>{"Plain", "Balcony", "Plain", "Window"}));
+    EXPECT_EQ(shapes("StreetRoof"), (std::vector<std::string>{"Dormer"}));
+    const RuleDefinition* wall = FindRule(kind.mBuildingsRules, "StreetWall");
+    ASSERT_NE(wall, nullptr);
+    const auto& parts = wall->mCases.at(0).mDo.mValue.mParts;
+    ASSERT_EQ(parts.size(), 4U);
+    EXPECT_EQ(wall->mCases[0].mDo.mValue.mDirection, CutDirection::Up);
+    EXPECT_EQ(parts[0].mShape.mKind, NameKind::Rule);
+    EXPECT_EQ(parts[1].mShape.mKind, NameKind::Shape);
+    EXPECT_EQ(parts[1].mSizes.at(0).mNumber, 0.3);
+    EXPECT_EQ(parts[2].mKind, SizeKind::Repeat);
+    EXPECT_EQ(parts[3].mSizes.at(0).mNumber, 0.45);
+    const RuleDefinition* floor = FindRule(kind.mBuildingsRules, "Floor");
+    ASSERT_NE(floor, nullptr);
+    ASSERT_TRUE(floor->mCases.at(0).mWhen.has_value());
+    EXPECT_EQ(floor->mCases[0].mWhen->mValue.mKind, ConditionKind::And);
+    EXPECT_EQ(floor->mCases[0].mDo.mValue.mParts.at(1).mSizes.at(0).mNumber, 2.7);
+
+    // The church, with its tower.
+    ASSERT_EQ(kind.mAmenities.size(), 1U);
+    const AmenityDefinition& church = kind.mAmenities[0];
+    EXPECT_EQ(church.mKind, AmenityKind::Church);
+    EXPECT_EQ(church.mOnePer->mValue, 600.0);
+    EXPECT_EQ(church.mWhere.mValue, AmenityWhere::Square);
+    EXPECT_EQ(OnlyNumber(church.mWidthM), 26.0);
+    EXPECT_EQ(OnlyNumber(church.mLengthM), 50.0);
+    EXPECT_EQ(OnlyNumber(church.mTowerHeightM), 37.0);
+    ASSERT_EQ(church.mTowerTop.size(), 1U);
+    EXPECT_EQ(std::get<TowerTop>(church.mTowerTop[0].mDo.mValue), TowerTop::Spire);
+}
+
+TEST(RuleFile, TakesOverTheRoofAndHasItsOwnRoofPitch) {
+    const std::string file = ReadTestRules("buildings.toml");
+    const Result<RuleFile> read = ReadRuleFile(file);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage;
+    const DistrictKind& tenements = read->mDistrictKinds.at(0);
+    const DistrictKind& rows = read->mDistrictKinds.at(1);
+    EXPECT_EQ(rows.mBasedOn, "tenements");
+    EXPECT_EQ(DescribeCases<RoofKind>(rows.mRoof, RoofNames()),
+              DescribeCases<RoofKind>(tenements.mRoof, RoofNames()));
+    EXPECT_EQ(rows.mRoof.at(0).mDo.mPosition.mLine, tenements.mRoof.at(0).mDo.mPosition.mLine);
+    // Its own slope asks about the roof that was picked.
+    EXPECT_EQ(DescribeCases(rows.mRoofPitch),
+              "when building.roof is hipped: 0.9; when building.roof is mansard: 1.1; 0.75");
+    EXPECT_EQ(DescribeCases(tenements.mRoofPitch),
+              "when building.part is main_building: 0.75; 0.32");
+}
+
+TEST(RuleFile, ReadsATowerTopAsAWordSharesOrCasesAndATowerHeightAsCases) {
+    const std::string file = ReadTestRules("buildings.toml");
+    const Result<RuleFile> read = ReadRuleFile(file);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage;
+    const DistrictKind& rows = read->mDistrictKinds.at(1);
+    ASSERT_EQ(rows.mAmenities.size(), 1U);
+    const AmenityDefinition& church = rows.mAmenities[0];
+    EXPECT_EQ(church.mWhere.mValue, AmenityWhere::Centre);
+    EXPECT_EQ(DescribeCases(church.mTowerHeightM), "when rank is big_city: 45; (calculation)");
+    EXPECT_EQ(church.mTowerHeightM.at(1).mDo.mValue.mKind, CalculationKind::Sum);
+    EXPECT_EQ(DescribeCases<TowerTop>(church.mTowerTop, kTowerTopNames),
+              "when rank is village: saddle_roof; 34%: saddle_roof | 33%: pyramid | 33%: onion");
+    EXPECT_EQ(std::get<TowerTop>(church.mTowerTop.at(0).mDo.mValue), TowerTop::SaddleRoof);
+
+    const std::string shares = Replace(WithAmenities(), "school = {",
+                                       "church = { where = \"square\", tower_top = \"50%: onion | "
+                                       "rest: pyramid\" }\nschool = {");
+    const Result<RuleFile> withShares = ReadRuleFile(shares);
+    ASSERT_TRUE(withShares.has_value()) << withShares.error().mMessage;
+    EXPECT_EQ(DescribeCases<TowerTop>(withShares->mDistrictKinds.at(0).mAmenities.at(0).mTowerTop,
+                                      kTowerTopNames),
+              "50%: onion | rest: pyramid");
+}
+
+TEST(RuleFile, AcceptsEveryPartOfWallsAndRoofsInBuildings) {
+    const std::vector<std::string_view> parts = {
+        "Plain",   "Door",    "Gateway", "ShutteredWindow", "TimberWindow", "TimberWall",
+        "Balcony", "Cornice", "Band",    "Dormer",          "Chimney",      "SolarPanels"};
+    for (const std::string_view part : parts) {
+        const std::string changed =
+            Replace(kSmall, "Floor = \"across { repeat 2.5: Window }\"",
+                    std::format("Floor = \"across {{ repeat 2.5: {} }}\"", part));
+        const Result<RuleFile> read = ReadRuleFile(changed);
+        ASSERT_TRUE(read.has_value()) << part << ": " << read.error().mMessage;
+        const RuleDefinition* floor = FindRule(read->mDistrictKinds.at(0).mBuildingsRules, "Floor");
+        ASSERT_NE(floor, nullptr);
+        const auto& shape = floor->mCases.at(0).mDo.mValue.mParts.at(0).mShape;
+        EXPECT_EQ(shape.mKind, NameKind::Shape) << part;
+        EXPECT_EQ(shape.mText, part);
+    }
+}
+
+TEST(RuleFile, KeepsANameThatARuleHasForTheRule) {
+    const std::string changed = Replace(kSmall, "Floor = \"across { repeat 2.5: Window }\"",
+                                        "Floor = \"across { repeat 2.5: Door }\"\n"
+                                        "Door = \"across { rest: Window }\"");
+    const Result<RuleFile> read = ReadRuleFile(changed);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage;
+    const RuleDefinition* floor = FindRule(read->mDistrictKinds.at(0).mBuildingsRules, "Floor");
+    ASSERT_NE(floor, nullptr);
+    EXPECT_EQ(floor->mCases.at(0).mDo.mValue.mParts.at(0).mShape.mKind, NameKind::Rule);
+}
+
+TEST(RuleFile, LetsTheRoofPitchAndTheBuildingsAskAboutAMansard) {
+    const std::string pitch =
+        Replace(kSmall, "storeys_at_most = \"4\"",
+                "storeys_at_most = \"4\"\nroof = \"mansard\"\nroof_pitch = [{ when = "
+                "\"building.roof is mansard\", do = 1.4 }, { do = \"0.5 + 0.25\" }]");
+    const Result<RuleFile> read = ReadRuleFile(pitch);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage;
+    const DistrictKind& town = read->mDistrictKinds.at(0);
+    EXPECT_EQ(DescribeCases<RoofKind>(town.mRoof, RoofNames()), "mansard");
+    EXPECT_EQ(DescribeCases(town.mRoofPitch), "when building.roof is mansard: 1.4; (calculation)");
+    ExpectAccepted(Replace(kSmall, "Floor = \"across { repeat 2.5: Window }\"",
+                           "Floor = [{ when = \"building.roof is steep_to_street\", do = "
+                           "\"Window\" }, { do = \"Dormer\" }]"));
+    // A roof_pitch next to a roof it doesn't count for is no mistake.
+    ExpectAccepted(Replace(kSmall, "storeys_at_most = \"4\"",
+                           "storeys_at_most = \"4\"\nroof = \"flat\"\nroof_pitch = 0.3"));
+}
+
+TEST(RuleFile, AcceptsADistrictKindWithoutRoofOrTower) {
+    const Result<RuleFile> read = ReadRuleFile(WithAmenities());
+    ASSERT_TRUE(read.has_value());
+    const DistrictKind& town = read->mDistrictKinds.at(0);
+    EXPECT_TRUE(town.mRoof.empty());
+    EXPECT_TRUE(town.mRoofPitch.empty());
+    EXPECT_TRUE(town.mAmenities.at(0).mTowerHeightM.empty());
+    EXPECT_TRUE(town.mAmenities.at(0).mTowerTop.empty());
+}
+
+// kSmall with `roof` and `roof_pitch` written as `roof`, which the tests below change.
+std::string WithRoof(std::string_view roof) {
+    return Replace(kSmall, "storeys_at_most = \"4\"",
+                   std::format("storeys_at_most = \"4\"\n{}", roof));
+}
+
+TEST(RuleFile, RejectsMistakesInTheRoof) {
+    const std::string typo = WithRoof("roof = \"mansart\"");
+    const Error error = ExpectMistake(typo, Find(typo, "\"mansart\""), "Did you mean `mansard`?");
+    EXPECT_EQ(error.mKeyPath, "town.placement.roof");
+    const std::string number = WithRoof("roof = 2");
+    ExpectMistake(number, Find(number, "2\n"),
+                  "`roof` is `flat`, `gabled`, `hipped`, `mansard` or `steep_to_street`, or "
+                  "shares of these words");
+    const std::string sharesNumber = WithRoof("roof = \"50%: flat | 50%: 3\"");
+    ExpectMistake(sharesNumber, Find(sharesNumber, "50%: 3"),
+                  "the results of `roof` must be words, and `3` is a number");
+    const std::string sharesWord = WithRoof("roof = \"50%: flat | 50%: hiped\"");
+    const Error wordError = ExpectMistake(sharesWord, Find(sharesWord, "50%: hiped"),
+                                          "`hiped` is no result for `roof`");
+    EXPECT_NE(wordError.mMessage.find("Did you mean `hipped`?"), std::string::npos);
+    const std::string inCases = WithRoof("roof = [{ when = \"building.part is side_wing\", do = "
+                                         "\"flat\" }, { do = \"gabeld\" }]");
+    ExpectMistake(inCases, Find(inCases, "\"gabeld\""), "Did you mean `gabled`?");
+    const std::string itself = WithRoof("roof = [{ when = \"building.roof is flat\", do = "
+                                        "\"flat\" }, { do = \"gabled\" }]");
+    ExpectMistake(itself, Find(itself, "building.roof"), "`building.roof` can't be used here");
+    const std::string typoKey = WithRoof("rof = \"flat\"");
+    ExpectMistake(typoKey, Find(typoKey, "rof ="), "Did you mean `roof`?");
+}
+
+TEST(RuleFile, RejectsARoofPitchThatIsNotAboveZero) {
+    const std::string zero = WithRoof("roof_pitch = 0");
+    const Error error =
+        ExpectMistake(zero, Find(zero, "0\nLot"), "`roof_pitch` must be above 0, not 0");
+    EXPECT_EQ(error.mKeyPath, "town.placement.roof_pitch");
+    const std::string negative = WithRoof("roof_pitch = -1");
+    ExpectMistake(negative, Find(negative, "-1"), "`roof_pitch` must be above 0, not -1");
+    const std::string inCase = WithRoof("roof_pitch = [{ when = \"building.roof is hipped\", do = "
+                                        "-0.5 }, { do = 1 }]");
+    ExpectMistake(inCase, Find(inCase, "-0.5"), "`roof_pitch` must be above 0, not -0.5");
+    const std::string lotFact = WithRoof("roof_pitch = \"storey.number / 2\"");
+    ExpectMistake(lotFact, Find(lotFact, "storey.number"), "`storey.number` can't be used here");
+}
+
+TEST(RuleFile, KeepsTheRoofPartsOutOfPlacement) {
+    const std::string dormer = Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                                       "Lot = \"back { 12: Front | rest: Dormer }\"");
+    ExpectMistake(dormer, Find(dormer, "Dormer"), "`Dormer` can't be used here");
+}
+
+TEST(RuleFile, RejectsMistakesInAChurchTower) {
+    const std::string onSchool = Replace(WithAmenities(), "width = 60", "tower_height = 30");
+    const Error error =
+        ExpectMistake(onSchool, Find(onSchool, "tower_height"), "only `church` can have");
+    EXPECT_EQ(error.mKeyPath, "town.amenities.school.tower_height");
+    const std::string topOnSchool = Replace(WithAmenities(), "width = 60", "tower_top = \"spire\"");
+    ExpectMistake(topOnSchool, Find(topOnSchool, "tower_top"),
+                  "only `church` can have `tower_top`");
+
+    const std::string church = Replace(WithAmenities(), "school = {", "church = {");
+    ExpectAccepted(Replace(church, "width = 60", "tower_height = 30, tower_top = \"onion\""));
+    const std::string spike = Replace(church, "width = 60", "tower_top = \"spike\"");
+    ExpectMistake(spike, Find(spike, "\"spike\""), "Did you mean `spire`?");
+    const std::string lotFact =
+        Replace(church, "width = 60", "tower_height = \"street.width * 2\"");
+    ExpectMistake(lotFact, Find(lotFact, "street.width * 2"), "`street.width` can't be used here");
+    const std::string lotCase = Replace(
+        church, "width = 60", "tower_height = [{ when = \"lot.corner\", do = 40 }, { do = 30 }]");
+    ExpectMistake(lotCase, Find(lotCase, "lot.corner"), "`lot.corner` can't be used here");
+    const std::string topNumber = Replace(church, "width = 60", "tower_top = 3");
+    ExpectMistake(topNumber, Find(topNumber, "3,"),
+                  "`tower_top` is `saddle_roof`, `pyramid`, `onion` or `spire`");
+}

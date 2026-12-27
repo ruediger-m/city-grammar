@@ -28,6 +28,8 @@ using CityGrammar::Detail::MainBuildingsPer;
 using CityGrammar::Detail::NameKind;
 using CityGrammar::Detail::NumberOrWord;
 using CityGrammar::Detail::ReadRuleFile;
+using CityGrammar::Detail::RoofKind;
+using CityGrammar::Detail::RoofNames;
 using CityGrammar::Detail::Rule;
 using CityGrammar::Detail::RuleDefinition;
 using CityGrammar::Detail::RuleFile;
@@ -40,6 +42,7 @@ using CityGrammar::Detail::SliderUnit;
 using CityGrammar::Detail::Technique;
 using CityGrammar::Detail::Value;
 using CityGrammar::Detail::ValueKind;
+using RuleFileChecks::DescribeCases;
 using RuleFileChecks::FindRule;
 using RuleFileChecks::Keys;
 using RuleFileChecks::ReadTestRules;
@@ -711,4 +714,64 @@ TEST(EraRuleFiles, PlannedTownTakesOverWhatItDoesntSayFromGrownTown) {
     }
     ASSERT_EQ(planned->mStoreys.size(), 2U);
     EXPECT_EQ(planned->mStoreys[0].mDo.mPosition.mLine, grown->mStoreys[0].mDo.mPosition.mLine);
+}
+
+namespace {
+
+struct ExpectedRoof {
+    std::string_view mKind;
+    std::string mRoof;
+    std::string mRoofPitch;
+};
+
+// Checks the roof and its slope of each District Kind in `expected`, as DescribeCases writes them.
+void ExpectRoofs(const RuleFile& file, const std::vector<ExpectedRoof>& expected) {
+    for (const ExpectedRoof& roof : expected) {
+        const DistrictKind* kind = FindKind(file, roof.mKind);
+        ASSERT_NE(kind, nullptr) << roof.mKind;
+        EXPECT_EQ(DescribeCases<RoofKind>(kind->mRoof, RoofNames()), roof.mRoof) << roof.mKind;
+        EXPECT_EQ(DescribeCases(kind->mRoofPitch), roof.mRoofPitch) << roof.mKind;
+    }
+}
+
+} // namespace
+
+TEST(EraRuleFiles, ReadsTheRoofsOfGruenderzeit) {
+    const std::optional<RuleFile> file = ReadRules("gruenderzeit.toml");
+    ASSERT_TRUE(file.has_value());
+    ExpectRoofs(
+        *file, {{.mKind = "tenements",
+                 .mRoof = "when building.part is main_building: 50%: mansard | 25%: "
+                          "steep_to_street | 25%: gabled; gabled",
+                 .mRoofPitch = "when building.part is main_building: 0.75; 0.32"},
+                {.mKind = "rows",
+                 .mRoof = "when building.part is main_building: 50%: mansard | 50%: gabled; gabled",
+                 .mRoofPitch = "when building.part is main_building: 0.75; 0.32"},
+                {.mKind = "villas", .mRoof = "50%: hipped | 50%: mansard", .mRoofPitch = "0.9"}});
+}
+
+TEST(EraRuleFiles, ReadsTheRoofsOfContemporary) {
+    const std::optional<RuleFile> file = ReadRules("contemporary.toml");
+    ASSERT_TRUE(file.has_value());
+    ExpectRoofs(*file, {{.mKind = "apartments", .mRoof = "flat", .mRoofPitch = ""},
+                        {.mKind = "inner_city", .mRoof = "flat", .mRoofPitch = ""},
+                        {.mKind = "village_edge", .mRoof = "gabled", .mRoofPitch = "0.75"}});
+    const DistrictKind* edge = FindKind(*file, "village_edge");
+    ASSERT_NE(edge, nullptr);
+    ASSERT_EQ(edge->mRoof.size(), 1U);
+    EXPECT_EQ(std::get<RoofKind>(edge->mRoof[0].mDo.mValue), RoofKind::Gabled);
+}
+
+TEST(EraRuleFiles, ReadsTheRoofsOfPreIndustrialAndPlannedTownTakesThemOver) {
+    const std::optional<RuleFile> file = ReadRules("pre_industrial.toml");
+    ASSERT_TRUE(file.has_value());
+    ExpectRoofs(*file, {{.mKind = "village", .mRoof = "gabled", .mRoofPitch = "1.05"},
+                        {.mKind = "grown_town", .mRoof = "gabled", .mRoofPitch = "1.2"},
+                        {.mKind = "planned_town", .mRoof = "gabled", .mRoofPitch = "1.2"}});
+    const DistrictKind* grown = FindKind(*file, "grown_town");
+    const DistrictKind* planned = FindKind(*file, "planned_town");
+    ASSERT_NE(grown, nullptr);
+    ASSERT_NE(planned, nullptr);
+    EXPECT_EQ(planned->mRoofPitch.at(0).mDo.mPosition.mLine,
+              grown->mRoofPitch.at(0).mDo.mPosition.mLine);
 }

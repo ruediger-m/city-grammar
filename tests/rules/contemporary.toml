@@ -26,6 +26,7 @@ offset  = { per = "building", from = "34%: 0 | 33%: 0.8 | 33%: 1.6" }
 
 [apartments.placement]
 storeys = "50%: 4 | 50%: 5"
+roof    = "flat"
 Lot = [
   { when = "block.park or pattern is freestanding", do = "around { 4: Green | 15: LooseEdge | rest: Court }" },
   { when = "pattern is rows", do = "across { 4: Green | repeat 32: Strip | 4: Green }" },
@@ -71,6 +72,7 @@ gap          = { per = "building", from = "12%: 11 | 88%: 0" }
 
 [inner_city.placement]
 storeys = "33%: 4 | 34%: 5 | 33%: 6"
+roof    = "flat"
 Lot  = "around { 14: Edge | rest: Green }"
 Edge = [
   { when = "street.park", do = "across { repeat length + 11: ShortPiece }" },
@@ -109,6 +111,8 @@ width       = { per = "building", from = "25%: 10 | 25%: 11 | 25%: 12.5 | 25%: 1
 depth       = { per = "building", from = "25%: 9 | 25%: 10 | 25%: 11 | 25%: 12" }
 
 [village_edge.placement]
+roof       = "gabled"
+roof_pitch = 0.75
 storeys = [
   { when = "lot.width > 24", do = "3" },
   { do = "2" },
