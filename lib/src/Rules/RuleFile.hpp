@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -202,6 +203,10 @@ enum class TowerTop : std::uint8_t {
     /// `spire`
     Spire,
 };
+
+/// The names of the tops of church towers in a Rule File, such as "spire", in the order of
+/// TowerTop.
+[[nodiscard]] std::span<const std::string_view> TowerTopNames() noexcept;
 
 /// A word of the file, read into `Word`, or shares whose results are all such words, still as
 /// they stand in the file.

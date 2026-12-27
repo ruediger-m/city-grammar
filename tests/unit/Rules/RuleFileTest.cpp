@@ -7,7 +7,6 @@
 
 #include <gtest/gtest.h>
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -40,6 +39,7 @@ using CityGrammar::Detail::SideKind;
 using CityGrammar::Detail::SizeKind;
 using CityGrammar::Detail::SliderUnit;
 using CityGrammar::Detail::TowerTop;
+using CityGrammar::Detail::TowerTopNames;
 using CityGrammar::Detail::ValueKind;
 using RuleFileChecks::DescribeCases;
 using RuleFileChecks::ExpectMainBuildingsFit;
@@ -1275,9 +1275,6 @@ TEST(RuleFile, SuggestsTheRightKeyForHowManyMainBuildingsFit) {
 
 // ---- Roofs, the parts of walls and roofs, and church towers
 
-constexpr std::array<std::string_view, 4> kTowerTopNames = {"saddle_roof", "pyramid", "onion",
-                                                            "spire"};
-
 // The cases of a rule, short: what each gives, after its condition, such as "when lot.corner: ...".
 std::vector<std::string> ShapesOf(const RuleDefinition& rule) {
     std::vector<std::string> shapes;
@@ -1379,7 +1376,7 @@ TEST(RuleFile, ReadsATowerTopAsAWordSharesOrCasesAndATowerHeightAsCases) {
     EXPECT_EQ(church.mWhere.mValue, AmenityWhere::Centre);
     EXPECT_EQ(DescribeCases(church.mTowerHeightM), "when rank is big_city: 45; (calculation)");
     EXPECT_EQ(church.mTowerHeightM.at(1).mDo.mValue.mKind, CalculationKind::Sum);
-    EXPECT_EQ(DescribeCases<TowerTop>(church.mTowerTop, kTowerTopNames),
+    EXPECT_EQ(DescribeCases<TowerTop>(church.mTowerTop, TowerTopNames()),
               "when rank is village: saddle_roof; 34%: saddle_roof | 33%: pyramid | 33%: onion");
     EXPECT_EQ(std::get<TowerTop>(church.mTowerTop.at(0).mDo.mValue), TowerTop::SaddleRoof);
 
@@ -1389,8 +1386,15 @@ TEST(RuleFile, ReadsATowerTopAsAWordSharesOrCasesAndATowerHeightAsCases) {
     const Result<RuleFile> withShares = ReadRuleFile(shares);
     ASSERT_TRUE(withShares.has_value()) << withShares.error().mMessage;
     EXPECT_EQ(DescribeCases<TowerTop>(withShares->mDistrictKinds.at(0).mAmenities.at(0).mTowerTop,
-                                      kTowerTopNames),
+                                      TowerTopNames()),
               "50%: onion | rest: pyramid");
+}
+
+TEST(RuleFile, NamesTheTowerTopsInTheOrderOfTowerTop) {
+    const std::vector<std::string_view> names(TowerTopNames().begin(), TowerTopNames().end());
+    EXPECT_EQ(names, (std::vector<std::string_view>{"saddle_roof", "pyramid", "onion", "spire"}));
+    EXPECT_EQ(names.at(static_cast<std::size_t>(TowerTop::Onion)), "onion");
+    EXPECT_EQ(names.at(static_cast<std::size_t>(TowerTop::Spire)), "spire");
 }
 
 TEST(RuleFile, AcceptsEveryPartOfWallsAndRoofsInBuildings) {

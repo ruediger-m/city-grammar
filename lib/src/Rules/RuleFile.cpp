@@ -1690,6 +1690,10 @@ private:
 
 } // namespace
 
+std::span<const std::string_view> TowerTopNames() noexcept {
+    return kTowerTops;
+}
+
 Result<RuleFile> ReadRuleFile(std::string_view text) noexcept {
     // toml++ sees nothing of a key with too many parts behind the ones it may have.
     const std::optional<LongKey> longKey = FindLongKey(text);
