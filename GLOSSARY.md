@@ -71,7 +71,7 @@ The outline of a building on the ground, together with its storeys, eaves height
 _Avoid_: Base, building outline
 
 **Layout**:
-The **Districts**, streets, **Blocks**, **Lots** and **Footprints** of a **Settlement**, before anything is 3D.
+The **Districts**, streets, **Blocks**, **Lots**, **Footprints** and open land of a **Settlement**, with its river and railway, before anything is 3D.
 _Avoid_: Plan (for what the drawing shows), map
 
 **Plan**:
@@ -87,7 +87,7 @@ A ready-made **Settlement** to start from, with its seed, **Phases** and other s
 _Avoid_: Template, example
 
 **Settlement File**:
-The file that keeps what a **Settlement** is made from: its seed, **Phases** and other settings, and the **Rule Files** that were changed. A later version of City Grammar may make a different **Settlement** from it.
+The file that keeps what a **Settlement** is made from: its seed, **Phases** and other settings, and the **Rule Files** that were changed or added. Every version of City Grammar with the same first number makes the same **Layout** from it.
 _Avoid_: Project, save, scene
 
 ### Rules
