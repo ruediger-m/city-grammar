@@ -74,14 +74,6 @@ _Avoid_: Layout (for the drawing), map
 A **Plan** laid out to print, with a title, a legend, a scale bar and a north arrow. A Plan without them is not a Map.
 _Avoid_: Sheet (one piece of paper), poster
 
-**Preset**:
-A ready-made **Settlement** to start from, with its seed, **Phases** and other settings. It holds no rules, so your own **Rule Files** apply to it too.
-_Avoid_: Template, example
-
-**Settlement File**:
-The file that keeps a **Settlement** so that it can be opened again: its seed, **Phases** and other settings, and the **Rule Files** that were changed.
-_Avoid_: Project, save, scene
-
 ### Rules
 
 **Era**:
@@ -123,3 +115,13 @@ _Avoid_: Symbol, part, element
 **Section**:
 The rules of a **District Kind** for one step: cutting **Blocks** into **Lots**, Placement or Buildings.
 _Avoid_: Chapter, group, step
+
+### Files
+
+**Preset**:
+A ready-made **Settlement** to start from, with its seed, **Phases** and other settings. It holds no rules, so your own **Rule Files** apply to it too.
+_Avoid_: Template, example
+
+**Settlement File**:
+The file that keeps a **Settlement** so that it can be opened again: its seed, **Phases** and other settings, and the **Rule Files** that were changed.
+_Avoid_: Project, save, scene
