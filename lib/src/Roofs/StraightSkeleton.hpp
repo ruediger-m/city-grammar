@@ -202,7 +202,8 @@ struct ProfiledRoof {
 /// mansard, the skeleton is MakeStraightSkeleton's with each node raised as the profile says, and
 /// whether events coincide is decided exactly in the same way. Otherwise the wavefront's clock is
 /// the height, every edge moves at one over its slope, and events coincide where `double` puts
-/// them within a hair of each other: a far smaller distance than any building shows.
+/// them within a hair of each other: a far smaller distance than any building shows (ADR 0007). On
+/// every profiled roof, one that closes within that hair of a change of slope has no piece above.
 [[nodiscard]] std::optional<ProfiledRoof> MakeProfiledRoof(const Ring& outline,
                                                            std::span<const EdgeProfile> profiles);
 

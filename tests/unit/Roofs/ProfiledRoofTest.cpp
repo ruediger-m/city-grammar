@@ -379,6 +379,38 @@ TEST(ProfiledRoof, ANarrowMansardClosesBeforeItsSlopeChanges) {
     EXPECT_TRUE(roof.mChangeLines.empty());
 }
 
+TEST(ProfiledRoof, ARoofThatClosesWhereItsSlopeChangesHasNoUpperPiece) {
+    // The front and the back meet at half the depth, exactly where the slope changes. On about one
+    // in ten of these houses, rounding puts the ridge just after the change.
+    for (int depth = 2; depth <= 40; ++depth) {
+        for (int slope = 1; slope <= 40; ++slope) {
+            const double depthM = depth / 2.0;
+            const double ridgeM = depth * slope / 40.0;
+            const Ring outline = Rectangle(0, 0, 40, depthM);
+            const EdgeProfile once{.mSlope = slope / 10.0};
+            // Changed at the ridge, and a micrometre below it.
+            for (const double changeM : {ridgeM, ridgeM - 1e-6}) {
+                const EdgeProfile twice{.mSlope = slope / 10.0,
+                                        .mChange = SlopeChange{.mHeightM = changeM, .mSlope = 0.3}};
+                // With shared sides, free on all sides, and with a back that never changes, whose
+                // roof runs with the height as its clock.
+                for (const std::vector<EdgeProfile>& profiles :
+                     {std::vector<EdgeProfile>{twice, kWallFace, twice, kWallFace},
+                      std::vector<EdgeProfile>{twice, twice, twice, twice},
+                      std::vector<EdgeProfile>{twice, kWallFace, once, kWallFace}}) {
+                    const ProfiledRoof roof = SoundRoof(outline, profiles);
+                    const bool changes = changeM < ridgeM;
+                    // The upper piece is at most a few micrometres high.
+                    EXPECT_NEAR(TopOf(roof), ridgeM, changes ? 1e-5 : kToleranceM);
+                    EXPECT_EQ(PiecesOf(roof, RoofPart::SecondSlope) > 0, changes)
+                        << depthM << " m deep at " << slope / 10.0;
+                    EXPECT_EQ(roof.mChangeLines.empty(), !changes);
+                }
+            }
+        }
+    }
+}
+
 TEST(ProfiledRoof, ASteepRoofOnAShallowHouseMeetsTheBackBeforeItsSlopeChanges) {
     const Ring outline = Rectangle(0, 0, 18, 12.5);
     const ProfiledRoof roof = SoundRoof(outline, SteepToStreetProfiles(kRowHouse));
@@ -709,7 +741,7 @@ TEST(ProfiledRoofOnEverySystem, GivesTheSameRoofsToTheLastBit) {
             }
         }
     }
-    EXPECT_EQ(hash, 6304635472229683389U);
+    EXPECT_EQ(hash, 1433112916172643142U);
 }
 
 // The parameter isn't called info: the macro has one of that name, which GCC's -Wshadow flags.

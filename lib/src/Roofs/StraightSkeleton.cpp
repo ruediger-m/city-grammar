@@ -32,10 +32,12 @@
 //   part, the clock is still the distance, every speed 0 or 1, and only the height a time gives
 //   changes where the slope does. Otherwise the clock is the height, a wall or an upright part
 //   doesn't move, and a slope moves at one over itself.
-// - A change of speeds comes after the events at its time. Each line goes on from where it is at
-//   its new speed. Each vertex next to an edge whose part changes stops at a node and goes on from
-//   there, so the nodes at the ends of the edge's pieces of the wavefront make its change lines,
-//   and the faces' pieces are traced apart. Every event is then queued again.
+// - A change of speeds comes after the events at its time, and after those that rounding may have
+//   put just past it, within kFuzzyRelative of the outline's size: a roof that closes where its
+//   slope changes has no piece above. Each line goes on from where it is at its new speed. Each
+//   vertex next to an edge whose part changes stops at a node and goes on from there, so the nodes
+//   at the ends of the edge's pieces of the wavefront make its change lines, and the faces' pieces
+//   are traced apart. Every event is then queued again.
 // - The wavefront is one or more loops of vertices. Each vertex sits between two moving lines, its
 //   incoming and its outgoing edge, and moves at a constant velocity from where it started.
 // - An edge event collapses a shrinking edge: its two vertices meet, and one new vertex joins the
@@ -110,7 +112,9 @@ constexpr double kNearRelative = 1e-6;
 // Where events can't be tested exactly in a profiled roof, as where edges move at different
 // speeds, events whose nodes `double` puts nearer than this, relative to the outline's size, are
 // taken as at one time and place. Rounding moves a node by far less; CheckRoof's tolerances are
-// ten times as large, so nodes taken as one still lie in every face they belong to.
+// ten times as large, so nodes taken as one still lie in every face they belong to. In every
+// profiled roof, an event no further than this after a change of speeds counts as at its time. An
+// exception to the rule that geometry is decided exactly: ADR 0007.
 constexpr double kFuzzyRelative = 1e-11;
 
 // A vector in the plane, in metres: a position relative to the outline's first point, a velocity
@@ -618,8 +622,9 @@ public:
                                 std::abs(point.mNorth - origin.mNorth)});
         }
         mNearM = kNearRelative * std::max(1.0, GuToMetres(reachGu));
+        mPastChangeM = kFuzzyRelative * std::max(1.0, GuToMetres(reachGu));
         if (!schedule.mExact) {
-            mFuzzyM = kFuzzyRelative * std::max(1.0, GuToMetres(reachGu));
+            mFuzzyM = mPastChangeM;
         }
         mLines.reserve(count);
         for (std::size_t i = 0; i < count; ++i) {
@@ -671,9 +676,11 @@ public:
         const std::size_t budget = kEventsPerPoint * count;
         std::size_t changes = 0;
         while (!mFailed) {
-            // A change of speeds comes after the events at its time.
+            // A change of speeds comes after the events at its time. Rounding may put one of them
+            // just past it, and changing first would leave a piece of no area above.
             if (mSpeedChangesDone < mChanges.size() &&
-                (mQueue.empty() || mQueue.top().mTime > mChanges[mSpeedChangesDone].mTime)) {
+                (mQueue.empty() ||
+                 mQueue.top().mTime > mChanges[mSpeedChangesDone].mTime + mPastChangeM)) {
                 if (std::none_of(mVertices.begin(), mVertices.end(),
                                  [](const WaveVertex& vertex) { return vertex.mAlive; })) {
                     break;
@@ -1769,6 +1776,8 @@ private:
     // How near, in metres, two nodes are taken as one where that isn't decided exactly, or zero
     // where only equal coordinates are.
     double mFuzzyM = 0.0;
+    // How far past a change of speeds, in metres of the clock, an event still comes before it.
+    double mPastChangeM = 0.0;
     // The changes of speed, and how many of them have happened.
     std::vector<SpeedChange> mChanges;
     std::size_t mSpeedChangesDone = 0;
