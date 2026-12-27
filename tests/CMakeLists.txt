@@ -32,6 +32,7 @@ add_executable(
     unit/Layout/StreetLandTest.cpp
     unit/LogTest.cpp
     unit/Placement/HandMadeLots.hpp
+    unit/Placement/JoinLandTest.cpp
     unit/Placement/PlacementTest.cpp
     unit/PlanTest.cpp
     unit/ResultTest.cpp

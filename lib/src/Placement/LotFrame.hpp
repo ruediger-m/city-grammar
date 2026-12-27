@@ -33,7 +33,9 @@ struct LotFrame {
     double mFrontM = 0.0;
     double mBackM = 0.0;
     /// `lot.depth`: the smallest extent along `back` at the `across` position of each corner, in
-    /// metres.
+    /// metres. The left or right end counts only when a side runs along `back` there, up to
+    /// rounding to the grid. The tip of a leaning side doesn't, because any Lot has a depth of 0
+    /// there.
     double mDepthM = 0.0;
 
     /// `lot.width`: the Lot's extent along `across`, in metres.

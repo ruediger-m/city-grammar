@@ -47,6 +47,40 @@ double ExtentAt(const LotFrame& frame, const Ring& outline, double acrossM) noex
     return highest > lowest ? highest - lowest : 0.0;
 }
 
+// LotFrame::mDepthM of the Lot with the outer ring `outline`, from the other values of `frame`.
+double DepthOf(const LotFrame& frame, const Ring& outline) noexcept {
+    // Corners this near an end lie at it, up to the rounding to the grid.
+    const double insetM = GuToMetres(2 * kRoundingGu);
+    const double leftM = frame.mLeftM + insetM;
+    const double rightM = frame.mRightM - insetM;
+    if (leftM >= rightM) {
+        return ExtentAt(frame, outline, (frame.mLeftM + frame.mRightM) / 2.0);
+    }
+    std::size_t atLeft = 0;
+    std::size_t atRight = 0;
+    double depthM = std::numeric_limits<double>::infinity();
+    for (const GridPoint& point : outline) {
+        const double acrossM = frame.AcrossOf(point);
+        if (acrossM < leftM) {
+            ++atLeft;
+        } else if (acrossM > rightM) {
+            ++atRight;
+        } else {
+            depthM = std::min(depthM, ExtentAt(frame, outline, acrossM));
+        }
+    }
+    // Two corners at an end have a side between them that runs along `back`. A single one is the
+    // tip of a leaning side, where every Lot has a depth of 0, so it says nothing about this one.
+    // Not both ends can be tips with no corner between them, so some depth is always found.
+    if (atLeft > 1) {
+        depthM = std::min(depthM, ExtentAt(frame, outline, leftM));
+    }
+    if (atRight > 1) {
+        depthM = std::min(depthM, ExtentAt(frame, outline, rightM));
+    }
+    return depthM;
+}
+
 // The squared distance from `point` to the segment from `from` to `to`, in square metres.
 double SquaredDistanceToSegmentM(const GridPoint& point, const GridPoint& from,
                                  const GridPoint& to) noexcept {
@@ -159,10 +193,7 @@ std::optional<LotFrame> FrameOfLot(const Ring& outline, std::span<const Ring> re
         frame.mFrontM = std::min(frame.mFrontM, frame.BackOf(point));
         frame.mBackM = std::max(frame.mBackM, frame.BackOf(point));
     }
-    frame.mDepthM = std::numeric_limits<double>::infinity();
-    for (const GridPoint& point : outline) {
-        frame.mDepthM = std::min(frame.mDepthM, ExtentAt(frame, outline, frame.AcrossOf(point)));
-    }
+    frame.mDepthM = DepthOf(frame, outline);
     return frame;
 }
 

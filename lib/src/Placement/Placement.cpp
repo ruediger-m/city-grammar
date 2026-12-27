@@ -7,6 +7,7 @@
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
+#include "Placement/JoinLand.hpp"
 #include "Placement/LotFrame.hpp"
 #include "Rules/BuildingValues.hpp"
 #include "Rules/Evaluation.hpp"
@@ -123,6 +124,23 @@ bool SameResult(const NumberOrWord& first, const NumberOrWord& second) noexcept 
     return firstNumber != nullptr && secondNumber != nullptr && *firstNumber == *secondNumber;
 }
 
+// Whether `sizeM` fits into `roomM`, both in metres. The corners of a Lot are rounded to the grid,
+// so a Lot along a slanted street is up to about kRoundingGu narrower or wider than it was meant to
+// be, and so much missing doesn't count. Neither do the last digits of a sum of sizes.
+bool Fits(double sizeM, double roomM) noexcept {
+    return sizeM - roomM <= GuToMetres(kRoundingGu);
+}
+
+// Whether `area`, where a building overlaps another or reaches outside its Lot, is no more than
+// rounding explains, as CheckLayout tells: nothing of it is left once it is shrunk by kRoundingGu.
+bool IsRounding(const Rings& area) noexcept {
+    if (area.empty()) {
+        return true;
+    }
+    const std::optional<Rings> shrunk = OffsetRings(area, -kRoundingGu, OffsetJoin::Mitre);
+    return shrunk.has_value() && shrunk->empty();
+}
+
 std::span<const Ring> One(const Ring& ring) noexcept {
     return {&ring, 1};
 }
@@ -157,8 +175,6 @@ public:
           mKind(file.mDistrictKinds[kind]), mFrame(frame), mFacts(std::move(facts)), mPlace(place),
           mEvaluator(file, kind, settings.mSeed),
           mMarginM(kPushM + (frame.mRightM - frame.mLeftM) + (frame.mBackM - frame.mFrontM)) {
-        const std::optional<Rings> grown = OffsetRings(mLot.mArea, kRoundingGu, OffsetJoin::Mitre);
-        mLotGrown = grown.value_or(mLot.mArea);
         for (const KeptChoice& kept : mLot.mKeptChoices) {
             for (std::size_t choice = 0; choice < mKind.mChoices.size(); ++choice) {
                 const ChoiceDefinition& definition = mKind.mChoices[choice];
@@ -211,17 +227,11 @@ public:
             if (pieces.empty()) {
                 continue;
             }
-            std::optional<std::vector<Rings>> areas =
-                BooleanAreas(BooleanOperation::Union, pieces, {});
+            std::optional<std::vector<Rings>> areas = JoinLand(pieces);
             // When Clipper2 fails, which on the grid is our bug, this open land is left out.
             for (Rings& area : areas.value_or(std::vector<Rings>{})) {
-                Tidy(area);
-                if (!area.empty()) {
-                    placement.mOpenLand.push_back(OpenLand{.mKind = kind,
-                                                           .mBlock = block,
-                                                           .mLot = mLotIndex,
-                                                           .mArea = std::move(area)});
-                }
+                placement.mOpenLand.push_back(OpenLand{
+                    .mKind = kind, .mBlock = block, .mLot = mLotIndex, .mArea = std::move(area)});
             }
         }
         for (Path& line : mWallLines) {
@@ -352,14 +362,14 @@ private:
         return *word == "right";
     }
 
-    // A size in metres from `calculation` at `place`, or none when it gives no value or is below
-    // 0.
+    // A size in metres from `calculation` at `place`, or none when it gives no value or is below 0
+    // by more than rounding explains.
     std::optional<double> SizeOf(const Calculation& calculation, const Place& place) {
         const std::optional<double> size = mEvaluator.Calculate(calculation, mFacts, place);
-        if (!size.has_value() || *size < 0.0) {
+        if (!size.has_value() || !Fits(0.0, *size)) {
             return std::nullopt;
         }
-        return size;
+        return std::max(*size, 0.0);
     }
 
     // Carries out the cut `rule` on `piece`, the case `here` of `source`. Returns whether the cut
@@ -412,7 +422,7 @@ private:
             if (cutPart.mKind == SizeKind::Rectangle) {
                 CITY_GRAMMAR_ASSERT(cutPart.mSizes.size() == 2, "a rectangle has two sizes");
                 const std::optional<double> cross = SizeOf(cutPart.mSizes.back(), place);
-                if (!cross.has_value() || *cross > width) {
+                if (!cross.has_value() || !Fits(*cross, width)) {
                     return false;
                 }
                 one.mCrossM = cross;
@@ -421,7 +431,7 @@ private:
             fixedM += *size;
             sized.push_back(one);
         }
-        if (fixedM > length) {
+        if (!Fits(fixedM, length)) {
             return false;
         }
 
@@ -493,12 +503,14 @@ private:
         for (std::size_t i = 0; i < laid.size(); ++i) {
             last = laid[i].mSizeM > 0.0 ? i : last;
         }
-        const bool fillsEnd = greenM <= 0.0;
+        // A strip as thin as rounding isn't land of its own: the last part takes it.
+        const bool fillsEnd = Fits(greenM, 0.0);
         double atM = 0.0;
         for (std::size_t i = 0; i < laid.size() && !mError.has_value(); ++i) {
             const Laid& one = laid[i];
-            const double beginM = atM;
-            atM += one.mSizeM;
+            // Never beyond the piece, where fixed sizes are too long by rounding.
+            const double beginM = std::min(atM, length);
+            atM = std::min(atM + one.mSizeM, length);
             if (one.mSizeM <= 0.0) {
                 continue;
             }
@@ -520,9 +532,9 @@ private:
                 // `a x b` lies at the start of the other way: at the front of an `across` cut and
                 // at the `from` side of a `back` cut. The land beside it stays green.
                 const double crossM = *one.mCrossM;
-                const bool full = crossM >= width;
+                const bool full = Fits(width, crossM);
                 Piece beside =
-                    Along(sub, !across, !across && *fromRight, crossM, width, false, true);
+                    Along(sub, !across, !across && *fromRight, crossM, width, crossM <= 0.0, true);
                 sub = Along(sub, !across, !across && *fromRight, 0.0, crossM, true, full);
                 if (!full) {
                     MakeOpenLand(OpenLandKind::Green, beside);
@@ -617,8 +629,8 @@ private:
     // reaches across the whole Lot takes the Lot's shape, and any other has to be a rectangle that
     // lies on the Lot.
     [[nodiscard]] std::optional<Ring> OutlineOf(const Piece& piece) const {
-        if (piece.mRightM - piece.mLeftM < kLeastBuildingSideM ||
-            piece.mBackM - piece.mFrontM < kLeastBuildingSideM) {
+        if (!Fits(kLeastBuildingSideM, piece.mRightM - piece.mLeftM) ||
+            !Fits(kLeastBuildingSideM, piece.mBackM - piece.mFrontM)) {
             return std::nullopt;
         }
         Rings area;
@@ -632,10 +644,9 @@ private:
             area = areas->front();
         } else {
             area = Rings{RectangleOf(piece, false)};
-            // Within the rounding of the Lot's slanted edges, the rectangle still lies on it.
             const std::optional<Rings> outside =
-                Boolean(BooleanOperation::Difference, area, mLotGrown);
-            if (!outside.has_value() || !outside->empty()) {
+                Boolean(BooleanOperation::Difference, area, mLot.mArea);
+            if (!outside.has_value() || !IsRounding(*outside)) {
                 return std::nullopt;
             }
         }
@@ -653,15 +664,7 @@ private:
         for (const PlacedBuilding& other : mBuildings) {
             const std::optional<Rings> common =
                 Boolean(BooleanOperation::Intersection, One(outline), One(other.mOutline));
-            if (!common.has_value()) {
-                return true;
-            }
-            if (common->empty()) {
-                continue;
-            }
-            const std::optional<Rings> shrunk =
-                OffsetRings(*common, -kRoundingGu, OffsetJoin::Mitre);
-            if (!shrunk.has_value() || !shrunk->empty()) {
+            if (!common.has_value() || !IsRounding(*common)) {
                 return true;
             }
         }
@@ -798,7 +801,6 @@ private:
     Place mPlace;
     Evaluator mEvaluator;
     double mMarginM;
-    Rings mLotGrown = {};
     // Whether the side shared with the partner is the right one; none without a partner.
     std::optional<bool> mPairedSideIsRight = std::nullopt;
     std::size_t mParts = 0;

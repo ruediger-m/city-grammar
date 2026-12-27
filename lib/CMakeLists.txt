@@ -43,6 +43,8 @@ target_sources(
         src/Layout/LayoutMeasures.hpp
         src/Layout/StreetLand.cpp
         src/Layout/StreetLand.hpp
+        src/Placement/JoinLand.cpp
+        src/Placement/JoinLand.hpp
         src/Placement/LotFrame.cpp
         src/Placement/LotFrame.hpp
         src/Placement/Placement.cpp

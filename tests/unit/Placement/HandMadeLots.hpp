@@ -1,8 +1,10 @@
 #pragma once
 
 #include "Geometry/Grid.hpp"
+#include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -86,6 +88,37 @@ inline Layout MakeLots(const LotsSpec& spec) {
                                                         static_cast<double>((i + 1) * spec.mWidthM),
                                                         static_cast<double>(spec.mDepthM))},
                                    .mPartner = partner});
+    }
+    return layout;
+}
+
+/// `layout` turned around the origin so that east points along (`east`, `north`), its points
+/// rounded to the grid, so that its rectangles are only rectangles up to rounding, as those of a
+/// generated Layout are. `east`, `north` and `length` are a Pythagorean triple.
+inline Layout Turned(Layout layout, double east, double north, double length) {
+    const auto turn = [&](GridPoint& point) {
+        const double eastM = CityGrammar::Detail::GuToMetres(point.mEast);
+        const double northM = CityGrammar::Detail::GuToMetres(point.mNorth);
+        point = AtM(((eastM * east) - (northM * north)) / length,
+                    ((eastM * north) + (northM * east)) / length);
+    };
+    const auto turnArea = [&](CityGrammar::Detail::Rings& area) {
+        for (Ring& ring : area) {
+            std::ranges::for_each(ring, turn);
+        }
+        CityGrammar::Detail::MakeCanonicalArea(area);
+    };
+    for (Street& street : layout.mStreets) {
+        std::ranges::for_each(street.mCentreLine, turn);
+    }
+    for (District& district : layout.mDistricts) {
+        turnArea(district.mOutline);
+    }
+    for (Block& block : layout.mBlocks) {
+        turnArea(block.mArea);
+    }
+    for (Lot& lot : layout.mLots) {
+        turnArea(lot.mArea);
     }
     return layout;
 }
