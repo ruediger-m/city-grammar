@@ -115,16 +115,17 @@ function assign(S, cells, ph, out) {
 }
 
 function laterPhase(S, ph, last) {
-  const idx = S.phases.length, before = S.total, kinds = Object.entries(ph.kinds), main = kinds[0][0], era = KINDS[main].era; ph = { grow: 'round', split: 'sides', ...ph };
+  const idx = S.phases.length, before = S.total, kinds = Object.entries(ph.kinds), main = kinds[0][0], era = KINDS[main].era; ph = { grow: 'along', split: 'sides', park: 'old', edge: 'rows', ...ph }; // chosen by the owner
   const gross = 1 / kinds.reduce((t, [k, s]) => t + s / KINDS[k].gross, 0), need0 = ph.target / gross * 1e4, rO = Math.sqrt(area(S.O) / Math.PI), wb = ph.border || (era === 'v' ? 9 : 16); S.mw = era === 'v' ? 12 : S.mainW;
   prepareMains(S, Math.sqrt((need0 + area(S.O)) / Math.PI) * .95);
   const M = S.mains, all = M.map((_, i) => i), dMin = era === 'v' ? 165 : 170, dMax = era === 'v' ? 300 : 520, areaAt = (ks, R, part) => region(S, ks, R, ph, part).reduce((t, x) => t + sum(x.polys), 0);
   const solve = (ks, A, part) => { let lo = 40, hi = 3000; for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; areaAt(ks, m, part) < A ? lo = m : hi = m; } return (lo + hi) / 2; };
   const mid = k => { const a = ang(sub(M[k].q, S.center)); return a + (norm(ang(sub(M[(k + 1) % M.length].q, S.center)) - a) || TAU) / 2; }, depthOf = (ks, R) => ks.reduce((t, k) => t + R - rayOut(S.center, dirOf(mid(k)), S.O), 0) / ks.length;
   let ks = all, part = 0, pref = ph.side !== undefined ? ph.side : rnd(S.o.seed, 'side', idx) * TAU, need = need0;
-  const off = k => Math.abs(norm(mid(k) - pref + Math.PI) - Math.PI);
+  const off = k => Math.abs(norm(mid(k) - pref + Math.PI) - Math.PI) / Math.PI * (ph.side !== undefined ? 9 : .5) + rayOut(S.center, dirOf(mid(k)), S.O) / rO; // the side where the edge is nearest to the Centre comes first, with some chance
   if (ph.grow === 'side' || depthOf(all, solve(all, need0)) < dMin) { // too thin all round: take as few sides as possible
-    const order = all.slice().sort((a, b) => off(a) - off(b)); ks = [order[0]]; while (ks.length < M.length && depthOf(ks, solve(ks, need0)) > dMax) { const l = (ks[0] + M.length - 1) % M.length, r = (ks[ks.length - 1] + 1) % M.length; if (ks.includes(l) && ks.includes(r)) break; off(l) < off(r) || ks.includes(r) ? ks.unshift(l) : ks.push(r); }
+    // land between a Main Street and its fork starts outside the old edge: it has to wait until a side next to it is built
+    const joined = k => or([offset([S.O], 3)[0], ...region(S, [k], rayOut(S.center, dirOf(mid(k)), S.O) + 250, ph).flatMap(x => x.polys)]).filter(p => Math.abs(area(p)) > 500).length === 1, order = all.filter(joined).sort((a, b) => off(a) - off(b)); if (!order.length) order.push(...all); ks = [order[0]]; while (ks.length < M.length && depthOf(ks, solve(ks, need0)) > dMax) { const l = (ks[0] + M.length - 1) % M.length, r = (ks[ks.length - 1] + 1) % M.length; if (ks.includes(l) && ks.includes(r)) break; off(l) < off(r) || ks.includes(r) ? ks.unshift(l) : ks.push(r); }
     if (ks.length === 1) { const d = dMin * 1.5, r0 = rayOut(S.center, dirOf(mid(ks[0])), S.O) + d; if (areaAt(ks, r0) > need0 * 1.15) { let lo = .12, hi = 1; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; areaAt(ks, r0, m) < need0 ? lo = m : hi = m; } part = hi; } }
   }
   let best = null; const tries = S.o.correct === false ? 1 : era === 'v' ? 9 : 5; // correct the outline with what the streets and Blocks leave, not with Lots
@@ -172,8 +173,8 @@ const kinds_ = (ph, e) => Object.entries(ph.kinds).reduce((t, [k, s]) => t + (KI
 
 // ---------- Amenities of a later Phase ----------
 function amenities(S, ph, cells, blocks, park, before, idx) {
-  const n = {}, list = [], R = (...k) => rnd(S.o.seed, 'am', idx, ...k), rank = ph.rank !== undefined ? ph.rank : S.o.borough ? 3 : rankOf(before + ph.target), cap = {}, used = {}, land = {}; let main = 0;
-  for (const c of cells) land[c.kind] = (land[c.kind] || 0) + area(c.p); for (const [k, s] of Object.entries(ph.kinds)) for (const [a, per] of Object.entries(KINDS[k].need)) n[a] = (n[a] || 0) + ph.target * s / per; for (const a in n) n[a] = Math.round(n[a]);
+  const n = {}, list = [], R = (...k) => rnd(S.o.seed, 'am', idx, ...k), rank = ph.rank !== undefined ? ph.rank : S.o.borough ? 3 : Math.max(S.phases[0].town ? 1 : 0, rankOf(before + ph.target)), cap = {}, used = {}, land = {}; let main = 0;
+  for (const c of cells) land[c.kind] = (land[c.kind] || 0) + area(c.p); for (const [k, s] of Object.entries(ph.kinds)) for (const [a, per] of Object.entries(KINDS[k].need)) n[a] = (n[a] || 0) + ph.target * s / per; S.due ||= {}; S.given ||= {}; const own = {}; for (const a in n) { own[a] = n[a]; n[a] = S.o.count === 'settlement' ? Math.max(0, Math.round((S.due[a] || 0) + n[a]) - (S.given[a] || 0)) : Math.round(n[a]); }
   if (park) { used[park.c.kind] = area(park.p); list.push({ k: 'park', p: park.p, c: park.c }); }
   const g = kinds_(ph, 'g'), con = kinds_(ph, 'c'), free = f => blocks.filter(b => !b.kind && b.p.length > 2 && f(b)), room = (b, A) => { const k = b.cell.kind, u = (used[k] || 0) + A; if (u > land[k] * (S.o.cap || .25)) return false; used[k] = u; return true; }, by = (l, f) => l.sort((a, b) => f(a) - f(b)), missed = [];
   const whole = (b, k) => { if (!b || !room(b, b.A)) { missed.push(k); return null; } b.kind = k; const z = { k, p: b.p, c: b.cell, b }; list.push(z); return z; };
@@ -197,13 +198,13 @@ function amenities(S, ph, cells, blocks, park, before, idx) {
     for (let i = 0; i < (n.kindergarten || 0); i++) part(by(free(b => C_(b) && !b.blind && b.A > 6000), b => (b.main ? 200 : 0) + 200 * R('ki', i, b.id))[0], 'kindergarten', 45); }
   // the village edge places its own three on Lots
   const vc = cells.filter(c => KINDS[c.kind].era === 'v'); if (vc.length) { const nv = ph.target * kinds_(ph, 'v'); vc.sort((a, b) => area(b.p) - area(a.p)); vc.forEach(c => c.o.want = { basin: 0, play: 0, kinder: 0 }); if (nv >= 12) { vc[0].o.want.basin = 1; } for (let i = 0; i < Math.round(nv / 90); i++) vc[i % vc.length].o.want.play++; for (let i = 0; i < Math.round(nv / 200); i++) vc[i % vc.length].o.want.kinder++; }
-  return { list, main, missed, rank, asked: n, used, land };
+  return { own, list, main, missed, rank, asked: n, used, land };
 }
 
 // ---------- Lots and Placement of one Phase, and everything that is drawn ----------
 function finish(S, ph, L, ks, part, wb, idx, before, last) {
   const first = S.buildings.length, R = (...k) => rnd(S.o.seed, 'fin', idx, ...k), push = (r, k, l, x) => S.buildings.push({ r: [r], k, l, phase: idx, ...x }), rank = L.am.rank;
-  S.rings.push(minus([L.O2], [S.O])); S.greens.push(...L.scraps); Object.assign(S.once, S.onceNow); S.onceNow = {};
+  S.rings.push(minus([L.O2], [S.O])); S.greens.push(...L.scraps); Object.assign(S.once, S.onceNow); for (const a in L.am.own) S.due[a] = (S.due[a] || 0) + L.am.own[a]; for (const z of L.am.list) { const k = z.k === 'market hall' ? 'market' : z.k; if (k !== 'churchyard') S.given[k] = (S.given[k] || 0) + 1; if (z.church) S.given.church = (S.given.church || 0) + 1; } S.onceNow = {};
   const fat = (rest, d) => offset(offset(rest, -d), d - .5).filter(p => Math.abs(area(p)) > 60);
   for (const s of S.snaps) if (s.from) S.streets.push(strip(s.from, s.q, s.w, 2));
   S.mains.forEach((m, k) => { if (L.mains[k]) S.rings.push(minus(or(lineBody(L.mains[k], S.mw)), [S.O])); });
@@ -217,7 +218,7 @@ function finish(S, ph, L, ks, part, wb, idx, before, last) {
     S.lots.push(...out.lots.map(l => ({ p: l.p }))); S.trees.push(...out.trees); S.play.push(...out.play); S.paths.push(...out.paths);
     for (const w of out.greenWays) { const u = unit(sub(w.p[1], w.p[0])), n = left(u); S.greens.push(...and([c.p], [strip(w.p[0], w.p[1], w.w - 18)])); for (let t = 8; t < len(sub(w.p[1], w.p[0])); t += 10) for (const y of [-15, -7, 7, 15]) { const q = add(add(w.p[0], u, t), n, y); if (inside(c.p, q)) S.trees.push(q); } }
     S.inner.push(...out.streets.map(s => ({ ...s, cell: c }))); }
-  for (const z of L.am.list) if (!z.done) build(S, z, R, idx, rank, push); S.park = L.park || S.park; S.sites.push(...L.am.list.filter(z => z.p).map(z => ({ k: z.k, p: z.p, phase: idx })));
+  for (const z of L.am.list) if (!z.done) build(S, z, R, idx, rank, push); S.park = L.park || S.park; S.sites.push(...L.am.list.filter(z => z.p).map(z => ({ k: z.k, p: z.p, phase: idx, church: z.church })));
   // land between the streets that belongs to no Block turns green
   { const v = L.cells.every(c => KINDS[c.kind].era === 'v'); for (const c of L.cells) if (KINDS[c.kind].era === 'v') S.greens.push(...fat(minus([c.p], c.out.blocks.map(b => b.p)), 4.6)); const taken = [...S.squares, ...L.cells.flatMap(c => KINDS[c.kind].era === 'v' ? [c.p] : c.out.blocks.map(b => b.p)), ...L.am.list.filter(z => z.p).map(z => z.p), ...L.scraps, ...L.cells.flatMap(c => c.out.greenWays.map(w => strip(w.p[0], w.p[1], w.w)))]; S.islands.push(fat(minus(minus([L.O2], [S.O]), taken), v ? 7.5 : 14.5)); }
   // ends of streets at the new edge: the next Phase can continue them
@@ -245,7 +246,7 @@ function build(S, z, R, idx, rank, push) {
 }
 
 function generate(o) {
-  const S = { o: { seed: 1, ragged: .16, ...o }, mainW: 24, buildings: [], streets: [], rings: [], islands: [], lots: [], greens: [], courts: [], squares: [], plazas: [], parks: [], cemeteries: [], basins: [], water: [], trees: [], walls: [], play: [], paths: [], inner: [], phases: [], once: {}, onceNow: {}, forks: [], sites: [], failed: [], tipSquares: 0, total: 0 };
+  const S = { o: { seed: 1, ragged: .16, tips: 'square', count: 'phase', ...o }, mainW: 24, buildings: [], streets: [], rings: [], islands: [], lots: [], greens: [], courts: [], squares: [], plazas: [], parks: [], cemeteries: [], basins: [], water: [], trees: [], walls: [], play: [], paths: [], inner: [], phases: [], once: {}, onceNow: {}, forks: [], sites: [], failed: [], tipSquares: 0, total: 0 };
   if (o.mainW) S.mainW = o.mainW; firstPhase(S, o.phases[0]); S.total = S.phases[0].made; if (S.phases[0].town) S.once.townhall = 1;
   o.phases.slice(1).forEach((p, i, a) => laterPhase(S, p, i === a.length - 1));
   // roads through the fields, or the streets of the city around a Borough
