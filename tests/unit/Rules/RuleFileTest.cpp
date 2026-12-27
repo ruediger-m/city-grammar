@@ -26,6 +26,7 @@ using CityGrammar::Detail::ChoicePer;
 using CityGrammar::Detail::ConditionKind;
 using CityGrammar::Detail::CutDirection;
 using CityGrammar::Detail::DistrictKind;
+using CityGrammar::Detail::MainBuildingsPer;
 using CityGrammar::Detail::NameKind;
 using CityGrammar::Detail::ReadRuleFile;
 using CityGrammar::Detail::RuleDefinition;
@@ -1145,6 +1146,123 @@ TEST(RuleFile, ChecksTheAmenityOfALotOrBuilding) {
         kSmall, lot,
         "Lot = [{ when = \"building.amenity is court\", do = \"Front\" }, { do = \"Green\" }]");
     ExpectMistake(inPlacement, Find(inPlacement, "building.amenity"), "can't be used here");
+}
+
+// ---- How many Main Buildings fit
+
+// kSmall with `main_buildings_per_100_m` in town, and village based on town with `own` added.
+std::string WithMainBuildings(std::string_view own = {}) {
+    return Replace(kSmall, "[town]\n", "[town]\nmain_buildings_per_100_m = 4.3\n") +
+           std::format("\n[village]\nbased_on = \"town\"\n{}", own);
+}
+
+TEST(RuleFile, ReadsHowManyMainBuildingsFitPer100MOrPerHectare) {
+    const Result<RuleFile> per100M = ReadRuleFile(WithMainBuildings());
+    ASSERT_TRUE(per100M.has_value()) << per100M.error().mMessage;
+    const auto& town = per100M->mDistrictKinds.at(0).mMainBuildingsFit;
+    ASSERT_TRUE(town.has_value());
+    EXPECT_EQ(town->mPer, MainBuildingsPer::HundredMetresOfStreetFront);
+    EXPECT_EQ(town->mCount.mValue, 4.3);
+    EXPECT_EQ(town->mCount.mPosition.mLine, 9);
+    EXPECT_EQ(town->mCount.mPosition.mColumn, 28);
+
+    const std::string hectare =
+        Replace(kSmall, "[town]\n", "[town]\nmain_buildings_per_hectare = 12\n");
+    const Result<RuleFile> perHectare = ReadRuleFile(hectare);
+    ASSERT_TRUE(perHectare.has_value()) << perHectare.error().mMessage;
+    const auto& fit = perHectare->mDistrictKinds.at(0).mMainBuildingsFit;
+    ASSERT_TRUE(fit.has_value());
+    EXPECT_EQ(fit->mPer, MainBuildingsPer::HectareOfBlocks);
+    EXPECT_EQ(fit->mCount.mValue, 12.0);
+}
+
+TEST(RuleFile, AcceptsADistrictKindThatSaysNothingAboutHowManyMainBuildingsFit) {
+    const Result<RuleFile> read = ReadRuleFile(kSmall);
+    ASSERT_TRUE(read.has_value());
+    EXPECT_FALSE(read->mDistrictKinds.at(0).mMainBuildingsFit.has_value());
+}
+
+TEST(RuleFile, TakesOverHowManyMainBuildingsFitUnlessTheDistrictKindSaysItself) {
+    // Taken over.
+    const Result<RuleFile> taken = ReadRuleFile(WithMainBuildings());
+    ASSERT_TRUE(taken.has_value()) << taken.error().mMessage;
+    const auto& takenFit = taken->mDistrictKinds.at(1).mMainBuildingsFit;
+    ASSERT_TRUE(takenFit.has_value());
+    EXPECT_EQ(takenFit->mPer, MainBuildingsPer::HundredMetresOfStreetFront);
+    EXPECT_EQ(takenFit->mCount.mValue, 4.3);
+    EXPECT_EQ(takenFit->mCount.mPosition.mLine, 9);
+
+    // Replaced by the same key.
+    const Result<RuleFile> same = ReadRuleFile(WithMainBuildings("main_buildings_per_100_m = 7\n"));
+    ASSERT_TRUE(same.has_value()) << same.error().mMessage;
+    const auto& sameFit = same->mDistrictKinds.at(1).mMainBuildingsFit;
+    ASSERT_TRUE(sameFit.has_value());
+    EXPECT_EQ(sameFit->mPer, MainBuildingsPer::HundredMetresOfStreetFront);
+    EXPECT_EQ(sameFit->mCount.mValue, 7.0);
+    EXPECT_EQ(same->mDistrictKinds.at(0).mMainBuildingsFit->mCount.mValue, 4.3);
+
+    // Replaced by the other key, which is no mistake.
+    const Result<RuleFile> other =
+        ReadRuleFile(WithMainBuildings("main_buildings_per_hectare = 11.9\n"));
+    ASSERT_TRUE(other.has_value()) << other.error().mMessage;
+    const auto& otherFit = other->mDistrictKinds.at(1).mMainBuildingsFit;
+    ASSERT_TRUE(otherFit.has_value());
+    EXPECT_EQ(otherFit->mPer, MainBuildingsPer::HectareOfBlocks);
+    EXPECT_EQ(otherFit->mCount.mValue, 11.9);
+}
+
+TEST(RuleFile, RejectsBothWaysOfSayingHowManyMainBuildingsFitInOneDistrictKind) {
+    // At the one that stands later, whichever key it is.
+    const std::string both =
+        WithMainBuildings("main_buildings_per_hectare = 11.9\nmain_buildings_per_100_m = 7\n");
+    const Error error = ExpectMistake(both, Find(both, "main_buildings_per_100_m = 7"),
+                                      "a District Kind has `main_buildings_per_100_m` or "
+                                      "`main_buildings_per_hectare`, not both");
+    EXPECT_EQ(error.mKeyPath, "village.main_buildings_per_100_m");
+    const std::string inTown = Replace(WithMainBuildings(), "\n[town.choices]",
+                                       "main_buildings_per_hectare = 2\n\n[town.choices]");
+    const Error townError =
+        ExpectMistake(inTown, Find(inTown, "main_buildings_per_hectare"), "not both");
+    EXPECT_EQ(townError.mKeyPath, "town.main_buildings_per_hectare");
+}
+
+TEST(RuleFile, RejectsAWrongNumberOfMainBuildingsThatFit) {
+    const std::string_view key = "main_buildings_per_100_m = 4.3";
+    const std::string zero = Replace(WithMainBuildings(), key, "main_buildings_per_100_m = 0");
+    const Error error =
+        ExpectMistake(zero, Find(zero, "0\n"), "`main_buildings_per_100_m` must be above 0, not 0");
+    EXPECT_EQ(error.mKeyPath, "town.main_buildings_per_100_m");
+    const std::string negative =
+        Replace(WithMainBuildings(), key, "main_buildings_per_100_m = -4.3");
+    ExpectMistake(negative, Find(negative, "-4.3"),
+                  "`main_buildings_per_100_m` must be above 0, not -4.3");
+    const std::string text =
+        Replace(WithMainBuildings(), key, "main_buildings_per_100_m = \"4.3\"");
+    ExpectMistake(text, Find(text, "\"4.3\""),
+                  "`main_buildings_per_100_m` is a plain number, not a text");
+    const std::string calculation =
+        Replace(WithMainBuildings(), key, "main_buildings_per_100_m = \"2 * 2\"");
+    ExpectMistake(calculation, Find(calculation, "\"2 * 2\""), "not a text");
+    const std::string cases =
+        Replace(WithMainBuildings(), key,
+                "main_buildings_per_100_m = [{ when = \"rank is village\", do = 4 }, { do = 3 }]");
+    ExpectMistake(cases, Find(cases, "[{"),
+                  "`main_buildings_per_100_m` is one plain number, not a list of cases");
+    const std::string hectare = WithMainBuildings("main_buildings_per_hectare = -1\n");
+    ExpectMistake(hectare, Find(hectare, "-1"),
+                  "`main_buildings_per_hectare` must be above 0, not -1");
+    const std::string table =
+        Replace(WithMainBuildings(), key, "main_buildings_per_100_m = { a = 1 }");
+    ExpectMistake(table, Find(table, "{ a"), "`main_buildings_per_100_m` must be a number");
+}
+
+TEST(RuleFile, SuggestsTheRightKeyForHowManyMainBuildingsFit) {
+    const std::string typo = Replace(WithMainBuildings(), "main_buildings_per_100_m = 4.3",
+                                     "main_buildings_per_100m = 4.3");
+    const Error error = ExpectMistake(typo, Find(typo, "main_buildings_per_100m"),
+                                      "no key called `main_buildings_per_100m`. Did you mean "
+                                      "`main_buildings_per_100_m`?");
+    EXPECT_EQ(error.mKeyPath, "town.main_buildings_per_100m");
 }
 
 } // namespace

@@ -218,6 +218,24 @@ struct AmenityDefinition {
     Cases<Calculation> mAreaSquareM = {};
 };
 
+/// What a count of Main Buildings that fit is counted on.
+enum class MainBuildingsPer : std::uint8_t {
+    /// `main_buildings_per_100_m`: 100 m of street front. A Block has a front on each of its sides
+    /// that lies on a street.
+    HundredMetresOfStreetFront,
+    /// `main_buildings_per_hectare`: a hectare of Blocks, without the streets.
+    HectareOfBlocks,
+};
+
+/// How many Main Buildings of a District Kind fit, so that Growth can tell how much land a Phase
+/// takes before any Lot exists.
+struct MainBuildingsFit {
+    /// What they are counted on.
+    MainBuildingsPer mPer = MainBuildingsPer::HundredMetresOfStreetFront;
+    /// How many fit on it: a plain number above 0.
+    Located<double> mCount = {};
+};
+
 /// The number of storeys: a calculation, or shares whose results are all numbers.
 using Storeys = std::variant<Calculation, Shares>;
 
@@ -235,6 +253,9 @@ struct DistrictKind {
     std::optional<Technique> mLots = std::nullopt;
     /// Its choices: those it takes over in their order, then its own.
     std::vector<ChoiceDefinition> mChoices = {};
+    /// How many Main Buildings fit, if the file says. A District Kind with `based_on` takes it over
+    /// unless it has one of the two keys itself.
+    std::optional<MainBuildingsFit> mMainBuildingsFit = std::nullopt;
     /// How many storeys its buildings have, empty when the file says nothing.
     Cases<Storeys> mStoreys = {};
     /// How many storeys its buildings have at most, empty when the file says nothing.
