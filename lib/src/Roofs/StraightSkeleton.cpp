@@ -478,7 +478,7 @@ struct WaveVertex {
     bool mAlive = true;
     // The number of changes of speed before it started, which gives the parts of the faces on
     // either side of it: it stops where one of them changes.
-    std::size_t mPhase = 0;
+    std::size_t mSpeedChangesDone = 0;
 };
 
 struct Node {
@@ -581,7 +581,7 @@ struct HeightMap {
 };
 
 // A change of the edges' speeds at a time of the clock, where a part of some faces ends.
-struct PhaseChange {
+struct SpeedChange {
     double mTime = 0.0;
     // Each edge's speed and part from then on.
     std::vector<double> mSpeeds;
@@ -593,7 +593,7 @@ struct PhaseChange {
 struct Schedule {
     std::vector<double> mSpeeds;
     std::vector<RoofPart> mParts;
-    std::vector<PhaseChange> mChanges;
+    std::vector<SpeedChange> mChanges;
     // Whether events may be tested exactly: every edge moves at 0 or 1 and never changes speed, so
     // its moving line sweeps one plane.
     bool mExact = true;
@@ -672,13 +672,13 @@ public:
         std::size_t changes = 0;
         while (!mFailed) {
             // A change of speeds comes after the events at its time.
-            if (mPhase < mChanges.size() &&
-                (mQueue.empty() || mQueue.top().mTime > mChanges[mPhase].mTime)) {
+            if (mSpeedChangesDone < mChanges.size() &&
+                (mQueue.empty() || mQueue.top().mTime > mChanges[mSpeedChangesDone].mTime)) {
                 if (std::none_of(mVertices.begin(), mVertices.end(),
                                  [](const WaveVertex& vertex) { return vertex.mAlive; })) {
                     break;
                 }
-                ChangePhase();
+                ChangeSpeeds();
                 continue;
             }
             if (mQueue.empty()) {
@@ -748,7 +748,7 @@ public:
                 roof.mArcs.push_back({.mFrom = vertex.mStartNode, .mTo = vertex.mEndNode});
             }
         }
-        for (const PhaseLine& line : mChangeLines) {
+        for (const RunChangeLine& line : mChangeLines) {
             roof.mChangeLines.push_back(
                 {.mFrom = line.mFrom, .mTo = line.mTo, .mEdge = line.mEdge});
         }
@@ -762,7 +762,7 @@ public:
 
 private:
     // A change line as the run makes it: with the parts below and above it.
-    struct PhaseLine {
+    struct RunChangeLine {
         std::size_t mFrom = 0;
         std::size_t mTo = 0;
         std::size_t mEdge = 0;
@@ -1331,7 +1331,7 @@ private:
         vertex.mStartNode = node;
         vertex.mStartTime = mNow;
         vertex.mStart = mNodes[node].mPosition;
-        vertex.mPhase = mPhase;
+        vertex.mSpeedChangesDone = mSpeedChangesDone;
         vertex.mTurn = TurnBetween(mLines[incoming], mLines[outgoing]);
         const std::optional<Vector> velocity = VelocityOf(vertex);
         mFailed = mFailed || !velocity;
@@ -1572,8 +1572,8 @@ private:
     // it is at its new speed, and each vertex next to an edge whose part changes stops at a node
     // and goes on from there, so that the nodes at the ends of each of the edge's pieces of the
     // wavefront make a change line. Every event is queued again, as the speeds have changed.
-    void ChangePhase() {
-        const PhaseChange& change = mChanges[mPhase];
+    void ChangeSpeeds() {
+        const SpeedChange& change = mChanges[mSpeedChangesDone];
         mNow = std::max(mNow, change.mTime);
         const std::vector<RoofPart> before = mParts.back();
         std::vector<bool> changed(mLines.size(), false);
@@ -1589,7 +1589,7 @@ private:
             }
         }
         mParts.push_back(change.mParts);
-        ++mPhase;
+        ++mSpeedChangesDone;
         const std::size_t count = mVertices.size();
         for (std::size_t index = 0; index < count; ++index) {
             const WaveVertex vertex = mVertices[index];
@@ -1649,7 +1649,7 @@ private:
             if (vertex.mEndNode == vertex.mStartNode) {
                 continue;
             }
-            const RoofPart part = mParts[vertex.mPhase][edge];
+            const RoofPart part = mParts[vertex.mSpeedChangesDone][edge];
             if (vertex.mIncoming == edge) {
                 sides.push_back(
                     {.mFrom = vertex.mStartNode, .mTo = vertex.mEndNode, .mPart = part});
@@ -1659,7 +1659,7 @@ private:
                     {.mFrom = vertex.mEndNode, .mTo = vertex.mStartNode, .mPart = part});
             }
         }
-        for (const PhaseLine& line : mChangeLines) {
+        for (const RunChangeLine& line : mChangeLines) {
             if (line.mEdge == edge) {
                 sides.push_back({.mFrom = line.mTo, .mTo = line.mFrom, .mPart = line.mBelow});
                 sides.push_back(
@@ -1770,11 +1770,11 @@ private:
     // where only equal coordinates are.
     double mFuzzyM = 0.0;
     // The changes of speed, and how many of them have happened.
-    std::vector<PhaseChange> mChanges;
-    std::size_t mPhase = 0;
+    std::vector<SpeedChange> mChanges;
+    std::size_t mSpeedChangesDone = 0;
     // Each edge's part at the start and after each change of speed.
     std::vector<std::vector<RoofPart>> mParts;
-    std::vector<PhaseLine> mChangeLines;
+    std::vector<RunChangeLine> mChangeLines;
     bool mFailed = false;
 };
 
@@ -1856,7 +1856,7 @@ std::pair<Schedule, HeightMap> UniformSchedule(std::span<const EdgeProfile> prof
     heights.mBreaks.push_back({.mTime = 0.0, .mHeightM = 0.0, .mSlope = uniform.mSlope});
     if (uniform.mChange) {
         const double time = uniform.mChange->mHeightM / uniform.mSlope;
-        PhaseChange change{.mTime = time, .mSpeeds = schedule.mSpeeds, .mParts = {}};
+        SpeedChange change{.mTime = time, .mSpeeds = schedule.mSpeeds, .mParts = {}};
         for (const EdgeProfile& profile : profiles) {
             change.mParts.push_back(profile.mWall ? RoofPart::Wall : RoofPart::SecondSlope);
         }
@@ -1888,7 +1888,7 @@ Schedule WeightedSchedule(std::span<const EdgeProfile> profiles) {
     std::sort(heightsM.begin(), heightsM.end());
     heightsM.erase(std::unique(heightsM.begin(), heightsM.end()), heightsM.end());
     for (const double heightM : heightsM) {
-        PhaseChange change{.mTime = heightM, .mSpeeds = {}, .mParts = {}};
+        SpeedChange change{.mTime = heightM, .mSpeeds = {}, .mParts = {}};
         for (const EdgeProfile& profile : profiles) {
             const RoofPart part = PartAbove(profile, heightM);
             change.mSpeeds.push_back(SpeedOf(profile, part));
