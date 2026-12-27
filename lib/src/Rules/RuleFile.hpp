@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -191,6 +192,27 @@ enum class AmenityWhere : std::uint8_t {
     FieldSide,
 };
 
+/// What stands on top of a church tower's walls.
+enum class TowerTop : std::uint8_t {
+    /// `saddle_roof`: a roof that slopes on two sides.
+    SaddleRoof,
+    /// `pyramid`
+    Pyramid,
+    /// `onion`
+    Onion,
+    /// `spire`
+    Spire,
+};
+
+/// The names of the tops of church towers in a Rule File, such as "spire", in the order of
+/// TowerTop.
+[[nodiscard]] std::span<const std::string_view> TowerTopNames() noexcept;
+
+/// A word of the file, read into `Word`, or shares whose results are all such words, still as
+/// they stand in the file.
+template <class Word>
+using WordOrShares = std::variant<Word, Shares>;
+
 /// A line of `amenities`: how many of one Amenity a District Kind gets, where, and how big.
 /// Without `one_per` and `at_most`, each Phase gets one. With both, `at_most` limits what `one_per`
 /// asks for.
@@ -216,6 +238,12 @@ struct AmenityDefinition {
     Cases<Calculation> mLengthM = {};
     /// Its area in square metres, empty when the file says nothing.
     Cases<Calculation> mAreaSquareM = {};
+    /// For a church, the height of the tower's walls in metres, without its top. Empty when the
+    /// file says nothing, and always for other Amenities.
+    Cases<Calculation> mTowerHeightM = {};
+    /// For a church, what stands on top of its tower. Empty when the file says nothing, and always
+    /// for other Amenities.
+    Cases<WordOrShares<TowerTop>> mTowerTop = {};
 };
 
 /// What a count of Main Buildings that fit is counted on.
@@ -260,6 +288,13 @@ struct DistrictKind {
     Cases<Storeys> mStoreys = {};
     /// How many storeys its buildings have at most, empty when the file says nothing.
     Cases<Calculation> mStoreysAtMost = {};
+    /// Which roof its buildings get, empty when the file says nothing. It is picked before
+    /// mRoofPitch.
+    Cases<WordOrShares<RoofKind>> mRoof = {};
+    /// The slope of its roofs as a rise over a run, 1 for 45 degrees, empty when the file says
+    /// nothing. A plain number in the file, also one in a text, is above 0. It counts only for
+    /// gabled and hipped roofs.
+    Cases<Calculation> mRoofPitch = {};
     /// The rules of Placement: those it takes over in their order, then its own.
     std::vector<RuleDefinition> mPlacementRules = {};
     /// The rules of Buildings: those it takes over in their order, then its own.

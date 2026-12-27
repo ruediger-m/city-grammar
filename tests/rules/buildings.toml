@@ -1,0 +1,34 @@
+format = 1
+era = "Test"
+
+# ---------- Dense tenements, with the roofs, facades and church of the spec ----------
+[tenements]
+lots = { technique = "strips", width = 18 }
+
+[tenements.placement]
+storeys    = "4"
+roof       = [{ when = "building.part is main_building", do = "50%: mansard | 25%: steep_to_street | 25%: gabled" }, { do = "gabled" }]
+roof_pitch = [{ when = "building.part is main_building", do = 0.75 }, { do = 0.32 }]
+Lot = "back { 12.5: Front | rest: Courtyard }"
+
+[tenements.buildings]
+StreetWall  = "up { 3.9: GroundFloor | 0.3: Band | repeat 3.5: Floor | 0.45: Cornice }"
+GroundFloor = "across { rest: Shops | 1.5: Door | 2.7: Gateway }"
+Floor       = [
+  { when = "storey.number is 2 and wall.faces is street", do = "across { rest: Plain | 2.7: Balcony | rest: Plain }" },
+  { do = "across { repeat 2.7: Window }" },
+]
+StreetRoof  = "across { repeat 2.7: Dormer }"
+
+[tenements.amenities]
+church = { one_per = 600, where = "square", width = 26, length = 50, tower_height = 37, tower_top = "spire" }
+
+# ---------- Rows: the same roof, with a slope of their own ----------
+[rows]
+based_on = "tenements"
+
+[rows.placement]
+roof_pitch = [{ when = "building.roof is hipped", do = 0.9 }, { when = "building.roof is mansard", do = 1.1 }, { do = 0.75 }]
+
+[rows.amenities]
+church = { where = "centre", tower_height = [{ when = "rank is big_city", do = 45 }, { do = "30 + 2" }], tower_top = [{ when = "rank is village", do = "saddle_roof" }, { do = "34%: saddle_roof | 33%: pyramid | 33%: onion" }] }
