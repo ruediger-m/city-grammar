@@ -387,7 +387,7 @@ TEST(ProfiledRoof, ARoofThatClosesWhereItsSlopeChangesHasNoUpperPiece) {
             const double depthM = depth / 2.0;
             const double ridgeM = depth * slope / 40.0;
             const Ring outline = Rectangle(0, 0, 40, depthM);
-            const EdgeProfile once{.mSlope = slope / 10.0};
+            const EdgeProfile once{.mSlope = slope / 10.0, .mChange = std::nullopt};
             // Changed at the ridge, and a micrometre below it.
             for (const double changeM : {ridgeM, ridgeM - 1e-6}) {
                 const EdgeProfile twice{.mSlope = slope / 10.0,
