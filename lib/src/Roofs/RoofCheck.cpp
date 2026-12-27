@@ -205,8 +205,6 @@ private:
     Tolerances mTolerances;
 };
 
-// Whether the skeleton's nodes and faces stand on the outline: the outline's points first, every
-// other node above them, and each face on its own edge, in its plane.
 // The plane of a face of the skeleton: vertical for a Vertical edge, and at the pitch otherwise.
 FacePlane PlaneOf(EdgeSpeed speed, double pitch) noexcept {
     return {.mVertical = speed == EdgeSpeed::Vertical, .mSlope = pitch};
@@ -234,6 +232,8 @@ bool PassesANodeTwice(const std::vector<std::size_t>& face, std::vector<std::siz
     return std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end();
 }
 
+// Whether the skeleton's nodes and faces stand on the outline: the outline's points first, every
+// other node above them, and each face on its own edge, in its plane.
 bool StandsOnItsEdges(const Ring& outline, const OutlineGeometry& geometry,
                       std::span<const EdgeSpeed> speeds, double pitch,
                       const StraightSkeleton& skeleton) {
