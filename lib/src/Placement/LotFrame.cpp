@@ -65,11 +65,11 @@ double SquaredDistanceToSegmentM(const GridPoint& point, const GridPoint& from,
     return (east * east) + (north * north);
 }
 
-// The squared length of an edge in square grid units, as a double: each difference is below 2^32,
-// so the result is exact enough to compare lengths, and the same on every system.
-double SquaredLength(const GridPoint& from, const GridPoint& to) noexcept {
-    const auto east = static_cast<double>(to.mEast - from.mEast);
-    const auto north = static_cast<double>(to.mNorth - from.mNorth);
+// The squared length of an edge in square grid units, exact: each difference is at most 2^31
+// (kGridLimitGu), so each square is at most 2^62 and their sum fits in 64 bits without a sign.
+std::uint64_t SquaredLength(const GridPoint& from, const GridPoint& to) noexcept {
+    const auto east = static_cast<std::uint64_t>(std::abs(to.mEast - from.mEast));
+    const auto north = static_cast<std::uint64_t>(std::abs(to.mNorth - from.mNorth));
     return (east * east) + (north * north);
 }
 
@@ -126,11 +126,11 @@ bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
 
 std::optional<LotFrame> FrameOfLot(const Ring& outline, std::span<const Ring> reach) noexcept {
     std::optional<std::size_t> front;
-    double frontLength = 0.0;
+    std::uint64_t frontLength = 0;
     for (std::size_t i = 0; i < outline.size(); ++i) {
         const GridPoint& from = outline[i];
         const GridPoint& to = outline[(i + 1) % outline.size()];
-        const double length = SquaredLength(from, to);
+        const std::uint64_t length = SquaredLength(from, to);
         if (length > frontLength && MiddleOnLand(reach, from, to)) {
             front = i;
             frontLength = length;
