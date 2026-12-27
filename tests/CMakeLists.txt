@@ -90,14 +90,19 @@ endforeach()
 
 # Writes the buildings of the tests side by side into one OBJ file, to look at by hand. Not a test:
 # city-grammar-buildings-obj <file.obj>.
-add_executable(city-grammar-buildings-obj tools/BuildingsObj.cpp unit/Buildings/ExampleBuildings.hpp)
+add_executable(
+    city-grammar-buildings-obj tools/BuildingsObj.cpp tools/ObjWriter.hpp
+        unit/Buildings/ExampleBuildings.hpp
+)
 target_include_directories(city-grammar-buildings-obj PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-buildings-obj PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-buildings-obj)
 
 # Writes the flat areas and both trees of the tests side by side into one OBJ file, to look at by
 # hand. Not a test: city-grammar-ground-obj <file.obj>.
-add_executable(city-grammar-ground-obj tools/GroundObj.cpp unit/Ground/ExampleAreas.hpp)
+add_executable(
+    city-grammar-ground-obj tools/GroundObj.cpp tools/ObjWriter.hpp unit/Ground/ExampleAreas.hpp
+)
 target_include_directories(city-grammar-ground-obj PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-ground-obj PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-ground-obj)
