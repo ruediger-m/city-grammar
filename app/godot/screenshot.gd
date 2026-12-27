@@ -2,9 +2,6 @@ extends Node
 ## Saves a picture of what the app starts with, then quits. The first argument after "--" is the
 ## path of the PNG. The exit code is 0 only if the picture shows something and Direct3D 12 drew it.
 
-const SIZE_PX := Vector2i(1280, 720)
-
-
 func _ready() -> void:
 	get_tree().quit(0 if await _save_picture() else 1)
 
@@ -22,7 +19,11 @@ func _save_picture() -> bool:
 
 	# Not the window: on GitHub's Windows machines the desktop is too small, and would crop it.
 	var view := SubViewport.new()
-	view.size = SIZE_PX
+	# The size of the window, from project.godot.
+	view.size = Vector2i(
+		ProjectSettings.get_setting("display/window/size/viewport_width"),
+		ProjectSettings.get_setting("display/window/size/viewport_height")
+	)
 	view.own_world_3d = true
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	view.add_child(load(ProjectSettings.get_setting("application/run/main_scene")).instantiate())
