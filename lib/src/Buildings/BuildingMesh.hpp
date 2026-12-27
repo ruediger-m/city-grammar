@@ -80,7 +80,8 @@ enum class PieceKind : std::uint8_t {
 /// the east, y up, z to the south.
 struct MeshPoint {
     std::array<float, 3> mPosition{};
-    /// Of unit length, pointing out of the building.
+    /// Of unit length, pointing out of the side that is seen: out of a building or a tree, or up
+    /// from a flat area.
     std::array<float, 3> mNormal{};
 };
 
