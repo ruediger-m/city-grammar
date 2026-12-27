@@ -1078,6 +1078,27 @@ TEST(RuleFile, RejectsMistakesInTheAmenities) {
     ExpectMistake(inSize, Find(inSize, "lot.corner"), "`lot.corner` can't be used here");
 }
 
+TEST(RuleFile, LetsTheSizeAndWhenOfAnAmenityAskTheSliders) {
+    const std::string sliders = Replace(WithAmenities(), "width = 60, when = \"rank is big_city\"",
+                                        "width = \"width * 3\", when = \"share > 10\"");
+    const Result<RuleFile> read = ReadRuleFile(sliders);
+    ASSERT_TRUE(read.has_value());
+    const AmenityDefinition& school = read->mDistrictKinds.at(0).mAmenities.at(0);
+    ASSERT_EQ(school.mWidthM.size(), 1U);
+    EXPECT_EQ(school.mWidthM[0].mDo.mValue.mKind, CalculationKind::Product);
+    ASSERT_TRUE(school.mWhen.has_value());
+    EXPECT_EQ(school.mWhen->mValue.mSides.at(0).mName.mKind, NameKind::Slider);
+}
+
+TEST(RuleFile, RejectsAOnePerThatIsNoNumberOrBelowZero) {
+    const std::string word = Replace(WithAmenities(), "one_per = 300", "one_per = \"many\"");
+    ExpectMistake(word, Find(word, "\"many\""), "`one_per` must be a number");
+    const std::string negative = Replace(WithAmenities(), "one_per = 300", "one_per = -5");
+    ExpectMistake(negative, Find(negative, "-5"), "`one_per` must be above 0, not -5");
+    const std::string zero = Replace(WithAmenities(), "one_per = 300", "at_most = 0");
+    ExpectMistake(zero, Find(zero, "0, where"), "`at_most` must be a whole number above 0");
+}
+
 TEST(RuleFile, NeedsWhereAndATableForAnAmenity) {
     const std::string noWhere = Replace(WithAmenities(), "where = \"side_street\", ", "");
     ExpectMistake(noWhere, Find(noWhere, "school ="), "the Amenity `school` needs `where`");
