@@ -90,6 +90,8 @@ text = "Rank"
 
 [node name="Rank" type="OptionButton" parent="RankRow"]
 size_flags_horizontal = 3
+tooltip_text = "Not connected yet"
+disabled = true
 item_count = 5
 popup/item_0/text = "From the Main Buildings"
 popup/item_0/id = 0
