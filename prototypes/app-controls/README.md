@@ -20,6 +20,6 @@ What is real and what is pretended:
 - `rules.js` has the Rule Files of `tests/rules/`, with more Sliders added.
 - Saving, opening and exporting only say what they would do. The river and the railway draw nothing.
 
-The numbers in the preset "Large town" are met only roughly, and it takes a few seconds.
+The preset "Large town" takes a few seconds.
 
 Files: `mock.js` has the state, the two views, the Sliders and the text field. `variants.js` has the arrangements.
