@@ -114,6 +114,27 @@ TEST(GlbChecks, PassesAGoodFile) {
     EXPECT_TRUE(problems.empty()) << problems.front();
 }
 
+// The other side of the edges that "a normal too long", "a normal too short" and "a rotation that
+// isn't 1 long" pin below.
+TEST(GlbChecks, AcceptsNormalsAndRotationsWithinTheirTolerance) {
+    for (const float normalZ : {1.0004F, 0.9996F}) {
+        Bytes binary = GoodBinary();
+        PutFloat(binary, 20, normalZ);
+        const std::vector<std::string> problems =
+            Problems(GlbChecks::PackText(std::string(kGoodJson), binary));
+        EXPECT_TRUE(problems.empty()) << normalZ << ": " << problems.front();
+    }
+    // 1 + 0.0014² is 1 + 9.8e-7 long, and 1 + 0.0015² would be 1 + 1.1e-6.
+    for (const std::string_view rotation : {"[0,1,0,0.0014]", "[0,1,0,0.0015]"}) {
+        Json::Value json = Parse(kGoodJson);
+        Set(Item(json, "nodes", 1), "rotation", rotation);
+        const std::vector<std::string> problems = Problems(GlbChecks::Pack(json, GoodBinary()));
+        EXPECT_EQ(Mentions(problems, "nodes[1].rotation: isn't 1 long"),
+                  rotation == "[0,1,0,0.0015]")
+            << rotation;
+    }
+}
+
 TEST(GlbChecks, FindsEachMistakeInTheJsonOrTheBuffer) {
     using Bin = std::optional<Bytes>;
     using V = Json::Value;
@@ -348,27 +369,6 @@ TEST(GlbChecks, ReadsUtf8AsTheStandardSaysIt) {
     EXPECT_FALSE(GlbChecks::IsUtf8("\xed\xa0\x80"));     // a surrogate
     EXPECT_FALSE(GlbChecks::IsUtf8("\xf4\x90\x80\x80")); // above U+10FFFF
     EXPECT_FALSE(GlbChecks::IsUtf8("\xc3"));             // cut short
-}
-
-TEST(Json, ReadsEscapesAndKeepsTheTextOfNumbers) {
-    const Json::Value value = Parse(R"({"a":"q\"b\\n\nu\u00fc\ud83c\udfe0","b":[2,2.0,-1e3]})");
-    EXPECT_EQ(value.Find("a")->mText, "q\"b\\n\nu\xc3\xbc\xf0\x9f\x8f\xa0");
-    const auto& numbers = value.Find("b")->mItems;
-    EXPECT_TRUE(numbers[0].IsWhole());
-    EXPECT_FALSE(numbers[1].IsWhole());
-    EXPECT_EQ(numbers[2].mNumber, -1000.0);
-    EXPECT_EQ(Json::Write(value), R"({"a":"q\"b\\n\u000au)"
-                                  "\xc3\xbc\xf0\x9f\x8f\xa0"
-                                  R"(","b":[2,2.0,-1e3]})");
-}
-
-TEST(Json, RejectsWhatIsNotJson) {
-    for (const std::string_view text :
-         {"{", R"({"a"})", "[1,]", "01", "1.", "-", "\"\x01\"", R"("\ud800")", "nope", "{1:2}"}) {
-        Json::Parser parser(text);
-        const std::optional<Json::Value> value = parser.ParseValue();
-        EXPECT_TRUE(!value || parser.At() != text.size()) << text;
-    }
 }
 
 } // namespace

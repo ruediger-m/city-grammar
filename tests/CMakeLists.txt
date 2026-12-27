@@ -21,6 +21,7 @@ add_executable(
     unit/Export/GlbChecksTest.cpp
     unit/Export/GlbTest.cpp
     unit/Export/Json.hpp
+    unit/Export/JsonTest.cpp
     unit/FloatingPointTest.cpp
     unit/Geometry/ClipperTest.cpp
     unit/Geometry/GeometryTestPoints.hpp
