@@ -757,7 +757,8 @@ std::array<double, 4> RotationOf(const GlbFacing& facing) noexcept {
     const double north = facing.mNorth / largest;
     const double length = std::sqrt((east * east) + (north * north));
     // The sine and cosine of the turn from south, about y: +z turns to (sine, 0, cosine).
-    const double sine = east / length;
+    // An east of -0 is 0, so that neither half of the turn becomes -0 in the file.
+    const double sine = east == 0.0 ? 0.0 : east / length;
     const double cosine = -north / length;
     // sin(t/2) and cos(t/2), whose product is sine / 2. The larger is the one far from zero.
     double y = 0.0;

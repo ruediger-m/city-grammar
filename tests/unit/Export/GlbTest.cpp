@@ -376,6 +376,10 @@ TEST(Glb, TurnsAnObjectToFaceItsDirection) {
     EXPECT_EQ(RotationOf({.mEast = 0.0, .mNorth = 2.0}), (std::array<double, 4>{0, 1, 0, 0}));
     EXPECT_EQ(RotationInFile({.mEast = 0.0, .mNorth = -5.0}), (std::vector<double>{0, 0, 0, 1}));
     EXPECT_EQ(RotationInFile({.mEast = 0.0, .mNorth = 1.0}), (std::vector<double>{0, 1, 0, 0}));
+    // An east of -0 turns the same way, without a -0 in the file.
+    const std::array<double, 4> north = RotationOf({.mEast = -0.0, .mNorth = 1.0});
+    EXPECT_FALSE(std::signbit(north[3]));
+    EXPECT_EQ(RotationInFile({.mEast = -0.0, .mNorth = 1.0}), (std::vector<double>{0, 1, 0, 0}));
 }
 
 TEST(Glb, TurnsBySmallAnglesExactly) {
