@@ -47,7 +47,7 @@ A street that leads outwards from the **Centre** and is there before the smaller
 _Avoid_: Main road, highway, arterial
 
 **Block**:
-The land between streets, always inside one **District**. The river, the railway or the edge of the District can take the place of a street.
+The land between streets, always inside one **District**. The **Bank** of the river, the railway or the edge of the District can take the place of a street.
 _Avoid_: City block, superblock
 
 **Bank**:
