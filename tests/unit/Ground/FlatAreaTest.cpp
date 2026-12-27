@@ -192,7 +192,7 @@ TEST(FlatArea, GivesTheSameMeshAtTheEdgeOfTheGridBitForBit) {
     ASSERT_TRUE(meshHere.has_value());
     // Moved so that the area's north-east corner lies on the grid's limit.
     const GridPoint shift{.mEast = kGridLimitGu - AtM(30.0, 0.0).mEast,
-                          .mNorth = kGridLimitGu - AtM(30.0, 0.0).mEast};
+                          .mNorth = kGridLimitGu - AtM(0.0, 30.0).mNorth};
     Rings there = here;
     for (Ring& ring : there) {
         for (GridPoint& point : ring) {

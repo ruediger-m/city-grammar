@@ -69,6 +69,10 @@ TEST(FlatAreaChecks, FindAPointAtAnotherHeightOrOffTheArea) {
     mesh.mPoints.front().mPosition[0] += 1.0F;
     EXPECT_EQ(FaultOf(area, 1.0, kOrigin, mesh), "a point isn't a point of the area");
     mesh = MeshOf(area);
+    // Half a grid unit to the south: no longer on the grid.
+    mesh.mPoints.front().mPosition[2] += 0.5F / 1024.0F;
+    EXPECT_EQ(FaultOf(area, 1.0, kOrigin, mesh), "a point isn't a point of the area");
+    mesh = MeshOf(area);
     mesh.mPoints.front().mNormal = {0.0F, -1.0F, 0.0F};
     EXPECT_EQ(FaultOf(area, 1.0, kOrigin, mesh), "a normal doesn't point straight up");
 }
