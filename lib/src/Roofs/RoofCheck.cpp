@@ -86,7 +86,6 @@ bool IsTree(std::size_t count, std::span<const SkeletonArc> arcs) {
     return true;
 }
 
-// The outline's geometry, in metres relative to its first point, where the numbers stay small.
 // How a face's plane stands on its edge: vertical through the edge's line, or rising at mSlope from
 // mBaseM above the edge's line at mStartM from it.
 struct FacePlane {
@@ -96,6 +95,7 @@ struct FacePlane {
     double mStartM = 0.0;
 };
 
+// The outline's geometry, in metres relative to its first point, where the numbers stay small.
 class OutlineGeometry {
 public:
     // `steepness` is the steepest slope of the roof, which the tolerances of heights grow with.
@@ -483,7 +483,7 @@ bool PiecesStandOnTheirEdges(const Ring& outline, const OutlineGeometry& geometr
     if (!StandsOnTheOutline(geometry, count, nodes)) {
         return false;
     }
-    const double tolerance = geometry.Within().mPlaneM;
+    const double toleranceM = geometry.Within().mPlaneM;
     for (const ChangeLine& line : roof.mChangeLines) {
         if (line.mEdge >= count || line.mFrom < count || line.mTo < count ||
             line.mFrom >= nodes.size() || line.mTo >= nodes.size() || line.mFrom == line.mTo) {
@@ -515,8 +515,8 @@ bool PiecesStandOnTheirEdges(const Ring& outline, const OutlineGeometry& geometr
                                     return line.mEdge == piece.mEdge && line.mFrom == first &&
                                            line.mTo == second;
                                 }) ||
-                   std::fabs(nodes[first].mHeight - shape->mLowM) > tolerance ||
-                   std::fabs(nodes[second].mHeight - shape->mLowM) > tolerance) {
+                   std::fabs(nodes[first].mHeight - shape->mLowM) > toleranceM ||
+                   std::fabs(nodes[second].mHeight - shape->mLowM) > toleranceM) {
             return false;
         }
         for (std::size_t i = inner; i < piece.mNodes.size(); ++i) {
@@ -526,7 +526,8 @@ bool PiecesStandOnTheirEdges(const Ring& outline, const OutlineGeometry& geometr
             }
             const double heightM = nodes[node].mHeight;
             if (!geometry.InPlane(piece.mEdge, shape->mPlane, nodes[node]) ||
-                !(heightM >= shape->mLowM - tolerance) || !(heightM <= shape->mHighM + tolerance)) {
+                !(heightM >= shape->mLowM - toleranceM) ||
+                !(heightM <= shape->mHighM + toleranceM)) {
                 return false;
             }
         }
@@ -541,8 +542,7 @@ bool PiecesStandOnTheirEdges(const Ring& outline, const OutlineGeometry& geometr
 // piece's edge is an arc or a change line, and each of those is the side of exactly two pieces,
 // once each way. A piece above stands on its change line, so that is its side forwards, and the
 // piece with the side backwards lies below, by its heights. And the sloping pieces' areas in plan
-// add up to the outline's. And the sloping pieces' areas in plan add
-// up to the outline's.
+// add up to the outline's.
 bool PiecesClose(const OutlineGeometry& geometry, std::span<const EdgeProfile> profiles,
                  const ProfiledRoof& roof) {
     // Each line as (lower node, higher node), and each side as (lower node, higher node, whether
