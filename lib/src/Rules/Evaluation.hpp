@@ -73,14 +73,15 @@ struct Place {
 };
 
 /// The key of part `part`, counted from 0 in the order of its cut, of the piece keyed `parent`.
-/// The whole Lot is 0.
+/// The whole Lot is 0. Changing what this returns changes every Settlement, so the values are
+/// pinned by a test.
 [[nodiscard]] constexpr std::uint64_t KeyOfPart(std::uint64_t parent, std::size_t part) noexcept {
     // Counted from 1, because MixBits keeps 0 as 0.
     return MixBits(parent ^ ((static_cast<std::uint64_t>(part) + 1U) * kGoldenGamma));
 }
 
 /// The key of the copy `copy`, counted from 0, of the repeated part `part` of the piece keyed
-/// `parent`. Each copy is a building of its own.
+/// `parent`. Each copy is a building of its own. Its values are pinned too.
 [[nodiscard]] constexpr std::uint64_t KeyOfRepeatedPart(std::uint64_t parent, std::size_t part,
                                                         std::size_t copy) noexcept {
     return MixBits(KeyOfPart(parent, part) ^
@@ -95,9 +96,13 @@ struct Place {
 PickShare(const Shares& shares, std::span<const SliderDefinition> sliders, double roll) noexcept;
 
 /// Carries out the texts of one District Kind of a Rule File, for one seed. It keeps the result of
-/// each Choice for each element once it is rolled, so that every rule that asks gets the same one.
-/// It refers to the Rule File, which outlives it, and reads the Sliders at their current values,
-/// so moving a Slider only changes that number.
+/// each Choice for each element once it is rolled, so that every rule that asks this Evaluator gets
+/// the same one. The first that asks decides, because the `from` cases are worked out with its
+/// facts. Another Evaluator makes the same roll, but asked with other facts, such as another
+/// `centre.distance`, it can take another case and give the same element another result.
+///
+/// It refers to the Rule File, which outlives it. A result that is kept doesn't follow a Slider, so
+/// a moved Slider needs a new Evaluator. That one makes the same rolls, so only the number changes.
 class Evaluator {
 public:
     /// An Evaluator for the District Kind at `districtKind` in `file`, which exists.

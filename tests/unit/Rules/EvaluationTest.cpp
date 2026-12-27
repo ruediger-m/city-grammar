@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -20,6 +21,7 @@ using CityGrammar::Result;
 using CityGrammar::Detail::BelongsShare;
 using CityGrammar::Detail::BelongsShares;
 using CityGrammar::Detail::Calculation;
+using CityGrammar::Detail::ChoicePer;
 using CityGrammar::Detail::Condition;
 using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::Evaluator;
@@ -607,6 +609,84 @@ TEST(Evaluation, AChoiceIsKeptForEachPhase) {
         differ += earlier != later ? 1 : 0;
     }
     EXPECT_GT(differ, 150);
+}
+
+// Changing any of these values changes every Settlement.
+TEST(Evaluation, ChoicePerKeepsItsNumbers) {
+    EXPECT_EQ(static_cast<int>(ChoicePer::Building), 0);
+    EXPECT_EQ(static_cast<int>(ChoicePer::Lot), 1);
+    EXPECT_EQ(static_cast<int>(ChoicePer::Pair), 2);
+    EXPECT_EQ(static_cast<int>(ChoicePer::Block), 3);
+    EXPECT_EQ(static_cast<int>(ChoicePer::District), 4);
+}
+
+// Changing any of these values changes every Settlement.
+TEST(Evaluation, PartKeysKeepTheirValues) {
+    static_assert(KeyOfPart(0, 1) == 0x6E789E6AA1B965F4ULL);
+    static_assert(KeyOfRepeatedPart(0, 1, 2) == 0x236015F966465D29ULL);
+    static_assert(KeyOfPart(KeyOfRepeatedPart(0, 1, 2), 4) == 0x4560EDFFE637D8EBULL);
+}
+
+// The words of each roll and their order. The expected values were worked out apart from this code.
+// Changing any of them changes every Settlement.
+TEST(Evaluation, EveryRollKeepsItsWords) {
+    // Shares of 1 % each, so that the result is the roll without its fraction.
+    std::string percents = "1%: 0";
+    for (int i = 1; i < 100; ++i) {
+        percents += std::format(" | 1%: {}", i);
+    }
+    std::string text = "format = 1\nera = \"Test\"\n\n[town.choices]\n";
+    for (const std::string_view per : {"building", "lot", "pair", "block", "district"}) {
+        text += std::format("of_{0} = {{ per = \"{0}\", from = \"{1}\" }}\n", per, percents);
+    }
+    text += R"(chanced = { per = "lot", from = [
+  { chance = 0, do = "100%: 0" }, { chance = 50, do = "100%: 1" }, { do = "100%: 2" }] }
+
+[town.placement]
+Lot = "Front"
+Test = [{ chance = 0, do = "Green" }, { chance = 50, do = "Front" }, { do = "Green" }]
+)";
+    const std::optional<RuleFile> file = Read(text);
+    ASSERT_TRUE(file.has_value());
+    const DistrictKind& kind = file->mDistrictKinds[0];
+    const RuleDefinition* test = TestRule(*file);
+    ASSERT_NE(test, nullptr);
+
+    const std::uint64_t building = KeyOfRepeatedPart(0, 1, 2);
+    const Place place{.mPhase = 2,
+                      .mDistrict = 3,
+                      .mBlock = 5,
+                      .mLot = 7,
+                      .mPartner = 6,
+                      .mBuilding = building,
+                      .mPiece = KeyOfPart(building, 4)};
+    const FactValues facts = PlacementFacts();
+    Evaluator evaluator(*file, 0, kSeed);
+    const auto roll = [&](std::string_view choice) {
+        return evaluator.ChoiceResult(ChoiceIndex(kind, choice), facts, place);
+    };
+    EXPECT_EQ(roll("of_building"), NumberOrWord(47.0));
+    EXPECT_EQ(roll("of_lot"), NumberOrWord(51.0));
+    EXPECT_EQ(roll("of_pair"), NumberOrWord(20.0));
+    EXPECT_EQ(roll("of_block"), NumberOrWord(41.0));
+    EXPECT_EQ(roll("of_district"), NumberOrWord(14.0));
+    const Shares& shares = kind.mChoices[ChoiceIndex(kind, "of_lot")].mFrom[0].mDo.mValue;
+    EXPECT_EQ(evaluator.Pick(shares, "Test", 1, place), NumberOrWord(67.0));
+
+    // One bit for each of 64 Lots: whether the case 1, with a chance of 50, applies.
+    std::uint64_t ofRule = 0;
+    std::uint64_t ofChoice = 0;
+    const std::size_t chanced = ChoiceIndex(kind, "chanced");
+    for (std::size_t lot = 0; lot < 64; ++lot) {
+        Place at = place;
+        at.mLot = lot;
+        const bool rule = evaluator.FirstCase(test->mCases, "Test", facts, at) == 1U;
+        const bool choice = evaluator.ChoiceResult(chanced, facts, at) == NumberOrWord(1.0);
+        ofRule |= static_cast<std::uint64_t>(rule ? 1 : 0) << lot;
+        ofChoice |= static_cast<std::uint64_t>(choice ? 1 : 0) << lot;
+    }
+    EXPECT_EQ(ofRule, 0x0EAC43E42CD4A6F8ULL);
+    EXPECT_EQ(ofChoice, 0x4AFAC7679E08C378ULL);
 }
 
 TEST(Evaluation, PartKeysDifferAndTheWholeLotIsZero) {
