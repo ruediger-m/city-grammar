@@ -62,18 +62,6 @@ struct Piece {
     Point3 mNormal;
 };
 
-// The direction of an edge of the outline, in grid units.
-struct EdgeVector {
-    std::int64_t mEast = 0;
-    std::int64_t mNorth = 0;
-};
-
-EdgeVector EdgeOf(const Ring& outline, std::size_t edge) {
-    const GridPoint& from = outline[edge];
-    const GridPoint& to = outline[(edge + 1) % outline.size()];
-    return {.mEast = to.mEast - from.mEast, .mNorth = to.mNorth - from.mNorth};
-}
-
 // Where the building's points go, relative to its zero point. The difference is taken on the grid
 // before it becomes a `double`, and the roof's nodes are moved by the zero point in `double`, so a
 // building far from the Settlement's origin is as precise as one near it.
@@ -113,7 +101,7 @@ private:
     double mZeroNorthM;
 };
 
-double LengthOf(const EdgeVector& edge) {
+double LengthOf(const GridVector& edge) {
     const auto east = static_cast<double>(edge.mEast);
     const auto north = static_cast<double>(edge.mNorth);
     return std::sqrt((east * east) + (north * north));
@@ -125,7 +113,7 @@ Point3 Normalised(const Point3& v) {
 }
 
 // The outward normal of an upright face on an edge: to the right of a counter-clockwise outline.
-Point3 WallNormal(const EdgeVector& edge) {
+Point3 WallNormal(const GridVector& edge) {
     const double length = LengthOf(edge);
     return {.mX = static_cast<double>(edge.mNorth) / length,
             .mY = 0.0,
@@ -133,7 +121,7 @@ Point3 WallNormal(const EdgeVector& edge) {
 }
 
 // The outward normal of a face that rises from an edge at a slope.
-Point3 SlopeNormal(const EdgeVector& edge, double slope) {
+Point3 SlopeNormal(const GridVector& edge, double slope) {
     const Point3 wall = WallNormal(edge);
     return Normalised({.mX = slope * wall.mX, .mY = 1.0, .mZ = slope * wall.mZ});
 }
@@ -162,7 +150,7 @@ std::vector<Piece> SkeletonPieces(const Building& building, const MeshFrame& fra
                                   std::span<const EdgeSpeed> speeds, double slope) {
     std::vector<Piece> pieces;
     for (std::size_t edge = 0; edge < skeleton.mFaces.size(); ++edge) {
-        const EdgeVector direction = EdgeOf(building.mOutline, edge);
+        const GridVector direction = EdgeOf(building.mOutline, edge);
         const bool wall = speeds[edge] == EdgeSpeed::Vertical;
         Piece piece{.mKind = wall ? PieceKind::WallAboveEaves : PieceKind::FirstSlope,
                     .mEdge = edge,
@@ -180,7 +168,7 @@ std::vector<Piece> ProfiledPieces(const Building& building, const MeshFrame& fra
                                   const ProfiledRoof& roof, std::span<const EdgeProfile> profiles) {
     std::vector<Piece> pieces;
     for (const RoofPiece& roofPiece : roof.mPieces) {
-        const EdgeVector direction = EdgeOf(building.mOutline, roofPiece.mEdge);
+        const GridVector direction = EdgeOf(building.mOutline, roofPiece.mEdge);
         const EdgeProfile& profile = profiles[roofPiece.mEdge];
         Piece piece{.mKind = PieceKind::WallAboveEaves,
                     .mEdge = roofPiece.mEdge,
@@ -250,8 +238,8 @@ std::optional<std::vector<GroundPoint>> InnerLine(const Building& building,
     }
     std::vector<GroundPoint> inner;
     for (std::size_t corner = 0; corner < count; ++corner) {
-        const EdgeVector before = EdgeOf(outline, (corner + count - 1) % count);
-        const EdgeVector after = EdgeOf(outline, corner);
+        const GridVector before = EdgeOf(outline, (corner + count - 1) % count);
+        const GridVector after = EdgeOf(outline, corner);
         // Inward normals: to the left of a counter-clockwise outline.
         const double beforeLength = LengthOf(before);
         const double afterLength = LengthOf(after);
@@ -273,7 +261,7 @@ std::optional<std::vector<GroundPoint>> InnerLine(const Building& building,
     }
     for (std::size_t edge = 0; edge < count; ++edge) {
         const std::size_t next = (edge + 1) % count;
-        const EdgeVector direction = EdgeOf(outline, edge);
+        const GridVector direction = EdgeOf(outline, edge);
         const double along =
             ((inner[next].mEast - inner[edge].mEast) * static_cast<double>(direction.mEast)) +
             ((inner[next].mNorth - inner[edge].mNorth) * static_cast<double>(direction.mNorth));

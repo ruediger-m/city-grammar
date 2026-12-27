@@ -5,6 +5,7 @@
 #include "Roofs/RoofProfiles.hpp"
 #include "Roofs/StraightSkeleton.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -18,6 +19,16 @@ namespace CityGrammar::Detail {
 /// How far a Building's mOutline may span, east and north: 1.5 * 2^20 grid units, 1536 m, far more
 /// than any building. It keeps the sums of Gables.cpp within 128 bits.
 inline constexpr std::int64_t kBuildingSpanGu = 3 * (std::int64_t{1} << 19);
+
+/// A direction or an offset on the grid, in grid units east and north.
+struct GridVector {
+    std::int64_t mEast = 0;
+    std::int64_t mNorth = 0;
+};
+
+/// Edge `edge` of an outline, from its point to the next one. Precondition: `edge` is below the
+/// outline's size.
+[[nodiscard]] GridVector EdgeOf(const Ring& outline, std::size_t edge);
 
 /// The ridge of a building and its depth, from the smallest rectangle around its outline that has
 /// a side along one of its edges. The ridge follows the rectangle's longer side, and its shorter

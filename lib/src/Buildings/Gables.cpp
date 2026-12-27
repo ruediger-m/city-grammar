@@ -22,30 +22,19 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-struct Vector {
-    std::int64_t mEast = 0;
-    std::int64_t mNorth = 0;
-};
-
-Vector EdgeOf(const Ring& outline, std::size_t edge) {
-    const GridPoint& from = outline[edge];
-    const GridPoint& to = outline[(edge + 1) % outline.size()];
-    return {.mEast = to.mEast - from.mEast, .mNorth = to.mNorth - from.mNorth};
-}
-
-std::int64_t Dot(const Vector& a, const Vector& b) noexcept {
+std::int64_t Dot(const GridVector& a, const GridVector& b) noexcept {
     return (a.mEast * b.mEast) + (a.mNorth * b.mNorth);
 }
 
-std::int64_t Cross(const Vector& a, const Vector& b) noexcept {
+std::int64_t Cross(const GridVector& a, const GridVector& b) noexcept {
     return (a.mEast * b.mNorth) - (a.mNorth * b.mEast);
 }
 
 // Whether the edge goes on along the line of the edge before it.
 bool GoesOn(const Ring& outline, std::size_t edge) {
     const std::size_t count = outline.size();
-    const Vector before = EdgeOf(outline, (edge + count - 1) % count);
-    const Vector after = EdgeOf(outline, edge);
+    const GridVector before = EdgeOf(outline, (edge + count - 1) % count);
+    const GridVector after = EdgeOf(outline, edge);
     return Cross(before, after) == 0 && Dot(before, after) > 0;
 }
 
@@ -84,21 +73,27 @@ std::vector<Run> RunsOf(const Ring& outline) {
     return runs;
 }
 
-Vector RunVector(const Ring& outline, const Run& run) {
-    Vector sum;
+GridVector RunVector(const Ring& outline, const Run& run) {
+    GridVector sum;
     for (std::size_t i = 0; i < run.mCount; ++i) {
-        const Vector edge = EdgeOf(outline, (run.mFirst + i) % outline.size());
+        const GridVector edge = EdgeOf(outline, (run.mFirst + i) % outline.size());
         sum.mEast += edge.mEast;
         sum.mNorth += edge.mNorth;
     }
     return sum;
 }
 
-std::int64_t SquaredLength(const Vector& v) noexcept {
+std::int64_t SquaredLength(const GridVector& v) noexcept {
     return Dot(v, v);
 }
 
 } // namespace
+
+GridVector EdgeOf(const Ring& outline, std::size_t edge) {
+    const GridPoint& from = outline[edge];
+    const GridPoint& to = outline[(edge + 1) % outline.size()];
+    return {.mEast = to.mEast - from.mEast, .mNorth = to.mNorth - from.mNorth};
+}
 
 std::vector<EdgeSide> SidesAlongLines(const Ring& outline, std::span<const EdgeSide> sides) {
     CITY_GRAMMAR_ASSERT(sides.size() == outline.size(), "one side per edge");
@@ -129,16 +124,16 @@ Ridge RidgeOf(const Ring& outline, std::span<const EdgeSide> sides) {
     std::int64_t bestScaleSquared = 1;
     std::int64_t bestAlong = 0;
     std::int64_t bestAcross = 0;
-    Vector bestEdge;
+    GridVector bestEdge;
     for (std::size_t edge = 0; edge < outline.size(); ++edge) {
-        const Vector d = EdgeOf(outline, edge);
+        const GridVector d = EdgeOf(outline, edge);
         std::int64_t alongLow = 0;
         std::int64_t alongHigh = 0;
         std::int64_t acrossLow = 0;
         std::int64_t acrossHigh = 0;
         for (const GridPoint& point : outline) {
-            const Vector offset{.mEast = point.mEast - origin.mEast,
-                                .mNorth = point.mNorth - origin.mNorth};
+            const GridVector offset{.mEast = point.mEast - origin.mEast,
+                                    .mNorth = point.mNorth - origin.mNorth};
             alongLow = std::min(alongLow, Dot(offset, d));
             alongHigh = std::max(alongHigh, Dot(offset, d));
             acrossLow = std::min(acrossLow, Cross(d, offset));
@@ -158,7 +153,7 @@ Ridge RidgeOf(const Ring& outline, std::span<const EdgeSide> sides) {
             bestEdge = d;
         }
     }
-    Vector direction = bestEdge;
+    GridVector direction = bestEdge;
     if (bestAlong < bestAcross) {
         direction = {.mEast = -bestEdge.mNorth, .mNorth = bestEdge.mEast};
     } else if (bestAlong == bestAcross) {
@@ -186,21 +181,21 @@ std::vector<EdgeSpeed> GabledSpeeds(const Ring& outline, std::span<const EdgeSid
     // |D| >= 0.45 depth, as 400 |D|^2 scale^2 >= 81 (depth scale)^2.
     const Int128 depthSquared =
         Multiply(ridge.mDepthTimesScaleSquareGu, ridge.mDepthTimesScaleSquareGu);
-    const auto longEnough = [&](const Vector& side) {
+    const auto longEnough = [&](const GridVector& side) {
         return Multiply(400 * SquaredLength(side), ridge.mScaleSquaredSquareGu) >=
                Int128(81) * depthSquared;
     };
     // |cos| < 0.6, as 25 (D.r)^2 < 9 |D|^2 |r|^2.
-    const auto across = [](const Vector& side, const Vector& direction) {
+    const auto across = [](const GridVector& side, const GridVector& direction) {
         const std::int64_t dot = Dot(side, direction);
         return Int128(25) * Multiply(dot, dot) <
                Int128(9) * Multiply(SquaredLength(side), SquaredLength(direction));
     };
-    Vector direction{.mEast = ridge.mEast, .mNorth = ridge.mNorth};
+    GridVector direction{.mEast = ridge.mEast, .mNorth = ridge.mNorth};
     bool sharedAcross = false;
     bool sharedAlong = false;
     for (const Run& run : runs) {
-        const Vector side = RunVector(outline, run);
+        const GridVector side = RunVector(outline, run);
         if (sides[run.mFirst] == EdgeSide::SharedWall && longEnough(side)) {
             (across(side, direction) ? sharedAcross : sharedAlong) = true;
         }
@@ -211,7 +206,7 @@ std::vector<EdgeSpeed> GabledSpeeds(const Ring& outline, std::span<const EdgeSid
     const bool onlySharedWalls = sharedAlong && sharedAcross;
     std::vector<EdgeSpeed> speeds(outline.size(), EdgeSpeed::Pitched);
     for (const Run& run : runs) {
-        const Vector side = RunVector(outline, run);
+        const GridVector side = RunVector(outline, run);
         const bool vertical = sides[run.mFirst] == EdgeSide::SharedWall ||
                               (!onlySharedWalls && longEnough(side) && across(side, direction));
         for (std::size_t i = 0; i < run.mCount; ++i) {
