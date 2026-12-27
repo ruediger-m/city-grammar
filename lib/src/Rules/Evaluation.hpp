@@ -142,9 +142,11 @@ public:
                                     std::size_t caseNumber, const Place& place) const noexcept;
 
 private:
-    // Which element a Choice's result is kept for: the indices that its ChoicePer leaves 0.
+    // Which element a Choice's result is kept for: the indices that its ChoicePer leaves 0. They
+    // are the words of its rolls, so the Phase is one of them.
     struct ChoiceKey {
         std::size_t mChoice = 0;
+        std::size_t mPhase = 0;
         std::size_t mDistrict = 0;
         std::size_t mBlock = 0;
         std::size_t mLot = 0;
@@ -152,6 +154,15 @@ private:
 
         friend auto operator<=>(const ChoiceKey&, const ChoiceKey&) = default;
     };
+
+    // The element around `place` that the Choice at `choice`, picked once per `per`, is kept for.
+    [[nodiscard]] static ChoiceKey ElementOf(std::size_t choice, ChoicePer per,
+                                             const Place& place) noexcept;
+
+    // The words of a roll of `stream` for the Choice `definition` of the element `key`, after the
+    // seed and the stream: the Phase, its ChoicePer, the indices of its element and its name.
+    [[nodiscard]] HashPrefix ChoiceWords(StreamId stream, const ChoiceDefinition& definition,
+                                         const ChoiceKey& key) const noexcept;
 
     // Whether a case with `when` and `chance` applies, rolling `roll` for the chance.
     [[nodiscard]] bool Applies(const std::optional<Located<Condition>>& when,

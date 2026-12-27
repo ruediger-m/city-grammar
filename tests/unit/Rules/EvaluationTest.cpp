@@ -576,6 +576,26 @@ TEST(Evaluation, EachChoiceIsRolledOncePerElement) {
     EXPECT_GT(differentBuilding, 150);
 }
 
+// The Phase is a word of a Choice's roll, so it is part of the element the result is kept for: an
+// Evaluator that has already answered for an earlier Phase gives what a fresh one gives.
+TEST(Evaluation, AChoiceIsKeptForEachPhase) {
+    const std::optional<RuleFile> file = ReadSmall("2");
+    ASSERT_TRUE(file.has_value());
+    const std::size_t form = ChoiceIndex(file->mDistrictKinds[0], "form");
+    const FactValues facts = PlacementFacts();
+    Evaluator evaluator(*file, 0, kSeed);
+    int differ = 0;
+    for (std::size_t district = 0; district < 400; ++district) {
+        const Place first{.mPhase = 0, .mDistrict = district};
+        const Place second{.mPhase = 1, .mDistrict = district};
+        const std::optional<NumberOrWord> earlier = evaluator.ChoiceResult(form, facts, first);
+        const std::optional<NumberOrWord> later = evaluator.ChoiceResult(form, facts, second);
+        EXPECT_EQ(later, Evaluator(*file, 0, kSeed).ChoiceResult(form, facts, second));
+        differ += earlier != later ? 1 : 0;
+    }
+    EXPECT_GT(differ, 150);
+}
+
 TEST(Evaluation, PartKeysDifferAndTheWholeLotIsZero) {
     EXPECT_NE(KeyOfPart(0, 0), 0U);
     EXPECT_NE(KeyOfPart(0, 0), KeyOfPart(0, 1));

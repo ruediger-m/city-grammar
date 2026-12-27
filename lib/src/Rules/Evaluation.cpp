@@ -41,27 +41,6 @@ std::size_t PairNumber(const Place& place) noexcept {
     return place.mPartner.has_value() ? std::min(place.mLot, *place.mPartner) : place.mLot;
 }
 
-// The words of a Choice's rolls, after the seed and `stream`: the Phase, its ChoicePer, the
-// indices of its element and its name.
-HashPrefix ChoiceWords(std::uint64_t seed, StreamId stream, const ChoiceDefinition& choice,
-                       const Place& place) noexcept {
-    const auto per = static_cast<std::uint64_t>(choice.mPer);
-    const std::uint64_t name = HashText(choice.mName);
-    switch (choice.mPer) {
-    case ChoicePer::District:
-        return {seed, stream, place.mPhase, per, place.mDistrict, name};
-    case ChoicePer::Block:
-        return {seed, stream, place.mPhase, per, place.mBlock, name};
-    case ChoicePer::Lot:
-        return {seed, stream, place.mPhase, per, place.mBlock, place.mLot, name};
-    case ChoicePer::Pair:
-        return {seed, stream, place.mPhase, per, place.mBlock, PairNumber(place), name};
-    case ChoicePer::Building:
-        break;
-    }
-    return {seed, stream, place.mPhase, per, place.mBlock, place.mLot, place.mBuilding, name};
-}
-
 // Whether a number compares as `comparison` says.
 bool Compare(Comparison comparison, double left, double right) noexcept {
     switch (comparison) {
@@ -299,8 +278,30 @@ std::optional<NumberOrWord> Evaluator::ChoiceResult(std::size_t choice, const Fa
                                                     const Place& place) {
     CITY_GRAMMAR_ASSERT(choice < mKind->mChoices.size(), "the Choice exists");
     const ChoiceDefinition& definition = mKind->mChoices[choice];
-    ChoiceKey key{.mChoice = choice};
-    switch (definition.mPer) {
+    const ChoiceKey key = ElementOf(choice, definition.mPer, place);
+    if (const auto kept = mChoiceResults.find(key); kept != mChoiceResults.end()) {
+        return kept->second;
+    }
+    std::optional<NumberOrWord> result = std::nullopt;
+    // A Choice's own chance belongs to its element and name, and to the case, as a rule's does, so
+    // that the chances of two cases are not rolled with the same number.
+    const HashPrefix chanceWords = ChoiceWords(StreamId::Chance, definition, key);
+    for (std::size_t i = 0; i < definition.mFrom.size(); ++i) {
+        const Case<Shares>& fromCase = definition.mFrom[i];
+        if (Applies(fromCase.mWhen, fromCase.mChance, chanceWords.Hash(i), facts, place)) {
+            const double roll = Roll(ChoiceWords(StreamId::Choice, definition, key).Hash());
+            result = PickShare(fromCase.mDo.mValue, mFile->mSliders, roll);
+            break;
+        }
+    }
+    mChoiceResults.emplace(key, result);
+    return result;
+}
+
+Evaluator::ChoiceKey Evaluator::ElementOf(std::size_t choice, ChoicePer per,
+                                          const Place& place) noexcept {
+    ChoiceKey key{.mChoice = choice, .mPhase = place.mPhase};
+    switch (per) {
     case ChoicePer::District:
         key.mDistrict = place.mDistrict;
         break;
@@ -321,23 +322,26 @@ std::optional<NumberOrWord> Evaluator::ChoiceResult(std::size_t choice, const Fa
         key.mBuilding = place.mBuilding;
         break;
     }
-    if (const auto kept = mChoiceResults.find(key); kept != mChoiceResults.end()) {
-        return kept->second;
+    return key;
+}
+
+HashPrefix Evaluator::ChoiceWords(StreamId stream, const ChoiceDefinition& definition,
+                                  const ChoiceKey& key) const noexcept {
+    const auto per = static_cast<std::uint64_t>(definition.mPer);
+    const std::uint64_t name = HashText(definition.mName);
+    switch (definition.mPer) {
+    case ChoicePer::District:
+        return {mSeed, stream, key.mPhase, per, key.mDistrict, name};
+    case ChoicePer::Block:
+        return {mSeed, stream, key.mPhase, per, key.mBlock, name};
+    case ChoicePer::Lot:
+    case ChoicePer::Pair:
+        // For a Pair, mLot is already the smaller number of the two partners.
+        return {mSeed, stream, key.mPhase, per, key.mBlock, key.mLot, name};
+    case ChoicePer::Building:
+        break;
     }
-    std::optional<NumberOrWord> result = std::nullopt;
-    // A Choice's own chance belongs to its element and name.
-    const HashPrefix chanceWords = ChoiceWords(mSeed, StreamId::Chance, definition, place);
-    for (std::size_t i = 0; i < definition.mFrom.size(); ++i) {
-        const Case<Shares>& option = definition.mFrom[i];
-        if (Applies(option.mWhen, option.mChance, chanceWords.Hash(i), facts, place)) {
-            const double roll =
-                Roll(ChoiceWords(mSeed, StreamId::Choice, definition, place).Hash());
-            result = PickShare(option.mDo.mValue, mFile->mSliders, roll);
-            break;
-        }
-    }
-    mChoiceResults.emplace(key, result);
-    return result;
+    return {mSeed, stream, key.mPhase, per, key.mBlock, key.mLot, key.mBuilding, name};
 }
 
 NumberOrWord Evaluator::Pick(const Shares& shares, std::string_view ruleName,
@@ -376,9 +380,9 @@ std::vector<BelongsShare> BelongsShares(const RuleFile& file,
     for (std::size_t kind = 0; kind < file.mDistrictKinds.size(); ++kind) {
         // `belongs` asks only about the facts for everywhere and the Sliders, so it rolls nothing.
         Evaluator evaluator(file, kind, 0);
-        for (const BelongsCase& option : file.mDistrictKinds[kind].mBelongs) {
-            if (evaluator.Holds(option.mWhen.mValue, everywhere, Place{}).value_or(false)) {
-                shares[kind].mPercent = option.mShare.mValue;
+        for (const BelongsCase& belongsCase : file.mDistrictKinds[kind].mBelongs) {
+            if (evaluator.Holds(belongsCase.mWhen.mValue, everywhere, Place{}).value_or(false)) {
+                shares[kind].mPercent = belongsCase.mShare.mValue;
                 break;
             }
         }
