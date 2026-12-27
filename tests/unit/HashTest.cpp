@@ -92,3 +92,21 @@ TEST(Hash, ToUnitDoubleCoversTheHalfOpenUnitInterval) {
     EXPECT_LT(ToUnitDouble(std::numeric_limits<std::uint64_t>::max()), 1.0);
     EXPECT_EQ(ToUnitDouble(std::numeric_limits<std::uint64_t>::max()), 1.0 - 0x1.0p-53);
 }
+
+// Changing any of these values changes every Settlement.
+TEST(Hash, TheStreamsKeepTheirNumbers) {
+    EXPECT_EQ(static_cast<std::uint32_t>(StreamId::Choice), 1U);
+    EXPECT_EQ(static_cast<std::uint32_t>(StreamId::Chance), 2U);
+    EXPECT_EQ(static_cast<std::uint32_t>(StreamId::Shares), 3U);
+}
+
+// FNV-1a's published 64-bit values, so changing any of them changes every Settlement.
+TEST(Hash, HashTextIsFnv1a) {
+    using CityGrammar::Detail::HashText;
+    static_assert(HashText("") == 0xCBF29CE484222325ULL);
+    EXPECT_EQ(HashText("a"), 0xAF63DC4C8601EC8CULL);
+    EXPECT_EQ(HashText("foobar"), 0x85944171F73967E8ULL);
+    // The bytes of UTF-8, each taken as unsigned.
+    EXPECT_EQ(HashText("\xC3\xBC"), 0x0AC20A07B71807EAULL);
+    EXPECT_NE(HashText("rear_building"), HashText("rear_buildinG"));
+}

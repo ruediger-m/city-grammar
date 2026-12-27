@@ -134,22 +134,25 @@ struct Technique {
 struct BelongsCase {
     /// When the District Kind belongs, by the facts for everywhere and the Sliders.
     Located<Condition> mWhen = {};
-    /// How much of the land it then takes, in percent from 0 to 100.
+    /// The share of the Main Buildings of a Phase it then takes, not of its land, in percent from 0
+    /// to 100.
     Located<double> mShare = {};
 };
 
-/// What a choice is picked once for.
+/// What a choice is picked once for. The number is a word of every Choice's roll, so the list is
+/// append-only: a new value goes at the end, and none is reused or renumbered, because that changes
+/// every Settlement.
 enum class ChoicePer : std::uint8_t {
     /// Each building.
-    Building,
+    Building = 0,
     /// Each Lot.
-    Lot,
+    Lot = 1,
     /// Each two paired Lots together.
-    Pair,
+    Pair = 2,
     /// Each Block.
-    Block,
+    Block = 3,
     /// Each District.
-    District,
+    District = 4,
 };
 
 /// A choice of a District Kind, such as `colour`.
