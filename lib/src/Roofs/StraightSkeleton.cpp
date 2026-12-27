@@ -19,6 +19,7 @@
 #include <optional>
 #include <queue>
 #include <span>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -26,6 +27,17 @@
 // - Each Pitched outline edge moves inwards at unit speed along its normal, so at time t its line
 //   lies at distance t from the edge. A node's height is its time times the pitch. A Vertical edge
 //   doesn't move: its line stays where it is, and its face rises from it as a vertical wall.
+// - In a profiled roof, each edge moves at the speed its part asks for, and the speeds change at
+//   the heights where a part ends. Where every roof face has the same profile without an upright
+//   part, the clock is still the distance, every speed 0 or 1, and only the height a time gives
+//   changes where the slope does. Otherwise the clock is the height, a wall or an upright part
+//   doesn't move, and a slope moves at one over itself.
+// - A change of speeds comes after the events at its time, and after those that rounding may have
+//   put just past it, within kFuzzyRelative of the outline's size: a roof that closes where its
+//   slope changes has no piece above. Each line goes on from where it is at its new speed. Each
+//   vertex next to an edge whose part changes stops at a node and goes on from there, so the nodes
+//   at the ends of the edge's pieces of the wavefront make its change lines, and the faces' pieces
+//   are traced apart. Every event is then queued again.
 // - The wavefront is one or more loops of vertices. Each vertex sits between two moving lines, its
 //   incoming and its outgoing edge, and moves at a constant velocity from where it started.
 // - An edge event collapses a shrinking edge: its two vertices meet, and one new vertex joins the
@@ -45,12 +57,13 @@
 //   line must have the same speed.
 // - A Pitched line that reaches a Vertical one pointing the same way, next to it, overruns it once
 //   the other events at that time are done: the wall's top closes along the line, and the roof
-//   goes on past it, as the lowest of the roof's planes does there.
-// - Where an edge and both its neighbours are Pitched, whether it shrinks is decided exactly from
-//   the turns, as above. Where one of them is Vertical, it is decided from the velocities of the
-//   vertices at its ends, in `double`. An edge that keeps its length there has its ends on
-//   parallel lines, whose unit vectors are exact copies or negations, so its event's lines never
-//   meet, whatever the rounding.
+//   goes on past it, as the lowest of the roof's planes does there. In a profiled roof, any line
+//   that reaches a slower one so overruns it.
+// - Where an edge and both its neighbours move at one speed, whether it shrinks is decided exactly
+//   from the turns, as above. Where they don't, as where one of them is Vertical, it is decided
+//   from the velocities of the vertices at its ends, in `double`. An edge that keeps its length
+//   there has its ends on parallel lines, whose unit vectors are exact copies or negations, so its
+//   event's lines never meet, whatever the rounding.
 // - Events at one time and place share one node. Whether two events are at one time and place is
 //   decided exactly, as below, so rounding can't split a node in two, and events that only nearly
 //   coincide never share one. The same exact test decides whether a reflex vertex reaches another
@@ -68,7 +81,10 @@
 // `double` puts within a hair of each other are tested, so the test costs nothing elsewhere.
 // Where a node isn't known as planes, events there are compared by their coordinates: for a
 // vertex that goes straight on from a node whose planes give no vertical plane in whole numbers,
-// and for outlines beyond kExactReachGu.
+// for the nodes where a profiled roof's slope changes, and for outlines beyond kExactReachGu.
+// Where edges move at other speeds than 0 and 1, or change speed, their lines sweep no single
+// plane of that form, so no event is tested exactly: events whose coordinates `double` puts within
+// kFuzzyRelative of each other are taken as one.
 
 namespace CityGrammar::Detail {
 
@@ -92,6 +108,14 @@ constexpr std::int64_t kExactReachGu = std::int64_t{1} << 23;
 // exactly for being at one time and place. Rounding moves a node by far less, so the test never
 // misses two that coincide; nodes further apart are certainly different.
 constexpr double kNearRelative = 1e-6;
+
+// Where events can't be tested exactly in a profiled roof, as where edges move at different
+// speeds, events whose nodes `double` puts nearer than this, relative to the outline's size, are
+// taken as at one time and place. Rounding moves a node by far less; CheckRoof's tolerances are
+// ten times as large, so nodes taken as one still lie in every face they belong to. In every
+// profiled roof, an event no further than this after a change of speeds counts as at its time. An
+// exception to the rule that geometry is decided exactly: ADR 0007.
+constexpr double kFuzzyRelative = 1e-11;
 
 // A vector in the plane, in metres: a position relative to the outline's first point, a velocity
 // or a direction.
@@ -138,12 +162,13 @@ struct MovingLine {
     // The unit vector to the edge's left, into a counter-clockwise outline.
     Vector mNormal;
     double mOffset = 0.0;
-    // How fast the line moves along its normal: 1 for a Pitched edge, 0 for a Vertical one.
+    // How fast the line moves along its normal, in metres per unit of the clock: 1 for a Pitched
+    // edge and 0 for a Vertical one, or in a profiled roof, whatever its part asks for now.
     double mSpeed = 1.0;
 };
 
 MovingLine MakeLine(const GridPoint& from, const GridPoint& to, const Vector& fromLocal,
-                    EdgeSpeed speed) noexcept {
+                    double speed) noexcept {
     const std::int64_t eastGu = to.mEast - from.mEast;
     const std::int64_t northGu = to.mNorth - from.mNorth;
     // Not zero: the outline has no repeated points.
@@ -158,12 +183,12 @@ MovingLine MakeLine(const GridPoint& from, const GridPoint& to, const Vector& fr
     line.mDirection = {.mEast = east / length, .mNorth = north / length};
     line.mNormal = {.mEast = -line.mDirection.mNorth, .mNorth = line.mDirection.mEast};
     line.mOffset = Dot(line.mNormal, fromLocal);
-    line.mSpeed = speed == EdgeSpeed::Pitched ? 1.0 : 0.0;
+    line.mSpeed = speed;
     return line;
 }
 
 // A condition on where and when an event happens: Dot(mRow, p) - mSpeed * t == mValue, where p is
-// the event's point and t its time. Each speed is 0 or 1.
+// the event's point and t its time.
 struct Condition {
     Vector mRow;
     double mSpeed = 0.0;
@@ -189,8 +214,9 @@ struct Meeting {
 
 // Where and when three conditions hold together, or nothing when none of them moves, so nothing
 // fixes the time, or they don't fix one point. The time is taken out by subtracting the first
-// condition that moves, `main` if it does, from the others that move. So where they all move, the
-// numbers are those of the lines' differences from `main`, as with one speed.
+// condition that moves, `main` if it does, from the others that move, scaled to its speed. So where
+// they all move at one speed, the numbers are those of the lines' differences from `main`, with no
+// scaling to round them.
 std::optional<Meeting> Meet(const Condition& main, const Condition& first,
                             const Condition& second) noexcept {
     const Condition* reference = nullptr;
@@ -208,18 +234,29 @@ std::optional<Meeting> Meet(const Condition& main, const Condition& first,
         if (condition == reference) {
             continue;
         }
-        rows[count++] = condition->mSpeed != 0.0
-                            ? Condition{.mRow = Minus(condition->mRow, reference->mRow),
-                                        .mSpeed = 0.0,
-                                        .mValue = condition->mValue - reference->mValue}
-                            : *condition;
+        if (condition->mSpeed == 0.0) {
+            rows[count++] = *condition;
+        } else if (condition->mSpeed == reference->mSpeed) {
+            rows[count++] = {.mRow = Minus(condition->mRow, reference->mRow),
+                             .mSpeed = 0.0,
+                             .mValue = condition->mValue - reference->mValue};
+        } else {
+            const double ratio = condition->mSpeed / reference->mSpeed;
+            rows[count++] = {
+                .mRow = {.mEast = condition->mRow.mEast - ratio * reference->mRow.mEast,
+                         .mNorth = condition->mRow.mNorth - ratio * reference->mRow.mNorth},
+                .mSpeed = 0.0,
+                .mValue = condition->mValue - ratio * reference->mValue};
+        }
     }
     const std::optional<Vector> point =
         Solve(rows[0].mRow, rows[0].mValue, rows[1].mRow, rows[1].mValue);
     if (!point) {
         return std::nullopt;
     }
-    return Meeting{.mPoint = *point, .mTime = Dot(reference->mRow, *point) - reference->mValue};
+    const double distance = Dot(reference->mRow, *point) - reference->mValue;
+    return Meeting{.mPoint = *point,
+                   .mTime = reference->mSpeed == 1.0 ? distance : distance / reference->mSpeed};
 }
 
 // The sign of the cross product of two edges' directions, exactly: each product of steps within
@@ -253,10 +290,10 @@ Turn TurnBetween(const MovingLine& from, const MovingLine& to) noexcept {
 }
 
 // Whether the edge between a vertex turning `start` and one turning `end` gets shorter, where
-// `before` and `after` are the edges on either side of it and all three move. It does when the
-// two turns add up to a left turn. With one left and one right turn, or one straight on, the sum
-// lies strictly between -180 and 180 degrees, so its sign is that of the cross product of `before`
-// and `after`.
+// `before` and `after` are the edges on either side of it and all three move at one speed. It does
+// when the two turns add up to a left turn. With one left and one right turn, or one straight on,
+// the sum lies strictly between -180 and 180 degrees, so its sign is that of the cross product of
+// `before` and `after`.
 bool Shrinks(Turn start, Turn end, const MovingLine& before, const MovingLine& after) noexcept {
     if (start == Turn::Left && end == Turn::Left) {
         return true;
@@ -267,8 +304,8 @@ bool Shrinks(Turn start, Turn end, const MovingLine& before, const MovingLine& a
     return CrossSign(before, after) > 0;
 }
 
-// Whether that edge gets longer, where all three move: when the two turns add up to a right turn.
-// Between parallel lines, it keeps its length.
+// Whether that edge gets longer, where all three move at one speed: when the two turns add up to a
+// right turn. Between parallel lines, it keeps its length.
 bool Grows(Turn start, Turn end, const MovingLine& before, const MovingLine& after) noexcept {
     if (start == Turn::Right && end == Turn::Right) {
         return true;
@@ -443,6 +480,9 @@ struct WaveVertex {
     Vector mVelocity;
     Turn mTurn = Turn::Left;
     bool mAlive = true;
+    // The number of changes of speed before it started, which gives the parts of the faces on
+    // either side of it: it stops where one of them changes.
+    std::size_t mSpeedChangesDone = 0;
 };
 
 struct Node {
@@ -517,9 +557,56 @@ bool IsUsableOutline(const Ring& outline) {
     return true;
 }
 
+// How a node's height follows from its time: from each break on, it rises at the break's slope,
+// starting from the break's height exactly. With no breaks, the height is the time.
+struct HeightMap {
+    struct Break {
+        double mTime = 0.0;
+        double mHeightM = 0.0;
+        double mSlope = 1.0;
+    };
+    // In the order of time, the first at time zero.
+    std::vector<Break> mBreaks;
+
+    [[nodiscard]] double HeightAt(double time) const noexcept {
+        if (mBreaks.empty()) {
+            return time;
+        }
+        std::size_t at = 0;
+        while (at + 1 < mBreaks.size() && mBreaks[at + 1].mTime <= time) {
+            ++at;
+        }
+        const Break& from = mBreaks[at];
+        if (time == from.mTime) {
+            return from.mHeightM;
+        }
+        return from.mHeightM + from.mSlope * (time - from.mTime);
+    }
+};
+
+// A change of the edges' speeds at a time of the clock, where a part of some faces ends.
+struct SpeedChange {
+    double mTime = 0.0;
+    // Each edge's speed and part from then on.
+    std::vector<double> mSpeeds;
+    std::vector<RoofPart> mParts;
+};
+
+// How the outline's edges move: their speeds and parts at the start, and when they change, in the
+// order of time.
+struct Schedule {
+    std::vector<double> mSpeeds;
+    std::vector<RoofPart> mParts;
+    std::vector<SpeedChange> mChanges;
+    // Whether events may be tested exactly: every edge moves at 0 or 1 and never changes speed, so
+    // its moving line sweeps one plane.
+    bool mExact = true;
+};
+
 class Wavefront {
 public:
-    Wavefront(const Ring& outline, std::span<const EdgeSpeed> speeds) : mOutline(outline) {
+    Wavefront(const Ring& outline, const Schedule& schedule)
+        : mOutline(outline), mChanges(schedule.mChanges) {
         const std::size_t count = outline.size();
         // Positions are kept in metres relative to the first point, which is exact for grid
         // points and keeps the numbers small, so the skeleton doesn't depend on where the
@@ -535,11 +622,17 @@ public:
                                 std::abs(point.mNorth - origin.mNorth)});
         }
         mNearM = kNearRelative * std::max(1.0, GuToMetres(reachGu));
+        mPastChangeM = kFuzzyRelative * std::max(1.0, GuToMetres(reachGu));
+        if (!schedule.mExact) {
+            mFuzzyM = mPastChangeM;
+        }
         mLines.reserve(count);
         for (std::size_t i = 0; i < count; ++i) {
-            mLines.push_back(MakeLine(outline[i], outline[(i + 1) % count], corners[i], speeds[i]));
+            mLines.push_back(
+                MakeLine(outline[i], outline[(i + 1) % count], corners[i], schedule.mSpeeds[i]));
         }
-        if (reachGu <= kExactReachGu) {
+        mParts.push_back(schedule.mParts);
+        if (schedule.mExact && reachGu <= kExactReachGu) {
             MakePlanes();
         }
         mParents.reserve(3 * count);
@@ -582,7 +675,22 @@ public:
         }
         const std::size_t budget = kEventsPerPoint * count;
         std::size_t changes = 0;
-        while (!mQueue.empty() && !mFailed) {
+        while (!mFailed) {
+            // A change of speeds comes after the events at its time. Rounding may put one of them
+            // just past it, and changing first would leave a piece of no area above.
+            if (mSpeedChangesDone < mChanges.size() &&
+                (mQueue.empty() ||
+                 mQueue.top().mTime > mChanges[mSpeedChangesDone].mTime + mPastChangeM)) {
+                if (std::none_of(mVertices.begin(), mVertices.end(),
+                                 [](const WaveVertex& vertex) { return vertex.mAlive; })) {
+                    break;
+                }
+                ChangeSpeeds();
+                continue;
+            }
+            if (mQueue.empty()) {
+                break;
+            }
             const Event event = mQueue.top();
             mQueue.pop();
             if (!IsCurrent(event)) {
@@ -629,7 +737,46 @@ public:
         return skeleton;
     }
 
+    // The profiled roof the run left, with each node's height from its time, or nothing when the
+    // sides of a face's parts don't close into cycles. CheckRoof checks the rest.
+    [[nodiscard]] std::optional<ProfiledRoof> AssembleProfiled(const HeightMap& heights) const {
+        ProfiledRoof roof;
+        const GridPoint& origin = mOutline.front();
+        const double originEastM = GuToMetres(origin.mEast);
+        const double originNorthM = GuToMetres(origin.mNorth);
+        roof.mNodes.reserve(mNodes.size());
+        for (const Node& node : mNodes) {
+            roof.mNodes.push_back({.mEast = originEastM + node.mPosition.mEast,
+                                   .mNorth = originNorthM + node.mPosition.mNorth,
+                                   .mHeight = heights.HeightAt(node.mTime)});
+        }
+        for (const WaveVertex& vertex : mVertices) {
+            if (vertex.mEndNode != vertex.mStartNode) {
+                roof.mArcs.push_back({.mFrom = vertex.mStartNode, .mTo = vertex.mEndNode});
+            }
+        }
+        for (const RunChangeLine& line : mChangeLines) {
+            roof.mChangeLines.push_back(
+                {.mFrom = line.mFrom, .mTo = line.mTo, .mEdge = line.mEdge});
+        }
+        for (std::size_t edge = 0; edge < mLines.size(); ++edge) {
+            if (!TracePieces(edge, roof.mPieces)) {
+                return std::nullopt;
+            }
+        }
+        return roof;
+    }
+
 private:
+    // A change line as the run makes it: with the parts below and above it.
+    struct RunChangeLine {
+        std::size_t mFrom = 0;
+        std::size_t mTo = 0;
+        std::size_t mEdge = 0;
+        RoofPart mBelow = RoofPart::Wall;
+        RoofPart mAbove = RoofPart::Wall;
+    };
+
     // The planes of the exact tests, in grid units relative to the outline's first point: each
     // edge's moving line, and for each point the vertical plane through it across its outgoing
     // edge, along which a vertex there moves when the edges on either side lie along one line.
@@ -766,8 +913,16 @@ private:
         switch (vertex.mTurn) {
         case Turn::Straight:
             // Along its edges' normal, with them, or not at all between two Vertical edges. One
-            // between a Pitched and a Vertical edge never moves: it overruns the wall at its time.
-            return incoming.mSpeed != 0.0 && outgoing.mSpeed != 0.0 ? incoming.mNormal : Vector{};
+            // between edges at different speeds never moves: the faster overruns the slower at
+            // its time.
+            if (incoming.mSpeed == 0.0 || incoming.mSpeed != outgoing.mSpeed) {
+                return Vector{};
+            }
+            if (incoming.mSpeed == 1.0) {
+                return incoming.mNormal;
+            }
+            return Vector{.mEast = incoming.mNormal.mEast * incoming.mSpeed,
+                          .mNorth = incoming.mNormal.mNorth * incoming.mSpeed};
         case Turn::Back:
             // Never moves: it is closed as soon as it appears.
             return Vector{};
@@ -780,19 +935,19 @@ private:
         return Solve(incoming.mNormal, incoming.mSpeed, outgoing.mNormal, outgoing.mSpeed);
     }
 
-    // Whether a vertex lies between a Pitched and a Vertical edge along one line: the Pitched
-    // line has just reached the Vertical one, and overruns it.
+    // Whether a vertex lies between edges along one line at different speeds: the faster line,
+    // such as a Pitched one, has just reached the slower, such as a Vertical one, and overruns it.
     [[nodiscard]] bool Overruns(const WaveVertex& vertex) const noexcept {
         return vertex.mTurn == Turn::Straight &&
                mLines[vertex.mIncoming].mSpeed != mLines[vertex.mOutgoing].mSpeed;
     }
 
     // Whether the lines of the edge from vertex `start` to vertex `end`, and those on either side
-    // of it, all move.
+    // of it, all move, at one speed.
     [[nodiscard]] bool AllMove(std::size_t start, std::size_t end) const noexcept {
-        return mLines[mVertices[start].mIncoming].mSpeed != 0.0 &&
-               mLines[mVertices[start].mOutgoing].mSpeed != 0.0 &&
-               mLines[mVertices[end].mOutgoing].mSpeed != 0.0;
+        const double speed = mLines[mVertices[start].mOutgoing].mSpeed;
+        return speed != 0.0 && mLines[mVertices[start].mIncoming].mSpeed == speed &&
+               mLines[mVertices[end].mOutgoing].mSpeed == speed;
     }
 
     // How fast the edge from vertex `start` to vertex `end` gets longer, from its ends' velocities.
@@ -802,7 +957,7 @@ private:
     }
 
     // Whether the edge from vertex `start` to vertex `end` gets shorter: exactly from the turns
-    // where all its lines move, and from its ends' velocities otherwise.
+    // where all its lines move at one speed, and from its ends' velocities otherwise.
     [[nodiscard]] bool EdgeShrinks(std::size_t start, std::size_t end) const noexcept {
         const WaveVertex& first = mVertices[start];
         const WaveVertex& last = mVertices[end];
@@ -938,6 +1093,13 @@ private:
         return std::fabs(a.mEast - b.mEast) <= mNearM && std::fabs(a.mNorth - b.mNorth) <= mNearM;
     }
 
+    // Whether two points are taken as one where that can't be decided exactly: only in a profiled
+    // roof that isn't tested exactly, within kFuzzyRelative of the outline's size.
+    [[nodiscard]] bool IsFuzzyNear(const Vector& a, const Vector& b) const noexcept {
+        return mFuzzyM > 0.0 && std::fabs(a.mEast - b.mEast) <= mFuzzyM &&
+               std::fabs(a.mNorth - b.mNorth) <= mFuzzyM;
+    }
+
     [[nodiscard]] Vector PositionAt(std::size_t index, double time) const noexcept {
         const WaveVertex& vertex = mVertices[index];
         const double elapsed = time - vertex.mStartTime;
@@ -1003,8 +1165,9 @@ private:
                 continue;
             }
             const Node& node = mNodes[vertex.mStartNode];
-            if (IsNear(node.mPosition, PositionAt(other, mNow)) &&
-                VertexAt(node.mPlanes, other) == true) {
+            const Vector otherAt = PositionAt(other, mNow);
+            if (IsNear(node.mPosition, otherAt) &&
+                VertexAt(node.mPlanes, other).value_or(IsFuzzyNear(node.mPosition, otherAt))) {
                 return vertex.mStartNode;
             }
         }
@@ -1122,9 +1285,11 @@ private:
             if (!IsNear(candidate.mPosition, point)) {
                 continue;
             }
-            const bool same =
-                SamePoint(planes, candidate.mPlanes)
-                    .value_or(candidate.mPosition == point && candidate.mTime == mNow);
+            const bool sameByCoordinates =
+                mFuzzyM > 0.0 ? IsFuzzyNear(candidate.mPosition, point) &&
+                                    std::fabs(candidate.mTime - mNow) <= mFuzzyM
+                              : candidate.mPosition == point && candidate.mTime == mNow;
+            const bool same = SamePoint(planes, candidate.mPlanes).value_or(sameByCoordinates);
             if (same && !ClosesCycle(node, vertices)) {
                 return node;
             }
@@ -1173,6 +1338,7 @@ private:
         vertex.mStartNode = node;
         vertex.mStartTime = mNow;
         vertex.mStart = mNodes[node].mPosition;
+        vertex.mSpeedChangesDone = mSpeedChangesDone;
         vertex.mTurn = TurnBetween(mLines[incoming], mLines[outgoing]);
         const std::optional<Vector> velocity = VelocityOf(vertex);
         mFailed = mFailed || !velocity;
@@ -1226,8 +1392,12 @@ private:
             }
             const Vector startAt = PositionAt(start, mNow);
             const Vector endAt = PositionAt(end, mNow);
-            const std::optional<bool> atStart = IsAt(event.mPlanes, event.mPoint, start, startAt);
-            const std::optional<bool> atEnd = IsAt(event.mPlanes, event.mPoint, end, endAt);
+            std::optional<bool> atStart = IsAt(event.mPlanes, event.mPoint, start, startAt);
+            std::optional<bool> atEnd = IsAt(event.mPlanes, event.mPoint, end, endAt);
+            if (mFuzzyM > 0.0) {
+                atStart = atStart.value_or(IsFuzzyNear(event.mPoint, startAt));
+                atEnd = atEnd.value_or(IsFuzzyNear(event.mPoint, endAt));
+            }
             if (atStart == true || atEnd == true) {
                 MeetVertex(reflex, atStart == true ? start : end, event);
                 return true;
@@ -1285,7 +1455,8 @@ private:
     bool HandleOverrun(const Event& event) {
         const std::size_t index = event.mVertex;
         const WaveVertex& vertex = mVertices[index];
-        const bool wallBefore = mLines[vertex.mIncoming].mSpeed == 0.0;
+        // The slower line is the wall's, or in a profiled roof, the one overrun.
+        const bool wallBefore = mLines[vertex.mIncoming].mSpeed < mLines[vertex.mOutgoing].mSpeed;
         const bool roofGone = wallBefore ? SharedStart(index, vertex.mNext).has_value()
                                          : SharedStart(vertex.mPrevious, index).has_value();
         Settle({RunTo(index, wallBefore != roofGone)});
@@ -1297,7 +1468,10 @@ private:
     // its sliver, which may leave another such vertex. A vertex where a Pitched line reaches a
     // Vertical one queues its overrun.
     void Settle(std::initializer_list<std::size_t> vertices) {
-        std::vector<std::size_t> pending(vertices);
+        Settle(std::vector<std::size_t>(vertices));
+    }
+
+    void Settle(std::vector<std::size_t> pending) {
         while (!pending.empty()) {
             const std::size_t index = pending.back();
             pending.pop_back();
@@ -1364,9 +1538,10 @@ private:
         const Vector& direction = mLines[vertex.mIncoming].mDirection;
         const double beforeAlong = Dot(direction, beforeAt);
         const double afterAlong = Dot(direction, afterAt);
-        const bool together =
-            IsNear(beforeAt, afterAt) &&
-            SamePoint(beforePlanes, afterPlanes).value_or(beforeAlong == afterAlong);
+        const bool together = IsNear(beforeAt, afterAt) &&
+                              SamePoint(beforePlanes, afterPlanes)
+                                  .value_or(mFuzzyM > 0.0 ? IsFuzzyNear(beforeAt, afterAt)
+                                                          : beforeAlong == afterAlong);
         if (together) {
             const std::size_t node =
                 NodeAt(beforeAt, beforePlanes, {sliver, vertex.mPrevious, vertex.mNext});
@@ -1398,6 +1573,140 @@ private:
             return AddVertex(met.mIncoming, vertex.mOutgoing, node, met.mPrevious, vertex.mNext);
         }
         return AddVertex(vertex.mIncoming, met.mOutgoing, node, vertex.mPrevious, met.mNext);
+    }
+
+    // Changes the edges' speeds and parts at the next change's time: each line goes on from where
+    // it is at its new speed, and each vertex next to an edge whose part changes stops at a node
+    // and goes on from there, so that the nodes at the ends of each of the edge's pieces of the
+    // wavefront make a change line. Every event is queued again, as the speeds have changed.
+    void ChangeSpeeds() {
+        const SpeedChange& change = mChanges[mSpeedChangesDone];
+        mNow = std::max(mNow, change.mTime);
+        const std::vector<RoofPart> before = mParts.back();
+        std::vector<bool> changed(mLines.size(), false);
+        std::vector<bool> sameSpeed(mLines.size(), true);
+        for (std::size_t i = 0; i < mLines.size(); ++i) {
+            MovingLine& line = mLines[i];
+            changed[i] = before[i] != change.mParts[i];
+            if (change.mSpeeds[i] != line.mSpeed) {
+                // Where the line is now, and from now on at its new speed.
+                line.mOffset = line.mOffset + line.mSpeed * mNow - change.mSpeeds[i] * mNow;
+                line.mSpeed = change.mSpeeds[i];
+                sameSpeed[i] = false;
+            }
+        }
+        mParts.push_back(change.mParts);
+        ++mSpeedChangesDone;
+        const std::size_t count = mVertices.size();
+        for (std::size_t index = 0; index < count; ++index) {
+            const WaveVertex vertex = mVertices[index];
+            if (!vertex.mAlive || (!changed[vertex.mIncoming] && !changed[vertex.mOutgoing])) {
+                continue;
+            }
+            const std::size_t node = NodeAt(PositionAt(index, mNow), kUnknownPoint, {index});
+            Stop(index, node);
+            const std::size_t restarted =
+                AddVertex(vertex.mIncoming, vertex.mOutgoing, node, vertex.mPrevious, vertex.mNext);
+            // A vertex whose lines keep their speeds goes on along its path.
+            if (sameSpeed[vertex.mIncoming] && sameSpeed[vertex.mOutgoing]) {
+                mVertices[restarted].mPath = vertex.mPath;
+            }
+        }
+        for (std::size_t index = count; index < mVertices.size(); ++index) {
+            const WaveVertex& vertex = mVertices[index];
+            const std::size_t edge = vertex.mOutgoing;
+            const std::size_t to = mVertices[vertex.mNext].mStartNode;
+            if (vertex.mAlive && changed[edge] && to != vertex.mStartNode) {
+                mChangeLines.push_back({.mFrom = vertex.mStartNode,
+                                        .mTo = to,
+                                        .mEdge = edge,
+                                        .mBelow = before[edge],
+                                        .mAbove = change.mParts[edge]});
+            }
+        }
+        mQueue = {};
+        std::vector<std::size_t> alive;
+        for (std::size_t index = mVertices.size(); index-- > 0;) {
+            if (mVertices[index].mAlive) {
+                alive.push_back(index);
+            }
+        }
+        // Settled from the back, so in the order of the vertices.
+        Settle(std::move(alive));
+    }
+
+    // Adds the pieces of an edge's face to `pieces`, from the bottom up. Each piece is a cycle of
+    // sides in one of the edge's parts, from its base: the edge itself, or a change line forwards.
+    // Its other sides are the arcs of vertices at the end of one of the edge's pieces of the
+    // wavefront, upwards, the arcs of those at the start of one, downwards, and the change lines
+    // at its top, backwards. False when the sides don't make cycles with one way on from each node
+    // and one base each.
+    bool TracePieces(std::size_t edge, std::vector<RoofPiece>& pieces) const {
+        struct Side {
+            std::size_t mFrom = 0;
+            std::size_t mTo = 0;
+            RoofPart mPart = RoofPart::Wall;
+            bool mBase = false;
+        };
+        std::vector<Side> sides{{.mFrom = edge,
+                                 .mTo = (edge + 1) % mLines.size(),
+                                 .mPart = mParts.front()[edge],
+                                 .mBase = true}};
+        for (const WaveVertex& vertex : mVertices) {
+            if (vertex.mEndNode == vertex.mStartNode) {
+                continue;
+            }
+            const RoofPart part = mParts[vertex.mSpeedChangesDone][edge];
+            if (vertex.mIncoming == edge) {
+                sides.push_back(
+                    {.mFrom = vertex.mStartNode, .mTo = vertex.mEndNode, .mPart = part});
+            }
+            if (vertex.mOutgoing == edge) {
+                sides.push_back(
+                    {.mFrom = vertex.mEndNode, .mTo = vertex.mStartNode, .mPart = part});
+            }
+        }
+        for (const RunChangeLine& line : mChangeLines) {
+            if (line.mEdge == edge) {
+                sides.push_back({.mFrom = line.mTo, .mTo = line.mFrom, .mPart = line.mBelow});
+                sides.push_back(
+                    {.mFrom = line.mFrom, .mTo = line.mTo, .mPart = line.mAbove, .mBase = true});
+            }
+        }
+        std::vector<bool> used(sides.size(), false);
+        for (const RoofPart part :
+             {RoofPart::Wall, RoofPart::Upright, RoofPart::FirstSlope, RoofPart::SecondSlope}) {
+            for (std::size_t base = 0; base < sides.size(); ++base) {
+                if (!sides[base].mBase || sides[base].mPart != part || used[base]) {
+                    continue;
+                }
+                used[base] = true;
+                RoofPiece piece{.mEdge = edge, .mPart = part, .mNodes = {sides[base].mFrom}};
+                std::size_t at = sides[base].mTo;
+                for (std::size_t step = 0; at != sides[base].mFrom; ++step) {
+                    if (step == sides.size()) {
+                        return false;
+                    }
+                    piece.mNodes.push_back(at);
+                    std::size_t way = kNone;
+                    for (std::size_t side = 0; side < sides.size(); ++side) {
+                        if (!used[side] && sides[side].mPart == part && sides[side].mFrom == at) {
+                            if (way != kNone) {
+                                return false;
+                            }
+                            way = side;
+                        }
+                    }
+                    if (way == kNone) {
+                        return false;
+                    }
+                    used[way] = true;
+                    at = sides[way].mTo;
+                }
+                pieces.push_back(std::move(piece));
+            }
+        }
+        return std::find(used.begin(), used.end(), false) == used.end();
     }
 
     // The face above an outline edge, as one cycle counter-clockwise from the edge's start: the
@@ -1464,10 +1773,140 @@ private:
     double mNow = 0.0;
     // How near, in metres, two nodes must be for the exact test to ask whether they are one.
     double mNearM = 0.0;
+    // How near, in metres, two nodes are taken as one where that isn't decided exactly, or zero
+    // where only equal coordinates are.
+    double mFuzzyM = 0.0;
+    // How far past a change of speeds, in metres of the clock, an event still comes before it.
+    double mPastChangeM = 0.0;
+    // The changes of speed, and how many of them have happened.
+    std::vector<SpeedChange> mChanges;
+    std::size_t mSpeedChangesDone = 0;
+    // Each edge's part at the start and after each change of speed.
+    std::vector<std::vector<RoofPart>> mParts;
+    std::vector<RunChangeLine> mChangeLines;
     bool mFailed = false;
 };
 
+// Whether two profiles make the same face: two walls, or two roof faces with the same parts.
+bool SameFace(const EdgeProfile& a, const EdgeProfile& b) noexcept {
+    return a.mWall == b.mWall && (a.mWall || a == b);
+}
+
+// The part of an edge's face just above a height.
+RoofPart PartAbove(const EdgeProfile& profile, double heightM) noexcept {
+    if (profile.mWall) {
+        return RoofPart::Wall;
+    }
+    if (heightM < profile.mUprightM) {
+        return RoofPart::Upright;
+    }
+    return profile.mChange && heightM >= profile.mChange->mHeightM ? RoofPart::SecondSlope
+                                                                   : RoofPart::FirstSlope;
+}
+
+// How fast a part's edge moves inwards per metre that its face rises: one over its slope, or not at
+// all for a wall or an upright part.
+double SpeedOf(const EdgeProfile& profile, RoofPart part) noexcept {
+    switch (part) {
+    case RoofPart::Wall:
+    case RoofPart::Upright:
+        return 0.0;
+    case RoofPart::FirstSlope:
+        return 1.0 / profile.mSlope;
+    case RoofPart::SecondSlope:
+        return profile.mChange ? 1.0 / profile.mChange->mSlope : 0.0;
+    }
+    return 0.0;
+}
+
+// The profile of every edge that isn't a wall, when they all have the same one without an upright
+// part, or nothing.
+std::optional<EdgeProfile> UniformProfile(std::span<const EdgeProfile> profiles) noexcept {
+    std::optional<EdgeProfile> uniform;
+    for (const EdgeProfile& profile : profiles) {
+        if (profile.mWall) {
+            continue;
+        }
+        if (profile.mUprightM != 0.0 || (uniform && !(*uniform == profile))) {
+            return std::nullopt;
+        }
+        uniform = profile;
+    }
+    return uniform;
+}
+
+// The schedule and height map of a roof whose edges have the same profile without an upright part,
+// or are walls: the clock is the distance, so edges move at 0 or 1 and are tested exactly, and the
+// profile only raises the nodes. Where the slope changes, every vertex next to a roof face stops
+// and goes on, which gives the change lines.
+std::pair<Schedule, HeightMap> UniformSchedule(std::span<const EdgeProfile> profiles,
+                                               const EdgeProfile& uniform) {
+    Schedule schedule;
+    for (const EdgeProfile& profile : profiles) {
+        schedule.mSpeeds.push_back(profile.mWall ? 0.0 : 1.0);
+        schedule.mParts.push_back(profile.mWall ? RoofPart::Wall : RoofPart::FirstSlope);
+    }
+    HeightMap heights;
+    heights.mBreaks.push_back({.mTime = 0.0, .mHeightM = 0.0, .mSlope = uniform.mSlope});
+    if (uniform.mChange) {
+        const double time = uniform.mChange->mHeightM / uniform.mSlope;
+        SpeedChange change{.mTime = time, .mSpeeds = schedule.mSpeeds, .mParts = {}};
+        for (const EdgeProfile& profile : profiles) {
+            change.mParts.push_back(profile.mWall ? RoofPart::Wall : RoofPart::SecondSlope);
+        }
+        schedule.mChanges.push_back(std::move(change));
+        heights.mBreaks.push_back({.mTime = time,
+                                   .mHeightM = uniform.mChange->mHeightM,
+                                   .mSlope = uniform.mChange->mSlope});
+    }
+    return {std::move(schedule), std::move(heights)};
+}
+
+// The schedule of a roof whose edges have different profiles: the clock is the height, every edge
+// moves at one over its slope, and the speeds change at each height where a part of a face ends.
+Schedule WeightedSchedule(std::span<const EdgeProfile> profiles) {
+    Schedule schedule;
+    schedule.mExact = false;
+    std::vector<double> heightsM;
+    for (const EdgeProfile& profile : profiles) {
+        const RoofPart part = PartAbove(profile, 0.0);
+        schedule.mSpeeds.push_back(SpeedOf(profile, part));
+        schedule.mParts.push_back(part);
+        if (!profile.mWall && profile.mUprightM > 0.0) {
+            heightsM.push_back(profile.mUprightM);
+        }
+        if (!profile.mWall && profile.mChange) {
+            heightsM.push_back(profile.mChange->mHeightM);
+        }
+    }
+    std::sort(heightsM.begin(), heightsM.end());
+    heightsM.erase(std::unique(heightsM.begin(), heightsM.end()), heightsM.end());
+    for (const double heightM : heightsM) {
+        SpeedChange change{.mTime = heightM, .mSpeeds = {}, .mParts = {}};
+        for (const EdgeProfile& profile : profiles) {
+            const RoofPart part = PartAbove(profile, heightM);
+            change.mSpeeds.push_back(SpeedOf(profile, part));
+            change.mParts.push_back(part);
+        }
+        schedule.mChanges.push_back(std::move(change));
+    }
+    return schedule;
+}
+
 } // namespace
+
+bool IsUsableProfile(const EdgeProfile& profile) noexcept {
+    if (profile.mWall) {
+        return true;
+    }
+    if (!std::isfinite(profile.mSlope) || !(profile.mSlope > 0.0) ||
+        !std::isfinite(profile.mUprightM) || !(profile.mUprightM >= 0.0)) {
+        return false;
+    }
+    return !profile.mChange ||
+           (std::isfinite(profile.mChange->mHeightM) && std::isfinite(profile.mChange->mSlope) &&
+            profile.mChange->mHeightM > profile.mUprightM && profile.mChange->mSlope > 0.0);
+}
 
 std::optional<StraightSkeleton> MakeStraightSkeleton(const Ring& outline, double pitch,
                                                      std::span<const EdgeSpeed> speeds) {
@@ -1480,7 +1919,13 @@ std::optional<StraightSkeleton> MakeStraightSkeleton(const Ring& outline, double
                      [](EdgeSpeed speed) { return speed == EdgeSpeed::Pitched; })) {
         return std::nullopt;
     }
-    Wavefront wavefront(outline, speeds);
+    Schedule schedule;
+    for (const EdgeSpeed speed : speeds) {
+        schedule.mSpeeds.push_back(speed == EdgeSpeed::Pitched ? 1.0 : 0.0);
+        schedule.mParts.push_back(speed == EdgeSpeed::Pitched ? RoofPart::FirstSlope
+                                                              : RoofPart::Wall);
+    }
+    Wavefront wavefront(outline, schedule);
     if (!wavefront.Run()) {
         return std::nullopt;
     }
@@ -1498,6 +1943,43 @@ std::optional<StraightSkeleton> MakeStraightSkeleton(const Ring& outline, double
         return std::nullopt;
     }
     return MakeStraightSkeleton(outline, pitch, std::span(pitched).first(outline.size()));
+}
+
+std::optional<ProfiledRoof> MakeProfiledRoof(const Ring& outline,
+                                             std::span<const EdgeProfile> profiles) {
+    const std::size_t count = outline.size();
+    if (profiles.size() != count || !IsUsableOutline(outline) ||
+        !std::all_of(profiles.begin(), profiles.end(), IsUsableProfile) ||
+        std::all_of(profiles.begin(), profiles.end(),
+                    [](const EdgeProfile& profile) { return profile.mWall; })) {
+        return std::nullopt;
+    }
+    // Edges along one line rise as one face.
+    for (std::size_t i = 0; i < count; ++i) {
+        const GridPoint& before = outline[(i + count - 1) % count];
+        const GridPoint& at = outline[i];
+        const GridPoint& after = outline[(i + 1) % count];
+        if (Orientation(before, at, after) == 0 &&
+            !SameFace(profiles[(i + count - 1) % count], profiles[i])) {
+            return std::nullopt;
+        }
+    }
+    Schedule schedule;
+    HeightMap heights;
+    if (const std::optional<EdgeProfile> uniform = UniformProfile(profiles)) {
+        std::tie(schedule, heights) = UniformSchedule(profiles, *uniform);
+    } else {
+        schedule = WeightedSchedule(profiles);
+    }
+    Wavefront wavefront(outline, schedule);
+    if (!wavefront.Run()) {
+        return std::nullopt;
+    }
+    std::optional<ProfiledRoof> roof = wavefront.AssembleProfiled(heights);
+    if (!roof || CheckRoof(outline, profiles, *roof) != RoofFault::None) {
+        return std::nullopt;
+    }
+    return roof;
 }
 
 } // namespace CityGrammar::Detail

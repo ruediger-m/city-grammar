@@ -16,7 +16,7 @@ cmake --workflow --preset windows
 
 This configures, builds and runs all tests. On Linux the preset is `linux`.
 
-The Godot app builds on Windows only, with the preset `app`. It shows an empty 3D view so far. [AGENTS.md](AGENTS.md#build-and-test) says what it needs and how to start it.
+The Godot app builds on Windows only, with the preset `app`. It shows its window with a fixed example so far. [AGENTS.md](AGENTS.md#build-and-test) says what it needs and how to start it.
 
 ## Software factory
 

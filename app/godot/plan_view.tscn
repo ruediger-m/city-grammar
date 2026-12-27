@@ -1,0 +1,104 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://plan_view.gd" id="script"]
+[ext_resource type="Script" path="res://scale_bar.gd" id="scale_bar"]
+[ext_resource type="Script" path="res://direction_arrow.gd" id="arrow"]
+[ext_resource type="Script" path="res://fill_button.gd" id="fill"]
+
+[node name="Plan" type="Control" groups=["views"]]
+clip_contents = true
+custom_minimum_size = Vector2(340, 120)
+script = ExtResource("script")
+
+[node name="Field" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.875, 0.898, 0.765, 1)
+
+[node name="Drawing" type="Node2D" parent="."]
+
+[node name="Areas" type="MeshInstance2D" parent="Drawing"]
+
+[node name="Edges" type="MeshInstance2D" parent="Drawing"]
+
+[node name="Styles" type="HBoxContainer" parent="."]
+layout_mode = 1
+offset_left = 8.0
+offset_top = 8.0
+mouse_filter = 2
+
+[node name="Coloured" type="Button" parent="Styles"]
+tooltip_text = "Not connected yet"
+theme_type_variation = &"ViewButton"
+disabled = true
+text = "Coloured"
+
+[node name="Black" type="Button" parent="Styles"]
+tooltip_text = "Not connected yet"
+theme_type_variation = &"ViewButton"
+disabled = true
+text = "Black plan"
+
+[node name="ByEra" type="Button" parent="Styles"]
+tooltip_text = "Not connected yet"
+theme_type_variation = &"ViewButton"
+disabled = true
+text = "By Era"
+
+[node name="ScaleBar" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = -32.0
+offset_right = 128.0
+offset_bottom = -8.0
+mouse_filter = 2
+script = ExtResource("scale_bar")
+
+[node name="Arrow" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -84.0
+offset_top = -48.0
+offset_right = -44.0
+offset_bottom = -8.0
+tooltip_text = "The way the 3D view looks"
+script = ExtResource("arrow")
+
+[node name="Whole" type="Button" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -40.0
+offset_top = 8.0
+offset_right = -8.0
+grow_horizontal = 0
+tooltip_text = "Show all of the Settlement"
+theme_type_variation = &"ViewButton"
+text = "Whole Settlement"
+
+[node name="Fill" type="Button" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -38.0
+offset_top = -38.0
+offset_right = -8.0
+offset_bottom = -8.0
+tooltip_text = "Fill the window, or go back (Esc)"
+theme_type_variation = &"ViewButton"
+toggle_mode = true
+script = ExtResource("fill")

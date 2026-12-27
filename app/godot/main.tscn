@@ -1,37 +1,88 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="script"]
+[ext_resource type="PackedScene" path="res://settings_panel.tscn" id="settings"]
+[ext_resource type="PackedScene" path="res://plan_view.tscn" id="plan"]
+[ext_resource type="PackedScene" path="res://view_3d.tscn" id="view_3d"]
+[ext_resource type="PackedScene" path="res://rules_panel.tscn" id="rules"]
 
-[sub_resource type="ProceduralSkyMaterial" id="sky_material"]
-
-[sub_resource type="Sky" id="sky"]
-sky_material = SubResource("sky_material")
-
-[sub_resource type="Environment" id="environment"]
-background_mode = 2
-sky = SubResource("sky")
-
-[sub_resource type="StandardMaterial3D" id="grass"]
-albedo_color = Color(0.42, 0.5, 0.33, 1)
-
-[sub_resource type="PlaneMesh" id="ground"]
-material = SubResource("grass")
-size = Vector2(8000, 8000)
-
-[node name="Main" type="Node3D"]
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 script = ExtResource("script")
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
-environment = SubResource("environment")
+[node name="Back" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-42, 35, 0)
+[node name="Rows" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_constants/separation = 0
 
-[node name="Ground" type="MeshInstance3D" parent="."]
-mesh = SubResource("ground")
+[node name="Menus" type="HBoxContainer" parent="Rows"]
+theme_override_constants/separation = 0
 
-[node name="Camera" type="Camera3D" parent="."]
-position = Vector3(0, 60, 120)
-rotation_degrees = Vector3(-20, 0, 0)
-current = true
-far = 8000.0
+[node name="File" type="MenuButton" parent="Rows/Menus"]
+tooltip_text = "Not connected yet"
+theme_type_variation = &"FlatButton"
+disabled = true
+text = "File"
+
+[node name="Rules" type="MenuButton" parent="Rows/Menus"]
+tooltip_text = "Not connected yet"
+theme_type_variation = &"FlatButton"
+disabled = true
+text = "Rules"
+
+[node name="Export" type="MenuButton" parent="Rows/Menus"]
+tooltip_text = "Not connected yet"
+theme_type_variation = &"FlatButton"
+disabled = true
+text = "Export"
+
+[node name="Columns" type="HSplitContainer" parent="Rows"]
+size_flags_vertical = 3
+
+[node name="Settings" parent="Rows/Columns" instance=ExtResource("settings")]
+unique_name_in_owner = true
+
+[node name="Right" type="VSplitContainer" parent="Rows/Columns"]
+size_flags_horizontal = 3
+
+[node name="Views" type="HSplitContainer" parent="Rows/Columns/Right"]
+size_flags_vertical = 3
+size_flags_stretch_ratio = 1.5
+
+[node name="Plan" parent="Rows/Columns/Right/Views" instance=ExtResource("plan")]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+
+[node name="View3D" parent="Rows/Columns/Right/Views" instance=ExtResource("view_3d")]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+
+[node name="Rules" parent="Rows/Columns/Right" instance=ExtResource("rules")]
+unique_name_in_owner = true
+size_flags_vertical = 3
+
+[node name="Bar" type="PanelContainer" parent="Rows"]
+theme_type_variation = &"StatusBar"
+
+[node name="Parts" type="HBoxContainer" parent="Rows/Bar"]
+
+[node name="Message" type="Label" parent="Rows/Bar/Parts"]
+size_flags_horizontal = 3
+theme_type_variation = &"NotYet"
+clip_text = true
+text = "A fixed example: nothing is generated yet"
+
+[node name="Size" type="Label" parent="Rows/Bar/Parts"]
+unique_name_in_owner = true
+theme_type_variation = &"Dim"

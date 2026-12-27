@@ -28,6 +28,7 @@ add_executable(
     unit/LogTest.cpp
     unit/PlanTest.cpp
     unit/ResultTest.cpp
+    unit/Roofs/ProfiledRoofTest.cpp
     unit/Roofs/RoofCheckTest.cpp
     unit/Roofs/SkeletonChecks.hpp
     unit/Roofs/SkeletonOutlines.hpp

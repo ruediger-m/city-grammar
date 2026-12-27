@@ -100,6 +100,12 @@
       "targets": ["city-grammar-app"]
     },
     {
+      "name": "app-pack",
+      "configurePreset": "app",
+      "configuration": "Release",
+      "targets": ["city-grammar-app-pack"]
+    },
+    {
       "name": "linux",
       "configurePreset": "linux"
     },
@@ -172,6 +178,13 @@
         { "type": "configure", "name": "app" },
         { "type": "build", "name": "app" },
         { "type": "test", "name": "app" }
+      ]
+    },
+    {
+      "name": "app-pack",
+      "steps": [
+        { "type": "configure", "name": "app" },
+        { "type": "build", "name": "app-pack" }
       ]
     },
     {

@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <numeric>
+#include <optional>
 #include <span>
 #include <tuple>
 #include <utility>
@@ -16,6 +18,12 @@
 // The roof's nodes carry rounding, so the check compares them within tolerances: far above the
 // rounding of `double` on a building, far below anything it would show. Every comparison is
 // written so that a value that isn't finite fails it.
+//
+// A profiled roof is checked by its pieces, as a straight skeleton is by its faces. Each piece lies
+// in the plane of its part, between the heights where the part begins and ends, and stands on its
+// edge if it is the edge's lowest part, or else on a change line of its edge. The arcs must still
+// form a tree; the change lines close loops with them, and must be the sides of two pieces, once
+// each way, as arcs are. The tolerances of heights grow with the steepest slope.
 
 namespace CityGrammar::Detail {
 
@@ -57,9 +65,8 @@ double Cross(const FacePoint& origin, const FacePoint& a, const FacePoint& b) no
 }
 
 // Whether the arcs join every node into one tree.
-bool IsTree(const StraightSkeleton& skeleton) {
-    const std::size_t count = skeleton.mNodes.size();
-    if (skeleton.mArcs.size() + 1 != count) {
+bool IsTree(std::size_t count, std::span<const SkeletonArc> arcs) {
+    if (arcs.size() + 1 != count) {
         return false;
     }
     std::vector<std::size_t> parent(count);
@@ -71,7 +78,7 @@ bool IsTree(const StraightSkeleton& skeleton) {
         }
         return node;
     };
-    for (const SkeletonArc& arc : skeleton.mArcs) {
+    for (const SkeletonArc& arc : arcs) {
         if (arc.mFrom >= count || arc.mTo >= count) {
             return false;
         }
@@ -85,12 +92,21 @@ bool IsTree(const StraightSkeleton& skeleton) {
     return true;
 }
 
+// How a face's plane stands on its edge: vertical through the edge's line, or rising at mSlope from
+// mBaseM above the edge's line at mStartM from it.
+struct FacePlane {
+    bool mVertical = false;
+    double mSlope = 0.0;
+    double mBaseM = 0.0;
+    double mStartM = 0.0;
+};
+
 // The outline's geometry, in metres relative to its first point, where the numbers stay small.
 class OutlineGeometry {
 public:
-    OutlineGeometry(const Ring& outline, std::span<const EdgeSpeed> speeds, double pitch)
-        : mOutline(outline), mSpeeds(speeds), mPitch(pitch),
-          mOriginEastM(GuToMetres(outline.front().mEast)),
+    // `steepness` is the steepest slope of the roof, which the tolerances of heights grow with.
+    OutlineGeometry(const Ring& outline, double steepness)
+        : mOutline(outline), mOriginEastM(GuToMetres(outline.front().mEast)),
           mOriginNorthM(GuToMetres(outline.front().mNorth)) {
         double extentM = 1.0;
         for (const GridPoint& point : outline) {
@@ -100,8 +116,8 @@ public:
         }
         const double distanceM = std::max(std::fabs(mOriginEastM), std::fabs(mOriginNorthM));
         const double roundingM = kRoundingRelative * (distanceM + extentM);
-        const double steepness = std::max(1.0, pitch);
-        mTolerances.mPlaneM = (kPlaneRelative * extentM + roundingM) * steepness;
+        mSteepness = std::max(1.0, steepness);
+        mTolerances.mPlaneM = (kPlaneRelative * extentM + roundingM) * mSteepness;
         mTolerances.mTouchM = kTouchRelative * extentM + roundingM;
         mTolerances.mTwiceAreaSquareM = kPlaneRelative * TwiceArea(mPoints) +
                                         roundingM * extentM * static_cast<double>(outline.size());
@@ -120,20 +136,24 @@ public:
                node.mNorth == GuToMetres(mOutline[i].mNorth) && node.mHeight == 0.0;
     }
 
-    // Whether a node lies in the plane of edge i's face: at the pitch times its distance from
-    // the edge's line for a Pitched edge, and on that line for a Vertical one.
-    [[nodiscard]] bool InPlane(std::size_t edge, const SkeletonNode& node) const noexcept {
+    // Whether a node lies in the plane of a face on edge i: on the edge's line for a vertical
+    // one, and otherwise at its height.
+    [[nodiscard]] bool InPlane(std::size_t edge, const FacePlane& plane,
+                               const SkeletonNode& node) const noexcept {
         const double distanceM = DistanceFromEdge(edge, Plan(node));
         const double offM =
-            mSpeeds[edge] == EdgeSpeed::Vertical ? distanceM : node.mHeight - mPitch * distanceM;
+            plane.mVertical
+                ? distanceM
+                : node.mHeight - (plane.mBaseM + plane.mSlope * (distanceM - plane.mStartM));
         return std::fabs(offM) <= mTolerances.mPlaneM;
     }
 
-    // A node in the plane of edge i's face: in plan for a Pitched edge, and for a Vertical one,
+    // A node in the plane of a face on edge i: in plan for a sloping one, and for a vertical one,
     // along the edge from its start and up.
-    [[nodiscard]] FacePoint InFace(std::size_t edge, const SkeletonNode& node) const noexcept {
+    [[nodiscard]] FacePoint InFace(std::size_t edge, const FacePlane& plane,
+                                   const SkeletonNode& node) const noexcept {
         const FacePoint plan = Plan(node);
-        if (mSpeeds[edge] == EdgeSpeed::Pitched) {
+        if (!plane.mVertical) {
             return plan;
         }
         const FacePoint& from = mPoints[edge];
@@ -145,11 +165,10 @@ public:
                 .mY = node.mHeight};
     }
 
-    // How near two points in edge i's face must be to be taken as one: heights carry the
-    // pitch's share of rounding.
-    [[nodiscard]] double TouchIn(std::size_t edge) const noexcept {
-        return mSpeeds[edge] == EdgeSpeed::Vertical ? mTolerances.mTouchM * std::max(1.0, mPitch)
-                                                    : mTolerances.mTouchM;
+    // How near two points in a face must be to be taken as one: heights in a vertical face carry
+    // the steepness's share of rounding.
+    [[nodiscard]] double TouchIn(const FacePlane& plane) const noexcept {
+        return plane.mVertical ? mTolerances.mTouchM * mSteepness : mTolerances.mTouchM;
     }
 
     [[nodiscard]] double TwiceOutlineArea() const { return TwiceArea(mPoints); }
@@ -163,12 +182,6 @@ public:
         return sum;
     }
 
-private:
-    [[nodiscard]] FacePoint Local(const GridPoint& point) const noexcept {
-        return {.mX = GuToMetres(point.mEast - mOutline.front().mEast),
-                .mY = GuToMetres(point.mNorth - mOutline.front().mNorth)};
-    }
-
     // The signed distance from a point to edge i's line, positive on its left, inside the outline.
     [[nodiscard]] double DistanceFromEdge(std::size_t edge, const FacePoint& at) const noexcept {
         const FacePoint& from = mPoints[edge];
@@ -178,22 +191,29 @@ private:
         return Cross(from, to, at) / std::sqrt(eastM * eastM + northM * northM);
     }
 
+private:
+    [[nodiscard]] FacePoint Local(const GridPoint& point) const noexcept {
+        return {.mX = GuToMetres(point.mEast - mOutline.front().mEast),
+                .mY = GuToMetres(point.mNorth - mOutline.front().mNorth)};
+    }
+
     const Ring& mOutline;
-    std::span<const EdgeSpeed> mSpeeds;
-    double mPitch;
+    double mSteepness = 1.0;
     double mOriginEastM;
     double mOriginNorthM;
     std::vector<FacePoint> mPoints;
     Tolerances mTolerances;
 };
 
-// Whether the skeleton's nodes and faces stand on the outline: the outline's points first, every
-// other node above them, and each face on its own edge, in its plane.
-bool StandsOnItsEdges(const Ring& outline, const OutlineGeometry& geometry,
-                      const StraightSkeleton& skeleton) {
-    const std::size_t count = outline.size();
-    const std::vector<SkeletonNode>& nodes = skeleton.mNodes;
-    if (nodes.size() < count || skeleton.mFaces.size() != count) {
+// The plane of a face of the skeleton: vertical for a Vertical edge, and at the pitch otherwise.
+FacePlane PlaneOf(EdgeSpeed speed, double pitch) noexcept {
+    return {.mVertical = speed == EdgeSpeed::Vertical, .mSlope = pitch};
+}
+
+// Whether the first nodes are the outline's points, and every other node is above them.
+bool StandsOnTheOutline(const OutlineGeometry& geometry, std::size_t count,
+                        const std::vector<SkeletonNode>& nodes) {
+    if (nodes.size() < count) {
         return false;
     }
     for (std::size_t i = 0; i < count; ++i) {
@@ -201,8 +221,25 @@ bool StandsOnItsEdges(const Ring& outline, const OutlineGeometry& geometry,
             return false;
         }
     }
-    if (!std::all_of(nodes.begin() + static_cast<std::ptrdiff_t>(count), nodes.end(),
-                     [](const SkeletonNode& node) { return node.mHeight > 0.0; })) {
+    return std::all_of(nodes.begin() + static_cast<std::ptrdiff_t>(count), nodes.end(),
+                       [](const SkeletonNode& node) { return node.mHeight > 0.0; });
+}
+
+// Whether a list of nodes passes a node twice.
+bool PassesANodeTwice(const std::vector<std::size_t>& face, std::vector<std::size_t>& sorted) {
+    sorted.assign(face.begin(), face.end());
+    std::sort(sorted.begin(), sorted.end());
+    return std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end();
+}
+
+// Whether the skeleton's nodes and faces stand on the outline: the outline's points first, every
+// other node above them, and each face on its own edge, in its plane.
+bool StandsOnItsEdges(const Ring& outline, const OutlineGeometry& geometry,
+                      std::span<const EdgeSpeed> speeds, double pitch,
+                      const StraightSkeleton& skeleton) {
+    const std::size_t count = outline.size();
+    const std::vector<SkeletonNode>& nodes = skeleton.mNodes;
+    if (skeleton.mFaces.size() != count || !StandsOnTheOutline(geometry, count, nodes)) {
         return false;
     }
     std::vector<std::size_t> sorted;
@@ -213,13 +250,11 @@ bool StandsOnItsEdges(const Ring& outline, const OutlineGeometry& geometry,
         }
         for (std::size_t i = 2; i < face.size(); ++i) {
             if (face[i] < count || face[i] >= nodes.size() ||
-                !geometry.InPlane(edge, nodes[face[i]])) {
+                !geometry.InPlane(edge, PlaneOf(speeds[edge], pitch), nodes[face[i]])) {
                 return false;
             }
         }
-        sorted.assign(face.begin(), face.end());
-        std::sort(sorted.begin(), sorted.end());
-        if (std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end()) {
+        if (PassesANodeTwice(face, sorted)) {
             return false;
         }
     }
@@ -276,17 +311,18 @@ bool SegmentsMeet(const FacePoint& a, const FacePoint& b, const FacePoint& c, co
                        DistanceToSegment(c, a, b), DistanceToSegment(d, a, b)}) > touch);
 }
 
-// Whether a face is a simple polygon in its own plane, after taking each corner within `touch`
-// of the one before it, and the last within `touch` of the first, as that corner.
-bool IsSimple(const OutlineGeometry& geometry, std::size_t edge, const StraightSkeleton& skeleton,
+// Whether a face on an edge is a simple polygon in its own plane, after taking each corner within
+// `touch` of the one before it, and the last within `touch` of the first, as that corner.
+bool IsSimple(const OutlineGeometry& geometry, std::size_t edge, const FacePlane& plane,
+              const std::vector<SkeletonNode>& nodes, const std::vector<std::size_t>& face,
               std::vector<FacePoint>& corners) {
-    const double touch = geometry.TouchIn(edge);
+    const double touch = geometry.TouchIn(plane);
     const auto apart = [touch](const FacePoint& a, const FacePoint& b) {
         return !(std::fabs(a.mX - b.mX) <= touch && std::fabs(a.mY - b.mY) <= touch);
     };
     corners.clear();
-    for (const std::size_t node : skeleton.mFaces[edge]) {
-        const FacePoint corner = geometry.InFace(edge, skeleton.mNodes[node]);
+    for (const std::size_t node : face) {
+        const FacePoint corner = geometry.InFace(edge, plane, nodes[node]);
         if (corners.empty() || apart(corners.back(), corner)) {
             corners.push_back(corner);
         }
@@ -366,29 +402,243 @@ bool IsClosed(const OutlineGeometry& geometry, std::span<const EdgeSpeed> speeds
            geometry.Within().mTwiceAreaSquareM;
 }
 
+// A piece of a profiled roof: the plane of its part, and the heights between which it lies.
+struct PieceShape {
+    FacePlane mPlane;
+    double mLowM = 0.0;
+    double mHighM = std::numeric_limits<double>::infinity();
+};
+
+// The shape of a part of an edge's face, or nothing when the edge's profile hasn't that part.
+std::optional<PieceShape> ShapeOf(const EdgeProfile& profile, RoofPart part) noexcept {
+    const double infinity = std::numeric_limits<double>::infinity();
+    switch (part) {
+    case RoofPart::Wall:
+        if (!profile.mWall) {
+            return std::nullopt;
+        }
+        return PieceShape{.mPlane = {.mVertical = true}, .mLowM = 0.0, .mHighM = infinity};
+    case RoofPart::Upright:
+        if (profile.mWall || !(profile.mUprightM > 0.0)) {
+            return std::nullopt;
+        }
+        return PieceShape{.mPlane = {.mVertical = true}, .mLowM = 0.0, .mHighM = profile.mUprightM};
+    case RoofPart::FirstSlope:
+        if (profile.mWall) {
+            return std::nullopt;
+        }
+        return PieceShape{.mPlane = {.mSlope = profile.mSlope, .mBaseM = profile.mUprightM},
+                          .mLowM = profile.mUprightM,
+                          .mHighM = profile.mChange ? profile.mChange->mHeightM : infinity};
+    case RoofPart::SecondSlope:
+        if (profile.mWall || !profile.mChange) {
+            return std::nullopt;
+        }
+        return PieceShape{
+            .mPlane = {.mSlope = profile.mChange->mSlope,
+                       .mBaseM = profile.mChange->mHeightM,
+                       .mStartM = (profile.mChange->mHeightM - profile.mUprightM) / profile.mSlope},
+            .mLowM = profile.mChange->mHeightM,
+            .mHighM = infinity};
+    }
+    return std::nullopt;
+}
+
+// The lowest part of an edge's face, which stands on the edge.
+RoofPart LowestPart(const EdgeProfile& profile) noexcept {
+    if (profile.mWall) {
+        return RoofPart::Wall;
+    }
+    return profile.mUprightM > 0.0 ? RoofPart::Upright : RoofPart::FirstSlope;
+}
+
+// The steepest slope of the profiles, which the tolerances of heights grow with.
+double SteepnessOf(std::span<const EdgeProfile> profiles) noexcept {
+    double steepness = 1.0;
+    for (const EdgeProfile& profile : profiles) {
+        if (!profile.mWall) {
+            steepness = std::max(steepness, profile.mSlope);
+            if (profile.mChange) {
+                steepness = std::max(steepness, profile.mChange->mSlope);
+            }
+        }
+    }
+    return steepness;
+}
+
+// Whether a profiled roof's pieces stand on their edges: the outline's points first and every
+// other node above them; every piece in a part its edge has, with its nodes in the part's plane
+// and between the part's heights; one lowest piece per edge, which starts with the edge, and every
+// other piece starting with a change line of its edge, at the height where its part begins.
+bool PiecesStandOnTheirEdges(const Ring& outline, const OutlineGeometry& geometry,
+                             std::span<const EdgeProfile> profiles, const ProfiledRoof& roof) {
+    const std::size_t count = outline.size();
+    const std::vector<SkeletonNode>& nodes = roof.mNodes;
+    if (!StandsOnTheOutline(geometry, count, nodes)) {
+        return false;
+    }
+    const double toleranceM = geometry.Within().mPlaneM;
+    for (const ChangeLine& line : roof.mChangeLines) {
+        if (line.mEdge >= count || line.mFrom < count || line.mTo < count ||
+            line.mFrom >= nodes.size() || line.mTo >= nodes.size() || line.mFrom == line.mTo) {
+            return false;
+        }
+    }
+    std::vector<int> lowest(count, 0);
+    std::vector<std::size_t> sorted;
+    for (const RoofPiece& piece : roof.mPieces) {
+        if (piece.mEdge >= count || piece.mNodes.size() < 2) {
+            return false;
+        }
+        const EdgeProfile& profile = profiles[piece.mEdge];
+        const std::optional<PieceShape> shape = ShapeOf(profile, piece.mPart);
+        if (!shape) {
+            return false;
+        }
+        const std::size_t first = piece.mNodes[0];
+        const std::size_t second = piece.mNodes[1];
+        std::size_t inner = 0;
+        if (piece.mPart == LowestPart(profile)) {
+            if (first != piece.mEdge || second != (piece.mEdge + 1) % count) {
+                return false;
+            }
+            ++lowest[piece.mEdge];
+            inner = 2;
+        } else if (std::none_of(roof.mChangeLines.begin(), roof.mChangeLines.end(),
+                                [&](const ChangeLine& line) {
+                                    return line.mEdge == piece.mEdge && line.mFrom == first &&
+                                           line.mTo == second;
+                                }) ||
+                   std::fabs(nodes[first].mHeight - shape->mLowM) > toleranceM ||
+                   std::fabs(nodes[second].mHeight - shape->mLowM) > toleranceM) {
+            return false;
+        }
+        for (std::size_t i = inner; i < piece.mNodes.size(); ++i) {
+            const std::size_t node = piece.mNodes[i];
+            if (node < count || node >= nodes.size()) {
+                return false;
+            }
+            const double heightM = nodes[node].mHeight;
+            if (!geometry.InPlane(piece.mEdge, shape->mPlane, nodes[node]) ||
+                !(heightM >= shape->mLowM - toleranceM) ||
+                !(heightM <= shape->mHighM + toleranceM)) {
+                return false;
+            }
+        }
+        if (PassesANodeTwice(piece.mNodes, sorted)) {
+            return false;
+        }
+    }
+    return std::all_of(lowest.begin(), lowest.end(), [](int pieces) { return pieces == 1; });
+}
+
+// Whether a profiled roof's pieces close up over the outline: each side of a piece but a lowest
+// piece's edge is an arc or a change line, and each of those is the side of exactly two pieces,
+// once each way. A piece above stands on its change line, so that is its side forwards, and the
+// piece with the side backwards lies below, by its heights. And the sloping pieces' areas in plan
+// add up to the outline's.
+bool PiecesClose(const OutlineGeometry& geometry, std::span<const EdgeProfile> profiles,
+                 const ProfiledRoof& roof) {
+    // Each line as (lower node, higher node), and each side as (lower node, higher node, whether
+    // it runs from the higher), so that a line's two sides sort next to it, one each way.
+    std::vector<std::pair<std::size_t, std::size_t>> lines;
+    lines.reserve(roof.mArcs.size() + roof.mChangeLines.size());
+    for (const SkeletonArc& arc : roof.mArcs) {
+        lines.emplace_back(std::min(arc.mFrom, arc.mTo), std::max(arc.mFrom, arc.mTo));
+    }
+    for (const ChangeLine& line : roof.mChangeLines) {
+        lines.emplace_back(std::min(line.mFrom, line.mTo), std::max(line.mFrom, line.mTo));
+    }
+    std::vector<std::tuple<std::size_t, std::size_t, bool>> sides;
+    sides.reserve(2 * lines.size());
+    double twiceSlopesSquareM = 0.0;
+    std::vector<FacePoint> plan;
+    for (const RoofPiece& piece : roof.mPieces) {
+        const std::vector<std::size_t>& nodes = piece.mNodes;
+        const bool standsOnItsEdge = piece.mPart == LowestPart(profiles[piece.mEdge]);
+        for (std::size_t i = standsOnItsEdge ? 1 : 0; i < nodes.size(); ++i) {
+            const std::size_t from = nodes[i];
+            const std::size_t to = nodes[(i + 1) % nodes.size()];
+            sides.emplace_back(std::min(from, to), std::max(from, to), from > to);
+        }
+        if (piece.mPart == RoofPart::FirstSlope || piece.mPart == RoofPart::SecondSlope) {
+            plan.clear();
+            for (const std::size_t node : nodes) {
+                plan.push_back(geometry.Plan(roof.mNodes[node]));
+            }
+            twiceSlopesSquareM += OutlineGeometry::TwiceArea(plan);
+        }
+    }
+    if (sides.size() != 2 * lines.size()) {
+        return false;
+    }
+    std::sort(lines.begin(), lines.end());
+    std::sort(sides.begin(), sides.end());
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const auto& [lowA, highA, downA] = sides[2 * i];
+        const auto& [lowB, highB, downB] = sides[2 * i + 1];
+        if (lowA != lines[i].first || highA != lines[i].second || lowB != lines[i].first ||
+            highB != lines[i].second || downA == downB) {
+            return false;
+        }
+    }
+    return std::fabs(twiceSlopesSquareM - geometry.TwiceOutlineArea()) <=
+           geometry.Within().mTwiceAreaSquareM;
+}
+
 } // namespace
 
 RoofFault CheckRoof(const Ring& outline, std::span<const EdgeSpeed> speeds, double pitch,
                     const StraightSkeleton& skeleton) {
     CITY_GRAMMAR_ASSERT(std::isfinite(pitch) && pitch > 0.0,
                         "CheckRoof takes a finite pitch greater than zero");
-    if (!IsTree(skeleton)) {
+    if (!IsTree(skeleton.mNodes.size(), skeleton.mArcs)) {
         return RoofFault::NotATree;
     }
     if (outline.empty() || speeds.size() != outline.size()) {
         return RoofFault::FaceOffItsEdge;
     }
-    const OutlineGeometry geometry(outline, speeds, pitch);
-    if (!StandsOnItsEdges(outline, geometry, skeleton)) {
+    const OutlineGeometry geometry(outline, pitch);
+    if (!StandsOnItsEdges(outline, geometry, speeds, pitch, skeleton)) {
         return RoofFault::FaceOffItsEdge;
     }
     std::vector<FacePoint> corners;
     for (std::size_t edge = 0; edge < outline.size(); ++edge) {
-        if (!IsSimple(geometry, edge, skeleton, corners)) {
+        if (!IsSimple(geometry, edge, PlaneOf(speeds[edge], pitch), skeleton.mNodes,
+                      skeleton.mFaces[edge], corners)) {
             return RoofFault::FaceNotSimple;
         }
     }
     if (!IsClosed(geometry, speeds, skeleton)) {
+        return RoofFault::NotClosed;
+    }
+    return RoofFault::None;
+}
+
+RoofFault CheckRoof(const Ring& outline, std::span<const EdgeProfile> profiles,
+                    const ProfiledRoof& roof) {
+    if (!IsTree(roof.mNodes.size(), roof.mArcs)) {
+        return RoofFault::NotATree;
+    }
+    if (outline.empty() || profiles.size() != outline.size() ||
+        !std::all_of(profiles.begin(), profiles.end(), IsUsableProfile)) {
+        return RoofFault::FaceOffItsEdge;
+    }
+    const OutlineGeometry geometry(outline, SteepnessOf(profiles));
+    if (!PiecesStandOnTheirEdges(outline, geometry, profiles, roof)) {
+        return RoofFault::FaceOffItsEdge;
+    }
+    std::vector<FacePoint> corners;
+    for (const RoofPiece& piece : roof.mPieces) {
+        const std::optional<PieceShape> shape = ShapeOf(profiles[piece.mEdge], piece.mPart);
+        if (!shape) {
+            return RoofFault::FaceOffItsEdge;
+        }
+        if (!IsSimple(geometry, piece.mEdge, shape->mPlane, roof.mNodes, piece.mNodes, corners)) {
+            return RoofFault::FaceNotSimple;
+        }
+    }
+    if (!PiecesClose(geometry, profiles, roof)) {
         return RoofFault::NotClosed;
     }
     return RoofFault::None;

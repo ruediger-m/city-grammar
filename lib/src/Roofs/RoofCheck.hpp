@@ -9,6 +9,8 @@
 // The check that decides whether a roof from the straight skeleton can be built, or its caller must
 // take a simpler one, such as a plain hip roof or a flat roof. A roof is valid when its skeleton is
 // a tree, every roof face is a simple polygon standing on its own edge, and the surface is closed.
+// A profiled roof's faces are made of pieces, one for each part, which meet along change lines:
+// so its arcs still form a tree, but the change lines close loops with them.
 
 namespace CityGrammar::Detail {
 
@@ -27,13 +29,22 @@ enum class RoofFault : std::uint8_t {
     ///   node twice;
     /// - a node of a Pitched edge's face isn't at the pitch times its distance from the edge's
     ///   line, or a node of a Vertical edge's face isn't on the edge's line.
+    /// In a profiled roof, also:
+    /// - profiles aren't one per edge, or one isn't usable;
+    /// - a piece is of a part its edge's profile hasn't, or its node lies off the part's plane or
+    ///   below or above the part's heights;
+    /// - an edge hasn't exactly one lowest piece, starting with the edge, or a piece above it
+    ///   doesn't start with a change line of its edge at the height where its part begins;
+    /// - a change line has an end that is a point of the outline or no node, or both ends at one.
     FaceOffItsEdge,
     /// A face isn't a simple polygon in its own plane: it has fewer than three corners, no
     /// positive area, a side that meets another but its neighbours, or a side that folds back
     /// along its neighbour.
     FaceNotSimple,
     /// The surface isn't closed: a side of a face isn't an arc, an arc isn't the side of exactly
-    /// two faces, once each way, or the sloping faces don't cover the outline exactly once.
+    /// two faces, once each way, or the sloping faces don't cover the outline exactly once. In a
+    /// profiled roof, a side may also be a change line, which must be the side of exactly two
+    /// pieces, once each way.
     NotClosed,
 };
 
@@ -46,5 +57,12 @@ enum class RoofFault : std::uint8_t {
 /// zero.
 [[nodiscard]] RoofFault CheckRoof(const Ring& outline, std::span<const EdgeSpeed> speeds,
                                   double pitch, const StraightSkeleton& skeleton);
+
+/// Checks a profiled roof made from an outline and its edges' profiles, as MakeProfiledRoof made
+/// it, within the same tolerances, where the heights' grow with the steepest slope. A face of a
+/// wall or an upright part is vertical and checked in its plane as a Vertical edge's is; the
+/// sloping pieces are checked in plan.
+[[nodiscard]] RoofFault CheckRoof(const Ring& outline, std::span<const EdgeProfile> profiles,
+                                  const ProfiledRoof& roof);
 
 } // namespace CityGrammar::Detail
