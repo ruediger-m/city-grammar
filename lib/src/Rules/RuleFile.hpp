@@ -298,6 +298,17 @@ struct DistrictKind {
     /// nothing. A plain number in the file, also one in a text, is above 0. It counts only for
     /// gabled and hipped roofs.
     Cases<Calculation> mRoofPitch = {};
+    /// How far the ground floor of its buildings lies above the street, in metres, empty when the
+    /// file says nothing. A plain number in the file, also one in a text, is at least 0. So are
+    /// those of the three heights below.
+    Cases<Calculation> mBaseHeightM = {};
+    /// The height of the ground floor of its buildings in metres, empty when the file says nothing.
+    Cases<Calculation> mGroundFloorHeightM = {};
+    /// The height of each storey of its buildings in metres, empty when the file says nothing.
+    Cases<Calculation> mStoreyHeightM = {};
+    /// The height of the wall between the top storey and the eaves of its buildings in metres,
+    /// empty when the file says nothing.
+    Cases<Calculation> mAtticHeightM = {};
     /// The rules of Placement: those it takes over in their order, then its own.
     std::vector<RuleDefinition> mPlacementRules = {};
     /// The rules of Buildings: those it takes over in their order, then its own.

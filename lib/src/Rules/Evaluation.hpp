@@ -127,12 +127,13 @@ public:
     /// The number of the first case of `cases` that applies at `place`, counted from 0, or none.
     /// `when` is asked first, then `chance` is rolled: the case applies when the roll is below
     /// it. The roll belongs to the piece, the rule `ruleName` and the case. For the keys of
-    /// Placement, such as `storeys`, the key is the rule's name.
+    /// Placement, such as `storeys`, the key is the rule's name. The search starts at the case
+    /// `from`, so that a caller can go on after a case whose result it can't use.
     template <class T>
     [[nodiscard]] std::optional<std::size_t>
     FirstCase(const Cases<T>& cases, std::string_view ruleName, const FactValues& facts,
-              const Place& place) {
-        for (std::size_t i = 0; i < cases.size(); ++i) {
+              const Place& place, std::size_t from = 0) {
+        for (std::size_t i = from; i < cases.size(); ++i) {
             if (Applies(cases[i].mWhen, cases[i].mChance,
                         RuleRoll(StreamId::Chance, place, ruleName, i), facts, place)) {
                 return i;
