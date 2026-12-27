@@ -144,9 +144,7 @@ void ExpectMainBuildingsFit(const RuleFile& file, const std::vector<ExpectedFit>
     for (std::size_t i = 0; i < expected.size(); ++i) {
         const DistrictKind& kind = file.mDistrictKinds[i];
         EXPECT_EQ(kind.mName, expected[i].mKind);
-        ASSERT_TRUE(kind.mMainBuildingsFit.has_value()) << kind.mName;
-        EXPECT_EQ(kind.mMainBuildingsFit->mPer, expected[i].mPer) << kind.mName;
-        EXPECT_EQ(kind.mMainBuildingsFit->mCount.mValue, expected[i].mCount) << kind.mName;
+        RuleFileChecks::ExpectMainBuildingsFit(kind, expected[i].mPer, expected[i].mCount);
     }
 }
 
@@ -230,9 +228,10 @@ TEST(EraRuleFiles, ReadsTheStreetsLotsAndStoreysOfGruenderzeit) {
 TEST(EraRuleFiles, ReadsHowManyMainBuildingsFitInGruenderzeit) {
     const std::optional<RuleFile> file = ReadRules("gruenderzeit.toml");
     ASSERT_TRUE(file.has_value());
-    ExpectMainBuildingsFit(*file, {{"tenements", MainBuildingsPer::HundredMetresOfStreetFront, 4.3},
-                                   {"rows", MainBuildingsPer::HundredMetresOfStreetFront, 10.1},
-                                   {"villas", MainBuildingsPer::HectareOfBlocks, 11.9}});
+    ASSERT_NO_FATAL_FAILURE(ExpectMainBuildingsFit(
+        *file, {{"tenements", MainBuildingsPer::HundredMetresOfStreetFront, 4.3},
+                {"rows", MainBuildingsPer::HundredMetresOfStreetFront, 10.1},
+                {"villas", MainBuildingsPer::HectareOfBlocks, 11.9}}));
     // The number itself, where it stands in the file.
     EXPECT_EQ(file->mDistrictKinds[0].mMainBuildingsFit->mCount.mPosition.mLine, 9);
     EXPECT_EQ(file->mDistrictKinds[0].mMainBuildingsFit->mCount.mPosition.mColumn, 28);

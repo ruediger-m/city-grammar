@@ -37,6 +37,7 @@ using CityGrammar::Detail::SideKind;
 using CityGrammar::Detail::SizeKind;
 using CityGrammar::Detail::SliderUnit;
 using CityGrammar::Detail::ValueKind;
+using RuleFileChecks::ExpectMainBuildingsFit;
 using RuleFileChecks::FindRule;
 using RuleFileChecks::Keys;
 using RuleFileChecks::ReadTestRules;
@@ -1159,21 +1160,18 @@ std::string WithMainBuildings(std::string_view own = {}) {
 TEST(RuleFile, ReadsHowManyMainBuildingsFitPer100MOrPerHectare) {
     const Result<RuleFile> per100M = ReadRuleFile(WithMainBuildings());
     ASSERT_TRUE(per100M.has_value()) << per100M.error().mMessage;
-    const auto& town = per100M->mDistrictKinds.at(0).mMainBuildingsFit;
-    ASSERT_TRUE(town.has_value());
-    EXPECT_EQ(town->mPer, MainBuildingsPer::HundredMetresOfStreetFront);
-    EXPECT_EQ(town->mCount.mValue, 4.3);
-    EXPECT_EQ(town->mCount.mPosition.mLine, 9);
-    EXPECT_EQ(town->mCount.mPosition.mColumn, 28);
+    const DistrictKind& town = per100M->mDistrictKinds.at(0);
+    ASSERT_NO_FATAL_FAILURE(
+        ExpectMainBuildingsFit(town, MainBuildingsPer::HundredMetresOfStreetFront, 4.3));
+    EXPECT_EQ(town.mMainBuildingsFit->mCount.mPosition.mLine, 9);
+    EXPECT_EQ(town.mMainBuildingsFit->mCount.mPosition.mColumn, 28);
 
     const std::string hectare =
         Replace(kSmall, "[town]\n", "[town]\nmain_buildings_per_hectare = 12\n");
     const Result<RuleFile> perHectare = ReadRuleFile(hectare);
     ASSERT_TRUE(perHectare.has_value()) << perHectare.error().mMessage;
-    const auto& fit = perHectare->mDistrictKinds.at(0).mMainBuildingsFit;
-    ASSERT_TRUE(fit.has_value());
-    EXPECT_EQ(fit->mPer, MainBuildingsPer::HectareOfBlocks);
-    EXPECT_EQ(fit->mCount.mValue, 12.0);
+    ExpectMainBuildingsFit(perHectare->mDistrictKinds.at(0), MainBuildingsPer::HectareOfBlocks,
+                           12.0);
 }
 
 TEST(RuleFile, AcceptsADistrictKindThatSaysNothingAboutHowManyMainBuildingsFit) {
@@ -1186,29 +1184,24 @@ TEST(RuleFile, TakesOverHowManyMainBuildingsFitUnlessTheDistrictKindSaysItself) 
     // Taken over.
     const Result<RuleFile> taken = ReadRuleFile(WithMainBuildings());
     ASSERT_TRUE(taken.has_value()) << taken.error().mMessage;
-    const auto& takenFit = taken->mDistrictKinds.at(1).mMainBuildingsFit;
-    ASSERT_TRUE(takenFit.has_value());
-    EXPECT_EQ(takenFit->mPer, MainBuildingsPer::HundredMetresOfStreetFront);
-    EXPECT_EQ(takenFit->mCount.mValue, 4.3);
-    EXPECT_EQ(takenFit->mCount.mPosition.mLine, 9);
+    const DistrictKind& village = taken->mDistrictKinds.at(1);
+    ASSERT_NO_FATAL_FAILURE(
+        ExpectMainBuildingsFit(village, MainBuildingsPer::HundredMetresOfStreetFront, 4.3));
+    EXPECT_EQ(village.mMainBuildingsFit->mCount.mPosition.mLine, 9);
 
     // Replaced by the same key.
     const Result<RuleFile> same = ReadRuleFile(WithMainBuildings("main_buildings_per_100_m = 7\n"));
     ASSERT_TRUE(same.has_value()) << same.error().mMessage;
-    const auto& sameFit = same->mDistrictKinds.at(1).mMainBuildingsFit;
-    ASSERT_TRUE(sameFit.has_value());
-    EXPECT_EQ(sameFit->mPer, MainBuildingsPer::HundredMetresOfStreetFront);
-    EXPECT_EQ(sameFit->mCount.mValue, 7.0);
-    EXPECT_EQ(same->mDistrictKinds.at(0).mMainBuildingsFit->mCount.mValue, 4.3);
+    ExpectMainBuildingsFit(same->mDistrictKinds.at(1), MainBuildingsPer::HundredMetresOfStreetFront,
+                           7.0);
+    ExpectMainBuildingsFit(same->mDistrictKinds.at(0), MainBuildingsPer::HundredMetresOfStreetFront,
+                           4.3);
 
     // Replaced by the other key, which is no mistake.
     const Result<RuleFile> other =
         ReadRuleFile(WithMainBuildings("main_buildings_per_hectare = 11.9\n"));
     ASSERT_TRUE(other.has_value()) << other.error().mMessage;
-    const auto& otherFit = other->mDistrictKinds.at(1).mMainBuildingsFit;
-    ASSERT_TRUE(otherFit.has_value());
-    EXPECT_EQ(otherFit->mPer, MainBuildingsPer::HectareOfBlocks);
-    EXPECT_EQ(otherFit->mCount.mValue, 11.9);
+    ExpectMainBuildingsFit(other->mDistrictKinds.at(1), MainBuildingsPer::HectareOfBlocks, 11.9);
 }
 
 TEST(RuleFile, RejectsBothWaysOfSayingHowManyMainBuildingsFitInOneDistrictKind) {
