@@ -205,7 +205,8 @@ struct OpenLand {
     friend bool operator==(const OpenLand&, const OpenLand&) = default;
 };
 
-/// The line of a wall on open land, such as one around a yard. A gate is a gap between two lines.
+/// The line of a wall on open land, such as one around a courtyard. A gate is a gap between two
+/// lines.
 struct WallLine {
     /// The index of its Block in Layout::mBlocks.
     std::uint32_t mBlock = 0;
