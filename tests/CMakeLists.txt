@@ -10,6 +10,11 @@ add_executable(
     unit/AssertTest.cpp
     unit/Blocks/BentNet.hpp
     unit/Blocks/BlocksTest.cpp
+    unit/Buildings/BuildingMeshTest.cpp
+    unit/Buildings/ExampleBuildings.hpp
+    unit/Buildings/GablesTest.cpp
+    unit/Buildings/MeshChecks.hpp
+    unit/Buildings/TriangulateTest.cpp
     unit/DrawLayoutTest.cpp
     unit/ExecutorTest.cpp
     unit/FloatingPointTest.cpp
@@ -76,3 +81,10 @@ foreach(case version help no-arguments unknown-option)
             -DCASE=${case} -P "${CMAKE_CURRENT_SOURCE_DIR}/cli/CheckTool.cmake"
     )
 endforeach()
+
+# Writes the buildings of the tests side by side into one OBJ file, to look at by hand. Not a test:
+# city-grammar-buildings-obj <file.obj>.
+add_executable(city-grammar-buildings-obj tools/BuildingsObj.cpp unit/Buildings/ExampleBuildings.hpp)
+target_include_directories(city-grammar-buildings-obj PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-buildings-obj PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-buildings-obj)
