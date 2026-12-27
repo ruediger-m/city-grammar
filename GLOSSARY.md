@@ -47,11 +47,11 @@ A street that leads outwards from the **Centre** and is there before the smaller
 _Avoid_: Main road, highway, arterial
 
 **Block**:
-The land between streets, always inside one **District**. The **Bank** of the river, the railway or the edge of the District can take the place of a street.
+The land between streets, always inside one **District**. The railway or the edge of the District can take the place of a street.
 _Avoid_: City block, superblock
 
 **Bank**:
-The land beside the river that stays free of **Blocks**, either a green strip or a quay.
+The land between the river and the nearest **Blocks**: a green strip or a quay, with a street along it.
 _Avoid_: Shore, waterfront, embankment (that is the railway's)
 
 **Lot**:
