@@ -9,7 +9,7 @@ const before = { ragged: .16, soft: .1, taper: 1, dMin: 170, dMax: 520 }, cresce
 const river = x => ({ w: 60, ...x }), rail = x => ({ dist: 430, ...x });
 const G = { bank: 'green', strip: 34, street: 9 }, Q = { bank: 'quay', strip: 17, street: 13 }, L = { bank: 'backs', strip: 7, street: 0 };
 const cityRiver = x => river({ w: 50, dist: 400, ...Q, every: 330, ...x }), cityRail = x => rail({ dist: 470, w: 26, level: 'embankment', strip: 6, ...x });
-root.TABS = {
+root.TABS = { chosen: { name: 'What the owner chose', m: 2300, v: [] },
   bank: { name: '1 What lies on the bank', m: 1500, ref: 'nienburg', v: [
     { id: 'A', t: 'Backs of Lots', d: 'Gardens and courtyards reach the water where no Main Street runs.', o: { river: river(L), phases: town() } },
     { id: 'B', t: 'Green strip', d: 'A meadow about 25 m wide, then a street. The houses look across it to the water.', o: { river: river(G), phases: town() } },
@@ -40,7 +40,8 @@ root.TABS = {
     { id: 'V', t: 'Pale Blocks with buildings', d: 'The same ring, with plain grey buildings.', o: { borough: true, beyond: 'buildings', river: cityRiver({ dist: 280 }), rail: cityRail({ dist: 330 }), phases: bor() } }] } };
 // round 2: what the owner chose in round 1
 const R1 = { ...G, w: 45, pen: 260, look: 'rank' }, T1 = { dist: 430, w: 12, strip: 10, land: 32, look: 'rank' }, big = x => [{ form: 'grown', target: 130, rank: 1 }, { target: 900, kinds: mix, grow: 'along' }, { target: 1300, kinds: { apartments: .7, inner_city: .3 }, grow: 'along', ...x }];
-const B1 = { borough: true, beyond: 'buildings', river: cityRiver({ dist: 280 }), rail: cityRail({ dist: 330 }), phases: bor(), square: [45, 58] };
+const B1 = { borough: true, beyond: 'buildings', river: cityRiver({ dist: 280 }), rail: cityRail({ dist: 330 }), phases: bor() };
+root.EXAMPLES.example5 = B1; root.EXAMPLES.example7 = { river: river(R1), rail: rail(T1), pull: .35, phases: big() };
 Object.assign(root.TABS, {
   phases: { name: '8 The Eras one after another', m: 2300, v: [
     { id: 'e1', t: "130 Main Buildings, Pre-industrial", d: "The river is there. The railway is not built yet, but its land stays free.", o: { river: river(R1), rail: rail(T1), pull: .35, phases: big().slice(0, 1) } },
@@ -50,7 +51,6 @@ Object.assign(root.TABS, {
     { id: 'q1', at: 'station', t: "No square", d: "The station stands right at a street.", o: { river: river(R1), rail: rail(T1), pull: .35, square: [27, 17], phases: town() } },
     { id: 'q2', at: 'station', t: "Small square, 54 × 52 m", d: "One row of trees, the station street ends here.", o: { river: river(R1), rail: rail(T1), pull: .35, square: [27, 52], phases: town() } },
     { id: 'q3', at: 'station', t: "Large square, 90 × 58 m", d: "The same with two small greens.", o: { river: river(R1), rail: rail(T1), pull: .35, square: [45, 58], phases: town() } }] },
-  seventh: { name: '12 The seventh example', m: 2300, v: [2, 4, 6, 8].map(n => ({ id: 's' + n, seed: n - 1, t: 'Seed ' + n, d: '130 Pre-industrial, 900 Gründerzeit, 1,300 Contemporary.', o: { river: river(R1), rail: rail(T1), pull: .35, phases: big() } })) },
   cross: { name: '10 Crossings in 3D', m: 900, v: [
     { id: 'x1', t: 'Bridge in a small town', d: 'Green slopes, water 3 m below the street, a flat bridge 1 m thick.', v3: { at: 'bridge', from: [-150, 120, 42], to: [0, 0], f: 1 }, o: { river: river(R1), rail: rail(T1), pull: .35, phases: big().slice(0, 2) } },
     { id: 'x2', t: 'Bridge in a Borough', d: 'Quay walls of stone, the same heights.', v3: { at: 'bridge', from: [-150, 120, 80], to: [0, 0], f: 1, beyond: 'boxes' }, o: B1 },
@@ -59,7 +59,13 @@ Object.assign(root.TABS, {
   edge3: { name: "11 A Borough's edge in 3D", m: 900, v: [
     { id: 'y1', t: 'Flat', d: 'The pale Blocks of the Plan lie on the ground, nothing stands on them.', v3: { at: 'centre', from: [-900, -560, 400], to: [0, -60], f: 1, beyond: 'blocks' }, o: B1 },
     { id: 'y2', t: 'Plain grey buildings', d: 'Boxes without roofs or windows. They get paler with distance.', v3: { at: 'centre', from: [-900, -560, 400], to: [0, -60], f: 1, beyond: 'boxes' }, o: B1 },
-    { id: 'y3', t: 'Cut off', d: 'The Borough ends like a model on a table.', v3: { at: 'centre', from: [-900, -560, 400], to: [0, -60], f: 1, beyond: 'cut' }, o: { ...B1, beyond: null } }] } });
+    { id: 'y3', t: 'Cut off', d: 'The Borough ends like a model on a table.', v3: { at: 'centre', from: [-900, -560, 400], to: [0, -60], f: 1, beyond: 'cut' }, o: { ...B1, beyond: null } }] },
+  seventh: { name: '12 The seventh example', m: 2300, v: [2, 4, 6, 8].map(n => ({ id: 's' + n, seed: n - 1, t: 'Seed ' + n, d: '130 Pre-industrial, 900 Gründerzeit, 1,300 Contemporary.', o: { river: river(R1), rail: rail(T1), pull: .35, phases: big() } })) } });
+root.TABS.chosen.v = [
+  { id: 'example 7', seed: 3, t: 'Town of 2,330 with a river and a railway', d: 'Seed 4: 130 Pre-industrial, 900 Gründerzeit, 1,300 Contemporary.', o: root.EXAMPLES.example7 },
+  { id: 'example 5', t: 'Borough of 1,072 with both', d: 'Seed 1: a village of 22, 700 Gründerzeit, 350 Contemporary.', o: B1 },
+  { id: 'small', seed: 3, t: 'The same town before its last Phase', d: 'A small town: green strip, railway on the ground.', o: { river: river(R1), rail: rail(T1), pull: .35, phases: big().slice(0, 2) } },
+  { id: 'from above', t: 'The Borough in 3D', d: 'Plain boxes. Roofs and facades are decided elsewhere.', v3: { at: 'centre', from: [-900, -560, 400], to: [0, -60], f: 1, beyond: 'boxes' }, o: B1 }];
 root.REFS = { nienburg: ['Nienburg on the Weser', 'The river is 79 m wide. The old centre keeps back from it.'], rinteln: ['Rinteln on the Weser', 'One bridge. The far bank is built along the bridge road first.'], luckenwalde: ['Luckenwalde', 'Old centre bottom right, railway on the left, a grid of streets between them.'], wurzen: ['Wurzen', 'The station lies below the town, with a street straight to it.'], moabit: ['Berlin, Moabit', 'Quay streets with trees along the Spree, railway at the top.'] };
 if (typeof module !== 'undefined') module.exports = root.EXAMPLES;
 })(typeof window !== 'undefined' ? window : globalThis);
