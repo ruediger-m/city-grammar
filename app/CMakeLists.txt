@@ -73,8 +73,19 @@ add_test(
         --rendering-method forward_plus --rendering-driver d3d12 --audio-driver Dummy
         --disable-vsync res://screenshot.tscn -- "${PROJECT_BINARY_DIR}/app.png"
 )
+# The screenshot is a check of our own, so a test shows that it rejects a blank picture.
+add_test(
+    NAME app.screenshot-rejects-blank
+    COMMAND
+        "${CMAKE_COMMAND}" "-DGODOT=${CITY_GRAMMAR_GODOT}"
+        "-DPROJECT=${CMAKE_CURRENT_SOURCE_DIR}/godot" "-DPICTURE=${PROJECT_BINARY_DIR}/blank.png"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/CheckBlankScreenshot.cmake"
+)
 set_tests_properties(app.import PROPERTIES FIXTURES_SETUP app-imported)
-set_tests_properties(app.screenshot PROPERTIES FIXTURES_REQUIRED app-imported)
+set_tests_properties(
+    app.screenshot app.screenshot-rejects-blank PROPERTIES FIXTURES_REQUIRED app-imported
+)
+set_tests_properties(app.screenshot-rejects-blank PROPERTIES TIMEOUT 120)
 set_tests_properties(
     app.import app.screenshot PROPERTIES TIMEOUT 120 FAIL_REGULAR_EXPRESSION "ERROR:;WARNING:"
 )

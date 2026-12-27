@@ -1,6 +1,8 @@
 extends Node
 ## Saves a picture of what the app starts with, then quits. The first argument after "--" is the
-## path of the PNG. The exit code is 0 only if the picture shows something and Direct3D 12 drew it.
+## path of the PNG. A second one names another scene to draw instead, which only a test of this
+## check uses. The exit code is 0 only if the picture shows something and Direct3D 12 drew it.
+
 
 func _ready() -> void:
 	get_tree().quit(0 if await _save_picture() else 1)
@@ -8,9 +10,13 @@ func _ready() -> void:
 
 func _save_picture() -> bool:
 	var arguments := OS.get_cmdline_user_args()
-	if arguments.size() != 1:
-		push_error("Expected one argument after --, the path of the picture.")
+	if arguments.is_empty() or arguments.size() > 2:
+		push_error("Expected the path of the picture after --, and perhaps a scene.")
 		return false
+	var scene: String = (
+		arguments[1] if arguments.size() == 2
+		else ProjectSettings.get_setting("application/run/main_scene")
+	)
 	# Without a working driver, Godot can fall back to another one, which draws other colours.
 	var driver := RenderingServer.get_current_rendering_driver_name()
 	if driver != "d3d12":
@@ -26,7 +32,7 @@ func _save_picture() -> bool:
 	)
 	view.own_world_3d = true
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	view.add_child(load(ProjectSettings.get_setting("application/run/main_scene")).instantiate())
+	view.add_child(load(scene).instantiate())
 	add_child(view)
 	for frame in 3:
 		await RenderingServer.frame_post_draw
