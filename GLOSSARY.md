@@ -119,7 +119,7 @@ _Avoid_: Chapter, group, step
 ### Files
 
 **Preset**:
-A ready-made **Settlement** to start from, with its seed, **Phases** and other settings. It holds no rules, so your own **Rule Files** apply to it too.
+A ready-made **Settlement** to start from, with its seed, **Phases** and other settings. It holds no rules, so whatever **Rule Files** are in use apply to it too.
 _Avoid_: Template, example
 
 **Settlement File**:
