@@ -10,6 +10,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <set>
+#include <tuple>
 #include <vector>
 
 using CityGrammar::Plan;
@@ -23,12 +25,15 @@ using CityGrammar::Shape;
 using CityGrammar::ShapeKind;
 using CityGrammar::Span;
 using CityGrammar::Detail::Block;
+using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::District;
 using CityGrammar::Detail::DrawLayout;
 using CityGrammar::Detail::kLayoutColours;
 using CityGrammar::Detail::kLotOutlineWidthM;
+using CityGrammar::Detail::kWallWidthM;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::Lot;
+using CityGrammar::Detail::RoofType;
 using ExampleLayout::Example;
 using ExampleLayout::RectangleHoleM;
 using ExampleLayout::RectangleM;
@@ -49,6 +54,16 @@ Rgb8 ColourAt(const Plan& plan, const PlanImage& image, std::int64_t eastM, std:
                      1;
     const Rgba8 pixel = image.mPixels[static_cast<std::size_t>((row * image.mWidth) + column)];
     return {.mRed = pixel.mRed, .mGreen = pixel.mGreen, .mBlue = pixel.mBlue};
+}
+
+// The index in the example's Plan of the stroke with the Lots' outlines: after two Districts, the
+// land of the streets, four Blocks and four pieces of open land. The wall lines follow it, then
+// the Footprints.
+constexpr std::size_t kLotsShape = 11;
+
+// A colour's channels, to tell colours apart.
+std::tuple<int, int, int> Channels(Rgb8 colour) {
+    return {colour.mRed, colour.mGreen, colour.mBlue};
 }
 
 // The sum of a colour's channels, a rough measure of how light it is.
@@ -73,8 +88,15 @@ TEST(DrawLayout, DrawsFromTheDistrictsUpToTheFootprints) {
         {.mKind = ShapeKind::Area, .mColour = kLayoutColours.mBlock, .mLineCount = 1},
         {.mKind = ShapeKind::Area, .mColour = kLayoutColours.mBlock, .mLineCount = 1},
         {.mKind = ShapeKind::Area, .mColour = kLayoutColours.mBlock, .mLineCount = 1},
+        // The open land, in the order of the Layout.
+        {.mKind = ShapeKind::Area, .mColour = kLayoutColours.mCourtyard, .mLineCount = 1},
+        {.mKind = ShapeKind::Area, .mColour = kLayoutColours.mGreen, .mLineCount = 1},
+        {.mKind = ShapeKind::Area, .mColour = kLayoutColours.mGarden, .mLineCount = 1},
+        {.mKind = ShapeKind::Area, .mColour = kLayoutColours.mPlayground, .mLineCount = 1},
         // All eight Lots in one stroke.
         {.mKind = ShapeKind::Stroke, .mColour = kLayoutColours.mLotOutline, .mLineCount = 8},
+        // Both wall lines in one stroke.
+        {.mKind = ShapeKind::Stroke, .mColour = kLayoutColours.mWall, .mLineCount = 2},
         {.mKind = ShapeKind::Area, .mColour = main, .mLineCount = 1},
         {.mKind = ShapeKind::Area, .mColour = main, .mLineCount = 1},
         // The rear building.
@@ -83,8 +105,13 @@ TEST(DrawLayout, DrawsFromTheDistrictsUpToTheFootprints) {
         {.mKind = ShapeKind::Area, .mColour = main, .mLineCount = 1},
         {.mKind = ShapeKind::Area, .mColour = main, .mLineCount = 1},
         {.mKind = ShapeKind::Area, .mColour = main, .mLineCount = 1},
+        // The church, on the Lot with an Amenity.
+        {.mKind = ShapeKind::Area, .mColour = kLayoutColours.mAmenityBuilding, .mLineCount = 1},
         {.mKind = ShapeKind::Area, .mColour = main, .mLineCount = 1},
-        {.mKind = ShapeKind::Area, .mColour = main, .mLineCount = 1},
+        // The side wing, the garage and the shed.
+        {.mKind = ShapeKind::Area, .mColour = other, .mLineCount = 1},
+        {.mKind = ShapeKind::Area, .mColour = other, .mLineCount = 1},
+        {.mKind = ShapeKind::Area, .mColour = other, .mLineCount = 1},
     };
     ASSERT_EQ(plan.mShapes.size(), expected.size());
     for (std::size_t i = 0; i < expected.size(); ++i) {
@@ -100,13 +127,69 @@ TEST(DrawLayout, DrawsFromTheDistrictsUpToTheFootprints) {
 TEST(DrawLayout, DrawsALotAsAClosedThinOutline) {
     const Layout layout = Example();
     const Plan plan = DrawLayout(layout);
-    const Shape& lots = plan.mShapes[7];
+    const Shape& lots = plan.mShapes[kLotsShape];
+    ASSERT_EQ(lots.mColour, kLayoutColours.mLotOutline);
     EXPECT_EQ(lots.mWidthM, kLotOutlineWidthM);
     const auto first = Span(plan.mPoints, Span(plan.mLines, lots.mLines)[0]);
     // Lot 0 runs from (6, 6) round to where it started.
     EXPECT_EQ(first.size(), 5U);
     EXPECT_EQ(first.front(), (Point{.mEast = 6.0, .mNorth = 6.0}));
     EXPECT_EQ(first.back(), first.front());
+}
+
+TEST(DrawLayout, DrawsAWallLineAsAStrokeThatStaysOpen) {
+    const Plan plan = DrawLayout(Example());
+    const Shape& walls = plan.mShapes[kLotsShape + 1];
+    ASSERT_EQ(walls.mColour, kLayoutColours.mWall);
+    EXPECT_EQ(walls.mKind, ShapeKind::Stroke);
+    EXPECT_EQ(walls.mWidthM, kWallWidthM);
+    const auto lines = Span(plan.mLines, walls.mLines);
+    ASSERT_EQ(lines.size(), 2U);
+    // The gate lies between the two lines, from 78 m to 82 m east.
+    const auto west = Span(plan.mPoints, lines[0]);
+    const auto east = Span(plan.mPoints, lines[1]);
+    EXPECT_EQ(
+        std::vector<Point>(west.begin(), west.end()),
+        (std::vector<Point>{{.mEast = 66.0, .mNorth = 38.0}, {.mEast = 78.0, .mNorth = 38.0}}));
+    EXPECT_EQ(
+        std::vector<Point>(east.begin(), east.end()),
+        (std::vector<Point>{{.mEast = 82.0, .mNorth = 38.0}, {.mEast = 96.0, .mNorth = 38.0}}));
+}
+
+TEST(DrawLayout, ShowsOpenLandInTheColourOfItsKindAboveTheBlock) {
+    const Plan plan = DrawLayout(Example());
+    const PlanImage image = RasterisePlan(plan, 280);
+    EXPECT_EQ(ColourAt(plan, image, 30, 30), kLayoutColours.mCourtyard);
+    EXPECT_EQ(ColourAt(plan, image, 60, 80), kLayoutColours.mGreen);
+    EXPECT_EQ(ColourAt(plan, image, 20, -50), kLayoutColours.mGarden);
+    EXPECT_EQ(ColourAt(plan, image, -50, 60), kLayoutColours.mPlayground);
+    // The rest of the Block, beside the green.
+    EXPECT_EQ(ColourAt(plan, image, 60, 50), kLayoutColours.mBlock);
+    // Every kind has a colour of its own.
+    const std::set<std::tuple<int, int, int>> colours{
+        Channels(kLayoutColours.mBlock), Channels(kLayoutColours.mGreen),
+        Channels(kLayoutColours.mCourtyard), Channels(kLayoutColours.mPlayground),
+        Channels(kLayoutColours.mGarden)};
+    EXPECT_EQ(colours.size(), 5U);
+}
+
+TEST(DrawLayout, GivesOnlyAMainBuildingOnALotWithAnAmenityTheColourOfAnAmenity) {
+    Layout layout = Example();
+    // A shed by the church on lot 6, and an Amenity for lot 2, whose garage stays a building.
+    layout.mFootprints.push_back(ExampleLayout::FootprintOn(6, RectangleM(150, 60, 154, 64), 1,
+                                                            RoofType::Flat, BuildingPart::Shed, 7));
+    layout.mLots[2].mAmenity = CityGrammar::Detail::AmenityKind::School;
+    const Plan plan = DrawLayout(layout);
+    const auto colourOfFootprint = [&](std::size_t footprint) {
+        return plan.mShapes[kLotsShape + 2 + footprint].mColour;
+    };
+    EXPECT_EQ(colourOfFootprint(3), kLayoutColours.mAmenityBuilding);
+    EXPECT_EQ(colourOfFootprint(7), kLayoutColours.mAmenityBuilding);
+    EXPECT_EQ(colourOfFootprint(10), kLayoutColours.mBuilding);
+    EXPECT_EQ(colourOfFootprint(12), kLayoutColours.mBuilding);
+    EXPECT_EQ(colourOfFootprint(0), kLayoutColours.mMainBuilding);
+    EXPECT_NE(kLayoutColours.mAmenityBuilding, kLayoutColours.mMainBuilding);
+    EXPECT_NE(kLayoutColours.mAmenityBuilding, kLayoutColours.mBuilding);
 }
 
 TEST(DrawLayout, ShowsWhatLiesBelowTheHoleOfAnArea) {

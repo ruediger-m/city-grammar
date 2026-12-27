@@ -58,6 +58,10 @@ _Avoid_: Shore, waterfront, embankment (that is the railway's)
 A piece of a **Block** that is built on as one property. A Block can also stay whole, as a single Lot.
 _Avoid_: Plot, parcel, site
 
+**Pair**:
+Two neighbouring **Lots** that are mirror images of each other. A **Choice** per Pair is rolled once for both. A Lot without a partner is a Pair by itself.
+_Avoid_: Twin, double lot, semi
+
 **Main Building**:
 A building in its own right, not a shed, annex, side wing or rear building of another one. Several can share a **Lot**, churches and schools count too, and the size of a **Settlement** is counted in them.
 _Avoid_: House (on its own), structure
@@ -66,12 +70,16 @@ _Avoid_: House (on its own), structure
 Something a **Settlement** has for everyone, not for one household, such as a square, a park, a church or a school. It takes a **Lot**, a **Block** or more, and its building, if it has one, is a **Main Building**. On the **Plan**, its building has a colour of its own.
 _Avoid_: Special building, public place, facility
 
+**Open land**:
+The land of a **Lot** or **Block** that no building stands on: green, courtyard, playground or garden, and the lines of walls.
+_Avoid_: Free space, yard, unbuilt area
+
 **Footprint**:
 The outline of a building on the ground, together with its storeys, eaves height, roof type and shared walls.
 _Avoid_: Base, building outline
 
 **Layout**:
-The **Districts**, streets, **Blocks**, **Lots**, **Footprints** and open land of a **Settlement**, with its river and railway, before anything is 3D.
+The **Districts**, streets, **Blocks**, **Lots**, **Footprints** and **Open land** of a **Settlement**, with its river and railway, before anything is 3D.
 _Avoid_: Plan (for what the drawing shows), map
 
 **Plan**:
@@ -121,7 +129,7 @@ Something a rule can ask about the place it is applied to, such as the width of 
 _Avoid_: Property, attribute, variable
 
 **Choice**:
-A named result in a **Rule File** that is picked by chance once for each building, **Lot**, pair of Lots, **Block** or **District**. Every rule that asks about it there gets the same result.
+A named result in a **Rule File** that is picked by chance once for each building, **Lot**, **Pair**, **Block** or **District**. Every rule that asks about it there gets the same result.
 _Avoid_: Option, variant, random value
 
 **Shape**:

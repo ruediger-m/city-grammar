@@ -104,10 +104,63 @@ void CheckIndices(const Layout& layout, Mistakes& mistakes) {
                    At(LayoutElement::Block, layout.mLots[i].mBlock));
         }
     }
+    for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
+        const std::optional<std::uint32_t> partner = layout.mLots[i].mPartner;
+        if (partner.has_value() && *partner >= layout.mLots.size()) {
+            Report(mistakes, Kind::IndexOutOfRange, At(LayoutElement::Lot, i),
+                   At(LayoutElement::Lot, *partner));
+        }
+    }
     for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
-        if (layout.mFootprints[i].mLot >= layout.mLots.size()) {
+        const Footprint& footprint = layout.mFootprints[i];
+        if (footprint.mLot >= layout.mLots.size()) {
             Report(mistakes, Kind::IndexOutOfRange, At(LayoutElement::Footprint, i),
-                   At(LayoutElement::Lot, layout.mFootprints[i].mLot));
+                   At(LayoutElement::Lot, footprint.mLot));
+        }
+        if (footprint.mMainBuilding.has_value() &&
+            *footprint.mMainBuilding >= layout.mFootprints.size()) {
+            Report(mistakes, Kind::IndexOutOfRange, At(LayoutElement::Footprint, i),
+                   At(LayoutElement::Footprint, *footprint.mMainBuilding));
+        }
+    }
+    // Open land and wall lines name a Block and maybe a Lot alike.
+    const auto checkBlockAndLot = [&](ElementIndex element, std::uint32_t block,
+                                      std::optional<std::uint32_t> lot) {
+        if (block >= layout.mBlocks.size()) {
+            Report(mistakes, Kind::IndexOutOfRange, element, At(LayoutElement::Block, block));
+        }
+        if (lot.has_value() && *lot >= layout.mLots.size()) {
+            Report(mistakes, Kind::IndexOutOfRange, element, At(LayoutElement::Lot, *lot));
+        } else if (lot.has_value() && block < layout.mBlocks.size() &&
+                   layout.mLots[*lot].mBlock < layout.mBlocks.size() &&
+                   layout.mLots[*lot].mBlock != block) {
+            // A Block out of range is reported above. MeasureLayout counts the land for the
+            // District of its Block, so the Lot has to be in that Block.
+            Report(mistakes, Kind::LotNotInItsBlock, element, At(LayoutElement::Lot, *lot));
+        }
+    };
+    for (std::size_t i = 0; i < layout.mOpenLand.size(); ++i) {
+        const OpenLand& land = layout.mOpenLand[i];
+        checkBlockAndLot(At(LayoutElement::OpenLand, i), land.mBlock, land.mLot);
+    }
+    for (std::size_t i = 0; i < layout.mWalls.size(); ++i) {
+        const WallLine& wall = layout.mWalls[i];
+        checkBlockAndLot(At(LayoutElement::WallLine, i), wall.mBlock, wall.mLot);
+    }
+}
+
+void CheckPartners(const Layout& layout, Mistakes& mistakes) {
+    for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
+        const std::optional<std::uint32_t> partner = layout.mLots[i].mPartner;
+        // CheckIndices reports a partner out of range.
+        if (!partner.has_value() || *partner >= layout.mLots.size()) {
+            continue;
+        }
+        if (*partner == i) {
+            Report(mistakes, Kind::LotIsOwnPartner, At(LayoutElement::Lot, i));
+        } else if (layout.mLots[*partner].mPartner != i) {
+            Report(mistakes, Kind::PartnersNotMutual, At(LayoutElement::Lot, i),
+                   At(LayoutElement::Lot, *partner));
         }
     }
 }
@@ -165,6 +218,22 @@ void CheckAreas(const Layout& layout, Mistakes& mistakes) {
         CheckArea(std::span(&layout.mFootprints[i].mOutline, 1), At(LayoutElement::Footprint, i),
                   mistakes);
     }
+    for (std::size_t i = 0; i < layout.mOpenLand.size(); ++i) {
+        CheckArea(layout.mOpenLand[i].mArea, At(LayoutElement::OpenLand, i), mistakes);
+    }
+}
+
+void CheckWallLines(const Layout& layout, Mistakes& mistakes) {
+    for (std::size_t i = 0; i < layout.mWalls.size(); ++i) {
+        const Path& line = layout.mWalls[i].mLine;
+        const ElementIndex element = At(LayoutElement::WallLine, i);
+        if (!std::ranges::all_of(line, [](const GridPoint& p) { return IsWithinGridLimit(p); })) {
+            Report(mistakes, Kind::PointOutsideGridLimit, element);
+        }
+        if (line.size() < 2) {
+            Report(mistakes, Kind::WallLineTooShort, element);
+        }
+    }
 }
 
 // Whether a street and its land, which reaches at most twice its half width from its centre line
@@ -210,6 +279,24 @@ void CheckFootprintData(const Layout& layout, Mistakes& mistakes) {
         if (footprint.mSharedWalls.size() != footprint.mOutline.size()) {
             Report(mistakes, Kind::SharedWallsNotOnePerEdge, At(LayoutElement::Footprint, i));
         }
+        if (footprint.mFaces.size() != footprint.mOutline.size()) {
+            Report(mistakes, Kind::FacesNotOnePerEdge, At(LayoutElement::Footprint, i));
+        }
+        if (footprint.mNeighbourEavesGu.size() != footprint.mOutline.size()) {
+            Report(mistakes, Kind::NeighbourEavesNotOnePerEdge, At(LayoutElement::Footprint, i));
+        }
+        // CheckIndices reports a Main Building out of range.
+        if (!footprint.mMainBuilding.has_value() ||
+            *footprint.mMainBuilding >= layout.mFootprints.size()) {
+            continue;
+        }
+        if (footprint.mPart == BuildingPart::MainBuilding) {
+            Report(mistakes, Kind::MainBuildingBelongsToAnother, At(LayoutElement::Footprint, i));
+        }
+        if (layout.mFootprints[*footprint.mMainBuilding].mPart != BuildingPart::MainBuilding) {
+            Report(mistakes, Kind::NotAMainBuilding, At(LayoutElement::Footprint, i),
+                   At(LayoutElement::Footprint, *footprint.mMainBuilding));
+        }
     }
 }
 
@@ -243,6 +330,27 @@ void CheckOverlaps(const Layout& layout, Mistakes& mistakes) {
         if (!beyondRounding.has_value() || !beyondRounding->empty()) {
             Report(mistakes, Kind::BuildingsOverlap, At(LayoutElement::Footprint, a),
                    At(LayoutElement::Footprint, b));
+        }
+    }
+}
+
+void CheckFootprintsInLots(const Layout& layout, Mistakes& mistakes) {
+    for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
+        const Footprint& footprint = layout.mFootprints[i];
+        // As for buildings that overlap: what lies outside the Lot counts only when something of it
+        // is left once rounding is taken off every side.
+        const std::optional<Rings> outside =
+            Boolean(BooleanOperation::Difference, std::span(&footprint.mOutline, 1),
+                    layout.mLots[footprint.mLot].mArea);
+        if (outside.has_value() && outside->empty()) {
+            continue;
+        }
+        const std::optional<Rings> beyondRounding =
+            outside.has_value() ? OffsetRings(*outside, -kRoundingGu, OffsetJoin::Mitre)
+                                : std::nullopt;
+        if (!beyondRounding.has_value() || !beyondRounding->empty()) {
+            Report(mistakes, Kind::FootprintOutsideLot, At(LayoutElement::Footprint, i),
+                   At(LayoutElement::Lot, footprint.mLot));
         }
     }
 }
@@ -379,12 +487,12 @@ void CheckNetwork(const Layout& layout, Mistakes& mistakes) {
 using Check = void (*)(const Layout&, Mistakes&);
 
 // The checks of the data, which the geometry functions need sound.
-constexpr std::array<Check, 4> kDataChecks{&CheckIndices, &CheckAreas, &CheckStreets,
-                                           &CheckFootprintData};
+constexpr std::array<Check, 6> kDataChecks{&CheckIndices,       &CheckAreas,    &CheckStreets,
+                                           &CheckFootprintData, &CheckPartners, &CheckWallLines};
 
 // The checks of the geometry. A new one goes here.
-constexpr std::array<Check, 3> kGeometryChecks{&CheckOverlaps, &CheckLotsReachStreets,
-                                               &CheckNetwork};
+constexpr std::array<Check, 4> kGeometryChecks{&CheckOverlaps, &CheckLotsReachStreets,
+                                               &CheckNetwork, &CheckFootprintsInLots};
 
 Mistakes Run(std::span<const Check> checks, const Layout& layout) {
     Mistakes mistakes;
@@ -414,6 +522,12 @@ std::string Name(const ElementIndex& element) {
         break;
     case LayoutElement::Footprint:
         kind = "Footprint";
+        break;
+    case LayoutElement::OpenLand:
+        kind = "open land";
+        break;
+    case LayoutElement::WallLine:
+        kind = "wall line";
         break;
     }
     return std::format("{} {}", kind, element.mIndex);
@@ -452,6 +566,22 @@ std::string Describe(const LayoutMistake& mistake) {
         return std::format("{} has fewer than one storey", first);
     case Kind::SharedWallsNotOnePerEdge:
         return std::format("{} hasn't one shared-wall entry for each edge", first);
+    case Kind::LotIsOwnPartner:
+        return std::format("{} is its own partner", first);
+    case Kind::PartnersNotMutual:
+        return std::format("{} names {} as its partner, which doesn't name it back", first, second);
+    case Kind::MainBuildingBelongsToAnother:
+        return std::format("{} is a Main Building but names a Main Building it belongs to", first);
+    case Kind::NotAMainBuilding:
+        return std::format("{} names {} as its Main Building, which isn't one", first, second);
+    case Kind::FacesNotOnePerEdge:
+        return std::format("{} hasn't one wall face for each edge", first);
+    case Kind::NeighbourEavesNotOnePerEdge:
+        return std::format("{} hasn't one neighbour's eaves entry for each edge", first);
+    case Kind::WallLineTooShort:
+        return std::format("{} has fewer than two points", first);
+    case Kind::LotNotInItsBlock:
+        return std::format("{} names {}, which isn't in its Block", first, second);
     case Kind::BuildingsOverlap:
         return std::format("{} and {} overlap", first, second);
     case Kind::LotAwayFromStreets:
@@ -460,6 +590,8 @@ std::string Describe(const LayoutMistake& mistake) {
         return std::format("{} has no connection to {}", second, first);
     case Kind::StreetsMeetWithoutSharedPoint:
         return std::format("{} and {} meet without a shared point", first, second);
+    case Kind::FootprintOutsideLot:
+        return std::format("{} reaches outside {}", first, second);
     }
     return std::format("{}: unknown mistake", first);
 }

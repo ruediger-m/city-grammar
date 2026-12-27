@@ -1,20 +1,22 @@
 #pragma once
 
 #include "Geometry/Grid.hpp"
+#include "Rules/Facts.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
-// The Layout as data: the Districts, streets, Blocks, Lots and Footprints of a Settlement, before
-// anything is 3D. Every generation step reads and writes it, so it holds only what the glossary
-// names. It stays private until the spec decides what a host sees of a Layout.
+// The Layout as data: the Districts, streets, Blocks, Lots, Footprints, open land and walls of a
+// Settlement, before anything is 3D. Every generation step reads and writes it, so it holds only
+// what the glossary names. It stays private until the spec decides what a host sees of a Layout.
 //
 // The rules every step keeps:
 // - Elements name each other by their index in their list. New ones go at the end of their list,
 //   so an index stays right when a later Phase adds more (ADR 0005).
 // - Era and District Kind are text, not an enum: a new Era should mostly be a new Rule File.
-// - Positions, widths and eaves heights are in grid units, and rings are in the canonical form of
+// - Positions, widths and heights are in grid units, and rings are in the canonical form of
 //   Geometry/Rings.hpp (ADR 0001). An area of one outer ring and any holes holds the outer ring,
 //   counter-clockwise, first, then its holes, clockwise, sorted by their first points: each ring
 //   canonical by itself, as BooleanAreas in Geometry/Clipper.hpp gives them.
@@ -65,6 +67,12 @@ struct Lot {
     std::uint32_t mBlock = 0;
     /// Its area: one outer ring, then any holes, because a Block can stay whole as one Lot.
     Rings mArea = {};
+    /// The index in Layout::mLots of its partner in a Pair, which names this Lot back; std::nullopt
+    /// for a Lot that is a Pair by itself.
+    std::optional<std::uint32_t> mPartner = std::nullopt;
+    /// The Amenity the Lot is for; std::nullopt for an ordinary Lot. It is the source of the fact
+    /// `lot.amenity`, which is `none` when this is empty.
+    std::optional<AmenityKind> mAmenity = std::nullopt;
 
     friend bool operator==(const Lot&, const Lot&) = default;
 };
@@ -74,10 +82,52 @@ enum class RoofType : std::uint8_t {
     Flat,
     Gabled,
     Hipped,
+    /// Steep below and flatter above.
+    Mansard,
+    /// Steep at the street, nearly flat behind.
+    SteepToStreet,
 };
 
-/// The outline of a building on the ground, with its storeys, eaves height, roof type and shared
-/// walls.
+/// What part of a group of buildings a Footprint is.
+enum class BuildingPart : std::uint8_t {
+    /// A building in its own right.
+    MainBuilding,
+    /// A wing that runs back from the side of a Main Building.
+    SideWing,
+    /// A building at the back of the Lot, behind its Main Building.
+    RearBuilding,
+    /// A garage.
+    Garage,
+    /// A shed.
+    Shed,
+};
+
+/// Which way a wall faces, in the order of the words of the fact `wall.faces`.
+enum class WallFace : std::uint8_t {
+    /// Towards the street.
+    Street,
+    /// Towards the courtyard or the garden behind.
+    Courtyard,
+    /// Towards a neighbour, as a shared wall does.
+    Neighbour,
+};
+
+/// The rule that decided something about a Footprint, by name rather than by file position, so that
+/// a new comment in a Rule File changes nothing. It is part of no hash of the Layout.
+struct RuleSource {
+    /// The name of the District Kind whose rules it is in, as its Era's Rule File spells it.
+    std::string mDistrictKind = {};
+    /// The Section it is in.
+    Section mSection = Section::Placement;
+    /// The name of the rule.
+    std::string mName = {};
+    /// The case of the rule that applied, counted from 0.
+    std::uint32_t mCase = 0;
+
+    friend bool operator==(const RuleSource&, const RuleSource&) = default;
+};
+
+/// The outline of a building on the ground, with its storeys, heights, roof and walls.
 struct Footprint {
     /// The index of its Lot in Layout::mLots.
     std::uint32_t mLot = 0;
@@ -93,19 +143,93 @@ struct Footprint {
     std::int64_t mEavesHeightGu = 0;
     /// How it is roofed.
     RoofType mRoofType = RoofType::Flat;
-    /// Whether it is a Main Building, rather than a shed, annex, side wing or rear building.
-    bool mIsMainBuilding = false;
+    /// What part of a group of buildings it is. It is a Main Building when this is
+    /// BuildingPart::MainBuilding, and only then.
+    BuildingPart mPart = BuildingPart::MainBuilding;
+    /// For a Footprint that isn't a Main Building, the index in Layout::mFootprints of the Main
+    /// Building it belongs to; std::nullopt for a Main Building.
+    std::optional<std::uint32_t> mMainBuilding = std::nullopt;
+    /// The slope of its roof as a rise over a run, 0 for a flat roof.
+    double mRoofPitch = 0.0;
+    /// The height of its ground floor above the ground, in grid units.
+    std::int64_t mBaseHeightGu = 0;
+    /// The height of its ground floor, in grid units.
+    std::int64_t mGroundFloorHeightGu = 0;
+    /// The height of each storey above the ground floor, in grid units.
+    std::int64_t mStoreyHeightGu = 0;
+    /// For each edge of the outline, numbered as for mSharedWalls, which way its wall faces.
+    std::vector<WallFace> mFaces = {};
+    /// For each edge of the outline, numbered as for mSharedWalls: for a shared wall, the eaves
+    /// height of the neighbour in grid units, because the part above it is a bare fire wall;
+    /// std::nullopt for any other wall.
+    std::vector<std::optional<std::int64_t>> mNeighbourEavesGu = {};
+    /// The key that the building's Choices per building are rolled with, so that the Buildings step
+    /// can roll them again the same way.
+    std::uint64_t mBuildingKey = 0;
+    /// The rule that placed it, which the app shows when a person clicks the building. It is no
+    /// file position, so a new comment in a Rule File changes nothing, and it is part of no hash of
+    /// the Layout.
+    RuleSource mPlacedBy = {};
+    /// The rule that gave it its storeys, which the app shows when a person clicks the building. It
+    /// is no file position, so a new comment in a Rule File changes nothing, and it is part of no
+    /// hash of the Layout.
+    RuleSource mStoreysFrom = {};
 
     friend bool operator==(const Footprint&, const Footprint&) = default;
 };
 
-/// The Districts, streets, Blocks, Lots and Footprints of a Settlement.
+/// What kind of open land a piece is.
+enum class OpenLandKind : std::uint8_t {
+    /// A lawn, a park or a green.
+    Green,
+    /// A courtyard.
+    Courtyard,
+    /// A playground.
+    Playground,
+    /// A garden. No Shape makes one yet.
+    Garden,
+};
+
+/// A piece of the open land of a Lot or a Block.
+struct OpenLand {
+    /// What kind it is.
+    OpenLandKind mKind = OpenLandKind::Green;
+    /// The index of its Block in Layout::mBlocks.
+    std::uint32_t mBlock = 0;
+    /// The index of its Lot in Layout::mLots; std::nullopt for open land of the Block that belongs
+    /// to no Lot.
+    std::optional<std::uint32_t> mLot = std::nullopt;
+    /// Its area: one outer ring, then any holes.
+    Rings mArea = {};
+
+    friend bool operator==(const OpenLand&, const OpenLand&) = default;
+};
+
+/// The line of a wall on open land, such as one around a courtyard. A gate is a gap between two
+/// lines.
+struct WallLine {
+    /// The index of its Block in Layout::mBlocks.
+    std::uint32_t mBlock = 0;
+    /// The index of its Lot in Layout::mLots; std::nullopt for a wall of the Block that belongs to
+    /// no Lot.
+    std::optional<std::uint32_t> mLot = std::nullopt;
+    /// The line, at least two points.
+    Path mLine = {};
+
+    friend bool operator==(const WallLine&, const WallLine&) = default;
+};
+
+/// The Districts, streets, Blocks, Lots, Footprints, open land and walls of a Settlement.
 struct Layout {
     std::vector<District> mDistricts = {};
     std::vector<Street> mStreets = {};
     std::vector<Block> mBlocks = {};
     std::vector<Lot> mLots = {};
     std::vector<Footprint> mFootprints = {};
+    /// The open land of the Lots and Blocks: green, courtyards, playgrounds and gardens.
+    std::vector<OpenLand> mOpenLand = {};
+    /// The lines of the walls on open land.
+    std::vector<WallLine> mWalls = {};
 
     friend bool operator==(const Layout&, const Layout&) = default;
 };

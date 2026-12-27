@@ -5,24 +5,35 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <vector>
 
 // A small Layout made by hand, for the tests of every step that reads one. Coordinates are in
 // metres. Two Main Streets, 12 m wide, cross at the origin. A bent street, 8 m wide, leaves the
 // east-west one at (100, 0), turns at (100, 100) and ends at the north-south one at (0, 100). The
-// square these three streets enclose is the older District, and a newer one lies around it.
+// square these three streets enclose is the older District, and a newer one lies around it. It has
+// the parts that Placement adds as well: a Pair of Lots, a building of each BuildingPart, open land
+// of each kind, wall lines with a gate between them and a Lot with an Amenity.
 namespace ExampleLayout {
 
+using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Block;
+using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::District;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::Lot;
+using CityGrammar::Detail::OpenLand;
+using CityGrammar::Detail::OpenLandKind;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::RoofType;
+using CityGrammar::Detail::RuleSource;
+using CityGrammar::Detail::Section;
 using CityGrammar::Detail::Street;
+using CityGrammar::Detail::WallFace;
+using CityGrammar::Detail::WallLine;
 
 /// A grid point given in whole metres.
 inline GridPoint AtM(std::int64_t eastM, std::int64_t northM) {
@@ -43,20 +54,32 @@ inline Ring RectangleHoleM(std::int64_t westM, std::int64_t southM, std::int64_t
     return {AtM(westM, southM), AtM(westM, northM), AtM(eastM, northM), AtM(eastM, southM)};
 }
 
-/// A Footprint on Lot `lot`, with no shared walls and 3 m of eaves height for each storey.
+/// A Footprint on Lot `lot`: 3 m for the ground floor and for each storey, a roof pitch of 1 unless
+/// it is flat, every wall facing the courtyard and none shared. A Footprint that isn't a Main
+/// Building names `mainBuilding` as the one it belongs to.
 inline Footprint FootprintOn(std::uint32_t lot, Ring outline, std::int32_t storeys, RoofType roof,
-                             bool isMainBuilding) {
-    const std::vector<bool> sharedWalls(outline.size(), false);
+                             BuildingPart part,
+                             std::optional<std::uint32_t> mainBuilding = std::nullopt) {
+    const std::size_t edges = outline.size();
+    const std::int64_t storeyGu = CityGrammar::Detail::MetresToGu(3.0);
     return {.mLot = lot,
             .mOutline = std::move(outline),
-            .mSharedWalls = sharedWalls,
+            .mSharedWalls = std::vector<bool>(edges, false),
             .mStoreys = storeys,
-            .mEavesHeightGu = CityGrammar::Detail::MetresToGu(3.0 * storeys),
+            .mEavesHeightGu = storeyGu * storeys,
             .mRoofType = roof,
-            .mIsMainBuilding = isMainBuilding};
+            .mPart = part,
+            .mMainBuilding = mainBuilding,
+            .mRoofPitch = roof == RoofType::Flat ? 0.0 : 1.0,
+            .mBaseHeightGu = 0,
+            .mGroundFloorHeightGu = storeyGu,
+            .mStoreyHeightGu = storeyGu,
+            .mFaces = std::vector<WallFace>(edges, WallFace::Courtyard),
+            .mNeighbourEavesGu = std::vector<std::optional<std::int64_t>>(edges, std::nullopt)};
 }
 
 // The indices of its rectangles' edges.
+inline constexpr std::size_t kSouthEdge = 0;
 inline constexpr std::size_t kEastEdge = 1;
 inline constexpr std::size_t kWestEdge = 3;
 
@@ -93,39 +116,89 @@ inline Layout Example() {
     layout.mBlocks.push_back({.mDistrict = 1, .mArea = {RectangleM(104, 6, 170, 96)}});
     layout.mBlocks.push_back({.mDistrict = 1, .mArea = {RectangleM(-70, 6, -6, 70)}});
 
-    // Lots 0 to 2 face street 0, and lot 3 takes the rest of block 0.
-    layout.mLots.push_back({.mBlock = 0, .mArea = {RectangleM(6, 6, 36, 40)}});
-    layout.mLots.push_back({.mBlock = 0, .mArea = {RectangleM(36, 6, 66, 40)}});
+    // Lots 0 to 2 face street 0, and lot 3 takes the rest of block 0. Lots 0 and 1 are a Pair, and
+    // lot 2 is a Pair by itself.
+    layout.mLots.push_back({.mBlock = 0, .mArea = {RectangleM(6, 6, 36, 40)}, .mPartner = 1});
+    layout.mLots.push_back({.mBlock = 0, .mArea = {RectangleM(36, 6, 66, 40)}, .mPartner = 0});
     layout.mLots.push_back({.mBlock = 0, .mArea = {RectangleM(66, 6, 96, 40)}});
     layout.mLots.push_back({.mBlock = 0, .mArea = {RectangleM(6, 40, 96, 96)}});
     // Block 1 stays whole, as lot 4.
     layout.mLots.push_back({.mBlock = 1, .mArea = {RectangleM(6, -60, 80, -6)}});
     layout.mLots.push_back({.mBlock = 2, .mArea = {RectangleM(104, 6, 170, 50)}});
-    layout.mLots.push_back({.mBlock = 2, .mArea = {RectangleM(104, 50, 170, 96)}});
+    // Lot 6 is for a church.
+    layout.mLots.push_back(
+        {.mBlock = 2, .mArea = {RectangleM(104, 50, 170, 96)}, .mAmenity = AmenityKind::Church});
     layout.mLots.push_back({.mBlock = 3, .mArea = {RectangleM(-70, 6, -6, 70)}});
 
-    // Footprints 0 and 1 are neighbours on lots 0 and 1 that share the wall between them.
-    Footprint west = FootprintOn(0, RectangleM(6, 6, 36, 18), 3, RoofType::Gabled, true);
+    // Footprints 0 and 1 are neighbours on the Pair of lots 0 and 1, which share the wall between
+    // them and face the street to the south.
+    constexpr BuildingPart kMain = BuildingPart::MainBuilding;
+    Footprint west = FootprintOn(0, RectangleM(6, 6, 36, 18), 3, RoofType::Gabled, kMain);
+    Footprint east = FootprintOn(1, RectangleM(36, 6, 66, 18), 3, RoofType::Gabled, kMain);
     west.mSharedWalls[kEastEdge] = true;
-    layout.mFootprints.push_back(west);
-    Footprint east = FootprintOn(1, RectangleM(36, 6, 66, 18), 3, RoofType::Gabled, true);
+    west.mFaces[kSouthEdge] = WallFace::Street;
+    west.mFaces[kEastEdge] = WallFace::Neighbour;
+    west.mNeighbourEavesGu[kEastEdge] = east.mEavesHeightGu;
+    west.mPlacedBy = {.mDistrictKind = "Town houses",
+                      .mSection = Section::Placement,
+                      .mName = "Front",
+                      .mCase = 0};
+    west.mStoreysFrom = {.mDistrictKind = "Town houses",
+                         .mSection = Section::Placement,
+                         .mName = "Storeys",
+                         .mCase = 1};
     east.mSharedWalls[kWestEdge] = true;
+    east.mFaces[kSouthEdge] = WallFace::Street;
+    east.mFaces[kWestEdge] = WallFace::Neighbour;
+    east.mNeighbourEavesGu[kWestEdge] = west.mEavesHeightGu;
+    layout.mFootprints.push_back(west);
     layout.mFootprints.push_back(east);
-    // Footprint 2 is a rear building behind footprint 1, not a Main Building.
+    // Footprint 2 is a rear building behind footprint 1.
+    layout.mFootprints.push_back(FootprintOn(1, RectangleM(42, 28, 60, 36), 1, RoofType::Flat,
+                                             BuildingPart::RearBuilding, 1));
     layout.mFootprints.push_back(
-        FootprintOn(1, RectangleM(42, 28, 60, 36), 1, RoofType::Flat, false));
+        FootprintOn(2, RectangleM(70, 10, 92, 22), 2, RoofType::Hipped, kMain));
     layout.mFootprints.push_back(
-        FootprintOn(2, RectangleM(70, 10, 92, 22), 2, RoofType::Hipped, true));
+        FootprintOn(3, RectangleM(10, 50, 22, 90), 2, RoofType::Gabled, kMain));
     layout.mFootprints.push_back(
-        FootprintOn(3, RectangleM(10, 50, 22, 90), 2, RoofType::Gabled, true));
+        FootprintOn(4, RectangleM(20, -40, 40, -20), 2, RoofType::Hipped, kMain));
     layout.mFootprints.push_back(
-        FootprintOn(4, RectangleM(20, -40, 40, -20), 2, RoofType::Hipped, true));
+        FootprintOn(5, RectangleM(110, 10, 130, 30), 4, RoofType::Mansard, kMain));
+    // Footprint 7 is the church on lot 6.
     layout.mFootprints.push_back(
-        FootprintOn(5, RectangleM(110, 10, 130, 30), 4, RoofType::Flat, true));
+        FootprintOn(6, RectangleM(110, 60, 130, 80), 2, RoofType::Gabled, kMain));
     layout.mFootprints.push_back(
-        FootprintOn(6, RectangleM(110, 60, 130, 80), 2, RoofType::Gabled, true));
+        FootprintOn(7, RectangleM(-40, 20, -20, 40), 2, RoofType::Hipped, kMain));
+    // Footprint 9 is a side wing of footprint 0, footprint 10 a garage of footprint 3 and
+    // footprint 11 a shed of footprint 5.
     layout.mFootprints.push_back(
-        FootprintOn(7, RectangleM(-40, 20, -20, 40), 2, RoofType::Hipped, true));
+        FootprintOn(0, RectangleM(6, 18, 12, 30), 2, RoofType::Gabled, BuildingPart::SideWing, 0));
+    layout.mFootprints.push_back(
+        FootprintOn(2, RectangleM(86, 30, 92, 36), 1, RoofType::Flat, BuildingPart::Garage, 3));
+    layout.mFootprints.push_back(
+        FootprintOn(4, RectangleM(60, -50, 64, -46), 1, RoofType::Gabled, BuildingPart::Shed, 5));
+
+    // Open land of each kind, each on a Lot.
+    layout.mOpenLand.push_back({.mKind = OpenLandKind::Courtyard,
+                                .mBlock = 0,
+                                .mLot = 0,
+                                .mArea = {RectangleM(12, 18, 36, 40)}});
+    layout.mOpenLand.push_back({.mKind = OpenLandKind::Green,
+                                .mBlock = 0,
+                                .mLot = 3,
+                                .mArea = {RectangleM(30, 60, 90, 90)}});
+    layout.mOpenLand.push_back({.mKind = OpenLandKind::Garden,
+                                .mBlock = 1,
+                                .mLot = 4,
+                                .mArea = {RectangleM(10, -56, 50, -46)}});
+    layout.mOpenLand.push_back({.mKind = OpenLandKind::Playground,
+                                .mBlock = 3,
+                                .mLot = 7,
+                                .mArea = {RectangleM(-64, 48, -44, 64)}});
+
+    // A wall across lot 2, 2 m in front of its back, with a gate between its two lines.
+    layout.mWalls.push_back({.mBlock = 0, .mLot = 2, .mLine = {AtM(66, 38), AtM(78, 38)}});
+    layout.mWalls.push_back({.mBlock = 0, .mLot = 2, .mLine = {AtM(82, 38), AtM(96, 38)}});
     return layout;
 }
 

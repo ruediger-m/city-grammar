@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -18,6 +19,7 @@
 // elements, and lets through what rounding to the grid leaves between elements that should meet.
 
 using CityGrammar::Detail::Block;
+using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::Footprint;
@@ -41,6 +43,8 @@ using ExampleLayout::RectangleM;
 
 namespace {
 
+constexpr BuildingPart kMain = BuildingPart::MainBuilding;
+
 // What the check finds, as lines of text, so a failing test says what it found.
 std::vector<std::string> Mistakes(const Layout& layout) {
     std::vector<std::string> lines;
@@ -57,6 +61,14 @@ Ring Moved(Ring ring, std::int64_t eastGu, std::int64_t northGu) {
         point.mNorth += northGu;
     }
     return ring;
+}
+
+// Takes the Footprints on `lot` out of the layout, for a test that moves the Lot away from them.
+// None of the example's Footprints names one on lots 6 or 7 as its Main Building, and those that
+// name one come after them, so the indices they name stay right.
+void RemoveFootprintsOn(Layout& layout, std::uint32_t lot) {
+    std::erase_if(layout.mFootprints,
+                  [lot](const Footprint& footprint) { return footprint.mLot == lot; });
 }
 
 // The example with lot 4, which lies south of street 0 and east of street 1, moved away from both
@@ -109,25 +121,28 @@ Layout WithLot7AlongASlantedStreet(const Slant& slant, std::int64_t frontSteps,
     lowest.mEast += offset.mEast;
     lowest.mNorth += offset.mNorth;
     layout.mLots[7].mArea = {SlantedRectangle(lowest, slant, frontSteps, kLotDepthSteps)};
+    RemoveFootprintsOn(layout, 7);
     return layout;
 }
 
-// The example with two more buildings, which share a slanted wall. The right one, which is
-// shorter, is moved by `offset`: into the left one by
-// (north * slant.mEast - east * slant.mNorth) / slant.mLength grid units.
+// The example with two more buildings, which share a slanted wall, on lot 8, a large Lot added
+// north-east of the others. The right one, which is shorter, is moved by `offset`: into the left
+// one by (north * slant.mEast - east * slant.mNorth) / slant.mLength grid units.
 Layout WithNeighboursAlongASlantedWall(const Slant& slant, const GridPoint& offset) {
     constexpr std::int64_t kDepthSteps = 2 * kGridUnitsPerMetre;
     Layout layout = Example();
+    // It reaches street 0 and street 2, and overlaps lots 5 and 6, which the check doesn't mind.
+    layout.mLots.push_back({.mBlock = 2, .mArea = {RectangleM(104, 6, 500, 500)}});
     const GridPoint wall = AtM(300, 300);
     layout.mFootprints.push_back(
-        FootprintOn(7, SlantedRectangle(wall, slant, 2 * kGridUnitsPerMetre, kDepthSteps), 2,
-                    RoofType::Gabled, true));
+        FootprintOn(8, SlantedRectangle(wall, slant, 2 * kGridUnitsPerMetre, kDepthSteps), 2,
+                    RoofType::Gabled, kMain));
     const GridPoint lowest = Step(wall, slant, kGridUnitsPerMetre / 2, -kDepthSteps);
     layout.mFootprints.push_back(
-        FootprintOn(7,
+        FootprintOn(8,
                     Moved(SlantedRectangle(lowest, slant, kGridUnitsPerMetre, kDepthSteps),
                           offset.mEast, offset.mNorth),
-                    2, RoofType::Gabled, true));
+                    2, RoofType::Gabled, kMain));
     return layout;
 }
 
@@ -191,7 +206,7 @@ Layout TerracedTown(int blocksPerSide) {
                     Footprint building = FootprintOn(lot,
                                                      rectangle(lotWestM, buildingSouthM, lotEastM,
                                                                buildingSouthM + kBuildingDepthM),
-                                                     4, RoofType::Gabled, true);
+                                                     4, RoofType::Gabled, kMain);
                     building.mSharedWalls[ExampleLayout::kEastEdge] = each + 1 < kLotsPerRow;
                     building.mSharedWalls[ExampleLayout::kWestEdge] = each > 0;
                     layout.mFootprints.push_back(std::move(building));
@@ -275,6 +290,81 @@ TEST(LayoutCheck, FindsAFootprintsMistakesInItsData) {
                                        "Footprint 6 hasn't one shared-wall entry for each edge"}));
 }
 
+TEST(LayoutCheck, FindsAnIndexOutsideItsListInThePartsThatPlacementAdds) {
+    Layout layout = Example();
+    layout.mLots[2].mPartner = 8;
+    layout.mFootprints[10].mMainBuilding = 12;
+    layout.mOpenLand[0].mBlock = 4;
+    layout.mOpenLand[1].mLot = 8;
+    layout.mWalls[0].mBlock = 9;
+    layout.mWalls[1].mLot = 99;
+    EXPECT_EQ(Mistakes(layout), (Lines{"Lot 2 names Lot 8, which isn't in the Layout",
+                                       "Footprint 10 names Footprint 12, which isn't in the Layout",
+                                       "open land 0 names Block 4, which isn't in the Layout",
+                                       "open land 1 names Lot 8, which isn't in the Layout",
+                                       "wall line 0 names Block 9, which isn't in the Layout",
+                                       "wall line 1 names Lot 99, which isn't in the Layout"}));
+}
+
+TEST(LayoutCheck, FindsPartnersThatDoNotNameEachOther) {
+    Layout layout = Example();
+    // Lot 1 names lot 0 back, but lot 2 now names lot 1, which doesn't name it.
+    layout.mLots[2].mPartner = 1;
+    layout.mLots[3].mPartner = 3;
+    EXPECT_EQ(Mistakes(layout), (Lines{"Lot 3 is its own partner",
+                                       "Lot 2 names Lot 1 as its partner, which doesn't name it "
+                                       "back"}));
+}
+
+TEST(LayoutCheck, FindsAMainBuildingThatBelongsToAnotherOrOneThatIsNot) {
+    Layout layout = Example();
+    // Footprint 3 is a Main Building, and footprint 2 a rear building.
+    layout.mFootprints[3].mMainBuilding = 0;
+    layout.mFootprints[11].mMainBuilding = 2;
+    EXPECT_EQ(Mistakes(layout),
+              (Lines{"Footprint 3 is a Main Building but names a Main Building it belongs to",
+                     "Footprint 11 names Footprint 2 as its Main Building, which isn't one"}));
+}
+
+TEST(LayoutCheck, FindsWallFacesOrNeighboursEavesNotOnePerEdge) {
+    Layout layout = Example();
+    layout.mFootprints[1].mFaces.pop_back();
+    layout.mFootprints[5].mNeighbourEavesGu.push_back(std::nullopt);
+    EXPECT_EQ(Mistakes(layout), (Lines{"Footprint 1 hasn't one wall face for each edge",
+                                       "Footprint 5 hasn't one neighbour's eaves entry for each "
+                                       "edge"}));
+}
+
+TEST(LayoutCheck, FindsOpenLandWhoseRingsAreNotCanonical) {
+    Layout layout = Example();
+    Ring& ring = layout.mOpenLand[2].mArea[0];
+    std::reverse(ring.begin(), ring.end());
+    layout.mOpenLand[3].mArea.clear();
+    EXPECT_EQ(Mistakes(layout), (Lines{"open land 2 has rings that aren't canonical",
+                                       "open land 3 has rings that aren't canonical"}));
+}
+
+TEST(LayoutCheck, FindsAWallLineOfFewerThanTwoPoints) {
+    Layout layout = Example();
+    layout.mWalls[1].mLine.pop_back();
+    layout.mWalls[0].mLine[0].mNorth = kGridLimitGu + 1;
+    EXPECT_EQ(Mistakes(layout), (Lines{"wall line 0 reaches beyond the grid limit",
+                                       "wall line 1 has fewer than two points"}));
+}
+
+TEST(LayoutCheck, FindsOpenLandOrAWallLineWhoseLotIsInAnotherBlock) {
+    Layout layout = Example();
+    ASSERT_GE(layout.mBlocks.size(), 2U);
+    // Lot 0 is in Block 0, which the first open land and wall line name.
+    ASSERT_EQ(layout.mLots[0].mBlock, 0U);
+    layout.mOpenLand[0].mBlock = 1;
+    layout.mOpenLand[0].mLot = 0;
+    layout.mWalls[0].mBlock = 1;
+    layout.mWalls[0].mLot = 0;
+    EXPECT_EQ(Mistakes(layout), (Lines{"open land 0 names Lot 0, which isn't in its Block",
+                                       "wall line 0 names Lot 0, which isn't in its Block"}));
+}
+
 TEST(LayoutCheck, ChecksNoGeometryWhenTheDataHasMistakes) {
     Layout layout = Example();
     layout.mFootprints[1].mOutline = layout.mFootprints[0].mOutline;
@@ -289,7 +379,9 @@ TEST(LayoutCheck, FindsBuildingsThatOverlapBy1Cm) {
     Ring& outline = layout.mFootprints[1].mOutline;
     outline[0].mEast -= MetresToGu(0.01);
     outline[3].mEast -= MetresToGu(0.01);
-    EXPECT_EQ(Mistakes(layout), Lines{"Footprint 0 and Footprint 1 overlap"});
+    // It reaches into lot 0 as well.
+    EXPECT_EQ(Mistakes(layout),
+              (Lines{"Footprint 0 and Footprint 1 overlap", "Footprint 1 reaches outside Lot 1"}));
 }
 
 TEST(LayoutCheck, LetsNeighboursOverlapByFourGridUnitsAlongAStraightWall) {
@@ -303,12 +395,13 @@ TEST(LayoutCheck, LetsNeighboursOverlapByFourGridUnitsAlongAStraightWall) {
     };
     // Shrinking takes kRoundingGu from both sides of the overlap.
     EXPECT_EQ(Mistakes(overlapping(2 * kRoundingGu)), Lines{});
+    // The wall reaches into lot 0 by as much, and FootprintOutsideLot has the same limit.
     EXPECT_EQ(Mistakes(overlapping((2 * kRoundingGu) + 1)),
-              Lines{"Footprint 0 and Footprint 1 overlap"});
+              (Lines{"Footprint 0 and Footprint 1 overlap", "Footprint 1 reaches outside Lot 1"}));
 }
 
 TEST(LayoutCheck, MovesTheLimitOfAnOverlapWithTheSlantOfTheWall) {
-    const Lines overlap{"Footprint 9 and Footprint 10 overlap"};
+    const Lines overlap{"Footprint 12 and Footprint 13 overlap"};
     // 25/5 and 26/5 grid units.
     EXPECT_EQ(Mistakes(WithNeighboursAlongASlantedWall(kSlant3To4, {-4, 3})), Lines{});
     EXPECT_EQ(Mistakes(WithNeighboursAlongASlantedWall(kSlant3To4, {-5, 2})), overlap);
@@ -320,23 +413,24 @@ TEST(LayoutCheck, MovesTheLimitOfAnOverlapWithTheSlantOfTheWall) {
 TEST(LayoutCheck, FindsABuildingInsideAnother) {
     Layout layout = Example();
     layout.mFootprints.push_back(
-        FootprintOn(5, RectangleM(115, 15, 125, 25), 1, RoofType::Flat, false));
-    EXPECT_EQ(Mistakes(layout), Lines{"Footprint 6 and Footprint 9 overlap"});
+        FootprintOn(5, RectangleM(115, 15, 125, 25), 1, RoofType::Flat, BuildingPart::Shed, 6));
+    EXPECT_EQ(Mistakes(layout), Lines{"Footprint 6 and Footprint 12 overlap"});
 }
 
 TEST(LayoutCheck, LetsNeighboursOverlapByRoundingAlongASlantedWall) {
     // Two neighbours on lot 3 share a slanted wall from (20, 50) to (23, 68), and the east one is
     // deeper. The west one's north-east corner lies on the wall at 21.83 m east, which isn't on the
     // grid: rounded the wrong way, 1 grid unit into its neighbour.
+    // Footprint 4 moves to the far corner of lot 3, out of their way.
     Layout layout = Example();
-    layout.mFootprints.erase(layout.mFootprints.begin() + 4);
+    layout.mFootprints[4].mOutline = RectangleM(80, 80, 90, 90);
     const GridPoint wallCorner{.mEast = AtM(20, 0).mEast + ((MetresToGu(3.0) * 11) / 18) + 1,
                                .mNorth = AtM(0, 61).mNorth};
     Footprint west = FootprintOn(3, {AtM(8, 50), AtM(20, 50), wallCorner, AtM(8, 61)}, 2,
-                                 RoofType::Gabled, true);
+                                 RoofType::Gabled, kMain);
     west.mSharedWalls[1] = true;
     Footprint east = FootprintOn(3, {AtM(20, 50), AtM(34, 50), AtM(34, 68), AtM(23, 68)}, 3,
-                                 RoofType::Gabled, true);
+                                 RoofType::Gabled, kMain);
     east.mSharedWalls[3] = true;
     layout.mFootprints.push_back(west);
     layout.mFootprints.push_back(east);
@@ -344,7 +438,28 @@ TEST(LayoutCheck, LetsNeighboursOverlapByRoundingAlongASlantedWall) {
 
     // 1 cm further east, the overlap counts.
     layout.mFootprints[layout.mFootprints.size() - 2].mOutline[2].mEast += MetresToGu(0.01);
-    EXPECT_EQ(Mistakes(layout), Lines{"Footprint 8 and Footprint 9 overlap"});
+    EXPECT_EQ(Mistakes(layout), Lines{"Footprint 12 and Footprint 13 overlap"});
+}
+
+TEST(LayoutCheck, LetsAFootprintReachFourGridUnitsOutsideItsLotAlongAStraightWall) {
+    // Footprint 0's west wall, on the edge of lot 0, moves west, out of the Lot.
+    const auto reaching = [](std::int64_t outsideGu) {
+        Layout layout = Example();
+        Ring& outline = layout.mFootprints[0].mOutline;
+        outline[0].mEast -= outsideGu;
+        outline[3].mEast -= outsideGu;
+        return layout;
+    };
+    // Shrinking takes kRoundingGu from both sides of the part outside.
+    EXPECT_EQ(Mistakes(reaching(2 * kRoundingGu)), Lines{});
+    EXPECT_EQ(Mistakes(reaching((2 * kRoundingGu) + 1)),
+              Lines{"Footprint 0 reaches outside Lot 0"});
+}
+
+TEST(LayoutCheck, FindsAFootprintOnAnotherLotThanItsOwn) {
+    Layout layout = Example();
+    layout.mFootprints[3].mLot = 0;
+    EXPECT_EQ(Mistakes(layout), Lines{"Footprint 3 reaches outside Lot 0"});
 }
 
 TEST(LayoutCheck, LetsALotLieTwoGridUnitsAwayFromItsStreet) {
@@ -377,6 +492,8 @@ TEST(LayoutCheck, FindsALotThatTouchesTheLandOfTheStreetsOnlyAtACorner) {
     layout.mLots[6].mArea = {RectangleM(180, 6, 200, 26)};
     // A Lot rotated by 45°, whose lowest corner touches the side of street 0's land.
     layout.mLots[7].mArea = {{AtM(-40, 6), AtM(-30, 16), AtM(-40, 26), AtM(-50, 16)}};
+    RemoveFootprintsOn(layout, 7);
+    RemoveFootprintsOn(layout, 6);
     EXPECT_EQ(Mistakes(layout),
               (Lines{"Lot 6 doesn't reach a street", "Lot 7 doesn't reach a street"}));
 }
@@ -391,6 +508,7 @@ TEST(LayoutCheck, WantsAFrontOf1MAlongTheLandOfTheStreets) {
                                   southEast,
                                   northEast,
                                   {.mEast = AtM(-40, 0).mEast, .mNorth = northEast.mNorth}}};
+        RemoveFootprintsOn(layout, 7);
         return layout;
     };
     // The estimate of the front adds the reach, so the limit lies that much below 1 m.
@@ -476,5 +594,6 @@ TEST(LayoutCheck, FindsNoMistakeInATownOfMoreThan5000Buildings) {
     overlapping.mFootprints[last].mOutline[0].mEast -= MetresToGu(0.01);
     overlapping.mFootprints[last].mOutline[3].mEast -= MetresToGu(0.01);
     EXPECT_EQ(Mistakes(overlapping),
-              Lines{std::format("Footprint {} and Footprint {} overlap", last - 1, last)});
+              (Lines{std::format("Footprint {} and Footprint {} overlap", last - 1, last),
+                     std::format("Footprint {} reaches outside Lot {}", last, last)}));
 }
