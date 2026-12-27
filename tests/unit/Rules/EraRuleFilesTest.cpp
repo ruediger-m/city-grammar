@@ -572,15 +572,15 @@ TEST(EraRuleFiles, ReadsTheChoicesAndRulesOfPreIndustrial) {
     ASSERT_NE(village, nullptr);
     ASSERT_NE(grown, nullptr);
 
-    ExpectChoices(*village,
-                  {{"form", ChoicePer::District, {Word("crossing"), Word("green"), Word("road")}},
+    ASSERT_NO_FATAL_FAILURE(ExpectChoices(
+        *village, {{"form", ChoicePer::District, {Word("crossing"), Word("green"), Word("road")}},
                    {"use", ChoicePer::Lot, {Word("farm"), Word("cottage")}},
                    {"house_side", ChoicePer::Lot, {Word("left"), Word("right")}},
                    {"gable_on", ChoicePer::Lot, {Word("yes"), Word("no")}},
                    {"yard",
                     ChoicePer::Lot,
                     {Word("three_sided"), Word("four_sided"), Word("hook"), Word("loose")}},
-                   {"joined", ChoicePer::Lot, {Word("yes"), Word("no")}}});
+                   {"joined", ChoicePer::Lot, {Word("yes"), Word("no")}}}));
     ExpectChoices(*grown, {{"use", ChoicePer::Lot, {Word("wide"), Word("narrow")}},
                            {"house_side", ChoicePer::Lot, {Word("left"), Word("right")}},
                            {"gap", ChoicePer::Lot, {0.9, 0.0}},
