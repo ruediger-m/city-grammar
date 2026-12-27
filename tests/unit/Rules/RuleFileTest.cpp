@@ -1435,7 +1435,7 @@ TEST(RuleFile, LetsTheRoofPitchAndTheBuildingsAskAboutAMansard) {
     EXPECT_EQ(DescribeCases<RoofKind>(town.mRoof, RoofNames()), "mansard");
     EXPECT_EQ(DescribeCases(town.mRoofPitch), "when building.roof is mansard: 1.4; (calculation)");
     ExpectAccepted(Replace(kSmall, "Floor = \"across { repeat 2.5: Window }\"",
-                           "Floor = [{ when = \"building.roof is steep_to_street\", do = "
+                           "Floor = [{ when = \"building.roof is mansard\", do = "
                            "\"Window\" }, { do = \"Dormer\" }]"));
     // A roof_pitch next to a roof it doesn't count for is no mistake.
     ExpectAccepted(Replace(kSmall, "storeys_at_most = \"4\"",
