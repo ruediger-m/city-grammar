@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -210,8 +211,15 @@ TEST(MoveSlider, SetsEveryAllowedValueOfEveryTestFileAndChangesOnlyItsNumber) {
                     EXPECT_EQ(after, text);
                 } else {
                     const Difference difference = DifferenceOf(text, after);
-                    EXPECT_TRUE(IsPlain(WrittenNumber(text, after)))
+                    const std::string number = WrittenNumber(text, after);
+                    EXPECT_TRUE(IsPlain(number))
                         << name << " " << slider.mName << ": " << difference.mAfter;
+                    // The file reads as the number it shows, exactly.
+                    double shown = 0.0;
+                    const std::from_chars_result parsed =
+                        std::from_chars(number.data(), number.data() + number.size(), shown);
+                    EXPECT_EQ(parsed.ptr, number.data() + number.size()) << number;
+                    EXPECT_EQ(value, shown) << name << " " << slider.mName << ": " << number;
                     // Only digits and a point change.
                     for (const std::string& part : {difference.mBefore, difference.mAfter}) {
                         EXPECT_TRUE(std::ranges::all_of(part, [](char c) {
