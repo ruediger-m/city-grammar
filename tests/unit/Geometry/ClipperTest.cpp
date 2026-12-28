@@ -5,6 +5,7 @@
 #include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
+#include "GeometryTestPoints.hpp"
 
 #include <gtest/gtest.h>
 
@@ -12,7 +13,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <random>
 #include <stdexcept>
 #include <vector>
 
@@ -182,13 +182,12 @@ TEST(Clipper, CoversEverySquareOfRandomBoardsOnce) {
     const auto corner = [](int east, int north) {
         return At((30 * east) + (10 * north), (30 * north) - (10 * east));
     };
-    std::mt19937_64 random(1);
     int withHoles = 0;
-    for (int board = 0; board < 200; ++board) {
+    for (std::uint64_t board = 0; board < 200; ++board) {
         std::vector<bool> isLand(std::size_t{kSize} * kSize);
         std::vector<Ring> squares;
         for (std::size_t i = 0; i < isLand.size(); ++i) {
-            isLand[i] = random() % 10 < 7;
+            isLand[i] = GeometryTestPoints::DrawWithin(board, i, 1, 10) <= 7;
             if (isLand[i]) {
                 const int east = static_cast<int>(i) % kSize;
                 const int north = static_cast<int>(i) / kSize;
