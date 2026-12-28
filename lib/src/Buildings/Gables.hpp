@@ -51,7 +51,8 @@ struct Ridge {
 /// Whether edge `edge` of an outline goes on along the line of the edge before it, so that the
 /// point between them is no corner: where they point the same way and the point lies on the line
 /// between its neighbours, or at most sqrt(2) grid units off it, rounded to the grid, while both
-/// edges are at least kShortestRoundedEdgeGu long. SidesAlongLines and CornersOf ask this.
+/// edges are at least kShortestRoundedEdgeGu long. SidesAlongLines, CornersOf and
+/// MakeBuildingAdditions ask this.
 /// Precondition: `edge` is below the outline's size, and the outline is one MakeStraightSkeleton
 /// takes.
 [[nodiscard]] bool GoesOnAlongLine(const Ring& outline, std::size_t edge);
