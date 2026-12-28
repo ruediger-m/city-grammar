@@ -292,7 +292,7 @@ TEST(GablesAndRoof, LeavesOutADormerWhoseRidgeDoesNotMeetItsSide) {
 
 TEST(GablesAndRoof, StandsDormersOnAMansard) {
     const Building building = WholeBuildings::Make(
-        Rectangle(0.0, 0.0, 18.0, 12.5), WholeBuildings::RowHouse(), RoofKind::Mansard, 1.0, 15.0);
+        Rectangle(0.0, 0.0, 18.0, 12.5), WholeBuildings::kRowHouse, RoofKind::Mansard, 1.0, 15.0);
     const FacadeMesh mesh = Made(
         "StreetRoof = \"across { repeat 2.7: Dormer }\"\nCourtyardRoof = \"StreetRoof\"", building);
     const std::vector<Box> fronts = DormerFronts(mesh);
@@ -321,7 +321,7 @@ TEST(GablesAndRoof, StandsDormersOnBothSidesOfARoofSteepToTheStreet) {
     // 20 m deep: on a building less deep, the steep face at the street ends below 2.9 m, and the
     // dormer's ridge would meet the face behind.
     const Building building =
-        WholeBuildings::Make(Rectangle(0.0, 0.0, 18.0, 20.0), WholeBuildings::RowHouse(),
+        WholeBuildings::Make(Rectangle(0.0, 0.0, 18.0, 20.0), WholeBuildings::kRowHouse,
                              RoofKind::SteepToStreet, 1.0, 15.0);
     const FacadeMesh mesh = Made(
         "StreetRoof = \"across { repeat 3: Dormer }\"\nCourtyardRoof = \"StreetRoof\"", building);
@@ -342,7 +342,7 @@ TEST(GablesAndRoof, StandsDormersOnBothSidesOfARoofSteepToTheStreet) {
     }
     // At 12.5 m deep, the street side has none.
     const Building shallow =
-        WholeBuildings::Make(Rectangle(0.0, 0.0, 18.0, 12.5), WholeBuildings::RowHouse(),
+        WholeBuildings::Make(Rectangle(0.0, 0.0, 18.0, 12.5), WholeBuildings::kRowHouse,
                              RoofKind::SteepToStreet, 1.0, 15.0);
     EXPECT_TRUE(
         DormerFronts(Made("StreetRoof = \"across { repeat 3: Dormer }\"", shallow)).empty());
@@ -558,7 +558,7 @@ TEST(GablesAndRoof, LaysSolarPanelsWhereTheyOnlyJustFit) {
 
 TEST(GablesAndRoof, LaysSolarPanelsOnTheLowerSlopeOfAMansard) {
     const Building building = WholeBuildings::Make(
-        Rectangle(0.0, 0.0, 18.0, 12.5), WholeBuildings::RowHouse(), RoofKind::Mansard, 1.0, 15.0);
+        Rectangle(0.0, 0.0, 18.0, 12.5), WholeBuildings::kRowHouse, RoofKind::Mansard, 1.0, 15.0);
     const FacadeMesh mesh = Made("StreetRoof = \"SolarPanels\"", building);
     const std::vector<Box> panels = BoxesOf(mesh, "solar");
     // The lower slope is 1.123 m deep and 3.13 m long, and the side 18 m wide: one row of 15.
@@ -668,7 +668,7 @@ TEST(GablesAndRoof, GivesNothingForASharedWallAFlatRoofNoRulesOrWallsAndRoofs) {
                               "StreetRoof = \"Chimney\"\nCourtyardRoof = \"Chimney\"";
     // The gables of a row house are its shared walls.
     const Building row = WholeBuildings::Make(
-        Rectangle(0.0, 0.0, 10.0, 8.0), WholeBuildings::RowHouse(), RoofKind::Gabled, 1.05, 5.0);
+        Rectangle(0.0, 0.0, 10.0, 8.0), WholeBuildings::kRowHouse, RoofKind::Gabled, 1.05, 5.0);
     const FacadeMesh rowMesh = Made(rules, row);
     EXPECT_EQ(Count(rowMesh, "white_frame"), 0U);
     EXPECT_EQ(Count(rowMesh, "chimney"), 10U);

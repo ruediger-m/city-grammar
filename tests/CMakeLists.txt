@@ -153,13 +153,13 @@ target_include_directories(city-grammar-facades-glb PRIVATE "${CMAKE_CURRENT_SOU
 target_link_libraries(city-grammar-facades-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-facades-glb)
 
-# Writes the buildings of the tests of gables and roofs into one GLB file, whole, to look at by hand,
-# and with `pictures` draws them from the front and the side as PNG files. With `time`, it says how
-# long the gables and roofs of 10,000 buildings take. Not a test: city-grammar-whole-buildings-glb <file.glb>
-# [pictures <beginning>] [time].
+# Writes the buildings of the tests of gables and roofs into one GLB file, whole, to look at by
+# hand, and with `pictures` draws them from the front and the side as PNG files. With `time`, it
+# says how long the gables and roofs of 10,000 buildings take. Not a test:
+# city-grammar-whole-buildings-glb <file.glb> [pictures <beginning>] [time].
 add_executable(
     city-grammar-whole-buildings-glb tools/WholeBuildingsGlb.cpp unit/Facades/WholeBuildings.hpp
-        unit/Facades/ExampleWalls.hpp
+        unit/Facades/ExampleWalls.hpp unit/Buildings/ExampleBuildings.hpp
 )
 target_include_directories(city-grammar-whole-buildings-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-whole-buildings-glb PRIVATE city-grammar-internal)

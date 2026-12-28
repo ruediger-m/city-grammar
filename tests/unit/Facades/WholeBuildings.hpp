@@ -8,6 +8,7 @@
 #include "Rules/BuildingLook.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/RuleFile.hpp"
+#include "unit/Buildings/ExampleBuildings.hpp"
 #include "unit/Facades/ExampleWalls.hpp"
 #include "unit/Roofs/SkeletonOutlines.hpp"
 
@@ -30,7 +31,6 @@ using CityGrammar::Detail::EdgeSide;
 using CityGrammar::Detail::Evaluator;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FactValues;
-using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::Place;
 using CityGrammar::Detail::Ring;
@@ -38,29 +38,15 @@ using CityGrammar::Detail::RoofKind;
 using CityGrammar::Detail::RuleFile;
 using ExampleWalls::Heights;
 
-/// The street to the south, and every other edge free.
-inline std::vector<EdgeSide> StreetFirst(std::size_t count) {
-    std::vector<EdgeSide> sides{EdgeSide::Street};
-    sides.resize(count, EdgeSide::Other);
-    return sides;
-}
-
-/// A row house: the street to the south, shared walls to the east and west, a yard to the north.
-inline std::vector<EdgeSide> RowHouse() {
-    return {EdgeSide::Street, EdgeSide::SharedWall, EdgeSide::Other, EdgeSide::SharedWall};
-}
+using ExampleBuildings::kRowHouse;
+using ExampleBuildings::StreetFirst;
 
 /// A building on `outline`, from the ground to its eaves at `eavesM`, measured from the origin.
 inline Building Make(Ring outline, std::vector<EdgeSide> sides, RoofKind roof, double slope,
                      double eavesM) {
-    return {.mOutline = std::move(outline),
-            .mSides = std::move(sides),
-            .mWallBottomM = 0.0,
-            .mEavesM = eavesM,
-            .mRoof = roof,
-            .mSlope = slope,
-            .mParapetM = 0.0,
-            .mZero = GridPoint{}};
+    Building building = ExampleBuildings::Make(std::move(outline), std::move(sides), roof, slope);
+    building.mEavesM = eavesM;
+    return building;
 }
 
 /// The building of the ticket: 10 m along the street, which is to the south, and 8 m deep, with its
@@ -118,7 +104,7 @@ inline std::vector<Example> All() {
     const Heights tenement{.mBaseM = 0.9, .mGroundFloorM = 3.9, .mStoreyM = 3.5, .mStoreys = 4.0};
     all.push_back(
         {.mName = "tenement with a mansard",
-         .mBuilding = Make(SkeletonOutlines::Rectangle(0.0, 0.0, 18.0, 12.5), RowHouse(),
+         .mBuilding = Make(SkeletonOutlines::Rectangle(0.0, 0.0, 18.0, 12.5), kRowHouse,
                            RoofKind::Mansard, 1.0, 0.9 + 3.9 + 0.3 + (3.0 * 3.5) + 0.45),
          .mBuildings =
              "StreetWall = \"up { building.base_height + building.ground_floor_height: Ground | "
