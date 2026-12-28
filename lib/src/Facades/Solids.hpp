@@ -27,6 +27,12 @@ struct GroundPoint {
     double mNorth = 0.0;
 };
 
+/// The dot product of two directions on the ground, in square metres for two in metres.
+[[nodiscard]] double Dot(const GroundPoint& a, const GroundPoint& b) noexcept;
+
+/// The direction from `b` to `a`.
+[[nodiscard]] GroundPoint Minus(const GroundPoint& a, const GroundPoint& b) noexcept;
+
 /// One flat face of a body, in one colour.
 struct SolidFace {
     /// Its colour, an index in Colours().

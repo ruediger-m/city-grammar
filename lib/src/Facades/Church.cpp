@@ -149,14 +149,6 @@ constexpr std::int64_t kSquareGu = 2;
 // How much of a unit vector a direction must share with another to run along it.
 constexpr double kAlongShare = 0.5;
 
-double Dot(const GroundPoint& a, const GroundPoint& b) noexcept {
-    return (a.mEast * b.mEast) + (a.mNorth * b.mNorth);
-}
-
-GroundPoint Minus(const GroundPoint& a, const GroundPoint& b) noexcept {
-    return {.mEast = a.mEast - b.mEast, .mNorth = a.mNorth - b.mNorth};
-}
-
 GroundPoint Unit(const GroundPoint& v) noexcept {
     const double length = std::sqrt(Dot(v, v));
     CITY_GRAMMAR_ASSERT(length > 0.0, "a direction has a length");

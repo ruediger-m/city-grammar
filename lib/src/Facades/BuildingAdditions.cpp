@@ -55,16 +55,8 @@ struct Corner {
 // A convex polygon seen from above, counter-clockwise.
 using Polygon = std::vector<Corner>;
 
-double Dot(const GroundPoint& a, const GroundPoint& b) noexcept {
-    return (a.mEast * b.mEast) + (a.mNorth * b.mNorth);
-}
-
 double Cross(const GroundPoint& a, const GroundPoint& b) noexcept {
     return (a.mEast * b.mNorth) - (a.mNorth * b.mEast);
-}
-
-GroundPoint Minus(const GroundPoint& a, const GroundPoint& b) noexcept {
-    return {.mEast = a.mEast - b.mEast, .mNorth = a.mNorth - b.mNorth};
 }
 
 GroundPoint Plus(const GroundPoint& a, const GroundPoint& b, double times = 1.0) noexcept {
