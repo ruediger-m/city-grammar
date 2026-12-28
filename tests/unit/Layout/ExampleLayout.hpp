@@ -118,8 +118,8 @@ inline Layout Example() {
 
     // Lots 0 to 2 face street 0, and lot 3 takes the rest of block 0. Lots 0 and 1 are a Pair, and
     // lot 2 is a Pair by itself.
-    layout.mLots.push_back({.mBlock = 0, .mArea = {RectangleM(6, 6, 36, 40)}, .mPartner = 1});
-    layout.mLots.push_back({.mBlock = 0, .mArea = {RectangleM(36, 6, 66, 40)}, .mPartner = 0});
+    layout.mLots.push_back({.mBlock = 0, .mArea = {RectangleM(6, 6, 36, 40)}, .mPartner = 1U});
+    layout.mLots.push_back({.mBlock = 0, .mArea = {RectangleM(36, 6, 66, 40)}, .mPartner = 0U});
     layout.mLots.push_back({.mBlock = 0, .mArea = {RectangleM(66, 6, 96, 40)}});
     layout.mLots.push_back({.mBlock = 0, .mArea = {RectangleM(6, 40, 96, 96)}});
     // Block 1 stays whole, as lot 4.
@@ -155,7 +155,7 @@ inline Layout Example() {
     layout.mFootprints.push_back(east);
     // Footprint 2 is a rear building behind footprint 1.
     layout.mFootprints.push_back(FootprintOn(1, RectangleM(42, 28, 60, 36), 1, RoofType::Flat,
-                                             BuildingPart::RearBuilding, 1));
+                                             BuildingPart::RearBuilding, 1U));
     layout.mFootprints.push_back(
         FootprintOn(2, RectangleM(70, 10, 92, 22), 2, RoofType::Hipped, kMain));
     layout.mFootprints.push_back(
@@ -172,36 +172,36 @@ inline Layout Example() {
     // Footprint 9 is a side wing of footprint 0, footprint 10 a garage of footprint 3 and
     // footprint 11 a shed of footprint 5.
     layout.mFootprints.push_back(
-        FootprintOn(0, RectangleM(6, 18, 12, 30), 2, RoofType::Gabled, BuildingPart::SideWing, 0));
+        FootprintOn(0, RectangleM(6, 18, 12, 30), 2, RoofType::Gabled, BuildingPart::SideWing, 0U));
     layout.mFootprints.push_back(
-        FootprintOn(2, RectangleM(86, 30, 92, 36), 1, RoofType::Flat, BuildingPart::Garage, 3));
+        FootprintOn(2, RectangleM(86, 30, 92, 36), 1, RoofType::Flat, BuildingPart::Garage, 3U));
     layout.mFootprints.push_back(
-        FootprintOn(4, RectangleM(60, -50, 64, -46), 1, RoofType::Gabled, BuildingPart::Shed, 5));
+        FootprintOn(4, RectangleM(60, -50, 64, -46), 1, RoofType::Gabled, BuildingPart::Shed, 5U));
     // Footprint 12 is a bay on the north side of footprint 3, with its storeys and roof.
     layout.mFootprints.push_back(
-        FootprintOn(2, RectangleM(78, 22, 84, 24), 2, RoofType::Hipped, BuildingPart::Bay, 3));
+        FootprintOn(2, RectangleM(78, 22, 84, 24), 2, RoofType::Hipped, BuildingPart::Bay, 3U));
 
     // Open land of each kind, each on a Lot.
     layout.mOpenLand.push_back({.mKind = OpenLandKind::Courtyard,
                                 .mBlock = 0,
-                                .mLot = 0,
+                                .mLot = 0U,
                                 .mArea = {RectangleM(12, 18, 36, 40)}});
     layout.mOpenLand.push_back({.mKind = OpenLandKind::Green,
                                 .mBlock = 0,
-                                .mLot = 3,
+                                .mLot = 3U,
                                 .mArea = {RectangleM(30, 60, 90, 90)}});
     layout.mOpenLand.push_back({.mKind = OpenLandKind::Garden,
                                 .mBlock = 1,
-                                .mLot = 4,
+                                .mLot = 4U,
                                 .mArea = {RectangleM(10, -56, 50, -46)}});
     layout.mOpenLand.push_back({.mKind = OpenLandKind::Playground,
                                 .mBlock = 3,
-                                .mLot = 7,
+                                .mLot = 7U,
                                 .mArea = {RectangleM(-64, 48, -44, 64)}});
 
     // A wall across lot 2, 2 m in front of its back, with a gate between its two lines.
-    layout.mWalls.push_back({.mBlock = 0, .mLot = 2, .mLine = {AtM(66, 38), AtM(78, 38)}});
-    layout.mWalls.push_back({.mBlock = 0, .mLot = 2, .mLine = {AtM(82, 38), AtM(96, 38)}});
+    layout.mWalls.push_back({.mBlock = 0, .mLot = 2U, .mLine = {AtM(66, 38), AtM(78, 38)}});
+    layout.mWalls.push_back({.mBlock = 0, .mLot = 2U, .mLine = {AtM(82, 38), AtM(96, 38)}});
     return layout;
 }
 
