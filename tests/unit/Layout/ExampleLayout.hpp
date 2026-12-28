@@ -177,6 +177,9 @@ inline Layout Example() {
         FootprintOn(2, RectangleM(86, 30, 92, 36), 1, RoofType::Flat, BuildingPart::Garage, 3));
     layout.mFootprints.push_back(
         FootprintOn(4, RectangleM(60, -50, 64, -46), 1, RoofType::Gabled, BuildingPart::Shed, 5));
+    // Footprint 12 is a bay on the north side of footprint 3, with its storeys and roof.
+    layout.mFootprints.push_back(
+        FootprintOn(2, RectangleM(78, 22, 84, 24), 2, RoofType::Hipped, BuildingPart::Bay, 3));
 
     // Open land of each kind, each on a Lot.
     layout.mOpenLand.push_back({.mKind = OpenLandKind::Courtyard,

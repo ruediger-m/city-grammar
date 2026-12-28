@@ -19,8 +19,8 @@ constexpr std::array<std::string_view, 2> kRegions = {"north", "centre_and_south
 // In the order of RoofKind.
 constexpr std::array<std::string_view, 5> kRoofs = {"flat", "gabled", "hipped", "mansard",
                                                     "steep_to_street"};
-constexpr std::array<std::string_view, 5> kBuildingParts = {"main_building", "side_wing",
-                                                            "rear_building", "garage", "shed"};
+constexpr std::array<std::string_view, 6> kBuildingParts = {
+    "main_building", "side_wing", "rear_building", "garage", "shed", "bay"};
 constexpr std::array<std::string_view, 3> kWallFaces = {"street", "courtyard", "neighbour"};
 // `none` first, so that the names of the Amenities follow in the order of AmenityKind.
 constexpr std::array<std::string_view, 15> kAmenityWords = {

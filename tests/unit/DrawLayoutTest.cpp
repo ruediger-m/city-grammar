@@ -202,6 +202,8 @@ TEST(DrawLayout, PinsEveryColourOfTheColouredStyle) {
         // The garage and the shed.
         {.mKind = ShapeKind::Area, .mColour = kGarageOrShed, .mLineCount = 1, .mLayer = Buildings},
         {.mKind = ShapeKind::Area, .mColour = kGarageOrShed, .mLineCount = 1, .mLayer = Buildings},
+        // The bay, which looks like a side wing.
+        {.mKind = ShapeKind::Area, .mColour = kSideWing, .mLineCount = 1, .mLayer = Buildings},
     };
     // The scale bar follows, as one stroke.
     ASSERT_EQ(plan.mShapes.size(), expected.size() + 1);
@@ -242,7 +244,8 @@ TEST(DrawLayout, ColoursEachBuildingByTheEraOfItsDistrict) {
     const std::vector<Rgb8> expected{HexColour(0x7d5a3c), HexColour(0x7d5a3c), HexColour(0xb99a78),
                                      HexColour(0x7d5a3c), HexColour(0x7d5a3c), HexColour(0xa33a2c),
                                      HexColour(0xa33a2c), HexColour(0xa33a2c), HexColour(0xa33a2c),
-                                     HexColour(0xb99a78), HexColour(0xb99a78), HexColour(0xd99a86)};
+                                     HexColour(0xb99a78), HexColour(0xb99a78), HexColour(0xd99a86),
+                                     HexColour(0xb99a78)};
     ASSERT_EQ(expected.size(), layout.mFootprints.size());
     for (std::size_t i = 0; i < expected.size(); ++i) {
         SCOPED_TRACE(i);
@@ -447,7 +450,8 @@ TEST(DrawLayout, ShowsOpenLandInTheColourOfItsKindAboveTheBlock) {
 
 TEST(DrawLayout, GivesOnlyAMainBuildingOnALotWithAnAmenityTheColourOfAnAmenity) {
     Layout layout = Example();
-    // A shed by the church on lot 6, and an Amenity for lot 2, whose garage stays a garage.
+    // A shed by the church on lot 6, and an Amenity for lot 2, whose garage stays a garage and
+    // whose bay stays a bay.
     layout.mFootprints.push_back(ExampleLayout::FootprintOn(6, RectangleM(150, 60, 154, 64), 1,
                                                             RoofType::Flat, BuildingPart::Shed, 7));
     layout.mLots[2].mAmenity = CityGrammar::Detail::AmenityKind::School;
@@ -458,7 +462,8 @@ TEST(DrawLayout, GivesOnlyAMainBuildingOnALotWithAnAmenityTheColourOfAnAmenity) 
     EXPECT_EQ(colourOfFootprint(3), kAmenity);
     EXPECT_EQ(colourOfFootprint(7), kAmenity);
     EXPECT_EQ(colourOfFootprint(10), kGarageOrShed);
-    EXPECT_EQ(colourOfFootprint(12), kGarageOrShed);
+    EXPECT_EQ(colourOfFootprint(12), kSideWing);
+    EXPECT_EQ(colourOfFootprint(13), kGarageOrShed);
     EXPECT_EQ(colourOfFootprint(0), kMain);
 }
 

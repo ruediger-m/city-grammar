@@ -90,7 +90,7 @@ TEST(LayoutMeasures, GivesOneEntryForEachDistrict) {
 TEST(LayoutMeasures, MeasuresTheLandOfTheOlderDistrict) {
     const LayoutMeasures measures = MeasureExample();
     ASSERT_EQ(measures.mDistricts.size(), 2U);
-    ExpectLand(measures.mDistricts[0], 10000.0, 1900.0, 8100.0, 1716.0);
+    ExpectLand(measures.mDistricts[0], 10000.0, 1900.0, 8100.0, 1728.0);
 }
 
 TEST(LayoutMeasures, MeasuresTheLandOfTheDistrictAroundIt) {
@@ -100,7 +100,7 @@ TEST(LayoutMeasures, MeasuresTheLandOfTheDistrictAroundIt) {
 }
 
 TEST(LayoutMeasures, SumsTheDistrictsForTheSettlement) {
-    ExpectLand(MeasureExample().mSettlement, 67600.0, 7600.0, 22132.0, 3332.0);
+    ExpectLand(MeasureExample().mSettlement, 67600.0, 7600.0, 22132.0, 3344.0);
 }
 
 TEST(LayoutMeasures, MeasuresTheOpenLandOfEachKind) {
@@ -146,13 +146,13 @@ TEST(LayoutMeasures, CountsMainBuildingsAndOtherBuildings) {
     const LayoutMeasures measures = MeasureExample();
     ASSERT_EQ(measures.mDistricts.size(), 2U);
     EXPECT_EQ(measures.mDistricts[0].mMainBuildings, 4U);
-    // The rear building, the side wing and the garage.
-    EXPECT_EQ(measures.mDistricts[0].mOtherBuildings, 3U);
+    // The rear building, the side wing, the garage and the bay.
+    EXPECT_EQ(measures.mDistricts[0].mOtherBuildings, 4U);
     EXPECT_EQ(measures.mDistricts[1].mMainBuildings, 4U);
     // The shed.
     EXPECT_EQ(measures.mDistricts[1].mOtherBuildings, 1U);
     EXPECT_EQ(measures.mSettlement.mMainBuildings, 8U);
-    EXPECT_EQ(measures.mSettlement.mOtherBuildings, 4U);
+    EXPECT_EQ(measures.mSettlement.mOtherBuildings, 5U);
 }
 
 TEST(LayoutMeasures, GivesNoDistrictsAndOnlyZerosForAnEmptyLayout) {
@@ -213,8 +213,8 @@ TEST(LayoutMeasures, CountsLotsAndFootprintsForTheDistrictOfTheirBlockWhateverTh
     ASSERT_TRUE(measures.has_value());
     EXPECT_EQ(*measures, MeasureExample());
     ASSERT_EQ(measures->mDistricts.size(), 2U);
-    EXPECT_EQ(measures->mDistricts[0].mOtherBuildings, 3U);
-    EXPECT_EQ(measures->mDistricts[0].mFootprints.mSquareM, 1716.0);
+    EXPECT_EQ(measures->mDistricts[0].mOtherBuildings, 4U);
+    EXPECT_EQ(measures->mDistricts[0].mFootprints.mSquareM, 1728.0);
     EXPECT_EQ(measures->mDistricts[0].mGreen.mSquareM, 1800.0);
 }
 
@@ -228,8 +228,8 @@ TEST(LayoutMeasures, CountsAFootprintForItsBlocksDistrictNotWhereItLies) {
     EXPECT_EQ(measures.mDistricts[0].mFootprints.mSquareM, 0.0);
     EXPECT_EQ(measures.mDistricts[0].mBlocks.mSquareM, 0.0);
     EXPECT_EQ(measures.mDistricts[1].mMainBuildings, 8U);
-    EXPECT_EQ(measures.mDistricts[1].mOtherBuildings, 4U);
-    EXPECT_EQ(measures.mDistricts[1].mFootprints.mSquareM, 3332.0);
+    EXPECT_EQ(measures.mDistricts[1].mOtherBuildings, 5U);
+    EXPECT_EQ(measures.mDistricts[1].mFootprints.mSquareM, 3344.0);
     EXPECT_EQ(measures.mDistricts[1].mBlocks.mSquareM, 22132.0);
 }
 
@@ -239,7 +239,7 @@ TEST(LayoutMeasures, GivesTheSizesOfTheOlderDistrict) {
     const Measures& district = measures.mDistricts[0];
     ExpectSpread(district.mBlockSquareM, 8100.0, 8100.0, 8100.0);
     ExpectSpread(district.mLotSquareM, 1020.0, 1020.0, 5040.0);
-    ExpectSpread(district.mLotBuiltShare, 480.0 / 5040.0, 300.0 / 1020.0, 504.0 / 1020.0);
+    ExpectSpread(district.mLotBuiltShare, 480.0 / 5040.0, 312.0 / 1020.0, 504.0 / 1020.0);
     ExpectSpread<std::int32_t>(district.mMainBuildingStoreys, 2, 2, 3);
 }
 
@@ -315,11 +315,11 @@ TEST(LayoutMeasures, WritesTheMeasuresOfTheExampleAsATable) {
                                  "  Main  Other"
                                  "  Block sizes m2    Lot sizes m2    Lot built %  Storeys\n"
                                  "District 0    10000        1900       19.0       8100"
-                                 "      81.0           1716          17.2"
+                                 "      81.0           1728          17.3"
                                  "      1800     18.0            528           5.3"
                                  "               0            0.0           0        0.0"
-                                 "     4      3"
-                                 "  8100/8100/8100  1020/1020/5040  9.5/29.4/49.4    2/2/3\n"
+                                 "     4      4"
+                                 "  8100/8100/8100  1020/1020/5040  9.5/30.6/49.4    2/2/3\n"
                                  "District 1    57600        5700        9.9      14032"
                                  "      24.4           1616           2.8"
                                  "         0      0.0              0           0.0"
@@ -327,10 +327,10 @@ TEST(LayoutMeasures, WritesTheMeasuresOfTheExampleAsATable) {
                                  "     4      1"
                                  "  3996/4096/5940  2904/3036/4096  9.8/10.4/13.8    2/2/4\n"
                                  "Settlement    67600        7600       11.2      22132"
-                                 "      32.7           3332           4.9"
+                                 "      32.7           3344           4.9"
                                  "      1800      2.7            528           0.8"
                                  "             320            0.5         400        0.6"
-                                 "     8      4"
+                                 "     8      5"
                                  "  3996/4096/8100  1020/2904/5040  9.5/13.2/49.4    2/2/4\n";
     EXPECT_EQ(MeasuresTable(MeasureExample()), expected);
 }
