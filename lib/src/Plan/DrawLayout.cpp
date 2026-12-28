@@ -191,18 +191,17 @@ std::vector<EraColours> EraColoursOfDistricts(const Layout& layout) {
     colours.reserve(layout.mDistricts.size());
     std::vector<std::string_view> otherEras;
     for (const District& district : layout.mDistricts) {
-        const auto* const named = std::ranges::find(kErasWithColours, district.mEra);
-        if (named != kErasWithColours.end()) {
-            colours.push_back(
-                kColoursOfNamedEras.at(static_cast<std::size_t>(named - kErasWithColours.begin())));
+        const auto named = static_cast<std::size_t>(std::ranges::distance(
+            kErasWithColours.begin(), std::ranges::find(kErasWithColours, district.mEra)));
+        if (named < kErasWithColours.size()) {
+            colours.push_back(kColoursOfNamedEras.at(named));
             continue;
         }
-        auto other = std::ranges::find(otherEras, district.mEra);
-        if (other == otherEras.end()) {
+        const auto index = static_cast<std::size_t>(
+            std::ranges::distance(otherEras.begin(), std::ranges::find(otherEras, district.mEra)));
+        if (index == otherEras.size()) {
             otherEras.emplace_back(district.mEra);
-            other = otherEras.end() - 1;
         }
-        const auto index = static_cast<std::size_t>(other - otherEras.begin());
         colours.push_back(kColoursOfOtherEras.at(index % kColoursOfOtherEras.size()));
     }
     return colours;
