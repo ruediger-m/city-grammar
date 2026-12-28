@@ -24,6 +24,8 @@ target_sources(
         src/Buildings/Gables.hpp
         src/Buildings/Triangulate.cpp
         src/Buildings/Triangulate.hpp
+        src/Export/Glb.cpp
+        src/Export/Glb.hpp
         src/Geometry/Clipper.cpp
         src/Geometry/Clipper.hpp
         src/Geometry/Grid.cpp
