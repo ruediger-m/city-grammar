@@ -84,9 +84,10 @@ struct ShapeSettings {
     double mGroundFloorHeightM = 0.0;
 };
 
-/// Adds the faces of the Shape called `shape` in `piece` to `faces`, as the table of the spec for
-/// the 3D buildings says; MakeFacade's comment sums it up. A Shape that a wall doesn't have, such
-/// as `Dormer`, and one that is too small for its piece, adds nothing.
+/// Adds the faces of the Shape called `shape` in `piece` to `faces`: windows, shuttered windows,
+/// timber framing, doors, gateways, shops, balconies, cornices and bands, with the sizes that the
+/// constants in FacadeShapes.cpp name. A Shape that a wall doesn't have, such as `Dormer`, and one
+/// that is too small for its piece, adds nothing.
 void AddShape(std::string_view shape, const ShapePiece& piece, const ShapeSettings& settings,
               std::vector<WallFace>& faces);
 

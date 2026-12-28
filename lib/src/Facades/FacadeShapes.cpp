@@ -15,7 +15,7 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// The sizes of the table of the spec, in metres.
+// The sizes of the parts of the Shapes, in metres.
 
 // A window: how much larger its frame is, how much smaller its panes, the gaps between them, and
 // where a tall one is cut again.

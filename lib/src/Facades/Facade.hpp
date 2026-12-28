@@ -105,10 +105,11 @@ struct FacadeMesh {
 /// stand on, is that of its storey, `building.base_height` for the ground floor, or the bottom of
 /// the piece if that is higher.
 ///
-/// The Shapes are those of the table of the spec, with the sizes of `look`, at kTimberOutM,
-/// kFrameOutM and kPaneOutM in front of the wall. Each stays inside its piece as seen from the
-/// front, but the slab of a balcony, which reaches 0.2 m below it. `Bay`, `Dormer`, `Chimney`,
-/// `SolarPanels` and `Plain` give nothing, nor does a Shape that is too small for its piece.
+/// The Shapes are those of AddShape in Facades/FacadeShapes.hpp, with the sizes of `look`, at
+/// kTimberOutM, kFrameOutM and kPaneOutM in front of the wall. Each stays inside its piece as seen
+/// from the front, but the slab of a balcony, which reaches 0.2 m below it. `Bay`, `Dormer`,
+/// `Chimney`, `SolarPanels` and `Plain` give nothing, nor does a Shape that is too small for its
+/// piece.
 ///
 /// Returns ErrorCode::RuleFileInvalid, with the position and key path of a rule's case, when rules
 /// call each other more than kMostFacadeRuleLevels deep or make more than kMostPartsOnWall parts.
