@@ -233,6 +233,32 @@ CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept {
     return std::nullopt;
 }
 
+std::vector<std::size_t> StreetFront(const Ring& outline, std::span<const std::size_t> edges,
+                                     std::size_t edge) {
+    CITY_GRAMMAR_ASSERT(std::ranges::find(edges, edge) != edges.end(), "the edge is at a street");
+    if (edges.size() == outline.size()) {
+        return {edges.begin(), edges.end()};
+    }
+    std::vector<bool> atStreet(outline.size(), false);
+    for (const std::size_t each : edges) {
+        CITY_GRAMMAR_ASSERT(each < outline.size(), "the edge is one of the ring's");
+        atStreet[each] = true;
+    }
+    const auto previous = [&](std::size_t each) {
+        return (each + outline.size() - 1) % outline.size();
+    };
+    // Some edge isn't at a street, so both walks end.
+    std::size_t first = edge;
+    while (atStreet[previous(first)]) {
+        first = previous(first);
+    }
+    std::vector<std::size_t> front;
+    for (std::size_t each = first; atStreet[each]; each = (each + 1) % outline.size()) {
+        front.push_back(each);
+    }
+    return front;
+}
+
 std::optional<LotFrame> FrameOfLot(const Ring& outline,
                                    std::span<const std::size_t> streetEdges) noexcept {
     std::optional<std::size_t> front;
