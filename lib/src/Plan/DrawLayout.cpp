@@ -129,30 +129,6 @@ Rgb8 ColouredColourOf(const Layout& layout, const Footprint& footprint) noexcept
                                                              : kColoured.mMainBuilding;
 }
 
-// The colours of each District's Era in the style PlanStyle::ByEra, by the District's index. Eras
-// without colours of their own take the other colours in turn, in the order in which the Districts
-// first name them.
-std::vector<EraColours> EraColoursOfDistricts(const Layout& layout) {
-    std::vector<EraColours> colours;
-    colours.reserve(layout.mDistricts.size());
-    std::vector<std::string_view> otherEras;
-    for (const District& district : layout.mDistricts) {
-        const auto named = static_cast<std::size_t>(std::ranges::distance(
-            kErasWithColours.begin(), std::ranges::find(kErasWithColours, district.mEra)));
-        if (named < kErasWithColours.size()) {
-            colours.push_back(kColoursOfNamedEras.at(named));
-            continue;
-        }
-        const auto index = static_cast<std::size_t>(
-            std::ranges::distance(otherEras.begin(), std::ranges::find(otherEras, district.mEra)));
-        if (index == otherEras.size()) {
-            otherEras.emplace_back(district.mEra);
-        }
-        colours.push_back(kColoursOfOtherEras.at(index % kColoursOfOtherEras.size()));
-    }
-    return colours;
-}
-
 // A Footprint's colour in the style PlanStyle::ByEra: that of the Era of its Lot's District.
 Rgb8 ByEraColourOf(const Layout& layout, const std::vector<EraColours>& eraColours,
                    const Footprint& footprint) noexcept {
@@ -179,6 +155,27 @@ Rgb8 PaperOf(PlanStyle style) noexcept {
 }
 
 } // namespace
+
+std::vector<EraColours> EraColoursOfDistricts(const Layout& layout) {
+    std::vector<EraColours> colours;
+    colours.reserve(layout.mDistricts.size());
+    std::vector<std::string_view> otherEras;
+    for (const District& district : layout.mDistricts) {
+        const auto named = static_cast<std::size_t>(std::ranges::distance(
+            kErasWithColours.begin(), std::ranges::find(kErasWithColours, district.mEra)));
+        if (named < kErasWithColours.size()) {
+            colours.push_back(kColoursOfNamedEras.at(named));
+            continue;
+        }
+        const auto index = static_cast<std::size_t>(
+            std::ranges::distance(otherEras.begin(), std::ranges::find(otherEras, district.mEra)));
+        if (index == otherEras.size()) {
+            otherEras.emplace_back(district.mEra);
+        }
+        colours.push_back(kColoursOfOtherEras.at(index % kColoursOfOtherEras.size()));
+    }
+    return colours;
+}
 
 Rgb8 ColouredColourOf(OpenLandKind kind) noexcept {
     switch (kind) {

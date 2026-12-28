@@ -218,9 +218,9 @@ TEST(Legend, HasALineForEveryColourOfThePlanAndNoOther) {
     }
 }
 
-// Legend.cpp gives each Era its colours as DrawLayout does, but on its own. So the buildings that
-// the Plan draws in the Districts of one Era have exactly the colours of that Era's lines, with
-// two Eras that take the other colours in turn.
+// Legend.cpp and DrawLayout take the colours of the Eras from EraColoursOfDistricts. So the
+// buildings that the Plan draws in the Districts of one Era have exactly the colours of that Era's
+// lines, with two Eras that take the other colours in turn.
 TEST(Legend, GivesEachEraTheColoursThatThePlanDrawsItsBuildingsIn) {
     Layout layout = EverythingLayout();
     const auto district = static_cast<std::uint32_t>(layout.mDistricts.size());
