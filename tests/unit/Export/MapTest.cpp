@@ -505,6 +505,23 @@ TEST(Map, LeavesOutControlCharacters) {
     EXPECT_EQ(Count(text, "\r"), 0U);
 }
 
+// XML 1.0 allows neither U+FFFE nor U+FFFF, though they are valid UTF-8, so the file leaves them
+// out as it does control characters, and stays well-formed.
+TEST(Map, LeavesOutWhatXmlDoesNotAllow) {
+    MapContent content = SampleContent();
+    content.mTitle = "Lin\uFFFEde\uFFFFnau";
+    content.mLegend.front().mName = "Main\uFFFF building";
+    const std::string text = MapFile(SamplePlan(), content);
+    EXPECT_EQ(Count(text, "\xEF\xBF\xBE"), 0U);
+    EXPECT_EQ(Count(text, "\xEF\xBF\xBF"), 0U);
+    Element root;
+    ASSERT_NO_FATAL_FAILURE(ReadMap(text, root));
+    EXPECT_EQ(root.All("title").front()->mText, "Lindenau");
+    const std::vector<std::string> texts = SheetTexts(root);
+    EXPECT_NE(std::ranges::find(texts, "Lindenau"), texts.end());
+    EXPECT_NE(std::ranges::find(texts, "Main building"), texts.end());
+}
+
 TEST(Map, NeedsNothingFromOutsideTheFile) {
     const std::string text =
         MapFile(DrawLayout(ExampleLayout::Example(), nullptr, DrawOptions{.mScaleBar = false}),

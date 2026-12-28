@@ -103,14 +103,16 @@ std::string MmText(double valueMm) {
     return text == "-0" ? std::string("0") : text;
 }
 
-// The text without control characters: those of C0 and C1, and DEL. Precondition: valid UTF-8.
+// The text without control characters, those of C0 and C1 and DEL, and without U+FFFE and U+FFFF,
+// which XML 1.0 doesn't allow either. Precondition: valid UTF-8.
 std::string WithoutControls(std::string_view text) {
     const CodePoints decoded = DecodeUtf8(text);
     std::string kept;
     kept.reserve(text.size());
     for (std::size_t i = 0; i < decoded.mCodePoints.size(); ++i) {
         const char32_t character = decoded.mCodePoints[i];
-        if (character < 0x20 || (character >= 0x7F && character <= 0x9F)) {
+        if (character < 0x20 || (character >= 0x7F && character <= 0x9F) || character == 0xFFFE ||
+            character == 0xFFFF) {
             continue;
         }
         kept += text.substr(decoded.mByteOffsets[i],
@@ -392,7 +394,7 @@ std::optional<std::string> Utf8Problem(const MapContent& content) {
     return std::nullopt;
 }
 
-// The content with the control characters of its texts left out.
+// The content with the control characters of its texts, and U+FFFE and U+FFFF, left out.
 MapContent WithoutControls(const MapContent& content) {
     MapContent clean = content;
     clean.mTitle = WithoutControls(content.mTitle);

@@ -187,7 +187,8 @@ struct MapLayout {
 /// wider than the window. The sheet is one SVG as LayOutMap lays it out; the Plan is a nested SVG
 /// in metres with its shapes in groups by layer, as EncodeSvg writes them, on its paper colour,
 /// which fills the frame. Every text from a person is escaped, in the page's title too, and its
-/// control characters are left out. Numbers have a comma for thousands.
+/// control characters are left out, and U+FFFE and U+FFFF, which XML doesn't allow. Numbers have a
+/// comma for thousands.
 ///
 /// Returns `ErrorCode::FileWriteFailed` with EncodeSvg's sentence when the Plan breaks what
 /// EncodeSvg asks for; `ErrorCode::OutOfRange` when a text isn't valid UTF-8, with a sentence that
