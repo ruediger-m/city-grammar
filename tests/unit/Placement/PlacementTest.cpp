@@ -7,6 +7,7 @@
 #include "HandMadeLots.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
+#include "PlacementChecks.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
@@ -34,13 +35,11 @@ using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::CutRoundingLoops;
-using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::FindDefect;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::KeptChoice;
 using CityGrammar::Detail::Layout;
-using CityGrammar::Detail::LayoutMistake;
 using CityGrammar::Detail::LotPlacement;
 using CityGrammar::Detail::MakeCanonical;
 using CityGrammar::Detail::MetresToGu;
@@ -62,6 +61,9 @@ using HandMadeLots::LotsSpec;
 using HandMadeLots::MakeLots;
 using HandMadeLots::RectangleM;
 using HandMadeLots::Turned;
+using PlacementChecks::DepthM;
+using PlacementChecks::Place;
+using PlacementChecks::WidthM;
 using RuleFileChecks::ReadTestRules;
 
 namespace {
@@ -109,22 +111,6 @@ PlacementSettings Settings(std::uint64_t seed = 7) {
                              .mParkBlocks = {}};
 }
 
-// Places Lot `lot` and checks that the result passes CheckLayout once added to the Layout.
-LotPlacement Place(const Layout& layout, std::uint32_t lot, const RuleFile& file,
-                   const PlacementSettings& settings) {
-    Result<LotPlacement> placed = PlaceLot(layout, lot, file, settings);
-    if (!placed.has_value()) {
-        ADD_FAILURE() << placed.error().mMessage;
-        return {};
-    }
-    Layout added = layout;
-    AddLotPlacement(added, placed.value());
-    for (const LayoutMistake& mistake : CheckLayout(added)) {
-        ADD_FAILURE() << Describe(mistake);
-    }
-    return std::move(placed).value();
-}
-
 // The Footprints of `placement` that are `part`.
 std::vector<Footprint> OfPart(const LotPlacement& placement, BuildingPart part) {
     std::vector<Footprint> found;
@@ -139,12 +125,6 @@ std::vector<OpenLand> OfKind(const LotPlacement& placement, OpenLandKind kind) {
     std::ranges::copy_if(placement.mOpenLand, std::back_inserter(found),
                          [kind](const OpenLand& land) { return land.mKind == kind; });
     return found;
-}
-
-// The extent of a ring along east, in metres.
-double WidthM(const Ring& ring) {
-    const auto [lowest, highest] = std::ranges::minmax(ring, {}, &GridPoint::mEast);
-    return CityGrammar::Detail::GuToMetres(highest.mEast - lowest.mEast);
 }
 
 double AreaSquareM(const Rings& rings) {
@@ -861,12 +841,6 @@ Layout WithWestStreet(Layout layout) {
     return layout;
 }
 
-// The extent of a ring along north, in metres.
-double DepthM(const Ring& ring) {
-    const auto [lowest, highest] = std::ranges::minmax(ring, {}, &GridPoint::mNorth);
-    return CityGrammar::Detail::GuToMetres(highest.mNorth - lowest.mNorth);
-}
-
 // Whether `outline` lies on Lot `lot` of `layout`, up to no more than rounding.
 bool LiesOnLot(const Ring& outline, const Layout& layout, std::uint32_t lot) {
     const std::optional<Rings> outside =
@@ -926,35 +900,76 @@ TEST(Placement, PutsTheHouseOfAFarmOnAWedgeShapedLotCompletelyOnIt) {
     EXPECT_EQ(smaller, 40U);
 }
 
-TEST(Placement, CutsBackABuildingOnACornerLotOfAGrownTownTo12MetresAlongEachStreet) {
-    const std::string text = ReadTestRules("pre_industrial.toml");
-    const std::optional<RuleFile> file = Read(text);
-    const std::optional<RuleFile> otherEra =
-        Read(Changed("pre_industrial.toml", "era = \"Pre-industrial\"", "era = \"Industrial\""));
-    ASSERT_TRUE(file.has_value() && otherEra.has_value());
+namespace {
+
+// `text` with every `from` replaced by `to`.
+std::string ReplacedEverywhere(std::string text, std::string_view from, std::string_view to) {
+    for (std::size_t at = text.find(from); at != std::string::npos;
+         at = text.find(from, at + to.size())) {
+        text.replace(at, from.size(), to);
+    }
+    return text;
+}
+
+// How many buildings a corner Lot gets, and how many of them are longer than 12 m along either
+// street.
+struct CornerBuildings {
+    std::size_t mBuildings = 0;
+    std::size_t mLonger = 0;
+};
+
+// The buildings of Lot 0 of two corner Lots 14 x 32 m of District Kind `kind`, counted over 40
+// seeds.
+CornerBuildings CountCornerBuildings(const RuleFile& file, const std::string& kind) {
+    const Layout layout = WithWestStreet(MakeLots(
+        {.mDistrictKind = kind, .mCount = 2, .mWidthM = 14, .mDepthM = 32, .mPartners = false}));
+    CornerBuildings counted;
+    for (std::uint64_t seed = 0; seed < 40; ++seed) {
+        for (const Footprint& footprint : Place(layout, 0, file, Settings(seed)).mFootprints) {
+            ++counted.mBuildings;
+            counted.mLonger +=
+                WidthM(footprint.mOutline) > 12.001 || DepthM(footprint.mOutline) > 12.001 ? 1U
+                                                                                           : 0U;
+        }
+    }
+    return counted;
+}
+
+} // namespace
+
+TEST(Placement, CutsBackABuildingOnACornerLotOfAnOldTownCentreTo12MetresAlongEachStreet) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("pre_industrial.toml"));
+    ASSERT_TRUE(file.has_value());
+    // planned_town takes the market square over from grown_town.
     for (const std::string kind : {"grown_town", "planned_town"}) {
         SCOPED_TRACE(kind);
-        const Layout layout = WithWestStreet(MakeLots({.mDistrictKind = kind,
-                                                       .mCount = 2,
-                                                       .mWidthM = 14,
-                                                       .mDepthM = 32,
-                                                       .mPartners = false}));
-        std::size_t buildings = 0;
-        std::size_t longer = 0;
-        for (std::uint64_t seed = 0; seed < 40; ++seed) {
-            for (const Footprint& footprint : Place(layout, 0, *file, Settings(seed)).mFootprints) {
-                EXPECT_LE(WidthM(footprint.mOutline), 12.001) << seed;
-                EXPECT_LE(DepthM(footprint.mOutline), 12.001) << seed;
-                ++buildings;
-            }
-            // In another Era it is no grown town, and its buildings aren't cut back.
-            for (const Footprint& footprint :
-                 Place(layout, 0, *otherEra, Settings(seed)).mFootprints) {
-                longer += DepthM(footprint.mOutline) > 12.001 ? 1U : 0U;
-            }
-        }
-        EXPECT_GE(buildings, 40U);
-        EXPECT_GE(longer, 40U);
+        const CornerBuildings counted = CountCornerBuildings(*file, kind);
+        EXPECT_GE(counted.mBuildings, 40U);
+        EXPECT_EQ(counted.mLonger, 0U);
+    }
+}
+
+TEST(Placement, CutsBackCornerBuildingsInAnyDistrictKindWithAMarketSquareWhateverItsNameAndEra) {
+    const std::string text = ReplacedEverywhere(
+        Changed("pre_industrial.toml", "era = \"Pre-industrial\"", "era = \"Industrial\""),
+        "grown_town", "market_town");
+    const std::optional<RuleFile> file = Read(text);
+    ASSERT_TRUE(file.has_value());
+    ASSERT_EQ(file->mEra, "Industrial");
+    const CornerBuildings counted = CountCornerBuildings(*file, "market_town");
+    EXPECT_GE(counted.mBuildings, 40U);
+    EXPECT_EQ(counted.mLonger, 0U);
+}
+
+TEST(Placement, LeavesCornerBuildingsWholeInAGrownTownWithoutAMarketSquare) {
+    const std::optional<RuleFile> file =
+        Read(Changed("pre_industrial.toml",
+                     "market_square = { at_most = 1, where = \"centre\", area = 1400 }", ""));
+    ASSERT_TRUE(file.has_value());
+    for (const std::string kind : {"grown_town", "planned_town"}) {
+        SCOPED_TRACE(kind);
+        const CornerBuildings counted = CountCornerBuildings(*file, kind);
+        EXPECT_GE(counted.mLonger, 40U);
     }
 }
 

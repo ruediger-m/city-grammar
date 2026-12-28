@@ -28,6 +28,8 @@ target_sources(
         src/Export/Glb.hpp
         src/Export/Map.cpp
         src/Export/Map.hpp
+        src/Facades/Bay.cpp
+        src/Facades/Bay.hpp
         src/Facades/BuildingAdditions.cpp
         src/Facades/BuildingAdditions.hpp
         src/Facades/Church.cpp
@@ -140,7 +142,28 @@ target_sources(
             include/CityGrammar/Log.hpp
             include/CityGrammar/Plan.hpp
             include/CityGrammar/Result.hpp
+            include/CityGrammar/RuleFiles.hpp
 )
+# The Rule Files in rules/, built into the library as text for BuiltInRuleFiles(). A new file is
+# found when CMake configures again, which the build does by itself, and a changed one rewrites the
+# C++ file. Configuring writes it too, so that clang-tidy finds it in a build that is only
+# configured, as tools/check.sh's is. The script leaves the file alone when nothing changed.
+file(GLOB rule_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/rules/*.toml")
+set(rule_files_cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/RuleFiles.cpp")
+set(embed_rule_files
+    "${CMAKE_COMMAND}" "-DOUTPUT=${rule_files_cpp}" "-DFILES=${rule_files}" -P
+    "${PROJECT_SOURCE_DIR}/cmake/EmbedRuleFiles.cmake"
+)
+execute_process(COMMAND ${embed_rule_files} COMMAND_ERROR_IS_FATAL ANY)
+add_custom_command(
+    OUTPUT "${rule_files_cpp}"
+    COMMAND ${embed_rule_files}
+    DEPENDS ${rule_files} "${PROJECT_SOURCE_DIR}/cmake/EmbedRuleFiles.cmake"
+    COMMENT "Building the Rule Files of rules/ into the library"
+    VERBATIM
+)
+target_sources(city-grammar PRIVATE "${rule_files_cpp}")
+
 # Private headers are included as "Topic/Header.hpp".
 target_include_directories(city-grammar PRIVATE src)
 city_grammar_compiler_settings(city-grammar)

@@ -26,6 +26,10 @@ _Avoid_: Quarter, zone, ward
 One of the patterns an **Era** builds, such as dense tenements, middle-class rows or villas in the **Gründerzeit**.
 _Avoid_: District type, use, class
 
+**Old town centre**:
+A **District** whose **District Kind** has a market square among its **Amenities**: the small District a town grew from. The market square decides it, never the District Kind's name. On its corner **Lots**, buildings are at most 12 m long along each street.
+_Avoid_: Old town (that is the **Era**), historic centre
+
 **Phase**:
 One stretch of a **Settlement**'s growth, with one **Era** and a target number of **Main Buildings**. It adds one or more **Districts** and never changes the older ones.
 _Avoid_: Stage, step, period
@@ -67,7 +71,7 @@ A building in its own right, not a shed, annex, side wing or rear building of an
 _Avoid_: House (on its own), structure
 
 **Bay**:
-A small building that stands against the wall of another one and copies its storeys, heights and roof. It belongs to the **Main Building** it touches, or to the one that the side wing or rear building it touches belongs to.
+A name with two meanings, by the section of the Rule File it stands in. In `placement`, a small building that stands against the wall of another one and copies its storeys, heights and roof. It belongs to the **Main Building** it touches, or to the one that the side wing or rear building it touches belongs to. In `buildings`, a part of the facade in front of its piece of wall, from the second storey up, with slanted sides, windows and a small roof. It may stick out over the street, isn't part of the **Footprint**, and changes nothing in the **Layout**.
 _Avoid_: Oriel, extension
 
 **Amenity**:
@@ -75,7 +79,7 @@ Something a **Settlement** has for everyone, not for one household, such as a sq
 _Avoid_: Special building, public place, facility
 
 **Open land**:
-The land of a **Lot** or **Block** that no building stands on: green, courtyard, playground or garden, and the lines of walls.
+The land of a **Lot** or **Block** that no building stands on: green, courtyard, playground, garden or square, and the lines of walls.
 _Avoid_: Free space, yard, unbuilt area
 
 **Footprint**:

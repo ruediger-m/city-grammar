@@ -60,6 +60,7 @@ inline Layout MakeLots(const LotsSpec& spec) {
     // The street runs past the Block on both sides, and its land ends at north 0.
     constexpr std::int64_t kBeyondM = 20;
     Layout layout;
+    layout.mPhases.push_back(CityGrammar::Detail::Phase{.mEra = "Test"});
     layout.mStreets.push_back(Street{
         .mCentreLine = {AtM(static_cast<double>(-kBeyondM), static_cast<double>(-halfStreetM)),
                         AtM(static_cast<double>(lengthM + kBeyondM),

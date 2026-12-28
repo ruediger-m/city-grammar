@@ -129,8 +129,14 @@ enum class RoofKind : std::uint8_t {
 struct Shape {
     /// Its name in the notation, such as "Front".
     std::string_view mName;
-    /// The section whose rules can end in it.
-    Section mSection;
+    /// Whether the rules of Section::Placement can end in it.
+    bool mInPlacement;
+    /// Whether the rules of Section::Buildings can end in it. Only `Bay` is in both sections, with
+    /// a meaning in each: a small building in Placement, a part of a facade in Buildings.
+    bool mInBuildings;
+
+    /// Whether the rules of `section` can end in it.
+    [[nodiscard]] bool ExistsIn(Section section) const noexcept;
 };
 
 /// Every shape, each once.

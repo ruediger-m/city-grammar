@@ -38,8 +38,11 @@ struct LegendLine {
 ///
 /// PlanStyle::Coloured: `Main building`; `Public building`, for a Main Building on a Lot with an
 /// Amenity; `Side wing or bay`; `Rear building`; `Garage or shed`; `Street`; `Courtyard`; `Garden
-/// or green`; `Playground`; `Block`; `District`; `Fields`, the paper, which every Plan shows around
-/// the Layout; then, as lines, `Border of a Lot` and `Wall`. PlanStyle::BlackPlan: `Building`.
+/// or green`; `Playground`; `Square`; `Park`; `Cemetery or churchyard`; `Water`; `Tree`; `Block`,
+/// for a Block without an Amenity; `District`; `Fields`, the paper, which every Plan shows around
+/// the Layout; then, as lines, `Border of a Lot`, `Wall` and `Footpath`. A colour of land, from
+/// `Courtyard` to `Cemetery or churchyard` and `Block`, has its line when a Block or a piece of
+/// open land shows in it, as ColouredColourOf gives them. PlanStyle::BlackPlan: `Building`.
 /// PlanStyle::ByEra: for each Era, in the order in which the Districts first name it,
 /// `<Era>: main building` and `<Era>: other building`, each only when a Footprint of that kind
 /// stands in a District of that Era; then `Street`. The colours are those of DrawLayout.hpp.

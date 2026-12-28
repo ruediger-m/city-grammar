@@ -59,6 +59,8 @@ inline double LeanM(const KindSpec& spec) {
 /// The Layout of one Era: one District of the Era `era` for each of `kinds`, in their order.
 inline Layout MakeDistricts(const std::string& era, std::span<const KindSpec> kinds) {
     Layout layout;
+    // One Phase made every District.
+    layout.mPhases.push_back(CityGrammar::Detail::Phase{.mEra = era});
     Ring longStreet = {AtM(-2.0 * kBeyondM, 0.0)};
     double westM = 0.0;
     for (const KindSpec& spec : kinds) {

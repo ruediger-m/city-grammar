@@ -2,6 +2,7 @@
 
 #include "Layout/Layout.hpp"
 #include "Plan/DrawLayout.hpp"
+#include "Rules/Facts.hpp"
 #include "unit/Layout/ExampleLayout.hpp"
 
 #include <CityGrammar/Colour.hpp>
@@ -20,6 +21,7 @@ using CityGrammar::Plan;
 using CityGrammar::PlanLayer;
 using CityGrammar::Rgb8;
 using CityGrammar::Shape;
+using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Block;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::District;
@@ -67,18 +69,25 @@ LegendLine Area(const std::string& name, Rgb8 colour) {
 }
 
 // The example Layout with a third District of an Era that has no colours of its own, with a Block,
-// a Lot and a Main Building on it, so that the Layout has one of everything in every style.
+// a Lot and a Main Building on it, and a park and a cemetery beside them, so that the Layout has
+// one of everything in every style.
 Layout EverythingLayout() {
     Layout layout = Example();
     const auto district = static_cast<std::uint32_t>(layout.mDistricts.size());
     const auto block = static_cast<std::uint32_t>(layout.mBlocks.size());
     const auto lot = static_cast<std::uint32_t>(layout.mLots.size());
     layout.mDistricts.push_back(District{
-        .mOutline = {RectangleM(200, 0, 240, 40)}, .mEra = "Baroque", .mDistrictKind = "Squares"});
+        .mOutline = {RectangleM(200, 0, 240, 80)}, .mEra = "Baroque", .mDistrictKind = "Squares"});
     layout.mBlocks.push_back(Block{.mDistrict = district, .mArea = {RectangleM(202, 2, 238, 38)}});
     layout.mLots.push_back(Lot{.mBlock = block, .mArea = {RectangleM(202, 2, 238, 38)}});
     layout.mFootprints.push_back(FootprintOn(lot, RectangleM(204, 4, 220, 12), 2, RoofType::Flat,
                                              BuildingPart::MainBuilding));
+    layout.mBlocks.push_back(Block{.mDistrict = district,
+                                   .mArea = {RectangleM(202, 42, 218, 78)},
+                                   .mAmenity = AmenityKind::Park});
+    layout.mBlocks.push_back(Block{.mDistrict = district,
+                                   .mArea = {RectangleM(222, 42, 238, 78)},
+                                   .mAmenity = AmenityKind::Cemetery});
     return layout;
 }
 
@@ -95,11 +104,17 @@ TEST(Legend, HasEveryLineOfTheColouredStyleInItsOrder) {
         Area("Courtyard", kColoured.mCourtyard),
         Area("Garden or green", kColoured.mGreen),
         Area("Playground", kColoured.mPlayground),
+        Area("Square", kColoured.mSquare),
+        Area("Park", kColoured.mPark),
+        Area("Cemetery or churchyard", kColoured.mCemetery),
+        Area("Water", kColoured.mWater),
+        Area("Tree", kColoured.mTree),
         Area("Block", kColoured.mBlock),
         Area("District", kColoured.mDistrict),
         Area("Fields", kColoured.mPaper),
         {.mName = "Border of a Lot", .mColour = kColoured.mLotBorder, .mMark = LegendMark::Line},
         {.mName = "Wall", .mColour = kColoured.mWall, .mMark = LegendMark::Line},
+        {.mName = "Footpath", .mColour = kColoured.mFootpath, .mMark = LegendMark::Line},
     };
     EXPECT_EQ(LegendOf(EverythingLayout(), PlanStyle::Coloured), expected);
 }
@@ -152,6 +167,25 @@ TEST(Legend, LeavesOutWhatTheLayoutLacks) {
                   Area("Gründerzeit: other building", kColoursOfNamedEras[1].mBuilding)});
 }
 
+TEST(Legend, NamesTheColourOfABlockWithAnAmenityAndLeavesOutTheBlockWhenEveryOneHasOne) {
+    // One Block, a green, with a pond and nothing else.
+    Layout layout;
+    layout.mDistricts.push_back(District{.mOutline = {RectangleM(0, 0, 50, 50)}});
+    layout.mBlocks.push_back(
+        Block{.mDistrict = 0, .mArea = {RectangleM(2, 2, 48, 48)}, .mAmenity = AmenityKind::Green});
+    layout.mWater.push_back({RectangleM(10, 10, 20, 20)});
+    const std::vector<LegendLine> coloured{
+        Area("Garden or green", kColoured.mGreen),
+        Area("Water", kColoured.mWater),
+        Area("District", kColoured.mDistrict),
+        Area("Fields", kColoured.mPaper),
+    };
+    EXPECT_EQ(LegendOf(layout, PlanStyle::Coloured), coloured);
+    // A market square takes the colour of a square.
+    layout.mBlocks[0].mAmenity = AmenityKind::MarketSquare;
+    EXPECT_EQ(LegendOf(layout, PlanStyle::Coloured)[0], Area("Square", kColoured.mSquare));
+}
+
 // Later specs add colours to the Plan. Then this test fails until the legend has a line for them.
 TEST(Legend, HasALineForEveryColourOfThePlanAndNoOther) {
     const Layout layout = EverythingLayout();
@@ -184,9 +218,9 @@ TEST(Legend, HasALineForEveryColourOfThePlanAndNoOther) {
     }
 }
 
-// Legend.cpp gives each Era its colours as DrawLayout does, but on its own. So the buildings that
-// the Plan draws in the Districts of one Era have exactly the colours of that Era's lines, with
-// two Eras that take the other colours in turn.
+// Legend.cpp and DrawLayout take the colours of the Eras from EraColoursOfDistricts. So the
+// buildings that the Plan draws in the Districts of one Era have exactly the colours of that Era's
+// lines, with two Eras that take the other colours in turn.
 TEST(Legend, GivesEachEraTheColoursThatThePlanDrawsItsBuildingsIn) {
     Layout layout = EverythingLayout();
     const auto district = static_cast<std::uint32_t>(layout.mDistricts.size());
