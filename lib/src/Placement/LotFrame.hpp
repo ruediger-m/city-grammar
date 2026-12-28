@@ -83,6 +83,13 @@ struct LotFrame {
 [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>>
 CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept;
 
+/// The street front of a corner Lot: the run of the edges `edges` of `outline` with no other edge
+/// between them that holds the edge `edge`, in ring order from its first edge. All of `edges`, in
+/// their order, when every edge of `outline` is at a street. Precondition: `edges` index edges of
+/// `outline`, each once, in ring order, as StreetEdges gives them, and hold `edge`.
+[[nodiscard]] std::vector<std::size_t>
+StreetFront(const Ring& outline, std::span<const std::size_t> edges, std::size_t edge);
+
 /// The frame of the Lot with the outer ring `outline`, canonical and counter-clockwise: its front
 /// is the longest of its edges at a street `streetEdges` (StreetEdges), the first of them when two
 /// are as long. std::nullopt when there are none. Precondition: `streetEdges` index edges of

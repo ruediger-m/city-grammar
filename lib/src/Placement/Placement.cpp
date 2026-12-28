@@ -99,7 +99,8 @@ struct CornerStreet {
 
 // What a corner Lot adds to its frame.
 struct CornerLot {
-    // The frame of each edge at a street: `back` measures from all of them together.
+    // The frame of each edge of the street front that turns: `back` measures from all of them
+    // together.
     std::vector<LotFrame> mStreetFrames = {};
     // The two streets at which the Lot turns, when its buildings are at most kGrownTownCornerM long
     // along each, as in a grown town.
@@ -648,8 +649,8 @@ private:
     }
 
     // The land of `piece` on the Lot, or none when Clipper2 fails. On a corner Lot, `back`
-    // measures from all its edges at a street together: the piece is the band between its front
-    // and its back from all of them, within its `across` sides.
+    // measures from all the edges of its street front together: the piece is the band between its
+    // front and its back from all of them, within its `across` sides.
     [[nodiscard]] std::optional<Rings> LandOf(const Piece& piece) const {
         if (!mCorner.has_value()) {
             const Ring rectangle = RectangleOf(piece, true);
@@ -1026,9 +1027,9 @@ bool IsGrownTown(const RuleFile& file, std::size_t kind) noexcept {
     return false;
 }
 
-// What a corner Lot with the outer ring `outline` adds to its frame: its edges at a street
-// `streets`, of which `corner` are the two at which it turns, as CornerEdges gives them. `limited`
-// when it lies in a grown town.
+// What a corner Lot with the outer ring `outline` adds to its frame: the edges `streets` of the
+// street front that turns (StreetFront), of which `corner` are the two at which it turns, as
+// CornerEdges gives them. `limited` when it lies in a grown town.
 CornerLot CornerOf(const Ring& outline, std::span<const std::size_t> streets,
                    const std::pair<std::size_t, std::size_t>& corner, bool limited) {
     CornerLot added;
@@ -1078,7 +1079,13 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     const Ring& outline = theLot.mArea.front();
     const std::vector<std::size_t> streets =
         reach.has_value() ? StreetEdges(outline, *reach) : std::vector<std::size_t>{};
-    const std::optional<LotFrame> frame = FrameOfLot(outline, streets);
+    const std::optional<std::pair<std::size_t, std::size_t>> corner = CornerEdges(outline, streets);
+    // On a corner Lot only the street front that turns gives the front edge and measures `back`:
+    // another street, such as one at the back, changes nothing, as on a Lot with streets at its
+    // front and back alone.
+    const std::vector<std::size_t> front =
+        corner.has_value() ? StreetFront(outline, streets, corner->first) : streets;
+    const std::optional<LotFrame> frame = FrameOfLot(outline, front);
     if (lotRule == kind->mPlacementRules.end() || !frame.has_value()) {
         return AllGreen(theLot, lot);
     }
@@ -1114,7 +1121,6 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     facts.Set("lot.area", TwiceAreaToSquareMetres(TwiceSignedArea(theLot.mArea)));
     // Outside a ring of `around`, which whole Blocks bring later.
     facts.Set("side.number", 0.0);
-    const std::optional<std::pair<std::size_t, std::size_t>> corner = CornerEdges(outline, streets);
     facts.Set("lot.corner", corner.has_value());
     // Amenities come later.
     facts.Set("lot.amenity", std::string("none"));
@@ -1126,7 +1132,7 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     const auto kindIndex = static_cast<std::size_t>(kind - file.mDistrictKinds.begin());
     std::optional<CornerLot> cornerLot;
     if (corner.has_value()) {
-        cornerLot = CornerOf(outline, streets, *corner, IsGrownTown(file, kindIndex));
+        cornerLot = CornerOf(outline, front, *corner, IsGrownTown(file, kindIndex));
     }
     Placer placer(layout, lot, file, kindIndex, settings, *frame, std::move(facts), place,
                   std::move(cornerLot));

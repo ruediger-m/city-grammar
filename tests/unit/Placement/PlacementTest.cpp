@@ -55,6 +55,7 @@ using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::Section;
 using CityGrammar::Detail::Street;
 using CityGrammar::Detail::StreetEdges;
+using CityGrammar::Detail::StreetFront;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
 using HandMadeLots::AtM;
@@ -915,6 +916,20 @@ TEST(Placement, FindsACornerOnlyWhereOneStreetFrontTurns) {
     EXPECT_EQ(CornerEdges(bent, Edges{0, 1, 2}), (Pair{1, 2}));
 }
 
+TEST(Placement, FindsTheStreetFrontThatHoldsAnEdge) {
+    using Edges = std::vector<std::size_t>;
+    const Ring square = RectangleM(0, 0, 10, 10);
+    EXPECT_EQ(StreetFront(square, Edges{0, 1}, 0), (Edges{0, 1}));
+    // The front runs on past the end of the ring.
+    EXPECT_EQ(StreetFront(square, Edges{0, 2, 3}, 0), (Edges{2, 3, 0}));
+    EXPECT_EQ(StreetFront(square, Edges{0, 2}, 2), (Edges{2}));
+    EXPECT_EQ(StreetFront(square, Edges{0, 1, 2, 3}, 2), (Edges{0, 1, 2, 3}));
+    // Edge 3 of a Lot with a notch in its back isn't at the street, so edge 2 is a front of its
+    // own.
+    const Ring notched{AtM(0, 0), AtM(18, 0), AtM(18, 40), AtM(10, 40), AtM(10, 36), AtM(0, 36)};
+    EXPECT_EQ(StreetFront(notched, Edges{0, 2, 5}, 5), (Edges{5, 0}));
+}
+
 TEST(Placement, FindsTheEdgesAtAStreetInRingOrderAndTakesTheLongestAsTheFront) {
     // A Lot 18 x 40 m with streets along its south and west sides, which cover the middles of
     // edges 0 and 3 only.
@@ -1117,4 +1132,26 @@ TEST(Placement, KeepsTheEndAtTheCornerOfABuildingCutBackAtASharpCorner) {
         atCorner += std::ranges::find(outline, AtM(0, 0)) != outline.end() ? 1U : 0U;
     }
     EXPECT_EQ(atCorner, 40U);
+}
+
+TEST(Placement, MeasuresBackOnACornerLotOnlyFromTheStreetFrontThatTurns) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("gruenderzeit.toml"));
+    ASSERT_TRUE(file.has_value());
+    // A step in its east side leaves only the edge north of it at a third street, which is a
+    // street front of its own.
+    Layout corner = WithWestStreet(MakeLots({.mCount = 1, .mPartners = false}));
+    corner.mLots[0].mArea = {
+        {AtM(0, 0), AtM(16, 0), AtM(16, 30), AtM(18, 30), AtM(18, 40), AtM(0, 40)}};
+    corner.mStreets[0].mCentreLine[1] = AtM(26, -8);
+    Layout third = corner;
+    third.mStreets.push_back(Street{.mCentreLine = {AtM(26, -8), AtM(26, 60)},
+                                    .mHalfWidthGu = corner.mStreets[0].mHalfWidthGu,
+                                    .mIsMainStreet = false});
+    for (std::uint64_t seed = 0; seed < 20; ++seed) {
+        const LotPlacement expected = Place(corner, 0, *file, Settings(seed));
+        const LotPlacement placed = Place(third, 0, *file, Settings(seed));
+        EXPECT_EQ(OfPart(placed, BuildingPart::MainBuilding).size(), 1U) << seed;
+        EXPECT_EQ(placed.mFootprints, expected.mFootprints) << seed;
+        EXPECT_EQ(placed.mOpenLand, expected.mOpenLand) << seed;
+    }
 }
