@@ -316,6 +316,12 @@ TEST(LayoutCheck, FindsADistrictWhosePhaseIsNotInTheLayout) {
     EXPECT_EQ(Mistakes(layout), Lines{"District 1 names Phase 2, which isn't in the Layout"});
 }
 
+TEST(LayoutCheck, FindsADistrictWhoseEraIsNotThatOfItsPhase) {
+    Layout layout = Example();
+    layout.mDistricts[1].mEra = "Pre-industrial";
+    EXPECT_EQ(Mistakes(layout), Lines{"District 1 has another Era than Phase 1, which made it"});
+}
+
 TEST(LayoutCheck, FindsWaterWhoseRingIsNotSimpleOrNotCanonical) {
     Layout layout = Example();
     // A second pond, a bow tie whose second and fourth edges cross, and the first one clockwise.

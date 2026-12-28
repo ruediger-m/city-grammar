@@ -94,6 +94,9 @@ struct LayoutMeasures {
 /// - The land of the Blocks, or of the Footprints, is the sum of their areas. Open land belongs to
 ///   the District of the Block that OpenLand::mBlock names, and its land of each OpenLandKind is
 ///   the sum of the areas of that kind.
+/// - A Block with an Amenity counts as the land of a Block, like any other. What it is, such as a
+///   green or a market square, is counted from the open land on it alone, so that no land counts
+///   twice.
 /// - The Settlement's area, land and counts are the sums of the Districts'.
 /// - The Spreads cover the areas of the Blocks and of the Lots, the built share of each Lot and the
 ///   storeys of each Main Building. The built share of a Lot is the summed area of the Footprints

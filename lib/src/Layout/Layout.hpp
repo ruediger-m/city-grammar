@@ -50,7 +50,7 @@ struct Phase {
 struct District {
     /// Its outline: one outer ring, then any holes, because a District can lie around another one.
     Rings mOutline = {};
-    /// The name of its Era, as its Rule File spells it.
+    /// The name of its Era, as its Rule File spells it: the same as that of its Phase.
     std::string mEra = {};
     /// The name of its District Kind, as its Era's Rule File spells it.
     std::string mDistrictKind = {};

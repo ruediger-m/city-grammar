@@ -90,6 +90,8 @@ struct LayoutMistake {
         /// Tree mFirst has a crown radius below kMinCrownRadiusM or above kMaxCrownRadiusM, each
         /// rounded to the grid.
         CrownRadiusOutOfRange,
+        /// District mFirst has another Era than Phase mSecond, which made it.
+        EraNotThatOfPhase,
 
         // The geometry.
 

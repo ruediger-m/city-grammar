@@ -45,6 +45,9 @@ void CheckIndices(const Layout& layout, Mistakes& mistakes) {
         if (layout.mDistricts[i].mPhase >= layout.mPhases.size()) {
             Report(mistakes, Kind::IndexOutOfRange, At(LayoutElement::District, i),
                    At(LayoutElement::Phase, layout.mDistricts[i].mPhase));
+        } else if (layout.mDistricts[i].mEra != layout.mPhases[layout.mDistricts[i].mPhase].mEra) {
+            Report(mistakes, Kind::EraNotThatOfPhase, At(LayoutElement::District, i),
+                   At(LayoutElement::Phase, layout.mDistricts[i].mPhase));
         }
     }
     for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
@@ -589,6 +592,8 @@ std::string Describe(const LayoutMistake& mistake) {
     case Kind::CrownRadiusOutOfRange:
         return std::format("{} has a crown radius outside {} to {} m", first, kMinCrownRadiusM,
                            kMaxCrownRadiusM);
+    case Kind::EraNotThatOfPhase:
+        return std::format("{} has another Era than {}, which made it", first, second);
     case Kind::BuildingsOverlap:
         return std::format("{} and {} overlap", first, second);
     case Kind::LotAwayFromStreets:
