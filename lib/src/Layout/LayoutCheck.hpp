@@ -16,8 +16,10 @@
 // Beside it are the checks that need more than one Layout, or a table: that a later Phase keeps
 // the older ones, and that storeys lie within a table.
 //
-// Adding a check: give its mistakes a LayoutMistake::Kind, at the end of the data mistakes or of
-// the geometry ones, a line in Describe, and a function in the list of LayoutCheck.cpp.
+// Adding a check: give its mistakes a LayoutMistake::Kind, at the end of its group, a line in
+// Describe, and, for a check of CheckLayout, a function in the list of LayoutCheck.cpp. The groups
+// are the data mistakes, the geometry ones, those of CheckOlderPhasesKept and those of
+// CheckStoreys.
 
 namespace CityGrammar::Detail {
 
@@ -144,8 +146,7 @@ struct LayoutMistake {
         /// made it.
         RankNotInTable,
         /// Footprint mFirst, a Main Building, has storeys outside the range that the table gives
-        /// for
-        /// District mSecond, the one it stands in.
+        /// for District mSecond, the one it stands in.
         StoreysOutsideTable,
     };
 
@@ -222,8 +223,9 @@ inline constexpr std::int64_t kMaxBlockSquareM = 50'000;
 /// and the Centre included: the element at each index of `before` has to be equal to the one at
 /// the same index of `after`. It is ElementChanged when it isn't, and ElementMissing when `after`
 /// has no element at that index. Elements that `after` adds at the end of a list are no mistake,
-/// since a later Phase adds what it makes there (ADR 0005). It isn't noexcept, because comparing a
-/// Lot compares the std::variant of its kept Choices, which may throw std::bad_variant_access.
+/// since a later Phase adds what it makes there (ADR 0005). It doesn't throw, but isn't noexcept:
+/// comparing a Lot compares the std::variant of its kept Choices, which the standard library does
+/// through std::get, so clang-tidy's bugprone-exception-escape can't show that nothing escapes.
 [[nodiscard]] std::vector<LayoutMistake> CheckOlderPhasesKept(const Layout& before,
                                                               const Layout& after);
 
