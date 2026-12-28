@@ -16,7 +16,7 @@ Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks th
 
 - Use the terms of the [glossary](../GLOSSARY.md) word for word, and British spelling (`Colour`, `Neighbours`).
 - A new word of the rules, such as a value of `building.part` or the name of a Shape, gets a glossary entry in the same change when it means something narrower here than in everyday speech, as **Bay** does. `garage` and `shed` need none. It needs no ADR just for being new.
-- A quantity ends in its unit: `M` for metres, `Gu` for grid units, `Ms` for milliseconds, `Px` for pixels (`mWidthM`). An area puts `Square` before the unit (`mAreaSquareM`). Twice an area starts with `Twice` and ends in the same unit (`mTwiceBlocksSquareGu`).
+- A quantity ends in its unit: `M` for metres, `Gu` for grid units, `S` for seconds, `Ms` for milliseconds, `Px` for pixels (`mWidthM`). A `std::chrono` type already says its unit, so its name needs none. An area puts `Square` before the unit (`mAreaSquareM`). Twice an area starts with `Twice` and ends in the same unit (`mTwiceBlocksSquareGu`).
 - A list of the values that a sum or a `Spread` is taken from says `OfEach` (`mTwiceSquareGuOfEachBlock`), so its name can't be mistaken for the sum.
 - Places on the ground are `east` and `north`, and heights are `up`. `x`, `y` and `z` are for general maths.
 - Names that the standard library or Godot dictates keep their spelling (`begin`, `value_type`, `_ready`).
@@ -62,6 +62,8 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 ## Tests
 
 - A change in behaviour comes with its tests, in `tests/unit/<Topic>Test.cpp`. Test names are sentences: `TEST(ThreadPool, RunsEveryTaskExactlyOnce)`.
+- A regression test uses a small input made by hand that shows the bug. A case picked by its index from a random generator may stand beside it, never alone, because any change to the generator silently changes that case.
+- Random values in test helpers come from `Hash` with a seed, not from `<random>`. Each case, and each attempt at a case, has coordinates of its own, as in `tests/unit/Placement/RandomLots.hpp`: an index such as `(index << 8) + attempt` runs into the draws of the next case. Only the order in which `ShuffledExecutor` runs tasks comes from `<random>`, because no result may depend on it.
 - A test that skips its check under some condition also shows that the check ran, for example by counting the cases it checked and expecting enough of them.
 - A failed `ASSERT_*` in a helper ends only the helper, not the test. A test that goes on to read what the helper checked calls it inside `ASSERT_NO_FATAL_FAILURE`, so it never reads something that isn't there.
 - The command-line tool is tested as a program, by CTest cases in `tests/CMakeLists.txt` that run `tests/cli/CheckTool.cmake`, because only a separate process tells stdout, stderr and the exit code apart.
