@@ -257,15 +257,16 @@ Stack InColumns(std::size_t count, std::int32_t columns, double leftMm, double w
     return block;
 }
 
-// The text sizes of `paper` made smaller by `scale`, but none below kMapSmallestTextMm.
-MapTextSizes Scaled(Paper paper, double scale) {
-    const MapTextSizes sizes = MapTextSizesOf(paper);
-    const auto scaled = [&](double sizeMm) {
-        return std::max(kMapSmallestTextMm, sizeMm * scale);
+// The text sizes of `paper` made smaller by `scale`, 1 for none, but none below
+// kMapSmallestTextMm: A3's sizes grow or shrink with the sheet's height.
+MapTextSizes TextSizesAt(Paper paper, double scale) {
+    const double factor = PaperSizeOf(paper).mHeightMm / kA3HeightMm;
+    const auto size = [&](double a3Mm) {
+        return std::max(kMapSmallestTextMm, a3Mm * factor * scale);
     };
-    return {.mTitleMm = scaled(sizes.mTitleMm),
-            .mLegendMm = scaled(sizes.mLegendMm),
-            .mOriginMm = scaled(sizes.mOriginMm)};
+    return {.mTitleMm = size(kA3TextSizes.mTitleMm),
+            .mLegendMm = size(kA3TextSizes.mLegendMm),
+            .mOriginMm = size(kA3TextSizes.mOriginMm)};
 }
 
 // The column laid out with these sizes and columns, or std::nullopt when it doesn't fit.
@@ -554,13 +555,7 @@ double MapScaleBarLengthM(double scale, Paper paper) noexcept {
 }
 
 MapTextSizes MapTextSizesOf(Paper paper) noexcept {
-    const double factor = PaperSizeOf(paper).mHeightMm / kA3HeightMm;
-    const auto size = [&](double a3Mm) {
-        return std::max(kMapSmallestTextMm, a3Mm * factor);
-    };
-    return {.mTitleMm = size(kA3TextSizes.mTitleMm),
-            .mLegendMm = size(kA3TextSizes.mLegendMm),
-            .mOriginMm = size(kA3TextSizes.mOriginMm)};
+    return TextSizesAt(paper, 1.0);
 }
 
 double MapTextWidthMm(std::string_view text, double sizeMm, bool bold) {
@@ -599,7 +594,7 @@ Result<MapLayout> LayOutMap(const PlanArea& area, const MapContent& content) {
     constexpr std::array<std::pair<std::int32_t, std::int32_t>, 3> kColumns{
         {{1, 1}, {1, 2}, {2, 2}}};
     for (double textScale = 1.0;; textScale *= kShrinkStep) {
-        const MapTextSizes sizes = Scaled(paper, textScale);
+        const MapTextSizes sizes = TextSizesAt(paper, textScale);
         for (const auto& [legendColumns, originColumns] : kColumns) {
             layout.mLegendColumns = legendColumns;
             layout.mOriginColumns = originColumns;
