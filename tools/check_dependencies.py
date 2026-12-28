@@ -30,7 +30,18 @@ ROOT = Path(__file__).resolve().parent.parent
 # steps follow Layout in their order (ADR 0004), then Plan, and export at the end. Ground meshes the
 # flat areas and trees beside the buildings. They are also the private folders of the library, in
 # lib/src/.
-LAYERS = ["Basics", "Rules", "Geometry", "Roofs", "Buildings", "Ground", "Layout", "Blocks", "Plan"]
+LAYERS = [
+    "Basics",
+    "Rules",
+    "Geometry",
+    "Roofs",
+    "Buildings",
+    "Ground",
+    "Layout",
+    "Blocks",
+    "Plan",
+    "Export",
+]
 
 # The layer of each public header in lib/include/CityGrammar/.
 PUBLIC_HEADERS = {
