@@ -1,3 +1,5 @@
+#include "unit/XmlChecks.hpp"
+
 #include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
 
@@ -5,6 +7,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -12,6 +15,7 @@ using CityGrammar::EncodeSvg;
 using CityGrammar::ErrorCode;
 using CityGrammar::kMaxPlanSidePx;
 using CityGrammar::Plan;
+using CityGrammar::PlanLayer;
 using CityGrammar::Point;
 using CityGrammar::Result;
 using CityGrammar::Shape;
@@ -21,6 +25,22 @@ namespace {
 
 std::string Text(const std::vector<std::uint8_t>& bytes) {
     return {bytes.begin(), bytes.end()};
+}
+
+// How often `part` stands in `text`.
+std::size_t Count(const std::string& text, const std::string& part) {
+    std::size_t count = 0;
+    for (std::size_t at = text.find(part); at != std::string::npos;
+         at = text.find(part, at + part.size())) {
+        ++count;
+    }
+    return count;
+}
+
+// The SVG of a Plan, or the empty text when it is refused.
+std::string SvgText(const Plan& plan) {
+    const Result<std::vector<std::uint8_t>> svg = EncodeSvg(plan, 64);
+    return svg ? Text(*svg) : std::string{};
 }
 
 // A Plan of a 200 m by 100 m area with its south-west corner at (-100, -50): a red triangle,
@@ -136,5 +156,112 @@ TEST(Svg, RefusesAPlanThatCantBeRasterised) {
         Plan badOpacity = SamplePlan();
         badOpacity.mShapes[0].mOpacity = opacity;
         refuses(badOpacity, 64);
+    }
+}
+
+TEST(Svg, GroupsTheShapesOfEachLayerAsALayerOfInkscape) {
+    Plan plan = SamplePlan();
+    plan.mShapes[0].mLayer = PlanLayer::Buildings;
+    plan.mShapes[1].mLayer = PlanLayer::ScaleBar;
+    const std::string text = SvgText(plan);
+    ASSERT_FALSE(text.empty());
+    EXPECT_EQ(XmlChecks::XmlProblem(text), std::nullopt) << text;
+    EXPECT_NE(text.find("<svg xmlns=\"http://www.w3.org/2000/svg\" "
+                        "xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" "),
+              std::string::npos)
+        << text;
+    EXPECT_NE(text.find("<g id=\"buildings\" inkscape:groupmode=\"layer\" "
+                        "inkscape:label=\"buildings\">\n<path fill=\"#ff0000\""),
+              std::string::npos)
+        << text;
+    EXPECT_NE(text.find("<g id=\"scale-bar\" inkscape:groupmode=\"layer\" "
+                        "inkscape:label=\"scale-bar\">\n<path fill=\"none\""),
+              std::string::npos)
+        << text;
+    EXPECT_EQ(Count(text, "<g "), 2U);
+    EXPECT_EQ(Count(text, "</g>"), 2U);
+    // A single shape gets no name.
+    EXPECT_EQ(Count(text, "id="), 2U);
+}
+
+TEST(Svg, LeavesAShapeWithoutALayerOutsideEveryGroup) {
+    Plan plan = SamplePlan();
+    plan.mShapes[1].mLayer = PlanLayer::Lots;
+    const std::string text = SvgText(plan);
+    EXPECT_EQ(XmlChecks::XmlProblem(text), std::nullopt) << text;
+    EXPECT_NE(text.find("\"/>\n<path fill=\"#ff0000\" fill-rule=\"evenodd\" d=\"M 0 0 L 10 0 L 0 "
+                        "-10 Z\"/>\n<g id=\"lots\""),
+              std::string::npos)
+        << text;
+    EXPECT_TRUE(text.ends_with("</g>\n</svg>\n")) << text;
+}
+
+TEST(Svg, WritesAPlanWithoutLayersAsBefore) {
+    const std::string plain = SvgText(SamplePlan());
+    EXPECT_EQ(plain.find("<g"), std::string::npos) << plain;
+    EXPECT_EQ(plain.find("inkscape"), std::string::npos) << plain;
+    EXPECT_EQ(XmlChecks::XmlProblem(plain), std::nullopt) << plain;
+
+    // The same Plan in layers has the same lines, besides those of the groups and the namespace.
+    Plan layered = SamplePlan();
+    layered.mShapes[0].mLayer = PlanLayer::Blocks;
+    layered.mShapes[1].mLayer = PlanLayer::Lots;
+    std::string text = SvgText(layered);
+    const std::string space = " xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\"";
+    ASSERT_NE(text.find(space), std::string::npos);
+    text.erase(text.find(space), space.size());
+    std::string withoutGroups;
+    std::size_t lineStart = 0;
+    while (lineStart < text.size()) {
+        const std::size_t lineEnd = text.find('\n', lineStart) + 1;
+        const std::string line = text.substr(lineStart, lineEnd - lineStart);
+        if (!line.starts_with("<g ") && line != "</g>\n") {
+            withoutGroups += line;
+        }
+        lineStart = lineEnd;
+    }
+    EXPECT_EQ(withoutGroups, plain);
+}
+
+TEST(Svg, RefusesALayerWhoseShapesStandInTwoSeparateRuns) {
+    const auto problem = [](const std::vector<std::optional<PlanLayer>>& layers) {
+        Plan plan = SamplePlan();
+        plan.mShapes.push_back(plan.mShapes[0]);
+        for (std::size_t i = 0; i < layers.size(); ++i) {
+            plan.mShapes[i].mLayer = layers[i];
+        }
+        const Result<std::vector<std::uint8_t>> svg = EncodeSvg(plan, 64);
+        if (svg) {
+            return std::string{};
+        }
+        EXPECT_EQ(svg.error().mCode, ErrorCode::FileWriteFailed);
+        return svg.error().mMessage;
+    };
+    const std::string split = problem({PlanLayer::Lots, PlanLayer::Buildings, PlanLayer::Lots});
+    EXPECT_NE(split.find("layer lots"), std::string::npos) << split;
+    const std::string gap = problem({PlanLayer::Trees, std::nullopt, PlanLayer::Trees});
+    EXPECT_NE(gap.find("layer trees"), std::string::npos) << gap;
+    // Shapes without a layer may stand anywhere, and layers in any order.
+    EXPECT_EQ(problem({std::nullopt, PlanLayer::Lots, std::nullopt}), "");
+    EXPECT_EQ(problem({PlanLayer::Trees, PlanLayer::Trees, PlanLayer::Districts}), "");
+}
+
+TEST(Svg, RefusesALayerThatDoesntExist) {
+    Plan plan = SamplePlan();
+    plan.mShapes[0].mLayer = static_cast<PlanLayer>(200);
+    const Result<std::vector<std::uint8_t>> svg = EncodeSvg(plan, 64);
+    ASSERT_FALSE(svg);
+    EXPECT_EQ(svg.error().mCode, ErrorCode::FileWriteFailed);
+}
+
+TEST(XmlChecks, AcceptsWellFormedXmlAndRejectsEachKnownMistake) {
+    EXPECT_EQ(XmlChecks::XmlProblem("<?xml version=\"1.0\"?>\n<a x=\"1\"><b/>text</a>\n"),
+              std::nullopt);
+    EXPECT_EQ(XmlChecks::XmlProblem("<a xmlns:p=\"u\"><p:b p:c=\"1\"/></a>"), std::nullopt);
+    for (const char* bad :
+         {"", "<a>", "<a></b>", "<a><b></a></b>", "<a/><b/>", "text<a/>", "<a x=1/>",
+          "<a x=\"1\" x=\"2\"/>", "<a x=\"1\"y=\"2\"/>", "<a p:x=\"1\"/>", "<p:a/>",
+          "<a><b xmlns:p=\"u\"/><p:c/></a>", "<a>&amp;</a>", "<a x=\"<\"/>", "<a"}) {
+        EXPECT_NE(XmlChecks::XmlProblem(bad), std::nullopt) << bad;
     }
 }
