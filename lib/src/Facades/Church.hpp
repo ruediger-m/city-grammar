@@ -34,7 +34,7 @@ struct Church {
     /// None, or the two arms, each a rectangle of 4 grid points, counter-clockwise, that face each
     /// other across the nave.
     std::vector<Ring> mArms;
-    /// The height of the tower's walls, in metres, above that of the nave's walls.
+    /// The height of the tower's walls, in metres, from the ground, as are all walls of a church.
     double mTowerHeightM = 0.0;
     /// The top of the tower.
     TowerTop mTop = TowerTop::SaddleRoof;
