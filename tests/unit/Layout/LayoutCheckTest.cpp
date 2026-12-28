@@ -18,14 +18,17 @@
 // The check finds every kind of mistake in a changed copy of the example Layout, names the right
 // elements, and lets through what rounding to the grid leaves between elements that should meet.
 
+using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Block;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CheckLayout;
+using CityGrammar::Detail::CheckOlderPhasesKept;
 using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::kGridLimitGu;
 using CityGrammar::Detail::kGridUnitsPerMetre;
+using CityGrammar::Detail::kMaxBlockSquareM;
 using CityGrammar::Detail::kMaxCrownRadiusM;
 using CityGrammar::Detail::kMinCrownRadiusM;
 using CityGrammar::Detail::kMinStreetFrontM;
@@ -129,13 +132,13 @@ Layout WithLot7AlongASlantedStreet(const Slant& slant, std::int64_t frontSteps,
 }
 
 // The example with two more buildings, which share a slanted wall, on lot 8, a large Lot added
-// north-east of the others. The right one, which is shorter, is moved by `offset`: into the left
+// north of the others. The right one, which is shorter, is moved by `offset`: into the left
 // one by (north * slant.mEast - east * slant.mNorth) / slant.mLength grid units.
 Layout WithNeighboursAlongASlantedWall(const Slant& slant, const GridPoint& offset) {
     constexpr std::int64_t kDepthSteps = 2 * kGridUnitsPerMetre;
     Layout layout = Example();
-    // It reaches street 0 and street 2, and overlaps lots 5 and 6, which the check doesn't mind.
-    layout.mLots.push_back({.mBlock = 2, .mArea = {RectangleM(104, 6, 500, 500)}});
+    // It reaches street 1 and street 2.
+    layout.mLots.push_back({.mBlock = 2, .mArea = {RectangleM(6, 104, 500, 500)}});
     const GridPoint wall = AtM(300, 300);
     layout.mFootprints.push_back(
         FootprintOn(8, SlantedRectangle(wall, slant, 2 * kGridUnitsPerMetre, kDepthSteps), 2,
@@ -218,6 +221,73 @@ Layout TerracedTown(int blocksPerSide) {
             }
         }
     }
+    return layout;
+}
+
+// What CheckOlderPhasesKept finds, as lines of text.
+std::vector<std::string> Changes(const Layout& before, const Layout& after) {
+    std::vector<std::string> lines;
+    for (const LayoutMistake& mistake : CheckOlderPhasesKept(before, after)) {
+        lines.push_back(Describe(mistake));
+    }
+    return lines;
+}
+
+// The example with a shed of footprint 3, 1 m wide, that reaches `depthGu` grid units into the
+// land of street 0. Lot 2 reaches 3 m into that land, so the shed stays on its Lot.
+Layout WithAShedOnStreet0(std::int64_t depthGu) {
+    Layout layout = Example();
+    layout.mLots[2].mArea = {RectangleM(66, 3, 96, 40)};
+    const std::int64_t southGu = MetresToGu(6.0) - depthGu;
+    const std::int64_t westGu = MetresToGu(93.0);
+    const std::int64_t eastGu = MetresToGu(94.0);
+    layout.mFootprints.push_back(FootprintOn(2,
+                                             {{.mEast = westGu, .mNorth = southGu},
+                                              {.mEast = eastGu, .mNorth = southGu},
+                                              AtM(94, 8),
+                                              AtM(93, 8)},
+                                             1, RoofType::Flat, BuildingPart::Shed, 3));
+    return layout;
+}
+
+// The example with a shed of footprint 5, on lot 4 in District 1, from 70 to 71 m east and from 20
+// to 10 m south. District 0, made by the older Phase, reaches `depthGu` grid units beyond 10 m
+// south, so over the shed's width of 1 m it takes 1 m² for every kGridUnitsPerMetre grid units.
+Layout WithAShedOnDistrict0(std::int64_t depthGu) {
+    Layout layout = Example();
+    const std::int64_t southGu = MetresToGu(-10.0) - depthGu;
+    layout.mDistricts[0].mOutline = {{{.mEast = 0, .mNorth = southGu},
+                                      {.mEast = MetresToGu(100.0), .mNorth = southGu},
+                                      AtM(100, 100),
+                                      AtM(0, 100)}};
+    layout.mFootprints.push_back(
+        FootprintOn(4, RectangleM(70, -20, 71, -10), 1, RoofType::Flat, BuildingPart::Shed, 5));
+    return layout;
+}
+
+// The example with District 1 east of District 0 instead of around it, `gapGu` grid units away
+// from it.
+Layout WithDistrict1East(std::int64_t gapGu) {
+    Layout layout = Example();
+    const std::int64_t westGu = MetresToGu(100.0) + gapGu;
+    layout.mDistricts[1].mOutline = {{{.mEast = westGu, .mNorth = 0},
+                                      AtM(180, 0),
+                                      AtM(180, 100),
+                                      {.mEast = westGu, .mNorth = MetresToGu(100.0)}}};
+    return layout;
+}
+
+// The example with block 5 added east of the Settlement, 250 m wide and 200 m deep, so 5 ha, and
+// then `moreGu` grid units wider.
+Layout WithA5HaBlock(std::int64_t moreGu, std::optional<AmenityKind> amenity) {
+    Layout layout = Example();
+    const std::int64_t eastGu = MetresToGu(450.0) + moreGu;
+    layout.mBlocks.push_back({.mDistrict = 1,
+                              .mArea = {{AtM(200, 0),
+                                         {.mEast = eastGu, .mNorth = 0},
+                                         {.mEast = eastGu, .mNorth = MetresToGu(200.0)},
+                                         AtM(200, 200)}},
+                              .mAmenity = amenity});
     return layout;
 }
 
@@ -642,10 +712,12 @@ TEST(LayoutCheck, FindsStreetsThatCrossOrRunAlongEachOther) {
     layout.mStreets.push_back({.mCentreLine = {AtM(100, 0), AtM(120, 0)},
                                .mHalfWidthGu = MetresToGu(4.0),
                                .mIsMainStreet = false});
-    EXPECT_EQ(Mistakes(layout), (Lines{"street 3 has no connection to street 0",
-                                       "street 0 and street 4 meet without a shared point",
-                                       "street 1 and street 3 meet without a shared point",
-                                       "street 2 and street 3 meet without a shared point"}));
+    EXPECT_EQ(Mistakes(layout),
+              (Lines{"street 3 has no connection to street 0",
+                     "street 0 and street 4 meet without a shared point",
+                     "street 1 and street 3 meet without a shared point",
+                     "street 2 and street 3 meet without a shared point",
+                     "Footprint 4 covers more than 1 m² of the land of the streets"}));
 }
 
 TEST(LayoutCheck, ReportsItsMistakesInTheSameOrderWhateverTheOrderOfFinding) {
@@ -659,6 +731,178 @@ TEST(LayoutCheck, ReportsItsMistakesInTheSameOrderWhateverTheOrderOfFinding) {
     EXPECT_EQ(Describe(found[1]), "Footprint 0 has fewer than one storey");
     EXPECT_EQ(Describe(found[2]), "Footprint 8 has fewer than one storey");
     EXPECT_EQ(CheckLayout(layout), found);
+}
+
+TEST(LayoutCheck, LetsABuildingCover1SquareMetreOfAStreetButNoMore) {
+    const Lines onStreet{"Footprint 13 covers more than 1 m² of the land of the streets"};
+    // Exactly 1 m², and 1 m² and a grid unit wide strip more.
+    EXPECT_EQ(Mistakes(WithAShedOnStreet0(kGridUnitsPerMetre)), Lines{});
+    EXPECT_EQ(Mistakes(WithAShedOnStreet0(kGridUnitsPerMetre + 1)), onStreet);
+    // 0.9 and 1.1 m², each rounded to the grid.
+    EXPECT_EQ(Mistakes(WithAShedOnStreet0(MetresToGu(0.9))), Lines{});
+    EXPECT_EQ(Mistakes(WithAShedOnStreet0(MetresToGu(1.1))), onStreet);
+}
+
+TEST(LayoutCheck, FindsABuildingInTheMiddleOfAStreet) {
+    Layout layout = Example();
+    layout.mLots[2].mArea = {RectangleM(66, -4, 96, 40)};
+    layout.mFootprints.push_back(
+        FootprintOn(2, RectangleM(70, -3, 80, 3), 1, RoofType::Flat, BuildingPart::Shed, 3));
+    EXPECT_EQ(Mistakes(layout),
+              Lines{"Footprint 13 covers more than 1 m² of the land of the streets"});
+}
+
+TEST(LayoutCheck, LetsABuildingCover1SquareMetreOfAnOlderPhasesLandButNoMore) {
+    const Lines onOlderLand{"Footprint 13 covers more than 1 m² of District 0, which is older"};
+    EXPECT_EQ(Mistakes(WithAShedOnDistrict0(kGridUnitsPerMetre)), Lines{});
+    EXPECT_EQ(Mistakes(WithAShedOnDistrict0(kGridUnitsPerMetre + 1)), onOlderLand);
+    EXPECT_EQ(Mistakes(WithAShedOnDistrict0(MetresToGu(0.9))), Lines{});
+    EXPECT_EQ(Mistakes(WithAShedOnDistrict0(MetresToGu(1.1))), onOlderLand);
+}
+
+TEST(LayoutCheck, LetsABuildingStandOnTheLandOfANewerPhase) {
+    // Phase 1 makes District 0 instead, so the shed of District 1 stands on newer land.
+    Layout layout = WithAShedOnDistrict0(MetresToGu(5.0));
+    std::swap(layout.mDistricts[0].mPhase, layout.mDistricts[1].mPhase);
+    std::swap(layout.mDistricts[0].mEra, layout.mDistricts[1].mEra);
+    EXPECT_EQ(Mistakes(layout), Lines{});
+}
+
+TEST(LayoutCheck, FindsLotsThatOverlapAndLetsThemOverlapByFourGridUnits) {
+    // Lot 1's west edge moves into lot 0, its neighbour, and leaves footprint 1 on it.
+    const auto overlapping = [](std::int64_t overlapGu) {
+        Layout layout = Example();
+        Ring& area = layout.mLots[1].mArea[0];
+        area[0].mEast -= overlapGu;
+        area[3].mEast -= overlapGu;
+        return layout;
+    };
+    EXPECT_EQ(Mistakes(overlapping(2 * kRoundingGu)), Lines{});
+    EXPECT_EQ(Mistakes(overlapping((2 * kRoundingGu) + 1)), Lines{"Lot 0 and Lot 1 overlap"});
+    EXPECT_EQ(Mistakes(overlapping(MetresToGu(10.0))), Lines{"Lot 0 and Lot 1 overlap"});
+}
+
+TEST(LayoutCheck, FindsBlocksThatOverlapAndLetsThemOverlapByFourGridUnits) {
+    // Block 1's east edge moves across street 0 to block 4, the green, and into it.
+    const auto overlapping = [](std::int64_t overlapGu) {
+        Layout layout = Example();
+        Ring& area = layout.mBlocks[1].mArea[0];
+        area[1].mEast = MetresToGu(104.0) + overlapGu;
+        area[2].mEast = MetresToGu(104.0) + overlapGu;
+        return layout;
+    };
+    EXPECT_EQ(Mistakes(overlapping(2 * kRoundingGu)), Lines{});
+    EXPECT_EQ(Mistakes(overlapping((2 * kRoundingGu) + 1)), Lines{"Block 1 and Block 4 overlap"});
+}
+
+TEST(LayoutCheck, LetsAPhaseTouchTheEarlierOnesUpToTwoGridUnitsAway) {
+    EXPECT_EQ(Mistakes(WithDistrict1East(0)), Lines{});
+    EXPECT_EQ(Mistakes(WithDistrict1East(kRoundingGu)), Lines{});
+    EXPECT_EQ(Mistakes(WithDistrict1East(kRoundingGu + 1)),
+              Lines{"Phase 1 doesn't touch the Districts of the earlier Phases"});
+    EXPECT_EQ(Mistakes(WithDistrict1East(MetresToGu(50.0))),
+              Lines{"Phase 1 doesn't touch the Districts of the earlier Phases"});
+}
+
+TEST(LayoutCheck, LetsAPhaseTouchTheEarlierOnesAtAPoint) {
+    Layout layout = Example();
+    layout.mDistricts[1].mOutline = {RectangleM(100, 100, 180, 180)};
+    EXPECT_EQ(Mistakes(layout), Lines{});
+    // Moved 3 grid units north-east, it doesn't touch any more.
+    layout.mDistricts[1].mOutline[0] = Moved(layout.mDistricts[1].mOutline[0], 3, 3);
+    EXPECT_EQ(Mistakes(layout), Lines{"Phase 1 doesn't touch the Districts of the earlier Phases"});
+}
+
+TEST(LayoutCheck, LetsTheFirstPhaseStandAlone) {
+    // Only District 0 stays, made by Phase 0.
+    Layout layout = Example();
+    layout.mPhases.pop_back();
+    layout.mDistricts.pop_back();
+    for (Block& block : layout.mBlocks) {
+        block.mDistrict = 0;
+    }
+    EXPECT_EQ(Mistakes(layout), Lines{});
+}
+
+TEST(LayoutCheck, FindsAPhaseWithoutADistrict) {
+    Layout layout = Example();
+    layout.mPhases.push_back({.mEra = "Contemporary", .mRank = "small_town"});
+    EXPECT_EQ(Mistakes(layout), Lines{"Phase 2 has no District"});
+}
+
+TEST(LayoutCheck, LetsABlockBe5HaButNoMore) {
+    const std::string tooLarge = std::format("Block 5 is larger than {} m²", kMaxBlockSquareM);
+    EXPECT_EQ(Mistakes(WithA5HaBlock(0, std::nullopt)), Lines{});
+    EXPECT_EQ(Mistakes(WithA5HaBlock(1, std::nullopt)), Lines{tooLarge});
+    // A Block with an Amenity too.
+    EXPECT_EQ(Mistakes(WithA5HaBlock(0, AmenityKind::Green)), Lines{});
+    EXPECT_EQ(Mistakes(WithA5HaBlock(1, AmenityKind::Green)), Lines{tooLarge});
+}
+
+TEST(LayoutCheck, CountsTheHolesOfABlockAgainstItsSize) {
+    // 10 m² larger than 5 ha, less a hole of 100 m².
+    Layout layout = WithA5HaBlock(MetresToGu(10.0 / 200.0), std::nullopt);
+    EXPECT_EQ(Mistakes(layout), Lines{"Block 5 is larger than 50000 m²"});
+    layout.mBlocks[5].mArea.push_back(ExampleLayout::RectangleHoleM(300, 100, 310, 110));
+    EXPECT_EQ(Mistakes(layout), Lines{});
+}
+
+TEST(OlderPhasesKept, FindsNothingWhenALaterPhaseOnlyAddsAtTheEnds) {
+    const Layout before = Example();
+    Layout after = before;
+    after.mPhases.push_back({.mEra = "Contemporary", .mRank = "middle_sized_town"});
+    after.mDistricts.push_back({.mOutline = {RectangleM(180, -80, 300, 180)},
+                                .mEra = "Contemporary",
+                                .mDistrictKind = "Apartments",
+                                .mPhase = 2});
+    after.mStreets.push_back({.mCentreLine = {AtM(180, 0), AtM(300, 0)},
+                              .mHalfWidthGu = MetresToGu(5.0),
+                              .mIsMainStreet = false});
+    after.mBlocks.push_back({.mDistrict = 2, .mArea = {RectangleM(190, 10, 290, 90)}});
+    after.mLots.push_back({.mBlock = 5, .mArea = {RectangleM(190, 10, 290, 90)}});
+    after.mTrees.push_back(after.mTrees.front());
+    EXPECT_EQ(Changes(before, after), Lines{});
+    EXPECT_EQ(Changes(before, before), Lines{});
+}
+
+TEST(OlderPhasesKept, FindsAChangedElementInEveryList) {
+    const Layout before = Example();
+    Layout after = before;
+    after.mDistricts[1].mDistrictKind = "Tenements";
+    after.mStreets[2].mHalfWidthGu += 1;
+    after.mBlocks[3].mArea[0][0].mEast += 1;
+    after.mLots[0].mPartner.reset();
+    after.mLots[1].mPartner.reset();
+    after.mFootprints[3].mStoreys = 4;
+    after.mOpenLand[2].mKind = CityGrammar::Detail::OpenLandKind::Green;
+    after.mWalls[1].mLine.back().mEast += 1;
+    after.mPhases[0].mRank = "small_town";
+    after.mTrees[1].mModel = CityGrammar::Detail::TreeModel::Dark;
+    after.mFootpaths[0].mHalfWidthGu += 1;
+    after.mWater[0][0][0].mNorth -= 1;
+    after.mCentre = AtM(0, 100);
+    EXPECT_EQ(Changes(before, after),
+              (Lines{"District 1 has changed", "street 2 has changed", "Block 3 has changed",
+                     "Lot 0 has changed", "Lot 1 has changed", "Footprint 3 has changed",
+                     "open land 2 has changed", "wall line 1 has changed", "Phase 0 has changed",
+                     "tree 1 has changed", "footpath 0 has changed", "water 0 has changed",
+                     "the Centre has changed"}));
+}
+
+TEST(OlderPhasesKept, FindsMissingElements) {
+    const Layout before = Example();
+    Layout after = before;
+    after.mPhases.pop_back();
+    after.mTrees.erase(after.mTrees.begin());
+    after.mFootprints.clear();
+    // The trees that moved up an index aren't the ones that were there.
+    Lines expected{"tree 0 has changed", "tree 1 has changed"};
+    for (std::size_t i = 0; i < before.mFootprints.size(); ++i) {
+        expected.push_back(std::format("Footprint {} is missing", i));
+    }
+    expected.emplace_back("Phase 1 is missing");
+    expected.emplace_back("tree 2 is missing");
+    EXPECT_EQ(Changes(before, after), expected);
 }
 
 TEST(LayoutCheck, FindsNoMistakeInATownOfMoreThan5000Buildings) {
