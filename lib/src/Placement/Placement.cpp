@@ -185,6 +185,16 @@ struct CaseRef {
     std::string_view mKeyPath = {};
 };
 
+// What the tower and the arms of a church add to a building.
+struct ChurchPart {
+    // The index in the list of buildings of the church's nave.
+    std::size_t mNave = 0;
+    // Whether it is the tower, and the height of the tower's eaves that the church's `tower_height`
+    // gives, in metres.
+    bool mTower = false;
+    std::optional<double> mTowerHeightM = std::nullopt;
+};
+
 // A building that passed the basic checks.
 struct PlacedBuilding {
     Ring mOutline = {};
@@ -199,12 +209,8 @@ struct PlacedBuilding {
     BuildingPart mPart = BuildingPart::MainBuilding;
     RuleSource mPlacedBy = {};
     Place mPlace = {};
-    // For the tower and the arms of a church, the index in the list of buildings of its nave.
-    std::optional<std::size_t> mNave = std::nullopt;
-    // Whether it is the tower of a church, and the height of the tower's eaves that the church's
-    // `tower_height` gives, in metres.
-    bool mTower = false;
-    std::optional<double> mTowerHeightM = std::nullopt;
+    // Only for the tower and the arms of a church, not for its nave.
+    std::optional<ChurchPart> mChurchPart = std::nullopt;
 };
 
 // The width and the length of a church, in metres.
@@ -420,8 +426,8 @@ public:
             mWholeBlock ? KeptBySpacing() : std::vector<bool>(mBuildings.size(), true);
         // The tower and the arms of a church go with its nave, which was placed before them.
         for (std::size_t i = 0; i < mBuildings.size(); ++i) {
-            const std::optional<std::size_t> nave = mBuildings[i].mNave;
-            kept[i] = kept[i] && (!nave.has_value() || kept[*nave]);
+            const std::optional<ChurchPart>& part = mBuildings[i].mChurchPart;
+            kept[i] = kept[i] && (!part.has_value() || kept[part->mNave]);
         }
         const std::vector<std::optional<std::size_t>> bayOn = BuildingsUnderBays(kept);
         for (std::size_t i = 0; i < mBuildings.size(); ++i) {
@@ -447,9 +453,9 @@ public:
             }
         }
         for (std::size_t i = 0; i < mBuildings.size(); ++i) {
-            const std::optional<std::size_t> nave = mBuildings[i].mNave;
-            if (nave.has_value() && kept[i]) {
-                placement.mFootprints[footprintOf[i]].mMainBuilding = footprintOf[*nave];
+            const std::optional<ChurchPart>& part = mBuildings[i].mChurchPart;
+            if (part.has_value() && kept[i]) {
+                placement.mFootprints[footprintOf[i]].mMainBuilding = footprintOf[part->mNave];
             }
         }
         AssignMainBuildings(placement.mFootprints);
@@ -1479,18 +1485,22 @@ private:
             // When Clipper2 fails, which on the grid is our bug, no land turns green with it.
             const std::optional<Rings> own =
                 Boolean(BooleanOperation::Intersection, *land, One(outline));
-            mBuildings.push_back(PlacedBuilding{
-                .mOutline = outline,
-                .mOwnLand = own.value_or(Rings{}),
-                .mOffPiece = true,
-                .mFramedLand = piece.mFramedLand,
-                .mPartWord = "main_building",
-                .mPart = i == 0 ? BuildingPart::MainBuilding : BuildingPart::SideWing,
-                .mPlacedBy = source,
-                .mPlace = PlaceOf(piece),
-                .mNave = i == 0 ? std::nullopt : std::optional<std::size_t>(nave),
-                .mTower = i == 1,
-                .mTowerHeightM = i == 1 ? towerHeightM : std::nullopt});
+            std::optional<ChurchPart> part;
+            if (i > 0) {
+                part = ChurchPart{.mNave = nave,
+                                  .mTower = i == 1,
+                                  .mTowerHeightM = i == 1 ? towerHeightM : std::nullopt};
+            }
+            mBuildings.push_back(PlacedBuilding{.mOutline = outline,
+                                                .mOwnLand = own.value_or(Rings{}),
+                                                .mOffPiece = true,
+                                                .mFramedLand = piece.mFramedLand,
+                                                .mPartWord = "main_building",
+                                                .mPart = i == 0 ? BuildingPart::MainBuilding
+                                                                : BuildingPart::SideWing,
+                                                .mPlacedBy = source,
+                                                .mPlace = PlaceOf(piece),
+                                                .mChurchPart = part});
         }
         // The land of the piece that the church leaves stays green. When Clipper2 fails, which on
         // the grid is our bug, that land is left out.
@@ -1543,10 +1553,11 @@ private:
             eavesM = kDefaultStoreyHeightM * static_cast<double>(values.mStoreys);
         }
         std::int64_t eavesGu = MetresToGu(eavesM);
-        if (building.mTower) {
+        const std::optional<ChurchPart>& churchPart = building.mChurchPart;
+        if (churchPart.has_value() && churchPart->mTower) {
             // Twice the nave's eaves, exactly, as the Layout holds them.
-            eavesGu = building.mTowerHeightM.has_value() ? MetresToGu(*building.mTowerHeightM)
-                                                         : 2 * eavesGu;
+            eavesGu = churchPart->mTowerHeightM.has_value() ? MetresToGu(*churchPart->mTowerHeightM)
+                                                            : 2 * eavesGu;
         }
         const std::size_t edges = building.mOutline.size();
         const RuleSource storeysFrom =
@@ -1600,7 +1611,8 @@ private:
         std::vector<std::vector<std::size_t>> parts(mBuildings.size());
         for (std::size_t i = 0; i < mBuildings.size(); ++i) {
             if (mBuildings[i].mPart != BuildingPart::Bay) {
-                parts[mBuildings[i].mNave.value_or(i)].push_back(i);
+                const std::optional<ChurchPart>& part = mBuildings[i].mChurchPart;
+                parts[part.has_value() ? part->mNave : i].push_back(i);
             }
         }
         const auto nearer = [this, &parts](std::size_t a, std::size_t b, std::int64_t distanceGu) {
