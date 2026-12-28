@@ -26,6 +26,10 @@ target_sources(
         src/Buildings/Triangulate.hpp
         src/Export/Glb.cpp
         src/Export/Glb.hpp
+        src/Facades/Facade.cpp
+        src/Facades/Facade.hpp
+        src/Facades/FacadeShapes.cpp
+        src/Facades/FacadeShapes.hpp
         src/Geometry/Clipper.cpp
         src/Geometry/Clipper.hpp
         src/Geometry/Grid.cpp
@@ -76,6 +80,8 @@ target_sources(
         src/Rules/CaseValues.hpp
         src/Rules/Colours.cpp
         src/Rules/Colours.hpp
+        src/Rules/CutSizes.cpp
+        src/Rules/CutSizes.hpp
         src/Rules/Evaluation.cpp
         src/Rules/Evaluation.hpp
         src/Rules/Facts.cpp

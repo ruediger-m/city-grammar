@@ -17,6 +17,10 @@ add_executable(
     unit/Buildings/TriangulateTest.cpp
     unit/DrawLayoutTest.cpp
     unit/ExecutorTest.cpp
+    unit/Facades/ExampleWalls.hpp
+    unit/Facades/FacadeChecks.hpp
+    unit/Facades/FacadeShapesTest.cpp
+    unit/Facades/FacadeTest.cpp
     unit/Export/GlbChecks.hpp
     unit/Export/GlbChecksTest.cpp
     unit/Export/GlbTest.cpp
@@ -44,6 +48,7 @@ add_executable(
     unit/Placement/HandMadeLots.hpp
     unit/Placement/JoinLandTest.cpp
     unit/Placement/LotFrameTest.cpp
+    unit/Placement/PlacementCutSizesTest.cpp
     unit/Placement/PlacementTest.cpp
     unit/PlanTest.cpp
     unit/ResultTest.cpp
@@ -56,6 +61,7 @@ add_executable(
     unit/Rules/BuildingLookTest.cpp
     unit/Rules/BuildingValuesTest.cpp
     unit/Rules/ColoursTest.cpp
+    unit/Rules/CutSizesTest.cpp
     unit/Rules/EraRuleFilesTest.cpp
     unit/Rules/EvaluationTest.cpp
     unit/Rules/FactsTest.cpp
@@ -126,3 +132,12 @@ add_executable(city-grammar-buildings-glb tools/BuildingsGlb.cpp unit/Buildings/
 target_include_directories(city-grammar-buildings-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-buildings-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-buildings-glb)
+
+# Writes the walls of the tests of facades into one GLB file, each in front of a plain wall, to look
+# at by hand, and with `pictures` draws them from the front as PNG files. With `time`, it says how
+# long 10,000 walls take. Not a test: city-grammar-facades-glb <file.glb> [pictures <beginning>]
+# [time].
+add_executable(city-grammar-facades-glb tools/FacadesGlb.cpp unit/Facades/ExampleWalls.hpp)
+target_include_directories(city-grammar-facades-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-facades-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-facades-glb)
