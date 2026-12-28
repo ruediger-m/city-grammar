@@ -33,6 +33,7 @@ using CityGrammar::Detail::Boolean;
 using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CheckLayout;
+using CityGrammar::Detail::CutRoundingLoops;
 using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
@@ -1860,4 +1861,75 @@ TEST(Placement, EndsAWallAtAChurchThatLeavesItsPieceAndGoesOnBehindIt) {
     EXPECT_EQ(placed.mWalls[0].mLine, (std::vector{AtM(0, 1), AtM(28.5, 1)}));
     EXPECT_EQ(placed.mWalls[1].mLine, (std::vector{AtM(31.5, 1), GridPoint{westGu, northGu}}));
     EXPECT_EQ(placed.mWalls[2].mLine, (std::vector{GridPoint{eastGu, northGu}, AtM(60, 1)}));
+}
+
+namespace {
+
+// A square of 10 m with a loop 2 grid units across at its north-east corner, which the ring
+// passes twice, as Clipper2 can leave one where land touches itself after rounding.
+Ring SquareWithRoundingLoop() {
+    const std::int64_t sideGu = MetresToGu(10.0);
+    return {GridPoint{0, 0},
+            GridPoint{sideGu, 0},
+            GridPoint{sideGu, sideGu},
+            GridPoint{sideGu + 2, sideGu},
+            GridPoint{sideGu + 2, sideGu + 2},
+            GridPoint{sideGu, sideGu},
+            GridPoint{0, sideGu}};
+}
+
+// The square of 10 m without the loop.
+Ring Square() {
+    const std::int64_t sideGu = MetresToGu(10.0);
+    return {GridPoint{0, 0}, GridPoint{sideGu, 0}, GridPoint{sideGu, sideGu}, GridPoint{0, sideGu}};
+}
+
+} // namespace
+
+TEST(Placement, CutsOffALoopThatRoundingExplains) {
+    Ring ring = SquareWithRoundingLoop();
+    CutRoundingLoops(ring);
+    EXPECT_EQ(ring, Square());
+}
+
+// Where the ring starts inside the small loop, the points from the repeated one to its next visit
+// are the larger loop, and the small loop is still the one that goes.
+TEST(Placement, CutsOffTheSmallerLoopWhereverTheRingStarts) {
+    Ring ring = SquareWithRoundingLoop();
+    std::ranges::rotate(ring, ring.begin() + 3);
+    CutRoundingLoops(ring);
+    Rings area = {ring};
+    MakeCanonical(area);
+    EXPECT_EQ(area, Rings{Square()});
+}
+
+// A loop 2 grid units across that runs clockwise, twisted against the ring, is rounding too.
+TEST(Placement, CutsOffATwistedLoopThatRoundingExplains) {
+    const std::int64_t sideGu = MetresToGu(10.0);
+    Ring ring = {GridPoint{0, 0},
+                 GridPoint{sideGu, 0},
+                 GridPoint{sideGu, sideGu},
+                 GridPoint{sideGu, sideGu + 2},
+                 GridPoint{sideGu + 2, sideGu + 2},
+                 GridPoint{sideGu, sideGu},
+                 GridPoint{0, sideGu}};
+    CutRoundingLoops(ring);
+    EXPECT_EQ(ring, Square());
+}
+
+// Two squares of 10 m that touch at a corner: neither loop is rounding, so the ring stays as it
+// is, and a building of that shape is left out because its outline isn't simple.
+TEST(Placement, KeepsALoopThatIsMoreThanRounding) {
+    const std::int64_t sideGu = MetresToGu(10.0);
+    const Ring figureEight = {GridPoint{0, 0},
+                              GridPoint{sideGu, 0},
+                              GridPoint{sideGu, sideGu},
+                              GridPoint{2 * sideGu, sideGu},
+                              GridPoint{2 * sideGu, 2 * sideGu},
+                              GridPoint{sideGu, 2 * sideGu},
+                              GridPoint{sideGu, sideGu},
+                              GridPoint{0, sideGu}};
+    Ring ring = figureEight;
+    CutRoundingLoops(ring);
+    EXPECT_EQ(ring, figureEight);
 }

@@ -162,6 +162,15 @@ struct LotPlacement {
                                             const RuleFile& file, const PlacementSettings& settings,
                                             std::span<const Ring> streetReach) noexcept;
 
+/// Cuts off the loops of `ring` that rounding explains, where it passes the same point twice:
+/// Clipper2 can leave such a loop, a grid unit or two across, where the land of a ring piece
+/// touches itself after rounding. Of the two loops at such a point, the one with the larger area
+/// stays, and the other is cut off when it has fewer than 3 points or nothing of it is left once
+/// it is shrunk by kRoundingGu, as CheckLayout tells rounding. Stops once the ring has 3 points,
+/// and at the first loop that is more than rounding, which leaves the ring as it is then, not
+/// simple. Exact. Precondition: every point lies within the grid limit.
+void CutRoundingLoops(Ring& ring);
+
 /// Adds what PlaceLot made to the end of the Layout's lists, with each mMainBuilding turned into an
 /// index of Layout::mFootprints, and changes nothing that is already there (ADR 0005).
 void AddLotPlacement(Layout& layout, LotPlacement placement) noexcept;

@@ -389,45 +389,6 @@ void Tidy(Rings& area) {
     MakeCanonicalArea(area);
 }
 
-// Cuts off the loops of `ring` that rounding explains (IsRounding), where it passes the same point
-// twice: Clipper2 can leave such a loop, a grid unit or two across, where the land of a ring piece
-// touches itself after rounding. Of the two loops at such a point, the one with the larger area
-// stays. Stops at the first loop that is more than rounding, and leaves the rest as it is.
-void CutRoundingLoops(Ring& ring) {
-    const auto magnitude = [](const Int128& value) {
-        return value.Sign() < 0 ? -value : value;
-    };
-    bool cut = true;
-    while (cut && ring.size() > kLeastCorners) {
-        cut = false;
-        for (std::size_t first = 0; first < ring.size() && !cut; ++first) {
-            for (std::size_t second = first + 1; second < ring.size() && !cut; ++second) {
-                if (ring[first] != ring[second]) {
-                    continue;
-                }
-                Ring inner(ring.begin() + static_cast<std::ptrdiff_t>(first),
-                           ring.begin() + static_cast<std::ptrdiff_t>(second));
-                Ring outer(ring.begin(), ring.begin() + static_cast<std::ptrdiff_t>(first));
-                outer.insert(outer.end(), ring.begin() + static_cast<std::ptrdiff_t>(second),
-                             ring.end());
-                if (magnitude(TwiceSignedArea(inner)) > magnitude(TwiceSignedArea(outer))) {
-                    std::swap(inner, outer);
-                }
-                // OffsetRings, under IsRounding, wants an outer ring counter-clockwise, and a loop
-                // that is twisted against the ring runs clockwise.
-                if (TwiceSignedArea(inner).Sign() < 0) {
-                    std::ranges::reverse(inner);
-                }
-                if (inner.size() >= kLeastCorners && !IsRounding(Rings{inner})) {
-                    return;
-                }
-                ring = std::move(outer);
-                cut = true;
-            }
-        }
-    }
-}
-
 // The number of Lot `lot` among the Lots of its Block, in the order of the Layout's Lots.
 std::size_t NumberInBlock(const Layout& layout, std::uint32_t lot) noexcept {
     std::size_t number = 0;
@@ -1912,6 +1873,41 @@ LotPlacement AllGreen(const Lot& lot, std::uint32_t lotIndex) {
 }
 
 } // namespace
+
+void CutRoundingLoops(Ring& ring) {
+    const auto magnitude = [](const Int128& value) {
+        return value.Sign() < 0 ? -value : value;
+    };
+    bool cut = true;
+    while (cut && ring.size() > kLeastCorners) {
+        cut = false;
+        for (std::size_t first = 0; first < ring.size() && !cut; ++first) {
+            for (std::size_t second = first + 1; second < ring.size() && !cut; ++second) {
+                if (ring[first] != ring[second]) {
+                    continue;
+                }
+                Ring inner(ring.begin() + static_cast<std::ptrdiff_t>(first),
+                           ring.begin() + static_cast<std::ptrdiff_t>(second));
+                Ring outer(ring.begin(), ring.begin() + static_cast<std::ptrdiff_t>(first));
+                outer.insert(outer.end(), ring.begin() + static_cast<std::ptrdiff_t>(second),
+                             ring.end());
+                if (magnitude(TwiceSignedArea(inner)) > magnitude(TwiceSignedArea(outer))) {
+                    std::swap(inner, outer);
+                }
+                // OffsetRings, under IsRounding, wants an outer ring counter-clockwise, and a loop
+                // that is twisted against the ring runs clockwise.
+                if (TwiceSignedArea(inner).Sign() < 0) {
+                    std::ranges::reverse(inner);
+                }
+                if (inner.size() >= kLeastCorners && !IsRounding(Rings{inner})) {
+                    return;
+                }
+                ring = std::move(outer);
+                cut = true;
+            }
+        }
+    }
+}
 
 Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const RuleFile& file,
                               const PlacementSettings& settings) noexcept {
