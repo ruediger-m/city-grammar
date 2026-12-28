@@ -14,7 +14,7 @@
 // The Placement step, the fifth of the six (ADR 0004): it carries out the Placement rules of a
 // District Kind on a Lot, and so cuts the Lot into Footprints, open land and the lines of walls.
 // It handles a Lot with its street on one side, a corner Lot, a Lot of any shape and a Lot that is
-// a whole Block, with `around`. `Bay` and the Church come later: their land stays green for now.
+// a whole Block, with `around`, and makes a Church and a Bay.
 
 namespace CityGrammar::Detail {
 
@@ -80,6 +80,32 @@ struct LotPlacement {
 /// out, and its land stays green. The land of its piece that a building leaves stays green, and no
 /// open land lies under a building that left its piece. A building that isn't a Main Building
 /// belongs to the Main Building of the Lot that it touches, else to the nearest by centroid.
+///
+/// `lot.amenity` is the name of the Lot's Amenity (Lot::mAmenity), or `none`. On a Lot with an
+/// Amenity, every building is a Main Building, except the parts of a Church and a Bay.
+///
+/// `Church` makes a church of width B and length L, from the first applying cases of `width` and
+/// `length` of the District Kind's `church` line of `amenities`, each above 0. With only a width, L
+/// is 2B; with only a length, B is L / 2; with neither, but an area, B is sqrt(area / 2) and L is
+/// 2B; with none, it is 26 x 50 m. Its long axis u runs along the Lot's longest side, the first of
+/// them in its canonical ring when two are as long, in the direction of the ring, and n is the
+/// left-hand normal of u. Centred on the centroid of its piece's land, it is, in metres from there
+/// along u and with w = 0.36B: a tower, 9.6 m square, from -L/2 along u and 4.8 m to either side;
+/// the nave with its choir, of the 8 corners (-L/2 + 9.6, +-w), (L/2 - 7, +-w), (L/2 - 7, +-0.75w)
+/// and (L/2, +-0.6w); and, when L is 40 m or more, two arms from 0.08L to 0.08L + 0.42B along u,
+/// from w to B/2 to either side. The nave is a Main Building, the others are side wings that
+/// belong to it. All take the building values of a `main_building`, except that the tower's eaves
+/// lie at the church's first applying `tower_height` of at least 0, else at twice the nave's. A
+/// church that doesn't lie on its piece's land, or overlaps another building, is tried at 90, 80
+/// and 68 % of B and L, keeping the middle of its side at -n, and at each size also its own, 1.5, 3
+/// and 5 m further along n. Its nave is at least 2 m long. When nothing fits, its land stays green,
+/// and so does the land of its piece that it leaves.
+///
+/// `Bay` makes a building as other Shapes do, but with the part BuildingPart::Bay, on the first
+/// other building, in the order they were placed, that it touches, which needn't be placed before
+/// it. It copies that building's storeys, heights and roof, and belongs to its Main Building: the
+/// building itself when it is one, else the Main Building it belongs to. A Bay that touches no
+/// other building but a Bay is left out, and its land stays green.
 ///
 /// A Lot that is a whole Block, whose area equals its Block's, measures `back` and `across` from
 /// its longest side instead, the first of them in its canonical ring when two are as long, and is

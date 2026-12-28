@@ -293,13 +293,13 @@ TEST(LayoutCheck, FindsAFootprintsMistakesInItsData) {
 TEST(LayoutCheck, FindsAnIndexOutsideItsListInThePartsThatPlacementAdds) {
     Layout layout = Example();
     layout.mLots[2].mPartner = 8;
-    layout.mFootprints[10].mMainBuilding = 12;
+    layout.mFootprints[10].mMainBuilding = 13;
     layout.mOpenLand[0].mBlock = 4;
     layout.mOpenLand[1].mLot = 8;
     layout.mWalls[0].mBlock = 9;
     layout.mWalls[1].mLot = 99;
     EXPECT_EQ(Mistakes(layout), (Lines{"Lot 2 names Lot 8, which isn't in the Layout",
-                                       "Footprint 10 names Footprint 12, which isn't in the Layout",
+                                       "Footprint 10 names Footprint 13, which isn't in the Layout",
                                        "open land 0 names Block 4, which isn't in the Layout",
                                        "open land 1 names Lot 8, which isn't in the Layout",
                                        "wall line 0 names Block 9, which isn't in the Layout",
@@ -401,7 +401,7 @@ TEST(LayoutCheck, LetsNeighboursOverlapByFourGridUnitsAlongAStraightWall) {
 }
 
 TEST(LayoutCheck, MovesTheLimitOfAnOverlapWithTheSlantOfTheWall) {
-    const Lines overlap{"Footprint 12 and Footprint 13 overlap"};
+    const Lines overlap{"Footprint 13 and Footprint 14 overlap"};
     // 25/5 and 26/5 grid units.
     EXPECT_EQ(Mistakes(WithNeighboursAlongASlantedWall(kSlant3To4, {-4, 3})), Lines{});
     EXPECT_EQ(Mistakes(WithNeighboursAlongASlantedWall(kSlant3To4, {-5, 2})), overlap);
@@ -414,7 +414,7 @@ TEST(LayoutCheck, FindsABuildingInsideAnother) {
     Layout layout = Example();
     layout.mFootprints.push_back(
         FootprintOn(5, RectangleM(115, 15, 125, 25), 1, RoofType::Flat, BuildingPart::Shed, 6));
-    EXPECT_EQ(Mistakes(layout), Lines{"Footprint 6 and Footprint 12 overlap"});
+    EXPECT_EQ(Mistakes(layout), Lines{"Footprint 6 and Footprint 13 overlap"});
 }
 
 TEST(LayoutCheck, LetsNeighboursOverlapByRoundingAlongASlantedWall) {
@@ -438,7 +438,7 @@ TEST(LayoutCheck, LetsNeighboursOverlapByRoundingAlongASlantedWall) {
 
     // 1 cm further east, the overlap counts.
     layout.mFootprints[layout.mFootprints.size() - 2].mOutline[2].mEast += MetresToGu(0.01);
-    EXPECT_EQ(Mistakes(layout), Lines{"Footprint 12 and Footprint 13 overlap"});
+    EXPECT_EQ(Mistakes(layout), Lines{"Footprint 13 and Footprint 14 overlap"});
 }
 
 TEST(LayoutCheck, LetsAFootprintReachFourGridUnitsOutsideItsLotAlongAStraightWall) {

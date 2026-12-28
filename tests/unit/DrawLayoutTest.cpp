@@ -108,7 +108,8 @@ TEST(DrawLayout, DrawsFromTheDistrictsUpToTheFootprints) {
         // The church, on the Lot with an Amenity.
         {.mKind = ShapeKind::Area, .mColour = kLayoutColours.mAmenityBuilding, .mLineCount = 1},
         {.mKind = ShapeKind::Area, .mColour = main, .mLineCount = 1},
-        // The side wing, the garage and the shed.
+        // The side wing, the garage, the shed and the bay.
+        {.mKind = ShapeKind::Area, .mColour = other, .mLineCount = 1},
         {.mKind = ShapeKind::Area, .mColour = other, .mLineCount = 1},
         {.mKind = ShapeKind::Area, .mColour = other, .mLineCount = 1},
         {.mKind = ShapeKind::Area, .mColour = other, .mLineCount = 1},

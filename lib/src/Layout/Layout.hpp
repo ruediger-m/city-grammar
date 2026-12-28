@@ -117,6 +117,9 @@ enum class BuildingPart : std::uint8_t {
     Garage,
     /// A shed.
     Shed,
+    /// A bay: a small building on the side of another one, whose storeys, heights and roof it
+    /// copies.
+    Bay,
 };
 
 /// Which way a wall faces, in the order of the words of the fact `wall.faces`.
