@@ -153,18 +153,6 @@ GlbScene SceneOf(const std::vector<MadeWall>& walls) {
     return scene;
 }
 
-// Adds an area of `colour` with the ring `points` to `plan`.
-void AddArea(CityGrammar::Plan& plan, CityGrammar::Rgb8 colour,
-             const std::vector<CityGrammar::Point>& points) {
-    const auto line = static_cast<std::uint32_t>(plan.mLines.size());
-    plan.mLines.push_back({.mFirst = static_cast<std::uint32_t>(plan.mPoints.size()),
-                           .mCount = static_cast<std::uint32_t>(points.size())});
-    plan.mPoints.insert(plan.mPoints.end(), points.begin(), points.end());
-    plan.mShapes.push_back({.mKind = CityGrammar::ShapeKind::Area,
-                            .mColour = colour,
-                            .mLines = {.mFirst = line, .mCount = 1}});
-}
-
 // The walls from the front, side by side, in `detail`: the faces that look out, the nearer over
 // the further. With LevelOfDetail::WallsAndRoofs, the plain walls only.
 CityGrammar::Plan PictureOf(const std::vector<MadeWall>& walls, LevelOfDetail detail) {
@@ -175,11 +163,11 @@ CityGrammar::Plan PictureOf(const std::vector<MadeWall>& walls, LevelOfDetail de
     for (const MadeWall& wall : walls) {
         const Example& example = wall.mExample;
         const double westM = eastM;
-        AddArea(plan, Colours()[example.mLook.mWallColour].mRgb,
-                {{westM, 0.0},
-                 {westM + example.mLengthM, 0.0},
-                 {westM + example.mLengthM, example.mEavesM},
-                 {westM, example.mEavesM}});
+        FacadeTools::AddArea(plan, Colours()[example.mLook.mWallColour].mRgb,
+                             {{westM, 0.0},
+                              {westM + example.mLengthM, 0.0},
+                              {westM + example.mLengthM, example.mEavesM},
+                              {westM, example.mEavesM}});
         highestM = std::max(highestM, example.mEavesM);
         eastM += example.mLengthM + kGapM;
         if (detail == LevelOfDetail::WallsAndRoofs) {
@@ -210,7 +198,7 @@ CityGrammar::Plan PictureOf(const std::vector<MadeWall>& walls, LevelOfDetail de
                 ring.push_back({westM + static_cast<double>(mesh.mPoints[p].mPosition[0]),
                                 static_cast<double>(mesh.mPoints[p].mPosition[1])});
             }
-            AddArea(plan, Colours()[part != nullptr ? part->mColour : 0].mRgb, ring);
+            FacadeTools::AddArea(plan, Colours()[part != nullptr ? part->mColour : 0].mRgb, ring);
         }
     }
     plan.mArea = {

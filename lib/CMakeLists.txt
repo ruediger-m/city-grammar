@@ -28,6 +28,8 @@ target_sources(
         src/Export/Glb.hpp
         src/Export/Map.cpp
         src/Export/Map.hpp
+        src/Facades/Church.cpp
+        src/Facades/Church.hpp
         src/Facades/Facade.cpp
         src/Facades/Facade.hpp
         src/Facades/FacadeShapes.cpp
@@ -38,8 +40,12 @@ target_sources(
         src/Facades/GablesAndRoof.hpp
         src/Facades/RoofSide.cpp
         src/Facades/RoofSide.hpp
+        src/Facades/Solids.cpp
+        src/Facades/Solids.hpp
         src/Facades/SurfaceRules.cpp
         src/Facades/SurfaceRules.hpp
+        src/Facades/Turret.cpp
+        src/Facades/Turret.hpp
         src/Facades/WallFrame.cpp
         src/Facades/WallFrame.hpp
         src/Geometry/Bounds.cpp

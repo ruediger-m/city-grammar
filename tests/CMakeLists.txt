@@ -17,6 +17,9 @@ add_executable(
     unit/Buildings/TriangulateTest.cpp
     unit/DrawLayoutTest.cpp
     unit/ExecutorTest.cpp
+    unit/Facades/ChurchChecks.hpp
+    unit/Facades/ChurchTest.cpp
+    unit/Facades/ExampleChurches.hpp
     unit/Facades/ExampleWalls.hpp
     unit/Facades/FacadeChecks.hpp
     unit/Facades/FacadeShapesTest.cpp
@@ -187,6 +190,17 @@ add_executable(
 target_include_directories(city-grammar-whole-buildings-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-whole-buildings-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-whole-buildings-glb)
+
+# Writes the churches of the tests, each with each top, and a town hall with its turret into one
+# GLB file, to look at by hand, and with `pictures` draws them from the front and the side as PNG
+# files. Not a test: city-grammar-churches-glb <file.glb> [pictures <beginning>].
+add_executable(
+    city-grammar-churches-glb tools/ChurchesGlb.cpp tools/FacadeTools.hpp
+        unit/Facades/ExampleChurches.hpp unit/Facades/ExampleWalls.hpp
+)
+target_include_directories(city-grammar-churches-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-churches-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-churches-glb)
 
 # Says how long Placement takes on one thread for 5,000 random Lots and Blocks of each of the four
 # Rule Files of the Eras. Not a test: city-grammar-placement-speed.
