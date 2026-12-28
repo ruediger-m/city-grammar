@@ -23,10 +23,11 @@ namespace CityGrammar::Detail {
 /// follows from the Lots alone. It appends the results in Lot order (AddLotPlacement), turning
 /// each Lot's indices into the Layout's, and changes nothing that is already there (ADR 0005).
 ///
-/// Then, for the new Footprints only, one task per Footprint, it works out for each edge:
-/// - mSharedWalls: whether its middle lies on another Footprint grown by kRoundingGu, on its own
-///   Lot or another, of this District or an older one, as for buildings that overlap in
-///   CheckLayout;
+/// Then, for the new Footprints only, it grows them and the older ones near them by kRoundingGu,
+/// one task each, and works out, one task per new Footprint, for each edge:
+/// - mSharedWalls: whether its middle lies inside another Footprint grown by kRoundingGu, not on
+///   its edge, on its own Lot or another, of this District or an older one, as for buildings that
+///   overlap in CheckLayout;
 /// - mNeighbourEavesGu: for a shared edge, the eaves height of that Footprint, the first of them in
 ///   the Layout when there are several; std::nullopt for any other edge;
 /// - mFaces: WallFace::Street when its middle lies on StreetReach, else WallFace::Neighbour when it

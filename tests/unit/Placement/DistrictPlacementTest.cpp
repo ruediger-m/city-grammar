@@ -335,6 +335,50 @@ TEST(DistrictPlacement, GivesRowHousesOnNeighbouringLotsSharedWallsWithTheNeighb
     EXPECT_EQ(checked, 3U);
 }
 
+TEST(DistrictPlacement, SharesAWallOnlyWhereItsMiddleLiesInsideTheOtherFootprintGrownByRounding) {
+    const std::optional<RuleFile> file = ReadRules("gruenderzeit.toml");
+    ASSERT_TRUE(file.has_value());
+    const std::array<KindSpec, 1> kinds = {
+        KindSpec{.mDistrictKind = "tenements", .mWidthM = 18, .mDepthM = 40, .mCount = 5}};
+    const Layout empty = MakeDistricts(file->mEra, kinds);
+    // The back of the front building on Lot 2, at north 20.5, faces the courtyard on its own.
+    Layout alone = empty;
+    ASSERT_TRUE(PlaceAll(alone, *file, nullptr));
+    const std::vector<std::size_t> fronts = OnLot(alone, 2, BuildingPart::MainBuilding);
+    ASSERT_EQ(fronts.size(), 1U);
+    const Footprint& front = alone.mFootprints[fronts[0]];
+    const std::size_t back = EdgeNear(front, 51, 20.5);
+    const GridPoint& from = front.mOutline[back];
+    const GridPoint& to = front.mOutline[(back + 1) % front.mOutline.size()];
+    ASSERT_EQ(from.mNorth, to.mNorth);
+    ASSERT_EQ((from.mEast + to.mEast) % 2, 0);
+    const std::int64_t middleEastGu = (from.mEast + to.mEast) / 2;
+    ASSERT_EQ(front.mFaces[back], WallFace::Courtyard);
+    // An older building north of it, its south side kRoundingGu away and one unit less: grown by
+    // kRoundingGu, the middle lies on its edge, then inside it.
+    constexpr std::int64_t kOlderEavesGu = 12'345;
+    for (const auto& [gapGu, shared] :
+         {std::pair{kRoundingGu, false}, std::pair{kRoundingGu - 1, true}}) {
+        SCOPED_TRACE(gapGu);
+        const std::int64_t southGu = from.mNorth + gapGu;
+        Layout layout = empty;
+        layout.mFootprints.push_back(Footprint{
+            .mLot = 2,
+            .mOutline = {GridPoint{.mEast = middleEastGu - 1000, .mNorth = southGu},
+                         GridPoint{.mEast = middleEastGu + 1000, .mNorth = southGu},
+                         GridPoint{.mEast = middleEastGu + 1000, .mNorth = southGu + 2000},
+                         GridPoint{.mEast = middleEastGu - 1000, .mNorth = southGu + 2000}},
+            .mEavesHeightGu = kOlderEavesGu});
+        ASSERT_TRUE(PlaceAll(layout, *file, nullptr));
+        const Footprint& placed = layout.mFootprints[fronts[0] + 1];
+        ASSERT_EQ(placed.mOutline, front.mOutline);
+        EXPECT_EQ(placed.mSharedWalls[back], shared);
+        EXPECT_EQ(placed.mNeighbourEavesGu[back],
+                  shared ? std::optional<std::int64_t>(kOlderEavesGu) : std::nullopt);
+        EXPECT_EQ(placed.mFaces[back], shared ? WallFace::Neighbour : WallFace::Courtyard);
+    }
+}
+
 TEST(DistrictPlacement, TurnsTheFrontOfATenementAtTheStreetToTheStreetAndItsSidesToTheNeighbours) {
     const std::optional<RuleFile> file = ReadRules("gruenderzeit.toml");
     ASSERT_TRUE(file.has_value());

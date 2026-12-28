@@ -100,7 +100,7 @@ void FinishFootprints(Layout& layout, std::size_t first, const BoundedRings& rea
             const GridPoint& from = outline[edge];
             const GridPoint& to = outline[(edge + 1) % edges];
             for (const std::size_t other : near[task]) {
-                if (MiddleOnLand(grown[other], from, to)) {
+                if (MiddleInsideLand(grown[other], from, to)) {
                     footprint.mSharedWalls[edge] = true;
                     footprint.mNeighbourEavesGu[edge] = footprints[other].mEavesHeightGu;
                     break;
