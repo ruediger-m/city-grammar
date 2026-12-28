@@ -37,7 +37,7 @@ namespace CityGrammar::Detail {
 /// that is no rule, with their conditions and chances. A rule counts when `Lot` in `placement`, or
 /// `StreetWall`, `CourtyardWall`, `Gable`, `StreetRoof` or `CourtyardRoof` in `buildings`, reaches
 /// it, also through other rules, whether or not its conditions can be true. A choice counts when
-/// something that counts names it, also through other choices.
+/// something that counts names it. A choice can't name another choice, as RuleFile.cpp checks.
 [[nodiscard]] std::vector<std::size_t> DistrictKindsUsing(const RuleFile& file,
                                                           std::size_t slider) noexcept;
 

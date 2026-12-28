@@ -594,6 +594,11 @@ side = { per = "lot", from = "p: left | rest: right" }
 [side_choice.placement]
 Lot = "across from side { 10: Front | rest: Green }"
 
+[choice_in_value.choices]
+w = { per = "district", from = "p: 10 | rest: 12" }
+[choice_in_value]
+streets = { technique = "grid", width = "w" }
+
 [street_wall.buildings]
 StreetWall = "across { s: Window | rest: Plain }"
 
@@ -675,7 +680,7 @@ TEST(DistrictKindsUsing, FindsASliderInEachPlaceThatCounts) {
                                           "no_replaced_base"}));
     EXPECT_EQ(UsersOf(*file, "p"),
               (Names{"lots_case", "amenity_tower", "storeys_chance", "roof_shares", "wall_colour",
-                     "lot_chance", "rule_choice", "side_choice"}));
+                     "lot_chance", "rule_choice", "side_choice", "choice_in_value"}));
     EXPECT_EQ(UsersOf(*file, "unused"), Names{});
 }
 

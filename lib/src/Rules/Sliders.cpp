@@ -186,7 +186,8 @@ public:
         WalkAlwaysCounted();
         WalkRules(kind.mPlacementRules, std::array<std::string_view, 1>{"Lot"});
         WalkRules(kind.mBuildingsRules, kBuildingsStarts);
-        // Choices reach other choices, but nothing else that the walks above don't.
+        // The choices last, once each: their shares name only Sliders and facts, never another
+        // choice or a rule.
         while (!mPendingChoices.empty()) {
             const std::size_t choice = mPendingChoices.back();
             mPendingChoices.pop_back();
