@@ -106,7 +106,8 @@ inline bool IsStrictlyConvex(const Ring& ring) {
     return true;
 }
 
-/// The outline of a Lot in its own frame, counter-clockwise from the west end of its front.
+/// The outline of a Lot in its own frame, counter-clockwise from the west end of its front: of a
+/// Block that stays whole when `whole`, which is larger, else of a Lot that a Block has more of.
 inline std::vector<PointM> Outline(Draws& draws, bool whole) {
     const double widthM = whole ? draws.Between(30.0, 140.0) : draws.Between(6.0, 40.0);
     const double depthM = whole ? draws.Between(25.0, 100.0) : draws.Between(15.0, 70.0);
