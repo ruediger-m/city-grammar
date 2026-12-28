@@ -1,5 +1,7 @@
 #pragma once
 
+#include "unit/XmlChecks.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -58,17 +60,9 @@ struct Element {
 
 namespace Detail {
 
-inline bool IsNameStart(char c) {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == ':';
-}
-
-inline bool IsNameChar(char c) {
-    return IsNameStart(c) || (c >= '0' && c <= '9') || c == '-' || c == '.';
-}
-
-inline bool IsSpace(char c) {
-    return c == ' ' || c == '\n' || c == '\t' || c == '\r';
-}
+using XmlChecks::Detail::IsNameChar;
+using XmlChecks::Detail::IsNameStart;
+using XmlChecks::Detail::IsSpace;
 
 // Appends a code point as UTF-8.
 inline void AppendUtf8(std::string& text, std::uint32_t code) {
