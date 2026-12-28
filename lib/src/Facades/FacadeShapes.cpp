@@ -75,8 +75,8 @@ struct Rect {
     double mBottomM = 0.0;
     double mTopM = 0.0;
 
-    [[nodiscard]] double Width() const noexcept { return mRightM - mLeftM; }
-    [[nodiscard]] double Height() const noexcept { return mTopM - mBottomM; }
+    [[nodiscard]] double WidthM() const noexcept { return mRightM - mLeftM; }
+    [[nodiscard]] double HeightM() const noexcept { return mTopM - mBottomM; }
     [[nodiscard]] Rect Grown(double byM) const noexcept {
         return {mLeftM - byM, mRightM + byM, mBottomM - byM, mTopM + byM};
     }
@@ -136,8 +136,8 @@ public:
         } else if (shape == "Balcony") {
             AddBalcony(piece);
         } else if (shape == "Cornice") {
-            const double height = piece.mTopM - piece.mBottomM;
-            AddBox(mColours.mLightTrim, PieceRect(piece), 0.0, std::min(height, kWidestCorniceM));
+            const double heightM = piece.mTopM - piece.mBottomM;
+            AddBox(mColours.mLightTrim, PieceRect(piece), 0.0, std::min(heightM, kWidestCorniceM));
         } else if (shape == "Band") {
             AddBox(mColours.mLightTrim, PieceRect(piece), 0.0, kBandM);
         }
@@ -153,7 +153,7 @@ private:
 
     // Whether a rectangle is large enough to be a face.
     static bool HasArea(const Rect& rect) noexcept {
-        return rect.Width() >= kLeastFaceSideM && rect.Height() >= kLeastFaceSideM;
+        return rect.WidthM() >= kLeastFaceSideM && rect.HeightM() >= kLeastFaceSideM;
     }
 
     // A face of `colour` that looks out, `outM` in front of the wall.
@@ -175,27 +175,31 @@ private:
         if (!HasArea(rect) || frontM - backM < kLeastFaceSideM) {
             return;
         }
-        const double l = rect.mLeftM;
-        const double r = rect.mRightM;
-        const double b = rect.mBottomM;
-        const double t = rect.mTopM;
+        const double leftM = rect.mLeftM;
+        const double rightM = rect.mRightM;
+        const double bottomM = rect.mBottomM;
+        const double topM = rect.mTopM;
         AddFront(colour, rect, frontM);
-        mFaces.push_back(WallFace{.mColour = colour,
-                                  .mSide = FaceSide::Top,
-                                  .mCorners = {WallPoint{l, t, backM}, WallPoint{l, t, frontM},
-                                               WallPoint{r, t, frontM}, WallPoint{r, t, backM}}});
-        mFaces.push_back(WallFace{.mColour = colour,
-                                  .mSide = FaceSide::Bottom,
-                                  .mCorners = {WallPoint{l, b, backM}, WallPoint{r, b, backM},
-                                               WallPoint{r, b, frontM}, WallPoint{l, b, frontM}}});
-        mFaces.push_back(WallFace{.mColour = colour,
-                                  .mSide = FaceSide::Left,
-                                  .mCorners = {WallPoint{l, b, backM}, WallPoint{l, b, frontM},
-                                               WallPoint{l, t, frontM}, WallPoint{l, t, backM}}});
-        mFaces.push_back(WallFace{.mColour = colour,
-                                  .mSide = FaceSide::Right,
-                                  .mCorners = {WallPoint{r, b, backM}, WallPoint{r, t, backM},
-                                               WallPoint{r, t, frontM}, WallPoint{r, b, frontM}}});
+        mFaces.push_back(WallFace{
+            .mColour = colour,
+            .mSide = FaceSide::Top,
+            .mCorners = {WallPoint{leftM, topM, backM}, WallPoint{leftM, topM, frontM},
+                         WallPoint{rightM, topM, frontM}, WallPoint{rightM, topM, backM}}});
+        mFaces.push_back(WallFace{
+            .mColour = colour,
+            .mSide = FaceSide::Bottom,
+            .mCorners = {WallPoint{leftM, bottomM, backM}, WallPoint{rightM, bottomM, backM},
+                         WallPoint{rightM, bottomM, frontM}, WallPoint{leftM, bottomM, frontM}}});
+        mFaces.push_back(WallFace{
+            .mColour = colour,
+            .mSide = FaceSide::Left,
+            .mCorners = {WallPoint{leftM, bottomM, backM}, WallPoint{leftM, bottomM, frontM},
+                         WallPoint{leftM, topM, frontM}, WallPoint{leftM, topM, backM}}});
+        mFaces.push_back(WallFace{
+            .mColour = colour,
+            .mSide = FaceSide::Right,
+            .mCorners = {WallPoint{rightM, bottomM, backM}, WallPoint{rightM, topM, backM},
+                         WallPoint{rightM, topM, frontM}, WallPoint{rightM, bottomM, frontM}}});
     }
 
     // The window of a `Window` in `piece`, or none when it is too small: as wide as the building's
@@ -229,7 +233,7 @@ private:
             return;
         }
         AddFront(frame, window.Grown(kWindowFrameM), kFrameOutM);
-        if (frame == mColours.mDarkFrame && window.Width() < kNarrowWindowM) {
+        if (frame == mColours.mDarkFrame && window.WidthM() < kNarrowWindowM) {
             AddFront(mColours.mGlass, panes, kPaneOutM);
             return;
         }
@@ -237,8 +241,8 @@ private:
         const std::array<std::array<double, 2>, 2> columns = {
             {{panes.mLeftM, middleM - (kPaneGapM / 2.0)},
              {middleM + (kPaneGapM / 2.0), panes.mRightM}}};
-        const bool tall = frame == mColours.mWhiteFrame && window.Height() > kTallWindowM;
-        const double cutM = window.mBottomM + (kTallCutShare * window.Height());
+        const bool tall = frame == mColours.mWhiteFrame && window.HeightM() > kTallWindowM;
+        const double cutM = window.mBottomM + (kTallCutShare * window.HeightM());
         for (const auto& [leftM, rightM] : columns) {
             if (tall) {
                 AddFront(mColours.mGlass,
@@ -254,7 +258,7 @@ private:
     // A shutter on each side of `window`, kShutterGapM away, as high as it and half as wide, when
     // they fit in `piece`.
     void AddShutters(const Rect& window, const ShapePiece& piece) {
-        const double widthM = window.Width() / 2.0;
+        const double widthM = window.WidthM() / 2.0;
         const double leftM = window.mLeftM - kShutterGapM - widthM;
         const double rightM = window.mRightM + kShutterGapM + widthM;
         if (leftM < piece.mLeftM || rightM > piece.mRightM) {
@@ -309,8 +313,8 @@ private:
     // A brace kBraceM wide from the bottom left corner of `inner` to its top right one, cut off
     // level at its bottom and top. Nothing when `inner` is too small for it.
     void AddBrace(const Rect& inner) {
-        const double runM = inner.Width();
-        const double riseM = inner.Height();
+        const double runM = inner.WidthM();
+        const double riseM = inner.HeightM();
         if (riseM <= kBraceM) {
             return;
         }
@@ -356,7 +360,7 @@ private:
             return;
         }
         AddFront(frame, frameRect, kFrameOutM);
-        const double glassM = topM - (kDoorGlassShare * door.Height());
+        const double glassM = topM - (kDoorGlassShare * door.HeightM());
         AddFront(mColours.mDoor, {door.mLeftM, door.mRightM, bottomM, glassM}, kPaneOutM);
         AddFront(gateway ? mColours.mDoor : mColours.mGlass,
                  {door.mLeftM, door.mRightM, glassM, topM}, kPaneOutM);
@@ -366,7 +370,7 @@ private:
     void AddShops(const ShapePiece& piece) {
         const Rect frame{piece.mLeftM + kShopSideM, piece.mRightM - kShopSideM,
                          piece.mFloorM + kShopBottomM, piece.mTopM - kShopTopM};
-        if (frame.Width() < kLeastShopM || frame.Height() < kLeastShopM) {
+        if (frame.WidthM() < kLeastShopM || frame.HeightM() < kLeastShopM) {
             return;
         }
         const std::size_t frameColour = mSettings.mLook.mFrameColour;
@@ -380,9 +384,9 @@ private:
         }
         AddFront(frameColour, frame, kFrameOutM);
         const double panes =
-            std::ceil((inner.Width() + kShopPaneGapM) / (kWidestShopPaneM + kShopPaneGapM));
+            std::ceil((inner.WidthM() + kShopPaneGapM) / (kWidestShopPaneM + kShopPaneGapM));
         const auto count = static_cast<std::size_t>(std::max(panes, 1.0));
-        const double paneM = (inner.Width() - (static_cast<double>(count - 1) * kShopPaneGapM)) /
+        const double paneM = (inner.WidthM() - (static_cast<double>(count - 1) * kShopPaneGapM)) /
                              static_cast<double>(count);
         for (std::size_t i = 0; i < count; ++i) {
             const double leftM = inner.mLeftM + (static_cast<double>(i) * (paneM + kShopPaneGapM));
@@ -402,7 +406,7 @@ private:
         }
         const Rect tall{window->mLeftM, window->mRightM, piece.mFloorM + kBalconyWindowM,
                         window->mTopM};
-        if (tall.Height() < kLeastFaceSideM) {
+        if (tall.HeightM() < kLeastFaceSideM) {
             return;
         }
         AddWindow(tall);
