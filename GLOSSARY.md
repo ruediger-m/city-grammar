@@ -66,6 +66,10 @@ _Avoid_: Twin, double lot, semi
 A building in its own right, not a shed, annex, side wing or rear building of another one. Several can share a **Lot**, churches and schools count too, and the size of a **Settlement** is counted in them.
 _Avoid_: House (on its own), structure
 
+**Bay**:
+A small building that stands against the wall of another one and copies its storeys, heights and roof. It belongs to the **Main Building** it touches, or to the one that the side wing or rear building it touches belongs to.
+_Avoid_: Oriel, extension
+
 **Amenity**:
 Something a **Settlement** has for everyone, not for one household, such as a square, a park, a church or a school. It takes a **Lot**, a **Block** or more, and its building, if it has one, is a **Main Building**. On the **Plan**, its building has a colour of its own.
 _Avoid_: Special building, public place, facility
