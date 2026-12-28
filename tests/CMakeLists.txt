@@ -81,8 +81,8 @@ add_executable(
     unit/Roofs/StraightSkeletonPropertiesTest.cpp
     unit/Roofs/StraightSkeletonTest.cpp
     unit/Rules/BuildingLookTest.cpp
-    unit/Rules/BuiltInRuleFilesTest.cpp
     unit/Rules/BuildingValuesTest.cpp
+    unit/Rules/BuiltInRuleFilesTest.cpp
     unit/Rules/ColoursTest.cpp
     unit/Rules/CutSizesTest.cpp
     unit/Rules/EraRuleFilesTest.cpp

@@ -911,13 +911,15 @@ std::string ReplacedEverywhere(std::string text, std::string_view from, std::str
     return text;
 }
 
-// How many buildings Lot 0 of two corner Lots 14 x 32 m of District Kind `kind` gets in 40 seeds,
-// and how many of them are longer than 12 m along either street.
+// How many buildings a corner Lot gets, and how many of them are longer than 12 m along either
+// street.
 struct CornerBuildings {
     std::size_t mBuildings = 0;
     std::size_t mLonger = 0;
 };
 
+// The buildings of Lot 0 of two corner Lots 14 x 32 m of District Kind `kind`, counted over 40
+// seeds.
 CornerBuildings CountCornerBuildings(const RuleFile& file, const std::string& kind) {
     const Layout layout = WithWestStreet(MakeLots(
         {.mDistrictKind = kind, .mCount = 2, .mWidthM = 14, .mDepthM = 32, .mPartners = false}));
