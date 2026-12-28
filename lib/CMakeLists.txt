@@ -38,6 +38,11 @@ target_sources(
         src/Geometry/Predicates.hpp
         src/Geometry/Rings.cpp
         src/Geometry/Rings.hpp
+        src/Ground/FlatArea.cpp
+        src/Ground/FlatArea.hpp
+        src/Ground/GroundMesh.hpp
+        src/Ground/Trees.cpp
+        src/Ground/Trees.hpp
         src/Layout/Layout.hpp
         src/Layout/LayoutCheck.cpp
         src/Layout/LayoutCheck.hpp
@@ -98,6 +103,9 @@ city_grammar_compiler_settings(city-grammar)
 find_package(Threads REQUIRED)
 # Clipper2 joins, cuts and offsets polygons. Only src/Geometry/Clipper.cpp includes it.
 find_package(Clipper2 CONFIG REQUIRED)
+# earcut cuts flat areas into triangles. Only src/Ground/FlatArea.cpp includes it. It is
+# header-only.
+find_package(earcut_hpp CONFIG REQUIRED)
 # lodepng writes PNGs. Only src/Plan/Png.cpp includes it.
 find_package(lodepng CONFIG REQUIRED)
 # toml++ reads Rule Files. Only src/Rules/RuleFile.cpp includes it. Errors come back as values, never
@@ -113,7 +121,8 @@ set_source_files_properties(
         "TOML_EXCEPTIONS=0;TOML_IMPLEMENTATION;TOML_ENABLE_FORMATTERS=0;TOML_MAX_NESTED_VALUES=32"
 )
 target_link_libraries(
-    city-grammar PRIVATE Threads::Threads Clipper2::Clipper2 lodepng tomlplusplus::tomlplusplus
+    city-grammar PRIVATE Threads::Threads Clipper2::Clipper2 earcut_hpp::earcut_hpp lodepng
+        tomlplusplus::tomlplusplus
 )
 
 add_library(city-grammar-internal INTERFACE)
