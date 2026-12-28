@@ -140,8 +140,8 @@ std::optional<double> ScaleBarOf(const Plan& plan) {
     return bar.back().mEast - bar.front().mEast;
 }
 
-// A Layout of seven Districts side by side, each 40 m wide, with a Block, a Lot and on it a Main
-// Building and a side wing, in the Eras in this order.
+// A Layout of one District for each of `eras`, in this order, side by side and each 40 m wide,
+// with a Block, a Lot and on it a Main Building and a side wing.
 Layout LayoutOfEras(const std::vector<std::string>& eras) {
     Layout layout;
     for (std::size_t i = 0; i < eras.size(); ++i) {
@@ -251,7 +251,7 @@ TEST(DrawLayout, ColoursEachBuildingByTheEraOfItsDistrict) {
 }
 
 TEST(DrawLayout, GivesOtherErasTheirColoursInTurnInTheOrderTheDistrictsNameThem) {
-    // Seven Districts: the three Eras with colours of their own, four others, and one of the
+    // Eight Districts: the three Eras with colours of their own, four others, and one of the
     // others again.
     const Layout layout = LayoutOfEras({"Baroque", "Contemporary", "Medieval", "Pre-industrial",
                                         "Baroque", "Modernist", "Gründerzeit", "Postmodern"});
