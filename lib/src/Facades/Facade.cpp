@@ -95,7 +95,10 @@ Storeys StoreysOf(const FactValues& facts) noexcept {
                    .mCount = storeys >= 1.0 ? static_cast<std::size_t>(storeys) : 1};
 }
 
-// Carries out the rules of `buildings` on one wall, and collects the faces of its Shapes.
+// Carries out the rules of `buildings` on one wall, and collects the faces of its Shapes. The way
+// it tries the cases of a rule, reports a mistake and reads a side follows Placement's Lot, which
+// keeps its own copy for now: Placement comes after Facades among the layers, and may share this
+// once it uses CutSizesOf too.
 class WallRules {
 public:
     WallRules(Evaluator& evaluator, const DistrictKind& kind, const FactValues& facts,
