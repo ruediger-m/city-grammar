@@ -22,6 +22,11 @@ namespace CityGrammar::Detail {
 
 namespace {
 
+// The index in Facts() of `fact`, an entry of it.
+std::size_t IndexOf(const Fact& fact) noexcept {
+    return static_cast<std::size_t>(&fact - Facts().data());
+}
+
 // A roll in [0, 100) from a hash.
 double Roll(std::uint64_t hash) noexcept {
     return ToUnitDouble(hash) * 100.0;
@@ -95,8 +100,7 @@ void FactValues::Set(std::string_view name, FactValue value) noexcept {
                             "a fact with words gets one of its words");
         break;
     }
-    const auto index = static_cast<std::size_t>(fact - Facts().data());
-    mValues[index] = std::move(value);
+    mValues[IndexOf(*fact)] = std::move(value);
 }
 
 const FactValue& FactValues::Get(std::size_t fact) const noexcept {
@@ -104,6 +108,12 @@ const FactValue& FactValues::Get(std::size_t fact) const noexcept {
                         "the place has the fact");
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access): asserted above, as the comment says.
     return *mValues[fact];
+}
+
+const FactValue& FactValues::Get(std::string_view name) const noexcept {
+    const Fact* fact = FindFact(name);
+    CITY_GRAMMAR_ASSERT(fact != nullptr, "the fact exists");
+    return Get(fact != nullptr ? IndexOf(*fact) : mValues.size());
 }
 
 NumberOrWord PickShare(const Shares& shares, std::span<const SliderDefinition> sliders,

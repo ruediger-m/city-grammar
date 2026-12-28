@@ -69,8 +69,13 @@ target_sources(
         src/Roofs/RoofProfiles.hpp
         src/Roofs/StraightSkeleton.cpp
         src/Roofs/StraightSkeleton.hpp
+        src/Rules/BuildingLook.cpp
+        src/Rules/BuildingLook.hpp
         src/Rules/BuildingValues.cpp
         src/Rules/BuildingValues.hpp
+        src/Rules/CaseValues.hpp
+        src/Rules/Colours.cpp
+        src/Rules/Colours.hpp
         src/Rules/Evaluation.cpp
         src/Rules/Evaluation.hpp
         src/Rules/Facts.cpp

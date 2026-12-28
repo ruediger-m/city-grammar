@@ -1,5 +1,7 @@
 #include "Rules/RuleFile.hpp"
 
+#include "Basics/Assert.hpp"
+#include "Rules/Colours.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/Notation.hpp"
 #include "Rules/Suggestion.hpp"
@@ -248,6 +250,25 @@ constexpr std::array<std::string_view, 10> kDistrictKindKeys = {
 constexpr std::array<std::string_view, 8> kPlacementKeys = {
     "storeys",     "storeys_at_most",     "roof",          "roof_pitch",
     "base_height", "ground_floor_height", "storey_height", "attic_height"};
+// The keys of `buildings` that say how a building looks, besides its rules: the five colours, then
+// the six sizes.
+constexpr std::array<std::string_view, 11> kBuildingsKeys = {
+    "wall_colour",   "ground_floor_colour", "roof_colour",   "upper_roof_colour",
+    "frame_colour",  "eaves_overhang",      "plinth_height", "window_width",
+    "window_height", "window_sill",         "set_back_floor"};
+// The index of `key` in kBuildingsKeys. A name that it lacks doesn't compile, because
+// AssertionFailed can't be called in a constant expression.
+consteval std::size_t LookKey(std::string_view key) {
+    const auto found = std::ranges::find(kBuildingsKeys, key);
+    if (found == kBuildingsKeys.end()) {
+        AssertionFailed(__FILE__, __LINE__, "LookKey", "a key of kBuildingsKeys");
+    }
+    return static_cast<std::size_t>(found - kBuildingsKeys.begin());
+}
+// The facts of Buildings that are not about a whole building, which these keys can't ask about.
+constexpr std::array<std::string_view, 3> kFactsOfParts = {"storey.number", "storey.top",
+                                                           "wall.faces"};
+constexpr std::array<std::string_view, 2> kFrameColours = {"white_frame", "dark_frame"};
 constexpr std::array<std::string_view, 2> kChoiceKeys = {"per", "from"};
 constexpr std::array<std::string_view, 3> kCaseKeys = {"do", "when", "chance"};
 constexpr std::array<std::string_view, 2> kBelongsKeys = {"when", "share"};
@@ -293,6 +314,15 @@ std::vector<std::string> FactsEverywhere() {
             names.emplace_back(fact.mName);
         }
     }
+    return names;
+}
+
+// The facts of Buildings that are about a whole building.
+std::vector<std::string> FactsOfAWholeBuilding() {
+    std::vector<std::string> names = FactsIn(Section::Buildings);
+    std::erase_if(names, [](const std::string& name) {
+        return std::ranges::find(kFactsOfParts, name) != kFactsOfParts.end();
+    });
     return names;
 }
 
@@ -345,14 +375,6 @@ Value WordValue(std::string_view word) {
 
 // ---- What the first pass finds ------------------------------------------------------------------
 
-// The lowest plain number that a key allows.
-enum class Lowest : std::uint8_t {
-    // Any number above 0, such as a slope.
-    AboveZero,
-    // 0 and any number above, such as a height.
-    Zero,
-};
-
 // A key and its value, with the key path that names it.
 struct Entry {
     std::string mName = {};
@@ -377,6 +399,8 @@ struct RawDistrictKind {
     std::optional<Entry> mGroundFloorHeight = {};
     std::optional<Entry> mStoreyHeight = {};
     std::optional<Entry> mAtticHeight = {};
+    // The keys of `buildings` that say how a building looks, in the order of kBuildingsKeys.
+    std::array<std::optional<Entry>, kBuildingsKeys.size()> mLook = {};
     // `main_buildings_per_100_m` or `main_buildings_per_hectare`, whichever stands first.
     std::optional<Entry> mMainBuildingsFit = {};
     std::vector<Entry> mChoices = {};
@@ -417,6 +441,9 @@ RawDistrictKind Merge(const RawDistrictKind& own, const RawDistrictKind& base) {
     takeWhole(merged.mGroundFloorHeight, base.mGroundFloorHeight);
     takeWhole(merged.mStoreyHeight, base.mStoreyHeight);
     takeWhole(merged.mAtticHeight, base.mAtticHeight);
+    for (std::size_t i = 0; i < merged.mLook.size(); ++i) {
+        takeWhole(merged.mLook[i], base.mLook[i]);
+    }
     // Either key of its own replaces the base's, whichever key that has.
     takeWhole(merged.mMainBuildingsFit, base.mMainBuildingsFit);
     merged.mChoices = TakeOverOneByOne(base.mChoices, own.mChoices);
@@ -890,11 +917,16 @@ private:
             } else if (name == "buildings") {
                 if (const toml::table* buildings = TableOf(*key, *node, path)) {
                     for (const auto& [ruleKey, rule] : InFileOrder(*buildings)) {
-                        if (IsRuleName(ruleKey->str())) {
+                        const auto look = std::ranges::find(kBuildingsKeys, ruleKey->str());
+                        if (look != kBuildingsKeys.end()) {
+                            districtKind.mLook.at(
+                                static_cast<std::size_t>(look - kBuildingsKeys.begin())) =
+                                entry(*ruleKey, *rule, Join(path, ruleKey->str()));
+                        } else if (IsRuleName(ruleKey->str())) {
                             districtKind.mBuildingsRules.push_back(
                                 entry(*ruleKey, *rule, Join(path, ruleKey->str())));
                         } else {
-                            ReportUnknownKey(*ruleKey, path, {},
+                            ReportUnknownKey(*ruleKey, path, kBuildingsKeys,
                                              "the name of a rule starts with a capital letter");
                         }
                     }
@@ -1101,6 +1133,7 @@ private:
             readHeight(districtKind.mGroundFloorHeight, "ground_floor_height");
         read.mStoreyHeightM = readHeight(districtKind.mStoreyHeight, "storey_height");
         read.mAtticHeightM = readHeight(districtKind.mAtticHeight, "attic_height");
+        ReadLook(districtKind, scope(FactsOfAWholeBuilding(), all), read);
         Scope placement = scope(FactsIn(Section::Placement), all);
         placement.mSection = Section::Placement;
         placement.mRules = placementRules;
@@ -1117,6 +1150,65 @@ private:
         }
 
         mFailedNames = failedBefore;
+        return read;
+    }
+
+    // ---- How a building looks
+
+    // Reads the keys of `buildings` that say how a building looks into `read`, with the names of
+    // `in`.
+    void ReadLook(const RawDistrictKind& districtKind, const Scope& in, DistrictKind& read) {
+        const auto colour = [&](std::size_t key, std::vector<std::string_view> words) {
+            Cases<WordOrShares<std::size_t>> cases;
+            if (const std::optional<Entry>& entry = districtKind.mLook.at(key)) {
+                cases = ReadCases<WordOrShares<std::size_t>>(
+                    *entry->mNode, entry->mPath, in,
+                    [&](const toml::node& node, const std::string& path, const Scope& scope) {
+                        return ReadColour(node, path, scope, kBuildingsKeys.at(key), words);
+                    });
+            }
+            return cases;
+        };
+        const auto size = [&](std::size_t key, Lowest lowest) {
+            Cases<Calculation> cases;
+            if (const std::optional<Entry>& entry = districtKind.mLook.at(key)) {
+                cases = ReadCases<Calculation>(
+                    *entry->mNode, entry->mPath, in,
+                    [&](const toml::node& node, const std::string& path, const Scope& scope) {
+                        return ReadNumberFrom(node, path, scope, kBuildingsKeys.at(key), lowest);
+                    });
+            }
+            return cases;
+        };
+        const std::vector<std::string_view> walls = ColourNames(ColourUse::Walls);
+        const std::vector<std::string_view> roofs = ColourNames(ColourUse::Roofs);
+        const std::vector<std::string_view> frames(kFrameColours.begin(), kFrameColours.end());
+        read.mWallColour = colour(LookKey("wall_colour"), walls);
+        read.mGroundFloorColour = colour(LookKey("ground_floor_colour"), walls);
+        read.mRoofColour = colour(LookKey("roof_colour"), roofs);
+        read.mUpperRoofColour = colour(LookKey("upper_roof_colour"), roofs);
+        read.mFrameColour = colour(LookKey("frame_colour"), frames);
+        read.mEavesOverhangM = size(LookKey("eaves_overhang"), Lowest::Zero);
+        read.mPlinthHeightM = size(LookKey("plinth_height"), Lowest::Zero);
+        read.mWindowWidthM = size(LookKey("window_width"), Lowest::AboveZero);
+        read.mWindowHeightM = size(LookKey("window_height"), Lowest::AboveZero);
+        read.mWindowSillM = size(LookKey("window_sill"), Lowest::Zero);
+        read.mSetBackFloorM = size(LookKey("set_back_floor"), Lowest::Zero);
+    }
+
+    // A colour out of `words`, names of Colours(), or shares of them, as an index in Colours().
+    // `key` is what the messages call the value. A colour of the program that isn't one of
+    // `words` gets a message that names them, without a suggestion.
+    std::optional<Located<WordOrShares<std::size_t>>>
+    ReadColour(const toml::node& node, const std::string& path, const Scope& scope,
+               std::string_view key, std::span<const std::string_view> words) {
+        std::optional<Located<WordOrShares<std::size_t>>> read =
+            ReadWordOrShares<std::size_t>(node, path, scope, key, words, true);
+        if (read.has_value()) {
+            if (auto* word = std::get_if<std::size_t>(&read->mValue)) {
+                *word = FindColour(words[*word]).value_or(0);
+            }
+        }
         return read;
     }
 
@@ -1517,7 +1609,15 @@ private:
     template <class Word>
     std::optional<Located<WordOrShares<Word>>>
     ReadWordOrShares(const toml::node& node, const std::string& path, const Scope& scope,
-                     std::string_view key, std::span<const std::string_view> words) {
+                     std::string_view key, std::span<const std::string_view> words,
+                     bool colours = false) {
+        // A colour of the program that `words` lack is no typo, so it gets no suggestion.
+        const auto otherColour = [&](std::string_view word) -> std::optional<std::string> {
+            if (!colours || !FindColour(word).has_value()) {
+                return std::nullopt;
+            }
+            return std::format("`{}` is no colour for `{}`, which is {}", word, key, OneOf(words));
+        };
         const std::string expected =
             std::format("`{}` is {}, or shares of these words", key, OneOf(words));
         const std::optional<Text> text = TextOf(node);
@@ -1528,8 +1628,11 @@ private:
         if (text->mText.find(':') == std::string_view::npos) {
             const auto found = std::ranges::find(words, text->mText);
             if (found == words.end()) {
+                const std::optional<std::string> other = otherColour(text->mText);
                 Report(PositionOf(node), path,
-                       WithSuggestion(expected, SuggestName(text->mText, words)));
+                       other.has_value()
+                           ? *other
+                           : WithSuggestion(expected, SuggestName(text->mText, words)));
                 return std::nullopt;
             }
             return Located<WordOrShares<Word>>{.mValue = static_cast<Word>(found - words.begin()),
@@ -1550,6 +1653,10 @@ private:
                 return std::nullopt;
             }
             if (std::ranges::find(words, *word) == words.end()) {
+                if (const std::optional<std::string> other = otherColour(*word)) {
+                    Report(At(*shares, share.mOffset), path, *other);
+                    return std::nullopt;
+                }
                 Report(At(*shares, share.mOffset), path,
                        WithSuggestion(std::format("`{}` is no result for `{}`, which is {}", *word,
                                                   key, OneOf(words)),
@@ -1572,14 +1679,11 @@ private:
             return read;
         }
         const double number = read->mValue.mNumber;
-        if (lowest == Lowest::AboveZero && number <= 0.0) {
+        if (!IsAtLeast(number, lowest)) {
             Report(PositionOf(node), path,
-                   std::format("`{}` must be above 0, not {}", key, NumberText(number)));
-            return std::nullopt;
-        }
-        if (lowest == Lowest::Zero && number < 0.0) {
-            Report(PositionOf(node), path,
-                   std::format("`{}` must be at least 0, not {}", key, NumberText(number)));
+                   std::format("`{}` must be {}, not {}", key,
+                               lowest == Lowest::AboveZero ? "above 0" : "at least 0",
+                               NumberText(number)));
             return std::nullopt;
         }
         return read;

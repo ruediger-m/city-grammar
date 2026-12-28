@@ -24,6 +24,7 @@ using CityGrammar::Detail::ChoicePer;
 using CityGrammar::Detail::Condition;
 using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::Evaluator;
+using CityGrammar::Detail::FactValue;
 using CityGrammar::Detail::FactValues;
 using CityGrammar::Detail::KeyOfPart;
 using CityGrammar::Detail::KeyOfRepeatedPart;
@@ -169,6 +170,14 @@ NumberOrWord Word(const char* word) {
 }
 
 } // namespace
+
+TEST(Evaluation, GetsTheValueOfAFactByItsName) {
+    FactValues facts;
+    facts.Set("building.roof", std::string("gabled"));
+    facts.Set("building.base_height", 0.6);
+    EXPECT_EQ(facts.Get("building.roof"), FactValue(std::string("gabled")));
+    EXPECT_EQ(facts.Get("building.base_height"), FactValue(0.6));
+}
 
 TEST(Evaluation, CalculatesNumbersSlidersAndFacts) {
     EXPECT_EQ(Calculate("2.5"), 2.5);

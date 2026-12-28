@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -117,6 +118,12 @@ enum class RoofKind : std::uint8_t {
 /// The names of the roofs in a Rule File, such as "gabled", in the order of RoofKind. The fact
 /// `building.roof` is one of them.
 [[nodiscard]] std::span<const std::string_view> RoofNames() noexcept;
+
+/// The name of the roof `kind` in a Rule File, such as "gabled".
+[[nodiscard]] std::string_view RoofName(RoofKind kind) noexcept;
+
+/// The roof called `name` in a Rule File, or none when no roof is called so.
+[[nodiscard]] std::optional<RoofKind> FindRoof(std::string_view name) noexcept;
 
 /// A shape that a rule can end in, which the program knows how to build.
 struct Shape {

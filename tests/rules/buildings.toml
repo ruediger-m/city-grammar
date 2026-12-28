@@ -19,6 +19,17 @@ Floor       = [
   { do = "across { repeat 2.7: Window }" },
 ]
 StreetRoof  = "across { repeat 2.7: Dormer }"
+wall_colour         = "40%: cream | 30%: ochre | 20%: sand | 10%: grey"
+ground_floor_colour = [{ when = "building.part is main_building", do = "stone" }]
+roof_colour         = [{ when = "building.roof is mansard", do = "slate" }, { do = "red" }]
+upper_roof_colour   = [{ when = "building.roof is mansard", do = "tin" }]
+frame_colour        = "70%: white_frame | rest: dark_frame"
+eaves_overhang      = 0.5
+plinth_height       = "building.base_height + 0.3"
+window_width        = 1.2
+window_height       = [{ when = "building.storeys >= 4", do = 1.8 }, { do = 1.6 }]
+window_sill         = 0.8
+set_back_floor      = [{ when = "building.depth > 14", do = 2.5 }, { do = 0 }]
 
 [tenements.amenities]
 church = { one_per = 600, where = "square", width = 26, length = 50, tower_height = 37, tower_top = "spire" }
@@ -29,6 +40,9 @@ based_on = "tenements"
 
 [rows.placement]
 roof_pitch = [{ when = "building.roof is hipped", do = 0.9 }, { when = "building.roof is mansard", do = 1.1 }, { do = 0.75 }]
+
+[rows.buildings]
+roof_colour = "anthracite"
 
 [rows.amenities]
 church = { where = "centre", tower_height = [{ when = "rank is big_city", do = 45 }, { do = "30 + 2" }], tower_top = [{ when = "rank is village", do = "saddle_roof" }, { do = "34%: saddle_roof | 33%: pyramid | 33%: onion" }] }

@@ -5,6 +5,7 @@
 
 #include <CityGrammar/Result.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -271,6 +272,19 @@ struct MainBuildingsFit {
     Located<double> mCount = {};
 };
 
+/// The lowest number that a key allows, in the file and as what a calculation gives.
+enum class Lowest : std::uint8_t {
+    /// Any number above 0, such as a slope or the width of a window.
+    AboveZero,
+    /// 0 and any number above, such as a height.
+    Zero,
+};
+
+/// Whether `number` is not below `lowest`.
+[[nodiscard]] constexpr bool IsAtLeast(double number, Lowest lowest) noexcept {
+    return lowest == Lowest::AboveZero ? number > 0.0 : number >= 0.0;
+}
+
 /// The number of storeys: a calculation, or shares whose results are all numbers.
 using Storeys = std::variant<Calculation, Shares>;
 
@@ -313,6 +327,39 @@ struct DistrictKind {
     /// The height of the wall between the top storey and the eaves of its buildings in metres,
     /// empty when the file says nothing.
     Cases<Calculation> mAtticHeightM = {};
+    /// The colour of the walls of its buildings, empty when the file says nothing. Its words, and
+    /// those of the four colours below, are indices in Colours(): a colour for walls here and in
+    /// mGroundFloorColour, one for roofs in mRoofColour and mUpperRoofColour, and `white_frame` or
+    /// `dark_frame` in mFrameColour. The keys of `[kind.buildings]` that say how a building looks,
+    /// these and the six sizes below, may ask about the Sliders, all choices and the facts of
+    /// Buildings but `storey.number`, `storey.top` and `wall.faces`.
+    Cases<WordOrShares<std::size_t>> mWallColour = {};
+    /// The colour of the walls of the ground floor, empty when the file says nothing.
+    Cases<WordOrShares<std::size_t>> mGroundFloorColour = {};
+    /// The colour of the roofs, empty when the file says nothing.
+    Cases<WordOrShares<std::size_t>> mRoofColour = {};
+    /// The colour of the flatter upper part of a mansard roof, and of the yard side and upper part
+    /// of `steep_to_street`, empty when the file says nothing.
+    Cases<WordOrShares<std::size_t>> mUpperRoofColour = {};
+    /// The colour of the window frames, empty when the file says nothing.
+    Cases<WordOrShares<std::size_t>> mFrameColour = {};
+    /// How far the eaves stick out in metres, empty when the file says nothing. A plain number in
+    /// the file, also one in a text, is at least 0, and so are those of mPlinthHeightM,
+    /// mWindowSillM and mSetBackFloorM. Those of mWindowWidthM and mWindowHeightM are above 0.
+    Cases<Calculation> mEavesOverhangM = {};
+    /// The height of the stone base along the foot of the walls in metres, empty when the file
+    /// says nothing.
+    Cases<Calculation> mPlinthHeightM = {};
+    /// The width of a window in metres, empty when the file says nothing.
+    Cases<Calculation> mWindowWidthM = {};
+    /// The height of a window in metres, empty when the file says nothing.
+    Cases<Calculation> mWindowHeightM = {};
+    /// How far the sill of a window lies above its floor in metres, empty when the file says
+    /// nothing.
+    Cases<Calculation> mWindowSillM = {};
+    /// How far an extra floor on a flat roof is set back in metres, 0 for none, empty when the
+    /// file says nothing.
+    Cases<Calculation> mSetBackFloorM = {};
     /// The rules of Placement: those it takes over in their order, then its own.
     std::vector<RuleDefinition> mPlacementRules = {};
     /// The rules of Buildings: those it takes over in their order, then its own.
