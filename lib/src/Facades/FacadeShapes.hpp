@@ -95,4 +95,10 @@ struct ShapeSettings {
 void AddShape(std::string_view shape, const ShapePiece& piece, const ShapeSettings& settings,
               std::vector<WallFace>& faces);
 
+/// Adds the faces of a window whose opening reaches from `leftM` to `rightM` along the wall and
+/// from `bottomM` to `topM` up, all in metres, to `faces`: the frame and panes that a `Window` of
+/// that size has, in the building's frame colour.
+void AddWindowAt(double leftM, double rightM, double bottomM, double topM,
+                 const ShapeSettings& settings, std::vector<WallFace>& faces);
+
 } // namespace CityGrammar::Detail

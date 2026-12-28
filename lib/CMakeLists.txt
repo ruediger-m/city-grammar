@@ -30,6 +30,14 @@ target_sources(
         src/Facades/Facade.hpp
         src/Facades/FacadeShapes.cpp
         src/Facades/FacadeShapes.hpp
+        src/Facades/GablesAndRoof.cpp
+        src/Facades/GablesAndRoof.hpp
+        src/Facades/RoofRegions.cpp
+        src/Facades/RoofRegions.hpp
+        src/Facades/SurfaceRules.cpp
+        src/Facades/SurfaceRules.hpp
+        src/Facades/WallFrame.cpp
+        src/Facades/WallFrame.hpp
         src/Geometry/Clipper.cpp
         src/Geometry/Clipper.hpp
         src/Geometry/Grid.cpp

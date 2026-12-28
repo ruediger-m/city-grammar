@@ -17,10 +17,12 @@ add_executable(
     unit/Buildings/TriangulateTest.cpp
     unit/DrawLayoutTest.cpp
     unit/ExecutorTest.cpp
+    unit/Facades/ExampleHouses.hpp
     unit/Facades/ExampleWalls.hpp
     unit/Facades/FacadeChecks.hpp
     unit/Facades/FacadeShapesTest.cpp
     unit/Facades/FacadeTest.cpp
+    unit/Facades/GablesAndRoofTest.cpp
     unit/Export/GlbChecks.hpp
     unit/Export/GlbChecksTest.cpp
     unit/Export/GlbTest.cpp
@@ -142,3 +144,15 @@ add_executable(city-grammar-facades-glb tools/FacadesGlb.cpp unit/Facades/Exampl
 target_include_directories(city-grammar-facades-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-facades-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-facades-glb)
+
+# Writes the houses of the tests of gables and roofs into one GLB file, whole, to look at by hand,
+# and with `pictures` draws them from the front and the side as PNG files. With `time`, it says how
+# long the gables and roofs of 10,000 houses take. Not a test: city-grammar-houses-glb <file.glb>
+# [pictures <beginning>] [time].
+add_executable(
+    city-grammar-houses-glb tools/HousesGlb.cpp unit/Facades/ExampleHouses.hpp
+        unit/Facades/ExampleWalls.hpp
+)
+target_include_directories(city-grammar-houses-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-houses-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-houses-glb)

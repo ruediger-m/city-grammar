@@ -150,6 +150,8 @@ public:
         // Plain, the Shapes of a roof, and those of Placement give nothing on a wall.
     }
 
+    void MakeWindow(const Rect& window) { AddWindow(window); }
+
 private:
     [[nodiscard]] bool Full() const noexcept { return mSettings.mDetail == LevelOfDetail::Full; }
 
@@ -455,6 +457,11 @@ private:
 void AddShape(std::string_view shape, const ShapePiece& piece, const ShapeSettings& settings,
               std::vector<WallFace>& faces) {
     ShapeMaker(settings, faces).Make(shape, piece);
+}
+
+void AddWindowAt(double leftM, double rightM, double bottomM, double topM,
+                 const ShapeSettings& settings, std::vector<WallFace>& faces) {
+    ShapeMaker(settings, faces).MakeWindow(Rect{leftM, rightM, bottomM, topM});
 }
 
 } // namespace CityGrammar::Detail
