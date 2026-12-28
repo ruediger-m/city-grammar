@@ -91,9 +91,15 @@ std::vector<Rings> ToAreas(const Clipper2Lib::PolyPath64& tree) {
             areas.push_back({ring});
         }
     }
-    // Smallest first, so the first ring around a hole is its own.
-    std::ranges::stable_sort(areas, [](const Rings& a, const Rings& b) {
-        return TwiceSignedArea(a.front()) < TwiceSignedArea(b.front());
+    // Smallest first, so the first ring around a hole is its own. Ties go by points, so that
+    // Clipper2's order never shows (ADR 0001).
+    std::ranges::sort(areas, [](const Rings& a, const Rings& b) {
+        const Int128 twiceASquareGu = TwiceSignedArea(a.front());
+        const Int128 twiceBSquareGu = TwiceSignedArea(b.front());
+        if (twiceASquareGu != twiceBSquareGu) {
+            return twiceASquareGu < twiceBSquareGu;
+        }
+        return std::ranges::lexicographical_compare(a.front(), b.front());
     });
     for (const Ring& ring : rings) {
         if (TwiceSignedArea(ring).Sign() >= 0) {
