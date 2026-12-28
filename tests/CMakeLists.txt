@@ -21,6 +21,7 @@ add_executable(
     unit/Facades/FacadeChecks.hpp
     unit/Facades/FacadeShapesTest.cpp
     unit/Facades/FacadeTest.cpp
+    unit/Facades/FaceMeshTest.cpp
     unit/Facades/GablesAndRoofTest.cpp
     unit/Facades/RoofSideTest.cpp
     unit/Facades/WholeBuildings.hpp

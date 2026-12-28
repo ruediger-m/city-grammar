@@ -5,6 +5,7 @@
 #include "Buildings/Gables.hpp"
 #include "Facades/Facade.hpp"
 #include "Facades/FacadeShapes.hpp"
+#include "Facades/FaceMesh.hpp"
 #include "Facades/RoofSide.hpp"
 #include "Facades/SurfaceRules.hpp"
 #include "Facades/WallFrame.hpp"
@@ -74,11 +75,6 @@ constexpr double kPanelLengthM = 1.7;
 constexpr double kPanelGapM = 0.08;
 constexpr double kPanelRoomM = 0.5;
 constexpr double kPanelAboveM = 0.07;
-
-// Twice the area of the smallest triangle the mesh keeps, in square metres. Smaller ones, which
-// cutting the timber framing off along a gable can leave, can't be seen, and `float` would turn
-// them the wrong way.
-constexpr double kLeastTwiceAreaSquareM = 1e-6;
 
 // A flat face in a wall's frame, of three or more corners, counter-clockwise as seen from the way
 // it looks, with its normal of unit length in that frame.
@@ -492,13 +488,7 @@ private:
     std::vector<Face>& mFaces;
 };
 
-// A face of the mesh: its positions and normal.
-struct MeshFace {
-    std::size_t mColour = 0;
-    std::vector<std::array<float, 3>> mPositions;
-    std::array<float, 3> mNormal{};
-};
-
+// `face`, with its corners and normal in the frame of the building.
 MeshFace MeshFaceOf(const Face& face, const WallFrame& frame) {
     MeshFace made{.mColour = face.mColour, .mPositions = {}, .mNormal = {}};
     for (const WallPoint& corner : face.mCorners) {
@@ -517,55 +507,6 @@ MeshFace MeshFaceOf(const Face& face, const WallFrame& frame) {
         made.mNormal[axis] = static_cast<float>(length > 0.0 ? normal[axis] / length : 0.0);
     }
     return made;
-}
-
-// Twice the area of the triangle `a`, `b`, `c` of a mesh, in square metres.
-double TwiceArea(const std::array<float, 3>& a, const std::array<float, 3>& b,
-                 const std::array<float, 3>& c) noexcept {
-    std::array<double, 3> ab{};
-    std::array<double, 3> ac{};
-    for (std::size_t axis = 0; axis < 3; ++axis) {
-        ab[axis] = static_cast<double>(b[axis]) - static_cast<double>(a[axis]);
-        ac[axis] = static_cast<double>(c[axis]) - static_cast<double>(a[axis]);
-    }
-    const double x = (ab[1] * ac[2]) - (ab[2] * ac[1]);
-    const double y = (ab[2] * ac[0]) - (ab[0] * ac[2]);
-    const double z = (ab[0] * ac[1]) - (ab[1] * ac[0]);
-    return std::sqrt((x * x) + (y * y) + (z * z));
-}
-
-// The mesh of `faces`, each convex, joined by colour in the order of Colours(), and in their own
-// order within a colour. A face is cut into a fan of triangles, without those that are too small.
-FacadeMesh MeshOf(std::vector<MeshFace>& faces) {
-    std::ranges::stable_sort(faces, {}, &MeshFace::mColour);
-    FacadeMesh mesh;
-    for (const MeshFace& face : faces) {
-        std::vector<std::array<std::uint32_t, 3>> triangles;
-        const auto first = static_cast<std::uint32_t>(mesh.mPoints.size());
-        for (std::size_t i = 1; i + 1 < face.mPositions.size(); ++i) {
-            if (TwiceArea(face.mPositions[0], face.mPositions[i], face.mPositions[i + 1]) >=
-                kLeastTwiceAreaSquareM) {
-                triangles.push_back({first, first + static_cast<std::uint32_t>(i),
-                                     first + static_cast<std::uint32_t>(i + 1)});
-            }
-        }
-        if (triangles.empty()) {
-            continue;
-        }
-        if (mesh.mParts.empty() || mesh.mParts.back().mColour != face.mColour) {
-            mesh.mParts.push_back(FacadePart{.mColour = face.mColour,
-                                             .mFirstPoint = mesh.mPoints.size(),
-                                             .mFirstTriangle = mesh.mTriangles.size()});
-        }
-        for (const std::array<float, 3>& position : face.mPositions) {
-            mesh.mPoints.push_back(MeshPoint{.mPosition = position, .mNormal = face.mNormal});
-        }
-        mesh.mTriangles.insert(mesh.mTriangles.end(), triangles.begin(), triangles.end());
-        FacadePart& part = mesh.mParts.back();
-        part.mPointCount += face.mPositions.size();
-        part.mTriangleCount += triangles.size();
-    }
-    return mesh;
 }
 
 // The points of the piece `piece` of `mesh` in `frame`, as `flat` gives them.
@@ -773,7 +714,7 @@ Result<FacadeMesh> MakeGablesAndRoof(const Building& building, const BuildingMes
             meshFaces.push_back(MeshFaceOf(face, frame));
         }
     }
-    return MeshOf(meshFaces);
+    return MeshOf(std::move(meshFaces));
 }
 
 } // namespace CityGrammar::Detail

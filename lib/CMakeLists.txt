@@ -30,6 +30,8 @@ target_sources(
         src/Facades/Facade.hpp
         src/Facades/FacadeShapes.cpp
         src/Facades/FacadeShapes.hpp
+        src/Facades/FaceMesh.cpp
+        src/Facades/FaceMesh.hpp
         src/Facades/GablesAndRoof.cpp
         src/Facades/GablesAndRoof.hpp
         src/Facades/RoofSide.cpp
