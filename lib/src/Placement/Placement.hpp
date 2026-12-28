@@ -76,12 +76,13 @@ struct LotPlacement {
 /// 90, 80 and 68 % of its size, keeping the middle of its front, and at each size, also its own,
 /// 1.5, 3 and 5 m further back. On a corner Lot of a grown town, the District Kind `grown_town` of
 /// a Rule File of the Era `Pre-industrial` or one based on it, a building is cut back to at most 12
-/// m along each of the two streets, from its end nearer the corner. A building that is under 2 m
-/// either way, that has fewer than 3 or more than 12 corners, or that doesn't fit by then, is left
-/// out, and its land stays green. The land of its piece that a building leaves stays green, and no
-/// open land lies under a building that left its piece, nor does a wall run through it. A building
-/// that isn't a Main Building belongs to the Main Building of the Lot that it touches, else to the
-/// nearest by centroid.
+/// m along each of the two streets, from its end nearer the corner. A building that takes the shape
+/// of its land loses any loop that rounding explains where its outline meets itself. A building
+/// that is under 2 m either way, whose outline has fewer than 3 or more than 12 corners or isn't
+/// simple, or that doesn't fit by then, is left out, and its land stays green. The land of its
+/// piece that a building leaves stays green, and no open land lies under a building that left its
+/// piece, nor does a wall run through it. A building that isn't a Main Building belongs to the Main
+/// Building of the Lot that it touches, else to the nearest by centroid.
 ///
 /// `Wall` draws a line through the middle of its piece, along its longer side, cut to the Lot: of
 /// the parts left on it, the longest counts, the first of them when two are as long, and an end
@@ -160,6 +161,18 @@ struct LotPlacement {
 [[nodiscard]] Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot,
                                             const RuleFile& file, const PlacementSettings& settings,
                                             std::span<const Ring> streetReach) noexcept;
+
+/// Cuts off the loops of `ring`, counter-clockwise, that rounding explains, where it meets itself:
+/// Clipper2 can leave such a loop, a grid unit or two across, where the land of a ring piece
+/// touches itself after rounding.
+/// - Where the ring passes the same point twice, the loop with the larger area stays, and the other
+///   is cut off when it has fewer than 3 points or is rounding.
+/// - Where two of its edges still cross or touch, a union takes the ring apart, and the largest
+///   part stays when each other one is rounding. The point where they meet is rounded to the grid.
+/// A loop is rounding when nothing of it is left once it is shrunk by kRoundingGu, as CheckLayout
+/// tells it. At a loop that is more, or when Clipper2 fails, which on the grid is our bug, the ring
+/// stays as it is then, not simple. Precondition: every point lies within the grid limit.
+void CutRoundingLoops(Ring& ring);
 
 /// Adds what PlaceLot made to the end of the Layout's lists, with each mMainBuilding turned into an
 /// index of Layout::mFootprints, and changes nothing that is already there (ADR 0005).

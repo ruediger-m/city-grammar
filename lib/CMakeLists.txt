@@ -32,6 +32,16 @@ target_sources(
         src/Facades/Facade.hpp
         src/Facades/FacadeShapes.cpp
         src/Facades/FacadeShapes.hpp
+        src/Facades/FaceMesh.cpp
+        src/Facades/FaceMesh.hpp
+        src/Facades/GablesAndRoof.cpp
+        src/Facades/GablesAndRoof.hpp
+        src/Facades/RoofSide.cpp
+        src/Facades/RoofSide.hpp
+        src/Facades/SurfaceRules.cpp
+        src/Facades/SurfaceRules.hpp
+        src/Facades/WallFrame.cpp
+        src/Facades/WallFrame.hpp
         src/Geometry/Bounds.cpp
         src/Geometry/Bounds.hpp
         src/Geometry/Clipper.cpp
@@ -105,6 +115,8 @@ target_sources(
         src/Rules/Notation.hpp
         src/Rules/RuleFile.cpp
         src/Rules/RuleFile.hpp
+        src/Rules/Sliders.cpp
+        src/Rules/Sliders.hpp
         src/Rules/Suggestion.cpp
         src/Rules/Suggestion.hpp
         src/Rules/Tokens.cpp

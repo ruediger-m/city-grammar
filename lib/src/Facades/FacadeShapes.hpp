@@ -50,6 +50,12 @@ enum class FaceSide : std::uint8_t {
     Right,
 };
 
+/// The direction of unit length that a face with the side `side` looks in.
+[[nodiscard]] WallPoint DirectionOf(FaceSide side) noexcept;
+
+/// The index in Colours() of the colour `name`. Precondition: it is one of them.
+[[nodiscard]] std::size_t ColourIndex(std::string_view name) noexcept;
+
 /// A flat face of four corners in a wall's frame: a rectangle, or a parallelogram for the brace of
 /// timber framing.
 struct WallFace {
@@ -94,5 +100,11 @@ struct ShapeSettings {
 /// that is too small for its piece, adds nothing.
 void AddShape(std::string_view shape, const ShapePiece& piece, const ShapeSettings& settings,
               std::vector<WallFace>& faces);
+
+/// Adds the faces of a window whose opening reaches from `leftM` to `rightM` along the wall and
+/// from `bottomM` to `topM` up, all in metres, to `faces`: the frame and panes that a `Window` of
+/// that size has, in the building's frame colour.
+void AddWindowAt(double leftM, double rightM, double bottomM, double topM,
+                 const ShapeSettings& settings, std::vector<WallFace>& faces);
 
 } // namespace CityGrammar::Detail
