@@ -1145,6 +1145,18 @@ double BuiltWithinSquareM(const LotPlacement& placement, const Ring& rectangle) 
     return areaSquareM;
 }
 
+// The area of the green open land of `placement` within `rectangle`, in square metres.
+double GreenWithinSquareM(const LotPlacement& placement, const Ring& rectangle) {
+    double areaSquareM = 0.0;
+    for (const OpenLand& green : OfKind(placement, OpenLandKind::Green)) {
+        const std::optional<Rings> common =
+            Boolean(BooleanOperation::Intersection, green.mArea, Rings{rectangle});
+        EXPECT_TRUE(common.has_value());
+        areaSquareM += common.has_value() ? AreaSquareM(*common) : 0.0;
+    }
+    return areaSquareM;
+}
+
 // The ring pieces of `around { 14: … }` on a Block of 100 x 76 m with its south-west corner at the
 // origin, side 1 first: each side owns its first corner, counter-clockwise.
 const std::array<Ring, 4> kRingPieces = {RectangleM(0, 0, 86, 14), RectangleM(86, 0, 100, 62),
@@ -1211,6 +1223,8 @@ TEST(Placement, LeavesTwoAnglesGreenForSixteenMetresAtTheEndOfTwoSides) {
         const LotPlacement placed = Place(layout, 0, *file, Settings(seed));
         for (std::size_t i = 0; i < greens.size(); ++i) {
             EXPECT_NEAR(BuiltWithinSquareM(placed, greens.at(i)), 0.0, 0.01) << seed;
+            EXPECT_NEAR(GreenWithinSquareM(placed, greens.at(i)), AreaSquareM({greens.at(i)}), 0.01)
+                << seed;
             EXPECT_NEAR(BuiltWithinSquareM(placed, rows.at(i)), AreaSquareM({rows.at(i)}), 0.01)
                 << seed;
         }
@@ -1218,6 +1232,7 @@ TEST(Placement, LeavesTwoAnglesGreenForSixteenMetresAtTheEndOfTwoSides) {
             << seed;
         EXPECT_NEAR(BuiltWithinSquareM(placed, kRingPieces[3]), AreaSquareM({kRingPieces[3]}), 0.01)
             << seed;
+        EXPECT_NEAR(LandSquareM(placed), 7600.0, 0.01) << seed;
     }
 }
 
