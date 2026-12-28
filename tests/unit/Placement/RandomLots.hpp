@@ -136,7 +136,8 @@ inline std::vector<PointM> Outline(Draws& draws, bool whole) {
 /// One random Lot: a Layout of one street, one District of Era `era` and District Kind
 /// `districtKind`, one Block and one Lot in it, the `index`th of `seed`. About a third of them are
 /// Blocks that stay whole, whose Lot's area equals their Block's. The Lot is strictly convex, and
-/// the street runs along its front, where it is at least 6 m long.
+/// the street runs along its front, where it is at least 2 m long: 6 m or more before a third of
+/// it at most is cut off at each end.
 inline Layout MakeRandomLot(std::uint64_t seed, std::uint64_t index, const std::string& era,
                             const std::string& districtKind) {
     for (std::uint64_t attempt = 0;; ++attempt) {
