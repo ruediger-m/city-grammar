@@ -419,6 +419,26 @@ TEST(FacadeShapes, MakesABalconyInTheGroundFloorOnlyItsWindow) {
     }
 }
 
+TEST(FacadeShapes, MakesABalconyOnlyItsWindowWhenItsRailingWouldReachAboveThePiece) {
+    // A piece from 2 m to `topM`, with its floor 4.5 m up: the railing ends 1.05 m above that.
+    const auto piece = [](double topM) {
+        return ShapePiece{.mLeftM = 0.0,
+                          .mRightM = 3.0,
+                          .mBottomM = 2.0,
+                          .mTopM = topM,
+                          .mFloorM = 4.5,
+                          .mStorey = 2};
+    };
+    for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
+        const std::vector<WallFace> fits = Faces("Balcony", piece(5.551), Settings(detail));
+        EXPECT_FALSE(Fronts(fits, "railing").empty());
+        const std::vector<WallFace> above = Faces("Balcony", piece(5.549), Settings(detail));
+        EXPECT_TRUE(Fronts(above, "railing").empty());
+        EXPECT_TRUE(Fronts(above, "concrete").empty());
+        EXPECT_FALSE(Fronts(above, "glass").empty());
+    }
+}
+
 TEST(FacadeShapes, LeavesABalconyPlainWhenItsWindowDoesNotFit) {
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
         EXPECT_FALSE(Fronts(Faces("Balcony", Upper(0.801), Settings(detail)), "railing").empty());
