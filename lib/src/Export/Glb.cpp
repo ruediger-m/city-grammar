@@ -429,7 +429,9 @@ void AppendNumbers(std::string& json, const std::array<Number, Size>& values) {
 // The smallest or largest position of a primitive. Every digit of the `float` is there, because
 // programs that read it as a `double` would else find points outside its bounds.
 void AppendBound(std::string& json, const std::array<float, 3>& bound) {
-    AppendNumbers(json, std::array<double, 3>{bound[0], bound[1], bound[2]});
+    AppendNumbers(json, std::array<double, 3>{static_cast<double>(bound[0]),
+                                              static_cast<double>(bound[1]),
+                                              static_cast<double>(bound[2])});
 }
 
 void AppendExtras(std::string& json, const std::vector<GlbExtra>& extras) {
