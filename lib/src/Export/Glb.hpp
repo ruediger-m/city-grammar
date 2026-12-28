@@ -70,7 +70,9 @@ struct GlbFacing {
 /// The value of an extra value: a text, a whole number, a number or yes or no.
 using GlbValue = std::variant<std::string, std::int64_t, double, bool>;
 
-/// A named value that a program shows with an object or the file, as glTF's `extras`.
+/// A named value that a program shows with an object or the file, as glTF's `extras`. Blender 5.3
+/// leaves out one whose name is longer than 63 bytes, and shows a whole number that doesn't fit in
+/// 32 bits as a text. Godot 4.7 reads every number as a `double`.
 struct GlbExtra {
     /// Valid UTF-8, and no other extra value's of the same object.
     std::string mName = {};
@@ -87,9 +89,10 @@ struct GlbObject {
     /// An index into GlbScene::mObjects, below this object's own, or none for an object at the top.
     std::optional<std::size_t> mParent = {};
     /// Where its origin is, relative to its parent's, in metres: x to the east, y up and z to the
-    /// south.
+    /// south. Each fits in a `float`, which programs read it as.
     std::array<double, 3> mPositionM = {};
-    /// How much larger it is than its mesh, above 0.
+    /// How much larger it is than its mesh, above 0. It fits in a `float` too, and isn't smaller
+    /// than the smallest one of full precision, about 1.2e-38.
     double mSize = 1.0;
     /// Which way its front, its mesh's own +z, faces. None faces south and isn't turned.
     std::optional<GlbFacing> mFacing = {};
@@ -113,17 +116,19 @@ struct GlbScene {
 ///
 /// Each mesh gets one primitive for each of its materials, in the materials' order, which joins its
 /// pieces of that material in their order. Each primitive's accessors cover only its own points,
-/// because programs such as Godot copy every point an accessor covers. Its indices take 2 bytes for
-/// up to 65,535 points, else 4. Colours become linear, as LinearOfSrgb says, and a turn a
-/// quaternion, as RotationOf says. The JSON has no spaces, and leaves out values that are their
-/// defaults and lists that would be empty, so a scene without a mesh has no buffer.
+/// because programs such as Godot copy every point an accessor covers. For the same reason each
+/// mesh has two buffer views of its own, one for its points and one for its indices. Indices
+/// take 2 bytes for up to 65,535 points, else 4. Colours become linear, as LinearOfSrgb says, and a
+/// turn a quaternion, as RotationOf says. The JSON has no spaces, and leaves out values that are
+/// their defaults and lists that would be empty, so a scene without a mesh has no buffer.
 ///
 /// Returns `ErrorCode::FileWriteFailed`, with a sentence that names the object, mesh or material,
-/// when the scene breaks its comments: a number isn't finite, a size isn't above 0, a facing has no
-/// length, a normal's length is more than kNormalLengthTolerance from 1, a roughness isn't from 0
-/// to 1, a run or an index lies outside its list, a parent doesn't come earlier, a mesh has no
-/// triangles, a name is empty or not unique, a name or text isn't valid UTF-8, or the file would
-/// be larger than kMaxGlbBytes, as GlbFileBytes says. Also when there isn't enough memory.
+/// when the scene breaks its comments: a number isn't finite, a size isn't above 0, a position or
+/// size doesn't fit in a `float`, a facing has no length, a normal's length is more than
+/// kNormalLengthTolerance from 1, a roughness isn't from 0 to 1, a run or an index lies outside its
+/// list, a parent doesn't come earlier, a mesh has no triangles, a name is empty or not unique, a
+/// name or text isn't valid UTF-8, or the file would be larger than kMaxGlbBytes, as GlbFileBytes
+/// says. Also when there isn't enough memory.
 [[nodiscard]] Result<std::vector<std::uint8_t>> EncodeGlb(const GlbScene& scene) noexcept;
 
 /// The linear value of one sRGB channel, as glTF's colours want it, from 0 to 1, rounded to the

@@ -1,6 +1,7 @@
 #include "Export/Glb.hpp"
 
 #include "Buildings/BuildingMesh.hpp"
+#include "unit/Buildings/ExampleBuildings.hpp"
 #include "unit/Export/GlbChecks.hpp"
 #include "unit/Export/Json.hpp"
 
@@ -26,6 +27,7 @@ namespace {
 
 using CityGrammar::ErrorCode;
 using CityGrammar::Rgb8;
+using CityGrammar::Detail::BuildingMesh;
 using CityGrammar::Detail::EncodeGlb;
 using CityGrammar::Detail::GlbExtra;
 using CityGrammar::Detail::GlbFacing;
@@ -37,6 +39,8 @@ using CityGrammar::Detail::GlbPiece;
 using CityGrammar::Detail::GlbScene;
 using CityGrammar::Detail::kMaxGlbBytes;
 using CityGrammar::Detail::LinearOfSrgb;
+using CityGrammar::Detail::MakeBuildingMesh;
+using CityGrammar::Detail::MeshPiece;
 using CityGrammar::Detail::MeshPoint;
 using CityGrammar::Detail::RotationOf;
 using GlbChecks::Float3;
@@ -436,6 +440,33 @@ TEST(Glb, JoinsPiecesOfOneMaterialIntoOnePrimitive) {
     EXPECT_EQ(file.Accessor(3).Find("count")->mNumber, 10.0);
 }
 
+// Godot copies a whole buffer view for each accessor, so one view for all meshes would make a large
+// file take it many minutes to read.
+TEST(Glb, GivesEachMeshBufferViewsOfItsOwn) {
+    GlbScene scene = ExampleScene();
+    GlbMesh small{.mName = "small"};
+    AddTriangle(small, 1, 7.0F);
+    scene.mMeshes.push_back(std::move(small));
+    scene.mObjects[2].mMesh = 1;
+    ReadBack file;
+    ASSERT_NO_FATAL_FAILURE(EncodeAndRead(scene, file));
+    const auto& views = GlbChecks::ListOf(file.Root(), "bufferViews");
+    ASSERT_EQ(views.size(), 4U);
+    std::vector<double> viewOfEachAccessor;
+    for (const Json::Value& accessor : GlbChecks::ListOf(file.Root(), "accessors")) {
+        viewOfEachAccessor.push_back(accessor.Find("bufferView")->mNumber);
+    }
+    // Two primitives of the first mesh, then one of the second: points, normals and indices each.
+    EXPECT_EQ(viewOfEachAccessor, (std::vector<double>{0, 0, 1, 0, 0, 1, 2, 2, 3}));
+    // Six points and two padded runs of indices, then three points and one run.
+    std::vector<double> bytesOfEachView;
+    for (const Json::Value& view : views) {
+        bytesOfEachView.push_back(view.Find("byteLength")->mNumber);
+    }
+    EXPECT_EQ(bytesOfEachView, (std::vector<double>{144, 16, 72, 8}));
+    EXPECT_EQ(file.Triangles(1, 0), TrianglesOf(scene.mMeshes[1], scene.mMeshes[1].mPieces[0]));
+}
+
 // A mesh of `count` points in one piece, with two triangles that use its first and last points.
 GlbMesh MeshOfPoints(std::uint32_t count) {
     GlbMesh mesh{.mName = "many"};
@@ -486,6 +517,42 @@ TEST(Glb, KeepsNamesWithQuotesBackslashesLineEndsAndUmlauts) {
     EXPECT_EQ(extras->mMembers[0].mValue.mText, name);
 }
 
+TEST(Glb, WritesMinAndMaxExactly) {
+    GlbScene scene;
+    scene.mMaterials = {{.mName = "a"}};
+    GlbMesh mesh{.mName = "m"};
+    // 0.1F is 0.100000001490116…, so the short text "0.1" would lie below every point.
+    AddTriangle(mesh, 0, 0.1F);
+    scene.mMeshes.push_back(std::move(mesh));
+    scene.mObjects = {{.mName = "o", .mMesh = 0}};
+    ReadBack file;
+    ASSERT_NO_FATAL_FAILURE(EncodeAndRead(scene, file));
+    const auto up = static_cast<double>(0.1F);
+    EXPECT_EQ(NumbersOf(file.Accessor(0).Find("min")), (std::vector<double>{0.0, up, -1.0}));
+    EXPECT_EQ(NumbersOf(file.Accessor(0).Find("max")), (std::vector<double>{1.0, up, 0.0}));
+}
+
+// Real buildings have positions that a decimal of a few digits can't give exactly.
+TEST(Glb, WritesEveryExampleBuildingWithoutAProblem) {
+    GlbScene scene;
+    scene.mMaterials = {{.mName = "a"}};
+    for (const auto& [name, building] : ExampleBuildings::All()) {
+        const BuildingMesh built = MakeBuildingMesh(building);
+        GlbMesh mesh{.mName = name, .mPoints = built.mPoints, .mTriangles = built.mTriangles};
+        for (const MeshPiece& piece : built.mPieces) {
+            mesh.mPieces.push_back({.mFirstPoint = piece.mFirstPoint,
+                                    .mPointCount = piece.mPointCount,
+                                    .mFirstTriangle = piece.mFirstTriangle,
+                                    .mTriangleCount = piece.mTriangleCount});
+        }
+        scene.mObjects.push_back({.mName = name, .mMesh = scene.mMeshes.size()});
+        scene.mMeshes.push_back(std::move(mesh));
+    }
+    EXPECT_GT(scene.mMeshes.size(), 30U);
+    ReadBack file;
+    ASSERT_NO_FATAL_FAILURE(EncodeAndRead(scene, file));
+}
+
 TEST(Glb, WritesAnEmptySceneAndOneWithoutMeshes) {
     ReadBack empty;
     ASSERT_NO_FATAL_FAILURE(EncodeAndRead(GlbScene{}, empty));
@@ -534,6 +601,12 @@ TEST(Glb, FailsOnEveryMistakeInTheScene) {
          R"(A normal of the mesh "house" is 0 long)"},
         {"a position of an object", [](S& s) { s.mObjects[1].mPositionM[0] = kInfinity; },
          R"(The position of the object "house 1" isn't finite)"},
+        {"a position too large for a float", [](S& s) { s.mObjects[1].mPositionM[2] = -3.5e38; },
+         R"(The position of the object "house 1" is too large for a float)"},
+        {"a size too large for a float", [](S& s) { s.mObjects[1].mSize = 3.5e38; },
+         R"(The object "house 1" has a size of 3.5e+38, which is too large or too small)"},
+        {"a size too small for a float", [](S& s) { s.mObjects[1].mSize = 1e-38; },
+         R"(The object "house 1" has a size of 1e-38, which is too large or too small)"},
         {"a size of 0", [](S& s) { s.mObjects[1].mSize = 0.0; },
          R"(The object "house 1" has a size of 0)"},
         {"a size below 0", [](S& s) { s.mObjects[1].mSize = -2.0; },
@@ -619,6 +692,15 @@ TEST(Glb, FailsOnEveryMistakeInTheScene) {
         EXPECT_EQ(bytes.error().mCode, ErrorCode::FileWriteFailed) << mistake.mName;
         EXPECT_NE(bytes.error().mMessage.find(mistake.mMessage), std::string::npos)
             << mistake.mName << ": " << bytes.error().mMessage;
+    }
+}
+
+TEST(Glb, AcceptsPositionsAndSizesUpToTheEdgesOfAFloat) {
+    for (const double size : {3.4e38, 1.2e-38}) {
+        GlbScene scene = ExampleScene();
+        scene.mObjects[1].mPositionM = {3.4e38, 0.0, -3.4e38};
+        scene.mObjects[1].mSize = size;
+        EXPECT_TRUE(EncodeGlb(scene).has_value()) << size;
     }
 }
 

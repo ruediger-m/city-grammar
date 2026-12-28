@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <limits>
 #include <optional>
 #include <set>
 #include <span>
@@ -90,6 +91,11 @@ bool IsUtf8(std::string_view text) {
 
 bool IsFinite(const std::array<float, 3>& vector) {
     return std::ranges::all_of(vector, [](float value) { return std::isfinite(value); });
+}
+
+// Programs read positions and sizes as `float`, where a larger number becomes infinite.
+bool FitsInFloat(double value) {
+    return std::abs(value) <= static_cast<double>(std::numeric_limits<float>::max());
 }
 
 // Whether the run lies within a list of `size` elements.
@@ -211,9 +217,20 @@ std::optional<std::string> ObjectProblem(const GlbScene& scene, std::size_t inde
                              [](double value) { return std::isfinite(value); })) {
         return std::format("The position of the object \"{}\" isn't finite", object.mName);
     }
+    if (!std::ranges::all_of(object.mPositionM, FitsInFloat)) {
+        return std::format("The position of the object \"{}\" is too large for a float",
+                           object.mName);
+    }
     if (!(std::isfinite(object.mSize) && object.mSize > 0.0)) {
         return std::format("The object \"{}\" has a size of {}, but needs a finite one above 0",
                            object.mName, object.mSize);
+    }
+    if (!FitsInFloat(object.mSize) ||
+        object.mSize < static_cast<double>(std::numeric_limits<float>::min())) {
+        return std::format(
+            "The object \"{}\" has a size of {}, which is too large or too small for "
+            "a float",
+            object.mName, object.mSize);
     }
     if (object.mFacing) {
         const GlbFacing& facing = *object.mFacing;
@@ -259,7 +276,7 @@ struct Primitive {
     std::uint64_t mIndexCount = 0;
     // Whether each index takes 4 bytes rather than 2.
     bool mIsWide = false;
-    // Bytes from the start of the points' and the indices' buffer view.
+    // Bytes from the start of its mesh's two buffer views.
     std::uint64_t mPointOffset = 0;
     std::uint64_t mIndexOffset = 0;
     std::array<float, 3> mMin{};
@@ -269,10 +286,21 @@ struct Primitive {
     [[nodiscard]] std::uint64_t IndexBytes() const { return mIndexCount * (mIsWide ? 4U : 2U); }
 };
 
-// Where everything goes in the buffer.
+// The primitives of one mesh and its two buffer views, one with its points and one with its
+// indices. Each mesh has views of its own, because Godot copies the whole view for every accessor
+// it reads: with one view for all meshes, 5,000 buildings took it many minutes instead of seconds.
+struct MeshPlan {
+    std::vector<Primitive> mPrimitives;
+    // Bytes from the start of all points and of all indices to the mesh's own.
+    std::uint64_t mPointOffset = 0;
+    std::uint64_t mIndexOffset = 0;
+    std::uint64_t mPointBytes = 0;
+    std::uint64_t mIndexBytes = 0;
+};
+
+// Where everything goes in the buffer: the points of all meshes, then the indices of all.
 struct BufferPlan {
-    // For each mesh, its primitives.
-    std::vector<std::vector<Primitive>> mPrimitives;
+    std::vector<MeshPlan> mMeshes;
     std::uint64_t mPointBytes = 0;
     std::uint64_t mIndexBytes = 0;
 };
@@ -294,9 +322,11 @@ BufferPlan PlanBuffer(const GlbScene& scene) {
         const auto [last, end] = std::ranges::unique(materials);
         materials.erase(last, end);
 
-        std::vector<Primitive>& primitives = plan.mPrimitives.emplace_back();
+        MeshPlan& meshPlan = plan.mMeshes.emplace_back();
+        meshPlan.mPointOffset = plan.mPointBytes;
+        meshPlan.mIndexOffset = plan.mIndexBytes;
         for (const std::size_t material : materials) {
-            Primitive& primitive = primitives.emplace_back();
+            Primitive& primitive = meshPlan.mPrimitives.emplace_back();
             primitive.mMaterial = material;
             bool hasPoint = false;
             for (std::size_t p = 0; p < mesh.mPieces.size(); ++p) {
@@ -320,12 +350,14 @@ BufferPlan PlanBuffer(const GlbScene& scene) {
                 }
             }
             primitive.mIsWide = primitive.mPointCount > kMostPointsForShortIndices;
-            primitive.mPointOffset = plan.mPointBytes;
-            primitive.mIndexOffset = plan.mIndexBytes;
-            plan.mPointBytes += kPointBytes * primitive.mPointCount;
+            primitive.mPointOffset = meshPlan.mPointBytes;
+            primitive.mIndexOffset = meshPlan.mIndexBytes;
+            meshPlan.mPointBytes += kPointBytes * primitive.mPointCount;
             // Each run of indices starts on a multiple of 4 bytes, so 4-byte ones are aligned.
-            plan.mIndexBytes += RoundUpTo4(primitive.IndexBytes());
+            meshPlan.mIndexBytes += RoundUpTo4(primitive.IndexBytes());
         }
+        plan.mPointBytes += meshPlan.mPointBytes;
+        plan.mIndexBytes += meshPlan.mIndexBytes;
     }
     return plan;
 }
@@ -392,6 +424,12 @@ void AppendNumbers(std::string& json, const std::array<Number, Size>& values) {
         AppendNumber(json, values[i]);
     }
     json += ']';
+}
+
+// The smallest or largest position of a primitive. Every digit of the `float` is there, because
+// programs that read it as a `double` would else find points outside its bounds.
+void AppendBound(std::string& json, const std::array<float, 3>& bound) {
+    AppendNumbers(json, std::array<double, 3>{bound[0], bound[1], bound[2]});
 }
 
 void AppendExtras(std::string& json, const std::vector<GlbExtra>& extras) {
@@ -496,7 +534,8 @@ void AppendMeshesAndAccessors(std::string& json, const GlbScene& scene, const Bu
         AppendKey(json, "name");
         AppendText(json, scene.mMeshes[m].mName);
         json += ",\"primitives\":[";
-        const std::vector<Primitive>& primitives = plan.mPrimitives[m];
+        const std::vector<Primitive>& primitives = plan.mMeshes[m].mPrimitives;
+        const std::uint64_t pointView = 2 * std::uint64_t{m};
         for (std::size_t p = 0; p < primitives.size(); ++p) {
             const Primitive& primitive = primitives[p];
             if (p > 0) {
@@ -514,7 +553,8 @@ void AppendMeshesAndAccessors(std::string& json, const GlbScene& scene, const Bu
             accessor += 3;
 
             accessors += accessors.empty() ? "{" : ",{";
-            accessors += "\"bufferView\":0";
+            accessors += "\"bufferView\":";
+            AppendNumber(accessors, pointView);
             if (primitive.mPointOffset != 0) {
                 accessors += ",\"byteOffset\":";
                 AppendNumber(accessors, primitive.mPointOffset);
@@ -524,16 +564,19 @@ void AppendMeshesAndAccessors(std::string& json, const GlbScene& scene, const Bu
             accessors += ",\"count\":";
             AppendNumber(accessors, primitive.mPointCount);
             accessors += ",\"type\":\"VEC3\",\"max\":";
-            AppendNumbers(accessors, primitive.mMax);
+            AppendBound(accessors, primitive.mMax);
             accessors += ",\"min\":";
-            AppendNumbers(accessors, primitive.mMin);
-            accessors += "},{\"bufferView\":0,\"byteOffset\":";
+            AppendBound(accessors, primitive.mMin);
+            accessors += "},{\"bufferView\":";
+            AppendNumber(accessors, pointView);
+            accessors += ",\"byteOffset\":";
             AppendNumber(accessors, primitive.mPointOffset + kNormalOffset);
             accessors += ",\"componentType\":";
             AppendNumber(accessors, kFloat);
             accessors += ",\"count\":";
             AppendNumber(accessors, primitive.mPointCount);
-            accessors += ",\"type\":\"VEC3\"},{\"bufferView\":1";
+            accessors += ",\"type\":\"VEC3\"},{\"bufferView\":";
+            AppendNumber(accessors, pointView + 1);
             if (primitive.mIndexOffset != 0) {
                 accessors += ",\"byteOffset\":";
                 AppendNumber(accessors, primitive.mIndexOffset);
@@ -549,6 +592,36 @@ void AppendMeshesAndAccessors(std::string& json, const GlbScene& scene, const Bu
     json += "],\"accessors\":[";
     json += accessors;
     json += ']';
+}
+
+// The two buffer views of each mesh, its points and its indices, and the one buffer.
+void AppendViewsAndBuffer(std::string& json, const BufferPlan& plan) {
+    json += ",\"bufferViews\":[";
+    for (std::size_t m = 0; m < plan.mMeshes.size(); ++m) {
+        const MeshPlan& mesh = plan.mMeshes[m];
+        json += m > 0 ? ",{" : "{";
+        json += "\"buffer\":0";
+        if (mesh.mPointOffset != 0) {
+            json += ",\"byteOffset\":";
+            AppendNumber(json, mesh.mPointOffset);
+        }
+        json += ",\"byteLength\":";
+        AppendNumber(json, mesh.mPointBytes);
+        json += ",\"byteStride\":";
+        AppendNumber(json, kPointBytes);
+        json += ",\"target\":";
+        AppendNumber(json, kArrayBuffer);
+        json += "},{\"buffer\":0,\"byteOffset\":";
+        AppendNumber(json, plan.mPointBytes + mesh.mIndexOffset);
+        json += ",\"byteLength\":";
+        AppendNumber(json, mesh.mIndexBytes);
+        json += ",\"target\":";
+        AppendNumber(json, kElementArrayBuffer);
+        json += '}';
+    }
+    json += "],\"buffers\":[{\"byteLength\":";
+    AppendNumber(json, plan.mPointBytes + plan.mIndexBytes);
+    json += "}]";
 }
 
 std::string MakeJson(const GlbScene& scene, const BufferPlan& plan) {
@@ -604,21 +677,7 @@ std::string MakeJson(const GlbScene& scene, const BufferPlan& plan) {
     }
     if (!scene.mMeshes.empty()) {
         AppendMeshesAndAccessors(json, scene, plan);
-        json += ",\"bufferViews\":[{\"buffer\":0,\"byteLength\":";
-        AppendNumber(json, plan.mPointBytes);
-        json += ",\"byteStride\":";
-        AppendNumber(json, kPointBytes);
-        json += ",\"target\":";
-        AppendNumber(json, kArrayBuffer);
-        json += "},{\"buffer\":0,\"byteOffset\":";
-        AppendNumber(json, plan.mPointBytes);
-        json += ",\"byteLength\":";
-        AppendNumber(json, plan.mIndexBytes);
-        json += ",\"target\":";
-        AppendNumber(json, kElementArrayBuffer);
-        json += "}],\"buffers\":[{\"byteLength\":";
-        AppendNumber(json, plan.mPointBytes + plan.mIndexBytes);
-        json += "}]";
+        AppendViewsAndBuffer(json, plan);
     }
     json += '}';
     return json;
@@ -660,7 +719,7 @@ private:
 void WriteBuffer(ByteWriter& writer, const GlbScene& scene, const BufferPlan& plan) {
     for (std::size_t m = 0; m < scene.mMeshes.size(); ++m) {
         const GlbMesh& mesh = scene.mMeshes[m];
-        for (const Primitive& primitive : plan.mPrimitives[m]) {
+        for (const Primitive& primitive : plan.mMeshes[m].mPrimitives) {
             for (const std::size_t p : primitive.mPieces) {
                 const GlbPiece& piece = mesh.mPieces[p];
                 for (const MeshPoint& point :
@@ -673,7 +732,7 @@ void WriteBuffer(ByteWriter& writer, const GlbScene& scene, const BufferPlan& pl
     }
     for (std::size_t m = 0; m < scene.mMeshes.size(); ++m) {
         const GlbMesh& mesh = scene.mMeshes[m];
-        for (const Primitive& primitive : plan.mPrimitives[m]) {
+        for (const Primitive& primitive : plan.mMeshes[m].mPrimitives) {
             // The primitive's points are its pieces' points, one piece after the other.
             std::uint64_t base = 0;
             for (const std::size_t p : primitive.mPieces) {
