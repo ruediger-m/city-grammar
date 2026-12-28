@@ -2,11 +2,15 @@
 
 #include "Basics/Assert.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
+#include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
+#include "GeometryTestPoints.hpp"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
@@ -17,6 +21,8 @@ using CityGrammar::Detail::BooleanAreas;
 using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::CallClipper;
 using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::Int128;
+using CityGrammar::Detail::LocateMiddle;
 using CityGrammar::Detail::MakeCanonical;
 using CityGrammar::Detail::MakeCanonicalArea;
 using CityGrammar::Detail::OffsetJoin;
@@ -25,6 +31,7 @@ using CityGrammar::Detail::Path;
 using CityGrammar::Detail::PathCap;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
+using CityGrammar::Detail::RingSide;
 using CityGrammar::Detail::TwiceSignedArea;
 using CityGrammar::Detail::WidenPaths;
 
@@ -39,6 +46,16 @@ constexpr GridPoint At(std::int64_t east, std::int64_t north) {
 Ring ClockwiseSquare(std::int64_t east, std::int64_t north, std::int64_t size) {
     return {At(east + size, north + size), At(east + size, north), At(east, north),
             At(east, north + size)};
+}
+
+// How many of `areas` cover the middle of the segment from `from` to `to`.
+int CountAround(const std::vector<Rings>& areas, const GridPoint& from, const GridPoint& to) {
+    return static_cast<int>(std::ranges::count_if(areas, [&](const Rings& area) {
+        // Inside the outer ring and in none of the holes.
+        return std::ranges::count_if(area, [&](const Ring& ring) {
+                   return LocateMiddle(ring, from, to) == RingSide::Inside;
+               }) == 1;
+    }));
 }
 
 } // namespace
@@ -104,6 +121,143 @@ TEST(Clipper, BooleanAreasKeepsEachPiecesHolesWithItAndAnIslandApart) {
         BooleanOperation::Difference, std::vector<Ring>{ClockwiseSquare(0, 0, 10)}, subjects);
     ASSERT_TRUE(none.has_value());
     EXPECT_TRUE(none->empty());
+}
+
+TEST(Clipper, PutsAHoleInItsOuterRingWhereLandTouchesAtCorners) {
+    // The square in the middle touches the ring of land around it only at its corners. Clipper2
+    // nests the hole between them beside the outer ring.
+    const std::vector<std::vector<int>> eastOfRow{{1, 2, 3}, {0, 1, 3, 4}, {0, 2, 4}};
+    std::vector<Ring> squares;
+    for (const std::size_t row : {0U, 1U, 2U, 3U, 4U}) {
+        for (const int east : eastOfRow[std::min(row, 4 - row)]) {
+            squares.push_back(
+                ClockwiseSquare(std::int64_t{10} * east, 10 * static_cast<std::int64_t>(row), 10));
+        }
+    }
+    const std::optional<Rings> rings = Boolean(BooleanOperation::Union, squares, {});
+    ASSERT_TRUE(rings.has_value());
+    EXPECT_EQ(TwiceSignedArea(*rings), Int128(3400));
+
+    const std::optional<std::vector<Rings>> areas =
+        BooleanAreas(BooleanOperation::Union, squares, {});
+    ASSERT_TRUE(areas.has_value());
+    ASSERT_EQ(areas->size(), 2U);
+    ASSERT_EQ((*areas)[0].size(), 2U);
+    EXPECT_EQ(TwiceSignedArea((*areas)[0]), Int128(3200));
+    EXPECT_EQ(TwiceSignedArea((*areas)[0][1]), Int128(-1000));
+    EXPECT_EQ((*areas)[1], (Rings{{At(20, 20), At(30, 20), At(30, 30), At(20, 30)}}));
+}
+
+TEST(Clipper, PutsAHoleInItsOuterRingWhereRoundingMovesItsCornersOntoIt) {
+    // A turned Lot and a building across its whole width, whose corners were rounded to the grid
+    // and so lie up to a grid unit beside the Lot's sides. Clipper2 nests the building's outline
+    // beside the Lot's.
+    const std::vector<Ring> lot{{At(0, 0), At(3737, 1866), At(-3436, 16235), At(-7173, 14369)}};
+    const std::vector<Ring> building{
+        {At(-875, 1752), At(2863, 3617), At(1808, 5731), At(-1929, 3865)}};
+    Ring hole = building.front();
+    std::ranges::reverse(hole);
+    Rings expected{lot.front(), hole};
+    MakeCanonicalArea(expected);
+    EXPECT_EQ(BooleanAreas(BooleanOperation::Difference, lot, building),
+              std::vector<Rings>{expected});
+    EXPECT_EQ(Boolean(BooleanOperation::Difference, lot, building), expected);
+}
+
+TEST(Clipper, KeepsAHoleOutOfANeighbourWhoseEdgeRoundingMovesOverIt) {
+    // The cut leaves two pieces beside each other. The hole lies in the larger one, and the edge of
+    // the smaller one, once rounded, covers a small part of it.
+    const std::vector<Ring> land{{At(21, 8), At(15, 23), At(12, 4)},
+                                 {At(7, 18), At(11, 8), At(13, 9)}};
+    const std::vector<Ring> cut{{At(1, 3), At(14, 8), At(3, 24)}};
+    const std::optional<std::vector<Rings>> areas = BooleanAreas(BooleanOperation::Xor, land, cut);
+    ASSERT_TRUE(areas.has_value());
+    EXPECT_EQ(*areas,
+              (std::vector<Rings>{
+                  {{At(1, 3), At(12, 7), At(12, 9), At(3, 24)}, {At(11, 8), At(7, 18), At(13, 9)}},
+                  {{At(12, 4), At(21, 8), At(15, 23), At(12, 9), At(14, 8), At(12, 7)}},
+              }));
+}
+
+TEST(Clipper, LeavesOutASliverWithNoLandAroundIt) {
+    // What is left of the first triangle is thinner than the grid, and rounding turns it round.
+    const std::vector<Ring> land{{At(4, 0), At(3, 2), At(0, 6)}};
+    const std::vector<Ring> cut{{At(1, 4), At(6, 2), At(4, 5)}};
+    EXPECT_EQ(Boolean(BooleanOperation::Difference, land, cut), Rings{});
+    EXPECT_EQ(BooleanAreas(BooleanOperation::Difference, land, cut), std::vector<Rings>{});
+}
+
+TEST(Clipper, ShrinksLandBesideASliverThatRoundingTurnedRound) {
+    // The sliver of the test above lies lowest, north of the square. Were it kept, clockwise, the
+    // offset would take every ring for turned round and grow the square's hole instead.
+    const std::vector<Ring> land{{At(4, 0), At(3, 2), At(0, 6)},
+                                 {At(0, -100), At(90, -100), At(90, -10), At(0, -10)}};
+    const std::vector<Ring> cut{{At(1, 4), At(6, 2), At(4, 5)}};
+    const std::optional<Rings> rest = Boolean(BooleanOperation::Difference, land, cut);
+    ASSERT_TRUE(rest.has_value());
+    EXPECT_EQ(rest, (Rings{{At(0, -100), At(90, -100), At(90, -10), At(0, -10)}}));
+    EXPECT_EQ(OffsetRings(*rest, -1, OffsetJoin::Mitre),
+              (Rings{{At(1, -99), At(89, -99), At(89, -11), At(1, -11)}}));
+}
+
+TEST(Clipper, CoversEverySquareOfRandomBoardsOnce) {
+    constexpr int kSize = 12;
+    // A turned board, so its sides aren't parallel to the grid. Its corners lie on the grid, so
+    // nothing is rounded.
+    const auto corner = [](int east, int north) {
+        return At((30 * east) + (10 * north), (30 * north) - (10 * east));
+    };
+    int withHoles = 0;
+    for (std::uint64_t board = 0; board < 200; ++board) {
+        std::vector<bool> isLand(std::size_t{kSize} * kSize);
+        std::vector<Ring> squares;
+        for (std::size_t i = 0; i < isLand.size(); ++i) {
+            isLand[i] = GeometryTestPoints::DrawWithin(board, i, 1, 10) <= 7;
+            if (isLand[i]) {
+                const int east = static_cast<int>(i) % kSize;
+                const int north = static_cast<int>(i) / kSize;
+                squares.push_back({corner(east, north), corner(east + 1, north),
+                                   corner(east + 1, north + 1), corner(east, north + 1)});
+            }
+        }
+        const std::optional<std::vector<Rings>> areas =
+            BooleanAreas(BooleanOperation::Union, squares, {});
+        ASSERT_TRUE(areas.has_value());
+        withHoles += std::ranges::any_of(*areas, [](const Rings& a) { return a.size() > 1; });
+        for (std::size_t i = 0; i < isLand.size(); ++i) {
+            const int east = static_cast<int>(i) % kSize;
+            const int north = static_cast<int>(i) / kSize;
+            ASSERT_EQ(CountAround(*areas, corner(east, north), corner(east + 1, north + 1)),
+                      isLand[i] ? 1 : 0)
+                << "board " << board << ", square " << east << ", " << north;
+        }
+    }
+    EXPECT_GT(withHoles, 150);
+}
+
+TEST(Clipper, BooleanAndBooleanAreasKeepTheSameRings) {
+    // Small triangles on a coarse grid, where rounding leaves slivers of every shape.
+    for (std::uint64_t seed = 0; seed < 2000; ++seed) {
+        std::vector<Ring> land;
+        std::vector<Ring> cut;
+        for (std::uint64_t i = 0; i < 6; ++i) {
+            Ring triangle = GeometryTestPoints::HashedPoints((seed * 6) + i, 3, 0, 30);
+            if (TwiceSignedArea(triangle).Sign() < 0) {
+                std::ranges::reverse(triangle);
+            }
+            (i % 2 == 0 ? land : cut).push_back(triangle);
+        }
+        const std::optional<Rings> rings = Boolean(BooleanOperation::Xor, land, cut);
+        const std::optional<std::vector<Rings>> areas =
+            BooleanAreas(BooleanOperation::Xor, land, cut);
+        ASSERT_TRUE(rings.has_value() && areas.has_value());
+        Rings together;
+        for (const Rings& area : *areas) {
+            together.insert(together.end(), area.begin(), area.end());
+        }
+        MakeCanonical(together);
+        ASSERT_EQ(*rings, together) << "seed " << seed;
+    }
 }
 
 TEST(Clipper, MakeCanonicalIsATotalOrder) {
