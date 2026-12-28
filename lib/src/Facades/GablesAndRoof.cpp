@@ -601,6 +601,78 @@ bool FacesFurtherSouth(const GridVector& a, const GridVector& b) noexcept {
     return sign(a.mEast) >= 0 ? aPart > bPart : aPart < bPart;
 }
 
+// The height of the highest point of `mesh` above its walls, or `eavesM` when it has none.
+double RidgeOf(const BuildingMesh& mesh, double eavesM) noexcept {
+    double ridgeM = eavesM;
+    for (const MeshPiece& piece : mesh.mPieces) {
+        if (piece.mKind != PieceKind::WallBelowEaves) {
+            for (std::size_t p = piece.mFirstPoint; p < piece.mFirstPoint + piece.mPointCount;
+                 ++p) {
+                ridgeM = std::max(ridgeM, static_cast<double>(mesh.mPoints[p].mPosition[1]));
+            }
+        }
+    }
+    return ridgeM;
+}
+
+// The edge of `outline` whose side of the roof faces furthest south, of those with a slope in
+// `mesh` and without a shared wall: the first of several that face the same way. None when no side
+// has a slope.
+std::optional<std::size_t> SouthernEdge(const Ring& outline, std::span<const EdgeSide> sides,
+                                        const BuildingMesh& mesh) {
+    std::optional<std::size_t> southern;
+    for (std::size_t edge = 0; edge < outline.size(); ++edge) {
+        const bool sloping = std::ranges::any_of(mesh.mPieces, [&](const MeshPiece& piece) {
+            return piece.mEdge == edge &&
+                   (piece.mKind == PieceKind::FirstSlope || piece.mKind == PieceKind::SecondSlope);
+        });
+        if (sloping && sides[edge] != EdgeSide::SharedWall &&
+            (!southern.has_value() ||
+             FacesFurtherSouth(EdgeOf(outline, edge), EdgeOf(outline, *southern)))) {
+            southern = edge;
+        }
+    }
+    return southern;
+}
+
+// The gable above one edge, seen from the front with x along and y up: its pieces as flat rings,
+// their triangles, and its highest point.
+struct Gable {
+    FlatRings mRings;
+    std::vector<std::array<FlatPoint, 3>> mTriangles;
+    double mTopM = 0.0;
+};
+
+// The gable above edge `edge`, from the walls above the eaves of `mesh` there, in `frame`. Its top
+// is `eavesM` when it has none.
+Gable GableOf(const BuildingMesh& mesh, std::size_t edge, const WallFrame& frame, double eavesM) {
+    Gable gable{.mRings = {}, .mTriangles = {}, .mTopM = eavesM};
+    const auto alongAndUp = [](const WallPoint& point) {
+        return FlatPoint{.mX = point.mAlongM, .mY = point.mUpM};
+    };
+    for (const MeshPiece& piece : mesh.mPieces) {
+        if (piece.mEdge != edge || piece.mKind != PieceKind::WallAboveEaves) {
+            continue;
+        }
+        const std::vector<FlatPoint> ring = RingOf(mesh, piece, frame, alongAndUp);
+        for (const FlatPoint& point : ring) {
+            gable.mTopM = std::max(gable.mTopM, point.mY);
+        }
+        gable.mRings.Add(ring);
+        for (std::size_t t = piece.mFirstTriangle; t < piece.mFirstTriangle + piece.mTriangleCount;
+             ++t) {
+            std::array<FlatPoint, 3> triangle{};
+            for (std::size_t k = 0; k < 3; ++k) {
+                triangle[k] =
+                    alongAndUp(frame.PointOf(mesh.mPoints[mesh.mTriangles[t][k]].mPosition));
+            }
+            gable.mTriangles.push_back(triangle);
+        }
+    }
+    gable.mRings.Finish();
+    return gable;
+}
+
 } // namespace
 
 Result<FacadeMesh> MakeGablesAndRoof(const Building& building, const BuildingMesh& mesh,
@@ -618,28 +690,8 @@ Result<FacadeMesh> MakeGablesAndRoof(const Building& building, const BuildingMes
     }
     const Ring& outline = building.mOutline;
     const std::vector<EdgeSide> sides = SidesAlongLines(outline, building.mSides);
-    double ridgeM = building.mEavesM;
-    for (const MeshPiece& piece : mesh.mPieces) {
-        if (piece.mKind != PieceKind::WallBelowEaves) {
-            for (std::size_t p = piece.mFirstPoint; p < piece.mFirstPoint + piece.mPointCount;
-                 ++p) {
-                ridgeM = std::max(ridgeM, static_cast<double>(mesh.mPoints[p].mPosition[1]));
-            }
-        }
-    }
-    // The side that faces furthest south, of those with a slope.
-    std::optional<std::size_t> southern;
-    for (std::size_t edge = 0; edge < outline.size(); ++edge) {
-        const bool sloping = std::ranges::any_of(mesh.mPieces, [&](const MeshPiece& piece) {
-            return piece.mEdge == edge &&
-                   (piece.mKind == PieceKind::FirstSlope || piece.mKind == PieceKind::SecondSlope);
-        });
-        if (sloping && sides[edge] != EdgeSide::SharedWall &&
-            (!southern.has_value() ||
-             FacesFurtherSouth(EdgeOf(outline, edge), EdgeOf(outline, *southern)))) {
-            southern = edge;
-        }
-    }
+    const double ridgeM = RidgeOf(mesh, building.mEavesM);
+    const std::optional<std::size_t> southern = SouthernEdge(outline, sides, mesh);
 
     FactValues surfaceFacts = facts;
     const std::size_t topStorey = StoreyCountOf(facts);
@@ -656,43 +708,19 @@ Result<FacadeMesh> MakeGablesAndRoof(const Building& building, const BuildingMes
         std::vector<Face> faces;
 
         // The gable.
-        FlatRings gable;
-        std::vector<std::array<FlatPoint, 3>> triangles;
-        double gableTopM = building.mEavesM;
-        const auto alongAndUp = [](const WallPoint& point) {
-            return FlatPoint{.mX = point.mAlongM, .mY = point.mUpM};
-        };
-        for (const MeshPiece& piece : mesh.mPieces) {
-            if (piece.mEdge != edge || piece.mKind != PieceKind::WallAboveEaves) {
-                continue;
-            }
-            const std::vector<FlatPoint> ring = RingOf(mesh, piece, frame, alongAndUp);
-            for (const FlatPoint& point : ring) {
-                gableTopM = std::max(gableTopM, point.mY);
-            }
-            gable.Add(ring);
-            for (std::size_t t = piece.mFirstTriangle;
-                 t < piece.mFirstTriangle + piece.mTriangleCount; ++t) {
-                std::array<FlatPoint, 3> triangle{};
-                for (std::size_t k = 0; k < 3; ++k) {
-                    triangle[k] =
-                        alongAndUp(frame.PointOf(mesh.mPoints[mesh.mTriangles[t][k]].mPosition));
-                }
-                triangles.push_back(triangle);
-            }
-        }
-        gable.Finish();
-        if (gableRule.has_value() && gableTopM > building.mEavesM) {
+        const Gable gable = GableOf(mesh, edge, frame, building.mEavesM);
+        if (gableRule.has_value() && gable.mTopM > building.mEavesM) {
             const ShapeSettings settings{.mDetail = detail,
                                          .mAtStreet = atStreet,
                                          .mLook = look,
                                          .mGroundFloorHeightM =
                                              NumberFact(facts, "building.ground_floor_height")};
-            GableSurface surface(surfaceFacts, settings, topStorey, gable, triangles, faces);
+            GableSurface surface(surfaceFacts, settings, topStorey, gable.mRings, gable.mTriangles,
+                                 faces);
             const RulePiece whole{.mLeftM = 0.0,
                                   .mRightM = frame.LengthM(),
                                   .mBottomM = building.mEavesM,
-                                  .mTopM = gableTopM,
+                                  .mTopM = gable.mTopM,
                                   .mKey = KeyOfGable(place.mPiece, edge)};
             if (std::optional<Error> error =
                     CarryOutRules(*gableRule, whole, "gable", evaluator, kind, place, surface)) {
