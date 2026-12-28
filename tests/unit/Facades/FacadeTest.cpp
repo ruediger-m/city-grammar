@@ -129,12 +129,8 @@ std::map<long, std::size_t> WindowRows(const FacadeMesh& mesh,
     return rows;
 }
 
-ExampleWalls::Example Ticket() {
-    return ExampleWalls::TicketWall();
-}
-
 FacadeMesh TicketMesh(LevelOfDetail detail, EdgeSide side = EdgeSide::Street) {
-    const ExampleWalls::Example wall = Ticket();
+    const ExampleWalls::Example wall = ExampleWalls::TicketWall();
     // The same rules on a wall at a yard.
     const std::optional<RuleFile> file =
         ReadBuildings(wall.mBuildings + "\nCourtyardWall = \"StreetWall\"");
@@ -182,7 +178,7 @@ TEST(Facade, GivesTheWallOfTheTicketTheTrianglesOfEachLevel) {
 }
 
 TEST(Facade, PutsARowOfWindowsInEveryUpperStorey) {
-    const ExampleWalls::Example wall = Ticket();
+    const ExampleWalls::Example wall = ExampleWalls::TicketWall();
     const std::optional<RuleFile> file = ReadBuildings(wall.mBuildings);
     ASSERT_TRUE(file.has_value());
     std::size_t checked = 0;
