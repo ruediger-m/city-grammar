@@ -52,6 +52,7 @@ PUBLIC_HEADERS = {
     "Log.hpp": "Basics",
     "Plan.hpp": "Plan",
     "Result.hpp": "Basics",
+    "RuleFiles.hpp": "Basics",
 }
 
 # The folders of the programs on top of the library.

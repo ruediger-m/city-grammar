@@ -926,35 +926,74 @@ TEST(Placement, PutsTheHouseOfAFarmOnAWedgeShapedLotCompletelyOnIt) {
     EXPECT_EQ(smaller, 40U);
 }
 
-TEST(Placement, CutsBackABuildingOnACornerLotOfAGrownTownTo12MetresAlongEachStreet) {
-    const std::string text = ReadTestRules("pre_industrial.toml");
-    const std::optional<RuleFile> file = Read(text);
-    const std::optional<RuleFile> otherEra =
-        Read(Changed("pre_industrial.toml", "era = \"Pre-industrial\"", "era = \"Industrial\""));
-    ASSERT_TRUE(file.has_value() && otherEra.has_value());
+namespace {
+
+// `text` with every `from` replaced by `to`.
+std::string ReplacedEverywhere(std::string text, std::string_view from, std::string_view to) {
+    for (std::size_t at = text.find(from); at != std::string::npos;
+         at = text.find(from, at + to.size())) {
+        text.replace(at, from.size(), to);
+    }
+    return text;
+}
+
+// How many buildings Lot 0 of two corner Lots 14 x 32 m of District Kind `kind` gets in 40 seeds,
+// and how many of them are longer than 12 m along either street.
+struct CornerBuildings {
+    std::size_t mBuildings = 0;
+    std::size_t mLonger = 0;
+};
+
+CornerBuildings CountCornerBuildings(const RuleFile& file, const std::string& kind) {
+    const Layout layout = WithWestStreet(MakeLots(
+        {.mDistrictKind = kind, .mCount = 2, .mWidthM = 14, .mDepthM = 32, .mPartners = false}));
+    CornerBuildings counted;
+    for (std::uint64_t seed = 0; seed < 40; ++seed) {
+        for (const Footprint& footprint : Place(layout, 0, file, Settings(seed)).mFootprints) {
+            ++counted.mBuildings;
+            counted.mLonger +=
+                WidthM(footprint.mOutline) > 12.001 || DepthM(footprint.mOutline) > 12.001 ? 1U
+                                                                                           : 0U;
+        }
+    }
+    return counted;
+}
+
+} // namespace
+
+TEST(Placement, CutsBackABuildingOnACornerLotOfAnOldTownCentreTo12MetresAlongEachStreet) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("pre_industrial.toml"));
+    ASSERT_TRUE(file.has_value());
+    // planned_town takes the market square over from grown_town.
     for (const std::string kind : {"grown_town", "planned_town"}) {
         SCOPED_TRACE(kind);
-        const Layout layout = WithWestStreet(MakeLots({.mDistrictKind = kind,
-                                                       .mCount = 2,
-                                                       .mWidthM = 14,
-                                                       .mDepthM = 32,
-                                                       .mPartners = false}));
-        std::size_t buildings = 0;
-        std::size_t longer = 0;
-        for (std::uint64_t seed = 0; seed < 40; ++seed) {
-            for (const Footprint& footprint : Place(layout, 0, *file, Settings(seed)).mFootprints) {
-                EXPECT_LE(WidthM(footprint.mOutline), 12.001) << seed;
-                EXPECT_LE(DepthM(footprint.mOutline), 12.001) << seed;
-                ++buildings;
-            }
-            // In another Era it is no grown town, and its buildings aren't cut back.
-            for (const Footprint& footprint :
-                 Place(layout, 0, *otherEra, Settings(seed)).mFootprints) {
-                longer += DepthM(footprint.mOutline) > 12.001 ? 1U : 0U;
-            }
-        }
-        EXPECT_GE(buildings, 40U);
-        EXPECT_GE(longer, 40U);
+        const CornerBuildings counted = CountCornerBuildings(*file, kind);
+        EXPECT_GE(counted.mBuildings, 40U);
+        EXPECT_EQ(counted.mLonger, 0U);
+    }
+}
+
+TEST(Placement, CutsBackCornerBuildingsInAnyDistrictKindWithAMarketSquareWhateverItsNameAndEra) {
+    const std::string text = ReplacedEverywhere(
+        Changed("pre_industrial.toml", "era = \"Pre-industrial\"", "era = \"Industrial\""),
+        "grown_town", "market_town");
+    const std::optional<RuleFile> file = Read(text);
+    ASSERT_TRUE(file.has_value());
+    ASSERT_EQ(file->mEra, "Industrial");
+    const CornerBuildings counted = CountCornerBuildings(*file, "market_town");
+    EXPECT_GE(counted.mBuildings, 40U);
+    EXPECT_EQ(counted.mLonger, 0U);
+}
+
+TEST(Placement, LeavesCornerBuildingsWholeInAGrownTownWithoutAMarketSquare) {
+    const std::optional<RuleFile> file =
+        Read(Changed("pre_industrial.toml",
+                     "market_square = { at_most = 1, where = \"centre\", area = 1400 }", ""));
+    ASSERT_TRUE(file.has_value());
+    for (const std::string kind : {"grown_town", "planned_town"}) {
+        SCOPED_TRACE(kind);
+        const CornerBuildings counted = CountCornerBuildings(*file, kind);
+        EXPECT_GE(counted.mLonger, 40U);
     }
 }
 
