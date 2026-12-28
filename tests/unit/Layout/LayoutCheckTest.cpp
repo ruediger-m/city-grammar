@@ -26,6 +26,8 @@ using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::kGridLimitGu;
 using CityGrammar::Detail::kGridUnitsPerMetre;
+using CityGrammar::Detail::kMaxCrownRadiusM;
+using CityGrammar::Detail::kMinCrownRadiusM;
 using CityGrammar::Detail::kMinStreetFrontM;
 using CityGrammar::Detail::kRoundingGu;
 using CityGrammar::Detail::kStreetReachGu;
@@ -33,6 +35,7 @@ using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutMistake;
 using CityGrammar::Detail::Lot;
 using CityGrammar::Detail::MetresToGu;
+using CityGrammar::Detail::Path;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::RoofType;
 using CityGrammar::Detail::Street;
@@ -165,6 +168,7 @@ Layout TerracedTown(int blocksPerSide) {
     constexpr double kBuildingDepthM = 12.0;
     const double sideM = kSpacingM * blocksPerSide;
     Layout layout;
+    layout.mPhases.push_back(CityGrammar::Detail::Phase{.mEra = "Gründerzeit"});
     layout.mDistricts.push_back({.mOutline = {{AtExactM(0, 0), AtExactM(sideM, 0),
                                                AtExactM(sideM, sideM), AtExactM(0, sideM)}},
                                  .mEra = "Gründerzeit",
@@ -227,10 +231,10 @@ TEST(LayoutCheck, FindsNoMistakeInTheExampleOrAnEmptyLayout) {
 TEST(LayoutCheck, FindsAnIndexOutsideItsList) {
     Layout layout = Example();
     layout.mFootprints[2].mLot = 99;
-    layout.mLots[5].mBlock = 4;
+    layout.mLots[5].mBlock = 5;
     layout.mBlocks[1].mDistrict = 2;
     EXPECT_EQ(Mistakes(layout), (Lines{"Block 1 names District 2, which isn't in the Layout",
-                                       "Lot 5 names Block 4, which isn't in the Layout",
+                                       "Lot 5 names Block 5, which isn't in the Layout",
                                        "Footprint 2 names Lot 99, which isn't in the Layout"}));
 }
 
@@ -294,16 +298,91 @@ TEST(LayoutCheck, FindsAnIndexOutsideItsListInThePartsThatPlacementAdds) {
     Layout layout = Example();
     layout.mLots[2].mPartner = 8;
     layout.mFootprints[10].mMainBuilding = 13;
-    layout.mOpenLand[0].mBlock = 4;
+    layout.mOpenLand[0].mBlock = 5;
     layout.mOpenLand[1].mLot = 8;
     layout.mWalls[0].mBlock = 9;
     layout.mWalls[1].mLot = 99;
     EXPECT_EQ(Mistakes(layout), (Lines{"Lot 2 names Lot 8, which isn't in the Layout",
                                        "Footprint 10 names Footprint 13, which isn't in the Layout",
-                                       "open land 0 names Block 4, which isn't in the Layout",
+                                       "open land 0 names Block 5, which isn't in the Layout",
                                        "open land 1 names Lot 8, which isn't in the Layout",
                                        "wall line 0 names Block 9, which isn't in the Layout",
                                        "wall line 1 names Lot 99, which isn't in the Layout"}));
+}
+
+TEST(LayoutCheck, FindsADistrictWhosePhaseIsNotInTheLayout) {
+    Layout layout = Example();
+    layout.mDistricts[1].mPhase = 2;
+    EXPECT_EQ(Mistakes(layout), Lines{"District 1 names Phase 2, which isn't in the Layout"});
+}
+
+TEST(LayoutCheck, FindsADistrictWhoseEraIsNotThatOfItsPhase) {
+    Layout layout = Example();
+    layout.mDistricts[1].mEra = "Pre-industrial";
+    EXPECT_EQ(Mistakes(layout), Lines{"District 1 has another Era than Phase 1, which made it"});
+}
+
+TEST(LayoutCheck, FindsWaterWhoseRingIsNotSimpleOrNotCanonical) {
+    Layout layout = Example();
+    // A second pond, a bow tie whose second and fourth edges cross, and the first one clockwise.
+    layout.mWater.push_back({RectangleM(110, -20, 120, -10)});
+    std::swap(layout.mWater[1][0][2], layout.mWater[1][0][3]);
+    std::reverse(layout.mWater[0][0].begin(), layout.mWater[0][0].end());
+    EXPECT_EQ(Mistakes(layout), (Lines{"water 1 has a ring that isn't simple",
+                                       "water 0 has rings that aren't canonical"}));
+}
+
+TEST(LayoutCheck, FindsATreeOrAFootpathWithAPointOutsideTheGridLimit) {
+    Layout layout = Example();
+    layout.mTrees[1].mPlace.mNorth = -kGridLimitGu - 1;
+    layout.mFootpaths[0].mCentreLine[1].mEast = kGridLimitGu + 1;
+    EXPECT_EQ(Mistakes(layout), (Lines{"tree 1 reaches beyond the grid limit",
+                                       "footpath 0 reaches beyond the grid limit"}));
+}
+
+TEST(LayoutCheck, FindsACentreOutsideTheGridLimitAndLetsItsEdgePass) {
+    Layout layout = Example();
+    layout.mCentre = {.mEast = kGridLimitGu, .mNorth = -kGridLimitGu};
+    EXPECT_EQ(Mistakes(layout), Lines{});
+
+    layout.mCentre.mEast = kGridLimitGu + 1;
+    EXPECT_EQ(Mistakes(layout), Lines{"the Centre reaches beyond the grid limit"});
+}
+
+TEST(LayoutCheck, LetsAFootpathReachTheGridLimitWithItsLand) {
+    // Unlike a street's, a footpath's land needn't fit: no check of the geometry uses it.
+    Layout layout = Example();
+    layout.mFootpaths[0].mCentreLine[2].mEast = kGridLimitGu;
+    EXPECT_EQ(Mistakes(layout), Lines{});
+}
+
+TEST(LayoutCheck, FindsAFootpathsMistakesInItsData) {
+    Layout layout = Example();
+    Path line = layout.mFootpaths[0].mCentreLine;
+    layout.mFootpaths[0].mCentreLine.resize(1);
+    line.insert(line.begin() + 1, line[1]);
+    layout.mFootpaths.push_back({.mCentreLine = line, .mHalfWidthGu = 1});
+    layout.mFootpaths.push_back({.mCentreLine = {AtM(110, -10), AtM(120, -10)}, .mHalfWidthGu = 0});
+    layout.mFootpaths.push_back(
+        {.mCentreLine = {AtM(110, -10), AtM(120, -10)}, .mHalfWidthGu = -1});
+    EXPECT_EQ(Mistakes(layout), (Lines{"footpath 0 has a centre line of fewer than two points",
+                                       "footpath 1 has a point twice in a row on its centre line",
+                                       "footpath 2 has a half width of 0 or less",
+                                       "footpath 3 has a half width of 0 or less"}));
+}
+
+TEST(LayoutCheck, FindsACrownRadiusOutsideItsRangeAndLetsItsEdgesPass) {
+    Layout layout = Example();
+    const std::int64_t minGu = MetresToGu(kMinCrownRadiusM);
+    const std::int64_t maxGu = MetresToGu(kMaxCrownRadiusM);
+    layout.mTrees[0].mCrownRadiusGu = minGu;
+    layout.mTrees[1].mCrownRadiusGu = maxGu;
+    EXPECT_EQ(Mistakes(layout), Lines{});
+
+    layout.mTrees[0].mCrownRadiusGu = minGu - 1;
+    layout.mTrees[1].mCrownRadiusGu = maxGu + 1;
+    EXPECT_EQ(Mistakes(layout), (Lines{"tree 0 has a crown radius outside 1.6 to 3.4 m",
+                                       "tree 1 has a crown radius outside 1.6 to 3.4 m"}));
 }
 
 TEST(LayoutCheck, FindsPartnersThatDoNotNameEachOther) {

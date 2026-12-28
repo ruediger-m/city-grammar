@@ -43,13 +43,25 @@ struct ColouredColours {
     Rgb8 mPaper = {};
     Rgb8 mDistrict = {};
     Rgb8 mStreetLand = {};
+    /// A Block without an Amenity.
     Rgb8 mBlock = {};
     /// Open land of the kind OpenLandKind::Courtyard.
     Rgb8 mCourtyard = {};
-    /// Open land of the kinds OpenLandKind::Green and OpenLandKind::Garden.
+    /// Open land of the kinds OpenLandKind::Green and OpenLandKind::Garden, and a Block that is a
+    /// green or a rain basin.
     Rgb8 mGreen = {};
-    /// Open land of the kind OpenLandKind::Playground.
+    /// Open land of the kind OpenLandKind::Playground, and a Block that is a playground.
     Rgb8 mPlayground = {};
+    /// Open land of the kind OpenLandKind::Square, and a Block with an Amenity that has no colour
+    /// of its own here, such as a market square or the grounds of a town hall.
+    Rgb8 mSquare = {};
+    /// A Block that is a park.
+    Rgb8 mPark = {};
+    /// A Block that is a cemetery or a churchyard.
+    Rgb8 mCemetery = {};
+    Rgb8 mFootpath = {};
+    Rgb8 mWater = {};
+    Rgb8 mTree = {};
     Rgb8 mLotBorder = {};
     Rgb8 mWall = {};
     Rgb8 mMainBuilding = {};
@@ -71,6 +83,12 @@ inline constexpr ColouredColours kColoured{
     .mCourtyard = HexColour(0xe2dccb),
     .mGreen = HexColour(0xcfdcb4),
     .mPlayground = HexColour(0xe8cf94),
+    .mSquare = HexColour(0xe9e2d2),
+    .mPark = HexColour(0xbcd19a),
+    .mCemetery = HexColour(0xc9d3b8),
+    .mFootpath = HexColour(0xf6f2e8),
+    .mWater = HexColour(0xa9c7d8),
+    .mTree = HexColour(0x8fae72),
     .mLotBorder = HexColour(0xa99e86),
     .mWall = HexColour(0x7a6a58),
     .mMainBuilding = HexColour(0x8c3f2f),
@@ -79,6 +97,15 @@ inline constexpr ColouredColours kColoured{
     .mGarageOrShed = HexColour(0xc9b99a),
     .mAmenityBuilding = HexColour(0x4c5b78),
 };
+
+/// The colour of open land of `kind` in the style PlanStyle::Coloured.
+[[nodiscard]] Rgb8 ColouredColourOf(OpenLandKind kind) noexcept;
+
+/// The colour of `block` in the style PlanStyle::Coloured: kColoured.mBlock without an Amenity, and
+/// the colour of its Amenity with one. The spec for exporting a Settlement names colours for a
+/// green, a park, a cemetery, a playground and a square, so a churchyard takes the cemetery's, a
+/// rain basin the green's, and every other Amenity, a market square too, the square's.
+[[nodiscard]] Rgb8 ColouredColourOf(const Block& block) noexcept;
 
 /// The paper of the style PlanStyle::BlackPlan.
 inline constexpr Rgb8 kBlackPlanPaper = HexColour(0xffffff);
@@ -132,16 +159,21 @@ inline constexpr double kLayoutMarginM = 10.0;
 ///
 /// PlanStyle::Coloured draws one area for each District (layer `districts`), one for the land of
 /// all streets (StreetLand, layer `streets`), one for each Block and one for each piece of open
-/// land in the colour of its kind (layer `blocks`), one stroke with the borders of all Lots and
-/// one with all wall lines (layer `lots`), then one area for each Footprint, in the colour of its
+/// land in the colour of its kind, each Block in the colour that ColouredColourOf gives it, then
+/// one stroke for each footpath, as wide as it is (layer `blocks`), one stroke with the
+/// borders of all Lots and one with all wall lines (layer `lots`), one area for each piece of water
+/// (layer `water-and-railway`), then one area for each Footprint, in the colour of its
 /// BuildingPart, and a Main Building on a Lot with an Amenity in a colour of its own (layer
-/// `buildings`). PlanStyle::BlackPlan draws only the Footprints, and PlanStyle::ByEra the land of
-/// the streets and the Footprints, each in the colour of the Era of the District that its Lot's
-/// Block lies in. Each District, Block, piece of open land and Footprint is a shape of its own
-/// because the rings of one area shape cancel each other where they overlap: that is how a hole
-/// shows, and it must not happen between two elements.
+/// `buildings`), and last a dot for each tree, a stroke of one point as wide as its crown (layer
+/// `trees`). Footpaths lie on the land of the Blocks, under the borders of the Lots.
+/// PlanStyle::BlackPlan draws only the Footprints, and PlanStyle::ByEra the land of the streets and
+/// the Footprints, each in the colour of the Era of the District that its Lot's Block lies in. Each
+/// District, Block, piece of open land and Footprint is a shape of its own because the rings of one
+/// area shape cancel each other where they overlap: that is how a hole shows, and it must not
+/// happen between two elements.
 ///
-/// Every style shows the same area: every point of the Layout and of its streets' land, with
+/// Every style shows the same area: every point of the Layout and of its streets' land, the place
+/// of each tree and the centre line of each footpath among them, with
 /// kLayoutMarginM around them, so an empty Layout shows 20 m × 20 m around the origin. With
 /// `options.mScaleBar`, AddScaleBar then adds a scale bar below it (layer `scale-bar`).
 ///

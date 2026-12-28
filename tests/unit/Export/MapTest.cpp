@@ -627,13 +627,13 @@ TEST(Map, FitsTheFullColumnOnA4WithoutAnOverlap) {
                   content.mTitle,
                   [](char byte) { return (static_cast<unsigned char>(byte) & 0xC0U) != 0x80U; }),
               200);
-    ASSERT_EQ(content.mLegend.size(), 14U);
+    ASSERT_EQ(content.mLegend.size(), 18U);
     const Plan plan =
         DrawLayout(ExampleLayout::Example(), nullptr, DrawOptions{.mScaleBar = false});
     const Result<MapLayout> layout = LayOutMap(plan.mArea, content);
     ASSERT_TRUE(layout) << layout.error().mMessage;
     ExpectNothingOverlaps(*layout);
-    EXPECT_EQ(layout->mMarks.size(), 14U);
+    EXPECT_EQ(layout->mMarks.size(), 18U);
 
     const std::string text = MapFile(plan, content);
     Element root;
@@ -643,8 +643,15 @@ TEST(Map, FitsTheFullColumnOnA4WithoutAnOverlap) {
         laidOut.push_back(line.mText);
     }
     EXPECT_EQ(SheetTexts(root), laidOut);
+    // A value may go on in the next line at a space, so the lines are joined at spaces again.
+    std::string joined;
+    for (const std::string& line : laidOut) {
+        joined += line;
+        joined += ' ';
+    }
     for (const OriginValue& value : content.mOriginValues) {
-        EXPECT_NE(text.find(value.mName + ": "), std::string::npos) << value.mName;
+        EXPECT_NE(joined.find(value.mName + ": " + value.mValue + ' '), std::string::npos)
+            << value.mName;
     }
 }
 
@@ -842,10 +849,16 @@ TEST(Map, IsWellFormedXmlInEveryStyleAndOnEveryPaper) {
             Element root;
             ASSERT_NO_FATAL_FAILURE(ReadMap(text, root));
             EXPECT_EQ(root.mName, "html");
-            // One mark for each line of the legend, with its name.
-            const std::vector<std::string> texts = SheetTexts(root);
+            // One mark for each line of the legend, with its name. A long legend stands in two
+            // columns, where a long name goes on in the next line at a space, so the texts are
+            // joined at spaces again.
+            std::string joined;
+            for (const std::string& piece : SheetTexts(root)) {
+                joined += piece;
+                joined += ' ';
+            }
             for (const LegendLine& line : content.mLegend) {
-                EXPECT_NE(std::ranges::find(texts, line.mName), texts.end()) << line.mName;
+                EXPECT_NE(joined.find(line.mName + ' '), std::string::npos) << line.mName;
             }
             ++checked;
         }
@@ -859,7 +872,7 @@ TEST(Map, GivesTheSameBytesOnEverySystem) {
     const Plan plan =
         DrawLayout(ExampleLayout::Example(), nullptr, DrawOptions{.mScaleBar = false});
     const std::string text = MapFile(plan, FullContent(Paper::A4));
-    EXPECT_EQ(text.size(), 9774U);
-    EXPECT_EQ(Fnv1a(text), 0x9432dcc1fd2488e7U) << std::format("{:#x}", Fnv1a(text));
+    EXPECT_EQ(text.size(), 12412U);
+    EXPECT_EQ(Fnv1a(text), 0x29fc839448e11810U) << std::format("{:#x}", Fnv1a(text));
     EXPECT_EQ(MapFile(plan, FullContent(Paper::A4)), text);
 }

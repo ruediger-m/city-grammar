@@ -24,7 +24,7 @@ namespace CityGrammar::Detail {
 namespace {
 
 // The number of OpenLandKinds.
-constexpr std::size_t kOpenLandKinds = static_cast<std::size_t>(OpenLandKind::Garden) + 1;
+constexpr std::size_t kOpenLandKinds = static_cast<std::size_t>(OpenLandKind::Square) + 1;
 
 // Puts the values of `from` at the end of `to`.
 template <typename T>
@@ -119,6 +119,7 @@ Measures MeasuresOf(const Sums& sums) noexcept {
             .mCourtyards = openLand(OpenLandKind::Courtyard),
             .mPlaygrounds = openLand(OpenLandKind::Playground),
             .mGardens = openLand(OpenLandKind::Garden),
+            .mSquares = openLand(OpenLandKind::Square),
             .mBlockSquareM = SquareMetresOf(sums.mTwiceSquareGuOfEachBlock),
             .mLotSquareM = SquareMetresOf(sums.mTwiceSquareGuOfEachLot),
             .mLotBuiltShare = SpreadOf(sums.mBuiltShareOfEachLot),
@@ -161,7 +162,7 @@ struct Column {
     std::string (*mCell)(const Measures& measures);
 };
 
-constexpr std::array<Column, 21> kColumns = {{
+constexpr std::array<Column, 23> kColumns = {{
     {"Area m2", [](const Measures& m) { return SquareMetresText(m.mAreaSquareM); }},
     {"Streets m2", [](const Measures& m) { return SquareMetresText(m.mStreets.mSquareM); }},
     {"Streets %", [](const Measures& m) { return ShareCell(m.mStreets.mShare); }},
@@ -177,6 +178,8 @@ constexpr std::array<Column, 21> kColumns = {{
     {"Playgrounds %", [](const Measures& m) { return ShareCell(m.mPlaygrounds.mShare); }},
     {"Gardens m2", [](const Measures& m) { return SquareMetresText(m.mGardens.mSquareM); }},
     {"Gardens %", [](const Measures& m) { return ShareCell(m.mGardens.mShare); }},
+    {"Squares m2", [](const Measures& m) { return SquareMetresText(m.mSquares.mSquareM); }},
+    {"Squares %", [](const Measures& m) { return ShareCell(m.mSquares.mShare); }},
     {"Main", [](const Measures& m) { return CountText(m.mMainBuildings); }},
     {"Other", [](const Measures& m) { return CountText(m.mOtherBuildings); }},
     {"Block sizes m2",

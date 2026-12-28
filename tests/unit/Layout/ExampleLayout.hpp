@@ -14,24 +14,30 @@
 // east-west one at (100, 0), turns at (100, 100) and ends at the north-south one at (0, 100). The
 // square these three streets enclose is the older District, and a newer one lies around it. It has
 // the parts that Placement adds as well: a Pair of Lots, a building of each BuildingPart, open land
-// of each kind, wall lines with a gate between them and a Lot with an Amenity.
+// of each kind, wall lines with a gate between them and a Lot with an Amenity. Each District has a
+// Phase of its own, the Centre is the origin, and a green Block in the newer District has a pond,
+// trees and a footpath.
 namespace ExampleLayout {
 
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Block;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::District;
+using CityGrammar::Detail::Footpath;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::Lot;
 using CityGrammar::Detail::OpenLand;
 using CityGrammar::Detail::OpenLandKind;
+using CityGrammar::Detail::Phase;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::RoofType;
 using CityGrammar::Detail::RuleSource;
 using CityGrammar::Detail::Section;
 using CityGrammar::Detail::Street;
+using CityGrammar::Detail::Tree;
+using CityGrammar::Detail::TreeModel;
 using CityGrammar::Detail::WallFace;
 using CityGrammar::Detail::WallLine;
 
@@ -86,15 +92,29 @@ inline constexpr std::size_t kWestEdge = 3;
 /// The example Layout.
 inline Layout Example() {
     Layout layout;
+    // Phase 0 made the older District, and phase 1 the newer one.
+    layout.mPhases.push_back({.mEra = "Pre-industrial",
+                              .mRank = "village",
+                              .mMainBuildingsAsked = 6,
+                              .mMainBuildingsMade = 5});
+    layout.mPhases.push_back({.mEra = "Gründerzeit",
+                              .mRank = "small_town",
+                              .mMainBuildingsAsked = 4,
+                              .mMainBuildingsMade = 4});
+    // The Settlement started to grow where the Main Streets cross.
+    layout.mCentre = AtM(0, 0);
+
     // District 0, the older one, runs along the centre lines of the three streets around it.
     layout.mDistricts.push_back({.mOutline = {RectangleM(0, 0, 100, 100)},
                                  .mEra = "Pre-industrial",
-                                 .mDistrictKind = "Town houses"});
+                                 .mDistrictKind = "Town houses",
+                                 .mPhase = 0});
     // District 1 lies around it, with the older District as its hole.
     layout.mDistricts.push_back(
         {.mOutline = {RectangleM(-80, -80, 180, 180), RectangleHoleM(0, 0, 100, 100)},
          .mEra = "Gründerzeit",
-         .mDistrictKind = "Villas"});
+         .mDistrictKind = "Villas",
+         .mPhase = 1});
 
     // Street 0 runs west to east and holds the points where the others meet it.
     layout.mStreets.push_back({.mCentreLine = {AtM(-80, 0), AtM(0, 0), AtM(100, 0), AtM(180, 0)},
@@ -115,6 +135,9 @@ inline Layout Example() {
     layout.mBlocks.push_back({.mDistrict = 1, .mArea = {RectangleM(6, -60, 80, -6)}});
     layout.mBlocks.push_back({.mDistrict = 1, .mArea = {RectangleM(104, 6, 170, 96)}});
     layout.mBlocks.push_back({.mDistrict = 1, .mArea = {RectangleM(-70, 6, -6, 70)}});
+    // Block 4 is a green, with no Lots.
+    layout.mBlocks.push_back(
+        {.mDistrict = 1, .mArea = {RectangleM(104, -60, 170, -6)}, .mAmenity = AmenityKind::Green});
 
     // Lots 0 to 2 face street 0, and lot 3 takes the rest of block 0. Lots 0 and 1 are a Pair, and
     // lot 2 is a Pair by itself.
@@ -198,10 +221,31 @@ inline Layout Example() {
                                 .mBlock = 3,
                                 .mLot = 7U,
                                 .mArea = {RectangleM(-64, 48, -44, 64)}});
+    // A square in front of the church.
+    layout.mOpenLand.push_back({.mKind = OpenLandKind::Square,
+                                .mBlock = 2,
+                                .mLot = 6U,
+                                .mArea = {RectangleM(136, 56, 166, 90)}});
 
     // A wall across lot 2, 2 m in front of its back, with a gate between its two lines.
     layout.mWalls.push_back({.mBlock = 0, .mLot = 2U, .mLine = {AtM(66, 38), AtM(78, 38)}});
     layout.mWalls.push_back({.mBlock = 0, .mLot = 2U, .mLine = {AtM(82, 38), AtM(96, 38)}});
+
+    // On the green of block 4: a pond, an octagon from its lowest point counter-clockwise, three
+    // trees of both models and a footpath, 2 m wide, that bends past the pond.
+    layout.mWater.push_back({{AtM(146, -52), AtM(154, -52), AtM(158, -48), AtM(158, -40),
+                              AtM(154, -36), AtM(146, -36), AtM(142, -40), AtM(142, -48)}});
+    layout.mTrees.push_back({.mPlace = AtM(114, -40),
+                             .mCrownRadiusGu = CityGrammar::Detail::MetresToGu(3.0),
+                             .mModel = TreeModel::Dark});
+    layout.mTrees.push_back({.mPlace = AtM(126, -50),
+                             .mCrownRadiusGu = CityGrammar::Detail::MetresToGu(2.4),
+                             .mModel = TreeModel::Light});
+    layout.mTrees.push_back({.mPlace = AtM(162, -14),
+                             .mCrownRadiusGu = CityGrammar::Detail::MetresToGu(2.0),
+                             .mModel = TreeModel::Light});
+    layout.mFootpaths.push_back({.mCentreLine = {AtM(105, -14), AtM(130, -24), AtM(169, -24)},
+                                 .mHalfWidthGu = CityGrammar::Detail::MetresToGu(1.0)});
     return layout;
 }
 

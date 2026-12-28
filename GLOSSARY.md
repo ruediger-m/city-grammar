@@ -75,7 +75,7 @@ Something a **Settlement** has for everyone, not for one household, such as a sq
 _Avoid_: Special building, public place, facility
 
 **Open land**:
-The land of a **Lot** or **Block** that no building stands on: green, courtyard, playground or garden, and the lines of walls.
+The land of a **Lot** or **Block** that no building stands on: green, courtyard, playground, garden or square, and the lines of walls.
 _Avoid_: Free space, yard, unbuilt area
 
 **Footprint**:

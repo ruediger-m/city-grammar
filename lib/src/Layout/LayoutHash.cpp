@@ -83,10 +83,18 @@ public:
         }
     }
 
+    void Add(const Phase& phase) noexcept {
+        Add(phase.mEra);
+        Add(phase.mRank);
+        Add(phase.mMainBuildingsAsked);
+        Add(phase.mMainBuildingsMade);
+    }
+
     void Add(const District& district) noexcept {
         Add(district.mOutline);
         Add(district.mEra);
         Add(district.mDistrictKind);
+        Add(district.mPhase);
     }
 
     void Add(const Street& street) noexcept {
@@ -98,6 +106,7 @@ public:
     void Add(const Block& block) noexcept {
         Add(block.mDistrict);
         Add(block.mArea);
+        Add(block.mAmenity);
     }
 
     void Add(const KeptChoice& kept) noexcept {
@@ -145,6 +154,17 @@ public:
         Add(wall.mLine);
     }
 
+    void Add(const Tree& tree) noexcept {
+        Add(tree.mPlace);
+        Add(tree.mCrownRadiusGu);
+        Add(tree.mModel);
+    }
+
+    void Add(const Footpath& footpath) noexcept {
+        Add(footpath.mCentreLine);
+        Add(footpath.mHalfWidthGu);
+    }
+
     // The state with the number of words mixed in last.
     [[nodiscard]] std::uint64_t Finish() const noexcept {
         return MixBits(mState ^ (mWords * kGoldenGamma));
@@ -159,6 +179,8 @@ private:
 
 std::uint64_t HashLayout(const Layout& layout) noexcept {
     LayoutHasher hasher;
+    hasher.Add(layout.mPhases);
+    hasher.Add(layout.mCentre);
     hasher.Add(layout.mDistricts);
     hasher.Add(layout.mStreets);
     hasher.Add(layout.mBlocks);
@@ -166,6 +188,9 @@ std::uint64_t HashLayout(const Layout& layout) noexcept {
     hasher.Add(layout.mFootprints);
     hasher.Add(layout.mOpenLand);
     hasher.Add(layout.mWalls);
+    hasher.Add(layout.mTrees);
+    hasher.Add(layout.mFootpaths);
+    hasher.Add(layout.mWater);
     return hasher.Finish();
 }
 
