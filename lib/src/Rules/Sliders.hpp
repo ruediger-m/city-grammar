@@ -9,8 +9,8 @@
 #include <string_view>
 #include <vector>
 
-// What the app needs to know about the Sliders of a Rule File while a person drags them: how the
-// text of the file changes, and where in the file each Slider counts.
+// The Sliders of a Rule File while a person drags them: how the text of the file changes, and
+// where in the file each Slider counts.
 
 namespace CityGrammar::Detail {
 
