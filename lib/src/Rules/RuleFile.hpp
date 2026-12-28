@@ -87,6 +87,8 @@ struct SliderDefinition {
     std::string mLabel = {};
     /// Where its name stands.
     FilePosition mPosition = {};
+    /// Where the number of its `value` stands, so that MoveSlider can write another one there.
+    FilePosition mValuePosition = {};
 };
 
 /// What a value of `streets` or `lots` is.
@@ -289,6 +291,9 @@ enum class Lowest : std::uint8_t {
 using Storeys = std::variant<Calculation, Shares>;
 
 /// A District Kind with everything it takes over from its `based_on`.
+///
+/// A new value that may name a Slider, a choice or a fact also goes into WalkAlwaysCounted in
+/// Rules/Sliders.cpp, or DistrictKindsUsing and AsksAboutRegion miss it.
 struct DistrictKind {
     /// Its name, such as "tenements".
     std::string mName = {};

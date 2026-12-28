@@ -72,13 +72,6 @@ std::string Indexed(std::string_view path, std::size_t index) {
     return std::format("{}[{}]", path, index);
 }
 
-std::string WithSuggestion(std::string message, std::optional<std::string_view> suggestion) {
-    if (suggestion.has_value()) {
-        message += std::format(". Did you mean `{}`?", *suggestion);
-    }
-    return message;
-}
-
 // The words as a message lists them, such as "`green`, `join` or `cut`".
 std::string OneOf(std::span<const std::string_view> words) {
     std::string text;
@@ -799,6 +792,9 @@ private:
             return found;
         };
         const toml::node* value = number("value", slider.mValue);
+        if (value != nullptr) {
+            slider.mValuePosition = PositionOf(*value);
+        }
         const toml::node* min = number("min", slider.mMin);
         const toml::node* max = number("max", slider.mMax);
         const toml::node* step = number("step", slider.mStep);
