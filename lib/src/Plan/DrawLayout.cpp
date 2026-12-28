@@ -220,7 +220,7 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
         }
         if (!layout.mLots.empty()) {
             builder.BeginShape(PlanLayer::Lots, ShapeKind::Stroke, kColoured.mLotBorder,
-                               kLotOutlineWidthM);
+                               kLotBorderWidthM);
             for (const Lot& lot : layout.mLots) {
                 for (const Ring& ring : lot.mArea) {
                     builder.AddRing(ring);

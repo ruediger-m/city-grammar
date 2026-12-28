@@ -43,7 +43,7 @@ using CityGrammar::Detail::District;
 using CityGrammar::Detail::DrawLayout;
 using CityGrammar::Detail::DrawOptions;
 using CityGrammar::Detail::HexColour;
-using CityGrammar::Detail::kLotOutlineWidthM;
+using CityGrammar::Detail::kLotBorderWidthM;
 using CityGrammar::Detail::kWallWidthM;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::Lot;
@@ -405,7 +405,7 @@ TEST(DrawLayout, DrawsALotAsAClosedThinOutline) {
     const Plan plan = DrawLayout(layout);
     const Shape& lots = plan.mShapes[kLotsShape];
     ASSERT_EQ(lots.mColour, kLotBorder);
-    EXPECT_EQ(lots.mWidthM, kLotOutlineWidthM);
+    EXPECT_EQ(lots.mWidthM, kLotBorderWidthM);
     const auto first = Span(plan.mPoints, Span(plan.mLines, lots.mLines)[0]);
     // Lot 0 runs from (6, 6) round to where it started.
     EXPECT_EQ(first.size(), 5U);

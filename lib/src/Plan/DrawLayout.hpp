@@ -119,7 +119,7 @@ inline constexpr std::array<EraColours, 3> kColoursOfOtherEras{
 };
 
 /// The width of a Lot's border in a Plan, in metres.
-inline constexpr double kLotOutlineWidthM = 0.4;
+inline constexpr double kLotBorderWidthM = 0.4;
 
 /// The width of a wall line in a Plan, in metres.
 inline constexpr double kWallWidthM = 0.6;
