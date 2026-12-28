@@ -26,6 +26,10 @@ enum class LayoutElement : std::uint8_t {
     Footprint,
     OpenLand,
     WallLine,
+    Phase,
+    Tree,
+    Footpath,
+    Water,
 };
 
 /// An element of a Layout: its kind and its index in its list.
@@ -42,9 +46,9 @@ struct LayoutMistake {
     enum class Kind : std::uint8_t {
         // The data itself. When there are any of these, the geometry isn't checked.
 
-        /// mFirst names an element that isn't there, mSecond: a Block's District, a Lot's Block or
-        /// partner, a Footprint's Lot or Main Building, or the Block or Lot of open land or of a
-        /// wall line.
+        /// mFirst names an element that isn't there, mSecond: a District's Phase, a Block's
+        /// District, a Lot's Block or partner, a Footprint's Lot or Main Building, or the Block or
+        /// Lot of open land or of a wall line.
         IndexOutOfRange,
         /// mFirst has a point outside the grid limit. For a street, its land has to fit too: every
         /// point lies within the limit less twice its half width and kStreetReachGu.
@@ -55,11 +59,11 @@ struct LayoutMistake {
         /// three points, one that doesn't start at its lowest point, an outer ring that doesn't run
         /// counter-clockwise or a hole that doesn't run clockwise, or holes out of order.
         RingNotCanonical,
-        /// Street mFirst has a centre line of fewer than two points.
+        /// Street or footpath mFirst has a centre line of fewer than two points.
         CentreLineTooShort,
-        /// Street mFirst has the same point twice in a row on its centre line.
+        /// Street or footpath mFirst has the same point twice in a row on its centre line.
         CentreLineRepeatsPoint,
-        /// Street mFirst has a half width of 0 or less.
+        /// Street or footpath mFirst has a half width of 0 or less.
         HalfWidthNotPositive,
         /// Footprint mFirst has fewer than one storey.
         TooFewStoreys,
@@ -81,6 +85,9 @@ struct LayoutMistake {
         WallLineTooShort,
         /// Open land or wall line mFirst names Lot mSecond, which isn't in the Block it names.
         LotNotInItsBlock,
+        /// Tree mFirst has a crown radius below kMinCrownRadiusM or above kMaxCrownRadiusM, each
+        /// rounded to the grid.
+        CrownRadiusOutOfRange,
 
         // The geometry.
 
@@ -125,7 +132,9 @@ inline constexpr std::int64_t kStreetReachGu = 2 * kRoundingGu;
 /// each once; empty when there is none. The checks:
 /// - The data: every LayoutMistake::Kind before BuildingsOverlap. When there are any of these, it
 ///   returns them alone, since the geometry functions need sound input. The rings of open land
-///   are checked as those of a Block, and the points of a wall line against the grid limit.
+///   and of water are checked as those of a Block, and the points of a wall line, a tree or a
+///   footpath against the grid limit. A footpath's centre line and half width are checked as a
+///   street's, but its land needn't fit within the grid limit, since no geometry check uses it.
 /// - Buildings overlap: two Footprints whose common area keeps something after it has been shrunk
 ///   by kRoundingGu from every side. Neighbours may share a wall. Along a wall that runs along a
 ///   grid axis, an overlap of up to 4 grid units passes and one of 5 is a mistake. Along a slanted

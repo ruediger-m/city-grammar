@@ -92,6 +92,7 @@ inline Street StreetThrough(std::uint64_t seed, std::int64_t street,
 inline Layout Make(std::uint64_t seed) {
     const double sideM = kCellM * static_cast<double>(kCells);
     Layout layout;
+    layout.mPhases.push_back(CityGrammar::Detail::Phase{.mEra = "Gründerzeit"});
     layout.mDistricts.push_back(
         {.mOutline = {{GridPoint{.mEast = 0, .mNorth = 0},
                        GridPoint{.mEast = Inner::Gu(sideM), .mNorth = 0},

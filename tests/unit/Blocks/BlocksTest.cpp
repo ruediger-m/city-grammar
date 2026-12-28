@@ -49,6 +49,7 @@ Street StreetM(std::vector<GridPoint> centreLine, double widthM) {
 // A Layout of one District with this outline and these streets, and nothing else.
 Layout OneDistrict(Rings outline, std::vector<Street> streets) {
     Layout layout;
+    layout.mPhases.push_back(CityGrammar::Detail::Phase{.mEra = "Gründerzeit"});
     layout.mDistricts.push_back(
         {.mOutline = std::move(outline), .mEra = "Gründerzeit", .mDistrictKind = "Tenements"});
     layout.mStreets = std::move(streets);

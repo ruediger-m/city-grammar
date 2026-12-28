@@ -207,6 +207,7 @@ inline Layout MakeRandomLot(std::uint64_t seed, std::uint64_t index, const std::
 
         constexpr double kBeyondM = 20.0;
         Layout layout;
+        layout.mPhases.push_back(CityGrammar::Detail::Phase{.mEra = era});
         layout.mStreets.push_back(Street{
             .mCentreLine = {at(westM - kBeyondM, -halfStreetM), at(eastM + kBeyondM, -halfStreetM)},
             .mHalfWidthGu = CityGrammar::Detail::MetresToGu(halfStreetM),

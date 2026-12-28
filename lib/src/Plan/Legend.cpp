@@ -23,9 +23,14 @@ bool HasPart(const Layout& layout, BuildingPart part) {
                                [&](const Footprint& footprint) { return footprint.mPart == part; });
 }
 
-bool HasOpenLand(const Layout& layout, OpenLandKind kind) {
-    return std::ranges::any_of(layout.mOpenLand,
-                               [&](const OpenLand& land) { return land.mKind == kind; });
+// Whether a Block or a piece of open land shows in `colour` in the style PlanStyle::Coloured.
+bool HasLand(const Layout& layout, Rgb8 colour) {
+    return std::ranges::any_of(
+               layout.mBlocks,
+               [&](const Block& block) { return ColouredColourOf(block) == colour; }) ||
+           std::ranges::any_of(layout.mOpenLand, [&](const OpenLand& land) {
+               return ColouredColourOf(land.mKind) == colour;
+           });
 }
 
 // Whether a Main Building stands on a Lot with an Amenity, or, with `amenity` false, on one
@@ -56,16 +61,21 @@ std::vector<LegendLine> ColouredLegend(const Layout& layout) {
     add(HasPart(layout, BuildingPart::Garage) || HasPart(layout, BuildingPart::Shed),
         "Garage or shed", kColoured.mGarageOrShed);
     add(!layout.mStreets.empty(), "Street", kColoured.mStreetLand);
-    add(HasOpenLand(layout, OpenLandKind::Courtyard), "Courtyard", kColoured.mCourtyard);
-    add(HasOpenLand(layout, OpenLandKind::Garden) || HasOpenLand(layout, OpenLandKind::Green),
-        "Garden or green", kColoured.mGreen);
-    add(HasOpenLand(layout, OpenLandKind::Playground), "Playground", kColoured.mPlayground);
-    add(!layout.mBlocks.empty(), "Block", kColoured.mBlock);
+    add(HasLand(layout, kColoured.mCourtyard), "Courtyard", kColoured.mCourtyard);
+    add(HasLand(layout, kColoured.mGreen), "Garden or green", kColoured.mGreen);
+    add(HasLand(layout, kColoured.mPlayground), "Playground", kColoured.mPlayground);
+    add(HasLand(layout, kColoured.mSquare), "Square", kColoured.mSquare);
+    add(HasLand(layout, kColoured.mPark), "Park", kColoured.mPark);
+    add(HasLand(layout, kColoured.mCemetery), "Cemetery or churchyard", kColoured.mCemetery);
+    add(!layout.mWater.empty(), "Water", kColoured.mWater);
+    add(!layout.mTrees.empty(), "Tree", kColoured.mTree);
+    add(HasLand(layout, kColoured.mBlock), "Block", kColoured.mBlock);
     add(!layout.mDistricts.empty(), "District", kColoured.mDistrict);
     // The paper shows in the margin around every Layout, even an empty one.
     add(true, "Fields", kColoured.mPaper);
     add(!layout.mLots.empty(), "Border of a Lot", kColoured.mLotBorder, LegendMark::Line);
     add(!layout.mWalls.empty(), "Wall", kColoured.mWall, LegendMark::Line);
+    add(!layout.mFootpaths.empty(), "Footpath", kColoured.mFootpath, LegendMark::Line);
     return lines;
 }
 

@@ -94,24 +94,19 @@ PlanArea AreaOf(const Layout& layout, const std::optional<Rings>& streetLand) no
     for (const WallLine& wall : layout.mWalls) {
         extent.Include(wall.mLine);
     }
+    for (const Tree& tree : layout.mTrees) {
+        extent.Include(tree.mPlace);
+    }
+    for (const Footpath& footpath : layout.mFootpaths) {
+        extent.Include(footpath.mCentreLine);
+    }
+    for (const Rings& water : layout.mWater) {
+        extent.Include(water);
+    }
     for (const Footprint& footprint : layout.mFootprints) {
         extent.Include(footprint.mOutline);
     }
     return extent.Area();
-}
-
-Rgb8 ColourOf(OpenLandKind kind) noexcept {
-    switch (kind) {
-    case OpenLandKind::Green:
-    // The spec has no colour of its own for a garden.
-    case OpenLandKind::Garden:
-        return kColoured.mGreen;
-    case OpenLandKind::Courtyard:
-        return kColoured.mCourtyard;
-    case OpenLandKind::Playground:
-        return kColoured.mPlayground;
-    }
-    return kColoured.mGreen;
 }
 
 // A Footprint's colour in the style PlanStyle::Coloured.
@@ -185,6 +180,53 @@ Rgb8 PaperOf(PlanStyle style) noexcept {
 
 } // namespace
 
+Rgb8 ColouredColourOf(OpenLandKind kind) noexcept {
+    switch (kind) {
+    case OpenLandKind::Green:
+    // The spec has no colour of its own for a garden.
+    case OpenLandKind::Garden:
+        return kColoured.mGreen;
+    case OpenLandKind::Courtyard:
+        return kColoured.mCourtyard;
+    case OpenLandKind::Playground:
+        return kColoured.mPlayground;
+    case OpenLandKind::Square:
+        return kColoured.mSquare;
+    }
+    return kColoured.mGreen;
+}
+
+Rgb8 ColouredColourOf(const Block& block) noexcept {
+    if (!block.mAmenity.has_value()) {
+        return kColoured.mBlock;
+    }
+    switch (*block.mAmenity) {
+    case AmenityKind::Green:
+    // A rain basin is a grassy hollow most of the time.
+    case AmenityKind::RainBasin:
+        return kColoured.mGreen;
+    case AmenityKind::Park:
+        return kColoured.mPark;
+    // A churchyard is where the church stands among graves.
+    case AmenityKind::Church:
+    case AmenityKind::Cemetery:
+        return kColoured.mCemetery;
+    case AmenityKind::Playground:
+        return kColoured.mPlayground;
+    // The spec has no colours of its own for these, and the land of a public building is paved.
+    case AmenityKind::MarketSquare:
+    case AmenityKind::TownHall:
+    case AmenityKind::Square:
+    case AmenityKind::School:
+    case AmenityKind::Kindergarten:
+    case AmenityKind::MarketHall:
+    case AmenityKind::Court:
+    case AmenityKind::Station:
+        return kColoured.mSquare;
+    }
+    return kColoured.mSquare;
+}
+
 Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& options) noexcept {
     std::optional<Rings> streetLand;
     if (!layout.mStreets.empty()) {
@@ -215,10 +257,16 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
 
     if (coloured) {
         for (const Block& block : layout.mBlocks) {
-            builder.AddArea(PlanLayer::Blocks, kColoured.mBlock, block.mArea);
+            builder.AddArea(PlanLayer::Blocks, ColouredColourOf(block), block.mArea);
         }
         for (const OpenLand& land : layout.mOpenLand) {
-            builder.AddArea(PlanLayer::Blocks, ColourOf(land.mKind), land.mArea);
+            builder.AddArea(PlanLayer::Blocks, ColouredColourOf(land.mKind), land.mArea);
+        }
+        // Each footpath has a width of its own, and a stroke has one width, so each is a shape.
+        for (const Footpath& footpath : layout.mFootpaths) {
+            builder.BeginShape(PlanLayer::Blocks, ShapeKind::Stroke, kColoured.mFootpath,
+                               2.0 * GuToMetres(footpath.mHalfWidthGu));
+            builder.AddLine(footpath.mCentreLine, false);
         }
         if (!layout.mLots.empty()) {
             builder.BeginShape(PlanLayer::Lots, ShapeKind::Stroke, kColoured.mLotBorder,
@@ -235,6 +283,9 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
                 builder.AddLine(wall.mLine, false);
             }
         }
+        for (const Rings& water : layout.mWater) {
+            builder.AddArea(PlanLayer::WaterAndRailway, kColoured.mWater, water);
+        }
     }
 
     const std::vector<EraColours> eraColours =
@@ -247,6 +298,14 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
             colour = ByEraColourOf(layout, eraColours, footprint);
         }
         builder.AddArea(PlanLayer::Buildings, colour, std::span(&footprint.mOutline, 1));
+    }
+
+    if (coloured) {
+        for (const Tree& tree : layout.mTrees) {
+            builder.BeginShape(PlanLayer::Trees, ShapeKind::Stroke, kColoured.mTree,
+                               2.0 * GuToMetres(tree.mCrownRadiusGu));
+            builder.AddLine(std::span(&tree.mPlace, 1), false);
+        }
     }
 
     plan.mArea = AreaOf(layout, streetLand);

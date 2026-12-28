@@ -14,6 +14,7 @@
 
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::BuildingPart;
+using CityGrammar::Detail::Footpath;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::HashLayout;
 using CityGrammar::Detail::KeptChoice;
@@ -23,6 +24,8 @@ using CityGrammar::Detail::OpenLandKind;
 using CityGrammar::Detail::RoofType;
 using CityGrammar::Detail::RuleSource;
 using CityGrammar::Detail::Section;
+using CityGrammar::Detail::Tree;
+using CityGrammar::Detail::TreeModel;
 using CityGrammar::Detail::WallFace;
 using CityGrammar::Detail::WallLine;
 using HandMadeLots::AtM;
@@ -31,7 +34,8 @@ using HandMadeLots::RectangleM;
 
 namespace {
 
-// Two Lots with a building, open land and a wall on the first.
+// Two Lots with a building, open land and a wall on the first, in a District of one Phase, with a
+// tree, a footpath and a pond beside them.
 Layout Example() {
     Layout layout = MakeLots({});
     layout.mFootprints.push_back(Footprint{
@@ -50,15 +54,24 @@ Layout Example() {
                                         .mLot = 0,
                                         .mArea = {RectangleM(0, 12, 18, 40)}});
     layout.mWalls.push_back(WallLine{.mBlock = 0, .mLot = 0, .mLine = {AtM(0, 20), AtM(18, 20)}});
+    layout.mPhases[0].mRank = "small_town";
+    layout.mPhases[0].mMainBuildingsAsked = 3;
+    layout.mPhases[0].mMainBuildingsMade = 2;
+    layout.mCentre = AtM(-10, -10);
+    layout.mTrees.push_back(
+        Tree{.mPlace = AtM(-6, 30), .mCrownRadiusGu = 2'600, .mModel = TreeModel::Dark});
+    layout.mFootpaths.push_back(
+        Footpath{.mCentreLine = {AtM(-8, 0), AtM(-8, 40)}, .mHalfWidthGu = 1'000});
+    layout.mWater.push_back({RectangleM(-30, 10, -20, 20)});
     return layout;
 }
 
 } // namespace
 
 TEST(LayoutHash, GivesTheValuesItIsPinnedTo) {
-    EXPECT_EQ(HashLayout(Layout{}), 0x2C829ABE1F4532E1ULL)
+    EXPECT_EQ(HashLayout(Layout{}), 0x8621A03FE0BBDB7BULL)
         << std::format("{:#018x}", HashLayout(Layout{}));
-    EXPECT_EQ(HashLayout(Example()), 0xBF1A479B70CAF853ULL)
+    EXPECT_EQ(HashLayout(Example()), 0x353BCB78FD5690F2ULL)
         << std::format("{:#018x}", HashLayout(Example()));
 }
 
@@ -75,6 +88,12 @@ TEST(LayoutHash, LeavesOutTheRulesThatPlacedABuildingAndGaveItsStoreys) {
 
 TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
     const std::vector<std::function<void(Layout&)>> changes = {
+        [](Layout& layout) { layout.mPhases[0].mEra = "Other"; },
+        [](Layout& layout) { layout.mPhases[0].mRank = "big_city"; },
+        [](Layout& layout) { layout.mPhases[0].mMainBuildingsAsked = 4; },
+        [](Layout& layout) { layout.mPhases[0].mMainBuildingsMade = 3; },
+        [](Layout& layout) { layout.mCentre.mNorth += 1; },
+        [](Layout& layout) { layout.mDistricts[0].mPhase = 1; },
         [](Layout& layout) { layout.mDistricts[0].mEra = "Other"; },
         [](Layout& layout) { layout.mDistricts[0].mDistrictKind = "rows"; },
         [](Layout& layout) { layout.mDistricts[0].mOutline[0][0].mEast += 1; },
@@ -82,6 +101,7 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
         [](Layout& layout) { layout.mStreets[0].mIsMainStreet = true; },
         [](Layout& layout) { layout.mStreets[0].mCentreLine[1].mNorth += 1; },
         [](Layout& layout) { layout.mBlocks[0].mDistrict = 1; },
+        [](Layout& layout) { layout.mBlocks[0].mAmenity = AmenityKind::MarketSquare; },
         [](Layout& layout) { layout.mLots[1].mBlock = 1; },
         [](Layout& layout) { layout.mLots[0].mPartner.reset(); },
         [](Layout& layout) { layout.mLots[0].mAmenity = AmenityKind::Green; },
@@ -114,9 +134,20 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
         [](Layout& layout) { layout.mWalls[0].mBlock = 1; },
         [](Layout& layout) { layout.mWalls[0].mLot = 1; },
         [](Layout& layout) { layout.mWalls[0].mLine[1].mEast -= 1; },
+        [](Layout& layout) { layout.mTrees[0].mPlace.mEast += 1; },
+        [](Layout& layout) { layout.mTrees[0].mCrownRadiusGu += 1; },
+        [](Layout& layout) { layout.mTrees[0].mModel = TreeModel::Light; },
+        [](Layout& layout) { layout.mFootpaths[0].mCentreLine[1].mNorth += 1; },
+        [](Layout& layout) { layout.mFootpaths[0].mHalfWidthGu += 1; },
+        [](Layout& layout) { layout.mWater[0][0][2].mEast += 1; },
+        [](Layout& layout) { layout.mOpenLand[0].mKind = OpenLandKind::Square; },
         // The same elements in other lists.
         [](Layout& layout) { layout.mWalls.clear(); },
         [](Layout& layout) { layout.mLots.pop_back(); },
+        [](Layout& layout) { layout.mPhases.push_back(layout.mPhases[0]); },
+        [](Layout& layout) { layout.mTrees.push_back(layout.mTrees[0]); },
+        [](Layout& layout) { layout.mFootpaths.clear(); },
+        [](Layout& layout) { layout.mWater.clear(); },
     };
     const std::uint64_t plain = HashLayout(Example());
     for (std::size_t i = 0; i < changes.size(); ++i) {

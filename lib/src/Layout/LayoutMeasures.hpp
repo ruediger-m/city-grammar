@@ -59,6 +59,8 @@ struct Measures {
     Land mPlaygrounds = {};
     /// The open land of the kind OpenLandKind::Garden.
     Land mGardens = {};
+    /// The open land of the kind OpenLandKind::Square.
+    Land mSquares = {};
     /// The area of each Block, in square metres; std::nullopt when there is no Block.
     std::optional<Spread<double>> mBlockSquareM = std::nullopt;
     /// The area of each Lot, in square metres; std::nullopt when there is no Lot.
@@ -114,7 +116,7 @@ struct LayoutMeasures {
 /// - `Area m2`, the area;
 /// - `Streets m2`, `Streets %`, `Blocks m2`, `Blocks %`, `Footprints m2`, `Footprints %`,
 ///   `Green m2`, `Green %`, `Courtyards m2`, `Courtyards %`, `Playgrounds m2`, `Playgrounds %`,
-///   `Gardens m2`, `Gardens %`, each land and its share of the area;
+///   `Gardens m2`, `Gardens %`, `Squares m2`, `Squares %`, each land and its share of the area;
 /// - `Main`, `Other`, the counts of Main Buildings and of other buildings;
 /// - `Block sizes m2`, `Lot sizes m2`, `Lot built %`, `Storeys`, the Spreads.
 /// Square metres are whole numbers and shares are percent with one decimal, without a `%` sign.
