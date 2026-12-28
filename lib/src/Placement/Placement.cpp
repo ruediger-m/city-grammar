@@ -1027,8 +1027,8 @@ bool IsGrownTown(const RuleFile& file, std::size_t kind) noexcept {
 }
 
 // What a corner Lot with the outer ring `outline` adds to its frame: its edges at a street
-// `streets`, of which `corner` are the two at which it turns. `limited` when it lies in a grown
-// town.
+// `streets`, of which `corner` are the two at which it turns, as CornerEdges gives them. `limited`
+// when it lies in a grown town.
 CornerLot CornerOf(const Ring& outline, std::span<const std::size_t> streets,
                    const std::pair<std::size_t, std::size_t>& corner, bool limited) {
     CornerLot added;
@@ -1037,10 +1037,8 @@ CornerLot CornerOf(const Ring& outline, std::span<const std::size_t> streets,
     }
     if (limited) {
         added.mLimited = std::array{
-            CornerStreet{.mFrame = FrameOfEdge(outline, corner.first),
-                         .mCornerAtStart = CornerAtStart(outline, corner.first, corner.second)},
-            CornerStreet{.mFrame = FrameOfEdge(outline, corner.second),
-                         .mCornerAtStart = CornerAtStart(outline, corner.second, corner.first)}};
+            CornerStreet{.mFrame = FrameOfEdge(outline, corner.first), .mCornerAtStart = false},
+            CornerStreet{.mFrame = FrameOfEdge(outline, corner.second), .mCornerAtStart = true}};
     }
     return added;
 }

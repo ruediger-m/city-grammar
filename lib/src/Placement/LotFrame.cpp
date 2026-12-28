@@ -208,38 +208,29 @@ CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept {
         const GridPoint& to = outline[(edge + 1) % outline.size()];
         return GridPoint{.mEast = to.mEast - from.mEast, .mNorth = to.mNorth - from.mNorth};
     };
-    for (std::size_t i = 0; i < edges.size(); ++i) {
-        for (std::size_t j = i + 1; j < edges.size(); ++j) {
-            const GridPoint a = direction(edges[i]);
-            const GridPoint b = direction(edges[j]);
-            Int128 cross = Multiply(a.mEast, b.mNorth) - Multiply(a.mNorth, b.mEast);
-            if (cross.Sign() < 0) {
-                cross = -cross;
-            }
-            const Int128 dot = Multiply(a.mEast, b.mEast) + Multiply(a.mNorth, b.mNorth);
-            if (cross > dot) {
-                return std::pair{edges[i], edges[j]};
+    const auto turns = [&](std::size_t first, std::size_t second) {
+        const GridPoint a = direction(first);
+        const GridPoint b = direction(second);
+        Int128 cross = Multiply(a.mEast, b.mNorth) - Multiply(a.mNorth, b.mEast);
+        if (cross.Sign() < 0) {
+            cross = -cross;
+        }
+        return cross > Multiply(a.mEast, b.mEast) + Multiply(a.mNorth, b.mNorth);
+    };
+    // The nearest edges first, so that the two found are those where the front turns, and never the
+    // opposite sides of a front that goes round three sides of the Lot.
+    for (std::size_t steps = 1; steps < edges.size(); ++steps) {
+        for (std::size_t i = 0; i < edges.size(); ++i) {
+            const std::size_t first = edges[i];
+            const std::size_t second = edges[(i + steps) % edges.size()];
+            // As many steps apart round the ring as in `edges`: every edge between is at a street.
+            const bool oneFront = (second + outline.size() - first) % outline.size() == steps;
+            if (oneFront && turns(first, second)) {
+                return std::pair{first, second};
             }
         }
     }
     return std::nullopt;
-}
-
-bool CornerAtStart(const Ring& outline, std::size_t edge, std::size_t other) noexcept {
-    CITY_GRAMMAR_ASSERT(edge < outline.size() && other < outline.size(),
-                        "the edges are the ring's");
-    // Twice the middle of an edge is the sum of its ends, so the sign of the dot product of `edge`
-    // with twice the step from its middle to that of `other` decides, in whole numbers. Each
-    // coordinate of the step is at most 2^32 and of the edge 2^31, so each product fits in Int128.
-    const GridPoint& from = outline[edge];
-    const GridPoint& to = outline[(edge + 1) % outline.size()];
-    const GridPoint& otherFrom = outline[other];
-    const GridPoint& otherTo = outline[(other + 1) % outline.size()];
-    const std::int64_t stepEast = otherFrom.mEast + otherTo.mEast - from.mEast - to.mEast;
-    const std::int64_t stepNorth = otherFrom.mNorth + otherTo.mNorth - from.mNorth - to.mNorth;
-    const Int128 dot =
-        Multiply(to.mEast - from.mEast, stepEast) + Multiply(to.mNorth - from.mNorth, stepNorth);
-    return dot.Sign() < 0;
 }
 
 std::optional<LotFrame> FrameOfLot(const Ring& outline,

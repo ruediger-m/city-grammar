@@ -72,17 +72,16 @@ struct LotFrame {
 [[nodiscard]] std::vector<std::size_t> StreetEdges(const Ring& outline,
                                                    std::span<const Ring> reach);
 
-/// `lot.corner`: the first two of the edges `edges` of `outline`, in the order of `edges`, at which
-/// the street front turns by more than 45 degrees: whose directions a and b have
-/// |cross(a, b)| > dot(a, b). std::nullopt when there are none. Exact, with no angles (ADR 0001).
-/// Precondition: `edges` index edges of `outline`.
+/// `lot.corner`: the two of the edges `edges` of `outline` at which a street front turns by more
+/// than 45 degrees: whose directions a and b have |cross(a, b)| > dot(a, b). A street front is a
+/// run of edges with no other edge between them, so streets at two opposite sides of a Lot make no
+/// corner. Of several such pairs, it is the one with the fewest edges between, then the first in
+/// the order of `edges`. The second edge follows the first round the ring, so the corner lies at
+/// the end of the first and the start of the second. std::nullopt when there are none. Exact, with
+/// no angles (ADR 0001). Precondition: `edges` index edges of `outline`, each once, in ring order,
+/// as StreetEdges gives them.
 [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>>
 CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept;
-
-/// Whether the edge `edge` of `outline` has the edge `other` nearer its start than its end, as
-/// measured along it: at a corner, whether the corner lies at the start of `edge`. Exact (ADR
-/// 0001). Precondition: both index edges of `outline`, and `edge` isn't a single point.
-[[nodiscard]] bool CornerAtStart(const Ring& outline, std::size_t edge, std::size_t other) noexcept;
 
 /// The frame of the Lot with the outer ring `outline`, canonical and counter-clockwise: its front
 /// is the longest of its edges at a street `streetEdges` (StreetEdges), the first of them when two
