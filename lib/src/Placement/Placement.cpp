@@ -53,7 +53,7 @@ constexpr double kLeastWallForGateM = 5.0;
 // shape there.
 constexpr double kPushM = 10.0;
 // How long a building on a corner Lot of an old town centre may be along each street, in metres.
-constexpr double kOldTownCornerM = 12.0;
+constexpr double kOldTownCentreCornerM = 12.0;
 // The sizes, as shares of its own, and how far further back, in metres, a building that has to be
 // a rectangle is tried at when it doesn't fit, in the order they are tried. The first is where its
 // piece puts it.
@@ -171,8 +171,8 @@ struct CornerLot {
     // The frame of each edge of the street front that turns: `back` measures from all of them
     // together.
     std::vector<LotFrame> mStreetFrames = {};
-    // The two streets at which the Lot turns, when its buildings are at most kOldTownCornerM long
-    // along each, as in an old town centre.
+    // The two streets at which the Lot turns, when its buildings are at most kOldTownCentreCornerM
+    // long along each, as in an old town centre.
     std::optional<std::array<CornerStreet, 2>> mLimited = std::nullopt;
 };
 
@@ -1326,9 +1326,9 @@ private:
         return std::nullopt;
     }
 
-    // `outline` cut back to at most kOldTownCornerM along each of the two streets at which the
-    // corner Lot turns, keeping its end nearer the corner. None when what is left fails the basic
-    // checks or overlaps another building.
+    // `outline` cut back to at most kOldTownCentreCornerM along each of the two streets at which
+    // the corner Lot turns, keeping its end nearer the corner. None when what is left fails the
+    // basic checks or overlaps another building.
     [[nodiscard]] std::optional<Ring> CutBackAtCorner(const Ring& outline) const {
         CITY_GRAMMAR_ASSERT(mCorner.has_value() && mCorner->mLimited.has_value(),
                             "the Lot is a corner Lot with a limit");
@@ -1340,13 +1340,13 @@ private:
                 cut, {}, [&frame](const GridPoint& point) { return frame.AcrossOf(point); });
             const double lowestM = frame.AcrossOf(lowest);
             const double highestM = frame.AcrossOf(highest);
-            if (Fits(highestM - lowestM, kOldTownCornerM)) {
+            if (Fits(highestM - lowestM, kOldTownCentreCornerM)) {
                 continue;
             }
             const double fromM =
-                street.mCornerAtStart ? frame.mLeftM - marginM : highestM - kOldTownCornerM;
+                street.mCornerAtStart ? frame.mLeftM - marginM : highestM - kOldTownCentreCornerM;
             const double toM =
-                street.mCornerAtStart ? lowestM + kOldTownCornerM : frame.mRightM + marginM;
+                street.mCornerAtStart ? lowestM + kOldTownCentreCornerM : frame.mRightM + marginM;
             const double frontM = frame.mFrontM - marginM;
             const double backM = frame.mBackM + marginM;
             const Ring keep = RectangleIn(frame, fromM, toM, frontM, backM);
