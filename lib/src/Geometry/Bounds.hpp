@@ -36,4 +36,19 @@ struct Bounds {
 /// compared.
 [[nodiscard]] std::vector<std::array<std::size_t, 2>> TouchingPairs(std::span<const Bounds> bounds);
 
+/// The rings of an area with their rectangles, to pick quickly those that may hold a point.
+class BoundedRings {
+public:
+    /// Keeps `rings`, an area of outer rings and holes, with the rectangle of each.
+    explicit BoundedRings(Rings rings);
+
+    /// The rings whose rectangles touch `bounds`, in their order. A ring winds around no point
+    /// outside its rectangle, so on `bounds` they make the same land as all of them.
+    [[nodiscard]] Rings Near(const Bounds& bounds) const;
+
+private:
+    Rings mRings;
+    std::vector<Bounds> mBounds;
+};
+
 } // namespace CityGrammar::Detail

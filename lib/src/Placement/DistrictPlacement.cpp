@@ -29,30 +29,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// The rings of an area with their rectangles, to pick those that may hold a point quickly.
-struct BoundedRings {
-    Rings mRings = {};
-    std::vector<Bounds> mBounds = {};
-
-    explicit BoundedRings(Rings rings) : mRings(std::move(rings)) {
-        for (const Ring& ring : mRings) {
-            mBounds.push_back(BoundsOf(ring));
-        }
-    }
-
-    // The rings whose rectangles touch `bounds`, in their order. A ring winds around no point
-    // outside its rectangle, so on `bounds` they make the same land as all of them.
-    [[nodiscard]] Rings Near(const Bounds& bounds) const {
-        Rings near;
-        for (std::size_t i = 0; i < mRings.size(); ++i) {
-            if (Touch(bounds, mBounds[i])) {
-                near.push_back(mRings[i]);
-            }
-        }
-        return near;
-    }
-};
-
 // Whether the middle of the edge from `from` to `to` lies inside the area `rings`, not on its
 // edges: inside an outer ring and neither inside a hole nor on its edge. Exact.
 bool MiddleInside(std::span<const Ring> rings, const GridPoint& from, const GridPoint& to) {

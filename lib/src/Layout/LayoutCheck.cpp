@@ -19,6 +19,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace CityGrammar::Detail {
@@ -321,31 +322,21 @@ double PerimeterGu(std::span<const Ring> rings) {
 
 void CheckLotsReachStreets(const Layout& layout, Mistakes& mistakes) {
     const std::optional<Rings> land = StreetLand(layout.mStreets);
-    const std::optional<Rings> reach =
+    std::optional<Rings> grown =
         land.has_value() ? OffsetRings(*land, kStreetReachGu, OffsetJoin::Mitre) : std::nullopt;
-    std::vector<Bounds> reachBounds;
-    if (reach.has_value()) {
-        for (const Ring& ring : *reach) {
-            reachBounds.push_back(BoundsOf(ring));
-        }
+    std::optional<BoundedRings> reach;
+    if (grown.has_value()) {
+        reach.emplace(std::move(*grown));
     }
     const double minFrontGu = static_cast<double>(MetresToGu(kMinStreetFrontM));
-    Rings nearby;
     for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
         const Rings& area = layout.mLots[i].mArea;
         std::optional<Rings> band;
         if (reach.has_value()) {
-            // A ring winds around no point outside its rectangle, so the rings away from the Lot
-            // don't change the land on it. The giant ring around a whole network stays, but the
-            // holes of the other Blocks go.
-            const Bounds lotBounds = BoundsOf(area.front());
-            nearby.clear();
-            for (std::size_t ring = 0; ring < reach->size(); ++ring) {
-                if (Touch(lotBounds, reachBounds[ring])) {
-                    nearby.push_back((*reach)[ring]);
-                }
-            }
-            band = Boolean(BooleanOperation::Intersection, area, nearby);
+            // The rings away from the Lot don't change the land on it. The giant ring around a
+            // whole network stays, but the holes of the other Blocks go.
+            band =
+                Boolean(BooleanOperation::Intersection, area, reach->Near(BoundsOf(area.front())));
         }
         // A band of width w along a front of length l has a perimeter of 2 * (l + w), and w is at
         // most kStreetReachGu.

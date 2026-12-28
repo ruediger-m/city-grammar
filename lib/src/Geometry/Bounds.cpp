@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <numeric>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace CityGrammar::Detail {
@@ -59,6 +60,23 @@ std::vector<std::array<std::size_t, 2>> TouchingPairs(std::span<const Bounds> bo
     }
     std::ranges::sort(pairs);
     return pairs;
+}
+
+BoundedRings::BoundedRings(Rings rings) : mRings(std::move(rings)) {
+    mBounds.reserve(mRings.size());
+    for (const Ring& ring : mRings) {
+        mBounds.push_back(BoundsOf(ring));
+    }
+}
+
+Rings BoundedRings::Near(const Bounds& bounds) const {
+    Rings near;
+    for (std::size_t i = 0; i < mRings.size(); ++i) {
+        if (Touch(bounds, mBounds[i])) {
+            near.push_back(mRings[i]);
+        }
+    }
+    return near;
 }
 
 } // namespace CityGrammar::Detail
