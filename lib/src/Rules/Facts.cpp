@@ -113,6 +113,12 @@ constexpr std::array kFacts = {
     InBuildings("wall.faces", kWords, kWallFaces),
     // The Amenity the building is for, or `none`.
     InBuildings("building.amenity", kWords, kAmenityWords),
+    // The heights that Placement worked out, so that a facade still fits when they change.
+    InBuildings("building.base_height", kNumber),
+    InBuildings("building.ground_floor_height", kNumber),
+    InBuildings("building.storey_height", kNumber),
+    // The shorter side of the building.
+    InBuildings("building.depth", kNumber),
 };
 
 constexpr std::array kShapes = {

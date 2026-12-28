@@ -1,6 +1,7 @@
 #include "Rules/RuleFile.hpp"
 
 #include "RuleFileChecks.hpp"
+#include "Rules/Colours.hpp"
 #include "Rules/Notation.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -23,6 +24,7 @@ using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::AmenityWhere;
 using CityGrammar::Detail::CalculationKind;
 using CityGrammar::Detail::ChoicePer;
+using CityGrammar::Detail::Colours;
 using CityGrammar::Detail::ConditionKind;
 using CityGrammar::Detail::CutDirection;
 using CityGrammar::Detail::DistrictKind;
@@ -1617,3 +1619,261 @@ TEST(RuleFile, RejectsMistakesInAChurchTower) {
 }
 
 } // namespace
+
+// ---- How a building looks
+
+namespace {
+
+// kSmall with `line` among the keys of its buildings.
+std::string WithLook(std::string_view line) {
+    return Replace(kSmall, "[town.buildings]\n", std::format("[town.buildings]\n{}\n", line));
+}
+
+// The names of the colours that `cases` give, in their order, for words, and "(shares)" for
+// shares.
+std::vector<std::string_view>
+ColoursOf(const CityGrammar::Detail::Cases<CityGrammar::Detail::WordOrShares<std::size_t>>& cases) {
+    std::vector<std::string_view> names;
+    for (const auto& read : cases) {
+        const auto* colour = std::get_if<std::size_t>(&read.mDo.mValue);
+        names.push_back(colour != nullptr ? Colours()[*colour].mName : "(shares)");
+    }
+    return names;
+}
+
+} // namespace
+
+TEST(RuleFile, ReadsTheColoursAndSizesOfABuildingBesideItsRules) {
+    const std::string text =
+        WithLook("wall_colour = [{ when = \"colour is ochre\", do = \"ochre\" }, { do = \"brick\" "
+                 "}]\nground_floor_colour = \"stone\"\nroof_colour = \"60%: slate | rest: red\"\n"
+                 "upper_roof_colour = \"tin\"\nframe_colour = \"dark_frame\"\n"
+                 "eaves_overhang = 0.4\nplinth_height = \"building.base_height + 0.2\"\n"
+                 "window_width = 1.1\nwindow_height = [{ when = \"building.storeys > 3\", do = 1.6 "
+                 "}, { do = 1.4 }]\nwindow_sill = 0.9\nset_back_floor = \"building.depth / 6\"");
+    const Result<RuleFile> read = ReadRuleFile(text);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage << " at " << read.error().mLine;
+    const DistrictKind& town = read->mDistrictKinds.at(0);
+    EXPECT_EQ(ColoursOf(town.mWallColour), (std::vector<std::string_view>{"ochre", "brick"}));
+    ASSERT_TRUE(town.mWallColour.at(0).mWhen.has_value());
+    EXPECT_EQ(town.mWallColour[0].mWhen->mValue.mName.mKind, NameKind::Choice);
+    EXPECT_EQ(ColoursOf(town.mGroundFloorColour), (std::vector<std::string_view>{"stone"}));
+    EXPECT_EQ(ColoursOf(town.mRoofColour), (std::vector<std::string_view>{"(shares)"}));
+    EXPECT_EQ(std::get<Shares>(town.mRoofColour.at(0).mDo.mValue).mParts.size(), 2U);
+    EXPECT_EQ(ColoursOf(town.mUpperRoofColour), (std::vector<std::string_view>{"tin"}));
+    EXPECT_EQ(ColoursOf(town.mFrameColour), (std::vector<std::string_view>{"dark_frame"}));
+    EXPECT_EQ(DescribeCases(town.mEavesOverhangM), "0.4");
+    EXPECT_EQ(DescribeCases(town.mPlinthHeightM), "(calculation)");
+    EXPECT_EQ(DescribeCases(town.mWindowWidthM), "1.1");
+    EXPECT_EQ(town.mWindowHeightM.size(), 2U);
+    EXPECT_EQ(DescribeCases(town.mWindowSillM), "0.9");
+    EXPECT_EQ(DescribeCases(town.mSetBackFloorM), "(calculation)");
+    EXPECT_EQ(town.mGroundFloorColour.at(0).mDo.mPosition.mLine,
+              Find(text, "ground_floor_colour").mLine);
+    // The rules of the section stay as they were.
+    EXPECT_EQ(RuleNames(town.mBuildingsRules), (std::vector<std::string>{"Wall", "Floor"}));
+}
+
+TEST(RuleFile, LeavesTheColoursAndSizesEmptyWhenTheFileSaysNothing) {
+    const Result<RuleFile> read = ReadRuleFile(kSmall);
+    ASSERT_TRUE(read.has_value());
+    const DistrictKind& town = read->mDistrictKinds.at(0);
+    EXPECT_TRUE(town.mWallColour.empty());
+    EXPECT_TRUE(town.mGroundFloorColour.empty());
+    EXPECT_TRUE(town.mRoofColour.empty());
+    EXPECT_TRUE(town.mUpperRoofColour.empty());
+    EXPECT_TRUE(town.mFrameColour.empty());
+    EXPECT_TRUE(town.mEavesOverhangM.empty());
+    EXPECT_TRUE(town.mPlinthHeightM.empty());
+    EXPECT_TRUE(town.mWindowWidthM.empty());
+    EXPECT_TRUE(town.mWindowHeightM.empty());
+    EXPECT_TRUE(town.mWindowSillM.empty());
+    EXPECT_TRUE(town.mSetBackFloorM.empty());
+}
+
+TEST(RuleFile, ADistrictKindThatSetsOnlyTheRoofColourKeepsTheOtherKeysOfItsBase) {
+    const std::string text =
+        WithLook("wall_colour = \"ochre\"\nground_floor_colour = \"stone\"\n"
+                 "roof_colour = \"slate\"\nupper_roof_colour = \"tin\"\n"
+                 "frame_colour = \"dark_frame\"\neaves_overhang = 0.4\nplinth_height = 0.5\n"
+                 "window_width = 1.1\nwindow_height = 1.6\nwindow_sill = 0.9\n"
+                 "set_back_floor = 2") +
+        "\n[village]\nbased_on = \"town\"\n\n[village.buildings]\nroof_colour = \"red\"\n";
+    const Result<RuleFile> read = ReadRuleFile(text);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage << " at " << read.error().mLine;
+    const DistrictKind& village = read->mDistrictKinds.at(1);
+    EXPECT_EQ(village.mName, "village");
+    EXPECT_EQ(ColoursOf(village.mRoofColour), (std::vector<std::string_view>{"red"}));
+    EXPECT_EQ(ColoursOf(village.mWallColour), (std::vector<std::string_view>{"ochre"}));
+    EXPECT_EQ(ColoursOf(village.mGroundFloorColour), (std::vector<std::string_view>{"stone"}));
+    EXPECT_EQ(ColoursOf(village.mUpperRoofColour), (std::vector<std::string_view>{"tin"}));
+    EXPECT_EQ(ColoursOf(village.mFrameColour), (std::vector<std::string_view>{"dark_frame"}));
+    EXPECT_EQ(DescribeCases(village.mEavesOverhangM), "0.4");
+    EXPECT_EQ(DescribeCases(village.mPlinthHeightM), "0.5");
+    EXPECT_EQ(DescribeCases(village.mWindowWidthM), "1.1");
+    EXPECT_EQ(DescribeCases(village.mWindowHeightM), "1.6");
+    EXPECT_EQ(DescribeCases(village.mWindowSillM), "0.9");
+    EXPECT_EQ(DescribeCases(village.mSetBackFloorM), "2");
+    // It keeps the rules of its base too, and the base its own roof colour.
+    EXPECT_EQ(RuleNames(village.mBuildingsRules), (std::vector<std::string>{"Wall", "Floor"}));
+    EXPECT_EQ(ColoursOf(read->mDistrictKinds.at(0).mRoofColour),
+              (std::vector<std::string_view>{"slate"}));
+}
+
+TEST(RuleFile, RejectsAnUnknownKeyOfTheLookOfABuildingWithASuggestion) {
+    const std::string text = WithLook("wall_colur = \"ochre\"");
+    const Error error =
+        ExpectMistake(text, Find(text, "wall_colur"), "Did you mean `wall_colour`?");
+    EXPECT_EQ(error.mKeyPath, "town.buildings.wall_colur");
+    // A word far from every key says how rules are named.
+    const std::string other = WithLook("height = 3");
+    const Error otherError = ExpectMistake(other, Find(other, "height = 3"),
+                                           "the name of a rule starts with a capital letter");
+    EXPECT_EQ(otherError.mKeyPath, "town.buildings.height");
+}
+
+TEST(RuleFile, RejectsAnUnknownColourWithASuggestion) {
+    const std::string text = WithLook("wall_colour = \"ochra\"");
+    const Error error = ExpectMistake(text, Find(text, "\"ochra\""), "Did you mean `ochre`?");
+    EXPECT_EQ(error.mKeyPath, "town.buildings.wall_colour");
+    const std::string inShares = WithLook("roof_colour = \"50%: slate | rest: coper\"");
+    const Error sharesError = ExpectMistake(inShares, Find(inShares, "rest: coper"),
+                                            "`coper` is no result for `roof_colour`");
+    EXPECT_NE(sharesError.mMessage.find("Did you mean `copper`?"), std::string::npos);
+    EXPECT_EQ(sharesError.mKeyPath, "town.buildings.roof_colour");
+    const std::string inCase =
+        WithLook("frame_colour = [{ when = \"street.main\", do = \"dark_frame\" }, "
+                 "{ do = \"white_frme\" }]");
+    const Error caseError =
+        ExpectMistake(inCase, Find(inCase, "\"white_frme\""), "Did you mean `white_frame`?");
+    EXPECT_EQ(caseError.mKeyPath, "town.buildings.frame_colour[1].do");
+    // The bare name of a choice is no colour: a case asks it.
+    const std::string choice = WithLook("wall_colour = \"colour\"");
+    ExpectMistake(choice, Find(choice, "\"colour\""), "`wall_colour` is `cream`");
+}
+
+TEST(RuleFile, RejectsAColourOfTheWrongListAndNamesTheRightWords) {
+    const std::string slate = WithLook("wall_colour = \"slate\"");
+    const Error error = ExpectMistake(
+        slate, Find(slate, "\"slate\""),
+        "`slate` is no colour for `wall_colour`, which is `cream`, `white`, `ochre`, `sand`, "
+        "`rose`, `grey`, `green`, `blue`, `brick`, `stone`, `light_stone`, `grey_wood` or "
+        "`brown_wood`");
+    EXPECT_EQ(error.mKeyPath, "town.buildings.wall_colour");
+    EXPECT_EQ(error.mMessage.find("Did you mean"), std::string::npos) << error.mMessage;
+    const std::string brick = WithLook("upper_roof_colour = \"50%: red | rest: brick\"");
+    const Error brickError = ExpectMistake(brick, Find(brick, "rest: brick"),
+                                           "`brick` is no colour for `upper_roof_colour`, which "
+                                           "is `red`, `red_brown`");
+    EXPECT_EQ(brickError.mKeyPath, "town.buildings.upper_roof_colour");
+    const std::string glass = WithLook("frame_colour = \"glass\"");
+    ExpectMistake(glass, Find(glass, "\"glass\""),
+                  "`glass` is no colour for `frame_colour`, which is `white_frame` or "
+                  "`dark_frame`");
+    const std::string ground = WithLook("ground_floor_colour = \"plinth\"");
+    ExpectMistake(ground, Find(ground, "\"plinth\""), "is no colour for `ground_floor_colour`");
+}
+
+TEST(RuleFile, RejectsANumberAsAColour) {
+    const std::string text = WithLook("roof_colour = 3");
+    const Error error = ExpectMistake(text, Find(text, "3\n"),
+                                      "`roof_colour` is `red`, `red_brown`, `brown`, `slate`, "
+                                      "`tin`, `tar`, `planted`, `gravel`, `anthracite` or "
+                                      "`copper`, or shares of these words");
+    EXPECT_EQ(error.mKeyPath, "town.buildings.roof_colour");
+    const std::string inShares = WithLook("wall_colour = \"50%: cream | rest: 2\"");
+    ExpectMistake(inShares, Find(inShares, "cream | rest: 2", 8),
+                  "the results of `wall_colour` must be words, and `2` is a number");
+}
+
+TEST(RuleFile, RejectsASizeOfABuildingBelowItsLimit) {
+    const std::string width = WithLook("window_width = 0");
+    const Error error =
+        ExpectMistake(width, Find(width, "0\n"), "`window_width` must be above 0, not 0");
+    EXPECT_EQ(error.mKeyPath, "town.buildings.window_width");
+    const std::string height = WithLook("window_height = \"0\"");
+    ExpectMistake(height, Find(height, "\"0\""), "`window_height` must be above 0, not 0");
+    for (const std::string_view key :
+         {"eaves_overhang", "plinth_height", "window_sill", "set_back_floor"}) {
+        const std::string negative = WithLook(std::format("{} = -0.5", key));
+        const Error negativeError =
+            ExpectMistake(negative, Find(negative, "-0.5"),
+                          std::format("`{}` must be at least 0, not -0.5", key));
+        EXPECT_EQ(negativeError.mKeyPath, std::format("town.buildings.{}", key));
+        ExpectAccepted(WithLook(std::format("{} = 0", key)));
+    }
+    const std::string inCase =
+        WithLook("window_sill = [{ when = \"street.main\", do = -1 }, { do = 0.9 }]");
+    const Error caseError =
+        ExpectMistake(inCase, Find(inCase, "-1"), "`window_sill` must be at least 0, not -1");
+    EXPECT_EQ(caseError.mKeyPath, "town.buildings.window_sill[0].do");
+}
+
+TEST(RuleFile, RefusesTheFactsThatAreNotAboutAWholeBuildingInItsLook) {
+    const std::string number = WithLook("window_sill = \"storey.number / 2\"");
+    const Error numberError =
+        ExpectMistake(number, Find(number, "storey.number"), "`storey.number` can't be used here");
+    EXPECT_EQ(numberError.mKeyPath, "town.buildings.window_sill");
+    const std::string top =
+        WithLook("eaves_overhang = [{ when = \"storey.top\", do = 0.5 }, { do = 0.3 }]");
+    const Error topError =
+        ExpectMistake(top, Find(top, "storey.top"), "`storey.top` can't be used here");
+    EXPECT_EQ(topError.mKeyPath, "town.buildings.eaves_overhang[0].when");
+    const std::string faces = WithLook(
+        "wall_colour = [{ when = \"wall.faces is street\", do = \"ochre\" }, { do = \"grey\" }]");
+    const Error facesError =
+        ExpectMistake(faces, Find(faces, "wall.faces"), "`wall.faces` can't be used here");
+    EXPECT_EQ(facesError.mKeyPath, "town.buildings.wall_colour[0].when");
+    // The rules keep them.
+    ExpectAccepted(Replace(kSmall, "Floor = \"across { repeat 2.5: Window }\"",
+                           "Floor = [{ when = \"storey.top and wall.faces is street and "
+                           "storey.number > 1\", do = \"Plain\" }, { do = \"Window\" }]"));
+    // They may ask the Sliders, the choices and the other facts of Buildings.
+    ExpectAccepted(WithLook("plinth_height = \"width / 20 + building.ground_floor_height / 10\"\n"
+                            "roof_colour = [{ when = \"height is 2 and building.roof is "
+                            "mansard and rank is village\", do = \"slate\" }, { do = \"red\" }]"));
+}
+
+TEST(RuleFile, RefusesTheHeightsAndTheDepthOfABuildingInLotsAndPlacement) {
+    for (const std::string_view fact : {"building.base_height", "building.ground_floor_height",
+                                        "building.storey_height", "building.depth"}) {
+        const std::string lots = Replace(kSmall, "width = 16", std::format("width = \"{}\"", fact));
+        const Error lotsError =
+            ExpectMistake(lots, Find(lots, fact), std::format("`{}` can't be used here", fact));
+        EXPECT_EQ(lotsError.mKeyPath, "town.lots.width");
+        const std::string storeys =
+            Replace(kSmall, "storeys = \"2\"", std::format("storeys = \"{} / 3\"", fact));
+        ExpectMistake(storeys, Find(storeys, fact), std::format("`{}` can't be used here", fact));
+        const std::string rule =
+            Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                    std::format("Lot = \"back {{ {}: Front | rest: Green }}\"", fact));
+        const Error ruleError =
+            ExpectMistake(rule, Find(rule, fact), std::format("`{}` can't be used here", fact));
+        EXPECT_EQ(ruleError.mKeyPath, "town.placement.Lot");
+        // The rules of Buildings may use it.
+        ExpectAccepted(Replace(kSmall, "Wall = \"up { repeat 3: Floor }\"",
+                               std::format("Wall = \"up {{ repeat {}: Floor }}\"", fact)));
+    }
+}
+
+TEST(RuleFile, ReadsEveryKeyOfTheLookOfABuildingInTheTestFile) {
+    const Result<RuleFile> read = ReadRuleFile(ReadTestRules("buildings.toml"));
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage << " at " << read.error().mLine;
+    const DistrictKind& tenements = read->mDistrictKinds.at(0);
+    EXPECT_EQ(ColoursOf(tenements.mWallColour), (std::vector<std::string_view>{"(shares)"}));
+    EXPECT_EQ(ColoursOf(tenements.mGroundFloorColour), (std::vector<std::string_view>{"stone"}));
+    EXPECT_EQ(ColoursOf(tenements.mRoofColour), (std::vector<std::string_view>{"slate", "red"}));
+    EXPECT_EQ(ColoursOf(tenements.mUpperRoofColour), (std::vector<std::string_view>{"tin"}));
+    EXPECT_EQ(ColoursOf(tenements.mFrameColour), (std::vector<std::string_view>{"(shares)"}));
+    EXPECT_EQ(DescribeCases(tenements.mEavesOverhangM), "0.5");
+    EXPECT_EQ(DescribeCases(tenements.mPlinthHeightM), "(calculation)");
+    EXPECT_EQ(DescribeCases(tenements.mWindowWidthM), "1.2");
+    EXPECT_EQ(tenements.mWindowHeightM.size(), 2U);
+    EXPECT_EQ(DescribeCases(tenements.mWindowSillM), "0.8");
+    EXPECT_EQ(tenements.mSetBackFloorM.size(), 2U);
+    // `rows` has a roof colour of its own and takes over the rest.
+    const DistrictKind& rows = read->mDistrictKinds.at(1);
+    EXPECT_EQ(ColoursOf(rows.mRoofColour), (std::vector<std::string_view>{"anthracite"}));
+    EXPECT_EQ(ColoursOf(rows.mGroundFloorColour), (std::vector<std::string_view>{"stone"}));
+    EXPECT_EQ(DescribeCases(rows.mWindowSillM), "0.8");
+}

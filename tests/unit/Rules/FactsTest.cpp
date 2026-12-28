@@ -69,7 +69,15 @@ TEST(Facts, HoldTheFactsOfEachSection) {
     EXPECT_FALSE(Contains(buildings, "street.width"));
     EXPECT_EQ(lots.size(), 8U);
     EXPECT_EQ(placement.size(), 16U);
-    EXPECT_EQ(buildings.size(), 14U);
+    EXPECT_EQ(buildings.size(), 18U);
+    for (const std::string_view height : {"building.base_height", "building.ground_floor_height",
+                                          "building.storey_height", "building.depth"}) {
+        EXPECT_TRUE(Contains(buildings, height)) << height;
+        EXPECT_FALSE(Contains(placement, height)) << height;
+        EXPECT_FALSE(Contains(lots, height)) << height;
+        ASSERT_NE(FindFact(height), nullptr) << height;
+        EXPECT_EQ(FindFact(height)->mKind, FactKind::Number) << height;
+    }
 
     const Fact* rank = FindFact("rank");
     ASSERT_NE(rank, nullptr);
