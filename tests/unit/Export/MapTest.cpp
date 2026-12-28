@@ -299,19 +299,29 @@ TEST(Map, TakesTheLargestScaleAtWhichThePlanFits) {
             }
             const Plan fits = SamplePlan(widthM, heightM);
             const std::string text = MapFile(fits, SampleContent(paper));
-            const std::string scaleText = std::format(
-                "1 : {} on {}",
-                scale >= 1000.0 ? std::format("{},{:03}", static_cast<int>(scale) / 1000,
-                                              static_cast<int>(scale) % 1000)
-                                : std::format("{}", scale),
-                PaperName(paper));
-            EXPECT_EQ(Count(text, ">" + scaleText + "<"), 1U) << scaleText;
+            const auto scaleText = [&](double shown) {
+                return std::format(">1 : {} on {}<",
+                                   shown >= 1000.0
+                                       ? std::format("{},{:03}", static_cast<int>(shown) / 1000,
+                                                     static_cast<int>(shown) % 1000)
+                                       : std::format("{}", shown),
+                                   PaperName(paper));
+            };
+            EXPECT_EQ(Count(text, scaleText(scale)), 1U) << scaleText(scale);
 
-            // 1 m too wide or too high takes the next scale, or doesn't fit at all.
+            // 1 m too wide or too high takes the next scale, and the file says so, or doesn't fit
+            // at all, which RefusesAPlanThatDoesNotFitEvenAtTheSmallestScaleAndNamesThePaper reads.
             const std::optional<double> next =
                 i + 1 < kMapScales.size() ? std::optional(kMapScales[i + 1]) : std::nullopt;
-            EXPECT_EQ(MapScaleOf(SamplePlan(widthM + 1.0, 10.0).mArea, paper), next);
-            EXPECT_EQ(MapScaleOf(SamplePlan(10.0, heightM + 1.0).mArea, paper), next);
+            for (const auto& [plan, name] :
+                 {std::pair{SamplePlan(widthM + 1.0, 10.0), "1 m too wide"},
+                  std::pair{SamplePlan(10.0, heightM + 1.0), "1 m too high"}}) {
+                EXPECT_EQ(MapScaleOf(plan.mArea, paper), next) << name;
+                if (next) {
+                    EXPECT_EQ(Count(MapFile(plan, SampleContent(paper)), scaleText(*next)), 1U)
+                        << name;
+                }
+            }
             ++checked;
         }
     }
