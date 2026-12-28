@@ -1,7 +1,9 @@
 #include "Placement/LotFrame.hpp"
 
+#include "Basics/Assert.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
@@ -15,6 +17,8 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include <utility>
+#include <vector>
 
 namespace CityGrammar::Detail {
 
@@ -158,26 +162,13 @@ bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
     return outer > holes;
 }
 
-std::optional<LotFrame> FrameOfLot(const Ring& outline, std::span<const Ring> reach) noexcept {
-    std::optional<std::size_t> front;
-    std::uint64_t frontLength = 0;
-    for (std::size_t i = 0; i < outline.size(); ++i) {
-        const GridPoint& from = outline[i];
-        const GridPoint& to = outline[(i + 1) % outline.size()];
-        const std::uint64_t length = SquaredLength(from, to);
-        if (length > frontLength && MiddleOnLand(reach, from, to)) {
-            front = i;
-            frontLength = length;
-        }
-    }
-    if (!front.has_value()) {
-        return std::nullopt;
-    }
-    const GridPoint& from = outline[*front];
-    const GridPoint& to = outline[(*front + 1) % outline.size()];
+LotFrame FrameOfEdge(const Ring& outline, std::size_t edge) noexcept {
+    CITY_GRAMMAR_ASSERT(edge < outline.size(), "the edge is one of the ring's");
+    const GridPoint& from = outline[edge];
+    const GridPoint& to = outline[(edge + 1) % outline.size()];
     LotFrame frame;
     frame.mOrigin = from;
-    frame.mFrontEdge = *front;
+    frame.mFrontEdge = edge;
     const double east = GuToMetres(to.mEast - from.mEast);
     const double north = GuToMetres(to.mNorth - from.mNorth);
     const double length = std::sqrt((east * east) + (north * north));
@@ -195,6 +186,61 @@ std::optional<LotFrame> FrameOfLot(const Ring& outline, std::span<const Ring> re
     }
     frame.mDepthM = DepthOf(frame, outline);
     return frame;
+}
+
+std::vector<std::size_t> StreetEdges(const Ring& outline, std::span<const Ring> reach) {
+    std::vector<std::size_t> edges;
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        if (MiddleOnLand(reach, outline[i], outline[(i + 1) % outline.size()])) {
+            edges.push_back(i);
+        }
+    }
+    return edges;
+}
+
+std::optional<std::pair<std::size_t, std::size_t>>
+CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept {
+    // The test compares the edges as they are, not as unit vectors: both sides scale by the product
+    // of their lengths, so the answer is the same, and exact (ADR 0001). Each difference is at most
+    // 2^31, so each product fits in Int128.
+    const auto vector = [&](std::size_t edge) {
+        const GridPoint& from = outline[edge];
+        const GridPoint& to = outline[(edge + 1) % outline.size()];
+        return GridPoint{.mEast = to.mEast - from.mEast, .mNorth = to.mNorth - from.mNorth};
+    };
+    for (std::size_t i = 0; i < edges.size(); ++i) {
+        for (std::size_t j = i + 1; j < edges.size(); ++j) {
+            const GridPoint a = vector(edges[i]);
+            const GridPoint b = vector(edges[j]);
+            Int128 cross = Multiply(a.mEast, b.mNorth) - Multiply(a.mNorth, b.mEast);
+            if (cross.Sign() < 0) {
+                cross = -cross;
+            }
+            const Int128 dot = Multiply(a.mEast, b.mEast) + Multiply(a.mNorth, b.mNorth);
+            if (cross > dot) {
+                return std::pair{edges[i], edges[j]};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<LotFrame> FrameOfLot(const Ring& outline, std::span<const Ring> reach) noexcept {
+    std::optional<std::size_t> front;
+    std::uint64_t frontLength = 0;
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        const GridPoint& from = outline[i];
+        const GridPoint& to = outline[(i + 1) % outline.size()];
+        const std::uint64_t length = SquaredLength(from, to);
+        if (length > frontLength && MiddleOnLand(reach, from, to)) {
+            front = i;
+            frontLength = length;
+        }
+    }
+    if (!front.has_value()) {
+        return std::nullopt;
+    }
+    return FrameOfEdge(outline, *front);
 }
 
 std::optional<std::size_t> NearestStreet(std::span<const Street> streets,

@@ -47,6 +47,16 @@ constexpr double kLeastWallForGateM = 5.0;
 // piece is cut out of it, beyond the Lot's own size, in metres, so that the piece takes the Lot's
 // shape there.
 constexpr double kPushM = 10.0;
+// How long a building on a corner Lot of an old town centre may be along each street, in metres.
+constexpr double kOldTownCornerM = 12.0;
+// The sizes, as shares of its own, and how far further back, in metres, a building that has to be
+// a rectangle is tried at when it doesn't fit, in the order they are tried. The first is where its
+// piece puts it.
+constexpr std::array kTriedSizes = {1.0, 0.9, 0.8, 0.68};
+constexpr std::array kTriedShiftsM = {0.0, 1.5, 3.0, 5.0};
+// The District Kind of an old town centre, and the Era of its Rule File.
+constexpr std::string_view kOldTownKind = "grown_town";
+constexpr std::string_view kOldTownEra = "Pre-industrial";
 
 // The kinds of open land in their order in the LotPlacement.
 constexpr std::array kOpenLandKinds = {OpenLandKind::Green, OpenLandKind::Courtyard,
@@ -67,6 +77,22 @@ struct Piece {
     std::uint64_t mKey = 0;
     // The key of the innermost repeated part around the piece, or 0.
     std::uint64_t mBuilding = 0;
+};
+
+// One of the two streets at which a corner Lot turns: the frame of its edge, and whether the corner
+// lies at the start of that edge rather than its end, as `across` counts.
+struct CornerStreet {
+    LotFrame mFrame = {};
+    bool mCornerAtStart = false;
+};
+
+// What a corner Lot adds to its frame.
+struct CornerLot {
+    // The frame of each edge at a street: `back` measures from all of them together.
+    std::vector<LotFrame> mStreetFrames = {};
+    // The two streets at which the Lot turns, when its buildings are at most kOldTownCornerM long
+    // along each, as in an old town centre.
+    std::optional<std::array<CornerStreet, 2>> mLimited = std::nullopt;
 };
 
 // Where a case of a rule stands in the Rule File, for a mistake found while carrying it out.
@@ -170,11 +196,12 @@ class Placer {
 public:
     Placer(const Layout& layout, std::uint32_t lot, const RuleFile& file, std::size_t kind,
            const PlacementSettings& settings, const LotFrame& frame, FactValues facts,
-           const Place& place)
+           const Place& place, std::optional<CornerLot> corner)
         : mLotIndex(lot), mLot(layout.mLots[lot]), mFile(file), mKindIndex(kind),
           mKind(file.mDistrictKinds[kind]), mFrame(frame), mFacts(std::move(facts)), mPlace(place),
           mEvaluator(file, kind, settings.mSeed),
-          mMarginM(kPushM + (frame.mRightM - frame.mLeftM) + (frame.mBackM - frame.mFrontM)) {
+          mMarginM(kPushM + (frame.mRightM - frame.mLeftM) + (frame.mBackM - frame.mFrontM)),
+          mCorner(std::move(corner)) {
         for (const KeptChoice& kept : mLot.mKeptChoices) {
             for (std::size_t choice = 0; choice < mKind.mChoices.size(); ++choice) {
                 const ChoiceDefinition& definition = mKind.mChoices[choice];
@@ -227,7 +254,14 @@ public:
             if (pieces.empty()) {
                 continue;
             }
-            std::optional<std::vector<Rings>> areas = JoinLand(pieces);
+            std::optional<std::vector<Rings>> areas;
+            if (mMoved.empty()) {
+                areas = JoinLand(pieces);
+            } else {
+                const std::optional<Rings> free =
+                    Boolean(BooleanOperation::Difference, pieces, mMoved);
+                areas = free.has_value() ? JoinLand(*free) : std::nullopt;
+            }
             // When Clipper2 fails, which on the grid is our bug, this open land is left out.
             for (Rings& area : areas.value_or(std::vector<Rings>{})) {
                 placement.mOpenLand.push_back(OpenLand{
@@ -596,10 +630,43 @@ private:
                 mFrame.ToGrid(left, back)};
     }
 
-    // The land of `piece` on the Lot, or none when Clipper2 fails.
+    // The band from `fromM` to `toM` along `back` of `frame`, as a ring that reaches beyond the Lot
+    // both ways along `across`.
+    [[nodiscard]] Ring StripOf(const LotFrame& frame, double fromM, double toM) const noexcept {
+        const double leftM = frame.mLeftM - mMarginM;
+        const double rightM = frame.mRightM + mMarginM;
+        return {frame.ToGrid(leftM, fromM), frame.ToGrid(rightM, fromM), frame.ToGrid(rightM, toM),
+                frame.ToGrid(leftM, toM)};
+    }
+
+    // The land of `piece` on the Lot, or none when Clipper2 fails. On a corner Lot, `back`
+    // measures from all its edges at a street together: the piece is the band between its front
+    // and its back from all of them, within its `across` sides.
     [[nodiscard]] std::optional<Rings> LandOf(const Piece& piece) const {
-        const Ring rectangle = RectangleOf(piece, true);
-        return Boolean(BooleanOperation::Intersection, One(rectangle), mLot.mArea);
+        if (!mCorner.has_value()) {
+            const Ring rectangle = RectangleOf(piece, true);
+            return Boolean(BooleanOperation::Intersection, One(rectangle), mLot.mArea);
+        }
+        Piece sides = piece;
+        sides.mAtFront = true;
+        sides.mAtBack = true;
+        const Ring rectangle = RectangleOf(sides, true);
+        std::optional<Rings> land =
+            Boolean(BooleanOperation::Intersection, One(rectangle), mLot.mArea);
+        Rings nearer;
+        Rings before;
+        for (const LotFrame& street : mCorner->mStreetFrames) {
+            const double fromM = street.mFrontM - mMarginM;
+            nearer.push_back(StripOf(street, fromM, piece.mBackM));
+            before.push_back(StripOf(street, fromM, piece.mFrontM));
+        }
+        if (land.has_value() && !piece.mAtBack) {
+            land = Boolean(BooleanOperation::Intersection, *land, nearer);
+        }
+        if (land.has_value() && !piece.mAtFront) {
+            land = Boolean(BooleanOperation::Difference, *land, before);
+        }
+        return land;
     }
 
     void MakeOpenLand(OpenLandKind kind, const Piece& piece) {
@@ -613,8 +680,24 @@ private:
 
     void MakeBuilding(std::string_view partWord, BuildingPart part, const Piece& piece,
                       const RuleSource& source) {
-        const std::optional<Ring> outline = OutlineOf(piece);
-        if (!outline.has_value() || Overlaps(*outline)) {
+        const bool across = piece.mAtLeft && piece.mAtRight;
+        const bool big = Fits(kLeastBuildingSideM, piece.mRightM - piece.mLeftM) &&
+                         Fits(kLeastBuildingSideM, piece.mBackM - piece.mFrontM);
+        std::optional<Ring> outline = big ? OutlineOf(piece) : std::nullopt;
+        if (outline.has_value() && Overlaps(*outline)) {
+            outline.reset();
+        }
+        // On a corner Lot, a piece's land isn't a rectangle of the frame, so a rectangle on it
+        // may leave some over.
+        bool onPiece = !mCorner.has_value();
+        if (!outline.has_value() && big && !across) {
+            outline = TriedRectangle(piece);
+            onPiece = false;
+        }
+        if (outline.has_value() && mCorner.has_value() && mCorner->mLimited.has_value()) {
+            outline = CutBackAtCorner(*outline);
+        }
+        if (!outline.has_value()) {
             MakeOpenLand(OpenLandKind::Green, piece);
             return;
         }
@@ -623,39 +706,136 @@ private:
                                             .mPart = part,
                                             .mPlacedBy = source,
                                             .mPlace = PlaceOf(piece)});
+        if (onPiece) {
+            return;
+        }
+        // The land of the piece that the building leaves stays green, and other open land gives
+        // way to the building. When Clipper2 fails, which on the grid is our bug, that land is
+        // left out.
+        mMoved.push_back(*outline);
+        const std::optional<Rings> land = LandOf(piece);
+        const std::optional<Rings> left =
+            land.has_value() ? Boolean(BooleanOperation::Difference, *land, One(*outline))
+                             : std::nullopt;
+        if (left.has_value() && !IsRounding(*left)) {
+            std::vector<Ring>& pieces = mOpenLand[static_cast<std::size_t>(OpenLandKind::Green)];
+            pieces.insert(pieces.end(), left->begin(), left->end());
+        }
     }
 
-    // The outline of a building on `piece`, or none when it fails the basic checks: a piece that
-    // reaches across the whole Lot takes the Lot's shape, and any other has to be a rectangle that
-    // lies on the Lot.
-    [[nodiscard]] std::optional<Ring> OutlineOf(const Piece& piece) const {
-        if (!Fits(kLeastBuildingSideM, piece.mRightM - piece.mLeftM) ||
-            !Fits(kLeastBuildingSideM, piece.mBackM - piece.mFrontM)) {
-            return std::nullopt;
-        }
-        Rings area;
-        if (piece.mAtLeft && piece.mAtRight) {
-            const Ring rectangle = RectangleOf(piece, true);
-            const std::optional<std::vector<Rings>> areas =
-                BooleanAreas(BooleanOperation::Intersection, One(rectangle), mLot.mArea);
-            if (!areas.has_value() || areas->size() != 1) {
-                return std::nullopt;
-            }
-            area = areas->front();
-        } else {
-            area = Rings{RectangleOf(piece, false)};
-            const std::optional<Rings> outside =
-                Boolean(BooleanOperation::Difference, area, mLot.mArea);
-            if (!outside.has_value() || !IsRounding(*outside)) {
-                return std::nullopt;
-            }
-        }
+    // The one ring of `area` once tidied, or none when it isn't one ring of kLeastCorners to
+    // kMostCorners corners.
+    static std::optional<Ring> OneOutline(Rings area) {
         Tidy(area);
         if (area.size() != 1 || area.front().size() < kLeastCorners ||
             area.front().size() > kMostCorners) {
             return std::nullopt;
         }
         return area.front();
+    }
+
+    // Whether the ring `outline` lies on the Lot, up to rounding. False when Clipper2 fails.
+    [[nodiscard]] bool OnLot(const Ring& outline) const {
+        const std::optional<Rings> outside =
+            Boolean(BooleanOperation::Difference, One(outline), mLot.mArea);
+        return outside.has_value() && IsRounding(*outside);
+    }
+
+    // The outline of a building on `piece` where the piece puts it, or none when it fails the
+    // basic checks: a piece that reaches across the whole Lot takes the Lot's shape, and any other
+    // has to be a rectangle that lies on the Lot.
+    [[nodiscard]] std::optional<Ring> OutlineOf(const Piece& piece) const {
+        if (piece.mAtLeft && piece.mAtRight) {
+            const std::optional<Rings> land = LandOf(piece);
+            const std::optional<std::vector<Rings>> areas =
+                land.has_value() ? BooleanAreas(BooleanOperation::Union, *land, {}) : std::nullopt;
+            if (!areas.has_value() || areas->size() != 1) {
+                return std::nullopt;
+            }
+            return OneOutline(areas->front());
+        }
+        const Ring rectangle = RectangleOf(piece, false);
+        if (!OnLot(rectangle)) {
+            return std::nullopt;
+        }
+        return OneOutline(Rings{rectangle});
+    }
+
+    // The building of `piece` as a rectangle that lies on the Lot and overlaps no other building,
+    // tried smaller and further back than its piece puts it, in the order of kTriedSizes and, at
+    // each size, of kTriedShiftsM. It keeps the middle of its front. None when nothing fits.
+    [[nodiscard]] std::optional<Ring> TriedRectangle(const Piece& piece) const {
+        const double middleM = (piece.mLeftM + piece.mRightM) / 2.0;
+        for (const double size : kTriedSizes) {
+            const double widthM = (piece.mRightM - piece.mLeftM) * size;
+            const double depthM = (piece.mBackM - piece.mFrontM) * size;
+            if (!Fits(kLeastBuildingSideM, widthM) || !Fits(kLeastBuildingSideM, depthM)) {
+                return std::nullopt;
+            }
+            for (const double shiftM : kTriedShiftsM) {
+                // Where its piece puts it was tried first.
+                if (size == kTriedSizes.front() && shiftM == kTriedShiftsM.front()) {
+                    continue;
+                }
+                const Piece tried{.mLeftM = middleM - (widthM / 2.0),
+                                  .mRightM = middleM + (widthM / 2.0),
+                                  .mFrontM = piece.mFrontM + shiftM,
+                                  .mBackM = piece.mFrontM + shiftM + depthM};
+                const Ring rectangle = RectangleOf(tried, false);
+                if (OnLot(rectangle) && !Overlaps(rectangle)) {
+                    return OneOutline(Rings{rectangle});
+                }
+            }
+        }
+        return std::nullopt;
+    }
+
+    // `outline` cut back to at most kOldTownCornerM along each of the two streets at which the
+    // corner Lot turns, keeping its end nearer the corner. None when what is left fails the basic
+    // checks or overlaps another building.
+    [[nodiscard]] std::optional<Ring> CutBackAtCorner(const Ring& outline) const {
+        CITY_GRAMMAR_ASSERT(mCorner.has_value() && mCorner->mLimited.has_value(),
+                            "the Lot is a corner Lot with a limit");
+        Ring cut = outline;
+        for (const CornerStreet& street : *mCorner->mLimited) {
+            const LotFrame& frame = street.mFrame;
+            const auto [lowest, highest] = std::ranges::minmax(
+                cut, {}, [&frame](const GridPoint& point) { return frame.AcrossOf(point); });
+            const double lowestM = frame.AcrossOf(lowest);
+            const double highestM = frame.AcrossOf(highest);
+            if (Fits(highestM - lowestM, kOldTownCornerM)) {
+                continue;
+            }
+            const double fromM =
+                street.mCornerAtStart ? frame.mLeftM - mMarginM : highestM - kOldTownCornerM;
+            const double toM =
+                street.mCornerAtStart ? lowestM + kOldTownCornerM : frame.mRightM + mMarginM;
+            const double frontM = frame.mFrontM - mMarginM;
+            const double backM = frame.mBackM + mMarginM;
+            const Ring keep{frame.ToGrid(fromM, frontM), frame.ToGrid(toM, frontM),
+                            frame.ToGrid(toM, backM), frame.ToGrid(fromM, backM)};
+            const std::optional<std::vector<Rings>> kept =
+                BooleanAreas(BooleanOperation::Intersection, One(cut), One(keep));
+            if (!kept.has_value() || kept->size() != 1) {
+                return std::nullopt;
+            }
+            std::optional<Ring> one = OneOutline(kept->front());
+            if (!one.has_value()) {
+                return std::nullopt;
+            }
+            cut = std::move(*one);
+        }
+        // At least kLeastBuildingSideM either way, as the Lot's frame measures.
+        const auto [left, right] = std::ranges::minmax(
+            cut, {}, [this](const GridPoint& point) { return mFrame.AcrossOf(point); });
+        const auto [front, back] = std::ranges::minmax(
+            cut, {}, [this](const GridPoint& point) { return mFrame.BackOf(point); });
+        if (!Fits(kLeastBuildingSideM, mFrame.AcrossOf(right) - mFrame.AcrossOf(left)) ||
+            !Fits(kLeastBuildingSideM, mFrame.BackOf(back) - mFrame.BackOf(front)) ||
+            Overlaps(cut)) {
+            return std::nullopt;
+        }
+        return cut;
     }
 
     // Whether `outline` overlaps a building already placed by more than rounding explains, as
@@ -803,6 +983,11 @@ private:
     double mMarginM;
     // Whether the side shared with the partner is the right one; none without a partner.
     std::optional<bool> mPairedSideIsRight = std::nullopt;
+    // Set on a corner Lot.
+    std::optional<CornerLot> mCorner;
+    // The outlines of the buildings that don't lie on their own pieces' land exactly, which the
+    // open land gives way to.
+    std::vector<Ring> mMoved = {};
     std::size_t mParts = 0;
     std::optional<Error> mError = std::nullopt;
     std::vector<PlacedBuilding> mBuildings = {};
@@ -810,6 +995,55 @@ private:
     std::array<std::vector<Ring>, kOpenLandKinds.size()> mOpenLand = {};
     std::vector<Path> mWallLines = {};
 };
+
+// Whether District Kind `kind` of `file` is that of an old town centre: kOldTownKind of a Rule File
+// of kOldTownEra, or one based on it, however many steps away.
+bool IsOldTown(const RuleFile& file, std::size_t kind) noexcept {
+    if (file.mEra != kOldTownEra) {
+        return false;
+    }
+    std::string_view name = file.mDistrictKinds[kind].mName;
+    // More steps than District Kinds would go round in a circle, which a Rule File can't.
+    for (std::size_t step = 0; step <= file.mDistrictKinds.size() && !name.empty(); ++step) {
+        if (name == kOldTownKind) {
+            return true;
+        }
+        const auto next = std::ranges::find(file.mDistrictKinds, name, &DistrictKind::mName);
+        if (next == file.mDistrictKinds.end()) {
+            return false;
+        }
+        name = next->mBasedOn;
+    }
+    return false;
+}
+
+// What a corner Lot with the outer ring `outline` adds to its frame: its edges at a street
+// `streets`, of which `corner` are the two at which it turns. `limited` when it lies in an old town
+// centre.
+CornerLot CornerOf(const Ring& outline, std::span<const std::size_t> streets,
+                   const std::pair<std::size_t, std::size_t>& corner, bool limited) {
+    CornerLot lot;
+    for (const std::size_t edge : streets) {
+        lot.mStreetFrames.push_back(FrameOfEdge(outline, edge));
+    }
+    if (limited) {
+        const LotFrame first = FrameOfEdge(outline, corner.first);
+        const LotFrame second = FrameOfEdge(outline, corner.second);
+        // The corner lies at the end of an edge on the side where the middle of the other edge
+        // lies: twice a middle is the sum of the ends.
+        const auto atStart = [&outline](const LotFrame& frame, std::size_t other) {
+            const double twiceOtherM = frame.AcrossOf(outline[other]) +
+                                       frame.AcrossOf(outline[(other + 1) % outline.size()]);
+            const double twiceOwnM =
+                frame.AcrossOf(outline[(frame.mFrontEdge + 1) % outline.size()]);
+            return twiceOtherM < twiceOwnM;
+        };
+        lot.mLimited = std::array{
+            CornerStreet{.mFrame = first, .mCornerAtStart = atStart(first, corner.second)},
+            CornerStreet{.mFrame = second, .mCornerAtStart = atStart(second, corner.first)}};
+    }
+    return lot;
+}
 
 // The whole Lot as green land, for a Lot that no rule can cut.
 LotPlacement AllGreen(const Lot& lot, std::uint32_t lotIndex) {
@@ -881,16 +1115,23 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     facts.Set("lot.area", TwiceAreaToSquareMetres(TwiceSignedArea(theLot.mArea)));
     // Outside a ring of `around`, which whole Blocks bring later.
     facts.Set("side.number", 0.0);
-    // Corner Lots and Amenities come later.
-    facts.Set("lot.corner", false);
+    const std::vector<std::size_t> streets = StreetEdges(outline, *reach);
+    const std::optional<std::pair<std::size_t, std::size_t>> corner = CornerEdges(outline, streets);
+    facts.Set("lot.corner", corner.has_value());
+    // Amenities come later.
     facts.Set("lot.amenity", std::string("none"));
     facts.Set("block.park",
               std::ranges::find(settings.mParkBlocks, theLot.mBlock) != settings.mParkBlocks.end());
     // Parks come with whole Blocks, later.
     facts.Set("street.park", false);
 
-    Placer placer(layout, lot, file, static_cast<std::size_t>(kind - file.mDistrictKinds.begin()),
-                  settings, *frame, std::move(facts), place);
+    const auto kindIndex = static_cast<std::size_t>(kind - file.mDistrictKinds.begin());
+    std::optional<CornerLot> cornerLot;
+    if (corner.has_value()) {
+        cornerLot = CornerOf(outline, streets, *corner, IsOldTown(file, kindIndex));
+    }
+    Placer placer(layout, lot, file, kindIndex, settings, *frame, std::move(facts), place,
+                  std::move(cornerLot));
     if (std::optional<Error> mistake =
             placer.Run(static_cast<std::size_t>(lotRule - kind->mPlacementRules.begin()))) {
         return Unexpected(std::move(*mistake));

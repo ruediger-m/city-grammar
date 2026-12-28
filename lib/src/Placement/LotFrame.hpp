@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
+#include <vector>
 
 // Where the street of a Lot is, and the frame that Placement cuts the Lot in: `across` along its
 // front, left to right as seen from the street, and `back` from the street into the Lot. Directions
@@ -60,6 +62,22 @@ struct LotFrame {
 /// hole. Exact.
 [[nodiscard]] bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
                                 const GridPoint& to) noexcept;
+
+/// The frame of the Lot with the outer ring `outline`, canonical and counter-clockwise, whose front
+/// is its edge `edge`. Precondition: `edge` indexes an edge of `outline` that isn't a single point.
+[[nodiscard]] LotFrame FrameOfEdge(const Ring& outline, std::size_t edge) noexcept;
+
+/// The indices of the edges of the outer ring `outline` whose middle lies on `reach`
+/// (MiddleOnLand): the edges at a street, in ring order.
+[[nodiscard]] std::vector<std::size_t> StreetEdges(const Ring& outline,
+                                                   std::span<const Ring> reach);
+
+/// `lot.corner`: the first two of the edges `edges` of `outline`, in the order of `edges`, at which
+/// the street front turns by more than 45 degrees: whose directions a and b have
+/// |cross(a, b)| > dot(a, b). std::nullopt when there are none. Exact, with no angles (ADR 0001).
+/// Precondition: `edges` index edges of `outline`.
+[[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>>
+CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept;
 
 /// The frame of the Lot with the outer ring `outline`, canonical and counter-clockwise: its front
 /// is its longest edge whose middle lies on `reach` (MiddleOnLand), the first of them in the ring
