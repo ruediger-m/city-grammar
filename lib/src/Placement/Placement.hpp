@@ -74,9 +74,10 @@ struct LotPlacement {
 /// green. A building that reaches across the whole Lot takes the Lot's shape. Any other has to be a
 /// rectangle that lies on the Lot and overlaps no other building: when it doesn't, it is tried at
 /// 90, 80 and 68 % of its size, keeping the middle of its front, and at each size, also its own,
-/// 1.5, 3 and 5 m further back. On a corner Lot of a grown town, the District Kind `grown_town` of
-/// a Rule File of the Era `Pre-industrial` or one based on it, a building is cut back to at most 12
-/// m along each of the two streets, from its end nearer the corner. A building that takes the shape
+/// 1.5, 3 and 5 m further back. On a corner Lot of an old town centre, a District Kind with a
+/// `market_square` among its Amenities, also one it takes over through `based_on`, whatever its
+/// name and Era, a building is cut back to at most 12 m along each of the two streets, from its end
+/// nearer the corner. In no other District Kind is it cut. A building that takes the shape
 /// of its land loses any loop that rounding explains where its outline meets itself. A building
 /// that is under 2 m either way, whose outline has fewer than 3 or more than 12 corners or isn't
 /// simple, or that doesn't fit by then, is left out, and its land stays green. The land of its

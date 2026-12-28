@@ -106,6 +106,10 @@ Yard = [
 ]
 WingRow = "across from house_side { 4: SideWing | rest: Courtyard }"
 
+# The market square makes it an old town centre, with its corner buildings cut back to 12 m.
+[grown_town.amenities]
+market_square = { at_most = 1, where = "centre", area = 1400 }
+
 [planned_town]
 based_on = "grown_town"
 

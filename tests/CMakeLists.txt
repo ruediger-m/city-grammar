@@ -66,8 +66,10 @@ add_executable(
     unit/Placement/HandMadeLots.hpp
     unit/Placement/JoinLandTest.cpp
     unit/Placement/LotFrameTest.cpp
+    unit/Placement/PlacementChecks.hpp
     unit/Placement/PlacementCutSizesTest.cpp
     unit/Placement/PlacementTest.cpp
+    unit/Placement/PreIndustrialPlacementTest.cpp
     unit/Placement/RandomLots.hpp
     unit/Placement/RandomLotsTest.cpp
     unit/PlanTest.cpp
@@ -80,6 +82,7 @@ add_executable(
     unit/Roofs/StraightSkeletonTest.cpp
     unit/Rules/BuildingLookTest.cpp
     unit/Rules/BuildingValuesTest.cpp
+    unit/Rules/BuiltInRuleFilesTest.cpp
     unit/Rules/ColoursTest.cpp
     unit/Rules/CutSizesTest.cpp
     unit/Rules/EraRuleFilesTest.cpp
@@ -99,6 +102,10 @@ target_include_directories(city-grammar-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DI
 # The Rule Files that tests read.
 target_compile_definitions(
     city-grammar-tests PRIVATE CITY_GRAMMAR_TEST_RULES="${CMAKE_CURRENT_SOURCE_DIR}/rules"
+)
+# The Rule Files that ship, built into the library, which tests compare with their files.
+target_compile_definitions(
+    city-grammar-tests PRIVATE CITY_GRAMMAR_RULES="${PROJECT_SOURCE_DIR}/rules"
 )
 # The tables of values that tests check Layouts against.
 target_compile_definitions(

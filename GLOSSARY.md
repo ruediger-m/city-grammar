@@ -26,6 +26,10 @@ _Avoid_: Quarter, zone, ward
 One of the patterns an **Era** builds, such as dense tenements, middle-class rows or villas in the **Gründerzeit**.
 _Avoid_: District type, use, class
 
+**Old town centre**:
+A **District** whose **District Kind** has a market square among its **Amenities**: the small District a town grew from. The market square decides it, never the District Kind's name. On its corner **Lots**, buildings are at most 12 m long along each street.
+_Avoid_: Old town (that is the **Era**), historic centre
+
 **Phase**:
 One stretch of a **Settlement**'s growth, with one **Era** and a target number of **Main Buildings**. It adds one or more **Districts** and never changes the older ones.
 _Avoid_: Stage, step, period
