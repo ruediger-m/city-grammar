@@ -1662,6 +1662,39 @@ TEST(Placement, GivesABayOnASideWingTheWingsStoreysAndRoofAndItsMainBuilding) {
     EXPECT_EQ(bay.mEavesHeightGu, wing.mEavesHeightGu);
 }
 
+namespace {
+
+// The Footprints of a Bay 6 x 2 m at the street, `gap` metres of green in front of a Front 12 m
+// deep.
+std::vector<Footprint> BayInFrontOf(std::string_view gap) {
+    const std::optional<RuleFile> file = WithPlacement(
+        "Lot = \"back { 2: Street | " + std::string(gap) +
+        ": Green | 12: Front | rest: Green }\"\nStreet = \"across { 10: Green | 6: Bay | rest: "
+        "Green }\"\n");
+    EXPECT_TRUE(file.has_value());
+    return file.has_value()
+               ? Place(MakeLots({.mDistrictKind = "test", .mWidthM = 30}), 0, *file, Settings())
+                     .mFootprints
+               : std::vector<Footprint>{};
+}
+
+} // namespace
+
+TEST(Placement, BuildsABayThatTouchesTheBuildingWithinRounding) {
+    // 2 grid units apart, kRoundingGu: the middle of the Bay's back lies on the Front grown by it.
+    const std::vector<Footprint> footprints = BayInFrontOf("0.001953125");
+    ASSERT_EQ(footprints.size(), 2U);
+    EXPECT_EQ(footprints[0].mPart, BuildingPart::Bay);
+    EXPECT_EQ(footprints[0].mMainBuilding, 1U);
+}
+
+TEST(Placement, LeavesOutABayJustBeyondTouching) {
+    // 3 grid units apart, beyond kRoundingGu: they don't touch.
+    const std::vector<Footprint> footprints = BayInFrontOf("0.0029296875");
+    ASSERT_EQ(footprints.size(), 1U);
+    EXPECT_EQ(footprints[0].mPart, BuildingPart::MainBuilding);
+}
+
 TEST(Placement, LeavesABayThatTouchesNoBuildingOutAndItsLandGreen) {
     const std::optional<RuleFile> file =
         WithPlacement("Lot = \"back { 2: Bay | 2: Green | 12: Front | rest: Green }\"");
