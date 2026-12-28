@@ -316,5 +316,8 @@ int main(int argc, char** argv) {
     } catch (const std::exception& error) {
         std::cerr << "city-grammar-facades-glb: " << error.what() << "\n";
         return 1;
+    } catch (...) {
+        std::cerr << "city-grammar-facades-glb: failed\n";
+        return 1;
     }
 }
