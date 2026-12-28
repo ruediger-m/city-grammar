@@ -48,7 +48,7 @@ struct FlatRect {
 
 /// A flat region: the union of rings, each counter-clockwise and convex or not, which may share
 /// whole edges, as the pieces of a roof's side or a gable do.
-class Region {
+class FlatRings {
 public:
     /// Adds the ring `ring`, of 3 or more points.
     void Add(std::vector<FlatPoint> ring);
@@ -66,7 +66,7 @@ public:
     [[nodiscard]] bool Holds(const FlatRect& rect, double roomM) const;
 
     /// The region with every y multiplied by `scale`, above 0.
-    [[nodiscard]] Region Scaled(double scale) const;
+    [[nodiscard]] FlatRings Scaled(double scale) const;
 
 private:
     std::vector<std::vector<FlatPoint>> mRings;
@@ -116,8 +116,8 @@ public:
     [[nodiscard]] double DepthM() const noexcept { return mDepthM; }
 
     /// Its slopes, and the first ones only.
-    [[nodiscard]] const Region& All() const noexcept { return mAll; }
-    [[nodiscard]] const Region& Lower() const noexcept { return mLower; }
+    [[nodiscard]] const FlatRings& All() const noexcept { return mAll; }
+    [[nodiscard]] const FlatRings& Lower() const noexcept { return mLower; }
 
     /// How far in the first slopes begin and end, in metres.
     [[nodiscard]] double LowerFromM() const noexcept { return mLowerFromM; }
@@ -145,8 +145,8 @@ private:
     };
 
     std::vector<Slope> mSlopes;
-    Region mAll;
-    Region mLower;
+    FlatRings mAll;
+    FlatRings mLower;
     double mDepthM = 0.0;
     double mLowerFromM = 0.0;
     double mLowerToM = 0.0;

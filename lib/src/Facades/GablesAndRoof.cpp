@@ -5,7 +5,7 @@
 #include "Buildings/Gables.hpp"
 #include "Facades/Facade.hpp"
 #include "Facades/FacadeShapes.hpp"
-#include "Facades/RoofRegions.hpp"
+#include "Facades/RoofSide.hpp"
 #include "Facades/SurfaceRules.hpp"
 #include "Facades/WallFrame.hpp"
 #include "Geometry/Grid.hpp"
@@ -329,8 +329,8 @@ private:
         }
         // Along the slope, `in` grows by this much for each metre seen from above.
         const double scale = std::sqrt(1.0 + (plane->mRiseIn * plane->mRiseIn));
-        const Region lower = mSide.Lower().Scaled(scale);
-        const Region all = mSide.All().Scaled(scale);
+        const FlatRings lower = mSide.Lower().Scaled(scale);
+        const FlatRings all = mSide.All().Scaled(scale);
         const FlatRect scaled{.mMinX = piece.mMinX,
                               .mMaxX = piece.mMaxX,
                               .mMinY = std::max(piece.mMinY, mSide.LowerFromM()) * scale,
@@ -356,13 +356,13 @@ private:
                     (static_cast<double>(columns) * (kPanelWidthM + kPanelGapM)) - kPanelGapM;
                 const double lengthM =
                     (static_cast<double>(rows) * (kPanelLengthM + kPanelGapM)) - kPanelGapM;
-                const FlatRect block{.mMinX = middleX - (widthM / 2.0),
-                                     .mMaxX = middleX + (widthM / 2.0),
-                                     .mMinY = middleY - (lengthM / 2.0),
-                                     .mMaxY = middleY + (lengthM / 2.0)};
-                if (scaled.Holds(block) && lower.Holds(block, 0.0) &&
-                    all.Holds(block, kPanelRoomM)) {
-                    best = block;
+                const FlatRect panels{.mMinX = middleX - (widthM / 2.0),
+                                      .mMaxX = middleX + (widthM / 2.0),
+                                      .mMinY = middleY - (lengthM / 2.0),
+                                      .mMaxY = middleY + (lengthM / 2.0)};
+                if (scaled.Holds(panels) && lower.Holds(panels, 0.0) &&
+                    all.Holds(panels, kPanelRoomM)) {
+                    best = panels;
                     bestCount = rows * columns;
                     bestColumns = columns;
                     break;
@@ -411,7 +411,7 @@ private:
 class GableSurface final : public Surface {
 public:
     GableSurface(const FactValues& facts, const ShapeSettings& settings, std::size_t topStorey,
-                 const Region& gable, std::span<const std::array<FlatPoint, 3>> triangles,
+                 const FlatRings& gable, std::span<const std::array<FlatPoint, 3>> triangles,
                  std::vector<Face>& faces) noexcept
         : mFacts(facts), mSettings(settings), mTopStorey(topStorey), mGable(gable),
           mTriangles(triangles), mFaces(faces) {}
@@ -473,7 +473,7 @@ private:
     const FactValues& mFacts;
     const ShapeSettings& mSettings;
     std::size_t mTopStorey;
-    const Region& mGable;
+    const FlatRings& mGable;
     std::span<const std::array<FlatPoint, 3>> mTriangles;
     std::vector<Face>& mFaces;
 };
@@ -656,7 +656,7 @@ Result<FacadeMesh> MakeGablesAndRoof(const Building& building, const BuildingMes
         std::vector<Face> faces;
 
         // The gable.
-        Region gable;
+        FlatRings gable;
         std::vector<std::array<FlatPoint, 3>> triangles;
         double gableTopM = building.mEavesM;
         const auto alongAndUp = [](const WallPoint& point) {

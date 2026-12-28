@@ -32,8 +32,8 @@ target_sources(
         src/Facades/FacadeShapes.hpp
         src/Facades/GablesAndRoof.cpp
         src/Facades/GablesAndRoof.hpp
-        src/Facades/RoofRegions.cpp
-        src/Facades/RoofRegions.hpp
+        src/Facades/RoofSide.cpp
+        src/Facades/RoofSide.hpp
         src/Facades/SurfaceRules.cpp
         src/Facades/SurfaceRules.hpp
         src/Facades/WallFrame.cpp

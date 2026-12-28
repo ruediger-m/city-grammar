@@ -1,4 +1,4 @@
-#include "Facades/RoofRegions.hpp"
+#include "Facades/RoofSide.hpp"
 
 #include "Facades/FacadeShapes.hpp"
 
@@ -153,11 +153,11 @@ bool FlatRect::Holds(const FlatRect& inner) const noexcept {
            inner.mMinY >= mMinY - kLimitRoundingM && inner.mMaxY <= mMaxY + kLimitRoundingM;
 }
 
-void Region::Add(std::vector<FlatPoint> ring) {
+void FlatRings::Add(std::vector<FlatPoint> ring) {
     mRings.push_back(std::move(ring));
 }
 
-void Region::Finish() {
+void FlatRings::Finish() {
     mEdges.clear();
     for (std::size_t r = 0; r < mRings.size(); ++r) {
         const std::vector<FlatPoint>& ring = mRings[r];
@@ -181,12 +181,12 @@ void Region::Finish() {
     }
 }
 
-bool Region::Covers(const FlatPoint& point) const {
+bool FlatRings::Covers(const FlatPoint& point) const {
     return std::ranges::any_of(
         mRings, [&](const std::vector<FlatPoint>& ring) { return InRing(ring, point); });
 }
 
-bool Region::Holds(const FlatRect& rect, double roomM) const {
+bool FlatRings::Holds(const FlatRect& rect, double roomM) const {
     for (const FlatPoint& corner : rect.Corners()) {
         if (!Covers(corner)) {
             return false;
@@ -200,8 +200,8 @@ bool Region::Holds(const FlatRect& rect, double roomM) const {
     return true;
 }
 
-Region Region::Scaled(double scale) const {
-    Region scaled = *this;
+FlatRings FlatRings::Scaled(double scale) const {
+    FlatRings scaled = *this;
     for (std::vector<FlatPoint>& ring : scaled.mRings) {
         for (FlatPoint& point : ring) {
             point.mY *= scale;
