@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 namespace CityGrammar::Detail {
 
@@ -145,6 +146,12 @@ inline constexpr std::array<EraColours, 3> kColoursOfOtherEras{
     EraColours{.mMainBuilding = HexColour(0x7a4a86), .mBuilding = HexColour(0xc3a5cb)},
     EraColours{.mMainBuilding = HexColour(0xc07a1e), .mBuilding = HexColour(0xe6c391)},
 };
+
+/// The colours of the Era of each of the Layout's Districts in the style PlanStyle::ByEra, by the
+/// District's index. An Era of kErasWithColours has its own colours, from kColoursOfNamedEras. The
+/// others take kColoursOfOtherEras in turn, in the order in which the Districts first name them.
+/// The Plan and the legend both take their colours from here, so they always agree.
+[[nodiscard]] std::vector<EraColours> EraColoursOfDistricts(const Layout& layout);
 
 /// The width of a Lot's border in a Plan, in metres.
 inline constexpr double kLotBorderWidthM = 0.4;
