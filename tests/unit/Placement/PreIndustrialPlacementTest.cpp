@@ -5,9 +5,9 @@
 #include "Placement/Placement.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
+#include "unit/Rules/RuleFileChecks.hpp"
 
 #include <CityGrammar/Result.hpp>
-#include <CityGrammar/RuleFiles.hpp>
 
 #include <gtest/gtest.h>
 
@@ -27,8 +27,6 @@
 // Placement with the Rule File of the Pre-industrial Era that ships, built into the library, on
 // Lots made by hand.
 
-using CityGrammar::BuiltInRuleFile;
-using CityGrammar::BuiltInRuleFiles;
 using CityGrammar::Result;
 using CityGrammar::Detail::AddLotPlacement;
 using CityGrammar::Detail::AmenityKind;
@@ -45,31 +43,15 @@ using CityGrammar::Detail::LotPlacement;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::PlaceLot;
 using CityGrammar::Detail::PlacementSettings;
-using CityGrammar::Detail::ReadRuleFile;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::RoofType;
 using CityGrammar::Detail::RuleFile;
 using HandMadeLots::AtM;
 using HandMadeLots::MakeLots;
 using HandMadeLots::RectangleM;
+using RuleFileChecks::ReadBuiltInOfEra;
 
 namespace {
-
-// The built-in Rule File of the Pre-industrial Era, read. Fails the test on a mistake.
-std::optional<RuleFile> PreIndustrial() {
-    const auto builtIn =
-        std::ranges::find(BuiltInRuleFiles(), "Pre-industrial", &BuiltInRuleFile::mEra);
-    if (builtIn == BuiltInRuleFiles().end()) {
-        ADD_FAILURE() << "no built-in Rule File of the Era Pre-industrial";
-        return std::nullopt;
-    }
-    const Result<RuleFile> read = ReadRuleFile(builtIn->mText);
-    if (!read.has_value()) {
-        ADD_FAILURE() << read.error().mMessage << ", " << read.error().mKeyPath;
-        return std::nullopt;
-    }
-    return read.value();
-}
 
 PlacementSettings Settings(std::uint64_t seed, std::string rank = "small_town") {
     return PlacementSettings{.mSeed = seed,
@@ -134,7 +116,7 @@ double DepthM(const Ring& ring) {
 } // namespace
 
 TEST(PreIndustrialPlacement, BuildsAChurchOnALotForTheChurch) {
-    const std::optional<RuleFile> file = PreIndustrial();
+    const std::optional<RuleFile> file = ReadBuiltInOfEra("Pre-industrial");
     ASSERT_TRUE(file.has_value());
     // With 400 Main Buildings in the Phase, a village church is 13 x 32 m, and a town church
     // 20 x 45 m. The Lot's longest side runs north, and so does the church.
@@ -158,7 +140,7 @@ TEST(PreIndustrialPlacement, BuildsAChurchOnALotForTheChurch) {
 }
 
 TEST(PreIndustrialPlacement, BuildsATownHallOf12By12MetresWithTwoStoreysAndItsOwnHeights) {
-    const std::optional<RuleFile> file = PreIndustrial();
+    const std::optional<RuleFile> file = ReadBuiltInOfEra("Pre-industrial");
     ASSERT_TRUE(file.has_value());
     for (const std::string kind : {"grown_town", "planned_town"}) {
         for (const std::string rank : {"small_town", "big_city"}) {
@@ -179,7 +161,7 @@ TEST(PreIndustrialPlacement, BuildsATownHallOf12By12MetresWithTwoStoreysAndItsOw
 }
 
 TEST(PreIndustrialPlacement, BuildsShedsWithAGabledRoofOfPitch0Point6InTheGardensOfCottages) {
-    const std::optional<RuleFile> file = PreIndustrial();
+    const std::optional<RuleFile> file = ReadBuiltInOfEra("Pre-industrial");
     ASSERT_TRUE(file.has_value());
     // Two Lots, so that the Block isn't one Lot that stays whole and keeps its buildings apart.
     Layout layout = MakeLots({.mDistrictKind = "village",
@@ -216,7 +198,7 @@ TEST(PreIndustrialPlacement, BuildsShedsWithAGabledRoofOfPitch0Point6InTheGarden
 }
 
 TEST(PreIndustrialPlacement, GivesMainBuildingsTheStoreysOfTheirRankAndOtherBuildingsOne) {
-    const std::optional<RuleFile> file = PreIndustrial();
+    const std::optional<RuleFile> file = ReadBuiltInOfEra("Pre-industrial");
     ASSERT_TRUE(file.has_value());
     using Storeys = std::set<std::int32_t>;
     const std::map<std::string, Storeys> village = {{"village", {1, 2}},

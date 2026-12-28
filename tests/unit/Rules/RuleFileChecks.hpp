@@ -2,21 +2,26 @@
 
 #include "Rules/RuleFile.hpp"
 
+#include <CityGrammar/Result.hpp>
+#include <CityGrammar/RuleFiles.hpp>
+
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <variant>
 #include <vector>
 
-// What the tests of Rule Files share: reading a file from tests/rules, listing the names in what
-// was read, checking how many Main Buildings fit, and writing roofs and church towers as short
-// texts.
+// What the tests of Rule Files share: reading a file from tests/rules or one built into the
+// library, listing the names in what was read, checking how many Main Buildings fit, and writing
+// roofs and church towers as short texts.
 namespace RuleFileChecks {
 
 /// The text of the Rule File `name` in tests/rules. Fails the test when it can't be read.
@@ -25,6 +30,32 @@ inline std::string ReadTestRules(std::string_view name) {
                        std::ios::binary);
     EXPECT_TRUE(file.good()) << name;
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+/// `builtIn`, read. Fails the test, saying where, when it has a mistake.
+inline std::optional<CityGrammar::Detail::RuleFile>
+ReadBuiltIn(const CityGrammar::BuiltInRuleFile& builtIn) {
+    const CityGrammar::Result<CityGrammar::Detail::RuleFile> read =
+        CityGrammar::Detail::ReadRuleFile(builtIn.mText);
+    if (!read.has_value()) {
+        ADD_FAILURE() << builtIn.mEra << ": " << read.error().mMessage << " at "
+                      << read.error().mLine << ":" << read.error().mColumn << ", "
+                      << read.error().mKeyPath;
+        return std::nullopt;
+    }
+    return read.value();
+}
+
+/// The built-in Rule File of the Era `era`, read. Fails the test when there is none or it has a
+/// mistake.
+inline std::optional<CityGrammar::Detail::RuleFile> ReadBuiltInOfEra(std::string_view era) {
+    const auto builtIn = std::ranges::find(CityGrammar::BuiltInRuleFiles(), era,
+                                           &CityGrammar::BuiltInRuleFile::mEra);
+    if (builtIn == CityGrammar::BuiltInRuleFiles().end()) {
+        ADD_FAILURE() << "no built-in Rule File of the Era " << era;
+        return std::nullopt;
+    }
+    return ReadBuiltIn(*builtIn);
 }
 
 /// The names of `rules`, in their order.

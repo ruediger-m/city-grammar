@@ -1,9 +1,9 @@
+#include "RuleFileChecks.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/Notation.hpp"
 #include "Rules/RuleFile.hpp"
 
-#include <CityGrammar/Result.hpp>
 #include <CityGrammar/RuleFiles.hpp>
 
 #include <gtest/gtest.h>
@@ -23,17 +23,17 @@
 
 using CityGrammar::BuiltInRuleFile;
 using CityGrammar::BuiltInRuleFiles;
-using CityGrammar::Result;
 using CityGrammar::Detail::BelongsShares;
 using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::FactValues;
 using CityGrammar::Detail::MainBuildingsPer;
 using CityGrammar::Detail::NumberOrWord;
-using CityGrammar::Detail::ReadRuleFile;
 using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::SliderDefinition;
 using CityGrammar::Detail::SliderUnit;
 using CityGrammar::Detail::ValueKind;
+using RuleFileChecks::ReadBuiltIn;
+using RuleFileChecks::ReadBuiltInOfEra;
 
 namespace {
 
@@ -54,28 +54,6 @@ std::string BytesOf(const std::filesystem::path& path) {
     std::ifstream file(path, std::ios::binary);
     EXPECT_TRUE(file.good()) << path;
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-}
-
-// The built-in Rule File of the Era `era`, or null.
-const BuiltInRuleFile* FindBuiltIn(std::string_view era) {
-    const auto found = std::ranges::find(BuiltInRuleFiles(), era, &BuiltInRuleFile::mEra);
-    return found != BuiltInRuleFiles().end() ? &*found : nullptr;
-}
-
-// The built-in Rule File of the Pre-industrial Era, read. Fails the test on a mistake.
-std::optional<RuleFile> ReadPreIndustrial() {
-    const BuiltInRuleFile* builtIn = FindBuiltIn("Pre-industrial");
-    if (builtIn == nullptr) {
-        ADD_FAILURE() << "no built-in Rule File of the Era Pre-industrial";
-        return std::nullopt;
-    }
-    const Result<RuleFile> read = ReadRuleFile(builtIn->mText);
-    if (!read.has_value()) {
-        ADD_FAILURE() << read.error().mMessage << " at " << read.error().mLine << ":"
-                      << read.error().mColumn << ", " << read.error().mKeyPath;
-        return std::nullopt;
-    }
-    return read.value();
 }
 
 const DistrictKind* FindKind(const RuleFile& file, std::string_view name) {
@@ -112,17 +90,14 @@ TEST(BuiltInRuleFiles, AreTheFilesInRulesByteForByte) {
 
 TEST(BuiltInRuleFiles, ReadWithoutAMistakeAndHaveTheEraTheirFileSays) {
     for (const BuiltInRuleFile& builtIn : BuiltInRuleFiles()) {
-        SCOPED_TRACE(builtIn.mEra);
-        const Result<RuleFile> read = ReadRuleFile(builtIn.mText);
-        ASSERT_TRUE(read.has_value())
-            << read.error().mMessage << " at " << read.error().mLine << ":" << read.error().mColumn
-            << ", " << read.error().mKeyPath;
-        EXPECT_EQ(read.value().mEra, builtIn.mEra);
+        const std::optional<RuleFile> read = ReadBuiltIn(builtIn);
+        ASSERT_TRUE(read.has_value());
+        EXPECT_EQ(read->mEra, builtIn.mEra);
     }
 }
 
 TEST(BuiltInRuleFiles, PreIndustrialHasItsFourDistrictKindsAndBothSliders) {
-    const std::optional<RuleFile> file = ReadPreIndustrial();
+    const std::optional<RuleFile> file = ReadBuiltInOfEra("Pre-industrial");
     ASSERT_TRUE(file.has_value());
     EXPECT_EQ(file->mEra, "Pre-industrial");
     std::vector<std::string> names;
@@ -169,7 +144,7 @@ TEST(BuiltInRuleFiles, PreIndustrialHasItsFourDistrictKindsAndBothSliders) {
 }
 
 TEST(BuiltInRuleFiles, PreIndustrialPutsVillagesInVillagesAndTownsInEveryOtherRank) {
-    const std::optional<RuleFile> file = ReadPreIndustrial();
+    const std::optional<RuleFile> file = ReadBuiltInOfEra("Pre-industrial");
     ASSERT_TRUE(file.has_value());
     // village, grown_town, planned_town and green_village, scaled to 100 together.
     EXPECT_EQ(BelongsShares(*file, Everywhere("village")),
@@ -190,7 +165,7 @@ TEST(BuiltInRuleFiles, PreIndustrialPutsVillagesInVillagesAndTownsInEveryOtherRa
 }
 
 TEST(BuiltInRuleFiles, PreIndustrialSaysHowManyMainBuildingsFitPer100MetresOfStreetFront) {
-    const std::optional<RuleFile> file = ReadPreIndustrial();
+    const std::optional<RuleFile> file = ReadBuiltInOfEra("Pre-industrial");
     ASSERT_TRUE(file.has_value());
     // planned_town takes grown_town's over, and green_village village's.
     for (const auto& [name, count] :
@@ -206,7 +181,7 @@ TEST(BuiltInRuleFiles, PreIndustrialSaysHowManyMainBuildingsFitPer100MetresOfStr
 }
 
 TEST(BuiltInRuleFiles, PreIndustrialGreenVillageIsAVillageAlwaysRoundAGreenThatBelongsNowhere) {
-    const std::optional<RuleFile> file = ReadPreIndustrial();
+    const std::optional<RuleFile> file = ReadBuiltInOfEra("Pre-industrial");
     ASSERT_TRUE(file.has_value());
     const DistrictKind* green = FindKind(*file, "green_village");
     ASSERT_NE(green, nullptr);
