@@ -82,6 +82,14 @@ struct Piece {
     [[nodiscard]] bool ReachesAcross() const noexcept { return mAtLeft && mAtRight; }
 };
 
+// The rectangle of `frame` from `leftM` to `rightM` along `across` and from `frontM` to `backM`
+// along `back`. `across` and `back` turn as east and north do, so it runs counter-clockwise.
+Ring RectangleIn(const LotFrame& frame, double leftM, double rightM, double frontM,
+                 double backM) noexcept {
+    return {frame.ToGrid(leftM, frontM), frame.ToGrid(rightM, frontM), frame.ToGrid(rightM, backM),
+            frame.ToGrid(leftM, backM)};
+}
+
 // One of the two streets at which a corner Lot turns: the frame of its edge, and whether the corner
 // lies at the start of that edge rather than its end, as `across` counts.
 struct CornerStreet {
@@ -628,9 +636,7 @@ private:
             front = piece.mAtFront ? mFrame.mFrontM - mMarginM : front;
             back = piece.mAtBack ? mFrame.mBackM + mMarginM : back;
         }
-        // `across` and `back` turn as east and north do, so this runs counter-clockwise.
-        return {mFrame.ToGrid(left, front), mFrame.ToGrid(right, front), mFrame.ToGrid(right, back),
-                mFrame.ToGrid(left, back)};
+        return RectangleIn(mFrame, left, right, front, back);
     }
 
     // The band from `fromM` to `toM` along `back` of `frame`, as a ring that reaches beyond the Lot
@@ -638,8 +644,7 @@ private:
     [[nodiscard]] Ring StripOf(const LotFrame& frame, double fromM, double toM) const noexcept {
         const double leftM = frame.mLeftM - mMarginM;
         const double rightM = frame.mRightM + mMarginM;
-        return {frame.ToGrid(leftM, fromM), frame.ToGrid(rightM, fromM), frame.ToGrid(rightM, toM),
-                frame.ToGrid(leftM, toM)};
+        return RectangleIn(frame, leftM, rightM, fromM, toM);
     }
 
     // The land of `piece` on the Lot, or none when Clipper2 fails. On a corner Lot, `back`
@@ -817,8 +822,7 @@ private:
                 street.mCornerAtStart ? lowestM + kGrownTownCornerM : frame.mRightM + mMarginM;
             const double frontM = frame.mFrontM - mMarginM;
             const double backM = frame.mBackM + mMarginM;
-            const Ring keep{frame.ToGrid(fromM, frontM), frame.ToGrid(toM, frontM),
-                            frame.ToGrid(toM, backM), frame.ToGrid(fromM, backM)};
+            const Ring keep = RectangleIn(frame, fromM, toM, frontM, backM);
             const std::optional<std::vector<Rings>> kept =
                 BooleanAreas(BooleanOperation::Intersection, One(cut), One(keep));
             if (!kept.has_value() || kept->size() != 1) {
