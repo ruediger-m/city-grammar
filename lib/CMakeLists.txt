@@ -26,10 +26,16 @@ target_sources(
         src/Buildings/Triangulate.hpp
         src/Export/Glb.cpp
         src/Export/Glb.hpp
+        src/Facades/Church.cpp
+        src/Facades/Church.hpp
         src/Facades/Facade.cpp
         src/Facades/Facade.hpp
         src/Facades/FacadeShapes.cpp
         src/Facades/FacadeShapes.hpp
+        src/Facades/Solids.cpp
+        src/Facades/Solids.hpp
+        src/Facades/Turret.cpp
+        src/Facades/Turret.hpp
         src/Geometry/Bounds.cpp
         src/Geometry/Bounds.hpp
         src/Geometry/Clipper.cpp

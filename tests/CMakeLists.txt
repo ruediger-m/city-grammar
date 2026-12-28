@@ -17,6 +17,9 @@ add_executable(
     unit/Buildings/TriangulateTest.cpp
     unit/DrawLayoutTest.cpp
     unit/ExecutorTest.cpp
+    unit/Facades/ChurchChecks.hpp
+    unit/Facades/ChurchTest.cpp
+    unit/Facades/ExampleChurches.hpp
     unit/Facades/ExampleWalls.hpp
     unit/Facades/FacadeChecks.hpp
     unit/Facades/FacadeShapesTest.cpp
@@ -150,3 +153,13 @@ add_executable(city-grammar-facades-glb tools/FacadesGlb.cpp unit/Facades/Exampl
 target_include_directories(city-grammar-facades-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-facades-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-facades-glb)
+
+# Writes the churches of the tests, each with each top, and a town hall with its turret into one
+# GLB file, to look at by hand, and with `pictures` draws them from the front and the side as PNG
+# files. Not a test: city-grammar-churches-glb <file.glb> [pictures <beginning>].
+add_executable(
+    city-grammar-churches-glb tools/ChurchesGlb.cpp unit/Facades/ExampleChurches.hpp
+)
+target_include_directories(city-grammar-churches-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-churches-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-churches-glb)
