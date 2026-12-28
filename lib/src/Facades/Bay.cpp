@@ -26,64 +26,64 @@ constexpr double kWidestWindowM = 1.7;
 constexpr double kWindowBelowWallsM = 0.15;
 // The strips of the level `full`: how high each is, and how far the upper and the lower one stick
 // out.
-constexpr double kStripM = 0.15;
+constexpr double kStripHeightM = 0.15;
 constexpr double kUpperStripOutM = 0.12;
 constexpr double kLowerStripOutM = 0.08;
 
 // A point or a direction seen from above, in metres in a wall's frame: along it and out.
-struct FlatPoint {
+struct AlongOutPoint {
     double mAlongM = 0.0;
     double mOutM = 0.0;
 };
 
-FlatPoint Minus(const FlatPoint& a, const FlatPoint& b) noexcept {
+AlongOutPoint Minus(const AlongOutPoint& a, const AlongOutPoint& b) noexcept {
     return {.mAlongM = a.mAlongM - b.mAlongM, .mOutM = a.mOutM - b.mOutM};
 }
 
-double Dot(const FlatPoint& a, const FlatPoint& b) noexcept {
+double Dot(const AlongOutPoint& a, const AlongOutPoint& b) noexcept {
     return (a.mAlongM * b.mAlongM) + (a.mOutM * b.mOutM);
 }
 
-double Length(const FlatPoint& vector) noexcept {
+double Length(const AlongOutPoint& vector) noexcept {
     return std::sqrt(Dot(vector, vector));
 }
 
-WallPoint At(const FlatPoint& point, double upM) noexcept {
+WallPoint At(const AlongOutPoint& point, double upM) noexcept {
     return {.mAlongM = point.mAlongM, .mUpM = upM, .mOutM = point.mOutM};
 }
 
 // A straight line seen from above: the points whose dot product with mNormal, of unit length, is
-// mValue.
-struct FlatLine {
-    FlatPoint mNormal;
-    double mValue = 0.0;
+// mOffsetM, in metres.
+struct AlongOutLine {
+    AlongOutPoint mNormal;
+    double mOffsetM = 0.0;
 };
 
 // Where two lines that aren't parallel cross.
-FlatPoint Crossing(const FlatLine& first, const FlatLine& second) noexcept {
-    const FlatPoint& a = first.mNormal;
-    const FlatPoint& b = second.mNormal;
+AlongOutPoint Crossing(const AlongOutLine& first, const AlongOutLine& second) noexcept {
+    const AlongOutPoint& a = first.mNormal;
+    const AlongOutPoint& b = second.mNormal;
     const double determinant = (a.mAlongM * b.mOutM) - (a.mOutM * b.mAlongM);
     CITY_GRAMMAR_ASSERT(determinant != 0.0, "the lines cross");
-    return {.mAlongM = ((first.mValue * b.mOutM) - (second.mValue * a.mOutM)) / determinant,
-            .mOutM = ((a.mAlongM * second.mValue) - (b.mAlongM * first.mValue)) / determinant};
+    return {.mAlongM = ((first.mOffsetM * b.mOutM) - (second.mOffsetM * a.mOutM)) / determinant,
+            .mOutM = ((a.mAlongM * second.mOffsetM) - (b.mAlongM * first.mOffsetM)) / determinant};
 }
 
 // One of the three walls of a bay, seen from above: from its left end to its right one, as seen
 // from outside.
 struct BayWall {
-    FlatPoint mStart;
-    FlatPoint mEnd;
+    AlongOutPoint mStart;
+    AlongOutPoint mEnd;
     // Along it, and out of the bay, both of unit length.
-    FlatPoint mAlong;
-    FlatPoint mOut;
+    AlongOutPoint mAlong;
+    AlongOutPoint mOut;
     double mLengthM = 0.0;
 };
 
-BayWall WallFrom(const FlatPoint& start, const FlatPoint& end) noexcept {
-    const FlatPoint vector = Minus(end, start);
+BayWall WallFrom(const AlongOutPoint& start, const AlongOutPoint& end) noexcept {
+    const AlongOutPoint vector = Minus(end, start);
     const double lengthM = Length(vector);
-    const FlatPoint along{.mAlongM = vector.mAlongM / lengthM, .mOutM = vector.mOutM / lengthM};
+    const AlongOutPoint along{.mAlongM = vector.mAlongM / lengthM, .mOutM = vector.mOutM / lengthM};
     // Out is to the right of the way along, as the wall's own out is of its along.
     return {.mStart = start,
             .mEnd = end,
@@ -130,10 +130,10 @@ public:
         if (mTopM - mBottomM < kLeastFaceSideM) {
             return;
         }
-        mCorners = {FlatPoint{.mAlongM = leftM, .mOutM = 0.0},
-                    FlatPoint{.mAlongM = leftM + kBaySideInM, .mOutM = kBayDepthM},
-                    FlatPoint{.mAlongM = rightM - kBaySideInM, .mOutM = kBayDepthM},
-                    FlatPoint{.mAlongM = rightM, .mOutM = 0.0}};
+        mCorners = {AlongOutPoint{.mAlongM = leftM, .mOutM = 0.0},
+                    AlongOutPoint{.mAlongM = leftM + kBaySideInM, .mOutM = kBayDepthM},
+                    AlongOutPoint{.mAlongM = rightM - kBaySideInM, .mOutM = kBayDepthM},
+                    AlongOutPoint{.mAlongM = rightM, .mOutM = 0.0}};
         for (std::size_t i = 0; i < 3; ++i) {
             mWalls.at(i) = WallFrom(mCorners.at(i), mCorners.at(i + 1));
         }
@@ -149,17 +149,17 @@ public:
                      At(wall.mStart, mTopM)},
                     At(wall.mOut, 0.0));
         }
-        std::array<FlatPoint, 4> roofFrom = mCorners;
-        std::array<FlatPoint, 4> footFrom = mCorners;
+        std::array<AlongOutPoint, 4> roofFrom = mCorners;
+        std::array<AlongOutPoint, 4> footFrom = mCorners;
         if (full) {
             roofFrom = Outline(kUpperStripOutM);
             footFrom = Outline(kLowerStripOutM);
             // The top of the upper strip lies under the roof, and the bottom of the lower one on
             // the foot, so neither is seen.
-            AddStrip(trim, roofFrom, mTopM - kStripM, mTopM, false);
-            AddStrip(trim, footFrom, mBottomM, mBottomM + kStripM, true);
+            AddStrip(trim, roofFrom, mTopM - kStripHeightM, mTopM, false);
+            AddStrip(trim, footFrom, mBottomM, mBottomM + kStripHeightM, true);
         }
-        const FlatPoint tip{.mAlongM = middleM, .mOutM = 0.0};
+        const AlongOutPoint tip{.mAlongM = middleM, .mOutM = 0.0};
         AddPointed(mSettings.mLook.mRoofColour, roofFrom, mTopM, At(tip, piece.mTopM), true);
         AddPointed(trim, footFrom, mBottomM, At(tip, mBottomM - kFootBelowM), false);
         for (const BayWall& wall : mWalls) {
@@ -195,12 +195,12 @@ private:
 
     // The outline of the bay grown by `byM` on its three walls, seen from above: where the grown
     // sides meet the wall, and the corners between them.
-    [[nodiscard]] std::array<FlatPoint, 4> Outline(double byM) const noexcept {
-        const FlatLine wallLine{.mNormal = {.mAlongM = 0.0, .mOutM = 1.0}, .mValue = 0.0};
-        std::array<FlatLine, 3> grown{};
+    [[nodiscard]] std::array<AlongOutPoint, 4> Outline(double byM) const noexcept {
+        const AlongOutLine wallLine{.mNormal = {.mAlongM = 0.0, .mOutM = 1.0}, .mOffsetM = 0.0};
+        std::array<AlongOutLine, 3> grown{};
         for (std::size_t i = 0; i < 3; ++i) {
             const BayWall& wall = mWalls.at(i);
-            grown.at(i) = {.mNormal = wall.mOut, .mValue = Dot(wall.mOut, wall.mStart) + byM};
+            grown.at(i) = {.mNormal = wall.mOut, .mOffsetM = Dot(wall.mOut, wall.mStart) + byM};
         }
         return {Crossing(wallLine, grown[0]), Crossing(grown[0], grown[1]),
                 Crossing(grown[1], grown[2]), Crossing(grown[2], wallLine)};
@@ -208,13 +208,13 @@ private:
 
     // A strip of `colour` from `bottomM` to `topM` round the three walls, out to `outline`: its
     // outer faces and its bottom, or with `withTop` its top instead.
-    void AddStrip(std::size_t colour, const std::array<FlatPoint, 4>& outline, double bottomM,
+    void AddStrip(std::size_t colour, const std::array<AlongOutPoint, 4>& outline, double bottomM,
                   double topM, bool withTop) {
         const double levelM = withTop ? topM : bottomM;
         const WallPoint level{.mAlongM = 0.0, .mUpM = withTop ? 1.0 : -1.0, .mOutM = 0.0};
         for (std::size_t i = 0; i < 3; ++i) {
-            const FlatPoint& start = outline.at(i);
-            const FlatPoint& end = outline.at(i + 1);
+            const AlongOutPoint& start = outline.at(i);
+            const AlongOutPoint& end = outline.at(i + 1);
             AddFace(colour, {At(start, bottomM), At(end, bottomM), At(end, topM), At(start, topM)},
                     At(mWalls.at(i).mOut, 0.0));
             AddFace(colour,
@@ -226,7 +226,7 @@ private:
 
     // Three triangles of `colour` from the edges of `outline`, at `levelM`, to `tip`, which look
     // up with `upwards` and else down.
-    void AddPointed(std::size_t colour, const std::array<FlatPoint, 4>& outline, double levelM,
+    void AddPointed(std::size_t colour, const std::array<AlongOutPoint, 4>& outline, double levelM,
                     const WallPoint& tip, bool upwards) {
         for (std::size_t i = 0; i < 3; ++i) {
             const WallPoint start = At(outline.at(i), levelM);
@@ -278,7 +278,7 @@ private:
     const ShapeSettings& mSettings;
     std::vector<FrameFace>& mFaces;
     // From its left corner on the wall round to its right one, seen from above.
-    std::array<FlatPoint, 4> mCorners{};
+    std::array<AlongOutPoint, 4> mCorners{};
     std::array<BayWall, 3> mWalls{};
     // Where its walls begin and end, above the ground.
     double mBottomM = 0.0;
