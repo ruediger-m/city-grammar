@@ -77,6 +77,9 @@ struct Piece {
     std::uint64_t mKey = 0;
     // The key of the innermost repeated part around the piece, or 0.
     std::uint64_t mBuilding = 0;
+
+    // Whether the piece reaches from one side of the Lot to the other.
+    [[nodiscard]] bool ReachesAcross() const noexcept { return mAtLeft && mAtRight; }
 };
 
 // One of the two streets at which a corner Lot turns: the frame of its edge, and whether the corner
@@ -255,11 +258,11 @@ public:
                 continue;
             }
             std::optional<std::vector<Rings>> areas;
-            if (mMoved.empty()) {
+            if (mOutlinesOffPiece.empty()) {
                 areas = JoinLand(pieces);
             } else {
                 const std::optional<Rings> free =
-                    Boolean(BooleanOperation::Difference, pieces, mMoved);
+                    Boolean(BooleanOperation::Difference, pieces, mOutlinesOffPiece);
                 areas = free.has_value() ? JoinLand(*free) : std::nullopt;
             }
             // When Clipper2 fails, which on the grid is our bug, this open land is left out.
@@ -680,17 +683,17 @@ private:
 
     void MakeBuilding(std::string_view partWord, BuildingPart part, const Piece& piece,
                       const RuleSource& source) {
-        const bool across = piece.mAtLeft && piece.mAtRight;
-        const bool big = Fits(kLeastBuildingSideM, piece.mRightM - piece.mLeftM) &&
-                         Fits(kLeastBuildingSideM, piece.mBackM - piece.mFrontM);
-        std::optional<Ring> outline = big ? OutlineOf(piece) : std::nullopt;
+        const bool across = piece.ReachesAcross();
+        const bool largeEnough = Fits(kLeastBuildingSideM, piece.mRightM - piece.mLeftM) &&
+                                 Fits(kLeastBuildingSideM, piece.mBackM - piece.mFrontM);
+        std::optional<Ring> outline = largeEnough ? OutlineOf(piece) : std::nullopt;
         if (outline.has_value() && Overlaps(*outline)) {
             outline.reset();
         }
         // On a corner Lot, a piece's land isn't a rectangle of the frame, so a rectangle on it
         // may leave some over.
         bool onPiece = !mCorner.has_value();
-        if (!outline.has_value() && big && !across) {
+        if (!outline.has_value() && largeEnough && !across) {
             outline = TriedRectangle(piece);
             onPiece = false;
         }
@@ -712,7 +715,7 @@ private:
         // The land of the piece that the building leaves stays green, and other open land gives
         // way to the building. When Clipper2 fails, which on the grid is our bug, that land is
         // left out.
-        mMoved.push_back(*outline);
+        mOutlinesOffPiece.push_back(*outline);
         const std::optional<Rings> land = LandOf(piece);
         const std::optional<Rings> left =
             land.has_value() ? Boolean(BooleanOperation::Difference, *land, One(*outline))
@@ -745,7 +748,7 @@ private:
     // basic checks: a piece that reaches across the whole Lot takes the Lot's shape, and any other
     // has to be a rectangle that lies on the Lot.
     [[nodiscard]] std::optional<Ring> OutlineOf(const Piece& piece) const {
-        if (piece.mAtLeft && piece.mAtRight) {
+        if (piece.ReachesAcross()) {
             const std::optional<Rings> land = LandOf(piece);
             const std::optional<std::vector<Rings>> areas =
                 land.has_value() ? BooleanAreas(BooleanOperation::Union, *land, {}) : std::nullopt;
@@ -766,15 +769,17 @@ private:
     // each size, of kTriedShiftsM. It keeps the middle of its front. None when nothing fits.
     [[nodiscard]] std::optional<Ring> TriedRectangle(const Piece& piece) const {
         const double middleM = (piece.mLeftM + piece.mRightM) / 2.0;
-        for (const double size : kTriedSizes) {
+        for (std::size_t sizeIndex = 0; sizeIndex < kTriedSizes.size(); ++sizeIndex) {
+            const double size = kTriedSizes.at(sizeIndex);
             const double widthM = (piece.mRightM - piece.mLeftM) * size;
             const double depthM = (piece.mBackM - piece.mFrontM) * size;
             if (!Fits(kLeastBuildingSideM, widthM) || !Fits(kLeastBuildingSideM, depthM)) {
                 return std::nullopt;
             }
-            for (const double shiftM : kTriedShiftsM) {
+            for (std::size_t shiftIndex = 0; shiftIndex < kTriedShiftsM.size(); ++shiftIndex) {
+                const double shiftM = kTriedShiftsM.at(shiftIndex);
                 // Where its piece puts it was tried first.
-                if (size == kTriedSizes.front() && shiftM == kTriedShiftsM.front()) {
+                if (sizeIndex == 0 && shiftIndex == 0) {
                     continue;
                 }
                 const Piece tried{.mLeftM = middleM - (widthM / 2.0),
@@ -987,7 +992,7 @@ private:
     std::optional<CornerLot> mCorner;
     // The outlines of the buildings that don't lie on their own pieces' land exactly, which the
     // open land gives way to.
-    std::vector<Ring> mMoved = {};
+    std::vector<Ring> mOutlinesOffPiece = {};
     std::size_t mParts = 0;
     std::optional<Error> mError = std::nullopt;
     std::vector<PlacedBuilding> mBuildings = {};
@@ -1022,18 +1027,18 @@ bool IsGrownTown(const RuleFile& file, std::size_t kind) noexcept {
 // town.
 CornerLot CornerOf(const Ring& outline, std::span<const std::size_t> streets,
                    const std::pair<std::size_t, std::size_t>& corner, bool limited) {
-    CornerLot lot;
+    CornerLot added;
     for (const std::size_t edge : streets) {
-        lot.mStreetFrames.push_back(FrameOfEdge(outline, edge));
+        added.mStreetFrames.push_back(FrameOfEdge(outline, edge));
     }
     if (limited) {
-        lot.mLimited = std::array{
+        added.mLimited = std::array{
             CornerStreet{.mFrame = FrameOfEdge(outline, corner.first),
                          .mCornerAtStart = CornerAtStart(outline, corner.first, corner.second)},
             CornerStreet{.mFrame = FrameOfEdge(outline, corner.second),
                          .mCornerAtStart = CornerAtStart(outline, corner.second, corner.first)}};
     }
-    return lot;
+    return added;
 }
 
 // The whole Lot as green land, for a Lot that no rule can cut.

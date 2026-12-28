@@ -203,15 +203,15 @@ CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept {
     // The test compares the edges as they are, not as unit vectors: both sides scale by the product
     // of their lengths, so the answer is the same, and exact (ADR 0001). Each difference is at most
     // 2^31, so each product fits in Int128.
-    const auto vector = [&](std::size_t edge) {
+    const auto direction = [&](std::size_t edge) {
         const GridPoint& from = outline[edge];
         const GridPoint& to = outline[(edge + 1) % outline.size()];
         return GridPoint{.mEast = to.mEast - from.mEast, .mNorth = to.mNorth - from.mNorth};
     };
     for (std::size_t i = 0; i < edges.size(); ++i) {
         for (std::size_t j = i + 1; j < edges.size(); ++j) {
-            const GridPoint a = vector(edges[i]);
-            const GridPoint b = vector(edges[j]);
+            const GridPoint a = direction(edges[i]);
+            const GridPoint b = direction(edges[j]);
             Int128 cross = Multiply(a.mEast, b.mNorth) - Multiply(a.mNorth, b.mEast);
             if (cross.Sign() < 0) {
                 cross = -cross;
