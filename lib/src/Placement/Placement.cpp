@@ -101,6 +101,19 @@ Ring RectangleIn(const LotFrame& frame, double leftM, double rightM, double fron
             frame.ToGrid(leftM, backM)};
 }
 
+// The piece that reaches across all of `frame`, from `frontM` to `backM` along `back`, at every
+// side of it.
+Piece WholePiece(const LotFrame& frame, double frontM, double backM) noexcept {
+    return Piece{.mLeftM = frame.mLeftM,
+                 .mRightM = frame.mRightM,
+                 .mFrontM = frontM,
+                 .mBackM = backM,
+                 .mAtLeft = true,
+                 .mAtRight = true,
+                 .mAtFront = true,
+                 .mAtBack = true};
+}
+
 // Land that rules are applied to in a frame of its own, framed land for short: the whole Lot, a
 // ring piece of `around` along one side, or the inner area that `around` leaves.
 struct FramedLand {
@@ -290,15 +303,7 @@ public:
     // Carries out the rule at `rule` on the whole Lot. Returns the mistake in the file, if any.
     std::optional<Error> Run(std::size_t rule) {
         const LotFrame& frame = mFramedLands.front().mFrame;
-        const Piece whole{.mLeftM = frame.mLeftM,
-                          .mRightM = frame.mRightM,
-                          .mFrontM = 0.0,
-                          .mBackM = frame.mDepthM,
-                          .mAtLeft = true,
-                          .mAtRight = true,
-                          .mAtFront = true,
-                          .mAtBack = true};
-        ApplyRule(rule, whole, 1, nullptr);
+        ApplyRule(rule, WholePiece(frame, 0.0, frame.mDepthM), 1, nullptr);
         return mError;
     }
 
@@ -308,11 +313,10 @@ public:
         const std::vector<bool> kept =
             mWholeBlock ? KeptBySpacing() : std::vector<bool>(mBuildings.size(), true);
         std::vector<Ring> outlinesOffPiece;
-        std::vector<Ring>& green = mOpenLand[static_cast<std::size_t>(OpenLandKind::Green)];
         for (std::size_t i = 0; i < mBuildings.size(); ++i) {
             const PlacedBuilding& building = mBuildings[i];
             if (!kept[i]) {
-                green.insert(green.end(), building.mOwnLand.begin(), building.mOwnLand.end());
+                AddOpenLand(OpenLandKind::Green, building.mOwnLand);
                 continue;
             }
             placement.mFootprints.push_back(FootprintOf(building));
@@ -738,8 +742,7 @@ private:
             return true;
         }
         if (!restPart.has_value()) {
-            std::vector<Ring>& green = mOpenLand[static_cast<std::size_t>(OpenLandKind::Green)];
-            green.insert(green.end(), inner->begin(), inner->end());
+            AddOpenLand(OpenLandKind::Green, *inner);
             return true;
         }
         // When Clipper2 fails, which on the grid is our bug, the inner area is left out.
@@ -761,17 +764,10 @@ private:
                                               .mMarginM = MarginOf(frame),
                                               .mRingPiece = false,
                                               .mMiddle = true});
-            const Piece whole{.mLeftM = frame.mLeftM,
-                              .mRightM = frame.mRightM,
-                              .mFrontM = 0.0,
-                              .mBackM = frame.mDepthM,
-                              .mAtLeft = true,
-                              .mAtRight = true,
-                              .mAtFront = true,
-                              .mAtBack = true,
-                              .mKey = KeyOfPart(restKey, area),
-                              .mBuilding = piece.mBuilding,
-                              .mFramedLand = mFramedLands.size() - 1};
+            Piece whole = WholePiece(frame, 0.0, frame.mDepthM);
+            whole.mKey = KeyOfPart(restKey, area);
+            whole.mBuilding = piece.mBuilding;
+            whole.mFramedLand = mFramedLands.size() - 1;
             ApplyName(rule.mParts[*restPart].mShape, whole, source, level, here);
         }
         return true;
@@ -834,8 +830,7 @@ private:
         // Land of the ring in no band, which odd shapes may leave, stays green.
         const std::optional<Rings> outside = Boolean(BooleanOperation::Difference, ring, bands);
         if (outside.has_value() && !IsRounding(*outside)) {
-            std::vector<Ring>& green = mOpenLand[static_cast<std::size_t>(OpenLandKind::Green)];
-            green.insert(green.end(), outside->begin(), outside->end());
+            AddOpenLand(OpenLandKind::Green, *outside);
         }
         for (std::size_t i = 0; i < sides.size() && !mError.has_value(); ++i) {
             const AroundSide& side = sides[i];
@@ -868,17 +863,10 @@ private:
                                                   .mMarginM = MarginOf(frame),
                                                   .mRingPiece = true,
                                                   .mMiddle = middle});
-                const Piece ringPiece{.mLeftM = frame.mLeftM,
-                                      .mRightM = frame.mRightM,
-                                      .mFrontM = fromM,
-                                      .mBackM = toM,
-                                      .mAtLeft = true,
-                                      .mAtRight = true,
-                                      .mAtFront = true,
-                                      .mAtBack = true,
-                                      .mKey = KeyOfPart(sideKey, area),
-                                      .mBuilding = piece.mBuilding,
-                                      .mFramedLand = mFramedLands.size() - 1};
+                Piece ringPiece = WholePiece(frame, fromM, toM);
+                ringPiece.mKey = KeyOfPart(sideKey, area);
+                ringPiece.mBuilding = piece.mBuilding;
+                ringPiece.mFramedLand = mFramedLands.size() - 1;
                 ApplyName(shape, ringPiece, source, level, here);
             }
         }
@@ -949,6 +937,7 @@ private:
     // front and its back from all of them, within its `across` sides.
     [[nodiscard]] std::optional<Rings> LandOf(const Piece& piece) const {
         const Rings& framedLand = mFramedLands[piece.mFramedLand].mLand;
+        // mCorner is tested here, not by OnCornerLot, so that clang-tidy sees it below.
         if (!mCorner.has_value() || piece.mFramedLand != 0) {
             const Ring rectangle = RectangleOf(piece, true);
             return Boolean(BooleanOperation::Intersection, One(rectangle), framedLand);
@@ -979,9 +968,14 @@ private:
         // When Clipper2 fails, which on the grid is our bug, the piece is left out.
         const std::optional<Rings> land = LandOf(piece);
         if (land.has_value()) {
-            std::vector<Ring>& pieces = mOpenLand[static_cast<std::size_t>(kind)];
-            pieces.insert(pieces.end(), land->begin(), land->end());
+            AddOpenLand(kind, *land);
         }
+    }
+
+    // Adds `land` to the open land of kind `kind`.
+    void AddOpenLand(OpenLandKind kind, std::span<const Ring> land) {
+        std::vector<Ring>& rings = mOpenLand[static_cast<std::size_t>(kind)];
+        rings.insert(rings.end(), land.begin(), land.end());
     }
 
     void MakeBuilding(std::string_view partWord, BuildingPart part, const Piece& piece,
@@ -1032,8 +1026,7 @@ private:
                              : std::nullopt;
         placed.mOwnLand = own.value_or(Rings{});
         if (left.has_value() && !IsRounding(*left)) {
-            std::vector<Ring>& pieces = mOpenLand[static_cast<std::size_t>(OpenLandKind::Green)];
-            pieces.insert(pieces.end(), left->begin(), left->end());
+            AddOpenLand(OpenLandKind::Green, *left);
         }
     }
 
