@@ -198,8 +198,7 @@ city_grammar_compiler_settings(city-grammar-whole-buildings-glb)
 # files. Not a test: city-grammar-churches-glb <file.glb> [pictures <beginning>].
 add_executable(
     city-grammar-churches-glb tools/ChurchesGlb.cpp tools/FacadeTools.hpp
-        unit/Facades/ExampleAdditions.hpp
-    unit/Facades/ExampleChurches.hpp unit/Facades/ExampleWalls.hpp
+        unit/Facades/ExampleChurches.hpp unit/Facades/ExampleWalls.hpp
 )
 target_include_directories(city-grammar-churches-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-churches-glb PRIVATE city-grammar-internal)
