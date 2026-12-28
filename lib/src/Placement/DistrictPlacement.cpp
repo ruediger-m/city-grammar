@@ -29,22 +29,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// Whether the middle of the edge from `from` to `to` lies inside the area `rings`, not on its
-// edges: inside an outer ring and neither inside a hole nor on its edge. Exact.
-bool MiddleInside(std::span<const Ring> rings, const GridPoint& from, const GridPoint& to) {
-    std::int64_t outer = 0;
-    std::int64_t holes = 0;
-    for (const Ring& ring : rings) {
-        const RingSide side = LocateMiddle(ring, from, to);
-        if (TwiceSignedArea(std::span(&ring, 1)).Sign() > 0) {
-            outer += side == RingSide::Inside ? 1 : 0;
-        } else {
-            holes += side != RingSide::Outside ? 1 : 0;
-        }
-    }
-    return outer > holes;
-}
-
 // The indices of the Lots of District `district`, in Lot order.
 std::vector<std::uint32_t> LotsOf(const Layout& layout, std::uint32_t district) {
     std::vector<std::uint32_t> lots;
@@ -119,7 +103,7 @@ void FinishFootprints(Layout& layout, std::size_t first, const BoundedRings& rea
             }
             if (MiddleOnLand(streets, from, to)) {
                 footprint.mFaces[edge] = WallFace::Street;
-            } else if (footprint.mSharedWalls[edge] || !MiddleInside(inner, from, to)) {
+            } else if (footprint.mSharedWalls[edge] || !MiddleInsideLand(inner, from, to)) {
                 footprint.mFaces[edge] = WallFace::Neighbour;
             }
         }

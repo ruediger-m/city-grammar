@@ -103,6 +103,26 @@ double SquaredDistanceToSegmentM(const GridPoint& point, const GridPoint& from,
     return (east * east) + (north * north);
 }
 
+// Whether the middle of the edge from `from` to `to` lies on the area `rings`, on its edges when
+// `withEdges`. Counting the outer rings that hold the middle against the holes that hold it also
+// gets an island in a hole right.
+bool MiddleOnArea(std::span<const Ring> rings, const GridPoint& from, const GridPoint& to,
+                  bool withEdges) noexcept {
+    std::int64_t outer = 0;
+    std::int64_t holes = 0;
+    for (const Ring& ring : rings) {
+        const RingSide side = LocateMiddle(ring, from, to);
+        const bool inside = side == RingSide::Inside;
+        const bool onEdge = side == RingSide::OnEdge;
+        if (TwiceSignedArea(ring).Sign() > 0) {
+            outer += inside || (withEdges && onEdge) ? 1 : 0;
+        } else {
+            holes += inside || (!withEdges && onEdge) ? 1 : 0;
+        }
+    }
+    return outer > holes;
+}
+
 } // namespace
 
 std::uint64_t SquaredLength(const GridPoint& from, const GridPoint& to) noexcept {
@@ -158,19 +178,12 @@ std::optional<Rings> StreetReach(const Layout& layout) noexcept {
 
 bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
                   const GridPoint& to) noexcept {
-    // Counting the outer rings that hold the middle against the holes that hold it inside also
-    // gets an island in a hole right.
-    std::int64_t outer = 0;
-    std::int64_t holes = 0;
-    for (const Ring& ring : reach) {
-        const RingSide side = LocateMiddle(ring, from, to);
-        if (TwiceSignedArea(ring).Sign() > 0) {
-            outer += side != RingSide::Outside ? 1 : 0;
-        } else {
-            holes += side == RingSide::Inside ? 1 : 0;
-        }
-    }
-    return outer > holes;
+    return MiddleOnArea(reach, from, to, true);
+}
+
+bool MiddleInsideLand(std::span<const Ring> land, const GridPoint& from,
+                      const GridPoint& to) noexcept {
+    return MiddleOnArea(land, from, to, false);
 }
 
 LotFrame FrameOfLine(const GridPoint& from, const GridPoint& to, const Ring& outline) noexcept {

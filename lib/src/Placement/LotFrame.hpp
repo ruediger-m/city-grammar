@@ -63,6 +63,11 @@ struct LotFrame {
 [[nodiscard]] bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
                                 const GridPoint& to) noexcept;
 
+/// Whether the middle of the edge from `from` to `to` lies inside the land `land`, not on its
+/// edges: inside an outer ring and neither inside a hole nor on its edge. Exact.
+[[nodiscard]] bool MiddleInsideLand(std::span<const Ring> land, const GridPoint& from,
+                                    const GridPoint& to) noexcept;
+
 /// The frame whose `across` runs along the line from `from` to `to`, with `back` to its left, and
 /// whose extents and depth are those of the ring `outline`, which needn't touch the line, such as
 /// a ring piece of `around` along a side of its Block. mFrontEdge stays 0. Precondition: `from` and
