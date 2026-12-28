@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -16,8 +17,10 @@ using CityGrammar::Detail::FactKind;
 using CityGrammar::Detail::Facts;
 using CityGrammar::Detail::FactsIn;
 using CityGrammar::Detail::FindFact;
+using CityGrammar::Detail::FindRoof;
 using CityGrammar::Detail::FindShape;
 using CityGrammar::Detail::RoofKind;
+using CityGrammar::Detail::RoofName;
 using CityGrammar::Detail::RoofNames;
 using CityGrammar::Detail::Section;
 using CityGrammar::Detail::Shape;
@@ -69,7 +72,15 @@ TEST(Facts, HoldTheFactsOfEachSection) {
     EXPECT_FALSE(Contains(buildings, "street.width"));
     EXPECT_EQ(lots.size(), 8U);
     EXPECT_EQ(placement.size(), 16U);
-    EXPECT_EQ(buildings.size(), 14U);
+    EXPECT_EQ(buildings.size(), 18U);
+    for (const std::string_view height : {"building.base_height", "building.ground_floor_height",
+                                          "building.storey_height", "building.depth"}) {
+        EXPECT_TRUE(Contains(buildings, height)) << height;
+        EXPECT_FALSE(Contains(placement, height)) << height;
+        EXPECT_FALSE(Contains(lots, height)) << height;
+        ASSERT_NE(FindFact(height), nullptr) << height;
+        EXPECT_EQ(FindFact(height)->mKind, FactKind::Number) << height;
+    }
 
     const Fact* rank = FindFact("rank");
     ASSERT_NE(rank, nullptr);
@@ -159,6 +170,10 @@ TEST(Facts, NameTheRoofOfABuilding) {
     // RoofKind follows the same order.
     EXPECT_EQ(names.at(static_cast<std::size_t>(RoofKind::Mansard)), "mansard");
     EXPECT_EQ(names.at(static_cast<std::size_t>(RoofKind::SteepToStreet)), "steep_to_street");
+    EXPECT_EQ(RoofName(RoofKind::Flat), "flat");
+    EXPECT_EQ(RoofName(RoofKind::SteepToStreet), "steep_to_street");
+    EXPECT_EQ(FindRoof("mansard"), RoofKind::Mansard);
+    EXPECT_EQ(FindRoof("pointed"), std::nullopt);
     const Fact* roof = FindFact("building.roof");
     ASSERT_NE(roof, nullptr);
     EXPECT_EQ(roof->mKind, FactKind::Words);

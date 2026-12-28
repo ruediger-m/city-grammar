@@ -53,7 +53,9 @@ add_executable(
     unit/Roofs/SkeletonOutlines.hpp
     unit/Roofs/StraightSkeletonPropertiesTest.cpp
     unit/Roofs/StraightSkeletonTest.cpp
+    unit/Rules/BuildingLookTest.cpp
     unit/Rules/BuildingValuesTest.cpp
+    unit/Rules/ColoursTest.cpp
     unit/Rules/EraRuleFilesTest.cpp
     unit/Rules/EvaluationTest.cpp
     unit/Rules/FactsTest.cpp
