@@ -11,10 +11,11 @@ extend-exclude = ["GLOSSARY.md", "*.uid"]
 [default]
 locale = "en-gb"
 # Names that a compiler, library or format dictates: its options, Clipper2's joins, lodepng's fields,
-# what loads a Godot extension and glTF's colour of a material.
+# what loads a Godot extension, glTF's colour of a material and CSS's printing of colours.
 extend-ignore-re = [
     "-fsanitize=\\S+",
     "baseColorFactor",
+    "print-color-adjust",
     "JoinType::Miter",
     "info_\\w+\\.color",
     "ModuleInitializationLevel",

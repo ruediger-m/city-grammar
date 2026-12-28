@@ -1,0 +1,155 @@
+#include "Plan/Legend.hpp"
+
+#include "Basics/Assert.hpp"
+#include "Layout/Layout.hpp"
+#include "Plan/DrawLayout.hpp"
+
+#include <CityGrammar/Colour.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace CityGrammar::Detail {
+
+namespace {
+
+bool HasPart(const Layout& layout, BuildingPart part) {
+    return std::ranges::any_of(layout.mFootprints,
+                               [&](const Footprint& footprint) { return footprint.mPart == part; });
+}
+
+bool HasOpenLand(const Layout& layout, OpenLandKind kind) {
+    return std::ranges::any_of(layout.mOpenLand,
+                               [&](const OpenLand& land) { return land.mKind == kind; });
+}
+
+// Whether a Main Building stands on a Lot with an Amenity, or, with `amenity` false, on one
+// without.
+bool HasMainBuilding(const Layout& layout, bool amenity) {
+    return std::ranges::any_of(layout.mFootprints, [&](const Footprint& footprint) {
+        if (footprint.mPart != BuildingPart::MainBuilding) {
+            return false;
+        }
+        CITY_GRAMMAR_ASSERT(footprint.mLot < layout.mLots.size(), "A Footprint names its Lot");
+        return layout.mLots[footprint.mLot].mAmenity.has_value() == amenity;
+    });
+}
+
+std::vector<LegendLine> ColouredLegend(const Layout& layout) {
+    std::vector<LegendLine> lines;
+    const auto add = [&](bool has, std::string_view name, Rgb8 colour,
+                         LegendMark mark = LegendMark::Area) {
+        if (has) {
+            lines.push_back({.mName = std::string(name), .mColour = colour, .mMark = mark});
+        }
+    };
+    add(HasMainBuilding(layout, false), "Main building", kColoured.mMainBuilding);
+    add(HasMainBuilding(layout, true), "Public building", kColoured.mAmenityBuilding);
+    add(HasPart(layout, BuildingPart::SideWing) || HasPart(layout, BuildingPart::Bay),
+        "Side wing or bay", kColoured.mSideWing);
+    add(HasPart(layout, BuildingPart::RearBuilding), "Rear building", kColoured.mRearBuilding);
+    add(HasPart(layout, BuildingPart::Garage) || HasPart(layout, BuildingPart::Shed),
+        "Garage or shed", kColoured.mGarageOrShed);
+    add(!layout.mStreets.empty(), "Street", kColoured.mStreetLand);
+    add(HasOpenLand(layout, OpenLandKind::Courtyard), "Courtyard", kColoured.mCourtyard);
+    add(HasOpenLand(layout, OpenLandKind::Garden) || HasOpenLand(layout, OpenLandKind::Green),
+        "Garden or green", kColoured.mGreen);
+    add(HasOpenLand(layout, OpenLandKind::Playground), "Playground", kColoured.mPlayground);
+    add(!layout.mBlocks.empty(), "Block", kColoured.mBlock);
+    add(!layout.mDistricts.empty(), "District", kColoured.mDistrict);
+    // The paper shows in the margin around every Layout, even an empty one.
+    add(true, "Fields", kColoured.mPaper);
+    add(!layout.mLots.empty(), "Border of a Lot", kColoured.mLotBorder, LegendMark::Line);
+    add(!layout.mWalls.empty(), "Wall", kColoured.mWall, LegendMark::Line);
+    return lines;
+}
+
+// What one Era shows: its colours, and which kinds of building stand in its Districts.
+struct EraEntry {
+    std::string_view mEra;
+    EraColours mColours;
+    bool mHasMainBuilding = false;
+    bool mHasOtherBuilding = false;
+};
+
+std::vector<LegendLine> ByEraLegend(const Layout& layout) {
+    // The Eras in the order in which the Districts first name them, with DrawLayout's colours:
+    // an Era of kErasWithColours has its own, and the others take kColoursOfOtherEras in turn.
+    std::vector<EraEntry> eras;
+    std::vector<std::size_t> eraOfDistrict;
+    eraOfDistrict.reserve(layout.mDistricts.size());
+    std::size_t otherEras = 0;
+    for (const District& district : layout.mDistricts) {
+        const auto known = std::ranges::find(eras, std::string_view(district.mEra),
+                                             [](const EraEntry& entry) { return entry.mEra; });
+        if (known != eras.end()) {
+            eraOfDistrict.push_back(static_cast<std::size_t>(known - eras.begin()));
+            continue;
+        }
+        const auto named = static_cast<std::size_t>(std::ranges::distance(
+            kErasWithColours.begin(), std::ranges::find(kErasWithColours, district.mEra)));
+        EraColours colours{};
+        if (named < kErasWithColours.size()) {
+            colours = kColoursOfNamedEras.at(named);
+        } else {
+            colours = kColoursOfOtherEras.at(otherEras % kColoursOfOtherEras.size());
+            ++otherEras;
+        }
+        eraOfDistrict.push_back(eras.size());
+        eras.push_back({.mEra = district.mEra, .mColours = colours});
+    }
+
+    for (const Footprint& footprint : layout.mFootprints) {
+        CITY_GRAMMAR_ASSERT(footprint.mLot < layout.mLots.size(), "A Footprint names its Lot");
+        const std::uint32_t block = layout.mLots[footprint.mLot].mBlock;
+        CITY_GRAMMAR_ASSERT(block < layout.mBlocks.size(), "A Lot names its Block");
+        const std::uint32_t district = layout.mBlocks[block].mDistrict;
+        CITY_GRAMMAR_ASSERT(district < eraOfDistrict.size(), "A Block names its District");
+        EraEntry& era = eras[eraOfDistrict[district]];
+        if (footprint.mPart == BuildingPart::MainBuilding) {
+            era.mHasMainBuilding = true;
+        } else {
+            era.mHasOtherBuilding = true;
+        }
+    }
+
+    std::vector<LegendLine> lines;
+    for (const EraEntry& era : eras) {
+        if (era.mHasMainBuilding) {
+            lines.push_back({.mName = std::string(era.mEra) + ": main building",
+                             .mColour = era.mColours.mMainBuilding});
+        }
+        if (era.mHasOtherBuilding) {
+            lines.push_back({.mName = std::string(era.mEra) + ": other building",
+                             .mColour = era.mColours.mBuilding});
+        }
+    }
+    if (!layout.mStreets.empty()) {
+        lines.push_back({.mName = "Street", .mColour = kByEraStreetLand});
+    }
+    return lines;
+}
+
+} // namespace
+
+std::vector<LegendLine> LegendOf(const Layout& layout, PlanStyle style) {
+    switch (style) {
+    case PlanStyle::Coloured:
+        return ColouredLegend(layout);
+    case PlanStyle::BlackPlan:
+        if (layout.mFootprints.empty()) {
+            return {};
+        }
+        return {{.mName = "Building", .mColour = kBlackPlanBuilding}};
+    case PlanStyle::ByEra:
+        return ByEraLegend(layout);
+    }
+    return {};
+}
+
+} // namespace CityGrammar::Detail

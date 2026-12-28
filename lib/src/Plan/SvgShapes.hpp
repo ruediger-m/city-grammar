@@ -1,0 +1,38 @@
+#pragma once
+
+#include <CityGrammar/Colour.hpp>
+#include <CityGrammar/Plan.hpp>
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+// The parts of EncodeSvg that a file with a Plan inside it shares: the check of the Plan, the
+// numbers, and the shapes in their groups.
+
+namespace CityGrammar::Detail {
+
+/// The namespace of Inkscape, which the groups of AppendSvgShapes use for their labels.
+inline constexpr std::string_view kInkscapeNamespace =
+    "http://www.inkscape.org/namespaces/inkscape";
+
+/// Why EncodeSvg can't write the Plan, whatever its size in pixels, or std::nullopt when it can:
+/// an area without finite sides of at least kMinPlanAreaSideM, a run outside its list, a point or
+/// width that isn't finite, a negative width, an opacity outside 0 to 1, or the shapes of one layer
+/// in two separate runs. The sentence is the one EncodeSvg returns.
+[[nodiscard]] std::optional<std::string> SvgPlanProblem(const Plan& plan);
+
+/// The number as the shortest decimal that reads back to the same double, in any locale.
+[[nodiscard]] std::string SvgNumber(double value);
+
+/// The colour as SVG writes it, such as `#dfe5c3`.
+[[nodiscard]] std::string SvgColour(Rgb8 colour);
+
+/// Appends the Plan's shapes to `svg` as EncodeSvg writes them: each area a path filled even-odd,
+/// each stroke a path with round ends and joins, in metres, with SVG's y as minus north, and the
+/// shapes of each layer in a group with the layer's name as its `id` and Inkscape label. The
+/// element around them must declare the prefix `inkscape` for kInkscapeNamespace when the Plan has
+/// layers. Precondition: SvgPlanProblem finds nothing.
+void AppendSvgShapes(std::string& svg, const Plan& plan);
+
+} // namespace CityGrammar::Detail

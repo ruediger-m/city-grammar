@@ -26,6 +26,8 @@ target_sources(
         src/Buildings/Triangulate.hpp
         src/Export/Glb.cpp
         src/Export/Glb.hpp
+        src/Export/Map.cpp
+        src/Export/Map.hpp
         src/Facades/Church.cpp
         src/Facades/Church.hpp
         src/Facades/Facade.cpp
@@ -84,6 +86,8 @@ target_sources(
         src/Placement/Placement.hpp
         src/Plan/DrawLayout.cpp
         src/Plan/DrawLayout.hpp
+        src/Plan/Legend.cpp
+        src/Plan/Legend.hpp
         src/Plan/PlanBuilder.cpp
         src/Plan/PlanBuilder.hpp
         src/Plan/Png.cpp
@@ -93,6 +97,7 @@ target_sources(
         src/Plan/ScaleBar.cpp
         src/Plan/ScaleBar.hpp
         src/Plan/Svg.cpp
+        src/Plan/SvgShapes.hpp
         src/Roofs/RoofCheck.cpp
         src/Roofs/RoofCheck.hpp
         src/Roofs/RoofProfiles.cpp

@@ -32,7 +32,11 @@ add_executable(
     unit/Export/GlbChecksTest.cpp
     unit/Export/GlbTest.cpp
     unit/Export/Json.hpp
+    unit/Export/ExampleMaps.hpp
     unit/Export/JsonTest.cpp
+    unit/Export/MapTest.cpp
+    unit/Export/XmlTree.hpp
+    unit/Export/XmlTreeTest.cpp
     unit/FloatingPointTest.cpp
     unit/Geometry/BoundsTest.cpp
     unit/Geometry/ClipperTest.cpp
@@ -53,6 +57,7 @@ add_executable(
     unit/Layout/LayoutHashTest.cpp
     unit/Layout/LayoutMeasuresTest.cpp
     unit/Layout/StreetLandTest.cpp
+    unit/LegendTest.cpp
     unit/LogTest.cpp
     unit/Placement/DistrictPlacementTest.cpp
     unit/Placement/HandMadeDistricts.hpp
@@ -162,6 +167,16 @@ add_executable(
 target_include_directories(city-grammar-facades-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-facades-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-facades-glb)
+
+# Writes a Map of the example Layout as an HTML file, in a style and on a paper, to look at in a
+# browser or print. Not a test: city-grammar-map <file.html> <coloured|black-plan|by-era>
+# <A4|A3|A2|A1|A0> [full].
+add_executable(
+    city-grammar-map tools/MapHtml.cpp unit/Export/ExampleMaps.hpp unit/Layout/ExampleLayout.hpp
+)
+target_include_directories(city-grammar-map PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-map PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-map)
 
 # Writes the buildings of the tests of gables and roofs into one GLB file, whole, to look at by
 # hand, and with `pictures` draws them from the front and the side as PNG files. With `time`, it
