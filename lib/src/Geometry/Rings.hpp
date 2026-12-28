@@ -25,7 +25,7 @@ void DropStraightPoints(Ring& ring);
 /// Where a ring passes its lowest point twice, it starts at the visit whose points then run
 /// lowest, and rings that start at the same point are sorted by their following points, so the
 /// order is total. Each ring keeps its orientation, which says whether it is an outer ring,
-/// counter-clockwise, or a hole, clockwise: the Clipper2 wrapper sets it from Clipper2's nesting.
+/// counter-clockwise, or a hole, clockwise: Clipper2 winds them so.
 void MakeCanonical(Rings& rings);
 
 /// Puts one area, its outer ring first and then its holes, into the canonical form a Layout keeps
