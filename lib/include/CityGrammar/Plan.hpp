@@ -85,7 +85,7 @@ enum class ShapeKind : std::uint8_t {
 /// layers are listed in their drawing order, from the bottom up. New ones go where they are drawn,
 /// so a value may change: store a layer by its name, LayerName, never by its number.
 enum class PlanLayer : std::uint8_t {
-    /// The land around the Settlement.
+    /// The Surroundings, drawn beyond the edge of a Borough.
     Surroundings,
     /// The land of the Districts.
     Districts,
