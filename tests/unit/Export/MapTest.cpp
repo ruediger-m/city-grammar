@@ -596,7 +596,10 @@ TEST(Map, ListsTheColumnFromTheTitleDownToTheOriginValues) {
 
 TEST(Map, FitsTheFullColumnOnA4WithoutAnOverlap) {
     const MapContent content = FullContent(Paper::A4);
-    ASSERT_EQ(content.mTitle.size(), 200U);
+    ASSERT_EQ(std::ranges::count_if(
+                  content.mTitle,
+                  [](char byte) { return (static_cast<unsigned char>(byte) & 0xC0U) != 0x80U; }),
+              200);
     ASSERT_EQ(content.mLegend.size(), 14U);
     const Plan plan =
         DrawLayout(ExampleLayout::Example(), nullptr, DrawOptions{.mScaleBar = false});
@@ -750,7 +753,7 @@ TEST(Map, GivesTheSameBytesOnEverySystem) {
     const Plan plan =
         DrawLayout(ExampleLayout::Example(), nullptr, DrawOptions{.mScaleBar = false});
     const std::string text = MapFile(plan, FullContent(Paper::A4));
-    EXPECT_EQ(text.size(), 9688U);
-    EXPECT_EQ(Fnv1a(text), 0x717acbe7306a7f43U) << std::format("{:#x}", Fnv1a(text));
+    EXPECT_EQ(text.size(), 9774U);
+    EXPECT_EQ(Fnv1a(text), 0x9432dcc1fd2488e7U) << std::format("{:#x}", Fnv1a(text));
     EXPECT_EQ(MapFile(plan, FullContent(Paper::A4)), text);
 }

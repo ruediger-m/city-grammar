@@ -6,9 +6,11 @@
 #include "Plan/Legend.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <string>
+#include <string_view>
 
 // What the column of a Map shows, for the tests and for the program that writes a Map to look at.
 namespace ExampleMaps {
@@ -38,11 +40,18 @@ inline CityGrammar::Detail::MapContent ShortContent(const CityGrammar::Detail::L
 inline CityGrammar::Detail::MapContent FullContent(const CityGrammar::Detail::Layout& layout,
                                                    CityGrammar::Detail::PlanStyle style,
                                                    CityGrammar::Detail::Paper paper) {
+    // 200 characters, not bytes: each ß takes two.
     std::string title;
-    while (title.size() < 200) {
-        title += "Neustadt an der Weinstraße ";
+    for (std::size_t characters = 0; characters < 200;) {
+        for (const char byte : std::string_view("Neustadt an der Weinstraße ")) {
+            const bool starts = (static_cast<unsigned char>(byte) & 0xC0U) != 0x80U;
+            if (starts && characters == 200) {
+                break;
+            }
+            characters += starts ? 1 : 0;
+            title += byte;
+        }
     }
-    title.resize(200);
     CityGrammar::Detail::MapContent content{.mTitle = title,
                                             .mMainBuildingCount = 123456,
                                             .mLegend = CityGrammar::Detail::LegendOf(layout, style),
