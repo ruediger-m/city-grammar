@@ -108,6 +108,14 @@ double Dot(const WallPoint& a, const WallPoint& b) noexcept {
     return (a.mAlongM * b.mAlongM) + (a.mUpM * b.mUpM) + (a.mOutM * b.mOutM);
 }
 
+// The opening of a window on one wall of a bay, in metres: along that wall from its start, and up.
+struct BayWindow {
+    double mLeftM = 0.0;
+    double mRightM = 0.0;
+    double mBottomM = 0.0;
+    double mTopM = 0.0;
+};
+
 // The bay in one piece: its outline and heights, and the faces it makes.
 class BayMaker {
 public:
@@ -163,7 +171,7 @@ public:
         AddPointed(mSettings.mLook.mRoofColour, roofFrom, mTopM, At(tip, piece.mTopM), true);
         AddPointed(trim, footFrom, mBottomM, At(tip, mBottomM - kFootBelowM), false);
         for (const BayWall& wall : mWalls) {
-            for (const std::array<double, 4>& window : WindowsOf(wall, upperFloorsM)) {
+            for (const BayWindow& window : WindowsOf(wall, upperFloorsM)) {
                 AddWindow(wall, window);
             }
         }
@@ -173,9 +181,9 @@ private:
     // The windows of `wall`, one in each storey whose floor `upperFloorsM` holds and in which it
     // fits between the bottom and the top of the walls: from the left to the right and from the
     // bottom to the top, in metres along the wall from its start and up.
-    [[nodiscard]] std::vector<std::array<double, 4>>
-    WindowsOf(const BayWall& wall, std::span<const double> upperFloorsM) const {
-        std::vector<std::array<double, 4>> windows;
+    [[nodiscard]] std::vector<BayWindow> WindowsOf(const BayWall& wall,
+                                                   std::span<const double> upperFloorsM) const {
+        std::vector<BayWindow> windows;
         const double widthM = std::min(kWidestWindowM, wall.mLengthM - (2.0 * kWindowFreeM));
         if (widthM < kLeastFaceSideM) {
             return windows;
@@ -186,8 +194,10 @@ private:
             const double topM = bottomM + heightM;
             if (mBottomM - bottomM <= kLimitRoundingM &&
                 topM - (mTopM - kWindowBelowWallsM) <= kLimitRoundingM) {
-                windows.push_back({(wall.mLengthM - widthM) / 2.0, (wall.mLengthM + widthM) / 2.0,
-                                   bottomM, topM});
+                windows.push_back(BayWindow{.mLeftM = (wall.mLengthM - widthM) / 2.0,
+                                            .mRightM = (wall.mLengthM + widthM) / 2.0,
+                                            .mBottomM = bottomM,
+                                            .mTopM = topM});
             }
         }
         return windows;
@@ -243,9 +253,9 @@ private:
 
     // The faces of a window over `window` on `wall`, as AddWindowAt makes them on a wall of its
     // own, turned onto the bay's wall.
-    void AddWindow(const BayWall& wall, const std::array<double, 4>& window) {
+    void AddWindow(const BayWall& wall, const BayWindow& window) {
         std::vector<WallFace> made;
-        AddWindowAt(window[0], window[1], window[2], window[3], mSettings, made);
+        AddWindowAt(window.mLeftM, window.mRightM, window.mBottomM, window.mTopM, mSettings, made);
         for (const WallFace& face : made) {
             CITY_GRAMMAR_ASSERT(face.mSide == FaceSide::Front, "a window only looks out");
             std::vector<WallPoint> corners;
