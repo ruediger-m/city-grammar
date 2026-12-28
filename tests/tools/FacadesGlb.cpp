@@ -19,6 +19,7 @@
 #include "Rules/Colours.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/RuleFile.hpp"
+#include "tools/FacadeTools.hpp"
 #include "unit/Facades/ExampleWalls.hpp"
 
 #include <CityGrammar/Colour.hpp>
@@ -68,12 +69,7 @@ struct MadeWall {
 
 // The Rule File of an example. Throws when it has a mistake, which ends the program.
 RuleFile FileOf(const Example& example) {
-    CityGrammar::Result<RuleFile> file =
-        CityGrammar::Detail::ReadRuleFile(ExampleWalls::RuleFileText(example.mBuildings));
-    if (!file) {
-        throw std::runtime_error(example.mName + ": " + file.error().mMessage);
-    }
-    return std::move(file).value();
+    return FacadeTools::ReadExample(example.mName, example.mBuildings);
 }
 
 FacadeMesh FacadeOf(const Example& example, const RuleFile& file, LevelOfDetail detail) {
@@ -138,12 +134,7 @@ GlbMesh MeshOf(const std::string& name, const Example& example, const FacadeMesh
 
 GlbScene SceneOf(const std::vector<MadeWall>& walls) {
     GlbScene scene;
-    for (const auto& colour : Colours()) {
-        // Glass shines a little.
-        scene.mMaterials.push_back({.mName = std::string(colour.mName),
-                                    .mColour = colour.mRgb,
-                                    .mRoughness = colour.mName == "glass" ? 0.2 : 0.85});
-    }
+    scene.mMaterials = FacadeTools::ColourMaterials();
     scene.mObjects.push_back({.mName = "walls"});
     scene.mExtras = {{.mName = "generator", .mValue = std::string("city-grammar-facades-glb")}};
     double eastM = 0.0;
@@ -228,18 +219,7 @@ CityGrammar::Plan PictureOf(const std::vector<MadeWall>& walls, LevelOfDetail de
 }
 
 void WritePicture(const CityGrammar::Plan& plan, const std::string& path) {
-    const CityGrammar::PlanImage image = CityGrammar::RasterisePlan(plan, kPicturePx);
-    const CityGrammar::Result<std::vector<std::uint8_t>> png = CityGrammar::EncodePng(image);
-    if (!png) {
-        throw std::runtime_error("Can't encode " + path + ": " + png.error().mMessage);
-    }
-    std::ofstream file(path, std::ios::binary);
-    file.write(reinterpret_cast<const char*>(png->data()),
-               static_cast<std::streamsize>(png->size()));
-    if (!file.flush()) {
-        throw std::runtime_error("Can't write " + path);
-    }
-    std::cout << "Wrote " << path << "\n";
+    FacadeTools::WritePng(CityGrammar::RasterisePlan(plan, kPicturePx), path);
 }
 
 // Makes 10,000 walls like the wall of the ticket, each with an Evaluator of its own as each
@@ -267,23 +247,7 @@ void TimeWalls() {
 int Run(const std::vector<std::string>& arguments) {
     const std::vector<MadeWall> walls = MakeWalls();
     const GlbScene scene = SceneOf(walls);
-    const CityGrammar::Result<std::vector<std::uint8_t>> bytes =
-        CityGrammar::Detail::EncodeGlb(scene);
-    if (!bytes) {
-        std::cerr << "Can't write the GLB file: " << bytes.error().mMessage << "\n";
-        return 1;
-    }
-    std::ofstream file(arguments[1], std::ios::binary);
-    file.write(reinterpret_cast<const char*>(bytes->data()),
-               static_cast<std::streamsize>(bytes->size()));
-    if (!file.flush()) {
-        std::cerr << "Can't write " << arguments[1] << "\n";
-        return 1;
-    }
-    std::size_t triangles = 0;
-    for (const GlbMesh& mesh : scene.mMeshes) {
-        triangles += mesh.mTriangles.size();
-    }
+    const std::size_t triangles = FacadeTools::WriteGlb(scene, arguments[1]);
     std::cout << "Wrote " << scene.mMeshes.size() << " walls, " << triangles << " triangles, to "
               << arguments[1] << "\n";
     for (std::size_t i = 2; i < arguments.size(); ++i) {
@@ -305,19 +269,5 @@ int Run(const std::vector<std::string>& arguments) {
 } // namespace
 
 int main(int argc, char** argv) {
-    try {
-        const std::vector<std::string> arguments(argv, argv + argc);
-        if (arguments.size() < 2) {
-            std::cerr
-                << "Usage: city-grammar-facades-glb <file.glb> [pictures <beginning>] [time]\n";
-            return 2;
-        }
-        return Run(arguments);
-    } catch (const std::exception& error) {
-        std::cerr << "city-grammar-facades-glb: " << error.what() << "\n";
-        return 1;
-    } catch (...) {
-        std::cerr << "city-grammar-facades-glb: failed\n";
-        return 1;
-    }
+    return FacadeTools::RunTool("city-grammar-facades-glb", argc, argv, Run);
 }

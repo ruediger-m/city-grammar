@@ -23,6 +23,7 @@
 #include "Rules/Colours.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/RuleFile.hpp"
+#include "tools/FacadeTools.hpp"
 #include "unit/Facades/ExampleWalls.hpp"
 #include "unit/Facades/WholeBuildings.hpp"
 
@@ -85,12 +86,7 @@ struct MadeBuilding {
 };
 
 RuleFile FileOf(const Example& example) {
-    CityGrammar::Result<RuleFile> file =
-        CityGrammar::Detail::ReadRuleFile(ExampleWalls::RuleFileText(example.mBuildings));
-    if (!file) {
-        throw std::runtime_error(example.mName + ": " + file.error().mMessage);
-    }
-    return std::move(file).value();
+    return FacadeTools::ReadExample(example.mName, example.mBuildings);
 }
 
 // The colour of a piece of the building's mesh.
@@ -110,39 +106,33 @@ std::size_t ColourOf(const Example& example, PieceKind kind) {
     return example.mLook.mWallColour;
 }
 
+// Adds `part` of `mesh` as a piece of `colour`: a MeshPiece of a BuildingMesh, or a FacadePart of
+// a FacadeMesh, which both say where their points and triangles are.
+template <class Mesh, class Part>
+void AddPiece(std::size_t colour, const Mesh& mesh, const Part& part, std::vector<Piece>& pieces) {
+    Piece made{.mColour = colour, .mPoints = {}, .mTriangles = {}};
+    made.mPoints.assign(mesh.mPoints.begin() + static_cast<std::ptrdiff_t>(part.mFirstPoint),
+                        mesh.mPoints.begin() +
+                            static_cast<std::ptrdiff_t>(part.mFirstPoint + part.mPointCount));
+    for (std::size_t t = part.mFirstTriangle; t < part.mFirstTriangle + part.mTriangleCount; ++t) {
+        std::array<std::uint32_t, 3> triangle = mesh.mTriangles[t];
+        for (std::uint32_t& index : triangle) {
+            index -= static_cast<std::uint32_t>(part.mFirstPoint);
+        }
+        made.mTriangles.push_back(triangle);
+    }
+    pieces.push_back(std::move(made));
+}
+
 void AddBuilding(const Example& example, const BuildingMesh& mesh, std::vector<Piece>& pieces) {
     for (const MeshPiece& piece : mesh.mPieces) {
-        Piece made{.mColour = ColourOf(example, piece.mKind), .mPoints = {}, .mTriangles = {}};
-        made.mPoints.assign(mesh.mPoints.begin() + static_cast<std::ptrdiff_t>(piece.mFirstPoint),
-                            mesh.mPoints.begin() +
-                                static_cast<std::ptrdiff_t>(piece.mFirstPoint + piece.mPointCount));
-        for (std::size_t t = piece.mFirstTriangle; t < piece.mFirstTriangle + piece.mTriangleCount;
-             ++t) {
-            std::array<std::uint32_t, 3> triangle = mesh.mTriangles[t];
-            for (std::uint32_t& index : triangle) {
-                index -= static_cast<std::uint32_t>(piece.mFirstPoint);
-            }
-            made.mTriangles.push_back(triangle);
-        }
-        pieces.push_back(std::move(made));
+        AddPiece(ColourOf(example, piece.mKind), mesh, piece, pieces);
     }
 }
 
 void AddFacade(const FacadeMesh& mesh, std::vector<Piece>& pieces) {
     for (const FacadePart& part : mesh.mParts) {
-        Piece made{.mColour = part.mColour, .mPoints = {}, .mTriangles = {}};
-        made.mPoints.assign(mesh.mPoints.begin() + static_cast<std::ptrdiff_t>(part.mFirstPoint),
-                            mesh.mPoints.begin() +
-                                static_cast<std::ptrdiff_t>(part.mFirstPoint + part.mPointCount));
-        for (std::size_t t = part.mFirstTriangle; t < part.mFirstTriangle + part.mTriangleCount;
-             ++t) {
-            std::array<std::uint32_t, 3> triangle = mesh.mTriangles[t];
-            for (std::uint32_t& index : triangle) {
-                index -= static_cast<std::uint32_t>(part.mFirstPoint);
-            }
-            made.mTriangles.push_back(triangle);
-        }
-        pieces.push_back(std::move(made));
+        AddPiece(part.mColour, mesh, part, pieces);
     }
 }
 
@@ -228,11 +218,7 @@ GlbMesh MeshOf(const std::string& name, const std::vector<Piece>& pieces) {
 
 GlbScene SceneOf(const std::vector<MadeBuilding>& buildings) {
     GlbScene scene;
-    for (const auto& colour : Colours()) {
-        scene.mMaterials.push_back({.mName = std::string(colour.mName),
-                                    .mColour = colour.mRgb,
-                                    .mRoughness = colour.mName == "glass" ? 0.2 : 0.85});
-    }
+    scene.mMaterials = FacadeTools::ColourMaterials();
     scene.mObjects.push_back({.mName = "buildings"});
     scene.mExtras = {
         {.mName = "generator", .mValue = std::string("city-grammar-whole-buildings-glb")}};
@@ -398,20 +384,6 @@ CityGrammar::PlanImage PictureOf(const std::vector<MadeBuilding>& buildings, Vie
     return image;
 }
 
-void WritePicture(const CityGrammar::PlanImage& image, const std::string& path) {
-    const CityGrammar::Result<std::vector<std::uint8_t>> png = CityGrammar::EncodePng(image);
-    if (!png) {
-        throw std::runtime_error("Can't encode " + path + ": " + png.error().mMessage);
-    }
-    std::ofstream file(path, std::ios::binary);
-    file.write(reinterpret_cast<const char*>(png->data()),
-               static_cast<std::streamsize>(png->size()));
-    if (!file.flush()) {
-        throw std::runtime_error("Can't write " + path);
-    }
-    std::cout << "Wrote " << path << "\n";
-}
-
 // Makes the gables and roofs of 10,000 buildings of the ticket with 4 dormers at the street and a
 // chimney behind, each with an Evaluator of its own as each building would have, and says how long
 // that took. The mesh of the walls and the roof is made once, before the clock starts.
@@ -443,23 +415,7 @@ void TimeBuildings() {
 int Run(const std::vector<std::string>& arguments) {
     const std::vector<MadeBuilding> buildings = MakeBuildings();
     const GlbScene scene = SceneOf(buildings);
-    const CityGrammar::Result<std::vector<std::uint8_t>> bytes =
-        CityGrammar::Detail::EncodeGlb(scene);
-    if (!bytes) {
-        std::cerr << "Can't write the GLB file: " << bytes.error().mMessage << "\n";
-        return 1;
-    }
-    std::ofstream file(arguments[1], std::ios::binary);
-    file.write(reinterpret_cast<const char*>(bytes->data()),
-               static_cast<std::streamsize>(bytes->size()));
-    if (!file.flush()) {
-        std::cerr << "Can't write " << arguments[1] << "\n";
-        return 1;
-    }
-    std::size_t triangles = 0;
-    for (const GlbMesh& mesh : scene.mMeshes) {
-        triangles += mesh.mTriangles.size();
-    }
+    const std::size_t triangles = FacadeTools::WriteGlb(scene, arguments[1]);
     std::cout << "Wrote " << scene.mMeshes.size() << " buildings, " << triangles
               << " triangles, to " << arguments[1] << "\n";
     for (std::size_t i = 2; i < arguments.size(); ++i) {
@@ -467,12 +423,12 @@ int Run(const std::vector<std::string>& arguments) {
             const std::string& beginning = arguments[++i];
             for (const auto& [view, name] :
                  {std::pair{View::Front, "-front"}, std::pair{View::Side, "-side"}}) {
-                WritePicture(PictureOf(buildings, view, &MadeBuilding::mBefore),
-                             beginning + name + "-before.png");
-                WritePicture(PictureOf(buildings, view, &MadeBuilding::mFull),
-                             beginning + name + "-full.png");
-                WritePicture(PictureOf(buildings, view, &MadeBuilding::mSimpler),
-                             beginning + name + "-simpler.png");
+                FacadeTools::WritePng(PictureOf(buildings, view, &MadeBuilding::mBefore),
+                                      beginning + name + "-before.png");
+                FacadeTools::WritePng(PictureOf(buildings, view, &MadeBuilding::mFull),
+                                      beginning + name + "-full.png");
+                FacadeTools::WritePng(PictureOf(buildings, view, &MadeBuilding::mSimpler),
+                                      beginning + name + "-simpler.png");
             }
         } else if (arguments[i] == "time") {
             TimeBuildings();
@@ -487,19 +443,5 @@ int Run(const std::vector<std::string>& arguments) {
 } // namespace
 
 int main(int argc, char** argv) {
-    try {
-        const std::vector<std::string> arguments(argv, argv + argc);
-        if (arguments.size() < 2) {
-            std::cerr << "Usage: city-grammar-whole-buildings-glb <file.glb> [pictures "
-                         "<beginning>] [time]\n";
-            return 2;
-        }
-        return Run(arguments);
-    } catch (const std::exception& error) {
-        std::cerr << "city-grammar-whole-buildings-glb: " << error.what() << "\n";
-        return 1;
-    } catch (...) {
-        std::cerr << "city-grammar-whole-buildings-glb: failed\n";
-        return 1;
-    }
+    return FacadeTools::RunTool("city-grammar-whole-buildings-glb", argc, argv, Run);
 }

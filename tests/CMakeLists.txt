@@ -148,7 +148,9 @@ city_grammar_compiler_settings(city-grammar-buildings-glb)
 # at by hand, and with `pictures` draws them from the front as PNG files. With `time`, it says how
 # long 10,000 walls take. Not a test: city-grammar-facades-glb <file.glb> [pictures <beginning>]
 # [time].
-add_executable(city-grammar-facades-glb tools/FacadesGlb.cpp unit/Facades/ExampleWalls.hpp)
+add_executable(
+    city-grammar-facades-glb tools/FacadesGlb.cpp tools/FacadeTools.hpp unit/Facades/ExampleWalls.hpp
+)
 target_include_directories(city-grammar-facades-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-facades-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-facades-glb)
@@ -158,7 +160,8 @@ city_grammar_compiler_settings(city-grammar-facades-glb)
 # says how long the gables and roofs of 10,000 buildings take. Not a test:
 # city-grammar-whole-buildings-glb <file.glb> [pictures <beginning>] [time].
 add_executable(
-    city-grammar-whole-buildings-glb tools/WholeBuildingsGlb.cpp unit/Facades/WholeBuildings.hpp
+    city-grammar-whole-buildings-glb tools/WholeBuildingsGlb.cpp tools/FacadeTools.hpp
+        unit/Facades/WholeBuildings.hpp
         unit/Facades/ExampleWalls.hpp unit/Buildings/ExampleBuildings.hpp
 )
 target_include_directories(city-grammar-whole-buildings-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
