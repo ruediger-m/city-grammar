@@ -74,6 +74,7 @@ add_executable(
     unit/Rules/NotationTest.cpp
     unit/Rules/RuleFileChecks.hpp
     unit/Rules/RuleFileTest.cpp
+    unit/Rules/SlidersTest.cpp
     unit/Rules/SuggestionTest.cpp
     unit/Rules/Utf8Test.cpp
     unit/SvgTest.cpp

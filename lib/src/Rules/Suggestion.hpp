@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace CityGrammar::Detail {
@@ -21,5 +22,10 @@ namespace CityGrammar::Detail {
 /// std::nullopt when none qualifies.
 [[nodiscard]] std::optional<std::string_view>
 SuggestName(std::string_view name, std::span<const std::string_view> candidates) noexcept;
+
+/// `message` with ". Did you mean `<suggestion>`?" after it, or as it is when `suggestion` is
+/// std::nullopt, as SuggestName gives it.
+[[nodiscard]] std::string WithSuggestion(std::string message,
+                                         std::optional<std::string_view> suggestion) noexcept;
 
 } // namespace CityGrammar::Detail
