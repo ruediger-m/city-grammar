@@ -40,6 +40,13 @@ using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::StreamId;
 using CityGrammar::Detail::Street;
 
+/// The seed of the random Lots that the test of Placement and the speed program both place.
+inline constexpr std::uint64_t kSeed = 20'261'228;
+
+/// The Rule Files in tests/rules whose random Lots are placed: one for each Era, and the example.
+inline constexpr std::array<std::string_view, 4> kRuleFiles = {
+    "pre_industrial.toml", "gruenderzeit.toml", "contemporary.toml", "example.toml"};
+
 /// A point in metres, before it is turned, moved and rounded to the grid.
 struct PointM {
     double mEastM = 0.0;

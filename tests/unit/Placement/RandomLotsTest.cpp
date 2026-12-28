@@ -28,6 +28,8 @@ using CityGrammar::Detail::PlaceDistrict;
 using CityGrammar::Detail::ReadRuleFile;
 using CityGrammar::Detail::RuleFile;
 using RandomLots::IsStrictlyConvex;
+using RandomLots::kRuleFiles;
+using RandomLots::kSeed;
 using RandomLots::MakeRandomLot;
 using RandomLots::PlacedKinds;
 using RandomLots::RandomSettings;
@@ -35,7 +37,6 @@ using RuleFileChecks::ReadTestRules;
 
 namespace {
 
-constexpr std::uint64_t kSeed = 20'261'228;
 constexpr std::uint64_t kLots = 1'000;
 
 class RandomLotsOfEra : public testing::TestWithParam<std::string_view> {};
@@ -114,9 +115,7 @@ TEST(RandomLots, LoseALoopThatRoundingLeftOnABuildingThatTakesTheShapeOfItsLand)
     EXPECT_EQ(layout.mFootprints[0].mOutline.size(), 4U);
 }
 
-INSTANTIATE_TEST_SUITE_P(EraRuleFiles, RandomLotsOfEra,
-                         testing::Values("pre_industrial.toml", "gruenderzeit.toml",
-                                         "contemporary.toml", "example.toml"),
+INSTANTIATE_TEST_SUITE_P(EraRuleFiles, RandomLotsOfEra, testing::ValuesIn(kRuleFiles),
                          [](const testing::TestParamInfo<std::string_view>& file) {
                              std::string name(file.param.substr(0, file.param.find('.')));
                              std::erase(name, '_');

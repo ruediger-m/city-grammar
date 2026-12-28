@@ -38,7 +38,6 @@ using CityGrammar::Detail::PlacementSettings;
 using CityGrammar::Detail::ReadRuleFile;
 using CityGrammar::Detail::RuleFile;
 
-constexpr std::uint64_t kSeed = 20'261'228;
 constexpr std::uint64_t kLots = 5'000;
 
 RuleFile ReadRules(std::string_view name) {
@@ -67,9 +66,9 @@ void Time(std::string_view name) {
     layouts.reserve(kLots);
     settings.reserve(kLots);
     for (std::uint64_t index = 0; index < kLots; ++index) {
-        layouts.push_back(
-            RandomLots::MakeRandomLot(kSeed, index, file.mEra, kinds[index % kinds.size()]));
-        settings.push_back(RandomLots::RandomSettings(kSeed, index));
+        layouts.push_back(RandomLots::MakeRandomLot(RandomLots::kSeed, index, file.mEra,
+                                                    kinds[index % kinds.size()]));
+        settings.push_back(RandomLots::RandomSettings(RandomLots::kSeed, index));
     }
 
     std::size_t buildings = 0;
@@ -93,8 +92,7 @@ void Time(std::string_view name) {
 
 int main() {
     try {
-        for (const std::string_view name :
-             {"pre_industrial.toml", "gruenderzeit.toml", "contemporary.toml", "example.toml"}) {
+        for (const std::string_view name : RandomLots::kRuleFiles) {
             Time(name);
         }
         return 0;
