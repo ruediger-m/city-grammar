@@ -272,38 +272,39 @@ MapTextSizes Scaled(Paper paper, double scale) {
 std::optional<MapLayout> LayOutColumn(MapLayout layout, const MapContent& content,
                                       const MapTextSizes& sizes) {
     const MapBox column = MapColumnOf(content.mPaper);
-    const double left = column.mLeftMm;
-    const double width = column.mWidthMm;
+    const double leftMm = column.mLeftMm;
+    const double widthMm = column.mWidthMm;
     const double legendMm = sizes.mLegendMm;
 
     // From the top: the title, the number of Main Buildings, the legend.
     Stack top;
     if (!content.mTitle.empty()) {
-        top.mHeightMm +=
-            AddLines(top.mTexts, content.mTitle, left, top.mHeightMm, width, sizes.mTitleMm, true);
+        top.mHeightMm += AddLines(top.mTexts, content.mTitle, leftMm, top.mHeightMm, widthMm,
+                                  sizes.mTitleMm, true);
     }
     const std::uint64_t count = content.mMainBuildingCount;
     top.mHeightMm += AddLines(
         top.mTexts, WithThousands(count) + (count == 1 ? " Main Building" : " Main Buildings"),
-        left, top.mHeightMm, width, legendMm, false);
+        leftMm, top.mHeightMm, widthMm, legendMm, false);
     if (!content.mLegend.empty()) {
         top.mHeightMm += legendMm;
         // The mark stands in the first line, a little smaller than it, and the name beside it.
         const double markMm = 0.8 * legendMm;
         const double indentMm = 1.6 * legendMm;
         top.Append(InColumns(
-            content.mLegend.size(), layout.mLegendColumns, left, width, legendMm,
-            [&](Stack& block, std::size_t i, double entryLeft, double entryTop, double entryWidth) {
+            content.mLegend.size(), layout.mLegendColumns, leftMm, widthMm, legendMm,
+            [&](Stack& block, std::size_t i, double entryLeftMm, double entryTopMm,
+                double entryWidthMm) {
                 const LegendLine& line = content.mLegend[i];
                 block.mMarks.push_back(
-                    {.mBox = {.mLeftMm = entryLeft,
-                              .mTopMm = entryTop + (((kLineHeight * legendMm) - markMm) / 2.0),
+                    {.mBox = {.mLeftMm = entryLeftMm,
+                              .mTopMm = entryTopMm + (((kLineHeight * legendMm) - markMm) / 2.0),
                               .mWidthMm = markMm,
                               .mHeightMm = markMm},
                      .mColour = line.mColour,
                      .mMark = line.mMark});
-                return AddLines(block.mTexts, line.mName, entryLeft + indentMm, entryTop,
-                                entryWidth - indentMm, legendMm, false);
+                return AddLines(block.mTexts, line.mName, entryLeftMm + indentMm, entryTopMm,
+                                entryWidthMm - indentMm, legendMm, false);
             }));
     }
 
@@ -312,10 +313,10 @@ std::optional<MapLayout> LayOutColumn(MapLayout layout, const MapContent& conten
     Stack bottom;
     const double arrowWidthMm = 1.6 * legendMm;
     const double arrowHeightMm = 3.0 * legendMm;
-    bottom.mHeightMm += AddLines(bottom.mTexts, "N", left, 0.0, arrowWidthMm, legendMm, false);
+    bottom.mHeightMm += AddLines(bottom.mTexts, "N", leftMm, 0.0, arrowWidthMm, legendMm, false);
     // The N stands over the middle of the arrow.
     MapText& north = bottom.mTexts.back();
-    north.mBox.mLeftMm = left + ((arrowWidthMm - north.mBox.mWidthMm) / 2.0);
+    north.mBox.mLeftMm = leftMm + ((arrowWidthMm - north.mBox.mWidthMm) / 2.0);
     const double arrowTopMm = bottom.mHeightMm;
     bottom.mHeightMm += arrowHeightMm + legendMm;
     const double barMm = layout.mScaleBarM * 1000.0 / layout.mScale;
@@ -324,19 +325,20 @@ std::optional<MapLayout> LayOutColumn(MapLayout layout, const MapContent& conten
     bottom.mHeightMm += barHeightMm + (0.25 * legendMm);
     bottom.mHeightMm +=
         AddLines(bottom.mTexts, WithThousands(static_cast<std::uint64_t>(layout.mScaleBarM)) + " m",
-                 left, bottom.mHeightMm, width, legendMm, false);
+                 leftMm, bottom.mHeightMm, widthMm, legendMm, false);
     bottom.mHeightMm += AddLines(
         bottom.mTexts, ScaleText(layout.mScale) + " on " + std::string(PaperName(content.mPaper)),
-        left, bottom.mHeightMm, width, legendMm, false);
+        leftMm, bottom.mHeightMm, widthMm, legendMm, false);
     if (!content.mOriginValues.empty()) {
         const double originMm = sizes.mOriginMm;
         bottom.mHeightMm += originMm;
         bottom.Append(InColumns(
-            content.mOriginValues.size(), layout.mOriginColumns, left, width, originMm,
-            [&](Stack& block, std::size_t i, double entryLeft, double entryTop, double entryWidth) {
+            content.mOriginValues.size(), layout.mOriginColumns, leftMm, widthMm, originMm,
+            [&](Stack& block, std::size_t i, double entryLeftMm, double entryTopMm,
+                double entryWidthMm) {
                 const OriginValue& value = content.mOriginValues[i];
-                return AddLines(block.mTexts, value.mName + ": " + value.mValue, entryLeft,
-                                entryTop, entryWidth, originMm, false);
+                return AddLines(block.mTexts, value.mName + ": " + value.mValue, entryLeftMm,
+                                entryTopMm, entryWidthMm, originMm, false);
             }));
     }
 
@@ -347,11 +349,11 @@ std::optional<MapLayout> LayOutColumn(MapLayout layout, const MapContent& conten
     }
     top.MoveDown(column.mTopMm);
     bottom.MoveDown(bottomTopMm);
-    layout.mNorthArrow = {.mLeftMm = left,
+    layout.mNorthArrow = {.mLeftMm = leftMm,
                           .mTopMm = bottomTopMm + arrowTopMm,
                           .mWidthMm = arrowWidthMm,
                           .mHeightMm = arrowHeightMm};
-    layout.mScaleBar = {.mLeftMm = left,
+    layout.mScaleBar = {.mLeftMm = leftMm,
                         .mTopMm = bottomTopMm + barTopMm,
                         .mWidthMm = barMm,
                         .mHeightMm = barHeightMm};
@@ -521,10 +523,10 @@ MapBox MapPlanRoomOf(Paper paper) noexcept {
 MapBox MapColumnOf(Paper paper) noexcept {
     const PaperSize size = PaperSizeOf(paper);
     const MapBox frame = MapFrameOf(paper);
-    const double left = frame.mLeftMm + frame.mWidthMm + kMapColumnGapMm;
-    return {.mLeftMm = left,
+    const double leftMm = frame.mLeftMm + frame.mWidthMm + kMapColumnGapMm;
+    return {.mLeftMm = leftMm,
             .mTopMm = kMapMarginMm,
-            .mWidthMm = size.mWidthMm - kMapMarginMm - left,
+            .mWidthMm = size.mWidthMm - kMapMarginMm - leftMm,
             .mHeightMm = size.mHeightMm - (2.0 * kMapMarginMm)};
 }
 
@@ -542,13 +544,13 @@ std::optional<double> MapScaleOf(const PlanArea& area, Paper paper) noexcept {
 double MapScaleBarLengthM(double scale, Paper paper) noexcept {
     CITY_GRAMMAR_ASSERT(scale > 0.0, "a scale is more than 0");
     const double roomMm = MapColumnOf(paper).mWidthMm * 4.0 / 5.0;
-    double length = kMapScaleBarLengthsM.front();
-    for (const double candidate : kMapScaleBarLengthsM) {
-        if (candidate * 1000.0 / scale <= roomMm) {
-            length = candidate;
+    double lengthM = kMapScaleBarLengthsM.front();
+    for (const double candidateM : kMapScaleBarLengthsM) {
+        if (candidateM * 1000.0 / scale <= roomMm) {
+            lengthM = candidateM;
         }
     }
-    return length;
+    return lengthM;
 }
 
 MapTextSizes MapTextSizesOf(Paper paper) noexcept {
@@ -672,10 +674,10 @@ Result<std::vector<std::uint8_t>> EncodeMap(const Plan& plan, const MapContent& 
 
     // The frame's line lies inside its outer edge, and the Plan's paper fills it.
     const MapBox& frame = layout.mFrame;
-    const double half = kMapFrameMm / 2.0;
+    const double halfFrameMm = kMapFrameMm / 2.0;
     AppendRect(html,
-               {.mLeftMm = frame.mLeftMm + half,
-                .mTopMm = frame.mTopMm + half,
+               {.mLeftMm = frame.mLeftMm + halfFrameMm,
+                .mTopMm = frame.mTopMm + halfFrameMm,
                 .mWidthMm = frame.mWidthMm - kMapFrameMm,
                 .mHeightMm = frame.mHeightMm - kMapFrameMm},
                std::format("fill=\"{}\" stroke=\"{}\" stroke-width=\"{}\"", SvgColour(plan.mPaper),
