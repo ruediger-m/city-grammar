@@ -83,13 +83,18 @@ void FinishFootprints(Layout& layout, std::size_t first, const BoundedRings& rea
     RunTasks(executor, toGrow.size(), [&](std::size_t task) {
         grown[toGrow[task]] = GrownByRounding(footprints[toGrow[task]].mOutline);
     });
-    RunTasks(executor, footprints.size() - first, [&](std::size_t task) {
-        const std::size_t i = first + task;
-        Footprint& footprint = footprints[i];
+    // Each task writes only the walls of its own Footprint, and reads only the outlines of others.
+    const std::span<Footprint> added = std::span(footprints).subspan(first);
+    RunTasks(executor, added.size(), [&](std::size_t task) {
+        Footprint& footprint = added[task];
         const Ring& outline = footprint.mOutline;
         const std::size_t edges = outline.size();
-        const Rings streets = reach.Near(Grown(BoundsOf(outline), kRoundingGu));
         const Rings& lot = layout.mLots[footprint.mLot].mArea;
+        // A building reaches at most kRoundingGu beyond its Lot.
+        const Rings streets = reach.Near(Grown(BoundsOf(lot.front()), 2 * kRoundingGu));
+        // The buildings of the Lot, which are all new and stand together, in Lot order.
+        const std::span<const Footprint> onLot =
+            std::ranges::equal_range(added, footprint.mLot, {}, &Footprint::mLot);
         // The Lot without a band of kRoundingGu along its edges: a middle outside it lies on the
         // Lot's edge. When Clipper2 fails, which on the grid is our bug, the Lot itself counts.
         const Rings inner = OffsetRings(lot, -kRoundingGu, OffsetJoin::Mitre).value_or(lot);
@@ -100,7 +105,7 @@ void FinishFootprints(Layout& layout, std::size_t first, const BoundedRings& rea
             const GridPoint& from = outline[edge];
             const GridPoint& to = outline[(edge + 1) % edges];
             for (const std::size_t other : near[task]) {
-                if (MiddleInsideLand(grown[other], from, to)) {
+                if (MiddleOnLand(grown[other], from, to)) {
                     footprint.mSharedWalls[edge] = true;
                     footprint.mNeighbourEavesGu[edge] = footprints[other].mEavesHeightGu;
                     break;
@@ -110,6 +115,8 @@ void FinishFootprints(Layout& layout, std::size_t first, const BoundedRings& rea
                 footprint.mFaces[edge] = WallFace::Street;
             } else if (footprint.mSharedWalls[edge] || !MiddleInsideLand(inner, from, to)) {
                 footprint.mFaces[edge] = WallFace::Neighbour;
+            } else if (LooksAtStreet(from, to, lot, onLot, streets)) {
+                footprint.mFaces[edge] = WallFace::Street;
             }
         }
     });

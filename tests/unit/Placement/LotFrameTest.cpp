@@ -2,6 +2,7 @@
 
 #include "Geometry/Grid.hpp"
 #include "HandMadeLots.hpp"
+#include "Layout/Layout.hpp"
 
 #include <gtest/gtest.h>
 
@@ -12,7 +13,9 @@
 #include <vector>
 
 using CityGrammar::Detail::CornerEdges;
+using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::FrameOfLot;
+using CityGrammar::Detail::LooksAtStreet;
 using CityGrammar::Detail::MiddleInsideLand;
 using CityGrammar::Detail::MiddleOnLand;
 using CityGrammar::Detail::Ring;
@@ -110,4 +113,67 @@ TEST(LotFrame, TellsAMiddleOnLandWithItsEdgesFromOneInsideIt) {
         EXPECT_EQ(MiddleOnLand(land, edge[0], edge[1]), expected.first) << "case " << i;
         EXPECT_EQ(MiddleInsideLand(land, edge[0], edge[1]), expected.second) << "case " << i;
     }
+}
+
+TEST(LotFrame, SeesTheStreetFromAWallAcrossNothingButOpenLandOfItsLot) {
+    // A Lot of 20 by 40 m with its street along the south side. A house stands 5 m behind it, a
+    // shed in front of the west half of a barn, which stands behind the house and reaches beyond
+    // the house's east side.
+    const Rings lot = {RectangleM(0, 0, 20, 40)};
+    const Rings reach = {RectangleM(-50, -10, 70, 0)};
+    const Ring house = RectangleM(2, 5, 12, 15);
+    const Ring barn = RectangleM(6, 25, 18, 35);
+    const auto sees = [&](const Ring& outline, std::size_t edge, const std::vector<Ring>& others) {
+        std::vector<Footprint> buildings = {Footprint{.mOutline = outline}};
+        for (const Ring& other : others) {
+            buildings.push_back(Footprint{.mOutline = other});
+        }
+        return LooksAtStreet(outline[edge], outline[(edge + 1) % outline.size()], lot, buildings,
+                             reach);
+    };
+    // The front, 5 m from the street, but neither the sides nor the back.
+    EXPECT_TRUE(sees(house, 0, {barn}));
+    EXPECT_FALSE(sees(house, 1, {barn}));
+    EXPECT_FALSE(sees(house, 2, {barn}));
+    EXPECT_FALSE(sees(house, 3, {barn}));
+    // The barn's middle, at east 12, looks past the house, whose corner the line only just meets,
+    // or against it when the house is a little wider.
+    EXPECT_TRUE(sees(barn, 0, {RectangleM(2, 5, 11.9, 15)}));
+    EXPECT_FALSE(sees(barn, 0, {RectangleM(2, 5, 12.1, 15)}));
+    // A building beyond the street or behind the wall is in nobody's way.
+    EXPECT_TRUE(sees(house, 0, {RectangleM(2, -30, 12, -20)}));
+}
+
+TEST(LotFrame, SeesNoStreetPastAnotherWingOfTheSameBuildingOrThroughAHoleInTheLot) {
+    const Rings reach = {RectangleM(-50, -10, 70, 0)};
+    // A building round three sides of a yard that opens to the east. Edge 5, the south side of its
+    // north wing, looks at its south wing.
+    const Ring wings{AtM(2, 5),  AtM(18, 5),  AtM(18, 9),  AtM(6, 9),
+                     AtM(6, 20), AtM(18, 20), AtM(18, 24), AtM(2, 24)};
+    const std::vector<Footprint> buildings = {Footprint{.mOutline = wings}};
+    const Rings whole = {RectangleM(0, 0, 20, 40)};
+    EXPECT_TRUE(LooksAtStreet(wings[0], wings[1], whole, buildings, reach));
+    EXPECT_FALSE(LooksAtStreet(wings[4], wings[5], whole, buildings, reach));
+    // Without that wing it would see the street, but not across a hole, which is no land of the
+    // Lot.
+    const Ring north = RectangleM(2, 20, 18, 24);
+    const std::vector<Footprint> alone = {Footprint{.mOutline = north}};
+    EXPECT_TRUE(LooksAtStreet(north[0], north[1], whole, alone, reach));
+    Ring hole = RectangleM(4, 8, 16, 12);
+    std::ranges::reverse(hole);
+    EXPECT_FALSE(LooksAtStreet(north[0], north[1], Rings{whole[0], hole}, alone, reach));
+}
+
+TEST(LotFrame, SeesTheStreetFromASlantedWallAndThroughACornerOfTheLot) {
+    // The street runs along both sides of a corner of the Lot, and a wall at 45 degrees looks
+    // exactly at that corner: one of the two edges counts, and both are at the street.
+    const Ring corner = RectangleM(0, 0, 30, 30);
+    const Rings reach = {
+        {AtM(-10, -10), AtM(40, -10), AtM(40, 0), AtM(0, 0), AtM(0, 40), AtM(-10, 40)}};
+    const Ring slanted{AtM(10, 6), AtM(20, 16), AtM(16, 20), AtM(6, 10)};
+    const std::vector<Footprint> buildings = {Footprint{.mOutline = slanted}};
+    const Rings lot = {corner};
+    EXPECT_TRUE(LooksAtStreet(slanted[3], slanted[0], lot, buildings, reach));
+    // The opposite wall looks at the Lot's far corner, where there is no street.
+    EXPECT_FALSE(LooksAtStreet(slanted[1], slanted[2], lot, buildings, reach));
 }

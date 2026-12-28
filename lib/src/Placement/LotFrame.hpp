@@ -72,6 +72,18 @@ struct LotFrame {
 [[nodiscard]] bool MiddleInsideLand(std::span<const Ring> land, const GridPoint& from,
                                     const GridPoint& to) noexcept;
 
+/// Whether the wall from `from` to `to`, an edge of a building's counter-clockwise outline, looks
+/// at a street across nothing but open land of its Lot: the line from the wall's middle, outwards
+/// at right angles to it, leaves the Lot `lot` through an edge at a street (MiddleOnLand on
+/// `reach`), and meets none of the Lot's buildings `buildings` before that. How far away the street
+/// is doesn't matter, and nor do walls on open land. `buildings` may hold the building itself,
+/// whose other walls can stand in the way too. Which edges the line meets is exact. Which of them
+/// comes first is compared as a `double`. Preconditions: `from` and `to` differ, the middle lies
+/// inside `lot`, and every point lies within the grid limit.
+[[nodiscard]] bool LooksAtStreet(const GridPoint& from, const GridPoint& to,
+                                 std::span<const Ring> lot, std::span<const Footprint> buildings,
+                                 std::span<const Ring> reach) noexcept;
+
 /// The frame whose `across` runs along the line from `from` to `to`, with `back` to its left, and
 /// whose extents and depth are those of the ring `outline`, which needn't touch the line, such as
 /// a ring piece of `around` along a side of its Block. mFrontEdge stays 0. Precondition: `from` and

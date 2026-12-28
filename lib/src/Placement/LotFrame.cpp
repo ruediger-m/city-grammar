@@ -123,6 +123,43 @@ bool MiddleOnArea(std::span<const Ring> rings, const GridPoint& from, const Grid
     return outer > holes;
 }
 
+// The line from the middle of a wall, outwards at right angles to it.
+struct Outlook {
+    // Twice the wall's middle, because the middle needn't lie on the grid.
+    GridPoint mTwiceMiddle = {};
+    // The direction outwards, as long as the wall.
+    GridPoint mOutwards = {};
+};
+
+Int128 Cross(const GridPoint& a, const GridPoint& b) noexcept {
+    return Multiply(a.mEast, b.mNorth) - Multiply(a.mNorth, b.mEast);
+}
+
+// How far along `outlook` the segment from `a` to `b` meets it, in half lengths of the wall;
+// std::nullopt when it doesn't, or only where the line starts. Of two edges that share a point on
+// the line, exactly one meets it when the ring crosses the line there. Doubled, every difference
+// lies within 2^32 and every product within 2^64, which Int128 holds.
+std::optional<double> MeetsAt(const Outlook& outlook, const GridPoint& a,
+                              const GridPoint& b) noexcept {
+    const auto fromMiddle = [&](const GridPoint& point) {
+        return GridPoint{.mEast = (2 * point.mEast) - outlook.mTwiceMiddle.mEast,
+                         .mNorth = (2 * point.mNorth) - outlook.mTwiceMiddle.mNorth};
+    };
+    const GridPoint toA = fromMiddle(a);
+    const bool aIsRight = Cross(outlook.mOutwards, toA).Sign() < 0;
+    const bool bIsRight = Cross(outlook.mOutwards, fromMiddle(b)).Sign() < 0;
+    if (aIsRight == bIsRight) {
+        return std::nullopt;
+    }
+    const GridPoint along{.mEast = b.mEast - a.mEast, .mNorth = b.mNorth - a.mNorth};
+    const Int128 distance = Cross(toA, along);
+    const Int128 scale = Cross(outlook.mOutwards, along);
+    if (distance.Sign() * scale.Sign() <= 0) {
+        return std::nullopt;
+    }
+    return ToDouble(distance) / ToDouble(scale);
+}
+
 } // namespace
 
 std::uint64_t SquaredLength(const GridPoint& from, const GridPoint& to) noexcept {
@@ -189,6 +226,41 @@ bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
 bool MiddleInsideLand(std::span<const Ring> land, const GridPoint& from,
                       const GridPoint& to) noexcept {
     return MiddleOnArea(land, from, to, false);
+}
+
+bool LooksAtStreet(const GridPoint& from, const GridPoint& to, std::span<const Ring> lot,
+                   std::span<const Footprint> buildings, std::span<const Ring> reach) noexcept {
+    CITY_GRAMMAR_ASSERT(from != to, "the wall has a direction");
+    // Counter-clockwise, outwards is to the right of the edge.
+    const Outlook outlook{
+        .mTwiceMiddle = {.mEast = from.mEast + to.mEast, .mNorth = from.mNorth + to.mNorth},
+        .mOutwards = {.mEast = to.mNorth - from.mNorth, .mNorth = from.mEast - to.mEast}};
+    double nearest = std::numeric_limits<double>::infinity();
+    std::optional<std::pair<GridPoint, GridPoint>> leaves;
+    for (const Ring& ring : lot) {
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            const GridPoint& next = ring[(i + 1) % ring.size()];
+            const std::optional<double> at = MeetsAt(outlook, ring[i], next);
+            if (at.has_value() && *at < nearest) {
+                nearest = *at;
+                leaves = std::pair{ring[i], next};
+            }
+        }
+    }
+    if (!leaves.has_value()) {
+        return false;
+    }
+    for (const Footprint& building : buildings) {
+        const Ring& outline = building.mOutline;
+        for (std::size_t i = 0; i < outline.size(); ++i) {
+            const std::optional<double> at =
+                MeetsAt(outlook, outline[i], outline[(i + 1) % outline.size()]);
+            if (at.has_value() && *at < nearest) {
+                return false;
+            }
+        }
+    }
+    return MiddleOnLand(reach, leaves->first, leaves->second);
 }
 
 LotFrame FrameOfLine(const GridPoint& from, const GridPoint& to, const Ring& outline) noexcept {

@@ -85,12 +85,12 @@ const std::vector<EraCase>& EraCases() {
          .mKinds = {{.mDistrictKind = "village", .mWidthM = 32, .mDepthM = 62, .mCount = 3},
                     {.mDistrictKind = "grown_town", .mWidthM = 14, .mDepthM = 32, .mCount = 5},
                     {.mDistrictKind = "planned_town", .mWidthM = 9, .mDepthM = 32, .mCount = 6}},
-         .mHash = 0x96F34FF91ED9EAE7ULL},
+         .mHash = 0x72E3A775A0D5411BULL},
         {.mFile = "gruenderzeit.toml",
          .mKinds = {{.mDistrictKind = "tenements", .mWidthM = 18, .mDepthM = 40, .mCount = 5},
                     {.mDistrictKind = "rows", .mWidthM = 8, .mDepthM = 35, .mCount = 6},
                     {.mDistrictKind = "villas", .mWidthM = 20, .mDepthM = 45, .mCount = 4}},
-         .mHash = 0x1826C5FB44E7B238ULL},
+         .mHash = 0xEA15949A4D5FDF80ULL},
         {.mFile = "contemporary.toml",
          .mKinds = {{.mDistrictKind = "apartments",
                      .mWidthM = 30,
@@ -105,11 +105,11 @@ const std::vector<EraCase>& EraCases() {
                      .mWholeWidthM = 100,
                      .mWholeDepthM = 76},
                     {.mDistrictKind = "village_edge", .mWidthM = 18, .mDepthM = 28, .mCount = 4}},
-         .mHash = 0x5E23B177EE6E8B4CULL},
+         .mHash = 0x880612C3BA058C74ULL},
         {.mFile = "example.toml",
          .mKinds = {{.mDistrictKind = "tenements", .mWidthM = 18, .mDepthM = 60, .mCount = 5},
                     {.mDistrictKind = "rows", .mWidthM = 8, .mDepthM = 35, .mCount = 6}},
-         .mHash = 0x55E0D4409D138326ULL},
+         .mHash = 0x8D23BF6A76867A88ULL},
     };
     return kCases;
 }
@@ -323,19 +323,42 @@ TEST(DistrictPlacement, GivesRowHousesOnNeighbouringLotsSharedWallsWithTheNeighb
         EXPECT_EQ(house.mFaces[shared], WallFace::Neighbour);
         EXPECT_TRUE(neighbour.mSharedWalls[sharedBack]);
         EXPECT_EQ(neighbour.mNeighbourEavesGu[sharedBack], house.mEavesHeightGu);
-        // Its front, 3 m from the street, and its back face neither the street nor a neighbour.
-        for (const std::size_t edge :
-             {EdgeNear(house, eastM - 4.0, 11.0), EdgeNear(house, eastM - 4.0, 23.5)}) {
+        // Its front faces the street across the 3 m of green, and its back the garden.
+        for (const auto& [northM, face] :
+             {std::pair{11.0, WallFace::Street}, std::pair{23.5, WallFace::Courtyard}}) {
+            const std::size_t edge = EdgeNear(house, eastM - 4.0, northM);
             EXPECT_FALSE(house.mSharedWalls[edge]);
             EXPECT_EQ(house.mNeighbourEavesGu[edge], std::nullopt);
-            EXPECT_EQ(house.mFaces[edge], WallFace::Courtyard);
+            EXPECT_EQ(house.mFaces[edge], face);
         }
         ++checked;
     }
     EXPECT_EQ(checked, 3U);
 }
 
-TEST(DistrictPlacement, SharesAWallOnlyWhereItsMiddleLiesInsideTheOtherFootprintGrownByRounding) {
+TEST(DistrictPlacement, GivesEveryMainBuildingOfARowAWallToTheStreetAcrossItsFrontGarden) {
+    // Cottages stand 1 m behind the street, row houses 3 m, villas 7.5 m, and houses at the edge of
+    // a village up to 6.5 m. What stands behind them faces the street only past them.
+    std::size_t checked = 0;
+    for (const EraCase& each : EraCases()) {
+        SCOPED_TRACE(each.mFile);
+        const std::optional<Layout> layout = PlacedEra(each, nullptr);
+        ASSERT_TRUE(layout.has_value());
+        for (const Footprint& footprint : layout->mFootprints) {
+            const CityGrammar::Detail::Lot& lot = layout->mLots[footprint.mLot];
+            const bool isWholeBlock = lot.mArea == layout->mBlocks[lot.mBlock].mArea;
+            if (footprint.mPart != BuildingPart::MainBuilding || isWholeBlock) {
+                continue;
+            }
+            EXPECT_GT(std::ranges::count(footprint.mFaces, WallFace::Street), 0)
+                << "on Lot " << footprint.mLot;
+            ++checked;
+        }
+    }
+    EXPECT_GE(checked, 40U);
+}
+
+TEST(DistrictPlacement, SharesAWallWithABuildingUpToRoundingAway) {
     const std::optional<RuleFile> file = ReadRules("gruenderzeit.toml");
     ASSERT_TRUE(file.has_value());
     const std::array<KindSpec, 1> kinds = {
@@ -354,11 +377,11 @@ TEST(DistrictPlacement, SharesAWallOnlyWhereItsMiddleLiesInsideTheOtherFootprint
     ASSERT_EQ((from.mEast + to.mEast) % 2, 0);
     const std::int64_t middleEastGu = (from.mEast + to.mEast) / 2;
     ASSERT_EQ(front.mFaces[back], WallFace::Courtyard);
-    // An older building north of it, its south side kRoundingGu away and one unit less: grown by
-    // kRoundingGu, the middle lies on its edge, then inside it.
+    // An older building north of it, its south side kRoundingGu away, which still touches, and one
+    // unit more, which doesn't.
     constexpr std::int64_t kOlderEavesGu = 12'345;
     for (const auto& [gapGu, shared] :
-         {std::pair{kRoundingGu, false}, std::pair{kRoundingGu - 1, true}}) {
+         {std::pair{kRoundingGu, true}, std::pair{kRoundingGu + 1, false}}) {
         SCOPED_TRACE(gapGu);
         const std::int64_t southGu = from.mNorth + gapGu;
         Layout layout = empty;
