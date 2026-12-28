@@ -5,7 +5,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 // A Plan, the 2D drawing of a Layout, as a list of coloured shapes in metres, and how it becomes
@@ -19,6 +21,9 @@ class LogSink;
 
 /// The most pixels along the longer side of a Plan's picture.
 inline constexpr std::int32_t kMaxPlanSidePx = 16384;
+
+/// The pixels along the longer side of a Plan's picture when nobody asks for another number.
+inline constexpr std::int32_t kDefaultPlanSidePx = 4096;
 
 /// The shortest side a Plan's area may have, in metres.
 inline constexpr double kMinPlanAreaSideM = 0.001;
@@ -76,6 +81,56 @@ enum class ShapeKind : std::uint8_t {
     Stroke = 1,
 };
 
+/// A named layer of a Plan, which groups its shapes, such as a layer of Inkscape in the SVG. The
+/// layers are listed in their drawing order, from the bottom up. New ones go where they are drawn,
+/// so a value may change: store a layer by its name, LayerName, never by its number.
+enum class PlanLayer : std::uint8_t {
+    /// The Surroundings, drawn beyond the edge of a Borough.
+    Surroundings,
+    /// The land of the Districts.
+    Districts,
+    /// The land of the streets.
+    Streets,
+    /// The Blocks, and the open land on them.
+    Blocks,
+    /// The borders of the Lots, and the wall lines.
+    Lots,
+    /// Water, and the railway.
+    WaterAndRailway,
+    /// The Footprints of the buildings.
+    Buildings,
+    /// The trees.
+    Trees,
+    /// The scale bar.
+    ScaleBar,
+};
+
+/// A layer's name, such as `water-and-railway`: lower case, with hyphens between its words, as the
+/// SVG writes it.
+[[nodiscard]] constexpr std::string_view LayerName(PlanLayer layer) noexcept {
+    switch (layer) {
+    case PlanLayer::Surroundings:
+        return "surroundings";
+    case PlanLayer::Districts:
+        return "districts";
+    case PlanLayer::Streets:
+        return "streets";
+    case PlanLayer::Blocks:
+        return "blocks";
+    case PlanLayer::Lots:
+        return "lots";
+    case PlanLayer::WaterAndRailway:
+        return "water-and-railway";
+    case PlanLayer::Buildings:
+        return "buildings";
+    case PlanLayer::Trees:
+        return "trees";
+    case PlanLayer::ScaleBar:
+        return "scale-bar";
+    }
+    return "";
+}
+
 /// One shape of a Plan: an area or a stroke, in one colour.
 struct Shape {
     /// What the shape is.
@@ -91,12 +146,16 @@ struct Shape {
     /// is laid over what lies below it as a whole, so a stroke whose lines meet or cross doesn't
     /// darken there.
     double mOpacity = 1.0;
+    /// The layer it belongs to; std::nullopt for a shape in none. All shapes of one layer stand
+    /// next to each other in Plan::mShapes. RasterisePlan ignores the layers.
+    std::optional<PlanLayer> mLayer = std::nullopt;
 
     friend constexpr bool operator==(const Shape&, const Shape&) noexcept = default;
 };
 
 /// A Plan as a list of shapes in metres, which RasterisePlan turns into pixels. It is plain data,
-/// so a host may draw it in its own UI, or build one of its own. Every point and width is finite.
+/// so a host may draw it in its own UI, or build one of its own. Every point and width is finite,
+/// and the shapes of each layer stand next to each other.
 struct Plan {
     /// The rectangle the Plan shows. Shapes may reach beyond it, and are cut off at its edges.
     PlanArea mArea = {};
@@ -185,8 +244,13 @@ struct PlanImage {
 /// that is below 1. Numbers are written exactly, as the shortest decimals that read back to the
 /// same doubles.
 ///
+/// The shapes of each layer are in one group, `<g>`, whose `id` and Inkscape label are the layer's
+/// name, LayerName, so Inkscape shows it as a layer. A shape without a layer stands outside every
+/// group. A Plan without layers gives the same SVG as before layers existed.
+///
 /// Returns `ErrorCode::FileWriteFailed` when the Plan or `sizePx` breaks RasterisePlan's
-/// preconditions.
+/// preconditions, or when the shapes of a layer stand in two separate runs, since two groups can't
+/// have the same `id`.
 [[nodiscard]] Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan,
                                                           std::int32_t sizePx) noexcept;
 
