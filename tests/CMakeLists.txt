@@ -54,6 +54,8 @@ add_executable(
     unit/Placement/LotFrameTest.cpp
     unit/Placement/PlacementCutSizesTest.cpp
     unit/Placement/PlacementTest.cpp
+    unit/Placement/RandomLots.hpp
+    unit/Placement/RandomLotsTest.cpp
     unit/PlanTest.cpp
     unit/ResultTest.cpp
     unit/Roofs/ProfiledRoofTest.cpp
@@ -150,3 +152,15 @@ add_executable(city-grammar-facades-glb tools/FacadesGlb.cpp unit/Facades/Exampl
 target_include_directories(city-grammar-facades-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-facades-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-facades-glb)
+
+# Says how long Placement takes on one thread for 5,000 random Lots and Blocks of each of the four
+# Rule Files of the Eras. Not a test: city-grammar-placement-speed.
+add_executable(
+    city-grammar-placement-speed speed/PlacementSpeed.cpp unit/Placement/RandomLots.hpp
+)
+target_include_directories(city-grammar-placement-speed PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(
+    city-grammar-placement-speed PRIVATE CITY_GRAMMAR_TEST_RULES="${CMAKE_CURRENT_SOURCE_DIR}/rules"
+)
+target_link_libraries(city-grammar-placement-speed PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-placement-speed)

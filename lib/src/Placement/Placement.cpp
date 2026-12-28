@@ -389,6 +389,40 @@ void Tidy(Rings& area) {
     MakeCanonicalArea(area);
 }
 
+// Cuts off the loops of `ring` that rounding explains (IsRounding), where it passes the same point
+// twice: Clipper2 can leave such a loop, a grid unit or two across, where the land of a ring piece
+// touches itself after rounding. Of the two loops at such a point, the one with the larger area
+// stays. Stops at the first loop that is more than rounding, and leaves the rest as it is.
+void CutRoundingLoops(Ring& ring) {
+    const auto magnitude = [](const Int128& value) {
+        return value.Sign() < 0 ? -value : value;
+    };
+    bool cut = true;
+    while (cut && ring.size() > kLeastCorners) {
+        cut = false;
+        for (std::size_t first = 0; first < ring.size() && !cut; ++first) {
+            for (std::size_t second = first + 1; second < ring.size() && !cut; ++second) {
+                if (ring[first] != ring[second]) {
+                    continue;
+                }
+                Ring inner(ring.begin() + static_cast<std::ptrdiff_t>(first),
+                           ring.begin() + static_cast<std::ptrdiff_t>(second));
+                Ring outer(ring.begin(), ring.begin() + static_cast<std::ptrdiff_t>(first));
+                outer.insert(outer.end(), ring.begin() + static_cast<std::ptrdiff_t>(second),
+                             ring.end());
+                if (magnitude(TwiceSignedArea(inner)) > magnitude(TwiceSignedArea(outer))) {
+                    std::swap(inner, outer);
+                }
+                if (inner.size() >= kLeastCorners && !IsRounding(Rings{inner})) {
+                    return;
+                }
+                ring = std::move(outer);
+                cut = true;
+            }
+        }
+    }
+}
+
 // The number of Lot `lot` among the Lots of its Block, in the order of the Layout's Lots.
 std::size_t NumberInBlock(const Layout& layout, std::uint32_t lot) noexcept {
     std::size_t number = 0;
@@ -1217,12 +1251,16 @@ private:
         }
     }
 
-    // The one ring of `area` once tidied, or none when it isn't one ring of kLeastCorners to
-    // kMostCorners corners.
+    // The one ring of `area` once tidied, and with the loops cut off that rounding explains, or
+    // none when it isn't one simple ring of kLeastCorners to kMostCorners corners.
     static std::optional<Ring> OneOutline(Rings area) {
         Tidy(area);
+        if (area.size() == 1) {
+            CutRoundingLoops(area.front());
+            Tidy(area);
+        }
         if (area.size() != 1 || area.front().size() < kLeastCorners ||
-            area.front().size() > kMostCorners) {
+            area.front().size() > kMostCorners || FindDefect(area.front()).has_value()) {
             return std::nullopt;
         }
         return area.front();
