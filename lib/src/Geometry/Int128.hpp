@@ -109,10 +109,18 @@ private:
     return Int128(a) * Int128(b);
 }
 
-/// The value as a double, rounded to nearest: exact below 2^53 in magnitude.
+/// The value as a double: exact up to 2^53 in magnitude, and rounded to nearest up to 2^64. Twice
+/// any area on the grid, one ring's or the sum of rings that don't overlap, is at most 2^63, as
+/// the grid is 2^31 grid units wide. Beyond 2^64 the last bit may be off.
 [[nodiscard]] constexpr double ToDouble(const Int128& value) noexcept {
     constexpr double kTwoTo64 = 18446744073709551616.0;
-    return (static_cast<double>(value.High()) * kTwoTo64) + static_cast<double>(value.Low());
+    // The low word of a small negative value is close to 2^64, where a double holds only multiples
+    // of 2048, so the magnitude is converted. That of -2^127 is right as an unsigned word.
+    const bool isNegative = value.Sign() < 0;
+    const Int128 magnitude = isNegative ? -value : value;
+    const auto high = static_cast<double>(static_cast<std::uint64_t>(magnitude.High()));
+    const double result = (high * kTwoTo64) + static_cast<double>(magnitude.Low());
+    return isNegative ? -result : result;
 }
 
 /// The integer nearest numerator / denominator, halfway towards +∞: the grid's one rounding
