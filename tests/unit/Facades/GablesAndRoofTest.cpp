@@ -283,6 +283,21 @@ TEST(GablesAndRoof, LeavesOutADormerWithoutRoomBesideIt) {
     }
 }
 
+TEST(GablesAndRoof, HasTheSameDormersInBothLevels) {
+    // A dormer 1.3 m wide needs 1.6 m for its roof, which sticks out in the full level only.
+    for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
+        EXPECT_EQ(DormerFronts(Made("StreetRoof = \"across { rest: Plain | 1.61: Dormer | rest: "
+                                    "Plain }\"",
+                                    TicketBuilding(1.05), detail))
+                      .size(),
+                  1U);
+        EXPECT_TRUE(DormerFronts(Made("StreetRoof = \"across { rest: Plain | 1.59: Dormer | rest: "
+                                      "Plain }\"",
+                                      TicketBuilding(1.05), detail))
+                        .empty());
+    }
+}
+
 TEST(GablesAndRoof, LeavesOutADormerWhoseRidgeDoesNotMeetItsSide) {
     // With a slope of 0.65 the roof's ridge is 2.6 m above the eaves, and the dormer's 0.78 m +
     // 1.95 m: its ridge would run over the roof's.
@@ -444,6 +459,28 @@ TEST(GablesAndRoof, LeavesOutAChimneyThatDoesNotFitItsPiece) {
     }
 }
 
+TEST(GablesAndRoof, KeepsAChimneyAtTheVeryEndOfTheRoofHoweverTheBuildingIsTurned) {
+    for (const std::string_view cut :
+         {"0.7: Chimney | rest: Plain", "rest: Plain | 0.7: Chimney"}) {
+        const std::optional<RuleFile> file =
+            ReadBuildings("StreetRoof = \"across { " + std::string(cut) + " }\"");
+        ASSERT_TRUE(file.has_value());
+        for (int degrees = 0; degrees < 360; degrees += 5) {
+            // Turned by any angle, its corners are rounded to the grid.
+            const double angle = static_cast<double>(degrees) * 3.14159265358979 / 180.0;
+            Building building = TicketBuilding(1.05);
+            for (GridPoint& point : building.mOutline) {
+                const auto east = static_cast<double>(point.mEast);
+                const auto north = static_cast<double>(point.mNorth);
+                point = {
+                    .mEast = std::llround((east * std::cos(angle)) - (north * std::sin(angle))),
+                    .mNorth = std::llround((east * std::sin(angle)) + (north * std::cos(angle)))};
+            }
+            EXPECT_EQ(Count(Made(*file, building), "chimney"), 5U) << cut << " at " << degrees;
+        }
+    }
+}
+
 TEST(GablesAndRoof, MovesAChimneyNearerTheWallWhenItsPieceEndsBefore) {
     const FacadeMesh mesh =
         Made("CourtyardRoof = \"up { 2: Low | rest: Plain }\"\nLow = \"across { rest: Plain | 1: "
@@ -581,6 +618,42 @@ TEST(GablesAndRoof, LaysSolarPanelsOnTheLowerSlopeOfAMansard) {
     }
 }
 
+TEST(GablesAndRoof, LaysSolarPanelsOnTheUpperSlopeOfAMansardWhenTheirPieceLiesOnItAlone) {
+    const Building building = WholeBuildings::Make(
+        Rectangle(0.0, 0.0, 18.0, 12.5), WholeBuildings::kRowHouse, RoofKind::Mansard, 1.0, 15.0);
+    const double changeM = 2.92 / 2.6;
+    const std::vector<Box> panels =
+        BoxesOf(Made("StreetRoof = \"up { 1.2: Plain | rest: SolarPanels }\"", building), "solar");
+    // The piece is 5.05 m deep and 5.48 m long on the slope of 0.42: two rows of 15, as three
+    // would come nearer than 0.5 m to the ridge.
+    ASSERT_EQ(panels.size(), 30U);
+    for (const Box& panel : panels) {
+        EXPECT_GT(panel.mMinNorth, 1.2);
+        EXPECT_NEAR(panel.mMinUp, 15.0 + 2.92 + (0.42 * (panel.mMinNorth - changeM)) + 0.07, kNear);
+    }
+    // A piece that begins on the lower slope lies on both, and there is no room for a panel on
+    // what it has of the lower one.
+    EXPECT_EQ(
+        Count(Made("StreetRoof = \"up { 1.1: Plain | rest: SolarPanels }\"", building), "solar"),
+        0U);
+}
+
+TEST(GablesAndRoof, LaysAsManySolarPanelsAsFitExactly) {
+    const Building building =
+        WholeBuildings::Make(Rectangle(0.0, 0.0, 40.0, 8.0), WholeBuildings::StreetFirst(4),
+                             RoofKind::Gabled, 0.75, 5.0);
+    // Columns of 1.02 m with gaps of 0.08 m: 6 are 6.52 m wide, and 11 are 12.02 m.
+    for (const auto& [width, columns] :
+         {std::pair<std::string_view, std::size_t>{"6.52", 6}, {"6.51", 5}, {"12.02", 11}}) {
+        EXPECT_EQ(Count(Made("StreetRoof = \"across { 2: Plain | " + std::string(width) +
+                                 ": SolarPanels | rest: Plain }\"",
+                             building),
+                        "solar"),
+                  2 * columns)
+            << width;
+    }
+}
+
 // ---- Gables
 
 TEST(GablesAndRoof, PutsTheTwoMiddleWindowsInEachGable) {
@@ -603,6 +676,21 @@ TEST(GablesAndRoof, PutsTheTwoMiddleWindowsInEachGable) {
         ASSERT_EQ(middles.size(), 2U);
         EXPECT_NEAR(middles[0], 3.0, kNear) << east;
         EXPECT_NEAR(middles[1], 5.0, kNear) << east;
+    }
+}
+
+TEST(GablesAndRoof, HasTheSameWindowsInAGableInBothLevels) {
+    // At a courtyard, the simpler level leaves out the frame, which is wider than the panes.
+    const BuildingLook look = Look("white_frame", 0.9, 1.25, 0.75);
+    for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
+        const auto has = [&](std::string_view fromEndM) {
+            return Count(Made("Gable = \"across { " + std::string(fromEndM) +
+                                  ": Plain | 1.4: Window | rest: Plain }\"",
+                              TicketBuilding(1.05), detail, look),
+                         "glass") > 0;
+        };
+        EXPECT_FALSE(has("1.9"));
+        EXPECT_TRUE(has("1.96"));
     }
 }
 

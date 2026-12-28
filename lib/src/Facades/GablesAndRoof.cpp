@@ -237,10 +237,11 @@ private:
         if (!backM.has_value()) {
             return;
         }
-        const double overhangM = Full() ? kDormerOverhangM : 0.0;
-        const FlatRect made{.mMinX = leftM - overhangM,
-                            .mMaxX = rightM + overhangM,
-                            .mMinY = frontM - overhangM,
+        // Its roof in the full level decides whether it fits, so that both levels have the same
+        // dormers.
+        const FlatRect made{.mMinX = leftM - kDormerOverhangM,
+                            .mMaxX = rightM + kDormerOverhangM,
+                            .mMinY = frontM - kDormerOverhangM,
                             .mMaxY = *backM};
         const FlatRect room{.mMinX = leftM - kDormerRoomM,
                             .mMaxX = rightM + kDormerRoomM,
@@ -265,6 +266,7 @@ private:
                                       sideM == leftM ? kLeft : kRight));
         }
         // Its roof, from the ridge down to beyond its eaves, in the slope of the dormer's gable.
+        const double overhangM = Full() ? kDormerOverhangM : 0.0;
         const double dropM = overhangM * kDormerRidgeM / (widthM / 2.0);
         const double roofFrontM = frontM - overhangM;
         for (const double sideM : {leftM - overhangM, rightM + overhangM}) {
@@ -320,29 +322,33 @@ private:
         }
     }
 
-    // As many rows and columns of solar panels as fit in the middle of `piece`, on the lower
-    // slope of the side, or nothing.
+    // As many rows and columns of solar panels as fit in the middle of `piece`, or nothing. They
+    // lie on the lower slope of the side, or on the upper one when the piece lies on it alone.
     void AddPanels(const FlatRect& piece) {
-        const std::optional<Plane> plane = mSide.LowerPlane();
+        const bool upper = mSide.Upper().mPlane.has_value() &&
+                           piece.mMinY >= mSide.Lower().mToM - GuToMetres(kFacadeRoundingGu);
+        const SlopeBand& band = upper ? mSide.Upper() : mSide.Lower();
+        const std::optional<Plane>& plane = band.mPlane;
         if (!plane.has_value()) {
             return;
         }
         // Along the slope, `in` grows by this much for each metre seen from above.
         const double scale = std::sqrt(1.0 + (plane->mRiseIn * plane->mRiseIn));
-        const FlatRings lower = mSide.Lower().Scaled(scale);
+        const FlatRings slope = band.mRings.Scaled(scale);
         const FlatRings all = mSide.All().Scaled(scale);
         const FlatRect scaled{.mMinX = piece.mMinX,
                               .mMaxX = piece.mMaxX,
-                              .mMinY = std::max(piece.mMinY, mSide.LowerFromM()) * scale,
-                              .mMaxY = std::min(piece.mMaxY, mSide.LowerToM()) * scale};
+                              .mMinY = std::max(piece.mMinY, band.mFromM) * scale,
+                              .mMaxY = std::min(piece.mMaxY, band.mToM) * scale};
         if (!(scaled.mMaxY > scaled.mMinY)) {
             return;
         }
         const double middleX = (scaled.mMinX + scaled.mMaxX) / 2.0;
         const double middleY = (scaled.mMinY + scaled.mMaxY) / 2.0;
+        // Too short by rounding only, a piece gets no panel less.
         const auto most = [](double lengthM, double panelM) {
             return static_cast<std::size_t>(
-                std::floor((lengthM + kPanelGapM) / (panelM + kPanelGapM)));
+                std::floor((lengthM + kLimitRoundingM + kPanelGapM) / (panelM + kPanelGapM)));
         };
         const std::size_t mostRows = most(scaled.mMaxY - scaled.mMinY, kPanelLengthM);
         const std::size_t mostColumns = most(scaled.mMaxX - scaled.mMinX, kPanelWidthM);
@@ -360,7 +366,7 @@ private:
                                       .mMaxX = middleX + (widthM / 2.0),
                                       .mMinY = middleY - (lengthM / 2.0),
                                       .mMaxY = middleY + (lengthM / 2.0)};
-                if (scaled.Holds(panels) && lower.Holds(panels, 0.0) &&
+                if (scaled.Holds(panels) && slope.Holds(panels, 0.0) &&
                     all.Holds(panels, kPanelRoomM)) {
                     best = panels;
                     bestCount = rows * columns;
@@ -429,8 +435,16 @@ public:
         AddShape(shape, shapePiece, mSettings, made);
         const bool timber = shape == "TimberWall" || shape == "TimberWindow";
         const std::size_t timberColour = ColourIndex("timber");
+        // Its faces in the full level decide whether it fits, so that both levels have the same
+        // Shapes.
+        std::vector<WallFace> full;
+        if (mSettings.mDetail != LevelOfDetail::Full) {
+            ShapeSettings settings = mSettings;
+            settings.mDetail = LevelOfDetail::Full;
+            AddShape(shape, shapePiece, settings, full);
+        }
         std::optional<FlatRect> box;
-        for (const WallFace& face : made) {
+        for (const WallFace& face : full.empty() ? made : full) {
             if (timber && face.mColour == timberColour) {
                 continue;
             }

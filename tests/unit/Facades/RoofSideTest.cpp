@@ -1,6 +1,8 @@
 #include "Facades/RoofSide.hpp"
 
 #include "Facades/FacadeShapes.hpp"
+#include "Facades/SurfaceRules.hpp"
+#include "Geometry/Grid.hpp"
 
 #include <gtest/gtest.h>
 
@@ -12,6 +14,8 @@ using CityGrammar::Detail::CutToTriangle;
 using CityGrammar::Detail::FlatPoint;
 using CityGrammar::Detail::FlatRect;
 using CityGrammar::Detail::FlatRings;
+using CityGrammar::Detail::GuToMetres;
+using CityGrammar::Detail::kFacadeRoundingGu;
 using CityGrammar::Detail::kLimitRoundingM;
 using CityGrammar::Detail::RoofSide;
 using CityGrammar::Detail::SidePoint;
@@ -76,6 +80,18 @@ TEST(FlatRings, HoldsARectangleAcrossTheEdgeThatTwoRingsShare) {
     EXPECT_FALSE(rings.Holds({.mMinX = 7.0, .mMaxX = 9.0, .mMinY = 1.0, .mMaxY = 3.0}, 0.0));
 }
 
+TEST(FlatRings, HoldsARectangleThatIsOutByNoMoreThanTheRoundingOfTheGrid) {
+    const FlatRings rings = TwoSquares();
+    const FlatRect whole{.mMinX = 0.0, .mMaxX = 8.0, .mMinY = 0.0, .mMaxY = 4.0};
+    const FlatRect inside{.mMinX = 1.0, .mMaxX = 3.0, .mMinY = 1.0, .mMaxY = 3.0};
+    const double roundingM = GuToMetres(kFacadeRoundingGu);
+    EXPECT_TRUE(rings.Holds(whole, 0.0));
+    EXPECT_TRUE(rings.Holds(whole.Grown(0.9 * roundingM), 0.0));
+    EXPECT_FALSE(rings.Holds(whole.Grown(1.1 * roundingM), 0.0));
+    EXPECT_TRUE(rings.Holds(inside, 1.0 + (0.9 * roundingM)));
+    EXPECT_FALSE(rings.Holds(inside, 1.0 + (1.1 * roundingM)));
+}
+
 TEST(FlatRings, CoversThePointsOnItsEdgesButNotBeyond) {
     const FlatRings rings = TwoSquares();
     EXPECT_TRUE(rings.Covers({.mX = 0.0, .mY = 0.0}));
@@ -122,14 +138,21 @@ TEST(CutToTriangle, KeepsWhatOfARingLiesInsideATriangleEitherWayRound) {
 TEST(RoofSide, KnowsItsHeightWhereItMeetsAHeightAndItsFurthestPoint) {
     const RoofSide side = GabledSide();
     EXPECT_NEAR(side.DepthM(), 4.0, kNear);
-    EXPECT_NEAR(side.LowerFromM(), 0.0, kNear);
-    EXPECT_NEAR(side.LowerToM(), 4.0, kNear);
-    ASSERT_TRUE(side.LowerPlane().has_value());
+    EXPECT_NEAR(side.Lower().mFromM, 0.0, kNear);
+    EXPECT_NEAR(side.Lower().mToM, 4.0, kNear);
+    ASSERT_TRUE(side.Lower().mPlane.has_value());
+    EXPECT_FALSE(side.Upper().mPlane.has_value());
 
     const std::optional<double> up = side.UpAt({.mX = 3.0, .mY = 2.0});
     ASSERT_TRUE(up.has_value());
     EXPECT_NEAR(*up, 6.5, kNear);
     EXPECT_FALSE(side.UpAt({.mX = 3.0, .mY = 4.5}).has_value());
+    // Beside it by no more than the rounding of the grid, it has the height of its slope.
+    const double roundingM = GuToMetres(kFacadeRoundingGu);
+    const std::optional<double> beside = side.UpAt({.mX = -0.9 * roundingM, .mY = 2.0});
+    ASSERT_TRUE(beside.has_value());
+    EXPECT_NEAR(*beside, 6.5, kNear);
+    EXPECT_FALSE(side.UpAt({.mX = -1.1 * roundingM, .mY = 2.0}).has_value());
 
     const std::optional<double> meet = side.MeetAt(3.0, 0.0, 7.25);
     ASSERT_TRUE(meet.has_value());
@@ -154,5 +177,5 @@ TEST(RoofSide, LeavesOutASlopeWithoutAnAreaSeenFromAbove) {
     side.Add(upright, true);
     side.Finish();
     EXPECT_EQ(side.DepthM(), 0.0);
-    EXPECT_FALSE(side.LowerPlane().has_value());
+    EXPECT_FALSE(side.Lower().mPlane.has_value());
 }

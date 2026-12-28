@@ -59,7 +59,11 @@ inline constexpr double kGableMarginM = 0.1;
 ///   `Chimney` and `SolarPanels` make something, as GablesAndRoof.cpp says with its sizes. Each
 ///   stays plain unless, seen from above, it lies inside its piece and on this side of the roof.
 ///   Solar panels only lie on the side that faces furthest south, of those with the edge first
-///   that face the same way.
+///   that face the same way. Where it has two slopes, they lie on the lower one, or on the upper
+///   one when their piece lies on it alone.
+///
+/// Whether a Shape fits is the same in LevelOfDetail::Full and LevelOfDetail::Simpler: its faces in
+/// the full level decide.
 ///
 /// A rule that `kind` doesn't have leaves its pieces plain. Cases, cuts, sizes and keys work as in
 /// MakeFacade, each gable from KeyOfGable and each side from KeyOfRoofSide of `place.mPiece`, the

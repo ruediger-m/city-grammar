@@ -8,6 +8,9 @@
 // The flat geometry that the Shapes of gables and roofs are fitted with: a gable seen from the
 // front, and a side of a roof seen from above, each as a region of flat pieces. Its points are in
 // metres and not on the grid, so the sign of a `double` decides, as for the mesh of a building.
+// Whether a rectangle lies in a region allows for the rounding of a building's corners to the grid,
+// kFacadeRoundingGu, so that a Shape at the very edge of a roof stays however the building is
+// turned.
 
 namespace CityGrammar::Detail {
 
@@ -62,7 +65,7 @@ public:
 
     /// Whether `rect` lies in the region: whether its corners do, and with `roomM` above 0, every
     /// edge of the region is at least `roomM` away from it, or with `roomM` 0, no edge of the
-    /// region enters it.
+    /// region enters it. Up to kFacadeRoundingGu too far out or too near doesn't count.
     [[nodiscard]] bool Holds(const FlatRect& rect, double roomM) const;
 
     /// The region with every y multiplied by `scale`, above 0.
@@ -100,6 +103,16 @@ struct Plane {
     }
 };
 
+/// The first slopes of a side of a roof, or its second ones, seen from above.
+struct SlopeBand {
+    FlatRings mRings;
+    /// How far in they begin and end, in metres.
+    double mFromM = 0.0;
+    double mToM = 0.0;
+    /// Their plane, that of the first one added, or none when there are none.
+    std::optional<Plane> mPlane;
+};
+
 /// The side of a roof above one edge, seen from above with x across and y in: its slopes, each a
 /// flat ring with its plane.
 class RoofSide {
@@ -115,18 +128,15 @@ public:
     /// How far its furthest point lies from the wall, in metres, or 0 when it has no slope.
     [[nodiscard]] double DepthM() const noexcept { return mDepthM; }
 
-    /// Its slopes, and the first ones only.
+    /// All its slopes together.
     [[nodiscard]] const FlatRings& All() const noexcept { return mAll; }
-    [[nodiscard]] const FlatRings& Lower() const noexcept { return mLower; }
 
-    /// How far in the first slopes begin and end, in metres.
-    [[nodiscard]] double LowerFromM() const noexcept { return mLowerFromM; }
-    [[nodiscard]] double LowerToM() const noexcept { return mLowerToM; }
+    /// Its first slopes, and its second ones, which a mansard has above them.
+    [[nodiscard]] const SlopeBand& Lower() const noexcept { return mLower; }
+    [[nodiscard]] const SlopeBand& Upper() const noexcept { return mUpper; }
 
-    /// The plane of its first slope, or none when it has none.
-    [[nodiscard]] std::optional<Plane> LowerPlane() const;
-
-    /// Its height over `point`, or none when the point isn't on this side.
+    /// Its height over `point`, or none when the point isn't on this side. A point up to
+    /// kFacadeRoundingGu beside it, as FlatRings::Holds allows, has the height of the slope there.
     [[nodiscard]] std::optional<double> UpAt(const FlatPoint& point) const;
 
     /// The smallest `in` from `fromInM` on at which the side is `upM` high, `acrossM` across, or
@@ -141,15 +151,13 @@ private:
     struct Slope {
         std::vector<FlatPoint> mRing;
         Plane mPlane;
-        bool mLower = false;
     };
 
     std::vector<Slope> mSlopes;
     FlatRings mAll;
-    FlatRings mLower;
+    SlopeBand mLower;
+    SlopeBand mUpper;
     double mDepthM = 0.0;
-    double mLowerFromM = 0.0;
-    double mLowerToM = 0.0;
 };
 
 } // namespace CityGrammar::Detail

@@ -1,6 +1,8 @@
 #include "Facades/RoofSide.hpp"
 
 #include "Facades/FacadeShapes.hpp"
+#include "Facades/SurfaceRules.hpp"
+#include "Geometry/Grid.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,6 +20,11 @@ namespace {
 // Twice the area of the triangle `o`, `a`, `b`: above 0 when it turns counter-clockwise.
 double Cross(const FlatPoint& o, const FlatPoint& a, const FlatPoint& b) noexcept {
     return ((a.mX - o.mX) * (b.mY - o.mY)) - ((a.mY - o.mY) * (b.mX - o.mX));
+}
+
+// How far a point may lie outside a region and still count as in it, in metres.
+double RoundingM() noexcept {
+    return GuToMetres(kFacadeRoundingGu);
 }
 
 bool Equal(const FlatPoint& a, const FlatPoint& b) noexcept {
@@ -108,6 +115,16 @@ double DistanceToRect(const FlatPoint& a, const FlatPoint& b, const FlatRect& re
     return distance;
 }
 
+// Whether `point` lies at most RoundingM away from an edge of `ring`.
+bool IsBeside(std::span<const FlatPoint> ring, const FlatPoint& point) noexcept {
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+        if (DistanceToSegment(point, ring[i], ring[(i + 1) % ring.size()]) <= RoundingM()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Newell's normal of the ring `points`, across, in and up, with the plane through their middle.
 std::optional<Plane> PlaneOf(std::span<const SidePoint> points) noexcept {
     double x = 0.0;
@@ -187,13 +204,14 @@ bool FlatRings::Covers(const FlatPoint& point) const {
 }
 
 bool FlatRings::Holds(const FlatRect& rect, double roomM) const {
-    for (const FlatPoint& corner : rect.Corners()) {
+    const FlatRect inner = rect.Grown(-RoundingM());
+    for (const FlatPoint& corner : inner.Corners()) {
         if (!Covers(corner)) {
             return false;
         }
     }
     for (const auto& [a, b] : mEdges) {
-        if (roomM > 0.0 ? DistanceToRect(a, b, rect) < roomM : Enters(a, b, rect)) {
+        if (roomM > 0.0 ? DistanceToRect(a, b, rect) < roomM - RoundingM() : Enters(a, b, inner)) {
             return false;
         }
     }
@@ -250,39 +268,38 @@ void RoofSide::Add(std::span<const SidePoint> points, bool lower) {
     if (!plane.has_value()) {
         return;
     }
-    Slope slope{.mRing = {}, .mPlane = *plane, .mLower = lower};
+    Slope slope{.mRing = {}, .mPlane = *plane};
     for (const SidePoint& point : points) {
         slope.mRing.push_back({.mX = point.mAcrossM, .mY = point.mInM});
         mDepthM = std::max(mDepthM, point.mInM);
     }
     mAll.Add(slope.mRing);
-    if (lower) {
-        mLower.Add(slope.mRing);
-        const auto [low, high] = std::ranges::minmax(points, {}, &SidePoint::mInM);
-        const bool first = std::ranges::none_of(mSlopes, &Slope::mLower);
-        mLowerFromM = first ? low.mInM : std::min(mLowerFromM, low.mInM);
-        mLowerToM = first ? high.mInM : std::max(mLowerToM, high.mInM);
+    SlopeBand& band = lower ? mLower : mUpper;
+    band.mRings.Add(slope.mRing);
+    const auto [low, high] = std::ranges::minmax(points, {}, &SidePoint::mInM);
+    const bool first = !band.mPlane.has_value();
+    band.mFromM = first ? low.mInM : std::min(band.mFromM, low.mInM);
+    band.mToM = first ? high.mInM : std::max(band.mToM, high.mInM);
+    if (first) {
+        band.mPlane = plane;
     }
     mSlopes.push_back(std::move(slope));
 }
 
 void RoofSide::Finish() {
     mAll.Finish();
-    mLower.Finish();
-}
-
-std::optional<Plane> RoofSide::LowerPlane() const {
-    for (const Slope& slope : mSlopes) {
-        if (slope.mLower) {
-            return slope.mPlane;
-        }
-    }
-    return std::nullopt;
+    mLower.mRings.Finish();
+    mUpper.mRings.Finish();
 }
 
 std::optional<double> RoofSide::UpAt(const FlatPoint& point) const {
     for (const Slope& slope : mSlopes) {
         if (InRing(slope.mRing, point)) {
+            return slope.mPlane.UpAt(point);
+        }
+    }
+    for (const Slope& slope : mSlopes) {
+        if (IsBeside(slope.mRing, point)) {
             return slope.mPlane.UpAt(point);
         }
     }
