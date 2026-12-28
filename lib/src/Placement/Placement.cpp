@@ -1395,9 +1395,11 @@ private:
         }
         const AmenityDefinition* line = ChurchLine();
         const std::optional<double> towerHeightM =
-            line != nullptr ? ChurchNumber(line->mTowerHeightM, "church.tower_height", piece,
-                                           [](double height) { return height >= 0.0; })
-                            : std::nullopt;
+            line != nullptr
+                // So that the tower's walls have a height, as FootprintOf makes sure for others.
+                ? ChurchNumber(line->mTowerHeightM, "church.tower_height", piece,
+                               [](double heightM) { return MetresToGu(heightM) > 0; })
+                : std::nullopt;
         const std::size_t nave = mBuildings.size();
         for (std::size_t i = 0; i < outlines->size(); ++i) {
             const Ring& outline = (*outlines)[i];

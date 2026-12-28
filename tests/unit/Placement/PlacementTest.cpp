@@ -1546,6 +1546,22 @@ TEST(Placement, SizesAChurchFromItsWidthOrItsAreaAlone) {
     EXPECT_EQ(plain.mFootprints[1].mEavesHeightGu, MetresToGu(37.0));
 }
 
+TEST(Placement, BuildsTheTowerOfAChurchTwiceAsHighAsItsNaveWhenTowerHeightGivesNoWalls) {
+    // 0 m, and less than a grid unit, would give the tower walls without a height.
+    for (const std::string_view height : {"0", "0.0004"}) {
+        const LotPlacement placed = ChurchWith(
+            "church = { where = \"square\", tower_height = " + std::string(height) + " }", 40, 60);
+        ASSERT_EQ(placed.mFootprints.size(), 4U) << height;
+        EXPECT_EQ(placed.mFootprints[1].mEavesHeightGu, 2 * placed.mFootprints[0].mEavesHeightGu)
+            << height;
+    }
+    // One grid unit is enough.
+    const LotPlacement low =
+        ChurchWith("church = { where = \"square\", tower_height = 0.0009765625 }", 40, 60);
+    ASSERT_EQ(low.mFootprints.size(), 4U);
+    EXPECT_EQ(low.mFootprints[1].mEavesHeightGu, 1);
+}
+
 TEST(Placement, TriesAChurchThatDoesNotFitSmallerAndKeepsItsLandGreenWhenNothingFits) {
     const std::optional<RuleFile> file = Read(ReadTestRules("amenities.toml"));
     ASSERT_TRUE(file.has_value());
