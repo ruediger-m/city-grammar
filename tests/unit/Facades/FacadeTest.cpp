@@ -17,10 +17,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using CityGrammar::ErrorCode;
@@ -282,6 +284,25 @@ TEST(Facade, PutsTheSecondSizeOfARectangleAcrossTheCut) {
     EXPECT_NEAR(narrow[0].mRightM, 3.0, 1e-6);
     EXPECT_NEAR(narrow[0].mBottomM, 1.0, 1e-6);
     EXPECT_NEAR(narrow[0].mTopM, 1.5, 1e-6);
+}
+
+TEST(Facade, GivesARectangleTheWholePieceWhenItsSecondSizeMissesItByRoundingOnly) {
+    // The tolerance is 2 grid units, just under 2 mm: a band 3 mm lower than the wall keeps its
+    // height, one 1 mm lower, or 1 mm higher, reaches exactly to the wall's top.
+    std::size_t checked = 0;
+    for (const auto& [heightM, topM] :
+         {std::pair{3.997, 3.997}, std::pair{3.999, 4.0}, std::pair{4.001, 4.0}}) {
+        const std::optional<RuleFile> file =
+            ReadBuildings(std::format("StreetWall = \"across {{ 3 x {:.3f}: Band }}\"", heightM));
+        ASSERT_TRUE(file.has_value());
+        const std::vector<FaceBox> faces =
+            FacesOf(Made(*file, WallAlongEast(10.0, 4.0), BuildingFacts(), Look()), "light_trim");
+        ASSERT_FALSE(faces.empty()) << heightM;
+        EXPECT_NEAR(faces[0].mBottomM, 0.0, 1e-6) << heightM;
+        EXPECT_NEAR(faces[0].mTopM, topM, 1e-6) << heightM;
+        ++checked;
+    }
+    EXPECT_EQ(checked, 3U);
 }
 
 TEST(Facade, TriesTheNextCaseWhenACutDoesNotApply) {
