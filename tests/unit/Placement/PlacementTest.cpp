@@ -1355,7 +1355,8 @@ TEST(Placement, LeavesOutABuildingOfAWholeBlockNearerThan6MetresToAnEarlierOne) 
     const std::optional<RuleFile> file = FreestandingApartments(close);
     ASSERT_TRUE(file.has_value());
     const Layout layout = WholeBlock("apartments", 100, 76);
-    const std::int64_t touchingGu = CityGrammar::Detail::kRoundingGu;
+    // Buildings kRoundingGu apart still touch, and RingsNearer asks for less than its distance.
+    const std::int64_t touchingGu = CityGrammar::Detail::kRoundingGu + 1;
     for (std::uint64_t seed = 0; seed < 10; ++seed) {
         // On a Lot that isn't the whole Block, buildings stand 4 m apart.
         const LotPlacement anyLot = Place(NotWhole(layout), 0, *file, Settings(seed));
@@ -1405,13 +1406,13 @@ LotPlacement TwoFrontsOnAWholeBlock(std::string_view gap) {
 } // namespace
 
 TEST(Placement, KeepsBuildingsOfAWholeBlockThatTouchWithinRounding) {
-    // 1 grid unit apart, less than kRoundingGu: they touch.
-    EXPECT_EQ(TwoFrontsOnAWholeBlock("0.0009765625").mFootprints.size(), 2U);
+    // 2 grid units apart, kRoundingGu: they touch.
+    EXPECT_EQ(TwoFrontsOnAWholeBlock("0.001953125").mFootprints.size(), 2U);
 }
 
 TEST(Placement, LeavesOutABuildingOfAWholeBlockJustBeyondTouching) {
-    // 2 grid units apart, kRoundingGu: they don't touch, and are nearer than 6 m.
-    const LotPlacement placed = TwoFrontsOnAWholeBlock("0.001953125");
+    // 3 grid units apart, beyond kRoundingGu: they don't touch, and are nearer than 6 m.
+    const LotPlacement placed = TwoFrontsOnAWholeBlock("0.0029296875");
     ASSERT_EQ(placed.mFootprints.size(), 1U);
     EXPECT_NEAR(AreaSquareM({placed.mFootprints[0].mOutline}), 200.0, 0.01);
     EXPECT_NEAR(LandSquareM(placed), 800.0, 0.01);
