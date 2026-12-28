@@ -87,6 +87,8 @@ struct SliderDefinition {
     std::string mLabel = {};
     /// Where its name stands.
     FilePosition mPosition = {};
+    /// Where the number of its `value` stands, so that MoveSlider can write another one there.
+    FilePosition mValuePosition = {};
 };
 
 /// What a value of `streets` or `lots` is.

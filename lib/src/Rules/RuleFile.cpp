@@ -799,6 +799,9 @@ private:
             return found;
         };
         const toml::node* value = number("value", slider.mValue);
+        if (value != nullptr) {
+            slider.mValuePosition = PositionOf(*value);
+        }
         const toml::node* min = number("min", slider.mMin);
         const toml::node* max = number("max", slider.mMax);
         const toml::node* step = number("step", slider.mStep);
