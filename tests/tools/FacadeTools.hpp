@@ -5,6 +5,7 @@
 #include "Rules/RuleFile.hpp"
 #include "unit/Facades/ExampleWalls.hpp"
 
+#include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
 
@@ -20,9 +21,9 @@
 #include <utility>
 #include <vector>
 
-// What the GLB tools of facades share: reading the rules of an example, the materials of the
-// colours, writing files, and the frame of `main`. The tools beside the tests use it, never the
-// library. A failure throws, and RunTool ends the program with it.
+// What the GLB tools of facades and churches share: reading the rules of an example, the materials
+// of the colours, areas of a picture, writing files, and the frame of `main`. The tools beside the
+// tests use it, never the library. A failure throws, and RunTool ends the program with it.
 namespace FacadeTools {
 
 using CityGrammar::Detail::GlbMaterial;
@@ -48,6 +49,18 @@ inline std::vector<GlbMaterial> ColourMaterials() {
                              .mRoughness = colour.mName == "glass" ? 0.2 : 0.85});
     }
     return materials;
+}
+
+/// Adds an area of `colour` with the ring `points` to `plan`.
+inline void AddArea(CityGrammar::Plan& plan, CityGrammar::Rgb8 colour,
+                    const std::vector<CityGrammar::Point>& points) {
+    const auto line = static_cast<std::uint32_t>(plan.mLines.size());
+    plan.mLines.push_back({.mFirst = static_cast<std::uint32_t>(plan.mPoints.size()),
+                           .mCount = static_cast<std::uint32_t>(points.size())});
+    plan.mPoints.insert(plan.mPoints.end(), points.begin(), points.end());
+    plan.mShapes.push_back({.mKind = CityGrammar::ShapeKind::Area,
+                            .mColour = colour,
+                            .mLines = {.mFirst = line, .mCount = 1}});
 }
 
 /// Writes `bytes` to the file at `path`. Throws when it can't.
@@ -87,14 +100,15 @@ inline void WritePng(const CityGrammar::PlanImage& image, const std::string& pat
 }
 
 /// The `main` of the tool called `name`, whose first argument is the GLB file to write and which
-/// takes `[pictures <beginning>] [time]` after it: calls `run` with the arguments, and returns its
-/// exit code. Says on stderr what went wrong, and returns 1, when it throws, and 2 without a file.
+/// takes `options` after it: calls `run` with the arguments, and returns its exit code. Says on
+/// stderr what went wrong, and returns 1, when it throws, and 2 without a file.
 template <class Run>
-int RunTool(std::string_view name, int argc, char** argv, const Run& run) {
+int RunTool(std::string_view name, int argc, char** argv, const Run& run,
+            std::string_view options = "[pictures <beginning>] [time]") {
     try {
         const std::vector<std::string> arguments(argv, argv + argc);
         if (arguments.size() < 2) {
-            std::cerr << "Usage: " << name << " <file.glb> [pictures <beginning>] [time]\n";
+            std::cerr << "Usage: " << name << " <file.glb> " << options << "\n";
             return 2;
         }
         return run(arguments);

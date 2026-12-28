@@ -38,7 +38,7 @@ public:
     void Run(std::size_t taskCount, TaskRef task) noexcept override {
         std::vector<std::size_t> order(taskCount);
         std::iota(order.begin(), order.end(), std::size_t{0});
-        // Tests may use <random>: only the library must not.
+        // The order may come from <random>, because no result may depend on it.
         std::mt19937_64 engine(mSeed + mBatches.fetch_add(1, std::memory_order_relaxed));
         std::ranges::shuffle(order, engine);
         for (const std::size_t index : order) {

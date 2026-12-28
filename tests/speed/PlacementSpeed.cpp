@@ -83,9 +83,9 @@ void Time(std::string_view name) {
         buildings += layouts[i].mFootprints.size();
     }
     const auto end = std::chrono::steady_clock::now();
-    const double seconds = std::chrono::duration<double>(end - start).count();
+    const double elapsedS = std::chrono::duration<double>(end - start).count();
     std::cout << std::format("{:<20} {} Lots, {} buildings: {:.3f} s\n", name, kLots, buildings,
-                             seconds);
+                             elapsedS);
 }
 
 } // namespace
