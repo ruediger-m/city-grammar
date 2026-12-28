@@ -56,20 +56,13 @@ using ExampleWalls::BuildingFacts;
 using ExampleWalls::ColourIndex;
 using ExampleWalls::Look;
 using ExampleWalls::RuleFileText;
+using FacadeChecks::Distance;
+using FacadeChecks::ReadBuildings;
+using FacadeChecks::Turned;
 using SkeletonOutlines::At;
 using SkeletonOutlines::Rectangle;
 
 namespace {
-
-std::optional<RuleFile> ReadBuildings(std::string_view buildings, std::string_view choices = {}) {
-    const Result<RuleFile> read = ReadRuleFile(RuleFileText(buildings, choices));
-    if (!read.has_value()) {
-        ADD_FAILURE() << read.error().mMessage << " at " << read.error().mLine << ":"
-                      << read.error().mColumn << ", " << read.error().mKeyPath;
-        return std::nullopt;
-    }
-    return read.value();
-}
 
 // What MakeGablesAndRoof makes of `building`, failing the test on a mistake or a fault of the mesh.
 FacadeMesh Made(const RuleFile& file, const Building& building,
@@ -831,45 +824,6 @@ TEST(GablesAndRoof, ReportsTooManyPartsOnAGableOrASideWithTheirCase) {
 
 // ---- Geometry
 
-namespace {
-
-// `mesh`, every position turned by the rotation whose first column is (cos, sin) on the ground,
-// east and north, and moved by (eastM, northM).
-FacadeMesh TurnedMesh(const FacadeMesh& mesh, double cos, double sin, double eastM, double northM) {
-    FacadeMesh turned = mesh;
-    for (auto& point : turned.mPoints) {
-        for (std::array<float, 3>* vector : {&point.mPosition, &point.mNormal}) {
-            const double east = static_cast<double>((*vector)[0]);
-            const double north = -static_cast<double>((*vector)[2]);
-            const bool position = vector == &point.mPosition;
-            const double newEast = (cos * east) - (sin * north) + (position ? eastM : 0.0);
-            const double newNorth = (sin * east) + (cos * north) + (position ? northM : 0.0);
-            (*vector)[0] = static_cast<float>(newEast);
-            (*vector)[2] = static_cast<float>(-newNorth);
-        }
-    }
-    return turned;
-}
-
-double Distance(const FacadeMesh& first, const FacadeMesh& second) {
-    if (first.mPoints.size() != second.mPoints.size() || first.mTriangles != second.mTriangles) {
-        return 1e9;
-    }
-    double most = 0.0;
-    for (std::size_t i = 0; i < first.mPoints.size(); ++i) {
-        for (std::size_t axis = 0; axis < 3; ++axis) {
-            most =
-                std::max(most, std::fabs(static_cast<double>(first.mPoints[i].mPosition[axis]) -
-                                         static_cast<double>(second.mPoints[i].mPosition[axis])));
-            most = std::max(most, std::fabs(static_cast<double>(first.mPoints[i].mNormal[axis]) -
-                                            static_cast<double>(second.mPoints[i].mNormal[axis])));
-        }
-    }
-    return most;
-}
-
-} // namespace
-
 TEST(GablesAndRoof, GivesABuildingAt45DegreesAndOneFarFromTheZeroPointTheMeshOfOneAlongTheGrid) {
     const std::string rules =
         "Gable = \"up { 2.4: Floor | rest: TimberWall }\"\n"
@@ -906,7 +860,7 @@ TEST(GablesAndRoof, GivesABuildingAt45DegreesAndOneFarFromTheZeroPointTheMeshOfO
         ASSERT_GT(DormerFronts(alongMesh).size(), 0U) << slope;
         const double half = std::sqrt(0.5);
         EXPECT_LT(Distance(Made(*file, slanted, LevelOfDetail::Full, look),
-                           TurnedMesh(alongMesh, half, half, 0.0, 0.0)),
+                           Turned(alongMesh, half, half, 0.0, 0.0)),
                   0.001)
             << slope;
         // 1,500 m east and 900 m south of the zero point.
@@ -914,7 +868,7 @@ TEST(GablesAndRoof, GivesABuildingAt45DegreesAndOneFarFromTheZeroPointTheMeshOfO
         far.mOutline =
             SkeletonOutlines::Moved(along.mOutline, MetresToGu(1500.0), MetresToGu(-900.0));
         EXPECT_LT(Distance(Made(*file, far, LevelOfDetail::Full, look),
-                           TurnedMesh(alongMesh, 1.0, 0.0, 1500.0, -900.0)),
+                           Turned(alongMesh, 1.0, 0.0, 1500.0, -900.0)),
                   0.001)
             << slope;
     }
