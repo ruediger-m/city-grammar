@@ -78,8 +78,9 @@ struct LotPlacement {
 /// m along each of the two streets, from its end nearer the corner. A building that is under 2 m
 /// either way, that has fewer than 3 or more than 12 corners, or that doesn't fit by then, is left
 /// out, and its land stays green. The land of its piece that a building leaves stays green, and no
-/// open land lies under a building that left its piece. A building that isn't a Main Building
-/// belongs to the Main Building of the Lot that it touches, else to the nearest by centroid.
+/// open land lies under a building that left its piece, nor does a wall run through it. A building
+/// that isn't a Main Building belongs to the Main Building of the Lot that it touches, else to the
+/// nearest by centroid.
 ///
 /// `lot.amenity` is the name of the Lot's Amenity (Lot::mAmenity), or `none`. On a Lot with an
 /// Amenity, every building is a Main Building, except the parts of a Church and a Bay.
@@ -104,8 +105,9 @@ struct LotPlacement {
 /// `Bay` makes a building as other Shapes do, but with the part BuildingPart::Bay, on the first
 /// other building, in the order they were placed, that it touches, which needn't be placed before
 /// it. It copies that building's storeys, heights and roof, and belongs to its Main Building: the
-/// building itself when it is one, else the Main Building it belongs to. A Bay that touches no
-/// other building but a Bay is left out, and its land stays green.
+/// building itself when it is one, else the Main Building it belongs to. It touches a building when
+/// they share a stretch of wall, up to rounding, however short, and not just a corner. A Bay that
+/// touches no other building but a Bay is left out, and its land stays green.
 ///
 /// A Lot that is a whole Block, whose area equals its Block's, measures `back` and `across` from
 /// its longest side instead, the first of them in its canonical ring when two are as long, and is
@@ -125,7 +127,9 @@ struct LotPlacement {
 /// On a Lot that is a whole Block, in the order the buildings were placed, a building nearer than 6
 /// m to an earlier kept one that it doesn't touch is left out, unless a third kept building touches
 /// both, as at the corner of a row. Then a building in the middle, in the `rest` of an `around`, is
-/// left out when it comes nearer than 14.5 m to any other kept building. The land of a building
+/// left out when it comes nearer than 14.5 m to any other kept building. A church counts as one
+/// building here, kept or left out with all its parts. A Bay counts as part of the building it
+/// touches: it needs no distance, and no building is left out because of it. The land of a building
 /// left out stays green.
 ///
 /// A Lot with no edge at a street, or whose District Kind has no rule `Lot`, stays green as a

@@ -3,7 +3,9 @@
 #include "Basics/Assert.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
@@ -24,6 +26,7 @@
 #include <cstdint>
 #include <deque>
 #include <format>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <span>
@@ -285,6 +288,66 @@ bool EdgeMiddleOn(const Ring& outline, std::span<const Ring> land) noexcept {
     return false;
 }
 
+// Whether two buildings share a stretch of wall within kRoundingGu, and not just a corner. Where
+// such a stretch ends, one of the two outlines has a corner, which lies on the other one grown by
+// kRoundingGu. Two such corners more than twice kRoundingGu apart make a stretch: at a corner that
+// both share, rounding alone can put theirs that far from each other.
+bool ShareWall(const Ring& a, const Ring& b) {
+    std::vector<GridPoint> ends;
+    const auto addCornersOn = [&ends](const Ring& outline, const Rings& land) {
+        std::ranges::copy_if(outline, std::back_inserter(ends), [&land](const GridPoint& corner) {
+            return MiddleOnLand(land, corner, corner);
+        });
+    };
+    addCornersOn(a, Grown(b));
+    addCornersOn(b, Grown(a));
+    constexpr std::uint64_t kCornerGu = 2 * kRoundingGu;
+    return std::ranges::any_of(ends, [&ends](const GridPoint& from) {
+        return std::ranges::any_of(ends, [&from](const GridPoint& to) {
+            return SquaredLength(from, to) > kCornerGu * kCornerGu;
+        });
+    });
+}
+
+// The parts of the straight line from `from` to `to` that don't lie inside `outline`, in the
+// direction of the line. Where they end at the outline, their ends are rounded to the grid.
+std::vector<Path> PartsOutside(const GridPoint& from, const GridPoint& to, const Ring& outline) {
+    std::vector<GridPoint> stops = {from, to};
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        const SegmentIntersection meeting =
+            IntersectSegments(from, to, outline[i], outline[(i + 1) % outline.size()]);
+        if (meeting.mContact != SegmentContact::None) {
+            stops.push_back(meeting.mPoint);
+        }
+        if (meeting.mContact == SegmentContact::Overlapping) {
+            stops.push_back(meeting.mOverlapEnd);
+        }
+    }
+    const auto alongLine = [&](const GridPoint& point) {
+        return Multiply(point.mEast - from.mEast, to.mEast - from.mEast) +
+               Multiply(point.mNorth - from.mNorth, to.mNorth - from.mNorth);
+    };
+    std::ranges::sort(stops, [&](const GridPoint& a, const GridPoint& b) {
+        const Int128 alongA = alongLine(a);
+        const Int128 alongB = alongLine(b);
+        return alongA != alongB ? alongA < alongB : a < b;
+    });
+    const auto repeated = std::ranges::unique(stops);
+    stops.erase(repeated.begin(), repeated.end());
+    std::vector<Path> parts;
+    bool goesOn = false;
+    for (std::size_t i = 0; i + 1 < stops.size(); ++i) {
+        const bool outside = LocateMiddle(outline, stops[i], stops[i + 1]) != RingSide::Inside;
+        if (outside && goesOn) {
+            parts.back().back() = stops[i + 1];
+        } else if (outside) {
+            parts.push_back(Path{stops[i], stops[i + 1]});
+        }
+        goesOn = outside;
+    }
+    return parts;
+}
+
 // Drops the straight points of every ring of an area and makes it canonical again, since dropping
 // a ring's lowest point moves its start.
 void Tidy(Rings& area) {
@@ -418,7 +481,17 @@ public:
                     .mKind = kind, .mBlock = block, .mLot = mLotIndex, .mArea = std::move(area)});
             }
         }
-        for (Path& line : mWallLines) {
+        // A wall gives way to a building that left its piece too.
+        std::vector<Path> walls = std::move(mWallLines);
+        for (const Ring& outline : outlinesOffPiece) {
+            std::vector<Path> outside;
+            for (const Path& wall : walls) {
+                std::ranges::move(PartsOutside(wall.front(), wall.back(), outline),
+                                  std::back_inserter(outside));
+            }
+            walls = std::move(outside);
+        }
+        for (Path& line : walls) {
             placement.mWalls.push_back(
                 WallLine{.mBlock = block, .mLot = mLotIndex, .mLine = std::move(line)});
         }
@@ -1510,7 +1583,10 @@ private:
     // doesn't touch, within kRoundingGu, is left out, unless a third kept building touches both, as
     // at the corner of a row. Then a building in the middle, in a framed land of
     // the `rest` of an `around`, is left out when it is nearer than kMiddleGapM to any other kept
-    // building, of those in the middle the earlier ones. Exact (RingsNearer).
+    // building, of those in the middle the earlier ones. A church counts as one building, whose
+    // nave stands for all its parts: they are always kept here and go with it (Finish). A Bay
+    // belongs to the building it touches, so it is always kept here, and no building is left out
+    // because of it. Exact (RingsNearer).
     [[nodiscard]] std::vector<bool> KeptBySpacing() const {
         const std::int64_t leastGapGu = MetresToGu(kLeastGapM);
         const std::int64_t middleGapGu = MetresToGu(kMiddleGapM);
@@ -1518,14 +1594,29 @@ private:
         const auto inMiddle = [this](std::size_t building) {
             return mFramedLands[mBuildings[building].mFramedLand].mMiddle;
         };
-        const auto touch = [this](std::size_t a, std::size_t b) {
-            return RingsNearer(mBuildings[a].mOutline, mBuildings[b].mOutline, kRoundingGu);
+        // The buildings that each stands for: a nave for its church, and any other for itself. None
+        // for the other parts of a church and for a Bay, which so come near nothing.
+        std::vector<std::vector<std::size_t>> parts(mBuildings.size());
+        for (std::size_t i = 0; i < mBuildings.size(); ++i) {
+            if (mBuildings[i].mPart != BuildingPart::Bay) {
+                parts[mBuildings[i].mNave.value_or(i)].push_back(i);
+            }
+        }
+        const auto nearer = [this, &parts](std::size_t a, std::size_t b, std::int64_t distanceGu) {
+            return std::ranges::any_of(parts[a], [&](std::size_t partOfA) {
+                return std::ranges::any_of(parts[b], [&](std::size_t partOfB) {
+                    return RingsNearer(mBuildings[partOfA].mOutline, mBuildings[partOfB].mOutline,
+                                       distanceGu);
+                });
+            });
+        };
+        const auto touch = [&nearer](std::size_t a, std::size_t b) {
+            return nearer(a, b, kRoundingGu);
         };
         for (std::size_t i = 0; i < mBuildings.size(); ++i) {
             for (std::size_t earlier = 0; earlier < i && !inMiddle(i) && kept[i]; ++earlier) {
                 if (!kept[earlier] || inMiddle(earlier) || touch(i, earlier) ||
-                    !RingsNearer(mBuildings[i].mOutline, mBuildings[earlier].mOutline,
-                                 leastGapGu)) {
+                    !nearer(i, earlier, leastGapGu)) {
                     continue;
                 }
                 // Two buildings of one row, on either side of the building at a corner, are near
@@ -1542,8 +1633,7 @@ private:
             for (std::size_t other = 0; other < mBuildings.size() && inMiddle(i) && kept[i];
                  ++other) {
                 const bool before = !inMiddle(other) || other < i;
-                if (other != i && kept[other] && before &&
-                    RingsNearer(mBuildings[i].mOutline, mBuildings[other].mOutline, middleGapGu)) {
+                if (other != i && kept[other] && before && nearer(i, other, middleGapGu)) {
                     kept[i] = false;
                 }
             }
@@ -1552,8 +1642,8 @@ private:
     }
 
     // For each Bay of the buildings that are `kept`, the index of the first other kept building
-    // that isn't a Bay and that it touches: where the middle of an edge of either lies on the
-    // other grown by kRoundingGu. None for a Bay that touches none, and for every other building.
+    // that isn't a Bay and that it touches (ShareWall). None for a Bay that touches none, and for
+    // every other building.
     [[nodiscard]] std::vector<std::optional<std::size_t>>
     BuildingsUnderBays(const std::vector<bool>& kept) const {
         std::vector<std::optional<std::size_t>> under(mBuildings.size());
@@ -1561,14 +1651,10 @@ private:
             if (!kept[bay] || mBuildings[bay].mPart != BuildingPart::Bay) {
                 continue;
             }
-            const Ring& outline = mBuildings[bay].mOutline;
-            const Rings grownBay = Grown(outline);
             for (std::size_t other = 0; other < mBuildings.size() && !under[bay].has_value();
                  ++other) {
-                const Ring& otherOutline = mBuildings[other].mOutline;
                 if (kept[other] && mBuildings[other].mPart != BuildingPart::Bay &&
-                    (EdgeMiddleOn(outline, Grown(otherOutline)) ||
-                     EdgeMiddleOn(otherOutline, grownBay))) {
+                    ShareWall(mBuildings[bay].mOutline, mBuildings[other].mOutline)) {
                     under[bay] = other;
                 }
             }
