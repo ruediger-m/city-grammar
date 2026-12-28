@@ -63,6 +63,13 @@ struct LotFrame {
 [[nodiscard]] bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
                                 const GridPoint& to) noexcept;
 
+/// The frame whose `across` runs along the line from `from` to `to`, with `back` to its left, and
+/// whose extents and depth are those of the ring `outline`, which needn't touch the line, such as
+/// a ring piece of `around` along a side of its Block. mFrontEdge stays 0. Precondition: `from` and
+/// `to` differ.
+[[nodiscard]] LotFrame FrameOfLine(const GridPoint& from, const GridPoint& to,
+                                   const Ring& outline) noexcept;
+
 /// The frame of the Lot with the outer ring `outline`, canonical and counter-clockwise, whose front
 /// is its edge `edge`. Precondition: `edge` indexes an edge of `outline` that isn't a single point.
 [[nodiscard]] LotFrame FrameOfEdge(const Ring& outline, std::size_t edge) noexcept;

@@ -162,13 +162,10 @@ bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
     return outer > holes;
 }
 
-LotFrame FrameOfEdge(const Ring& outline, std::size_t edge) noexcept {
-    CITY_GRAMMAR_ASSERT(edge < outline.size(), "the edge is one of the ring's");
-    const GridPoint& from = outline[edge];
-    const GridPoint& to = outline[(edge + 1) % outline.size()];
+LotFrame FrameOfLine(const GridPoint& from, const GridPoint& to, const Ring& outline) noexcept {
+    CITY_GRAMMAR_ASSERT(from != to, "the line has a direction");
     LotFrame frame;
     frame.mOrigin = from;
-    frame.mFrontEdge = edge;
     const double east = GuToMetres(to.mEast - from.mEast);
     const double north = GuToMetres(to.mNorth - from.mNorth);
     const double length = std::sqrt((east * east) + (north * north));
@@ -185,6 +182,13 @@ LotFrame FrameOfEdge(const Ring& outline, std::size_t edge) noexcept {
         frame.mBackM = std::max(frame.mBackM, frame.BackOf(point));
     }
     frame.mDepthM = DepthOf(frame, outline);
+    return frame;
+}
+
+LotFrame FrameOfEdge(const Ring& outline, std::size_t edge) noexcept {
+    CITY_GRAMMAR_ASSERT(edge < outline.size(), "the edge is one of the ring's");
+    LotFrame frame = FrameOfLine(outline[edge], outline[(edge + 1) % outline.size()], outline);
+    frame.mFrontEdge = edge;
     return frame;
 }
 
