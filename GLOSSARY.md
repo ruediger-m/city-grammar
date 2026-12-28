@@ -67,7 +67,7 @@ A building in its own right, not a shed, annex, side wing or rear building of an
 _Avoid_: House (on its own), structure
 
 **Bay**:
-A small building that stands against the wall of another one and copies its storeys, heights and roof. It belongs to the **Main Building** it touches, or to the one that the side wing or rear building it touches belongs to.
+A name with two meanings, by the section of the Rule File it stands in. In `placement`, a small building that stands against the wall of another one and copies its storeys, heights and roof. It belongs to the **Main Building** it touches, or to the one that the side wing or rear building it touches belongs to. In `buildings`, a part of the facade in front of its piece of wall, from the second storey up, with slanted sides, windows and a small roof. It may stick out over the street, isn't part of the **Footprint**, and changes nothing in the **Layout**.
 _Avoid_: Oriel, extension
 
 **Amenity**:

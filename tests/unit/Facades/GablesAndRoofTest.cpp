@@ -733,7 +733,6 @@ TEST(GablesAndRoof, KeepsTheTimberFramingOfAWindowThatDoesNotFitTheGable) {
 }
 
 TEST(GablesAndRoof, LeavesTheShapesOfARoofPlainInAGable) {
-    // `Bay` is a Shape of Placement, which `buildings` can't name.
     EXPECT_TRUE(
         Made("Gable = \"across { rest: Plain | 2: Dormer | rest: Plain }\"", TicketBuilding(1.05))
             .mTriangles.empty());
@@ -746,6 +745,19 @@ TEST(GablesAndRoof, LeavesTheShapesOfAWallPlainOnARoof) {
                      "CourtyardRoof = \"TimberWall\"",
                      TicketBuilding(1.05))
                     .mTriangles.empty());
+}
+
+TEST(GablesAndRoof, LeavesABayPlainInAGableAndOnARoof) {
+    for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
+        EXPECT_TRUE(Made("Gable = \"across { rest: Plain | 3: Bay | rest: Plain }\"",
+                         TicketBuilding(1.05), detail)
+                        .mTriangles.empty());
+        EXPECT_TRUE(Made("Gable = \"Bay\"", TicketBuilding(1.05), detail).mTriangles.empty());
+        EXPECT_TRUE(Made("StreetRoof = \"across { rest: Plain | 3: Bay | rest: Plain }\"\n"
+                         "CourtyardRoof = \"Bay\"",
+                         TicketBuilding(1.05), detail)
+                        .mTriangles.empty());
+    }
 }
 
 TEST(GablesAndRoof, SetsTheFactsOfTheTopStoreyAndOfWhatTheSurfaceFaces) {
