@@ -19,6 +19,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -412,15 +413,19 @@ private:
                 const FlatPoint at = Minus(FlatOf(point), mTowerMiddle);
                 corners.emplace_back(Dot(at, mAcross), point);
             }
+            // Ties, as between the two far corners of an arm along the grid, are broken by the
+            // grid point, so that the order is total (ADR 0001).
             std::ranges::sort(corners, [](const auto& a, const auto& b) {
-                return std::abs(a.first) > std::abs(b.first);
+                return std::tuple(-std::abs(a.first), a.second.mEast, a.second.mNorth) <
+                       std::tuple(-std::abs(b.first), b.second.mEast, b.second.mNorth);
             });
             corners.resize(2);
             (corners[0].first < 0.0 ? right : left) = corners;
         }
         Ring outline;
         const auto byAlong = [this](const auto& a, const auto& b) {
-            return AlongChurch(FlatOf(a.second)) < AlongChurch(FlatOf(b.second));
+            return std::tuple(AlongChurch(FlatOf(a.second)), a.second.mEast, a.second.mNorth) <
+                   std::tuple(AlongChurch(FlatOf(b.second)), b.second.mEast, b.second.mNorth);
         };
         std::ranges::sort(right, byAlong);
         std::ranges::sort(left, byAlong);
