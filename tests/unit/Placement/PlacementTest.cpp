@@ -1583,6 +1583,27 @@ TEST(Placement, TriesAChurchThatDoesNotFitSmallerAndKeepsItsLandGreenWhenNothing
     EXPECT_NEAR(AreaSquareM(OfKind(none, OpenLandKind::Green).at(0).mArea), 12.0 * 20.0, 0.01);
 }
 
+TEST(Placement, MovesAChurchThatDoesNotFitFurtherAlongTheNormalOfItsLongAxis) {
+    // The District Kind has no `church` line: 26 x 50 m. Centred on its piece, 20 m deep, it would
+    // reach 3 m beyond the street; moved 3 m, it stands at the street, in its full size.
+    const std::optional<RuleFile> file =
+        WithPlacement("Lot = \"back { 20: Church | rest: Green }\"");
+    ASSERT_TRUE(file.has_value());
+    const LotPlacement placed = Place(
+        MakeLots({.mDistrictKind = "test", .mWidthM = 60, .mDepthM = 40}), 0, *file, Settings());
+    ASSERT_EQ(placed.mFootprints.size(), 4U);
+    EXPECT_NEAR(ExtentM(placed, true), 50.0, 0.01);
+    EXPECT_NEAR(ExtentM(placed, false), 26.0, 0.01);
+    // Its southern arm reaches the street.
+    double southM = 40.0;
+    for (const Footprint& footprint : placed.mFootprints) {
+        southM = std::min(southM,
+                          CityGrammar::Detail::GuToMetres(
+                              std::ranges::min(footprint.mOutline, {}, &GridPoint::mNorth).mNorth));
+    }
+    EXPECT_NEAR(southM, 0.0, 0.01);
+}
+
 TEST(Placement, GivesASchoolLotAMainBuildingByItsAmenity) {
     const std::optional<RuleFile> file = Read(ReadTestRules("amenities.toml"));
     ASSERT_TRUE(file.has_value());
