@@ -1490,6 +1490,13 @@ TEST(Placement, BuildsAChurchOf26By50MetresAsANaveWithATowerAndTwoArmsThatBelong
         EXPECT_NEAR(DepthM(placed.mFootprints[arm].mOutline), 0.42 * 26.0, 0.01);
         EXPECT_NEAR(WidthM(placed.mFootprints[arm].mOutline), 13.0 - w, 0.01);
     }
+    // The arms start 0.08 * 50 m from the middle of the church, 5 m + 25 m north of the street.
+    for (const std::size_t arm : {2U, 3U}) {
+        EXPECT_NEAR(
+            CityGrammar::Detail::GuToMetres(
+                std::ranges::min(placed.mFootprints[arm].mOutline, {}, &GridPoint::mNorth).mNorth),
+            30.0 + (0.08 * 50.0), 0.01);
+    }
     // The tower is twice as high as the nave, and the arms as high.
     EXPECT_EQ(tower.mEavesHeightGu, 2 * nave.mEavesHeightGu);
     EXPECT_EQ(placed.mFootprints[2].mEavesHeightGu, nave.mEavesHeightGu);
