@@ -3,6 +3,7 @@
 #include "Buildings/BuildingMesh.hpp"
 #include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
+#include "Rules/Facts.hpp"
 #include "unit/Roofs/SkeletonOutlines.hpp"
 
 #include <array>
