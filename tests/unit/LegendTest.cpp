@@ -13,9 +13,11 @@
 #include <cstdint>
 #include <format>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using CityGrammar::Plan;
+using CityGrammar::PlanLayer;
 using CityGrammar::Rgb8;
 using CityGrammar::Shape;
 using CityGrammar::Detail::Block;
@@ -23,6 +25,7 @@ using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::District;
 using CityGrammar::Detail::DrawLayout;
 using CityGrammar::Detail::DrawOptions;
+using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::kBlackPlanBuilding;
 using CityGrammar::Detail::kByEraStreetLand;
 using CityGrammar::Detail::kColoured;
@@ -179,4 +182,55 @@ TEST(Legend, HasALineForEveryColourOfThePlanAndNoOther) {
                 << " in " << Hex(line.mColour) << ", which the Plan doesn't show";
         }
     }
+}
+
+// Legend.cpp gives each Era its colours as DrawLayout does, but on its own. So the buildings that
+// the Plan draws in the Districts of one Era have exactly the colours of that Era's lines, with
+// two Eras that take the other colours in turn.
+TEST(Legend, GivesEachEraTheColoursThatThePlanDrawsItsBuildingsIn) {
+    Layout layout = EverythingLayout();
+    const auto district = static_cast<std::uint32_t>(layout.mDistricts.size());
+    const auto block = static_cast<std::uint32_t>(layout.mBlocks.size());
+    const auto lot = static_cast<std::uint32_t>(layout.mLots.size());
+    layout.mDistricts.push_back(District{
+        .mOutline = {RectangleM(250, 0, 290, 40)}, .mEra = "Modern", .mDistrictKind = "Squares"});
+    layout.mBlocks.push_back(Block{.mDistrict = district, .mArea = {RectangleM(252, 2, 288, 38)}});
+    layout.mLots.push_back(Lot{.mBlock = block, .mArea = {RectangleM(252, 2, 288, 38)}});
+    layout.mFootprints.push_back(FootprintOn(lot, RectangleM(254, 4, 270, 12), 2, RoofType::Flat,
+                                             BuildingPart::MainBuilding));
+    layout.mFootprints.push_back(
+        FootprintOn(lot, RectangleM(254, 20, 262, 30), 1, RoofType::Flat, BuildingPart::Shed, 0));
+
+    std::size_t checked = 0;
+    for (const District& era : layout.mDistricts) {
+        SCOPED_TRACE(era.mEra);
+        // Only the buildings in the Districts of this Era.
+        Layout ofEra = layout;
+        std::erase_if(ofEra.mFootprints, [&](const Footprint& footprint) {
+            const std::uint32_t itsDistrict =
+                layout.mBlocks[layout.mLots[footprint.mLot].mBlock].mDistrict;
+            return layout.mDistricts[itsDistrict].mEra != era.mEra;
+        });
+        const Plan plan =
+            DrawLayout(ofEra, nullptr, DrawOptions{.mStyle = PlanStyle::ByEra, .mScaleBar = false});
+        std::vector<Rgb8> drawn;
+        for (const Shape& shape : plan.mShapes) {
+            if (shape.mLayer == PlanLayer::Buildings &&
+                std::ranges::find(drawn, shape.mColour) == drawn.end()) {
+                drawn.push_back(shape.mColour);
+            }
+        }
+        std::vector<Rgb8> inLegend;
+        for (const LegendLine& line : LegendOf(layout, PlanStyle::ByEra)) {
+            if (std::string_view(line.mName).starts_with(era.mEra + ": ")) {
+                inLegend.push_back(line.mColour);
+            }
+        }
+        std::ranges::sort(drawn, {}, Hex);
+        std::ranges::sort(inLegend, {}, Hex);
+        EXPECT_EQ(drawn, inLegend);
+        EXPECT_FALSE(inLegend.empty());
+        ++checked;
+    }
+    EXPECT_EQ(checked, 4U);
 }
