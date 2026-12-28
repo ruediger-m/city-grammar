@@ -1,19 +1,20 @@
-// Writes the houses of tests/unit/Facades/ExampleHouses.hpp into one GLB file, whole, in their
+// Writes the buildings of tests/unit/Facades/WholeBuildings.hpp into one GLB file, whole, in their
 // colours: walls, roof, what stands on the walls, and what stands on the gables and the roof. The
 // level `full` stands in a row, and `simpler` in a row 30 m behind it. Not a test: run it by hand,
 // with the file to write as its argument.
 //
-//     out/build/linux/tests/city-grammar-houses-glb houses.glb
+//     out/build/linux/tests/city-grammar-whole-buildings-glb buildings.glb
 //
-// With `pictures` and a beginning of a path after the file, it also draws the houses side by side,
-// with metres to the right and metres up, into PNG files:
-// <beginning>-front-full.png and <beginning>-front-simpler.png from the south,
-// <beginning>-side-full.png and <beginning>-side-simpler.png from the east, and
-// <beginning>-front-before.png and <beginning>-side-before.png in `full` without the gables and the
-// roof's Shapes. With `time`, it says how long the gables and roofs of 10,000 houses of the ticket
-// with 4 dormers and a chimney take on one thread.
+// With `pictures` and a beginning of a path after the file, it also draws the buildings side by
+// side, with metres to the right and metres up, into PNG files: <beginning>-front-full.png and
+// <beginning>-front-simpler.png from the south, <beginning>-side-full.png and
+// <beginning>-side-simpler.png from the east, and <beginning>-front-before.png and
+// <beginning>-side-before.png in `full` without the gables and the roof's Shapes. With `time`, it
+// says how long the gables and roofs of 10,000 buildings of the ticket with 4 dormers and a chimney
+// take on one thread.
 //
-//     out/build/linux/tests/city-grammar-houses-glb houses.glb pictures /tmp/houses time
+//     out/build/linux/tests/city-grammar-whole-buildings-glb buildings.glb pictures /tmp/buildings
+//     time
 
 #include "Buildings/BuildingMesh.hpp"
 #include "Export/Glb.hpp"
@@ -22,8 +23,8 @@
 #include "Rules/Colours.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/RuleFile.hpp"
-#include "unit/Facades/ExampleHouses.hpp"
 #include "unit/Facades/ExampleWalls.hpp"
+#include "unit/Facades/WholeBuildings.hpp"
 
 #include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Plan.hpp>
@@ -59,24 +60,24 @@ using CityGrammar::Detail::MeshPiece;
 using CityGrammar::Detail::MeshPoint;
 using CityGrammar::Detail::PieceKind;
 using CityGrammar::Detail::RuleFile;
-using ExampleHouses::Example;
+using WholeBuildings::Example;
 
-// The gap between two houses side by side, and between the two rows of the GLB file, in metres.
+// The gap between two buildings side by side, and between the two rows of the GLB file, in metres.
 constexpr double kGapM = 6.0;
 constexpr double kRowsApartM = 30.0;
-// The houses the time is taken for, and the pixels along the longer side of each picture.
-constexpr std::size_t kTimedHouses = 10'000;
+// The buildings the time is taken for, and the pixels along the longer side of each picture.
+constexpr std::size_t kTimedBuildings = 10'000;
 constexpr std::int32_t kPicturePx = 2400;
 
-// One flat piece of a house, in one colour.
+// One flat piece of a building, in one colour.
 struct Piece {
     std::size_t mColour = 0;
     std::vector<MeshPoint> mPoints;
     std::vector<std::array<std::uint32_t, 3>> mTriangles;
 };
 
-// A house made of its example: its pieces in each level, and without what this tool shows new.
-struct MadeHouse {
+// A building made of its example: its pieces in each level, and without what this tool shows new.
+struct MadeBuilding {
     Example mExample;
     std::vector<Piece> mFull;
     std::vector<Piece> mSimpler;
@@ -174,27 +175,27 @@ std::vector<Piece> PiecesOf(const Example& example, const RuleFile& file, LevelO
                   pieces);
     }
     if (withRoof) {
-        AddFacade(Checked(ExampleHouses::GablesAndRoofOf(file, building, mesh, facts, example.mLook,
-                                                         detail),
+        AddFacade(Checked(WholeBuildings::GablesAndRoofOf(file, building, mesh, facts,
+                                                          example.mLook, detail),
                           example.mName),
                   pieces);
     }
     return pieces;
 }
 
-std::vector<MadeHouse> MakeHouses() {
-    std::vector<MadeHouse> houses;
-    for (const Example& example : ExampleHouses::All()) {
+std::vector<MadeBuilding> MakeBuildings() {
+    std::vector<MadeBuilding> buildings;
+    for (const Example& example : WholeBuildings::All()) {
         const RuleFile file = FileOf(example);
-        houses.push_back({.mExample = example,
-                          .mFull = PiecesOf(example, file, LevelOfDetail::Full, true),
-                          .mSimpler = PiecesOf(example, file, LevelOfDetail::Simpler, true),
-                          .mBefore = PiecesOf(example, file, LevelOfDetail::Full, false)});
+        buildings.push_back({.mExample = example,
+                             .mFull = PiecesOf(example, file, LevelOfDetail::Full, true),
+                             .mSimpler = PiecesOf(example, file, LevelOfDetail::Simpler, true),
+                             .mBefore = PiecesOf(example, file, LevelOfDetail::Full, false)});
     }
-    return houses;
+    return buildings;
 }
 
-// How wide a house is, east, and how deep, north, in metres.
+// How wide a building is, east, and how deep, north, in metres.
 std::pair<double, double> SizeOf(const Building& building) {
     double east = 0.0;
     double north = 0.0;
@@ -225,32 +226,33 @@ GlbMesh MeshOf(const std::string& name, const std::vector<Piece>& pieces) {
     return mesh;
 }
 
-GlbScene SceneOf(const std::vector<MadeHouse>& houses) {
+GlbScene SceneOf(const std::vector<MadeBuilding>& buildings) {
     GlbScene scene;
     for (const auto& colour : Colours()) {
         scene.mMaterials.push_back({.mName = std::string(colour.mName),
                                     .mColour = colour.mRgb,
                                     .mRoughness = colour.mName == "glass" ? 0.2 : 0.85});
     }
-    scene.mObjects.push_back({.mName = "houses"});
-    scene.mExtras = {{.mName = "generator", .mValue = std::string("city-grammar-houses-glb")}};
+    scene.mObjects.push_back({.mName = "buildings"});
+    scene.mExtras = {
+        {.mName = "generator", .mValue = std::string("city-grammar-whole-buildings-glb")}};
     double eastM = 0.0;
-    for (const MadeHouse& house : houses) {
+    for (const MadeBuilding& building : buildings) {
         for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
             const bool full = detail == LevelOfDetail::Full;
-            const std::string name = house.mExample.mName + (full ? ", full" : ", simpler");
+            const std::string name = building.mExample.mName + (full ? ", full" : ", simpler");
             scene.mObjects.push_back({.mName = name,
                                       .mMesh = scene.mMeshes.size(),
                                       .mParent = std::size_t{0},
                                       .mPositionM = {eastM, 0.0, full ? 0.0 : -kRowsApartM}});
-            scene.mMeshes.push_back(MeshOf(name, full ? house.mFull : house.mSimpler));
+            scene.mMeshes.push_back(MeshOf(name, full ? building.mFull : building.mSimpler));
         }
-        eastM += SizeOf(house.mExample.mBuilding).first + kGapM;
+        eastM += SizeOf(building.mExample.mBuilding).first + kGapM;
     }
     return scene;
 }
 
-// A view of the houses: from the south, or from the east.
+// A view of the buildings: from the south, or from the east.
 enum class View : std::uint8_t { Front, Side };
 
 // A triangle as the view sees it: its corners right and up, how near each is, and its colour.
@@ -274,18 +276,18 @@ CityGrammar::Rgb8 Shaded(CityGrammar::Rgb8 colour, const std::array<float, 3>& n
         .mRed = shade(colour.mRed), .mGreen = shade(colour.mGreen), .mBlue = shade(colour.mBlue)};
 }
 
-// The houses side by side, as `view` sees them, with metres to the right and up: each pixel takes
-// the colour of the nearest triangle that faces the view, from 2 x 2 samples. Sorting whole
+// The buildings side by side, as `view` sees them, with metres to the right and up: each pixel
+// takes the colour of the nearest triangle that faces the view, from 2 x 2 samples. Sorting whole
 // triangles from back to front can't do, because solar panels and dormers lie over triangles of
 // the roof that are far larger than they.
-CityGrammar::PlanImage PictureOf(const std::vector<MadeHouse>& houses, View view,
-                                 const std::vector<Piece> MadeHouse::* pieces) {
+CityGrammar::PlanImage PictureOf(const std::vector<MadeBuilding>& buildings, View view,
+                                 const std::vector<Piece> MadeBuilding::* pieces) {
     std::vector<Seen> seen;
     double offsetM = 0.0;
     double highestM = 0.0;
-    for (const MadeHouse& house : houses) {
-        const auto [widthM, depthM] = SizeOf(house.mExample.mBuilding);
-        for (const Piece& piece : house.*pieces) {
+    for (const MadeBuilding& building : buildings) {
+        const auto [widthM, depthM] = SizeOf(building.mExample.mBuilding);
+        for (const Piece& piece : building.*pieces) {
             for (const auto& triangle : piece.mTriangles) {
                 const std::array<float, 3>& normal = piece.mPoints[triangle[0]].mNormal;
                 // From the south the view looks north, along -z; from the east, west, along -x.
@@ -410,37 +412,37 @@ void WritePicture(const CityGrammar::PlanImage& image, const std::string& path) 
     std::cout << "Wrote " << path << "\n";
 }
 
-// Makes the gables and roofs of 10,000 houses of the ticket with 4 dormers at the street and a
+// Makes the gables and roofs of 10,000 buildings of the ticket with 4 dormers at the street and a
 // chimney behind, each with an Evaluator of its own as each building would have, and says how long
 // that took. The mesh of the walls and the roof is made once, before the clock starts.
-void TimeHouses() {
-    const Example example{.mName = "house of the ticket",
-                          .mBuilding = ExampleHouses::TicketHouse(1.05),
-                          .mBuildings = ExampleHouses::DormersAndChimney(),
-                          .mHeights = ExampleHouses::TicketHeights(),
+void TimeBuildings() {
+    const Example example{.mName = "building of the ticket",
+                          .mBuilding = WholeBuildings::TicketBuilding(1.05),
+                          .mBuildings = WholeBuildings::DormersAndChimney(),
+                          .mHeights = WholeBuildings::TicketHeights(),
                           .mLook = ExampleWalls::Look()};
     const RuleFile file = FileOf(example);
     const BuildingMesh mesh = CityGrammar::Detail::MakeBuildingMesh(example.mBuilding);
     const auto facts = ExampleWalls::BuildingFacts(example.mHeights);
     std::size_t triangles = 0;
     const auto start = std::chrono::steady_clock::now();
-    for (std::size_t i = 0; i < kTimedHouses; ++i) {
+    for (std::size_t i = 0; i < kTimedBuildings; ++i) {
         CityGrammar::Detail::Evaluator evaluator(file, 0, ExampleWalls::kSeed);
         const CityGrammar::Result<FacadeMesh> made = CityGrammar::Detail::MakeGablesAndRoof(
             example.mBuilding, mesh, evaluator, file.mDistrictKinds.at(0), facts, example.mLook,
-            ExampleHouses::HousePlace(i), LevelOfDetail::Full);
+            WholeBuildings::BuildingPlace(i), LevelOfDetail::Full);
         triangles += made ? made->mTriangles.size() : 0;
     }
     const auto end = std::chrono::steady_clock::now();
     const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
-    std::cout << "Made the gables and roofs of " << kTimedHouses
-              << " houses of the ticket with 4 dormers and a chimney, with " << triangles
+    std::cout << "Made the gables and roofs of " << kTimedBuildings
+              << " buildings of the ticket with 4 dormers and a chimney, with " << triangles
               << " triangles, in " << milliseconds.count() << " ms on one thread\n";
 }
 
 int Run(const std::vector<std::string>& arguments) {
-    const std::vector<MadeHouse> houses = MakeHouses();
-    const GlbScene scene = SceneOf(houses);
+    const std::vector<MadeBuilding> buildings = MakeBuildings();
+    const GlbScene scene = SceneOf(buildings);
     const CityGrammar::Result<std::vector<std::uint8_t>> bytes =
         CityGrammar::Detail::EncodeGlb(scene);
     if (!bytes) {
@@ -458,22 +460,22 @@ int Run(const std::vector<std::string>& arguments) {
     for (const GlbMesh& mesh : scene.mMeshes) {
         triangles += mesh.mTriangles.size();
     }
-    std::cout << "Wrote " << scene.mMeshes.size() << " houses, " << triangles << " triangles, to "
-              << arguments[1] << "\n";
+    std::cout << "Wrote " << scene.mMeshes.size() << " buildings, " << triangles
+              << " triangles, to " << arguments[1] << "\n";
     for (std::size_t i = 2; i < arguments.size(); ++i) {
         if (arguments[i] == "pictures" && i + 1 < arguments.size()) {
             const std::string& beginning = arguments[++i];
             for (const auto& [view, name] :
                  {std::pair{View::Front, "-front"}, std::pair{View::Side, "-side"}}) {
-                WritePicture(PictureOf(houses, view, &MadeHouse::mBefore),
+                WritePicture(PictureOf(buildings, view, &MadeBuilding::mBefore),
                              beginning + name + "-before.png");
-                WritePicture(PictureOf(houses, view, &MadeHouse::mFull),
+                WritePicture(PictureOf(buildings, view, &MadeBuilding::mFull),
                              beginning + name + "-full.png");
-                WritePicture(PictureOf(houses, view, &MadeHouse::mSimpler),
+                WritePicture(PictureOf(buildings, view, &MadeBuilding::mSimpler),
                              beginning + name + "-simpler.png");
             }
         } else if (arguments[i] == "time") {
-            TimeHouses();
+            TimeBuildings();
         } else {
             std::cerr << "Unknown argument: " << arguments[i] << "\n";
             return 2;
@@ -488,16 +490,16 @@ int main(int argc, char** argv) {
     try {
         const std::vector<std::string> arguments(argv, argv + argc);
         if (arguments.size() < 2) {
-            std::cerr
-                << "Usage: city-grammar-houses-glb <file.glb> [pictures <beginning>] [time]\n";
+            std::cerr << "Usage: city-grammar-whole-buildings-glb <file.glb> [pictures "
+                         "<beginning>] [time]\n";
             return 2;
         }
         return Run(arguments);
     } catch (const std::exception& error) {
-        std::cerr << "city-grammar-houses-glb: " << error.what() << "\n";
+        std::cerr << "city-grammar-whole-buildings-glb: " << error.what() << "\n";
         return 1;
     } catch (...) {
-        std::cerr << "city-grammar-houses-glb: failed\n";
+        std::cerr << "city-grammar-whole-buildings-glb: failed\n";
         return 1;
     }
 }

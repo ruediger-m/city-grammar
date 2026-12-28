@@ -18,9 +18,9 @@
 #include <utility>
 #include <vector>
 
-// Whole houses with the rules of `buildings` on their walls, gables and roofs, which the tests of
-// gables and roofs check and the GLB tool writes side by side.
-namespace ExampleHouses {
+// Whole buildings with the rules of `buildings` on their walls, gables and roofs, which the tests
+// of gables and roofs check and the GLB tool writes side by side.
+namespace WholeBuildings {
 
 using CityGrammar::Result;
 using CityGrammar::Detail::Building;
@@ -63,19 +63,19 @@ inline Building Make(Ring outline, std::vector<EdgeSide> sides, RoofKind roof, d
             .mZero = GridPoint{}};
 }
 
-/// The house of the ticket: 10 m along the street, which is to the south, and 8 m deep, with its
+/// The building of the ticket: 10 m along the street, which is to the south, and 8 m deep, with its
 /// eaves at 5 m and its ridge along the street.
-inline Building TicketHouse(double slope, RoofKind roof = RoofKind::Gabled) {
+inline Building TicketBuilding(double slope, RoofKind roof = RoofKind::Gabled) {
     return Make(SkeletonOutlines::Rectangle(0.0, 0.0, 10.0, 8.0), StreetFirst(4), roof, slope, 5.0);
 }
 
-/// The heights of the storeys of the house of the ticket: its top storey ends at its eaves.
+/// The heights of the storeys of the building of the ticket: its top storey ends at its eaves.
 inline Heights TicketHeights() {
     return {.mBaseM = 0.5, .mGroundFloorM = 3.0, .mStoreyM = 1.5, .mStoreys = 2.0};
 }
 
 /// The place of the building numbered `building` on one Lot.
-inline Place HousePlace(std::size_t building = 0) {
+inline Place BuildingPlace(std::size_t building = 0) {
     const std::uint64_t key = CityGrammar::Detail::KeyOfRepeatedPart(0, 0, building);
     return Place{.mBuilding = key, .mPiece = key};
 }
@@ -86,13 +86,13 @@ inline Result<FacadeMesh> GablesAndRoofOf(const RuleFile& file, const Building& 
                                           const BuildingMesh& mesh, const FactValues& facts,
                                           const BuildingLook& look,
                                           LevelOfDetail detail = LevelOfDetail::Full,
-                                          const Place& place = HousePlace()) {
+                                          const Place& place = BuildingPlace()) {
     Evaluator evaluator(file, 0, ExampleWalls::kSeed);
     return CityGrammar::Detail::MakeGablesAndRoof(
         building, mesh, evaluator, file.mDistrictKinds.at(0), facts, look, place, detail);
 }
 
-/// A house to look at: its building, the rules of `buildings` and its look.
+/// A building to look at: its building, the rules of `buildings` and its look.
 struct Example {
     std::string mName;
     Building mBuilding;
@@ -101,15 +101,15 @@ struct Example {
     BuildingLook mLook;
 };
 
-/// The rules of the house of the ticket with 4 dormers at the street and a chimney behind.
+/// The rules of the building of the ticket with 4 dormers at the street and a chimney behind.
 inline std::string DormersAndChimney() {
     return "StreetRoof = \"across { repeat 2.5: Dormer }\"\n"
            "CourtyardRoof = \"across { rest: Plain | 2: Chimney | rest: Plain }\"";
 }
 
-/// The houses the GLB tool writes: a tenement with a mansard and a row of dormers, a village house
-/// with timber framing in its gables and a chimney, a house with solar panels, and a hipped house
-/// with dormers.
+/// The buildings the GLB tool writes: a tenement with a mansard and a row of dormers, a village
+/// house with timber framing in its gables and a chimney, a building with solar panels, and a
+/// hipped building with dormers.
 inline std::vector<Example> All() {
     std::vector<Example> all;
     BuildingLook slate = ExampleWalls::Look();
@@ -148,8 +148,8 @@ inline std::vector<Example> All() {
              "CourtyardRoof = \"across { rest: Plain | 2: Chimney | 2: Plain }\"",
          .mHeights = {.mBaseM = 0.4, .mGroundFloorM = 2.8, .mStoreyM = 2.7, .mStoreys = 2.0},
          .mLook = ExampleWalls::Look("dark_frame", 0.9, 1.2, 0.8)});
-    all.push_back({.mName = "house with solar panels",
-                   .mBuilding = TicketHouse(0.75),
+    all.push_back({.mName = "building with solar panels",
+                   .mBuilding = TicketBuilding(0.75),
                    .mBuildings = "StreetWall = \"up { 0.5: Plain | 3: Ground | rest: Floor }\"\n"
                                  "Ground = \"across { repeat 2.5: Window }\"\n"
                                  "Floor = \"across { repeat 2.5: Window }\"\n"
@@ -160,7 +160,7 @@ inline std::vector<Example> All() {
                    .mHeights = TicketHeights(),
                    .mLook = ExampleWalls::Look("white_frame", 0.9, 1.25, 0.75)});
     all.push_back(
-        {.mName = "hipped house with dormers",
+        {.mName = "hipped building with dormers",
          .mBuilding = Make(SkeletonOutlines::Rectangle(0.0, 0.0, 12.0, 10.0), StreetFirst(4),
                            RoofKind::Hipped, 0.9, 6.5),
          .mBuildings = "StreetWall = \"up { 0.5: Plain | 3: Ground | rest: Floor }\"\n"
@@ -174,4 +174,4 @@ inline std::vector<Example> All() {
     return all;
 }
 
-} // namespace ExampleHouses
+} // namespace WholeBuildings

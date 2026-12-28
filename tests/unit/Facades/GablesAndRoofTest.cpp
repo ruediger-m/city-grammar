@@ -7,9 +7,9 @@
 #include "Rules/BuildingLook.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/RuleFile.hpp"
-#include "unit/Facades/ExampleHouses.hpp"
 #include "unit/Facades/ExampleWalls.hpp"
 #include "unit/Facades/FacadeChecks.hpp"
+#include "unit/Facades/WholeBuildings.hpp"
 #include "unit/Roofs/SkeletonOutlines.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -49,9 +49,6 @@ using CityGrammar::Detail::ReadRuleFile;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::RoofKind;
 using CityGrammar::Detail::RuleFile;
-using ExampleHouses::HousePlace;
-using ExampleHouses::TicketHeights;
-using ExampleHouses::TicketHouse;
 using ExampleWalls::BuildingFacts;
 using ExampleWalls::ColourIndex;
 using ExampleWalls::Look;
@@ -61,17 +58,20 @@ using FacadeChecks::ReadBuildings;
 using FacadeChecks::Turned;
 using SkeletonOutlines::At;
 using SkeletonOutlines::Rectangle;
+using WholeBuildings::BuildingPlace;
+using WholeBuildings::TicketBuilding;
+using WholeBuildings::TicketHeights;
 
 namespace {
 
 // What MakeGablesAndRoof makes of `building`, failing the test on a mistake or a fault of the mesh.
 FacadeMesh Made(const RuleFile& file, const Building& building,
                 LevelOfDetail detail = LevelOfDetail::Full, const BuildingLook& look = Look(),
-                const Place& place = HousePlace(),
+                const Place& place = BuildingPlace(),
                 const FactValues& facts = BuildingFacts(TicketHeights())) {
     const BuildingMesh mesh = MakeBuildingMesh(building);
     Result<FacadeMesh> made =
-        ExampleHouses::GablesAndRoofOf(file, building, mesh, facts, look, detail, place);
+        WholeBuildings::GablesAndRoofOf(file, building, mesh, facts, look, detail, place);
     if (!made.has_value()) {
         ADD_FAILURE() << made.error().mMessage;
         return {};
@@ -195,10 +195,10 @@ constexpr double kNear = 1e-4;
 
 // ---- Dormers
 
-TEST(GablesAndRoof, PutsFourDormersAtTheStreetOfTheHouseOfTheTicket) {
+TEST(GablesAndRoof, PutsFourDormersAtTheStreetOfTheBuildingOfTheTicket) {
     const std::string rules = "StreetRoof = \"across { repeat 2.5: Dormer }\"";
     for (const double slope : {1.05, 0.75}) {
-        const FacadeMesh mesh = Made(rules, TicketHouse(slope));
+        const FacadeMesh mesh = Made(rules, TicketBuilding(slope));
         const std::vector<Box> fronts = DormerFronts(mesh);
         ASSERT_EQ(fronts.size(), 4U) << slope;
         for (std::size_t i = 0; i < fronts.size(); ++i) {
@@ -219,13 +219,13 @@ TEST(GablesAndRoof, PutsFourDormersAtTheStreetOfTheHouseOfTheTicket) {
             EXPECT_LT(-point.mPosition[2], 4.0F);
         }
     }
-    EXPECT_TRUE(DormerFronts(Made(rules, TicketHouse(0.6))).empty());
+    EXPECT_TRUE(DormerFronts(Made(rules, TicketBuilding(0.6))).empty());
 }
 
 TEST(GablesAndRoof, MakesADormerInBothLevels) {
     const std::string rules = "StreetRoof = \"across { rest: Plain | 4: Dormer | rest: Plain }\"";
-    const FacadeMesh full = Made(rules, TicketHouse(1.05));
-    const FacadeMesh simpler = Made(rules, TicketHouse(1.05), LevelOfDetail::Simpler);
+    const FacadeMesh full = Made(rules, TicketBuilding(1.05));
+    const FacadeMesh simpler = Made(rules, TicketBuilding(1.05), LevelOfDetail::Simpler);
     for (const FacadeMesh* mesh : {&full, &simpler}) {
         const bool isFull = mesh == &full;
         // Half as wide as its piece, from 4 m to 6 m: 1.6 m at most.
@@ -263,8 +263,8 @@ TEST(GablesAndRoof, GivesADormerOnASlateRoofSlateWalls) {
     BuildingLook look = Look();
     look.mRoofColour = ColourIndex("slate");
     const FacadeMesh mesh =
-        Made("StreetRoof = \"across { rest: Plain | 4: Dormer | rest: Plain }\"", TicketHouse(1.05),
-             LevelOfDetail::Full, look);
+        Made("StreetRoof = \"across { rest: Plain | 4: Dormer | rest: Plain }\"",
+             TicketBuilding(1.05), LevelOfDetail::Full, look);
     EXPECT_EQ(DormerFronts(mesh, "slate").size(), 1U);
     EXPECT_EQ(Count(mesh, "slate"), 5U);
     EXPECT_EQ(Count(mesh, "white"), 0U);
@@ -274,11 +274,11 @@ TEST(GablesAndRoof, LeavesOutADormerWithoutRoomBesideIt) {
     // At the gable's end, a dormer 1.3 m wide needs a piece 1.9 m wide for 0.3 m of room.
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
         EXPECT_EQ(DormerFronts(Made("StreetRoof = \"across { 1.92: Dormer | rest: Plain }\"",
-                                    TicketHouse(1.05), detail))
+                                    TicketBuilding(1.05), detail))
                       .size(),
                   1U);
         EXPECT_TRUE(DormerFronts(Made("StreetRoof = \"across { 1.88: Dormer | rest: Plain }\"",
-                                      TicketHouse(1.05), detail))
+                                      TicketBuilding(1.05), detail))
                         .empty());
     }
 }
@@ -286,13 +286,13 @@ TEST(GablesAndRoof, LeavesOutADormerWithoutRoomBesideIt) {
 TEST(GablesAndRoof, LeavesOutADormerWhoseRidgeDoesNotMeetItsSide) {
     // With a slope of 0.65 the roof's ridge is 2.6 m above the eaves, and the dormer's 0.78 m +
     // 1.95 m: its ridge would run over the roof's.
-    EXPECT_TRUE(DormerFronts(Made("StreetRoof = \"Dormer\"", TicketHouse(0.65))).empty());
-    EXPECT_EQ(DormerFronts(Made("StreetRoof = \"Dormer\"", TicketHouse(0.7))).size(), 1U);
+    EXPECT_TRUE(DormerFronts(Made("StreetRoof = \"Dormer\"", TicketBuilding(0.65))).empty());
+    EXPECT_EQ(DormerFronts(Made("StreetRoof = \"Dormer\"", TicketBuilding(0.7))).size(), 1U);
 }
 
 TEST(GablesAndRoof, StandsDormersOnAMansard) {
-    const Building building = ExampleHouses::Make(
-        Rectangle(0.0, 0.0, 18.0, 12.5), ExampleHouses::RowHouse(), RoofKind::Mansard, 1.0, 15.0);
+    const Building building = WholeBuildings::Make(
+        Rectangle(0.0, 0.0, 18.0, 12.5), WholeBuildings::RowHouse(), RoofKind::Mansard, 1.0, 15.0);
     const FacadeMesh mesh = Made(
         "StreetRoof = \"across { repeat 2.7: Dormer }\"\nCourtyardRoof = \"StreetRoof\"", building);
     const std::vector<Box> fronts = DormerFronts(mesh);
@@ -321,8 +321,8 @@ TEST(GablesAndRoof, StandsDormersOnBothSidesOfARoofSteepToTheStreet) {
     // 20 m deep: on a building less deep, the steep face at the street ends below 2.9 m, and the
     // dormer's ridge would meet the face behind.
     const Building building =
-        ExampleHouses::Make(Rectangle(0.0, 0.0, 18.0, 20.0), ExampleHouses::RowHouse(),
-                            RoofKind::SteepToStreet, 1.0, 15.0);
+        WholeBuildings::Make(Rectangle(0.0, 0.0, 18.0, 20.0), WholeBuildings::RowHouse(),
+                             RoofKind::SteepToStreet, 1.0, 15.0);
     const FacadeMesh mesh = Made(
         "StreetRoof = \"across { repeat 3: Dormer }\"\nCourtyardRoof = \"StreetRoof\"", building);
     const std::vector<Box> fronts = DormerFronts(mesh);
@@ -342,15 +342,16 @@ TEST(GablesAndRoof, StandsDormersOnBothSidesOfARoofSteepToTheStreet) {
     }
     // At 12.5 m deep, the street side has none.
     const Building shallow =
-        ExampleHouses::Make(Rectangle(0.0, 0.0, 18.0, 12.5), ExampleHouses::RowHouse(),
-                            RoofKind::SteepToStreet, 1.0, 15.0);
+        WholeBuildings::Make(Rectangle(0.0, 0.0, 18.0, 12.5), WholeBuildings::RowHouse(),
+                             RoofKind::SteepToStreet, 1.0, 15.0);
     EXPECT_TRUE(
         DormerFronts(Made("StreetRoof = \"across { repeat 3: Dormer }\"", shallow)).empty());
 }
 
 TEST(GablesAndRoof, StandsDormersOnAHippedRoofWithoutReachingOverTheHip) {
-    const Building building = ExampleHouses::Make(
-        Rectangle(0.0, 0.0, 12.0, 10.0), ExampleHouses::StreetFirst(4), RoofKind::Hipped, 0.9, 6.0);
+    const Building building =
+        WholeBuildings::Make(Rectangle(0.0, 0.0, 12.0, 10.0), WholeBuildings::StreetFirst(4),
+                             RoofKind::Hipped, 0.9, 6.0);
     const FacadeMesh mesh = Made("StreetRoof = \"across { repeat 2.5: Dormer }\"", building);
     // Of four pieces 3 m wide, the outer two would reach over the hips.
     const std::vector<Box> fronts = DormerFronts(mesh);
@@ -370,8 +371,8 @@ TEST(GablesAndRoof, GivesABuildingTheDormersOfTheRoofItGot) {
     // A mansard on three corners can't be made: the building gets a hipped roof with a slope of
     // 0.65, and its dormers stand 1.2 m from the wall.
     const Building building =
-        ExampleHouses::Make({At(0, 0), At(24, 0), At(0, 18)}, ExampleHouses::StreetFirst(3),
-                            RoofKind::Mansard, 1.0, 5.0);
+        WholeBuildings::Make({At(0, 0), At(24, 0), At(0, 18)}, WholeBuildings::StreetFirst(3),
+                             RoofKind::Mansard, 1.0, 5.0);
     const FacadeMesh mesh =
         Made("StreetRoof = \"across { 6: Plain | 4: Dormer | rest: Plain }\"", building);
     const std::vector<Box> fronts = DormerFronts(mesh);
@@ -382,11 +383,11 @@ TEST(GablesAndRoof, GivesABuildingTheDormersOfTheRoofItGot) {
 
 // ---- Chimneys
 
-TEST(GablesAndRoof, PutsOneChimneyBehindTheHouseOfTheTicket) {
+TEST(GablesAndRoof, PutsOneChimneyBehindTheBuildingOfTheTicket) {
     const std::string rules =
         "CourtyardRoof = \"across { rest: Plain | 2: Chimney | rest: Plain }\"";
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
-        const FacadeMesh mesh = Made(rules, TicketHouse(1.05), detail);
+        const FacadeMesh mesh = Made(rules, TicketBuilding(1.05), detail);
         const std::vector<Box> chimney = BoxesOf(mesh, "chimney");
         // Four sides and a top.
         ASSERT_EQ(chimney.size(), 5U);
@@ -432,12 +433,12 @@ TEST(GablesAndRoof, LeavesOutAChimneyThatDoesNotFitItsPiece) {
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
         EXPECT_EQ(Count(Made("CourtyardRoof = \"across { rest: Plain | 0.7: Chimney | rest: Plain "
                              "}\"",
-                             TicketHouse(1.05), detail),
+                             TicketBuilding(1.05), detail),
                         "chimney"),
                   5U);
         EXPECT_EQ(Count(Made("CourtyardRoof = \"across { rest: Plain | 0.69: Chimney | rest: "
                              "Plain }\"",
-                             TicketHouse(1.05), detail),
+                             TicketBuilding(1.05), detail),
                         "chimney"),
                   0U);
     }
@@ -447,7 +448,7 @@ TEST(GablesAndRoof, MovesAChimneyNearerTheWallWhenItsPieceEndsBefore) {
     const FacadeMesh mesh =
         Made("CourtyardRoof = \"up { 2: Low | rest: Plain }\"\nLow = \"across { rest: Plain | 1: "
              "Chimney | rest: Plain }\"",
-             TicketHouse(1.05));
+             TicketBuilding(1.05));
     const std::vector<Box> chimney = BoxesOf(mesh, "chimney");
     ASSERT_EQ(chimney.size(), 5U);
     double south = 1e9;
@@ -459,7 +460,7 @@ TEST(GablesAndRoof, MovesAChimneyNearerTheWallWhenItsPieceEndsBefore) {
     // A piece shallower than the chimney has none.
     EXPECT_EQ(Count(Made("CourtyardRoof = \"up { 0.4: Low | rest: Plain }\"\nLow = \"across { "
                          "rest: Plain | 1: Chimney | rest: Plain }\"",
-                         TicketHouse(1.05)),
+                         TicketBuilding(1.05)),
                     "chimney"),
               0U);
 }
@@ -468,7 +469,7 @@ TEST(GablesAndRoof, MovesAChimneyNearerTheWallWhenItsPieceEndsBefore) {
 
 namespace {
 
-// The house of the ticket turned by `quarters` right angles counter-clockwise about its middle,
+// The building of the ticket turned by `quarters` right angles counter-clockwise about its middle,
 // with the same edges at the street.
 Building Turned(const Building& building, int quarters) {
     Building turned = building;
@@ -482,7 +483,7 @@ Building Turned(const Building& building, int quarters) {
 
 TEST(GablesAndRoof, LaysSolarPanelsOnlyOnTheSouthernSide) {
     const std::string rules = "StreetRoof = \"SolarPanels\"\nCourtyardRoof = \"SolarPanels\"";
-    const FacadeMesh mesh = Made(rules, TicketHouse(0.75));
+    const FacadeMesh mesh = Made(rules, TicketBuilding(0.75));
     const std::vector<Box> panels = BoxesOf(mesh, "solar");
     ASSERT_EQ(panels.size(), 16U);
     std::set<long> rows;
@@ -502,17 +503,17 @@ TEST(GablesAndRoof, LaysSolarPanelsOnlyOnTheSouthernSide) {
     EXPECT_NEAR(static_cast<double>(*columns.begin()) / 1000.0, 0.64, 1e-3);
     EXPECT_NEAR(static_cast<double>(*rows.begin()) / 1000.0, (2.5 - 1.74) / 1.25, 1e-3);
 
-    const FacadeMesh simpler = Made(rules, TicketHouse(0.75), LevelOfDetail::Simpler);
+    const FacadeMesh simpler = Made(rules, TicketBuilding(0.75), LevelOfDetail::Simpler);
     const std::vector<Box> block = BoxesOf(simpler, "solar");
     ASSERT_EQ(block.size(), 1U);
     EXPECT_NEAR(block[0].mMinEast, 0.64, kNear);
     EXPECT_NEAR(block[0].mMaxEast, 9.36, kNear);
 }
 
-TEST(GablesAndRoof, LaysSolarPanelsOnOneSideOnlyHoweverTheHouseIsTurned) {
+TEST(GablesAndRoof, LaysSolarPanelsOnOneSideOnlyHoweverTheBuildingIsTurned) {
     const std::string rules = "StreetRoof = \"SolarPanels\"\nCourtyardRoof = \"SolarPanels\"";
     for (int quarters = 1; quarters < 4; ++quarters) {
-        const FacadeMesh mesh = Made(rules, Turned(TicketHouse(0.75), quarters));
+        const FacadeMesh mesh = Made(rules, Turned(TicketBuilding(0.75), quarters));
         const std::vector<Box> panels = BoxesOf(mesh, "solar");
         ASSERT_EQ(panels.size(), 16U) << quarters;
         for (const Box& panel : panels) {
@@ -534,30 +535,30 @@ TEST(GablesAndRoof, LaysSolarPanelsWhereTheyOnlyJustFit) {
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
         const FacadeMesh fits =
             Made("StreetRoof = \"across { rest: Plain | 1.03: SolarPanels | rest: Plain }\"",
-                 TicketHouse(0.75), detail);
+                 TicketBuilding(0.75), detail);
         const std::vector<Box> panels = BoxesOf(fits, "solar");
         ASSERT_EQ(panels.size(), detail == LevelOfDetail::Full ? 2U : 1U);
         EXPECT_NEAR(panels[0].mMaxEast - panels[0].mMinEast, 1.02, kNear);
         EXPECT_EQ(Count(Made("StreetRoof = \"across { rest: Plain | 1.01: SolarPanels | rest: "
                              "Plain }\"",
-                             TicketHouse(0.75), detail),
+                             TicketBuilding(0.75), detail),
                         "solar"),
                   0U);
         // 0.5 m from the gable's end, in the middle of its piece.
         EXPECT_EQ(Count(Made("StreetRoof = \"across { 2.03: SolarPanels | rest: Plain }\"",
-                             TicketHouse(0.75), detail),
+                             TicketBuilding(0.75), detail),
                         "solar"),
                   detail == LevelOfDetail::Full ? 2U : 1U);
         EXPECT_EQ(Count(Made("StreetRoof = \"across { 2.01: SolarPanels | rest: Plain }\"",
-                             TicketHouse(0.75), detail),
+                             TicketBuilding(0.75), detail),
                         "solar"),
                   0U);
     }
 }
 
 TEST(GablesAndRoof, LaysSolarPanelsOnTheLowerSlopeOfAMansard) {
-    const Building building = ExampleHouses::Make(
-        Rectangle(0.0, 0.0, 18.0, 12.5), ExampleHouses::RowHouse(), RoofKind::Mansard, 1.0, 15.0);
+    const Building building = WholeBuildings::Make(
+        Rectangle(0.0, 0.0, 18.0, 12.5), WholeBuildings::RowHouse(), RoofKind::Mansard, 1.0, 15.0);
     const FacadeMesh mesh = Made("StreetRoof = \"SolarPanels\"", building);
     const std::vector<Box> panels = BoxesOf(mesh, "solar");
     // The lower slope is 1.123 m deep and 3.13 m long, and the side 18 m wide: one row of 15.
@@ -574,7 +575,7 @@ TEST(GablesAndRoof, PutsTheTwoMiddleWindowsInEachGable) {
     const BuildingLook look = Look("white_frame", 0.9, 1.25, 0.75);
     const FacadeMesh mesh = Made("Gable = \"up { 2.4: Floor | rest: Plain }\"\n"
                                  "Floor = \"across { repeat 2: Window }\"",
-                                 TicketHouse(1.05), LevelOfDetail::Full, look);
+                                 TicketBuilding(1.05), LevelOfDetail::Full, look);
     const std::vector<Box> frames = BoxesOf(mesh, "white_frame");
     ASSERT_EQ(frames.size(), 4U);
     std::map<long, std::vector<double>> byGable;
@@ -594,7 +595,7 @@ TEST(GablesAndRoof, PutsTheTwoMiddleWindowsInEachGable) {
 }
 
 TEST(GablesAndRoof, CutsTimberFramingOffAlongTheGable) {
-    const FacadeMesh mesh = Made("Gable = \"TimberWall\"", TicketHouse(1.05));
+    const FacadeMesh mesh = Made("Gable = \"TimberWall\"", TicketBuilding(1.05));
     const std::vector<Box> timber = BoxesOf(mesh, "timber");
     ASSERT_FALSE(timber.empty());
     std::size_t cut = 0;
@@ -621,29 +622,29 @@ TEST(GablesAndRoof, KeepsTheTimberFramingOfAWindowThatDoesNotFitTheGable) {
     // The window, 2.1 m high from 0.85 m above the eaves, reaches up to 2.95 m plus its frame,
     // where the gable is narrower than it in pieces 1 m wide at its ends.
     const FacadeMesh mesh = Made("Gable = \"across { 1: TimberWindow | rest: Plain }\"",
-                                 TicketHouse(1.05), LevelOfDetail::Full, Look("dark_frame"));
+                                 TicketBuilding(1.05), LevelOfDetail::Full, Look("dark_frame"));
     EXPECT_FALSE(BoxesOf(mesh, "timber").empty());
     EXPECT_TRUE(BoxesOf(mesh, "dark_frame").empty());
     EXPECT_TRUE(BoxesOf(mesh, "glass").empty());
     const FacadeMesh middle =
         Made("Gable = \"across { rest: Plain | 2: TimberWindow | rest: Plain }\"",
-             TicketHouse(1.05), LevelOfDetail::Full, Look("dark_frame"));
+             TicketBuilding(1.05), LevelOfDetail::Full, Look("dark_frame"));
     EXPECT_EQ(BoxesOf(middle, "dark_frame").size(), 2U);
 }
 
 TEST(GablesAndRoof, LeavesTheShapesOfARoofPlainInAGable) {
     // `Bay` is a Shape of Placement, which `buildings` can't name.
     EXPECT_TRUE(
-        Made("Gable = \"across { rest: Plain | 2: Dormer | rest: Plain }\"", TicketHouse(1.05))
+        Made("Gable = \"across { rest: Plain | 2: Dormer | rest: Plain }\"", TicketBuilding(1.05))
             .mTriangles.empty());
-    EXPECT_TRUE(Made("Gable = \"Chimney\"", TicketHouse(1.05)).mTriangles.empty());
-    EXPECT_TRUE(Made("Gable = \"SolarPanels\"", TicketHouse(1.05)).mTriangles.empty());
+    EXPECT_TRUE(Made("Gable = \"Chimney\"", TicketBuilding(1.05)).mTriangles.empty());
+    EXPECT_TRUE(Made("Gable = \"SolarPanels\"", TicketBuilding(1.05)).mTriangles.empty());
 }
 
 TEST(GablesAndRoof, LeavesTheShapesOfAWallPlainOnARoof) {
     EXPECT_TRUE(Made("StreetRoof = \"across { repeat 2: Window }\"\n"
                      "CourtyardRoof = \"TimberWall\"",
-                     TicketHouse(1.05))
+                     TicketBuilding(1.05))
                     .mTriangles.empty());
 }
 
@@ -655,7 +656,7 @@ TEST(GablesAndRoof, SetsTheFactsOfTheTopStoreyAndOfWhatTheSurfaceFaces) {
         "do = \"across { rest: Plain | 2: Window | rest: Plain }\" }]\n"
         "StreetRoof = [{ when = \"storey.top and wall.faces is street\", do = \"Chimney\" }]\n"
         "CourtyardRoof = [{ when = \"wall.faces is courtyard\", do = \"Chimney\" }]";
-    const FacadeMesh mesh = Made(rules, TicketHouse(1.05));
+    const FacadeMesh mesh = Made(rules, TicketBuilding(1.05));
     EXPECT_EQ(Count(mesh, "chimney"), 10U);
     EXPECT_EQ(Count(mesh, "white_frame"), 2U);
 }
@@ -666,18 +667,18 @@ TEST(GablesAndRoof, GivesNothingForASharedWallAFlatRoofNoRulesOrWallsAndRoofs) {
     const std::string rules = "Gable = \"across { rest: Plain | 2: Window | rest: Plain }\"\n"
                               "StreetRoof = \"Chimney\"\nCourtyardRoof = \"Chimney\"";
     // The gables of a row house are its shared walls.
-    const Building row = ExampleHouses::Make(
-        Rectangle(0.0, 0.0, 10.0, 8.0), ExampleHouses::RowHouse(), RoofKind::Gabled, 1.05, 5.0);
+    const Building row = WholeBuildings::Make(
+        Rectangle(0.0, 0.0, 10.0, 8.0), WholeBuildings::RowHouse(), RoofKind::Gabled, 1.05, 5.0);
     const FacadeMesh rowMesh = Made(rules, row);
     EXPECT_EQ(Count(rowMesh, "white_frame"), 0U);
     EXPECT_EQ(Count(rowMesh, "chimney"), 10U);
-    // The house of the ticket has both.
-    const FacadeMesh house = Made(rules, TicketHouse(1.05));
-    EXPECT_EQ(Count(house, "white_frame"), 2U);
-    EXPECT_EQ(Count(house, "chimney"), 10U);
-    EXPECT_TRUE(Made(rules, TicketHouse(1.05, RoofKind::Flat)).mTriangles.empty());
-    EXPECT_TRUE(Made(rules, TicketHouse(1.05), LevelOfDetail::WallsAndRoofs).mTriangles.empty());
-    EXPECT_TRUE(Made("StreetWall = \"Window\"", TicketHouse(1.05)).mTriangles.empty());
+    // The building of the ticket has both.
+    const FacadeMesh building = Made(rules, TicketBuilding(1.05));
+    EXPECT_EQ(Count(building, "white_frame"), 2U);
+    EXPECT_EQ(Count(building, "chimney"), 10U);
+    EXPECT_TRUE(Made(rules, TicketBuilding(1.05, RoofKind::Flat)).mTriangles.empty());
+    EXPECT_TRUE(Made(rules, TicketBuilding(1.05), LevelOfDetail::WallsAndRoofs).mTriangles.empty());
+    EXPECT_TRUE(Made("StreetWall = \"Window\"", TicketBuilding(1.05)).mTriangles.empty());
 }
 
 // ---- Keys and Choices
@@ -685,17 +686,17 @@ TEST(GablesAndRoof, GivesNothingForASharedWallAFlatRoofNoRulesOrWallsAndRoofs) {
 namespace {
 
 // For each of 40 buildings, whether the gables over edges 0 and 2 have a window and the sides
-// over edges 1 and 3 a chimney. The house is 10 m along the street and 12 m deep, so its gables
+// over edges 1 and 3 a chimney. The building is 10 m along the street and 12 m deep, so its gables
 // are at the street and the yard.
 std::vector<std::array<bool, 4>> Marks(const RuleFile& file, RoofKind roof) {
-    const Building building = ExampleHouses::Make(Rectangle(0.0, 0.0, 10.0, 12.0),
-                                                  ExampleHouses::StreetFirst(4), roof, 1.05, 5.0);
+    const Building building = WholeBuildings::Make(Rectangle(0.0, 0.0, 10.0, 12.0),
+                                                   WholeBuildings::StreetFirst(4), roof, 1.05, 5.0);
     const BuildingMesh mesh = MakeBuildingMesh(building);
     std::vector<std::array<bool, 4>> marks;
     for (std::size_t i = 0; i < 40; ++i) {
-        const Result<FacadeMesh> made = ExampleHouses::GablesAndRoofOf(
+        const Result<FacadeMesh> made = WholeBuildings::GablesAndRoofOf(
             file, building, mesh, BuildingFacts(TicketHeights()),
-            Look("white_frame", 0.9, 1.25, 0.75), LevelOfDetail::Full, HousePlace(i));
+            Look("white_frame", 0.9, 1.25, 0.75), LevelOfDetail::Full, BuildingPlace(i));
         EXPECT_TRUE(made.has_value());
         std::array<bool, 4> mark{};
         if (made.has_value()) {
@@ -785,8 +786,8 @@ TEST(GablesAndRoof, ReportsRulesThatCallEachOtherWithTheLineOfTheCase) {
         const std::optional<RuleFile> file =
             ReadBuildings(std::string(start) + " = \"Ping\"\nPing = \"Pong\"\nPong = \"Ping\"");
         ASSERT_TRUE(file.has_value());
-        const Building building = TicketHouse(1.05);
-        const Result<FacadeMesh> made = ExampleHouses::GablesAndRoofOf(
+        const Building building = TicketBuilding(1.05);
+        const Result<FacadeMesh> made = WholeBuildings::GablesAndRoofOf(
             *file, building, MakeBuildingMesh(building), BuildingFacts(TicketHeights()), Look());
         ASSERT_FALSE(made.has_value());
         EXPECT_EQ(made.error().mCode, ErrorCode::RuleFileInvalid);
@@ -804,8 +805,8 @@ TEST(GablesAndRoof, ReportsTooManyPartsOnAGableOrASideWithTheirCase) {
         const std::optional<RuleFile> file = ReadBuildings(
             "Other = \"Plain\"\n" + std::string(start) + " = \"across { repeat 0.0005: Plain }\"");
         ASSERT_TRUE(file.has_value());
-        const Building building = TicketHouse(1.05);
-        const Result<FacadeMesh> made = ExampleHouses::GablesAndRoofOf(
+        const Building building = TicketBuilding(1.05);
+        const Result<FacadeMesh> made = WholeBuildings::GablesAndRoofOf(
             *file, building, MakeBuildingMesh(building), BuildingFacts(TicketHeights()), Look());
         ASSERT_FALSE(made.has_value());
         EXPECT_EQ(made.error().mCode, ErrorCode::RuleFileInvalid);
@@ -819,7 +820,7 @@ TEST(GablesAndRoof, ReportsTooManyPartsOnAGableOrASideWithTheirCase) {
     const std::optional<RuleFile> file =
         ReadBuildings("Gable = \"across { repeat 0.001: Plain }\"");
     ASSERT_TRUE(file.has_value());
-    Made(*file, TicketHouse(1.05));
+    Made(*file, TicketBuilding(1.05));
 }
 
 // ---- Geometry
@@ -845,7 +846,7 @@ TEST(GablesAndRoof, GivesABuildingAt45DegreesAndOneFarFromTheZeroPointTheMeshOfO
     };
     for (const double slope : {1.05, 0.75}) {
         // The side at the yard faces south, so that it has the solar panels.
-        const Building along = ExampleHouses::Make(
+        const Building along = WholeBuildings::Make(
             Rectangle(0.0, 0.0, length(a), length(b)),
             {EdgeSide::Other, EdgeSide::Other, EdgeSide::Street, EdgeSide::Other}, RoofKind::Gabled,
             slope, 5.0);
@@ -874,15 +875,15 @@ TEST(GablesAndRoof, GivesABuildingAt45DegreesAndOneFarFromTheZeroPointTheMeshOfO
     }
 }
 
-TEST(GablesAndRoof, MakesTheExampleHousesInBothLevels) {
-    for (const ExampleHouses::Example& example : ExampleHouses::All()) {
+TEST(GablesAndRoof, MakesTheWholeBuildingsInBothLevels) {
+    for (const WholeBuildings::Example& example : WholeBuildings::All()) {
         const std::optional<RuleFile> file = ReadBuildings(example.mBuildings);
         ASSERT_TRUE(file.has_value());
         const FactValues facts = BuildingFacts(example.mHeights);
-        const FacadeMesh full =
-            Made(*file, example.mBuilding, LevelOfDetail::Full, example.mLook, HousePlace(), facts);
+        const FacadeMesh full = Made(*file, example.mBuilding, LevelOfDetail::Full, example.mLook,
+                                     BuildingPlace(), facts);
         const FacadeMesh simpler = Made(*file, example.mBuilding, LevelOfDetail::Simpler,
-                                        example.mLook, HousePlace(), facts);
+                                        example.mLook, BuildingPlace(), facts);
         EXPECT_GT(full.mTriangles.size(), simpler.mTriangles.size()) << example.mName;
         EXPECT_FALSE(simpler.mTriangles.empty()) << example.mName;
     }
