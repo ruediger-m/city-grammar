@@ -291,6 +291,9 @@ enum class Lowest : std::uint8_t {
 using Storeys = std::variant<Calculation, Shares>;
 
 /// A District Kind with everything it takes over from its `based_on`.
+///
+/// A new value that may name a Slider, a choice or a fact also goes into WalkAlwaysCounted in
+/// Rules/Sliders.cpp, or DistrictKindsUsing and AsksAboutRegion miss it.
 struct DistrictKind {
     /// Its name, such as "tenements".
     std::string mName = {};
