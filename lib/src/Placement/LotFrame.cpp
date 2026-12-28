@@ -251,6 +251,9 @@ bool LooksAtStreet(const GridPoint& from, const GridPoint& to, std::span<const R
         return false;
     }
     for (const Footprint& building : buildings) {
+        if (building.mPart == BuildingPart::Bay) {
+            continue;
+        }
         const Ring& outline = building.mOutline;
         for (std::size_t i = 0; i < outline.size(); ++i) {
             const std::optional<double> at =

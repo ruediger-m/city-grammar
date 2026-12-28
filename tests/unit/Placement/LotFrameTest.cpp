@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CornerEdges;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::FrameOfLot;
@@ -140,6 +141,11 @@ TEST(LotFrame, SeesTheStreetFromAWallAcrossNothingButOpenLandOfItsLot) {
     // or against it when the house is a little wider.
     EXPECT_TRUE(sees(barn, 0, {RectangleM(2, 5, 11.9, 15)}));
     EXPECT_FALSE(sees(barn, 0, {RectangleM(2, 5, 12.1, 15)}));
+    // A Bay on the front hides nothing: the front goes on beside it.
+    const std::vector<Footprint> withBay = {
+        Footprint{.mOutline = house},
+        Footprint{.mOutline = RectangleM(5, 3, 9, 5), .mPart = BuildingPart::Bay}};
+    EXPECT_TRUE(LooksAtStreet(house[0], house[1], lot, withBay, reach));
     // A building beyond the street or behind the wall is in nobody's way.
     EXPECT_TRUE(sees(house, 0, {RectangleM(2, -30, 12, -20)}));
 }

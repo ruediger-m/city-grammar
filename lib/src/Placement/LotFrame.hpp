@@ -76,10 +76,11 @@ struct LotFrame {
 /// at a street across nothing but open land of its Lot: the line from the wall's middle, outwards
 /// at right angles to it, leaves the Lot `lot` through an edge at a street (MiddleOnLand on
 /// `reach`), and meets none of the Lot's buildings `buildings` before that. How far away the street
-/// is doesn't matter, and nor do walls on open land. `buildings` may hold the building itself,
-/// whose other walls can stand in the way too. Which edges the line meets is exact. Which of them
-/// comes first is compared as a `double`. Preconditions: `from` and `to` differ, the middle lies
-/// inside `lot`, and every point lies within the grid limit.
+/// is doesn't matter, and nor do walls on open land or Bays, which only stand on a wall.
+/// `buildings` may hold the building itself, whose other walls can stand in the way too. Which
+/// edges the line meets is exact. Which of them comes first is compared as a `double`.
+/// Preconditions: `from` and `to` differ, the middle lies inside `lot`, and every point lies within
+/// the grid limit.
 [[nodiscard]] bool LooksAtStreet(const GridPoint& from, const GridPoint& to,
                                  std::span<const Ring> lot, std::span<const Footprint> buildings,
                                  std::span<const Ring> reach) noexcept;

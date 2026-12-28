@@ -378,20 +378,33 @@ TEST(DistrictPlacement, SharesAWallWithABuildingUpToRoundingAway) {
     const std::int64_t middleEastGu = (from.mEast + to.mEast) / 2;
     ASSERT_EQ(front.mFaces[back], WallFace::Courtyard);
     // An older building north of it, its south side kRoundingGu away, which still touches, and one
-    // unit more, which doesn't.
+    // unit more, which doesn't. A Bay counts only when it stands on another Lot.
     constexpr std::int64_t kOlderEavesGu = 12'345;
-    for (const auto& [gapGu, shared] :
-         {std::pair{kRoundingGu, true}, std::pair{kRoundingGu + 1, false}}) {
-        SCOPED_TRACE(gapGu);
+    struct OlderBuilding {
+        std::int64_t mGapGu = 0;
+        BuildingPart mPart = BuildingPart::MainBuilding;
+        std::uint32_t mLot = 2;
+        bool mShared = false;
+    };
+    const std::array<OlderBuilding, 4> cases = {{
+        {.mGapGu = kRoundingGu, .mShared = true},
+        {.mGapGu = kRoundingGu + 1, .mShared = false},
+        {.mGapGu = 0, .mPart = BuildingPart::Bay, .mLot = 2, .mShared = false},
+        {.mGapGu = 0, .mPart = BuildingPart::Bay, .mLot = 1, .mShared = true},
+    }};
+    for (std::size_t i = 0; i < cases.size(); ++i) {
+        SCOPED_TRACE(i);
+        const auto& [gapGu, part, lot, shared] = cases[i];
         const std::int64_t southGu = from.mNorth + gapGu;
         Layout layout = empty;
         layout.mFootprints.push_back(Footprint{
-            .mLot = 2,
+            .mLot = lot,
             .mOutline = {GridPoint{.mEast = middleEastGu - 1000, .mNorth = southGu},
                          GridPoint{.mEast = middleEastGu + 1000, .mNorth = southGu},
                          GridPoint{.mEast = middleEastGu + 1000, .mNorth = southGu + 2000},
                          GridPoint{.mEast = middleEastGu - 1000, .mNorth = southGu + 2000}},
-            .mEavesHeightGu = kOlderEavesGu});
+            .mEavesHeightGu = kOlderEavesGu,
+            .mPart = part});
         ASSERT_TRUE(PlaceAll(layout, *file, nullptr));
         const Footprint& placed = layout.mFootprints[fronts[0] + 1];
         ASSERT_EQ(placed.mOutline, front.mOutline);
@@ -400,6 +413,35 @@ TEST(DistrictPlacement, SharesAWallWithABuildingUpToRoundingAway) {
                   shared ? std::optional<std::int64_t>(kOlderEavesGu) : std::nullopt);
         EXPECT_EQ(placed.mFaces[back], shared ? WallFace::Neighbour : WallFace::Courtyard);
     }
+}
+
+TEST(DistrictPlacement, KeepsTheFrontWithABayInItsMiddleFreeAndFacingTheStreet) {
+    const std::optional<RuleFile> file =
+        WithPlacement("Lot = \"back { 2: Strip | 12: Front | rest: Green }\"\n"
+                      "Strip = \"across { rest: Green | 6: Bay | rest: Green }\"");
+    ASSERT_TRUE(file.has_value());
+    const std::array<KindSpec, 1> kinds = {
+        KindSpec{.mDistrictKind = "test", .mWidthM = 16, .mDepthM = 40, .mCount = 3}};
+    Layout layout = MakeDistricts("Test", kinds);
+    ASSERT_TRUE(PlaceAll(layout, *file, nullptr));
+    // Lot 1 reaches from east 22 to 38. Its house starts at north 10, and its Bay reaches from
+    // there to the street at north 8.
+    const std::vector<std::size_t> houses = OnLot(layout, 1, BuildingPart::MainBuilding);
+    const std::vector<std::size_t> bays = OnLot(layout, 1, BuildingPart::Bay);
+    ASSERT_EQ(houses.size(), 1U);
+    ASSERT_EQ(bays.size(), 1U);
+    const Footprint& house = layout.mFootprints[houses[0]];
+    const Footprint& bay = layout.mFootprints[bays[0]];
+    const std::size_t front = EdgeNear(house, 30, 10);
+    EXPECT_FALSE(house.mSharedWalls[front]);
+    EXPECT_EQ(house.mNeighbourEavesGu[front], std::nullopt);
+    EXPECT_EQ(house.mFaces[front], WallFace::Street);
+    // The Bay looks at the street in front, and stands against the house behind.
+    EXPECT_EQ(bay.mFaces[EdgeNear(bay, 30, 8)], WallFace::Street);
+    const std::size_t behind = EdgeNear(bay, 30, 10);
+    EXPECT_TRUE(bay.mSharedWalls[behind]);
+    EXPECT_EQ(bay.mNeighbourEavesGu[behind], house.mEavesHeightGu);
+    EXPECT_EQ(bay.mFaces[behind], WallFace::Neighbour);
 }
 
 TEST(DistrictPlacement, TurnsTheFrontOfATenementAtTheStreetToTheStreetAndItsSidesToTheNeighbours) {

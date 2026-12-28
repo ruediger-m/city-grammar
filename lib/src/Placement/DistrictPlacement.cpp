@@ -56,8 +56,7 @@ void FinishFootprints(Layout& layout, std::size_t first, const BoundedRings& rea
     }
     // The Footprints that each new one may share a wall with, in Layout order.
     std::vector<std::vector<std::size_t>> near(footprints.size() - first);
-    // The new Footprints and the older ones near them are grown, so that the work follows the new
-    // Footprints, not the whole Layout.
+    // Only the new Footprints and the older ones near them are grown, not every one of the Layout.
     std::vector<bool> toBeGrown(footprints.size(), false);
     std::fill(toBeGrown.begin() + static_cast<std::ptrdiff_t>(first), toBeGrown.end(), true);
     for (const auto& [a, b] : TouchingPairs(bounds)) {
@@ -105,6 +104,13 @@ void FinishFootprints(Layout& layout, std::size_t first, const BoundedRings& rea
             const GridPoint& from = outline[edge];
             const GridPoint& to = outline[(edge + 1) % edges];
             for (const std::size_t other : near[task]) {
+                // A Bay stands on the wall of its building, which goes on beside it. The Bay's own
+                // wall against the building is a shared one.
+                if (footprints[other].mPart == BuildingPart::Bay &&
+                    footprint.mPart != BuildingPart::Bay &&
+                    footprints[other].mLot == footprint.mLot) {
+                    continue;
+                }
                 if (MiddleOnLand(grown[other], from, to)) {
                     footprint.mSharedWalls[edge] = true;
                     footprint.mNeighbourEavesGu[edge] = footprints[other].mEavesHeightGu;

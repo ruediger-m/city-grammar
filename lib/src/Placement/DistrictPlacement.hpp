@@ -27,7 +27,8 @@ namespace CityGrammar::Detail {
 /// one task each, and works out, one task per new Footprint, for each edge:
 /// - mSharedWalls: whether its middle lies on another Footprint grown by kRoundingGu, the grown
 ///   one's edge included, so that a building kRoundingGu away still touches. The other one can
-///   stand on the same Lot or another, in this District or an older one;
+///   stand on the same Lot or another, in this District or an older one. Only a Bay on the same
+///   Lot doesn't count, except for another Bay: the wall it stands on goes on beside it;
 /// - mNeighbourEavesGu: for a shared edge, the eaves height of that Footprint, the first of them in
 ///   the Layout when there are several; std::nullopt for any other edge;
 /// - mFaces: WallFace::Street when its middle lies on StreetReach, else WallFace::Neighbour when it
