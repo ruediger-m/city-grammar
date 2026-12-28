@@ -66,6 +66,7 @@ add_executable(
     unit/Rules/Utf8Test.cpp
     unit/SvgTest.cpp
     unit/TempFolder.hpp
+    unit/XmlChecks.hpp
 )
 target_include_directories(city-grammar-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # The Rule Files that tests read.

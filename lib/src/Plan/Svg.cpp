@@ -13,6 +13,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -23,6 +24,13 @@ namespace {
 
 Unexpected Malformed(std::string message) {
     return Unexpected(Error{.mCode = ErrorCode::FileWriteFailed, .mMessage = std::move(message)});
+}
+
+// The number of layers, and each one's place among them.
+constexpr std::size_t kLayerCount = static_cast<std::size_t>(PlanLayer::ScaleBar) + 1;
+
+std::size_t LayerIndex(PlanLayer layer) noexcept {
+    return static_cast<std::size_t>(layer);
 }
 
 // Why the Plan can't be written at this size, or empty when it can: RasterisePlan's preconditions,
@@ -48,6 +56,9 @@ std::optional<std::string> PlanProblem(const Plan& plan, std::int32_t sizePx) {
                                "0 or more",
                                shape.mWidthM);
         }
+        if (shape.mLayer && LayerIndex(*shape.mLayer) >= kLayerCount) {
+            return std::string("A shape of the Plan names a layer that doesn't exist");
+        }
         if (!(shape.mOpacity >= 0.0 && shape.mOpacity <= 1.0)) {
             return std::format("A shape of the Plan has an opacity of {}, but needs one from 0 "
                                "to 1",
@@ -63,6 +74,24 @@ std::optional<std::string> PlanProblem(const Plan& plan, std::int32_t sizePx) {
             return std::isfinite(point.mEast) && std::isfinite(point.mNorth);
         })) {
         return std::string("A point of the Plan isn't finite");
+    }
+    // Each layer becomes one group with the layer's name as its id, so its shapes must stand
+    // together.
+    std::array<bool, kLayerCount> ended{};
+    std::optional<PlanLayer> current;
+    for (const Shape& shape : plan.mShapes) {
+        if (shape.mLayer == current) {
+            continue;
+        }
+        if (current) {
+            ended[LayerIndex(*current)] = true;
+        }
+        if (shape.mLayer && ended[LayerIndex(*shape.mLayer)]) {
+            return std::format("The shapes of the layer {} stand in two separate runs, but a "
+                               "layer's shapes must stand next to each other",
+                               LayerName(*shape.mLayer));
+        }
+        current = shape.mLayer;
     }
     return std::nullopt;
 }
@@ -135,16 +164,34 @@ Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan, std::int32_t sizeP
     const std::string y = YText(shown.mNorth + shown.mHeightM);
     const std::string width = NumberText(shown.mWidthM);
     const std::string height = NumberText(shown.mHeightM);
+    // Inkscape's namespace only when a layer needs it, so a Plan without layers stays as it was.
+    const bool hasLayers = std::ranges::any_of(
+        plan.mShapes, [](const Shape& shape) { return shape.mLayer.has_value(); });
     std::string svg = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
     std::format_to(std::back_inserter(svg),
-                   "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"{}\" "
+                   "<svg xmlns=\"http://www.w3.org/2000/svg\"{} version=\"1.1\" width=\"{}\" "
                    "height=\"{}\" viewBox=\"{} {} {} {}\">\n",
+                   hasLayers ? R"( xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape")"
+                             : "",
                    grid.mWidth, grid.mHeight, x, y, width, height);
     std::format_to(std::back_inserter(svg),
                    "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>\n", x, y,
                    width, height, ColourText(plan.mPaper));
 
+    std::optional<PlanLayer> group;
     for (const Shape& shape : plan.mShapes) {
+        if (shape.mLayer != group) {
+            if (group) {
+                svg += "</g>\n";
+            }
+            group = shape.mLayer;
+            if (group) {
+                const std::string_view name = LayerName(*group);
+                std::format_to(std::back_inserter(svg),
+                               "<g id=\"{}\" inkscape:groupmode=\"layer\" inkscape:label=\"{}\">\n",
+                               name, name);
+            }
+        }
         const std::string data = PathData(plan, shape);
         if (data.empty()) {
             continue;
@@ -170,6 +217,9 @@ Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan, std::int32_t sizeP
                            ColourText(shape.mColour), NumberText(shape.mWidthM), opacity, data);
             break;
         }
+    }
+    if (group) {
+        svg += "</g>\n";
     }
     svg += "</svg>\n";
     return std::vector<std::uint8_t>(svg.begin(), svg.end());

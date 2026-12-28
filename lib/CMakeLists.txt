@@ -62,6 +62,8 @@ target_sources(
         src/Plan/Raster.cpp
         src/Plan/Raster.hpp
         src/Plan/RasterisePlan.cpp
+        src/Plan/ScaleBar.cpp
+        src/Plan/ScaleBar.hpp
         src/Plan/Svg.cpp
         src/Roofs/RoofCheck.cpp
         src/Roofs/RoofCheck.hpp
