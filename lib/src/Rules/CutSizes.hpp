@@ -65,7 +65,9 @@ struct SizedPart {
     std::size_t mPart = 0;
     /// For a repeated part, which copy, counted from 0.
     std::optional<std::size_t> mCopy = std::nullopt;
-    /// Its length along the cut, in metres, at least 0. A part of 0 makes nothing.
+    /// Its length along the cut, in metres. It is at least 0 but where the fixed sizes are too
+    /// long by rounding: then an `at least` or repeated part may be below 0 by up to the
+    /// tolerance, as in Placement. A part of 0 or less makes nothing.
     double mSizeM = 0.0;
     /// For `a x b`, b, the size across the cut, in metres, at least 0.
     std::optional<double> mCrossM = std::nullopt;
