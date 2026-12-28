@@ -154,13 +154,13 @@ TEST(Shapes, KeepTheirOrderWithTheShedAfterThePlayground) {
                                                         "Wall", "Church", "Playground", "Shed"}));
 }
 
-TEST(Facts, NameThePartsOfABuildingWithGarageAndShedAtTheEnd) {
+TEST(Facts, NameThePartsOfABuildingWithGarageShedAndBayAtTheEnd) {
     const Fact* part = FindFact("building.part");
     ASSERT_NE(part, nullptr);
     EXPECT_EQ(part->mKind, FactKind::Words);
     EXPECT_EQ(std::vector<std::string_view>(part->mWords.begin(), part->mWords.end()),
               (std::vector<std::string_view>{"main_building", "side_wing", "rear_building",
-                                             "garage", "shed"}));
+                                             "garage", "shed", "bay"}));
 }
 
 TEST(Facts, NameTheRoofOfABuilding) {

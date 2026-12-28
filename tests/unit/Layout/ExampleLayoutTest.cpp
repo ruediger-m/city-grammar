@@ -164,7 +164,7 @@ TEST(ExampleLayout, HasThePartsThatPlacementAdds) {
     // A building of each part, each that isn't a Main Building with the one it belongs to.
     for (const BuildingPart part :
          {BuildingPart::MainBuilding, BuildingPart::SideWing, BuildingPart::RearBuilding,
-          BuildingPart::Garage, BuildingPart::Shed}) {
+          BuildingPart::Garage, BuildingPart::Shed, BuildingPart::Bay}) {
         EXPECT_TRUE(std::ranges::any_of(layout.mFootprints, [part](const Footprint& footprint) {
             return footprint.mPart == part;
         }));

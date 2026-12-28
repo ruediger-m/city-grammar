@@ -53,6 +53,7 @@ struct ColouredColours {
     Rgb8 mLotBorder = {};
     Rgb8 mWall = {};
     Rgb8 mMainBuilding = {};
+    /// A side wing or a bay.
     Rgb8 mSideWing = {};
     Rgb8 mRearBuilding = {};
     /// A garage or a shed.

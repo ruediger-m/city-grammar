@@ -1416,3 +1416,447 @@ TEST(Placement, LeavesOutABuildingOfAWholeBlockJustBeyondTouching) {
     EXPECT_NEAR(AreaSquareM({placed.mFootprints[0].mOutline}), 200.0, 0.01);
     EXPECT_NEAR(LandSquareM(placed), 800.0, 0.01);
 }
+
+namespace {
+
+// The extent of all the Footprints of `placement` along `east` or north, in metres.
+double ExtentM(const LotPlacement& placement, bool east) {
+    Ring all;
+    for (const Footprint& footprint : placement.mFootprints) {
+        all.insert(all.end(), footprint.mOutline.begin(), footprint.mOutline.end());
+    }
+    return all.empty() ? 0.0 : (east ? WidthM(all) : DepthM(all));
+}
+
+// One Lot of `widthM` x `depthM` for the Amenity `amenity`, of the District Kind `kind`.
+Layout AmenityLot(CityGrammar::Detail::AmenityKind amenity, std::int64_t widthM,
+                  std::int64_t depthM, std::string kind = "tenements") {
+    Layout layout = MakeLots({.mDistrictKind = std::move(kind),
+                              .mCount = 1,
+                              .mWidthM = widthM,
+                              .mDepthM = depthM,
+                              .mPartners = false});
+    layout.mLots[0].mAmenity = amenity;
+    return layout;
+}
+
+constexpr CityGrammar::Detail::AmenityKind kChurch = CityGrammar::Detail::AmenityKind::Church;
+
+// The church of the tenements of amenities.toml with `line` as its line of `amenities`, on a Lot
+// of `widthM` x `depthM`.
+LotPlacement ChurchWith(std::string_view line, std::int64_t widthM, std::int64_t depthM) {
+    const std::optional<RuleFile> file = Read(Changed(
+        "amenities.toml",
+        "church      = { one_per = 600,  where = \"square\", width = 26, length = 50 }", line));
+    EXPECT_TRUE(file.has_value());
+    return file.has_value() ? Place(AmenityLot(kChurch, widthM, depthM), 0, *file, Settings())
+                            : LotPlacement{};
+}
+
+} // namespace
+
+TEST(Placement, BuildsAChurchOf26By50MetresAsANaveWithATowerAndTwoArmsThatBelongToIt) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("amenities.toml"));
+    ASSERT_TRUE(file.has_value());
+    // The Lot's longest side, the first in its ring, is its east side, which runs north: the
+    // church's long axis does too, with its tower at the south end.
+    const LotPlacement placed = Place(AmenityLot(kChurch, 40, 60), 0, *file, Settings());
+    ASSERT_EQ(placed.mFootprints.size(), 4U);
+    const Footprint& nave = placed.mFootprints[0];
+    EXPECT_EQ(nave.mPart, BuildingPart::MainBuilding);
+    EXPECT_FALSE(nave.mMainBuilding.has_value());
+    EXPECT_LE(nave.mOutline.size(), 8U);
+    EXPECT_EQ(nave.mPlacedBy.mName, "Lot");
+    for (std::size_t i = 1; i < placed.mFootprints.size(); ++i) {
+        EXPECT_EQ(placed.mFootprints[i].mPart, BuildingPart::SideWing);
+        EXPECT_EQ(placed.mFootprints[i].mMainBuilding, 0U);
+    }
+    // 26 m across its arms and 50 m long, centred on the Lot.
+    EXPECT_NEAR(ExtentM(placed, true), 26.0, 0.01);
+    EXPECT_NEAR(ExtentM(placed, false), 50.0, 0.01);
+    const Footprint& tower = placed.mFootprints[1];
+    EXPECT_NEAR(WidthM(tower.mOutline), 9.6, 0.01);
+    EXPECT_NEAR(DepthM(tower.mOutline), 9.6, 0.01);
+    EXPECT_NEAR(CityGrammar::Detail::GuToMetres(
+                    std::ranges::min(tower.mOutline, {}, &GridPoint::mNorth).mNorth),
+                5.0, 0.01);
+    // w = 0.36 * 26 = 9.36 m: the nave is 33.4 m long and 2w wide up to its choir, which is 7 m
+    // long, 1.5w wide at the nave and 1.2w at its end.
+    const double w = 0.36 * 26.0;
+    EXPECT_NEAR(AreaSquareM({nave.mOutline}), (33.4 * 2.0 * w) + (7.0 * 1.35 * w), 0.05);
+    EXPECT_NEAR(WidthM(nave.mOutline), 2.0 * w, 0.01);
+    // Each arm reaches 0.42 * 26 m along the church and from w to 13 m to its side.
+    for (const std::size_t arm : {2U, 3U}) {
+        EXPECT_NEAR(DepthM(placed.mFootprints[arm].mOutline), 0.42 * 26.0, 0.01);
+        EXPECT_NEAR(WidthM(placed.mFootprints[arm].mOutline), 13.0 - w, 0.01);
+    }
+    // The arms start 0.08 * 50 m from the middle of the church, 5 m + 25 m north of the street.
+    for (const std::size_t arm : {2U, 3U}) {
+        EXPECT_NEAR(
+            CityGrammar::Detail::GuToMetres(
+                std::ranges::min(placed.mFootprints[arm].mOutline, {}, &GridPoint::mNorth).mNorth),
+            30.0 + (0.08 * 50.0), 0.01);
+    }
+    // The tower is twice as high as the nave, and the arms as high.
+    EXPECT_EQ(tower.mEavesHeightGu, 2 * nave.mEavesHeightGu);
+    EXPECT_EQ(placed.mFootprints[2].mEavesHeightGu, nave.mEavesHeightGu);
+    // The rest of the Lot stays green, up to the rounding of the green beside the slanted sides of
+    // the choir.
+    EXPECT_NEAR(LandSquareM(placed), 40.0 * 60.0, 0.05);
+}
+
+TEST(Placement, TurnsAChurchWithTheLongestSideOfItsLot) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("amenities.toml"));
+    ASSERT_TRUE(file.has_value());
+    // Now the south side, at the street, is the longest.
+    const LotPlacement placed = Place(AmenityLot(kChurch, 60, 40), 0, *file, Settings());
+    ASSERT_EQ(placed.mFootprints.size(), 4U);
+    EXPECT_NEAR(ExtentM(placed, true), 50.0, 0.01);
+    EXPECT_NEAR(ExtentM(placed, false), 26.0, 0.01);
+    // On a Lot along a slanted street, its corners off the grid, it is the same church and passes
+    // CheckLayout.
+    const LotPlacement turned =
+        Place(Turned(AmenityLot(kChurch, 60, 40), 3, 4, 5), 0, *file, Settings());
+    ASSERT_EQ(turned.mFootprints.size(), 4U);
+    for (std::size_t i = 0; i < 4; ++i) {
+        EXPECT_NEAR(AreaSquareM({turned.mFootprints[i].mOutline}),
+                    AreaSquareM({placed.mFootprints[i].mOutline}), 0.05);
+    }
+}
+
+TEST(Placement, BuildsAChurch30MetresLongWithoutArms) {
+    const LotPlacement placed = ChurchWith("church = { where = \"square\", length = 30 }", 40, 60);
+    ASSERT_EQ(placed.mFootprints.size(), 2U);
+    EXPECT_EQ(placed.mFootprints[0].mPart, BuildingPart::MainBuilding);
+    EXPECT_EQ(placed.mFootprints[1].mMainBuilding, 0U);
+    // Only a length: the width is half of it, and the nave is 2 * 0.36 * 15 m wide.
+    EXPECT_NEAR(ExtentM(placed, false), 30.0, 0.01);
+    EXPECT_NEAR(ExtentM(placed, true), 0.72 * 15.0, 0.01);
+}
+
+TEST(Placement, SizesAChurchFromItsWidthOrItsAreaAlone) {
+    // Only a width: twice as long. From 40 m on, it has arms.
+    const LotPlacement byWidth = ChurchWith("church = { where = \"square\", width = 20 }", 40, 60);
+    EXPECT_EQ(byWidth.mFootprints.size(), 4U);
+    EXPECT_NEAR(ExtentM(byWidth, true), 20.0, 0.01);
+    EXPECT_NEAR(ExtentM(byWidth, false), 40.0, 0.01);
+    // Only an area: as wide as sqrt(area / 2) and twice as long.
+    const LotPlacement byArea = ChurchWith("church = { where = \"square\", area = 1250 }", 40, 60);
+    EXPECT_NEAR(ExtentM(byArea, true), 25.0, 0.01);
+    EXPECT_NEAR(ExtentM(byArea, false), 50.0, 0.01);
+    // Neither: 26 x 50 m, with the tower as high as `tower_height` says.
+    const LotPlacement plain =
+        ChurchWith("church = { where = \"square\", tower_height = 37 }", 40, 60);
+    ASSERT_EQ(plain.mFootprints.size(), 4U);
+    EXPECT_NEAR(ExtentM(plain, true), 26.0, 0.01);
+    EXPECT_NEAR(ExtentM(plain, false), 50.0, 0.01);
+    EXPECT_EQ(plain.mFootprints[1].mEavesHeightGu, MetresToGu(37.0));
+}
+
+TEST(Placement, BuildsTheTowerOfAChurchTwiceAsHighAsItsNaveWhenTowerHeightGivesNoWalls) {
+    // 0 m, and less than a grid unit, would give the tower walls without a height.
+    for (const std::string_view height : {"0", "0.0004"}) {
+        const LotPlacement placed = ChurchWith(
+            "church = { where = \"square\", tower_height = " + std::string(height) + " }", 40, 60);
+        ASSERT_EQ(placed.mFootprints.size(), 4U) << height;
+        EXPECT_EQ(placed.mFootprints[1].mEavesHeightGu, 2 * placed.mFootprints[0].mEavesHeightGu)
+            << height;
+    }
+    // One grid unit is enough.
+    const LotPlacement low =
+        ChurchWith("church = { where = \"square\", tower_height = 0.0009765625 }", 40, 60);
+    ASSERT_EQ(low.mFootprints.size(), 4U);
+    EXPECT_EQ(low.mFootprints[1].mEavesHeightGu, 1);
+}
+
+TEST(Placement, TriesAChurchThatDoesNotFitSmallerAndKeepsItsLandGreenWhenNothingFits) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("amenities.toml"));
+    ASSERT_TRUE(file.has_value());
+    // 46 m deep: 50 m doesn't fit, 45 m does.
+    const LotPlacement smaller = Place(AmenityLot(kChurch, 30, 46), 0, *file, Settings());
+    ASSERT_EQ(smaller.mFootprints.size(), 4U);
+    EXPECT_NEAR(ExtentM(smaller, false), 45.0, 0.01);
+    EXPECT_NEAR(ExtentM(smaller, true), 0.9 * 26.0, 0.01);
+
+    const LotPlacement none = Place(AmenityLot(kChurch, 12, 20), 0, *file, Settings());
+    EXPECT_TRUE(none.mFootprints.empty());
+    EXPECT_NEAR(AreaSquareM(OfKind(none, OpenLandKind::Green).at(0).mArea), 12.0 * 20.0, 0.01);
+}
+
+TEST(Placement, MovesAChurchThatDoesNotFitFurtherAlongTheNormalOfItsLongAxis) {
+    // The District Kind has no `church` line: 26 x 50 m. Centred on its piece, 20 m deep, it would
+    // reach 3 m beyond the street; moved 3 m, it stands at the street, in its full size.
+    const std::optional<RuleFile> file =
+        WithPlacement("Lot = \"back { 20: Church | rest: Green }\"");
+    ASSERT_TRUE(file.has_value());
+    const LotPlacement placed = Place(
+        MakeLots({.mDistrictKind = "test", .mWidthM = 60, .mDepthM = 40}), 0, *file, Settings());
+    ASSERT_EQ(placed.mFootprints.size(), 4U);
+    EXPECT_NEAR(ExtentM(placed, true), 50.0, 0.01);
+    EXPECT_NEAR(ExtentM(placed, false), 26.0, 0.01);
+    // Its southern arm reaches the street.
+    double southM = 40.0;
+    for (const Footprint& footprint : placed.mFootprints) {
+        southM = std::min(southM,
+                          CityGrammar::Detail::GuToMetres(
+                              std::ranges::min(footprint.mOutline, {}, &GridPoint::mNorth).mNorth));
+    }
+    EXPECT_NEAR(southM, 0.0, 0.01);
+}
+
+TEST(Placement, GivesASchoolLotAMainBuildingByItsAmenity) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("amenities.toml"));
+    ASSERT_TRUE(file.has_value());
+    const LotPlacement placed =
+        Place(AmenityLot(CityGrammar::Detail::AmenityKind::School, 40, 40), 0, *file, Settings());
+    ASSERT_EQ(placed.mFootprints.size(), 1U);
+    EXPECT_EQ(placed.mFootprints[0].mPart, BuildingPart::MainBuilding);
+    EXPECT_EQ(placed.mFootprints[0].mOutline, RectangleM(0, 0, 40, 20));
+    // `storeys` asks for `lot.amenity is school`.
+    EXPECT_EQ(placed.mFootprints[0].mStoreys, 3);
+    EXPECT_EQ(OfKind(placed, OpenLandKind::Playground).size(), 1U);
+}
+
+TEST(Placement, MakesEveryBuildingOnALotWithAnAmenityAMainBuilding) {
+    const std::optional<RuleFile> file =
+        WithPlacement("Lot = \"back { 10: Front | 7: Green | 10: RearBuilding | rest: Green }\"");
+    ASSERT_TRUE(file.has_value());
+    // The Lot is a whole Block, so its buildings keep 6 m apart.
+    const LotPlacement placed = Place(
+        AmenityLot(CityGrammar::Detail::AmenityKind::School, 40, 40, "test"), 0, *file, Settings());
+    ASSERT_EQ(placed.mFootprints.size(), 2U);
+    EXPECT_TRUE(OfPart(placed, BuildingPart::RearBuilding).empty());
+    EXPECT_EQ(OfPart(placed, BuildingPart::MainBuilding).size(), 2U);
+}
+
+namespace {
+
+// Places Lot 0, 30 m wide, with a Front 12 m deep behind a strip 2 m deep at the street, made by
+// the rule `Street`, and the land behind it, made by the rule `Behind`, which by default puts a
+// side wing of 4 x 10 m at its east end. `more` holds more rules. A side wing has 2 storeys and a
+// flat roof, and any other building 4 storeys and a hipped roof.
+LotPlacement WithBays(std::string_view street,
+                      std::string_view behind = "across { rest: Green | 4 x 10: SideWing }",
+                      std::string_view more = {}) {
+    const std::optional<RuleFile> file = WithPlacement(
+        "storeys = [{ when = \"building.part is side_wing\", do = 2 }, { do = 4 }]\n"
+        "roof = [{ when = \"building.part is side_wing\", do = \"flat\" }, { do = \"hipped\" }]\n"
+        "Lot = \"back { 2: Street | 12: Front | rest: Behind }\"\n"
+        "Street = \"" +
+        std::string(street) + "\"\nBehind = \"" + std::string(behind) + "\"\n" + std::string(more));
+    EXPECT_TRUE(file.has_value());
+    return file.has_value()
+               ? Place(MakeLots({.mDistrictKind = "test", .mWidthM = 30}), 0, *file, Settings())
+               : LotPlacement{};
+}
+
+} // namespace
+
+TEST(Placement, BuildsABayOnTheBuildingItTouchesWithItsStoreysHeightsAndRoof) {
+    // The Bay is placed before the Front, which it touches.
+    const LotPlacement placed = WithBays("across { 10: Green | 6: Bay | rest: Green }");
+    ASSERT_EQ(placed.mFootprints.size(), 3U);
+    const Footprint& bay = placed.mFootprints[0];
+    const Footprint& front = placed.mFootprints[1];
+    EXPECT_EQ(bay.mPart, BuildingPart::Bay);
+    EXPECT_EQ(bay.mOutline, RectangleM(10, 0, 16, 2));
+    EXPECT_EQ(bay.mMainBuilding, 1U);
+    EXPECT_EQ(bay.mStoreys, 4);
+    EXPECT_EQ(bay.mStoreys, front.mStoreys);
+    EXPECT_EQ(bay.mEavesHeightGu, front.mEavesHeightGu);
+    EXPECT_EQ(bay.mGroundFloorHeightGu, front.mGroundFloorHeightGu);
+    EXPECT_EQ(bay.mStoreyHeightGu, front.mStoreyHeightGu);
+    EXPECT_EQ(bay.mRoofType, CityGrammar::Detail::RoofType::Hipped);
+    EXPECT_EQ(bay.mRoofPitch, front.mRoofPitch);
+    EXPECT_EQ(bay.mStoreysFrom, front.mStoreysFrom);
+    EXPECT_EQ(bay.mPlacedBy.mName, "Street");
+}
+
+TEST(Placement, GivesABayOnASideWingTheWingsStoreysAndRoofAndItsMainBuilding) {
+    // The Bay, 2 x 3 m, stands 4 m behind the Front, on the west side of the wing, which is placed
+    // after it.
+    const LotPlacement placed =
+        WithBays("Green", "across { rest: Green | 2: Side | 4 x 10: SideWing }",
+                 "Side = \"back { 4: Green | 3: Bay | rest: Green }\"");
+    ASSERT_EQ(placed.mFootprints.size(), 3U);
+    const Footprint& bay = placed.mFootprints[1];
+    const Footprint& wing = placed.mFootprints[2];
+    EXPECT_EQ(bay.mPart, BuildingPart::Bay);
+    EXPECT_EQ(bay.mOutline, RectangleM(24, 18, 26, 21));
+    EXPECT_EQ(wing.mPart, BuildingPart::SideWing);
+    EXPECT_EQ(bay.mMainBuilding, 0U);
+    EXPECT_EQ(bay.mStoreys, 2);
+    EXPECT_EQ(bay.mRoofType, CityGrammar::Detail::RoofType::Flat);
+    EXPECT_EQ(bay.mEavesHeightGu, wing.mEavesHeightGu);
+}
+
+namespace {
+
+// The Footprints of a Bay 6 x 2 m at the street, `gap` metres of green in front of a Front 12 m
+// deep.
+std::vector<Footprint> BayInFrontOf(std::string_view gap) {
+    const std::optional<RuleFile> file = WithPlacement(
+        "Lot = \"back { 2: Street | " + std::string(gap) +
+        ": Green | 12: Front | rest: Green }\"\nStreet = \"across { 10: Green | 6: Bay | rest: "
+        "Green }\"\n");
+    EXPECT_TRUE(file.has_value());
+    return file.has_value()
+               ? Place(MakeLots({.mDistrictKind = "test", .mWidthM = 30}), 0, *file, Settings())
+                     .mFootprints
+               : std::vector<Footprint>{};
+}
+
+} // namespace
+
+TEST(Placement, BuildsABayThatTouchesTheBuildingWithinRounding) {
+    // 2 grid units apart, kRoundingGu: the middle of the Bay's back lies on the Front grown by it.
+    const std::vector<Footprint> footprints = BayInFrontOf("0.001953125");
+    ASSERT_EQ(footprints.size(), 2U);
+    EXPECT_EQ(footprints[0].mPart, BuildingPart::Bay);
+    EXPECT_EQ(footprints[0].mMainBuilding, 1U);
+}
+
+TEST(Placement, LeavesOutABayJustBeyondTouching) {
+    // 3 grid units apart, beyond kRoundingGu: they don't touch.
+    const std::vector<Footprint> footprints = BayInFrontOf("0.0029296875");
+    ASSERT_EQ(footprints.size(), 1U);
+    EXPECT_EQ(footprints[0].mPart, BuildingPart::MainBuilding);
+}
+
+TEST(Placement, LeavesABayThatTouchesNoBuildingOutAndItsLandGreen) {
+    const std::optional<RuleFile> file =
+        WithPlacement("Lot = \"back { 2: Bay | 2: Green | 12: Front | rest: Green }\"");
+    ASSERT_TRUE(file.has_value());
+    const LotPlacement placed = Place(MakeLots({.mDistrictKind = "test"}), 0, *file, Settings());
+    ASSERT_EQ(placed.mFootprints.size(), 1U);
+    EXPECT_EQ(placed.mFootprints[0].mPart, BuildingPart::MainBuilding);
+    const std::vector<OpenLand> green = OfKind(placed, OpenLandKind::Green);
+    ASSERT_EQ(green.size(), 2U);
+    EXPECT_EQ(green[0].mArea, Rings{RectangleM(0, 0, 18, 4)});
+}
+
+namespace {
+
+// How many Footprints of `placement` are the tower or an arm of a church.
+std::size_t ChurchPartsOf(const LotPlacement& placement) {
+    return OfPart(placement, BuildingPart::SideWing).size();
+}
+
+// Places the whole Block of 60 x 50 m by the rules `lot`, with `Street` a strip that holds a Bay
+// 6 m wide.
+LotPlacement WholeBlockWithBay(std::string_view lot) {
+    const std::optional<RuleFile> file = WithPlacement(
+        std::string(lot) + "\nStreet = \"across { 10: Green | 6: Bay | rest: Green }\"");
+    EXPECT_TRUE(file.has_value());
+    return file.has_value() ? Place(WholeBlock("test", 60, 50), 0, *file, Settings())
+                            : LotPlacement{};
+}
+
+// Places a Front 10 m wide and 12 m deep at the west end of a Lot, and beside it a Bay of 3 x 8 m
+// that starts `backM` metres from the street.
+LotPlacement BayBesideFront(std::string_view backM) {
+    const std::optional<RuleFile> file =
+        WithPlacement("Lot = \"across { 10: House | 3: Side | rest: Green }\"\n"
+                      "House = \"back { 12: Front | rest: Green }\"\n"
+                      "Side = \"back { " +
+                      std::string(backM) + ": Green | 8: Bay | rest: Green }\"");
+    EXPECT_TRUE(file.has_value());
+    return file.has_value()
+               ? Place(MakeLots({.mDistrictKind = "test", .mWidthM = 30}), 0, *file, Settings())
+               : LotPlacement{};
+}
+
+} // namespace
+
+TEST(Placement, KeepsAChurchInTheMiddleOfAWholeBlockWithItsTowerAndArms) {
+    const std::optional<RuleFile> file =
+        WithPlacement("Lot = \"around { 15: Green | rest: Church }\"");
+    ASSERT_TRUE(file.has_value());
+    const LotPlacement placed = Place(AmenityLot(kChurch, 80, 100, "test"), 0, *file, Settings());
+    EXPECT_EQ(placed.mFootprints.size(), 4U);
+    EXPECT_EQ(ChurchPartsOf(placed), 3U);
+}
+
+TEST(Placement, LeavesOutAWholeChurchWhenOneOfItsPartsIsTooNearAnotherBuilding) {
+    // The church stands in the middle of its piece, so its nearer arm is 9 m from the Front, or
+    // 4 m, while its nave is over 6 m away both times.
+    const std::array<std::pair<std::string_view, std::size_t>, 2> cases = {{
+        {"Lot = \"back { 5: Front | 44: Church | rest: Green }\"", 5U},
+        {"Lot = \"back { 5: Front | 34: Church | rest: Green }\"", 1U},
+    }};
+    for (const auto& [rules, footprints] : cases) {
+        const std::optional<RuleFile> file = WithPlacement(rules);
+        ASSERT_TRUE(file.has_value());
+        const LotPlacement placed =
+            Place(AmenityLot(kChurch, 60, 70, "test"), 0, *file, Settings());
+        EXPECT_EQ(placed.mFootprints.size(), footprints) << rules;
+        // The land of the parts left out stays green.
+        EXPECT_NEAR(LandSquareM(placed), 60.0 * 70.0, 0.05) << rules;
+    }
+
+    // In the middle, 12 m from the ring around it, it is left out whole too.
+    const std::optional<RuleFile> middle =
+        WithPlacement("Lot = \"around { 15: Front | rest: Church }\"");
+    ASSERT_TRUE(middle.has_value());
+    const LotPlacement placed = Place(AmenityLot(kChurch, 80, 100, "test"), 0, *middle, Settings());
+    EXPECT_EQ(placed.mFootprints.size(), 4U);
+    EXPECT_EQ(ChurchPartsOf(placed), 0U);
+}
+
+TEST(Placement, KeepsTheBuildingOfAWholeBlockThatABayStandsNear) {
+    // The Bay is placed first, 3 m in front of the Front: it touches nothing, so only it goes.
+    const LotPlacement apart = WholeBlockWithBay(
+        "Lot = \"back { 5: Green | 2: Street | 3: Green | 12: Front | rest: Green }\"");
+    ASSERT_EQ(apart.mFootprints.size(), 1U);
+    EXPECT_EQ(apart.mFootprints[0].mPart, BuildingPart::MainBuilding);
+    EXPECT_NEAR(LandSquareM(apart), 60.0 * 50.0, 0.01);
+}
+
+TEST(Placement, KeepsABayInTheMiddleOfAWholeBlockWithTheBuildingItTouches) {
+    // Whichever of the two is placed first.
+    for (const std::string_view middle : {"back { 2: Street | 12: Front | rest: Green }",
+                                          "back { 12: Front | 2: Street | rest: Green }"}) {
+        const LotPlacement placed =
+            WholeBlockWithBay("Lot = \"around { 5: Green | rest: Middle }\"\nMiddle = \"" +
+                              std::string(middle) + "\"");
+        EXPECT_EQ(placed.mFootprints.size(), 2U) << middle;
+        EXPECT_EQ(OfPart(placed, BuildingPart::Bay).size(), 1U) << middle;
+    }
+}
+
+TEST(Placement, BuildsABayThatSharesOnlyTheEndOfAWall) {
+    // The last 3 m of the Front's side and the first 3 m of the Bay's, so the middle of neither
+    // side lies at the other building.
+    const LotPlacement placed = BayBesideFront("9");
+    ASSERT_EQ(placed.mFootprints.size(), 2U);
+    EXPECT_EQ(placed.mFootprints[1].mPart, BuildingPart::Bay);
+    EXPECT_EQ(placed.mFootprints[1].mOutline, RectangleM(10, 9, 13, 17));
+    EXPECT_EQ(placed.mFootprints[1].mMainBuilding, 0U);
+}
+
+TEST(Placement, LeavesOutABayThatTouchesABuildingOnlyAtACorner) {
+    // At the corner exactly, and along 4 grid units, which rounding explains.
+    EXPECT_EQ(BayBesideFront("12").mFootprints.size(), 1U);
+    EXPECT_EQ(BayBesideFront("11.99609375").mFootprints.size(), 1U);
+    // 5 grid units are a stretch of wall.
+    EXPECT_EQ(BayBesideFront("11.9951171875").mFootprints.size(), 2U);
+}
+
+TEST(Placement, EndsAWallAtAChurchThatLeavesItsPieceAndGoesOnBehindIt) {
+    // The church is 26 m wide on a piece 20 m deep. Moved back 1.5 m, it lies 0.5 to 26.5 m from
+    // the street, across the wall 1 m from it, whose gate reaches from 28.5 to 31.5 m.
+    const std::optional<RuleFile> file =
+        WithPlacement("Lot = \"back { 2: Wall | 20: Church | rest: Green }\"");
+    ASSERT_TRUE(file.has_value());
+    const LotPlacement placed = Place(
+        MakeLots({.mDistrictKind = "test", .mWidthM = 60, .mDepthM = 40}), 0, *file, Settings());
+    ASSERT_EQ(placed.mFootprints.size(), 4U);
+    const Ring& arm = placed.mFootprints[2].mOutline;
+    const std::int64_t westGu = std::ranges::min(arm, {}, &GridPoint::mEast).mEast;
+    const std::int64_t eastGu = std::ranges::max(arm, {}, &GridPoint::mEast).mEast;
+    const std::int64_t northGu = MetresToGu(1.0);
+    ASSERT_EQ(placed.mWalls.size(), 3U);
+    EXPECT_EQ(placed.mWalls[0].mLine, (std::vector{AtM(0, 1), AtM(28.5, 1)}));
+    EXPECT_EQ(placed.mWalls[1].mLine, (std::vector{AtM(31.5, 1), GridPoint{westGu, northGu}}));
+    EXPECT_EQ(placed.mWalls[2].mLine, (std::vector{GridPoint{eastGu, northGu}, AtM(60, 1)}));
+}

@@ -120,6 +120,8 @@ Rgb8 ColouredColourOf(const Layout& layout, const Footprint& footprint) noexcept
     case BuildingPart::MainBuilding:
         break;
     case BuildingPart::SideWing:
+    // The spec has no colour of its own for a bay.
+    case BuildingPart::Bay:
         return kColoured.mSideWing;
     case BuildingPart::RearBuilding:
         return kColoured.mRearBuilding;
