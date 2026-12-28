@@ -23,6 +23,7 @@ add_executable(
     unit/Export/Json.hpp
     unit/Export/JsonTest.cpp
     unit/FloatingPointTest.cpp
+    unit/Geometry/BoundsTest.cpp
     unit/Geometry/ClipperTest.cpp
     unit/Geometry/GeometryTestPoints.hpp
     unit/Geometry/GridTest.cpp
@@ -38,9 +39,12 @@ add_executable(
     unit/Layout/ExampleLayout.hpp
     unit/Layout/ExampleLayoutTest.cpp
     unit/Layout/LayoutCheckTest.cpp
+    unit/Layout/LayoutHashTest.cpp
     unit/Layout/LayoutMeasuresTest.cpp
     unit/Layout/StreetLandTest.cpp
     unit/LogTest.cpp
+    unit/Placement/DistrictPlacementTest.cpp
+    unit/Placement/HandMadeDistricts.hpp
     unit/Placement/HandMadeLots.hpp
     unit/Placement/JoinLandTest.cpp
     unit/Placement/LotFrameTest.cpp
@@ -72,6 +76,10 @@ target_include_directories(city-grammar-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DI
 # The Rule Files that tests read.
 target_compile_definitions(
     city-grammar-tests PRIVATE CITY_GRAMMAR_TEST_RULES="${CMAKE_CURRENT_SOURCE_DIR}/rules"
+)
+# Where tests write the pictures they make, for people to look at.
+target_compile_definitions(
+    city-grammar-tests PRIVATE CITY_GRAMMAR_TEST_OUTPUT="${CMAKE_CURRENT_BINARY_DIR}"
 )
 target_link_libraries(
     city-grammar-tests PRIVATE city-grammar-internal GTest::gtest GTest::gtest_main lodepng

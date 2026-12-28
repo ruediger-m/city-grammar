@@ -309,18 +309,21 @@ bool ShareWall(const Ring& a, const Ring& b) {
     });
 }
 
-// The parts of the straight line from `from` to `to` that don't lie inside `outline`, in the
-// direction of the line. Where they end at the outline, their ends are rounded to the grid.
-std::vector<Path> PartsOutside(const GridPoint& from, const GridPoint& to, const Ring& outline) {
+// The points where the straight line from `from` to `to` meets the edges of `rings`, with its two
+// ends, sorted along the line, each once. Where they lie on an edge, they are rounded to the grid.
+std::vector<GridPoint> StopsAlong(const GridPoint& from, const GridPoint& to,
+                                  std::span<const Ring> rings) {
     std::vector<GridPoint> stops = {from, to};
-    for (std::size_t i = 0; i < outline.size(); ++i) {
-        const SegmentIntersection meeting =
-            IntersectSegments(from, to, outline[i], outline[(i + 1) % outline.size()]);
-        if (meeting.mContact != SegmentContact::None) {
-            stops.push_back(meeting.mPoint);
-        }
-        if (meeting.mContact == SegmentContact::Overlapping) {
-            stops.push_back(meeting.mOverlapEnd);
+    for (const Ring& ring : rings) {
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            const SegmentIntersection meeting =
+                IntersectSegments(from, to, ring[i], ring[(i + 1) % ring.size()]);
+            if (meeting.mContact != SegmentContact::None) {
+                stops.push_back(meeting.mPoint);
+            }
+            if (meeting.mContact == SegmentContact::Overlapping) {
+                stops.push_back(meeting.mOverlapEnd);
+            }
         }
     }
     const auto alongLine = [&](const GridPoint& point) {
@@ -334,18 +337,46 @@ std::vector<Path> PartsOutside(const GridPoint& from, const GridPoint& to, const
     });
     const auto repeated = std::ranges::unique(stops);
     stops.erase(repeated.begin(), repeated.end());
+    return stops;
+}
+
+// The parts of the straight line from `from` to `to` between whose stops (StopsAlong of `rings`)
+// `keep` holds for the middle, in the direction of the line, those that follow each other joined.
+template <class Keep>
+std::vector<Path> PartsWhere(const GridPoint& from, const GridPoint& to,
+                             std::span<const Ring> rings, const Keep& keep) {
+    const std::vector<GridPoint> stops = StopsAlong(from, to, rings);
     std::vector<Path> parts;
     bool goesOn = false;
     for (std::size_t i = 0; i + 1 < stops.size(); ++i) {
-        const bool outside = LocateMiddle(outline, stops[i], stops[i + 1]) != RingSide::Inside;
-        if (outside && goesOn) {
+        const bool kept = keep(stops[i], stops[i + 1]);
+        if (kept && goesOn) {
             parts.back().back() = stops[i + 1];
-        } else if (outside) {
+        } else if (kept) {
             parts.push_back(Path{stops[i], stops[i + 1]});
         }
-        goesOn = outside;
+        goesOn = kept;
     }
     return parts;
+}
+
+// The parts of the straight line from `from` to `to` that don't lie inside `outline`, in the
+// direction of the line. Where they end at the outline, their ends are rounded to the grid.
+std::vector<Path> PartsOutside(const GridPoint& from, const GridPoint& to, const Ring& outline) {
+    return PartsWhere(from, to, std::span(&outline, 1),
+                      [&outline](const GridPoint& start, const GridPoint& end) {
+                          return LocateMiddle(outline, start, end) != RingSide::Inside;
+                      });
+}
+
+// The parts of the straight line from `from` to `to` that lie on the area `land`, its edges
+// included (MiddleOnLand), in the direction of the line. Where they end at an edge of the area,
+// their ends are rounded to the grid.
+std::vector<Path> PartsOnLand(const GridPoint& from, const GridPoint& to,
+                              std::span<const Ring> land) {
+    return PartsWhere(from, to, land, [&land](const GridPoint& start, const GridPoint& end) {
+        return MiddleOnLand(land, start, end);
+    });
 }
 
 // Drops the straight points of every ring of an area and makes it canonical again, since dropping
@@ -1500,8 +1531,11 @@ private:
         }
     }
 
-    // A wall line through the middle of `piece`, along its longer side, with a gate in the middle
-    // when it is long enough.
+    // A wall line through the middle of `piece`, along its longer side, cut to the Lot, with a
+    // gate in the middle when it is long enough. On a Lot that isn't a rectangle, the line across
+    // its piece can reach beyond the Lot: of the parts left on it, the longest counts, the first of
+    // them when two are as long. An end that the cut moves by no more than rounding stays where it
+    // was, so a wall on a rectangle is the same as without the cut.
     void MakeWall(const Piece& piece) {
         const bool alongAcross = piece.mRightM - piece.mLeftM >= piece.mBackM - piece.mFrontM;
         const double startM = alongAcross ? piece.mLeftM : piece.mFrontM;
@@ -1512,18 +1546,42 @@ private:
         const auto at = [&](double alongM) {
             return alongAcross ? frame.ToGrid(alongM, middleM) : frame.ToGrid(middleM, alongM);
         };
-        const auto add = [&](double fromM, double toM) {
-            Path line{at(fromM), at(toM)};
-            if (line.front() != line.back()) {
-                mWallLines.push_back(std::move(line));
+        const auto alongOf = [&](const GridPoint& point) {
+            return alongAcross ? frame.AcrossOf(point) : frame.BackOf(point);
+        };
+        const GridPoint start = at(startM);
+        const GridPoint end = at(endM);
+        if (start == end) {
+            return;
+        }
+        const std::vector<Path> parts = PartsOnLand(start, end, mLot.mArea);
+        const auto longest = std::ranges::max_element(parts, [](const Path& a, const Path& b) {
+            return SquaredLength(a.front(), a.back()) < SquaredLength(b.front(), b.back());
+        });
+        if (longest == parts.end()) {
+            return;
+        }
+        constexpr std::uint64_t kMovedGu = 2 * kRoundingGu;
+        const auto moved = [](const GridPoint& from, const GridPoint& to) {
+            return SquaredLength(from, to) > kMovedGu * kMovedGu;
+        };
+        const bool startMoved = moved(start, longest->front());
+        const bool endMoved = moved(end, longest->back());
+        const GridPoint first = startMoved ? longest->front() : start;
+        const GridPoint last = endMoved ? longest->back() : end;
+        const double firstM = startMoved ? alongOf(first) : startM;
+        const double lastM = endMoved ? alongOf(last) : endM;
+        const auto add = [&](const GridPoint& from, const GridPoint& to) {
+            if (from != to) {
+                mWallLines.push_back(Path{from, to});
             }
         };
-        if (endM - startM > kLeastWallForGateM) {
-            const double gateM = (startM + endM) / 2.0;
-            add(startM, gateM - (kGateM / 2.0));
-            add(gateM + (kGateM / 2.0), endM);
+        if (lastM - firstM > kLeastWallForGateM) {
+            const double gateM = (firstM + lastM) / 2.0;
+            add(first, at(gateM - (kGateM / 2.0)));
+            add(at(gateM + (kGateM / 2.0)), last);
         } else {
-            add(startM, endM);
+            add(first, last);
         }
     }
 
@@ -1805,6 +1863,14 @@ LotPlacement AllGreen(const Lot& lot, std::uint32_t lotIndex) {
 
 Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const RuleFile& file,
                               const PlacementSettings& settings) noexcept {
+    // When Clipper2 fails, which on the grid is our bug, no edge is found at a street.
+    const Rings reach = StreetReach(layout).value_or(Rings{});
+    return PlaceLot(layout, lot, file, settings, reach);
+}
+
+Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const RuleFile& file,
+                              const PlacementSettings& settings,
+                              std::span<const Ring> streetReach) noexcept {
     CITY_GRAMMAR_ASSERT(lot < layout.mLots.size(), "the Lot exists");
     const Lot& theLot = layout.mLots[lot];
     CITY_GRAMMAR_ASSERT(theLot.mBlock < layout.mBlocks.size(), "the Lot's Block exists");
@@ -1819,11 +1885,8 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     }
     const auto lotRule =
         std::ranges::find(kind->mPlacementRules, std::string_view("Lot"), &RuleDefinition::mName);
-    // When Clipper2 fails, which on the grid is our bug, no edge is found at a street.
-    const std::optional<Rings> reach = StreetReach(layout);
     const Ring& outline = theLot.mArea.front();
-    const std::vector<std::size_t> streets =
-        reach.has_value() ? StreetEdges(outline, *reach) : std::vector<std::size_t>{};
+    const std::vector<std::size_t> streets = StreetEdges(outline, streetReach);
     const std::optional<std::pair<std::size_t, std::size_t>> corner = CornerEdges(outline, streets);
     const bool wholeBlock = TwiceSignedArea(theLot.mArea) == TwiceSignedArea(block.mArea);
     // On a corner Lot only the street front that turns gives the front edge and measures `back`:

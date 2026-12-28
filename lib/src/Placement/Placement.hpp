@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -82,6 +83,12 @@ struct LotPlacement {
 /// that isn't a Main Building belongs to the Main Building of the Lot that it touches, else to the
 /// nearest by centroid.
 ///
+/// `Wall` draws a line through the middle of its piece, along its longer side, cut to the Lot: of
+/// the parts left on it, the longest counts, the first of them when two are as long, and an end
+/// that the cut moves by no more than twice kRoundingGu stays where it was, so that on a rectangle
+/// the line reaches from side to side. When that is longer than 5 m, a gate of 3 m stands in its
+/// middle.
+///
 /// `lot.amenity` is the name of the Lot's Amenity (Lot::mAmenity), or `none`. On a Lot with an
 /// Amenity, every building is a Main Building, except the parts of a Church and a Bay.
 ///
@@ -144,6 +151,15 @@ struct LotPlacement {
 [[nodiscard]] Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot,
                                             const RuleFile& file,
                                             const PlacementSettings& settings) noexcept;
+
+/// PlaceLot, with the Lot's edges at a street found against `streetReach` instead of the
+/// StreetReach of the whole Layout, so that a caller that places many Lots works that land out
+/// once. `streetReach` is StreetReach(layout), or those of its rings whose rectangles touch the
+/// Lot's, since a ring winds around no point outside its rectangle; empty when StreetReach fails,
+/// so that no edge is at a street and the whole Lot stays green.
+[[nodiscard]] Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot,
+                                            const RuleFile& file, const PlacementSettings& settings,
+                                            std::span<const Ring> streetReach) noexcept;
 
 /// Adds what PlaceLot made to the end of the Layout's lists, with each mMainBuilding turned into an
 /// index of Layout::mFootprints, and changes nothing that is already there (ADR 0005).
