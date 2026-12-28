@@ -1,5 +1,6 @@
 #include "Rules/RuleFile.hpp"
 
+#include "Basics/Assert.hpp"
 #include "Rules/Colours.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/Notation.hpp"
@@ -250,11 +251,20 @@ constexpr std::array<std::string_view, 8> kPlacementKeys = {
     "storeys",     "storeys_at_most",     "roof",          "roof_pitch",
     "base_height", "ground_floor_height", "storey_height", "attic_height"};
 // The keys of `buildings` that say how a building looks, besides its rules: the five colours, then
-// the six sizes, in the order in which ReadLook reads them.
+// the six sizes.
 constexpr std::array<std::string_view, 11> kBuildingsKeys = {
     "wall_colour",   "ground_floor_colour", "roof_colour",   "upper_roof_colour",
     "frame_colour",  "eaves_overhang",      "plinth_height", "window_width",
     "window_height", "window_sill",         "set_back_floor"};
+// The index of `key` in kBuildingsKeys. A name that it lacks doesn't compile, because
+// AssertionFailed can't be called in a constant expression.
+consteval std::size_t LookKey(std::string_view key) {
+    const auto* found = std::ranges::find(kBuildingsKeys, key);
+    if (found == kBuildingsKeys.end()) {
+        AssertionFailed(__FILE__, __LINE__, "LookKey", "a key of kBuildingsKeys");
+    }
+    return static_cast<std::size_t>(found - kBuildingsKeys.begin());
+}
 // The facts of Buildings that are not about a whole building, which these keys can't ask about.
 constexpr std::array<std::string_view, 3> kFactsOfParts = {"storey.number", "storey.top",
                                                            "wall.faces"};
@@ -1173,18 +1183,17 @@ private:
         const std::vector<std::string_view> walls = ColourNames(ColourUse::Walls);
         const std::vector<std::string_view> roofs = ColourNames(ColourUse::Roofs);
         const std::vector<std::string_view> frames(kFrameColours.begin(), kFrameColours.end());
-        std::size_t key = 0;
-        read.mWallColour = colour(key++, walls);
-        read.mGroundFloorColour = colour(key++, walls);
-        read.mRoofColour = colour(key++, roofs);
-        read.mUpperRoofColour = colour(key++, roofs);
-        read.mFrameColour = colour(key++, frames);
-        read.mEavesOverhangM = size(key++, Lowest::Zero);
-        read.mPlinthHeightM = size(key++, Lowest::Zero);
-        read.mWindowWidthM = size(key++, Lowest::AboveZero);
-        read.mWindowHeightM = size(key++, Lowest::AboveZero);
-        read.mWindowSillM = size(key++, Lowest::Zero);
-        read.mSetBackFloorM = size(key++, Lowest::Zero);
+        read.mWallColour = colour(LookKey("wall_colour"), walls);
+        read.mGroundFloorColour = colour(LookKey("ground_floor_colour"), walls);
+        read.mRoofColour = colour(LookKey("roof_colour"), roofs);
+        read.mUpperRoofColour = colour(LookKey("upper_roof_colour"), roofs);
+        read.mFrameColour = colour(LookKey("frame_colour"), frames);
+        read.mEavesOverhangM = size(LookKey("eaves_overhang"), Lowest::Zero);
+        read.mPlinthHeightM = size(LookKey("plinth_height"), Lowest::Zero);
+        read.mWindowWidthM = size(LookKey("window_width"), Lowest::AboveZero);
+        read.mWindowHeightM = size(LookKey("window_height"), Lowest::AboveZero);
+        read.mWindowSillM = size(LookKey("window_sill"), Lowest::Zero);
+        read.mSetBackFloorM = size(LookKey("set_back_floor"), Lowest::Zero);
     }
 
     // A colour out of `words`, names of Colours(), or shares of them, as an index in Colours().
