@@ -413,6 +413,11 @@ void CutRoundingLoops(Ring& ring) {
                 if (magnitude(TwiceSignedArea(inner)) > magnitude(TwiceSignedArea(outer))) {
                     std::swap(inner, outer);
                 }
+                // OffsetRings, under IsRounding, wants an outer ring counter-clockwise, and a loop
+                // that is twisted against the ring runs clockwise.
+                if (TwiceSignedArea(inner).Sign() < 0) {
+                    std::ranges::reverse(inner);
+                }
                 if (inner.size() >= kLeastCorners && !IsRounding(Rings{inner})) {
                     return;
                 }
