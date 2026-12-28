@@ -35,9 +35,6 @@ namespace {
 // on it, in metres. The corners are `float`s, rounded from points on that line, so they lie far
 // closer, and no slope that ends elsewhere comes so near.
 constexpr double kOnWallM = 0.001;
-// The shortest edge that a set-back floor keeps, in metres. Edges along one line of the outline,
-// moved inwards, leave shorter ones, which nobody sees.
-constexpr double kShortestFloorEdgeM = 0.001;
 // How far two edges of the outline must turn at a corner, as the sine of the angle, for the outer
 // lines of their strips to be cut where they cross. Edges that turn less are almost parallel, and
 // their lines would cross far away, so the strips end on the line halfway between them instead.
@@ -626,11 +623,12 @@ std::optional<Polygon> SetBackOutline(const Building& building, const std::vecto
         const GroundPoint in{.mEast = -edges[edge].mOut.mEast, .mNorth = -edges[edge].mOut.mNorth};
         floor = Clipped(floor, Beyond(edges[edge].mStart, in, byM), edge);
     }
-    // Edges along one line leave short edges.
+    // Edges along one line of the outline, moved inwards, leave short edges, which nobody sees, and
+    // which would give walls without an area.
     Polygon kept;
     for (std::size_t i = 0; i < floor.size(); ++i) {
         const Corner& next = floor[(i + 1) % floor.size()];
-        if (LengthOf(Minus(next.mAt, floor[i].mAt)) >= kShortestFloorEdgeM) {
+        if (LengthOf(Minus(next.mAt, floor[i].mAt)) >= kLeastFaceSideM) {
             kept.push_back(floor[i]);
         }
     }
