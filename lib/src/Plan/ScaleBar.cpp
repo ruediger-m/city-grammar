@@ -1,17 +1,18 @@
 #include "Plan/ScaleBar.hpp"
 
 #include "Basics/Assert.hpp"
+#include "Plan/PlanBuilder.hpp"
 
 #include <CityGrammar/Plan.hpp>
 
 #include <array>
 #include <cmath>
-#include <cstdint>
 #include <format>
 #include <initializer_list>
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace CityGrammar::Detail {
 
@@ -88,14 +89,6 @@ std::span<const GlyphPoint> GlyphOf(char character) noexcept {
     }
 }
 
-// Adds a line of points to the last shape of `plan`.
-void AddLine(Plan& plan, std::initializer_list<Point> points) {
-    const auto first = static_cast<std::uint32_t>(plan.mPoints.size());
-    plan.mPoints.insert(plan.mPoints.end(), points.begin(), points.end());
-    plan.mLines.push_back({.mFirst = first, .mCount = static_cast<std::uint32_t>(points.size())});
-    ++plan.mShapes.back().mLines.mCount;
-}
-
 } // namespace
 
 std::optional<double> ScaleBarLengthM(double widthM) noexcept {
@@ -120,49 +113,43 @@ void AddScaleBar(Plan& plan) {
     plan.mArea.mNorth -= stripM;
     plan.mArea.mHeightM += stripM;
 
-    plan.mShapes.push_back(
-        Shape{.mKind = ShapeKind::Stroke,
-              .mColour = kScaleBarColour,
-              .mWidthM = kStrokeWidth * digitM,
-              .mLines = {.mFirst = static_cast<std::uint32_t>(plan.mLines.size()), .mCount = 0},
-              .mLayer = PlanLayer::ScaleBar});
+    PlanBuilder builder(plan);
+    builder.BeginShape(PlanLayer::ScaleBar, ShapeKind::Stroke, kScaleBarColour,
+                       kStrokeWidth * digitM);
 
-    const double west = plan.mArea.mEast + kScaleBarInsetM;
-    const double east = west + *lengthM;
-    const double middle = plan.mArea.mNorth + (stripM / 2.0);
+    const double westM = plan.mArea.mEast + kScaleBarInsetM;
+    const double eastM = westM + *lengthM;
+    const double middleM = plan.mArea.mNorth + (stripM / 2.0);
     const double tickM = digitM / 4.0;
-    AddLine(plan, {{.mEast = west, .mNorth = middle}, {.mEast = east, .mNorth = middle}});
-    AddLine(plan,
-            {{.mEast = west, .mNorth = middle - tickM}, {.mEast = west, .mNorth = middle + tickM}});
-    AddLine(plan,
-            {{.mEast = east, .mNorth = middle - tickM}, {.mEast = east, .mNorth = middle + tickM}});
+    builder.AddLine(std::array<Point, 2>{Point{.mEast = westM, .mNorth = middleM},
+                                         Point{.mEast = eastM, .mNorth = middleM}});
+    for (const double tickEastM : {westM, eastM}) {
+        builder.AddLine(std::array<Point, 2>{Point{.mEast = tickEastM, .mNorth = middleM - tickM},
+                                             Point{.mEast = tickEastM, .mNorth = middleM + tickM}});
+    }
 
     // The length beside the bar, centred on its height.
     const std::string label = std::format("{} m", *lengthM);
-    double glyphWest = east + (digitM / 2.0);
-    const double baseline = middle - (digitM / 2.0);
+    double glyphWestM = eastM + (digitM / 2.0);
+    const double baselineM = middleM - (digitM / 2.0);
+    std::vector<Point> line;
     for (const char character : label) {
         if (character == ' ') {
-            glyphWest += kSpaceAdvance * digitM;
+            glyphWestM += kSpaceAdvance * digitM;
             continue;
         }
-        std::uint32_t first = static_cast<std::uint32_t>(plan.mPoints.size());
-        const auto endLine = [&] {
-            const auto end = static_cast<std::uint32_t>(plan.mPoints.size());
-            plan.mLines.push_back({.mFirst = first, .mCount = end - first});
-            ++plan.mShapes.back().mLines.mCount;
-            first = end;
-        };
         for (const GlyphPoint& point : GlyphOf(character)) {
             if (point.mEast < 0.0) {
-                endLine();
+                builder.AddLine(line);
+                line.clear();
                 continue;
             }
-            plan.mPoints.push_back({.mEast = glyphWest + (point.mEast * digitM),
-                                    .mNorth = baseline + (point.mNorth * digitM)});
+            line.push_back({.mEast = glyphWestM + (point.mEast * digitM),
+                            .mNorth = baselineM + (point.mNorth * digitM)});
         }
-        endLine();
-        glyphWest += kGlyphAdvance * digitM;
+        builder.AddLine(line);
+        line.clear();
+        glyphWestM += kGlyphAdvance * digitM;
     }
 }
 

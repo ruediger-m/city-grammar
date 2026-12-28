@@ -58,6 +58,8 @@ target_sources(
         src/Placement/Placement.hpp
         src/Plan/DrawLayout.cpp
         src/Plan/DrawLayout.hpp
+        src/Plan/PlanBuilder.cpp
+        src/Plan/PlanBuilder.hpp
         src/Plan/Png.cpp
         src/Plan/Raster.cpp
         src/Plan/Raster.hpp

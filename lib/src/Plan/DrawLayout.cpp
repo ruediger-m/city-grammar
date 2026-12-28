@@ -5,6 +5,7 @@
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
+#include "Plan/PlanBuilder.hpp"
 #include "Plan/ScaleBar.hpp"
 
 #include <CityGrammar/Colour.hpp>
@@ -22,58 +23,6 @@
 namespace CityGrammar::Detail {
 
 namespace {
-
-// Builds a Plan shape by shape.
-class PlanBuilder final {
-public:
-    explicit PlanBuilder(Plan& plan) noexcept : mPlan(plan) {}
-
-    // Starts a shape in `layer`, to which the lines that follow belong.
-    void BeginShape(PlanLayer layer, ShapeKind kind, Rgb8 colour, double widthM) {
-        mPlan.mShapes.push_back(CityGrammar::Shape{
-            .mKind = kind,
-            .mColour = colour,
-            .mWidthM = widthM,
-            .mLines = {.mFirst = static_cast<std::uint32_t>(mPlan.mLines.size()), .mCount = 0},
-            .mLayer = layer});
-    }
-
-    // Adds a ring to the current shape, its first point repeated at its end for a stroke.
-    void AddRing(std::span<const GridPoint> ring) {
-        AddLine(ring, mPlan.mShapes.back().mKind == ShapeKind::Stroke);
-    }
-
-    // Adds a line to the current shape, its first point repeated at its end when `close`.
-    void AddLine(std::span<const GridPoint> line, bool close) {
-        CityGrammar::Shape& shape = mPlan.mShapes.back();
-        const auto first = static_cast<std::uint32_t>(mPlan.mPoints.size());
-        for (const GridPoint& point : line) {
-            AddPoint(point);
-        }
-        if (close && !line.empty()) {
-            AddPoint(line.front());
-        }
-        mPlan.mLines.push_back(
-            {.mFirst = first, .mCount = static_cast<std::uint32_t>(mPlan.mPoints.size()) - first});
-        ++shape.mLines.mCount;
-    }
-
-    // Adds an area of rings as one shape in `layer`.
-    void AddArea(PlanLayer layer, Rgb8 colour, std::span<const Ring> rings) {
-        BeginShape(layer, ShapeKind::Area, colour, 0.0);
-        for (const Ring& ring : rings) {
-            AddRing(ring);
-        }
-    }
-
-private:
-    void AddPoint(const GridPoint& point) {
-        mPlan.mPoints.push_back(
-            {.mEast = GuToMetres(point.mEast), .mNorth = GuToMetres(point.mNorth)});
-    }
-
-    Plan& mPlan;
-};
 
 // The extent of the points it is given, so that every style shows the same area, whatever it
 // draws.
