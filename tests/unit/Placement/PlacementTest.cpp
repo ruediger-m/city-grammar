@@ -1355,7 +1355,7 @@ TEST(Placement, LeavesOutABuildingOfAWholeBlockNearerThan6MetresToAnEarlierOne) 
     const std::optional<RuleFile> file = FreestandingApartments(close);
     ASSERT_TRUE(file.has_value());
     const Layout layout = WholeBlock("apartments", 100, 76);
-    // Buildings kRoundingGu apart still touch, and RingsNearer asks for less than its distance.
+    // Buildings touch at most kRoundingGu apart, and RingsNearer asks for less than its distance.
     const std::int64_t touchingGu = CityGrammar::Detail::kRoundingGu + 1;
     for (std::uint64_t seed = 0; seed < 10; ++seed) {
         // On a Lot that isn't the whole Block, buildings stand 4 m apart.
