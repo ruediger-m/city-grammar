@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <utility>
@@ -76,10 +77,12 @@ bool GoesAround(const Ring& outer, const Ring& hole) {
     return sharedArea + sharedArea > holeArea;
 }
 
-// Splits rings into pieces, each in canonical form: an outer ring, then the holes it is the
-// smallest ring around. The islands inside a hole are pieces of their own. A ring without an area
-// goes, and so does a hole that no ring goes around, a sliver left by rounding.
-std::vector<Rings> ToAreas(const Rings& rings) {
+// Splits Clipper2's rings into pieces, each in canonical form: an outer ring, then the holes it is
+// the smallest ring around. The islands inside a hole are pieces of their own. A ring without an
+// area goes, and so does a hole that no ring goes around, a sliver left by rounding.
+std::vector<Rings> ToAreas(const Clipper2Lib::PolyPath64& tree) {
+    Rings rings;
+    CollectRings(tree, rings);
     std::vector<Rings> areas;
     for (const Ring& ring : rings) {
         if (TwiceSignedArea(ring).Sign() > 0) {
@@ -105,9 +108,14 @@ std::vector<Rings> ToAreas(const Rings& rings) {
     return areas;
 }
 
+// The pieces of ToAreas together, so that a sliver it leaves out never reaches a caller: a lone
+// clockwise ring would turn OffsetRings round, which takes the orientation of all its rings from
+// the lowest one.
 Rings ToCanonicalRings(const Clipper2Lib::PolyTree64& tree) {
     Rings rings;
-    CollectRings(tree, rings);
+    for (Rings& area : ToAreas(tree)) {
+        std::ranges::move(area, std::back_inserter(rings));
+    }
     MakeCanonical(rings);
     return rings;
 }
@@ -214,9 +222,7 @@ std::optional<std::vector<Rings>> BooleanAreas(BooleanOperation operation,
         if (!Execute(operation, subjects, clips, tree)) {
             return std::nullopt;
         }
-        Rings rings;
-        CollectRings(tree, rings);
-        std::vector<Rings> areas = ToAreas(rings);
+        std::vector<Rings> areas = ToAreas(tree);
         std::ranges::sort(areas, [](const Rings& a, const Rings& b) {
             return std::ranges::lexicographical_compare(a.front(), b.front());
         });

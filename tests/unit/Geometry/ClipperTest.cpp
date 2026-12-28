@@ -164,15 +164,25 @@ TEST(Clipper, PutsAHoleInItsOuterRingWhereRoundingMovesItsCornersOntoIt) {
     EXPECT_EQ(Boolean(BooleanOperation::Difference, lot, building), expected);
 }
 
-TEST(Clipper, BooleanAreasLeavesOutASliverWithNoLandAroundIt) {
+TEST(Clipper, LeavesOutASliverWithNoLandAroundIt) {
     // What is left of the first triangle is thinner than the grid, and rounding turns it round.
     const std::vector<Ring> land{{At(4, 0), At(3, 2), At(0, 6)}};
     const std::vector<Ring> cut{{At(1, 4), At(6, 2), At(4, 5)}};
-    const std::optional<Rings> rings = Boolean(BooleanOperation::Difference, land, cut);
-    ASSERT_TRUE(rings.has_value());
-    ASSERT_EQ(rings->size(), 1U);
-    EXPECT_LT(TwiceSignedArea(rings->front()).Sign(), 0);
+    EXPECT_EQ(Boolean(BooleanOperation::Difference, land, cut), Rings{});
     EXPECT_EQ(BooleanAreas(BooleanOperation::Difference, land, cut), std::vector<Rings>{});
+}
+
+TEST(Clipper, ShrinksLandBesideASliverThatRoundingTurnedRound) {
+    // The sliver of the test above lies lowest, north of the square. Were it kept, clockwise, the
+    // offset would take every ring for turned round and grow the square's hole instead.
+    const std::vector<Ring> land{{At(4, 0), At(3, 2), At(0, 6)},
+                                 {At(0, -100), At(90, -100), At(90, -10), At(0, -10)}};
+    const std::vector<Ring> cut{{At(1, 4), At(6, 2), At(4, 5)}};
+    const std::optional<Rings> rest = Boolean(BooleanOperation::Difference, land, cut);
+    ASSERT_TRUE(rest.has_value());
+    EXPECT_EQ(rest, (Rings{{At(0, -100), At(90, -100), At(90, -10), At(0, -10)}}));
+    EXPECT_EQ(OffsetRings(*rest, -1, OffsetJoin::Mitre),
+              (Rings{{At(1, -99), At(89, -99), At(89, -11), At(1, -11)}}));
 }
 
 TEST(Clipper, CoversEverySquareOfRandomBoardsOnce) {
