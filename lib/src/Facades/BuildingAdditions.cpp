@@ -716,12 +716,7 @@ FacadeMesh MakeBuildingAdditions(const Building& building, const BuildingMesh& m
     AddEaves(building, mesh, edges, sides, look, detail, faces);
     AddPlinth(building, edges, sides, look, detail, faces);
     AddSetBackFloor(building, mesh, edges, sides, look, detail, faces);
-    std::vector<const SolidFace*> pointers;
-    pointers.reserve(faces.size());
-    for (const SolidFace& face : faces) {
-        pointers.push_back(&face);
-    }
-    return MeshOfFaces(pointers);
+    return MeshOfFaces(faces);
 }
 
 } // namespace CityGrammar::Detail

@@ -108,4 +108,7 @@ void AddLathe(std::size_t colour, const GroundPoint& middle, const GroundPoint& 
 /// nothing.
 [[nodiscard]] FacadeMesh MeshOfFaces(std::span<const SolidFace* const> faces);
 
+/// The faces as one mesh, as MeshOfFaces of pointers to each of them makes it.
+[[nodiscard]] FacadeMesh MeshOfFaces(std::span<const SolidFace> faces);
+
 } // namespace CityGrammar::Detail

@@ -254,4 +254,13 @@ FacadeMesh MeshOfFaces(std::span<const SolidFace* const> faces) {
     return mesh;
 }
 
+FacadeMesh MeshOfFaces(std::span<const SolidFace> faces) {
+    std::vector<const SolidFace*> pointers;
+    pointers.reserve(faces.size());
+    for (const SolidFace& face : faces) {
+        pointers.push_back(&face);
+    }
+    return MeshOfFaces(pointers);
+}
+
 } // namespace CityGrammar::Detail
