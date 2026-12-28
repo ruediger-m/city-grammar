@@ -39,6 +39,7 @@ LAYERS = [
     "Blocks",
     "Placement",
     "Plan",
+    "Export",
 ]
 
 # The layer of each public header in lib/include/CityGrammar/.
