@@ -108,6 +108,8 @@ target_sources(
         src/Rules/Notation.hpp
         src/Rules/RuleFile.cpp
         src/Rules/RuleFile.hpp
+        src/Rules/Sliders.cpp
+        src/Rules/Sliders.hpp
         src/Rules/Suggestion.cpp
         src/Rules/Suggestion.hpp
         src/Rules/Tokens.cpp

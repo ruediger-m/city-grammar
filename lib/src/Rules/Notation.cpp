@@ -163,13 +163,6 @@ std::optional<Comparison> ComparisonOf(const Token& token) {
     }
 }
 
-std::string WithSuggestion(std::string message, std::optional<std::string_view> suggestion) {
-    if (suggestion.has_value()) {
-        message += std::format(". Did you mean `{}`?", *suggestion);
-    }
-    return message;
-}
-
 bool IsWordResult(const NumberOrWord& result) {
     return std::holds_alternative<std::string>(result);
 }
