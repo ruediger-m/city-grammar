@@ -252,8 +252,9 @@ TEST(DistrictPlacement, GivesTheSameLayoutWithEveryExecutorAndAnyNumberOfThreads
             EXPECT_EQ(HashLayout(*layout), each.mHash);
         }
     }
-    // Each District ran three batches: one task per Lot, then one per Footprint twice. None came
-    // from inside a task, and the Lots of a District are always its row and its whole Block.
+    // Each District ran three batches: one task per Lot, one per new Footprint or older one near
+    // it, and one per new Footprint. None came from inside a task, and the Lots of a District are
+    // always its row and its whole Block.
     const std::vector<RecordingExecutor::Batch> batches = recording.Batches();
     std::size_t districts = 0;
     for (const EraCase& each : EraCases()) {

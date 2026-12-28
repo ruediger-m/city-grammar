@@ -57,6 +57,10 @@ struct LotFrame {
 /// are found at a street; std::nullopt when Clipper2 fails, which on the grid is our bug.
 [[nodiscard]] std::optional<Rings> StreetReach(const Layout& layout) noexcept;
 
+/// `outline` grown by kRoundingGu, with mitred corners, to find what lies on it within rounding;
+/// `outline` itself when Clipper2 fails, which on the grid is our bug.
+[[nodiscard]] Rings GrownByRounding(const Ring& outline);
+
 /// Whether the middle of the edge from `from` to `to` lies on the land `reach`, an area of outer
 /// rings and holes such as StreetReach gives: inside an outer ring or on its edge, and not inside a
 /// hole. Exact.

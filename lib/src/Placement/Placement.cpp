@@ -273,11 +273,6 @@ std::span<const Ring> One(const Ring& ring) noexcept {
     return {&ring, 1};
 }
 
-// `outline` grown by kRoundingGu, or itself when Clipper2 fails, which on the grid is our bug.
-Rings Grown(const Ring& outline) {
-    return OffsetRings(One(outline), kRoundingGu, OffsetJoin::Mitre).value_or(Rings{outline});
-}
-
 // Whether the middle of an edge of `outline` lies on `land` (MiddleOnLand).
 bool EdgeMiddleOn(const Ring& outline, std::span<const Ring> land) noexcept {
     for (std::size_t i = 0; i < outline.size(); ++i) {
@@ -299,8 +294,8 @@ bool ShareWall(const Ring& a, const Ring& b) {
             return MiddleOnLand(land, corner, corner);
         });
     };
-    addCornersOn(a, Grown(b));
-    addCornersOn(b, Grown(a));
+    addCornersOn(a, GrownByRounding(b));
+    addCornersOn(b, GrownByRounding(a));
     constexpr std::uint64_t kCornerGu = 2 * kRoundingGu;
     return std::ranges::any_of(ends, [&ends](const GridPoint& from) {
         return std::ranges::any_of(ends, [&from](const GridPoint& to) {
@@ -1745,7 +1740,7 @@ private:
         std::vector<Rings> grown;
         std::vector<std::optional<GridPoint>> centroids;
         for (const Footprint& footprint : footprints) {
-            grown.push_back(Grown(footprint.mOutline));
+            grown.push_back(GrownByRounding(footprint.mOutline));
             centroids.push_back(Centroid(One(footprint.mOutline)));
         }
         // Whether the middle of an edge of `a` lies in `b` grown by kRoundingGu.

@@ -176,6 +176,11 @@ std::optional<Rings> StreetReach(const Layout& layout) noexcept {
     return OffsetRings(*land, kStreetReachGu, OffsetJoin::Mitre);
 }
 
+Rings GrownByRounding(const Ring& outline) {
+    return OffsetRings(std::span(&outline, 1), kRoundingGu, OffsetJoin::Mitre)
+        .value_or(Rings{outline});
+}
+
 bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
                   const GridPoint& to) noexcept {
     return MiddleOnArea(reach, from, to, true);

@@ -5,7 +5,6 @@
 #include "Geometry/Bounds.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
-#include "Geometry/Polygon.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 #include "Placement/LotFrame.hpp"
@@ -16,7 +15,6 @@
 #include <CityGrammar/Result.hpp>
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -47,37 +45,44 @@ std::vector<std::uint32_t> LotsOf(const Layout& layout, std::uint32_t district) 
 void FinishFootprints(Layout& layout, std::size_t first, const BoundedRings& reach,
                       Executor* executor) {
     std::vector<Footprint>& footprints = layout.mFootprints;
-    // Every Footprint grown by kRoundingGu. When Clipper2 fails, which on the grid is our bug, the
-    // Footprint itself counts.
-    std::vector<Rings> grown(footprints.size());
+    // A Footprint grown by kRoundingGu with mitred corners reaches at most twice that beyond its
+    // rectangle (the mitre limit in Geometry/Clipper.cpp), plus rounding. Rectangles grown by more
+    // than that find every Footprint whose grown ring may hold the middle of a new one's edge,
+    // without growing every ring of the Layout.
+    constexpr std::int64_t kBeyondMitreGu = 4 * kRoundingGu;
     std::vector<Bounds> bounds(footprints.size());
-    RunTasks(executor, footprints.size(), [&](std::size_t i) {
-        const Ring& outline = footprints[i].mOutline;
-        grown[i] = OffsetRings(std::span(&outline, 1), kRoundingGu, OffsetJoin::Mitre)
-                       .value_or(Rings{outline});
-        Bounds around = BoundsOf(outline);
-        for (const Ring& ring : grown[i]) {
-            const Bounds ofRing = BoundsOf(ring);
-            around = Bounds{.mWest = std::min(around.mWest, ofRing.mWest),
-                            .mSouth = std::min(around.mSouth, ofRing.mSouth),
-                            .mEast = std::max(around.mEast, ofRing.mEast),
-                            .mNorth = std::max(around.mNorth, ofRing.mNorth)};
-        }
-        bounds[i] = around;
-    });
+    for (std::size_t i = 0; i < footprints.size(); ++i) {
+        bounds[i] = Grown(BoundsOf(footprints[i].mOutline), kBeyondMitreGu);
+    }
     // The Footprints that each new one may share a wall with, in Layout order.
     std::vector<std::vector<std::size_t>> near(footprints.size() - first);
+    // The new Footprints and the older ones near them are grown, so that the work follows the new
+    // Footprints, not the whole Layout.
+    std::vector<bool> toBeGrown(footprints.size(), false);
+    std::fill(toBeGrown.begin() + static_cast<std::ptrdiff_t>(first), toBeGrown.end(), true);
     for (const auto& [a, b] : TouchingPairs(bounds)) {
         if (a >= first) {
             near[a - first].push_back(b);
+            toBeGrown[b] = true;
         }
         if (b >= first) {
             near[b - first].push_back(a);
+            toBeGrown[a] = true;
         }
     }
     for (std::vector<std::size_t>& others : near) {
         std::ranges::sort(others);
     }
+    std::vector<std::size_t> toGrow;
+    for (std::size_t i = 0; i < footprints.size(); ++i) {
+        if (toBeGrown[i]) {
+            toGrow.push_back(i);
+        }
+    }
+    std::vector<Rings> grown(footprints.size());
+    RunTasks(executor, toGrow.size(), [&](std::size_t task) {
+        grown[toGrow[task]] = GrownByRounding(footprints[toGrow[task]].mOutline);
+    });
     RunTasks(executor, footprints.size() - first, [&](std::size_t task) {
         const std::size_t i = first + task;
         Footprint& footprint = footprints[i];
