@@ -15,6 +15,9 @@
 
 namespace CityGrammar::Detail {
 
+/// The height of a storey whose District Kind says none, in metres, and of the ground floor too.
+inline constexpr double kDefaultStoreyHeightM = 2.8;
+
 /// The case of a key of a District Kind that gave a value, by name rather than by file position,
 /// so that a new comment in a Rule File changes nothing. The Layout keeps it as a RuleSource.
 struct CaseSource {
@@ -75,6 +78,14 @@ struct BuildingValues {
 [[nodiscard]] BuildingValues WorkOutBuildingValues(const RuleFile& file, std::size_t districtKind,
                                                    std::uint64_t seed, const FactValues& facts,
                                                    std::string_view part,
+                                                   const Place& place) noexcept;
+
+/// The same, with `evaluator`, an Evaluator for the District Kind at `districtKind` in `file` and
+/// for the Settlement's seed. It keeps the results of Choices, so a Choice that was rolled before,
+/// or kept with Evaluator::Keep, gives the same result here.
+[[nodiscard]] BuildingValues WorkOutBuildingValues(Evaluator& evaluator, const RuleFile& file,
+                                                   std::size_t districtKind,
+                                                   const FactValues& facts, std::string_view part,
                                                    const Place& place) noexcept;
 
 } // namespace CityGrammar::Detail

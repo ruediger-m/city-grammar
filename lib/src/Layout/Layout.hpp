@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 // The Layout as data: the Districts, streets, Blocks, Lots, Footprints, open land and walls of a
@@ -61,6 +62,17 @@ struct Block {
     friend bool operator==(const Block&, const Block&) = default;
 };
 
+/// The result of a Choice that was rolled for a Lot before it was cut, kept so that Placement gets
+/// the same one (#102).
+struct KeptChoice {
+    /// The name of the Choice, as its District Kind spells it.
+    std::string mChoice = {};
+    /// Its result, a number or a word: a NumberOrWord of Rules/Notation.hpp.
+    std::variant<double, std::string> mResult = 0.0;
+
+    friend bool operator==(const KeptChoice&, const KeptChoice&) = default;
+};
+
 /// A piece of a Block that is built on as one property.
 struct Lot {
     /// The index of its Block in Layout::mBlocks.
@@ -73,6 +85,11 @@ struct Lot {
     /// The Amenity the Lot is for; std::nullopt for an ordinary Lot. It is the source of the fact
     /// `lot.amenity`, which is `none` when this is empty.
     std::optional<AmenityKind> mAmenity = std::nullopt;
+    /// The results of the Choices that were rolled for it before it was cut, each Choice once.
+    /// Placement uses them and doesn't roll those Choices again, because asked with the facts of
+    /// the cut Lot, such as another `centre.distance`, a Choice can take another case. Lots made
+    /// by hand have none.
+    std::vector<KeptChoice> mKeptChoices = {};
 
     friend bool operator==(const Lot&, const Lot&) = default;
 };
