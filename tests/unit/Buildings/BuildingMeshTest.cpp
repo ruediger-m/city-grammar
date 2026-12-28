@@ -3,6 +3,7 @@
 #include "Basics/RunTasks.hpp"
 #include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
+#include "Rules/Facts.hpp"
 #include "unit/Buildings/ExampleBuildings.hpp"
 #include "unit/Buildings/MeshChecks.hpp"
 #include "unit/Roofs/SkeletonChecks.hpp"

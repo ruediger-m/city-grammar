@@ -2,6 +2,7 @@
 
 #include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
+#include "Rules/Facts.hpp"
 
 #include <array>
 #include <cstddef>
@@ -20,20 +21,6 @@ namespace CityGrammar::Detail {
 /// nodes are within a quarter of a millimetre.
 inline constexpr std::int64_t kBuildingReachGu = std::int64_t{1} << 21;
 
-/// The roofs a building can have.
-enum class RoofKind : std::uint8_t {
-    /// Level at the eaves, with a parapet.
-    Flat,
-    /// Sloping faces between gables, along the ridge.
-    Gabled,
-    /// Every edge slopes, except shared walls.
-    Hipped,
-    /// MansardProfiles: steep, then nearly flat.
-    Mansard,
-    /// SteepToStreetProfiles: steep at the street and nearly flat behind.
-    SteepToStreet,
-};
-
 /// What a mesh is made from: one building's outline, where each edge stands, its heights and its
 /// roof.
 struct Building {
@@ -47,7 +34,7 @@ struct Building {
     double mWallBottomM = 0.0;
     /// Metres above the ground of the eaves, where the roof begins.
     double mEavesM = 3.0;
-    /// The roof asked for.
+    /// The roof asked for. MakeBuildingMesh says how each is built.
     RoofKind mRoof = RoofKind::Flat;
     /// The slope of a gabled or hipped roof, a rise over a run, finite and above zero. Always
     /// given, because a roof that can't be made gives way to a simpler one, which may need it.
