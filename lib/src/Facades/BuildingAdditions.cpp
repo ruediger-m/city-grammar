@@ -653,20 +653,18 @@ void AddSetBackFloor(const Building& building, const BuildingMesh& mesh,
         return tag != kNoEdge && sides[tag] != EdgeSide::SharedWall;
     };
 
-    // The walls, their windows, and the slab's outline, each edge moved out where its wall is
-    // free.
     const Polygon& ring = *floor;
+    std::vector<GroundPoint> base;
+    for (const Corner& corner : ring) {
+        base.push_back(corner.mAt);
+    }
+    AddWalls(wallColour, base, eavesM, wallsTopM, faces);
+    // The windows, and the slab's outline, each edge moved out where its wall is free.
     Polygon slab = BoxAround(ring, kOutside);
     for (std::size_t i = 0; i < ring.size(); ++i) {
         const GroundPoint& start = ring[i].mAt;
         const GroundPoint& end = ring[(i + 1) % ring.size()].mAt;
         const std::size_t tag = ring[i].mTag;
-        AddConvex(wallColour,
-                  {{start.mEast, start.mNorth, eavesM},
-                   {end.mEast, end.mNorth, eavesM},
-                   {end.mEast, end.mNorth, wallsTopM},
-                   {start.mEast, start.mNorth, wallsTopM}},
-                  faces);
         const BodyWall wall = WallBetween(start, end);
         const GroundPoint out{.mEast = wall.mAlong.mNorth, .mNorth = -wall.mAlong.mEast};
         const double outM = isFree(tag) ? slabOverhangM : 0.0;
