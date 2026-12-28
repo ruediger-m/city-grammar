@@ -689,7 +689,7 @@ private:
 
     void MakeBuilding(std::string_view partWord, BuildingPart part, const Piece& piece,
                       const RuleSource& source) {
-        const bool across = piece.ReachesAcross();
+        const bool reachesAcross = piece.ReachesAcross();
         const bool largeEnough = Fits(kLeastBuildingSideM, piece.mRightM - piece.mLeftM) &&
                                  Fits(kLeastBuildingSideM, piece.mBackM - piece.mFrontM);
         std::optional<Ring> outline = largeEnough ? OutlineOf(piece) : std::nullopt;
@@ -699,7 +699,7 @@ private:
         // On a corner Lot, a piece's land isn't a rectangle of the frame, so a rectangle on it
         // may leave some over.
         bool onPiece = !mCorner.has_value();
-        if (!outline.has_value() && largeEnough && !across) {
+        if (!outline.has_value() && largeEnough && !reachesAcross) {
             outline = TriedRectangle(piece);
             onPiece = false;
         }
