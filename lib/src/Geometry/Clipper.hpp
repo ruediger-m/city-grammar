@@ -12,7 +12,7 @@
 // Clipper.cpp, so a file that includes this one never sees them, nor the exceptions they may throw.
 //
 // Every function here returns its rings in canonical form (MakeCanonical in Geometry/Rings.hpp),
-// outer rings counter-clockwise and holes clockwise, as Clipper2 nests them. Each catches
+// outer rings counter-clockwise and holes clockwise, as Clipper2 winds them. Each catches
 // whatever Clipper2 throws. On the grid a throw is our bug: in Debug it fails CITY_GRAMMAR_ASSERT;
 // in Release the function returns std::nullopt, which its caller logs as an error and treats like
 // geometry too degenerate to use.
@@ -54,10 +54,11 @@ enum class PathCap : std::uint8_t {
                                            std::span<const Ring> subjects,
                                            std::span<const Ring> clips) noexcept;
 
-/// The same as Boolean, its result split into the pieces Clipper2 nests it in: each piece an outer
-/// ring, counter-clockwise, then its holes, clockwise, each part in canonical form by itself, so
-/// the outer ring comes first. An island inside a hole is a piece of its own. The pieces are
-/// sorted by their outer rings: by their first points, then their following points.
+/// The same as Boolean, its result split into pieces: each piece an outer ring, counter-clockwise,
+/// then its holes, clockwise, each part in canonical form by itself, so the outer ring comes first.
+/// An island inside a hole is a piece of its own. The pieces are sorted by their outer rings: by
+/// their first points, then their following points. Two kinds of ring that rounding can leave are
+/// left out: a ring without an area, and a clockwise sliver with no land around it.
 [[nodiscard]] std::optional<std::vector<Rings>> BooleanAreas(BooleanOperation operation,
                                                              std::span<const Ring> subjects,
                                                              std::span<const Ring> clips) noexcept;

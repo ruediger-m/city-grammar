@@ -36,42 +36,73 @@ Clipper2Lib::Paths64 ToPaths(const RingRange& rings) {
     return paths;
 }
 
-// A ring of Clipper2's output, turned counter-clockwise for an outer ring and clockwise for a hole.
-Ring ToRing(const Clipper2Lib::PolyPath64& node) {
+Ring ToRing(const Clipper2Lib::Path64& path) {
     Ring ring;
-    ring.reserve(node.Polygon().size());
-    for (const Clipper2Lib::Point64& point : node.Polygon()) {
+    ring.reserve(path.size());
+    for (const Clipper2Lib::Point64& point : path) {
         ring.push_back(GridPoint{.mEast = point.x, .mNorth = point.y});
-    }
-    const bool counterClockwise = TwiceSignedArea(ring).Sign() > 0;
-    if (counterClockwise == node.IsHole()) {
-        std::ranges::reverse(ring);
     }
     return ring;
 }
 
-// Flattens Clipper2's nesting into rings, outer rings counter-clockwise and holes clockwise.
+// Collects the rings below `node` as Clipper2 winds them: outer rings counter-clockwise and holes
+// clockwise. Its nesting isn't used, because it is sometimes wrong where rings touch at corners or
+// cross by rounding: it then puts a hole beside its outer ring, or land inside its neighbour.
 void CollectRings(const Clipper2Lib::PolyPath64& node, Rings& rings) {
     for (const auto& child : node) {
-        rings.push_back(ToRing(*child));
+        rings.push_back(ToRing(child->Polygon()));
         CollectRings(*child, rings);
     }
 }
 
-// Splits Clipper2's nesting into pieces: each outer ring below `node`, in canonical form, then its
-// holes in canonical form. The islands inside a hole are pieces of their own.
-void CollectAreas(const Clipper2Lib::PolyPath64& node, std::vector<Rings>& areas) {
-    for (const auto& outer : node) {
-        Rings area{ToRing(*outer)};
-        for (const auto& hole : *outer) {
-            area.push_back(ToRing(*hole));
-            CollectAreas(*hole, areas);
-        }
-        MakeCanonicalArea(area);
-        if (!area.empty()) {
-            areas.push_back(std::move(area));
+// Whether `outer` covers more than half of `hole`. In exact geometry an outer ring covers a hole
+// whole or not at all, or it is an island in it, which is smaller. Rounding moves each by less than
+// a grid unit along their edges, so the test is by area and not by points, which may all lie there.
+bool GoesAround(const Ring& outer, const Ring& hole) {
+    const Int128 holeArea = -TwiceSignedArea(hole);
+    if (TwiceSignedArea(outer) <= holeArea) {
+        return false;
+    }
+    const Clipper2Lib::Paths64 outerPath = ToPaths(std::span(&outer, 1));
+    const Clipper2Lib::Paths64 holePath = ToPaths(std::span(&hole, 1));
+    if (!Clipper2Lib::GetBounds(outerPath).Intersects(Clipper2Lib::GetBounds(holePath))) {
+        return false;
+    }
+    Int128 sharedArea;
+    for (const Clipper2Lib::Path64& shared :
+         Clipper2Lib::Intersect(outerPath, holePath, Clipper2Lib::FillRule::NonZero)) {
+        sharedArea = sharedArea + TwiceSignedArea(ToRing(shared));
+    }
+    return sharedArea + sharedArea > holeArea;
+}
+
+// Splits rings into pieces, each in canonical form: an outer ring, then the holes it is the
+// smallest ring around. The islands inside a hole are pieces of their own. A ring without an area
+// goes, and so does a hole that no ring goes around, a sliver left by rounding.
+std::vector<Rings> ToAreas(const Rings& rings) {
+    std::vector<Rings> areas;
+    for (const Ring& ring : rings) {
+        if (TwiceSignedArea(ring).Sign() > 0) {
+            areas.push_back({ring});
         }
     }
+    // Smallest first, so the first ring around a hole is its own.
+    std::ranges::stable_sort(areas, [](const Rings& a, const Rings& b) {
+        return TwiceSignedArea(a.front()) < TwiceSignedArea(b.front());
+    });
+    for (const Ring& ring : rings) {
+        if (TwiceSignedArea(ring).Sign() >= 0) {
+            continue;
+        }
+        const auto own = std::ranges::find_if(
+            areas, [&](const Rings& area) { return GoesAround(area.front(), ring); });
+        if (own != areas.end()) {
+            own->push_back(ring);
+        }
+    }
+    std::ranges::for_each(areas, MakeCanonicalArea);
+    std::erase_if(areas, [](const Rings& area) { return area.empty(); });
+    return areas;
 }
 
 Rings ToCanonicalRings(const Clipper2Lib::PolyTree64& tree) {
@@ -183,8 +214,9 @@ std::optional<std::vector<Rings>> BooleanAreas(BooleanOperation operation,
         if (!Execute(operation, subjects, clips, tree)) {
             return std::nullopt;
         }
-        std::vector<Rings> areas;
-        CollectAreas(tree, areas);
+        Rings rings;
+        CollectRings(tree, rings);
+        std::vector<Rings> areas = ToAreas(rings);
         std::ranges::sort(areas, [](const Rings& a, const Rings& b) {
             return std::ranges::lexicographical_compare(a.front(), b.front());
         });

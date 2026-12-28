@@ -2,13 +2,17 @@
 
 #include "Basics/Assert.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
+#include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <random>
 #include <stdexcept>
 #include <vector>
 
@@ -17,6 +21,8 @@ using CityGrammar::Detail::BooleanAreas;
 using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::CallClipper;
 using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::Int128;
+using CityGrammar::Detail::LocateMiddle;
 using CityGrammar::Detail::MakeCanonical;
 using CityGrammar::Detail::MakeCanonicalArea;
 using CityGrammar::Detail::OffsetJoin;
@@ -25,6 +31,7 @@ using CityGrammar::Detail::Path;
 using CityGrammar::Detail::PathCap;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
+using CityGrammar::Detail::RingSide;
 using CityGrammar::Detail::TwiceSignedArea;
 using CityGrammar::Detail::WidenPaths;
 
@@ -39,6 +46,16 @@ constexpr GridPoint At(std::int64_t east, std::int64_t north) {
 Ring ClockwiseSquare(std::int64_t east, std::int64_t north, std::int64_t size) {
     return {At(east + size, north + size), At(east + size, north), At(east, north),
             At(east, north + size)};
+}
+
+// How many of `areas` cover the middle of the segment from `from` to `to`.
+int CountAround(const std::vector<Rings>& areas, const GridPoint& from, const GridPoint& to) {
+    return static_cast<int>(std::ranges::count_if(areas, [&](const Rings& area) {
+        // Inside the outer ring and in none of the holes.
+        return std::ranges::count_if(area, [&](const Ring& ring) {
+                   return LocateMiddle(ring, from, to) == RingSide::Inside;
+               }) == 1;
+    }));
 }
 
 } // namespace
@@ -104,6 +121,94 @@ TEST(Clipper, BooleanAreasKeepsEachPiecesHolesWithItAndAnIslandApart) {
         BooleanOperation::Difference, std::vector<Ring>{ClockwiseSquare(0, 0, 10)}, subjects);
     ASSERT_TRUE(none.has_value());
     EXPECT_TRUE(none->empty());
+}
+
+TEST(Clipper, PutsAHoleInItsOuterRingWhereLandTouchesAtCorners) {
+    // The square in the middle touches the ring of land around it only at its corners. Clipper2
+    // nests the hole between them beside the outer ring.
+    const std::vector<std::vector<int>> eastOfRow{{1, 2, 3}, {0, 1, 3, 4}, {0, 2, 4}};
+    std::vector<Ring> squares;
+    for (const std::size_t row : {0U, 1U, 2U, 3U, 4U}) {
+        for (const int east : eastOfRow[std::min(row, 4 - row)]) {
+            squares.push_back(
+                ClockwiseSquare(std::int64_t{10} * east, 10 * static_cast<std::int64_t>(row), 10));
+        }
+    }
+    const std::optional<Rings> rings = Boolean(BooleanOperation::Union, squares, {});
+    ASSERT_TRUE(rings.has_value());
+    EXPECT_EQ(TwiceSignedArea(*rings), Int128(3400));
+
+    const std::optional<std::vector<Rings>> areas =
+        BooleanAreas(BooleanOperation::Union, squares, {});
+    ASSERT_TRUE(areas.has_value());
+    ASSERT_EQ(areas->size(), 2U);
+    ASSERT_EQ((*areas)[0].size(), 2U);
+    EXPECT_EQ(TwiceSignedArea((*areas)[0]), Int128(3200));
+    EXPECT_EQ(TwiceSignedArea((*areas)[0][1]), Int128(-1000));
+    EXPECT_EQ((*areas)[1], (Rings{{At(20, 20), At(30, 20), At(30, 30), At(20, 30)}}));
+}
+
+TEST(Clipper, PutsAHoleInItsOuterRingWhereRoundingMovesItsCornersOntoIt) {
+    // A turned Lot and a building across its whole width, whose corners were rounded to the grid
+    // and so lie up to a grid unit beside the Lot's sides. Clipper2 nests the building's outline
+    // beside the Lot's.
+    const std::vector<Ring> lot{{At(0, 0), At(3737, 1866), At(-3436, 16235), At(-7173, 14369)}};
+    const std::vector<Ring> building{
+        {At(-875, 1752), At(2863, 3617), At(1808, 5731), At(-1929, 3865)}};
+    Ring hole = building.front();
+    std::ranges::reverse(hole);
+    Rings expected{lot.front(), hole};
+    MakeCanonicalArea(expected);
+    EXPECT_EQ(BooleanAreas(BooleanOperation::Difference, lot, building),
+              std::vector<Rings>{expected});
+    EXPECT_EQ(Boolean(BooleanOperation::Difference, lot, building), expected);
+}
+
+TEST(Clipper, BooleanAreasLeavesOutASliverWithNoLandAroundIt) {
+    // What is left of the first triangle is thinner than the grid, and rounding turns it round.
+    const std::vector<Ring> land{{At(4, 0), At(3, 2), At(0, 6)}};
+    const std::vector<Ring> cut{{At(1, 4), At(6, 2), At(4, 5)}};
+    const std::optional<Rings> rings = Boolean(BooleanOperation::Difference, land, cut);
+    ASSERT_TRUE(rings.has_value());
+    ASSERT_EQ(rings->size(), 1U);
+    EXPECT_LT(TwiceSignedArea(rings->front()).Sign(), 0);
+    EXPECT_EQ(BooleanAreas(BooleanOperation::Difference, land, cut), std::vector<Rings>{});
+}
+
+TEST(Clipper, CoversEverySquareOfRandomBoardsOnce) {
+    constexpr int kSize = 12;
+    // A turned board, so its sides aren't parallel to the grid. Its corners lie on the grid, so
+    // nothing is rounded.
+    const auto corner = [](int east, int north) {
+        return At((30 * east) + (10 * north), (30 * north) - (10 * east));
+    };
+    std::mt19937_64 random(1);
+    int withHoles = 0;
+    for (int board = 0; board < 200; ++board) {
+        std::vector<bool> isLand(std::size_t{kSize} * kSize);
+        std::vector<Ring> squares;
+        for (std::size_t i = 0; i < isLand.size(); ++i) {
+            isLand[i] = random() % 10 < 7;
+            if (isLand[i]) {
+                const int east = static_cast<int>(i) % kSize;
+                const int north = static_cast<int>(i) / kSize;
+                squares.push_back({corner(east, north), corner(east + 1, north),
+                                   corner(east + 1, north + 1), corner(east, north + 1)});
+            }
+        }
+        const std::optional<std::vector<Rings>> areas =
+            BooleanAreas(BooleanOperation::Union, squares, {});
+        ASSERT_TRUE(areas.has_value());
+        withHoles += std::ranges::any_of(*areas, [](const Rings& a) { return a.size() > 1; });
+        for (std::size_t i = 0; i < isLand.size(); ++i) {
+            const int east = static_cast<int>(i) % kSize;
+            const int north = static_cast<int>(i) / kSize;
+            ASSERT_EQ(CountAround(*areas, corner(east, north), corner(east + 1, north + 1)),
+                      isLand[i] ? 1 : 0)
+                << "board " << board << ", square " << east << ", " << north;
+        }
+    }
+    EXPECT_GT(withHoles, 150);
 }
 
 TEST(Clipper, MakeCanonicalIsATotalOrder) {
