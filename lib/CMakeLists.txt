@@ -62,10 +62,14 @@ target_sources(
         src/Placement/Placement.hpp
         src/Plan/DrawLayout.cpp
         src/Plan/DrawLayout.hpp
+        src/Plan/PlanBuilder.cpp
+        src/Plan/PlanBuilder.hpp
         src/Plan/Png.cpp
         src/Plan/Raster.cpp
         src/Plan/Raster.hpp
         src/Plan/RasterisePlan.cpp
+        src/Plan/ScaleBar.cpp
+        src/Plan/ScaleBar.hpp
         src/Plan/Svg.cpp
         src/Roofs/RoofCheck.cpp
         src/Roofs/RoofCheck.hpp

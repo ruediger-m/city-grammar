@@ -3,7 +3,9 @@
 #include "Basics/Assert.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
@@ -19,10 +21,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <format>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <span>
@@ -66,6 +70,21 @@ constexpr double kMiddleGapM = 14.5;
 // that it reaches inwards, in metres: where Clipper2's mitre joins turn a corner inwards, the ring
 // lies at most twice that depth from the side.
 constexpr double kBandBeyondM = 1.0;
+// A church: its width and length when its District Kind says nothing, in metres, how long it is
+// before it has arms, the side of its square tower, how far its choir reaches in from its end, and
+// the half widths of its nave, its choir and the end of its choir, as shares of its width.
+constexpr double kChurchWidthM = 26.0;
+constexpr double kChurchLengthM = 50.0;
+constexpr double kChurchArmsFromM = 40.0;
+constexpr double kChurchTowerM = 9.6;
+constexpr double kChurchChoirM = 7.0;
+constexpr double kChurchNaveShare = 0.36;
+constexpr double kChurchChoirShare = 0.75 * kChurchNaveShare;
+constexpr double kChurchChoirEndShare = 0.6 * kChurchNaveShare;
+// Where a church's arms start along its length, as a share of it, and how far they reach along it,
+// as a share of its width.
+constexpr double kChurchArmsAtShare = 0.08;
+constexpr double kChurchArmsAlongShare = 0.42;
 
 // The kinds of open land in their order in the LotPlacement.
 constexpr std::array kOpenLandKinds = {OpenLandKind::Green, OpenLandKind::Courtyard,
@@ -180,6 +199,18 @@ struct PlacedBuilding {
     BuildingPart mPart = BuildingPart::MainBuilding;
     RuleSource mPlacedBy = {};
     Place mPlace = {};
+    // For the tower and the arms of a church, the index in the list of buildings of its nave.
+    std::optional<std::size_t> mNave = std::nullopt;
+    // Whether it is the tower of a church, and the height of the tower's eaves that the church's
+    // `tower_height` gives, in metres.
+    bool mTower = false;
+    std::optional<double> mTowerHeightM = std::nullopt;
+};
+
+// The width and the length of a church, in metres.
+struct ChurchSize {
+    double mWidthM = kChurchWidthM;
+    double mLengthM = kChurchLengthM;
 };
 
 // The size of one part of a cut, once it is worked out.
@@ -240,6 +271,81 @@ bool IsRounding(const Rings& area) noexcept {
 
 std::span<const Ring> One(const Ring& ring) noexcept {
     return {&ring, 1};
+}
+
+// `outline` grown by kRoundingGu, or itself when Clipper2 fails, which on the grid is our bug.
+Rings Grown(const Ring& outline) {
+    return OffsetRings(One(outline), kRoundingGu, OffsetJoin::Mitre).value_or(Rings{outline});
+}
+
+// Whether the middle of an edge of `outline` lies on `land` (MiddleOnLand).
+bool EdgeMiddleOn(const Ring& outline, std::span<const Ring> land) noexcept {
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        if (MiddleOnLand(land, outline[i], outline[(i + 1) % outline.size()])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Whether two buildings share a stretch of wall within kRoundingGu, and not just a corner. Where
+// such a stretch ends, one of the two outlines has a corner, which lies on the other one grown by
+// kRoundingGu. Two such corners more than twice kRoundingGu apart make a stretch: at a corner that
+// both share, rounding alone can put theirs that far from each other.
+bool ShareWall(const Ring& a, const Ring& b) {
+    std::vector<GridPoint> ends;
+    const auto addCornersOn = [&ends](const Ring& outline, const Rings& land) {
+        std::ranges::copy_if(outline, std::back_inserter(ends), [&land](const GridPoint& corner) {
+            return MiddleOnLand(land, corner, corner);
+        });
+    };
+    addCornersOn(a, Grown(b));
+    addCornersOn(b, Grown(a));
+    constexpr std::uint64_t kCornerGu = 2 * kRoundingGu;
+    return std::ranges::any_of(ends, [&ends](const GridPoint& from) {
+        return std::ranges::any_of(ends, [&from](const GridPoint& to) {
+            return SquaredLength(from, to) > kCornerGu * kCornerGu;
+        });
+    });
+}
+
+// The parts of the straight line from `from` to `to` that don't lie inside `outline`, in the
+// direction of the line. Where they end at the outline, their ends are rounded to the grid.
+std::vector<Path> PartsOutside(const GridPoint& from, const GridPoint& to, const Ring& outline) {
+    std::vector<GridPoint> stops = {from, to};
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        const SegmentIntersection meeting =
+            IntersectSegments(from, to, outline[i], outline[(i + 1) % outline.size()]);
+        if (meeting.mContact != SegmentContact::None) {
+            stops.push_back(meeting.mPoint);
+        }
+        if (meeting.mContact == SegmentContact::Overlapping) {
+            stops.push_back(meeting.mOverlapEnd);
+        }
+    }
+    const auto alongLine = [&](const GridPoint& point) {
+        return Multiply(point.mEast - from.mEast, to.mEast - from.mEast) +
+               Multiply(point.mNorth - from.mNorth, to.mNorth - from.mNorth);
+    };
+    std::ranges::sort(stops, [&](const GridPoint& a, const GridPoint& b) {
+        const Int128 alongA = alongLine(a);
+        const Int128 alongB = alongLine(b);
+        return alongA != alongB ? alongA < alongB : a < b;
+    });
+    const auto repeated = std::ranges::unique(stops);
+    stops.erase(repeated.begin(), repeated.end());
+    std::vector<Path> parts;
+    bool goesOn = false;
+    for (std::size_t i = 0; i + 1 < stops.size(); ++i) {
+        const bool outside = LocateMiddle(outline, stops[i], stops[i + 1]) != RingSide::Inside;
+        if (outside && goesOn) {
+            parts.back().back() = stops[i + 1];
+        } else if (outside) {
+            parts.push_back(Path{stops[i], stops[i + 1]});
+        }
+        goesOn = outside;
+    }
+    return parts;
 }
 
 // Drops the straight points of every ring of an area and makes it canonical again, since dropping
@@ -310,8 +416,19 @@ public:
     // What the rules made.
     LotPlacement Finish() {
         LotPlacement placement;
-        const std::vector<bool> kept =
+        std::vector<bool> kept =
             mWholeBlock ? KeptBySpacing() : std::vector<bool>(mBuildings.size(), true);
+        // The tower and the arms of a church go with its nave, which was placed before them.
+        for (std::size_t i = 0; i < mBuildings.size(); ++i) {
+            const std::optional<std::size_t> nave = mBuildings[i].mNave;
+            kept[i] = kept[i] && (!nave.has_value() || kept[*nave]);
+        }
+        const std::vector<std::optional<std::size_t>> bayOn = BuildingsUnderBays(kept);
+        for (std::size_t i = 0; i < mBuildings.size(); ++i) {
+            kept[i] = kept[i] && (mBuildings[i].mPart != BuildingPart::Bay || bayOn[i].has_value());
+        }
+        // The index in the Footprints of each building that is kept.
+        std::vector<std::uint32_t> footprintOf(mBuildings.size(), 0);
         std::vector<Ring> outlinesOffPiece;
         for (std::size_t i = 0; i < mBuildings.size(); ++i) {
             const PlacedBuilding& building = mBuildings[i];
@@ -319,12 +436,31 @@ public:
                 AddOpenLand(OpenLandKind::Green, building.mOwnLand);
                 continue;
             }
-            placement.mFootprints.push_back(FootprintOf(building));
+            footprintOf[i] = static_cast<std::uint32_t>(placement.mFootprints.size());
+            // A Bay copies the building it stands on, which may come later: it is filled in below.
+            placement.mFootprints.push_back(
+                building.mPart == BuildingPart::Bay
+                    ? Footprint{.mLot = mLotIndex, .mPart = BuildingPart::Bay}
+                    : FootprintOf(building));
             if (building.mOffPiece) {
                 outlinesOffPiece.push_back(building.mOutline);
             }
         }
+        for (std::size_t i = 0; i < mBuildings.size(); ++i) {
+            const std::optional<std::size_t> nave = mBuildings[i].mNave;
+            if (nave.has_value() && kept[i]) {
+                placement.mFootprints[footprintOf[i]].mMainBuilding = footprintOf[*nave];
+            }
+        }
         AssignMainBuildings(placement.mFootprints);
+        for (std::size_t i = 0; i < mBuildings.size(); ++i) {
+            const std::optional<std::size_t> on = bayOn[i];
+            if (kept[i] && on.has_value()) {
+                const std::uint32_t under = footprintOf[*on];
+                placement.mFootprints[footprintOf[i]] =
+                    BayFootprint(mBuildings[i], placement.mFootprints[under], under);
+            }
+        }
         const std::uint32_t block = mLot.mBlock;
         for (const OpenLandKind kind : kOpenLandKinds) {
             const std::vector<Ring>& pieces = mOpenLand[static_cast<std::size_t>(kind)];
@@ -345,7 +481,17 @@ public:
                     .mKind = kind, .mBlock = block, .mLot = mLotIndex, .mArea = std::move(area)});
             }
         }
-        for (Path& line : mWallLines) {
+        // A wall gives way to a building that left its piece too.
+        std::vector<Path> walls = std::move(mWallLines);
+        for (const Ring& outline : outlinesOffPiece) {
+            std::vector<Path> outside;
+            for (const Path& wall : walls) {
+                std::ranges::move(PartsOutside(wall.front(), wall.back(), outline),
+                                  std::back_inserter(outside));
+            }
+            walls = std::move(outside);
+        }
+        for (Path& line : walls) {
             placement.mWalls.push_back(
                 WallLine{.mBlock = block, .mLot = mLotIndex, .mLine = std::move(line)});
         }
@@ -443,6 +589,10 @@ private:
             MakeBuilding("garage", BuildingPart::Garage, piece, source);
         } else if (shape == "Shed") {
             MakeBuilding("shed", BuildingPart::Shed, piece, source);
+        } else if (shape == "Bay") {
+            MakeBuilding("bay", BuildingPart::Bay, piece, source);
+        } else if (shape == "Church") {
+            MakeChurch(piece, source);
         } else if (shape == "Courtyard") {
             MakeOpenLand(OpenLandKind::Courtyard, piece);
         } else if (shape == "Playground") {
@@ -450,7 +600,7 @@ private:
         } else if (shape == "Wall") {
             MakeWall(piece);
         } else {
-            // Green, and for now `Bay` and `Church`, which later tickets build.
+            // Green.
             MakeOpenLand(OpenLandKind::Green, piece);
         }
     }
@@ -980,6 +1130,11 @@ private:
 
     void MakeBuilding(std::string_view partWord, BuildingPart part, const Piece& piece,
                       const RuleSource& source) {
+        // The building of an Amenity is a Main Building (GLOSSARY.md).
+        if (mLot.mAmenity.has_value() && part != BuildingPart::Bay) {
+            partWord = "main_building";
+            part = BuildingPart::MainBuilding;
+        }
         const bool reachesAcross = piece.ReachesAcross();
         const bool largeEnough = Fits(kLeastBuildingSideM, piece.mRightM - piece.mLeftM) &&
                                  Fits(kLeastBuildingSideM, piece.mBackM - piece.mFrontM);
@@ -1164,6 +1319,187 @@ private:
         return false;
     }
 
+    // The first number that the cases `cases` of the church give at `piece` that is finite and
+    // that `usable` accepts; none when there is none. `key` keys their rolls.
+    template <class Usable>
+    std::optional<double> ChurchNumber(const Cases<Calculation>& cases, std::string_view key,
+                                       const Piece& piece, Usable usable) {
+        const FactValues& facts = FactsOf(piece);
+        const Place place = PlaceOf(piece);
+        std::optional<std::size_t> at = mEvaluator.FirstCase(cases, key, facts, place);
+        while (at.has_value()) {
+            const std::optional<double> number =
+                mEvaluator.Calculate(cases[*at].mDo.mValue, facts, place);
+            if (number.has_value() && std::isfinite(*number) && usable(*number)) {
+                return number;
+            }
+            at = mEvaluator.FirstCase(cases, key, facts, place, *at + 1);
+        }
+        return std::nullopt;
+    }
+
+    // The `church` line of the District Kind's `amenities`, or null when it has none.
+    [[nodiscard]] const AmenityDefinition* ChurchLine() const noexcept {
+        const auto found =
+            std::ranges::find(mKind.mAmenities, AmenityKind::Church, &AmenityDefinition::mKind);
+        return found != mKind.mAmenities.end() ? &*found : nullptr;
+    }
+
+    // The size of a church on `piece`, from its line of `amenities`.
+    ChurchSize SizeOfChurch(const Piece& piece) {
+        const AmenityDefinition* line = ChurchLine();
+        if (line == nullptr) {
+            return {};
+        }
+        const auto aboveZero = [](double number) {
+            return number > 0.0;
+        };
+        const std::optional<double> widthM =
+            ChurchNumber(line->mWidthM, "church.width", piece, aboveZero);
+        const std::optional<double> lengthM =
+            ChurchNumber(line->mLengthM, "church.length", piece, aboveZero);
+        if (widthM.has_value() || lengthM.has_value()) {
+            return ChurchSize{.mWidthM = widthM.value_or(lengthM.value_or(0.0) / 2.0),
+                              .mLengthM = lengthM.value_or(2.0 * widthM.value_or(0.0))};
+        }
+        const std::optional<double> areaSquareM =
+            ChurchNumber(line->mAreaSquareM, "church.area", piece, aboveZero);
+        if (areaSquareM.has_value()) {
+            const double widthByAreaM = std::sqrt(*areaSquareM / 2.0);
+            return ChurchSize{.mWidthM = widthByAreaM, .mLengthM = 2.0 * widthByAreaM};
+        }
+        return {};
+    }
+
+    // The outlines of a church of `size`, centred at `centreAcrossM` and `centreBackM` of
+    // `frame`, whose `across` is its long axis: the nave, the tower, then any arms. None when one
+    // of them fails the basic checks.
+    [[nodiscard]] static std::optional<std::vector<Ring>> ChurchOutlines(const LotFrame& frame,
+                                                                         double centreAcrossM,
+                                                                         double centreBackM,
+                                                                         const ChurchSize& size) {
+        const double halfLengthM = size.mLengthM / 2.0;
+        const double widthM = size.mWidthM;
+        const double naveHalfWidthM = kChurchNaveShare * widthM;
+        const double naveFromM = -halfLengthM + kChurchTowerM;
+        const double choirFromM = halfLengthM - kChurchChoirM;
+        if (!Fits(kLeastBuildingSideM, choirFromM - naveFromM)) {
+            return std::nullopt;
+        }
+        const auto at = [&](double alongM, double asideM) {
+            return frame.ToGrid(centreAcrossM + alongM, centreBackM + asideM);
+        };
+        const auto box = [&](double fromM, double toM, double rightM, double leftM) {
+            return Ring{at(fromM, rightM), at(toM, rightM), at(toM, leftM), at(fromM, leftM)};
+        };
+        // Counter-clockwise, as `across` and `back` turn as east and north do.
+        const Ring nave = {at(naveFromM, -naveHalfWidthM),
+                           at(choirFromM, -naveHalfWidthM),
+                           at(choirFromM, -kChurchChoirShare * widthM),
+                           at(halfLengthM, -kChurchChoirEndShare * widthM),
+                           at(halfLengthM, kChurchChoirEndShare * widthM),
+                           at(choirFromM, kChurchChoirShare * widthM),
+                           at(choirFromM, naveHalfWidthM),
+                           at(naveFromM, naveHalfWidthM)};
+        const double towerHalfM = kChurchTowerM / 2.0;
+        std::vector<Ring> parts = {nave, box(-halfLengthM, naveFromM, -towerHalfM, towerHalfM)};
+        if (size.mLengthM >= kChurchArmsFromM) {
+            const double armsFromM = kChurchArmsAtShare * size.mLengthM;
+            const double armsToM = armsFromM + (kChurchArmsAlongShare * widthM);
+            parts.push_back(box(armsFromM, armsToM, -widthM / 2.0, -naveHalfWidthM));
+            parts.push_back(box(armsFromM, armsToM, naveHalfWidthM, widthM / 2.0));
+        }
+        std::vector<Ring> outlines;
+        for (Ring& part : parts) {
+            std::optional<Ring> outline = OneOutline(Rings{std::move(part)});
+            if (!outline.has_value()) {
+                return std::nullopt;
+            }
+            outlines.push_back(std::move(*outline));
+        }
+        return outlines;
+    }
+
+    // A church on `piece`, the case of `source`: its nave, its tower and any arms. Its long axis
+    // runs along the Lot's longest side, and it is centred on the centroid of the piece's land,
+    // else tried smaller and further along the normal to the left of that side, in the order of
+    // kTriedSizes and, at each size, of kTriedShiftsM, keeping the middle of its side to the right.
+    // When nothing fits, the piece stays green.
+    void MakeChurch(const Piece& piece, const RuleSource& source) {
+        // When Clipper2 fails, which on the grid is our bug, the piece is left out.
+        const std::optional<Rings> land = LandOf(piece);
+        if (!land.has_value()) {
+            return;
+        }
+        const std::optional<GridPoint> centre = Centroid(*land);
+        const Ring& lotOutline = mLot.mArea.front();
+        const std::size_t edge = LongestEdge(lotOutline);
+        const GridPoint& from = lotOutline[edge];
+        const GridPoint& to = lotOutline[(edge + 1) % lotOutline.size()];
+        if (!centre.has_value() || from == to) {
+            MakeOpenLand(OpenLandKind::Green, piece);
+            return;
+        }
+        const LotFrame frame = FrameOfLine(from, to, lotOutline);
+        const ChurchSize size = SizeOfChurch(piece);
+        const double centreAcrossM = frame.AcrossOf(*centre);
+        const double sideBackM = frame.BackOf(*centre) - (size.mWidthM / 2.0);
+        std::optional<std::vector<Ring>> outlines;
+        for (std::size_t sizeIndex = 0; sizeIndex < kTriedSizes.size() && !outlines; ++sizeIndex) {
+            const double share = kTriedSizes.at(sizeIndex);
+            const ChurchSize tried{.mWidthM = size.mWidthM * share,
+                                   .mLengthM = size.mLengthM * share};
+            for (std::size_t shiftIndex = 0; shiftIndex < kTriedShiftsM.size() && !outlines;
+                 ++shiftIndex) {
+                const double backM =
+                    sideBackM + kTriedShiftsM.at(shiftIndex) + (tried.mWidthM / 2.0);
+                outlines = ChurchOutlines(frame, centreAcrossM, backM, tried);
+                if (outlines.has_value() &&
+                    !std::ranges::all_of(*outlines, [&](const Ring& outline) {
+                        return OnLand(outline, piece.mFramedLand) && !Overlaps(outline);
+                    })) {
+                    outlines.reset();
+                }
+            }
+        }
+        if (!outlines.has_value()) {
+            MakeOpenLand(OpenLandKind::Green, piece);
+            return;
+        }
+        const AmenityDefinition* line = ChurchLine();
+        const std::optional<double> towerHeightM =
+            line != nullptr
+                // So that the tower's walls have a height, as FootprintOf makes sure for others.
+                ? ChurchNumber(line->mTowerHeightM, "church.tower_height", piece,
+                               [](double heightM) { return MetresToGu(heightM) > 0; })
+                : std::nullopt;
+        const std::size_t nave = mBuildings.size();
+        for (std::size_t i = 0; i < outlines->size(); ++i) {
+            const Ring& outline = (*outlines)[i];
+            // When Clipper2 fails, which on the grid is our bug, no land turns green with it.
+            const std::optional<Rings> own =
+                Boolean(BooleanOperation::Intersection, *land, One(outline));
+            mBuildings.push_back(PlacedBuilding{
+                .mOutline = outline,
+                .mOwnLand = own.value_or(Rings{}),
+                .mOffPiece = true,
+                .mFramedLand = piece.mFramedLand,
+                .mPartWord = "main_building",
+                .mPart = i == 0 ? BuildingPart::MainBuilding : BuildingPart::SideWing,
+                .mPlacedBy = source,
+                .mPlace = PlaceOf(piece),
+                .mNave = i == 0 ? std::nullopt : std::optional<std::size_t>(nave),
+                .mTower = i == 1,
+                .mTowerHeightM = i == 1 ? towerHeightM : std::nullopt});
+        }
+        // The land of the piece that the church leaves stays green. When Clipper2 fails, which on
+        // the grid is our bug, that land is left out.
+        const std::optional<Rings> left = Boolean(BooleanOperation::Difference, *land, *outlines);
+        if (left.has_value() && !IsRounding(*left)) {
+            AddOpenLand(OpenLandKind::Green, *left);
+        }
+    }
+
     // A wall line through the middle of `piece`, along its longer side, with a gate in the middle
     // when it is long enough.
     void MakeWall(const Piece& piece) {
@@ -1206,6 +1542,12 @@ private:
             storeyM = kDefaultStoreyHeightM;
             eavesM = kDefaultStoreyHeightM * static_cast<double>(values.mStoreys);
         }
+        std::int64_t eavesGu = MetresToGu(eavesM);
+        if (building.mTower) {
+            // Twice the nave's eaves, exactly, as the Layout holds them.
+            eavesGu = building.mTowerHeightM.has_value() ? MetresToGu(*building.mTowerHeightM)
+                                                         : 2 * eavesGu;
+        }
         const std::size_t edges = building.mOutline.size();
         const RuleSource storeysFrom =
             values.mStoreysFrom.has_value()
@@ -1220,7 +1562,7 @@ private:
                          .mOutline = building.mOutline,
                          .mSharedWalls = std::vector<bool>(edges, false),
                          .mStoreys = values.mStoreys,
-                         .mEavesHeightGu = MetresToGu(eavesM),
+                         .mEavesHeightGu = eavesGu,
                          .mRoofType = RoofTypeOf(values.mRoof),
                          .mPart = building.mPart,
                          .mMainBuilding = std::nullopt,
@@ -1241,7 +1583,10 @@ private:
     // doesn't touch, within kRoundingGu, is left out, unless a third kept building touches both, as
     // at the corner of a row. Then a building in the middle, in a framed land of
     // the `rest` of an `around`, is left out when it is nearer than kMiddleGapM to any other kept
-    // building, of those in the middle the earlier ones. Exact (RingsNearer).
+    // building, of those in the middle the earlier ones. A church counts as one building, whose
+    // nave stands for all its parts: they are always kept here and go with it (Finish). A Bay
+    // belongs to the building it touches, so it is always kept here, and no building is left out
+    // because of it. Exact (RingsNearer).
     [[nodiscard]] std::vector<bool> KeptBySpacing() const {
         const std::int64_t leastGapGu = MetresToGu(kLeastGapM);
         const std::int64_t middleGapGu = MetresToGu(kMiddleGapM);
@@ -1249,14 +1594,29 @@ private:
         const auto inMiddle = [this](std::size_t building) {
             return mFramedLands[mBuildings[building].mFramedLand].mMiddle;
         };
-        const auto touch = [this](std::size_t a, std::size_t b) {
-            return RingsNearer(mBuildings[a].mOutline, mBuildings[b].mOutline, kRoundingGu);
+        // The buildings that each stands for: a nave for its church, and any other for itself. None
+        // for the other parts of a church and for a Bay, which so come near nothing.
+        std::vector<std::vector<std::size_t>> parts(mBuildings.size());
+        for (std::size_t i = 0; i < mBuildings.size(); ++i) {
+            if (mBuildings[i].mPart != BuildingPart::Bay) {
+                parts[mBuildings[i].mNave.value_or(i)].push_back(i);
+            }
+        }
+        const auto nearer = [this, &parts](std::size_t a, std::size_t b, std::int64_t distanceGu) {
+            return std::ranges::any_of(parts[a], [&](std::size_t partOfA) {
+                return std::ranges::any_of(parts[b], [&](std::size_t partOfB) {
+                    return RingsNearer(mBuildings[partOfA].mOutline, mBuildings[partOfB].mOutline,
+                                       distanceGu);
+                });
+            });
+        };
+        const auto touch = [&nearer](std::size_t a, std::size_t b) {
+            return nearer(a, b, kRoundingGu);
         };
         for (std::size_t i = 0; i < mBuildings.size(); ++i) {
             for (std::size_t earlier = 0; earlier < i && !inMiddle(i) && kept[i]; ++earlier) {
                 if (!kept[earlier] || inMiddle(earlier) || touch(i, earlier) ||
-                    !RingsNearer(mBuildings[i].mOutline, mBuildings[earlier].mOutline,
-                                 leastGapGu)) {
+                    !nearer(i, earlier, leastGapGu)) {
                     continue;
                 }
                 // Two buildings of one row, on either side of the building at a corner, are near
@@ -1273,8 +1633,7 @@ private:
             for (std::size_t other = 0; other < mBuildings.size() && inMiddle(i) && kept[i];
                  ++other) {
                 const bool before = !inMiddle(other) || other < i;
-                if (other != i && kept[other] && before &&
-                    RingsNearer(mBuildings[i].mOutline, mBuildings[other].mOutline, middleGapGu)) {
+                if (other != i && kept[other] && before && nearer(i, other, middleGapGu)) {
                     kept[i] = false;
                 }
             }
@@ -1282,27 +1641,63 @@ private:
         return kept;
     }
 
-    // Gives each building that isn't a Main Building the Main Building it belongs to.
+    // For each Bay of the buildings that are `kept`, the index of the first other kept building
+    // that isn't a Bay and that it touches (ShareWall). None for a Bay that touches none, and for
+    // every other building.
+    [[nodiscard]] std::vector<std::optional<std::size_t>>
+    BuildingsUnderBays(const std::vector<bool>& kept) const {
+        std::vector<std::optional<std::size_t>> under(mBuildings.size());
+        for (std::size_t bay = 0; bay < mBuildings.size(); ++bay) {
+            if (!kept[bay] || mBuildings[bay].mPart != BuildingPart::Bay) {
+                continue;
+            }
+            for (std::size_t other = 0; other < mBuildings.size() && !under[bay].has_value();
+                 ++other) {
+                if (kept[other] && mBuildings[other].mPart != BuildingPart::Bay &&
+                    ShareWall(mBuildings[bay].mOutline, mBuildings[other].mOutline)) {
+                    under[bay] = other;
+                }
+            }
+        }
+        return under;
+    }
+
+    // The Footprint of the Bay `bay`, which stands on `under`, the Footprint at `underIndex`: with
+    // its storeys, heights and roof, belonging to its Main Building.
+    [[nodiscard]] static Footprint BayFootprint(const PlacedBuilding& bay, const Footprint& under,
+                                                std::uint32_t underIndex) {
+        const std::size_t edges = bay.mOutline.size();
+        Footprint footprint = under;
+        footprint.mOutline = bay.mOutline;
+        footprint.mSharedWalls = std::vector<bool>(edges, false);
+        footprint.mPart = BuildingPart::Bay;
+        if (under.mPart == BuildingPart::MainBuilding) {
+            footprint.mMainBuilding = underIndex;
+        }
+        footprint.mFaces = std::vector<WallFace>(edges, WallFace::Courtyard);
+        footprint.mNeighbourEavesGu = std::vector<std::optional<std::int64_t>>(edges, std::nullopt);
+        footprint.mBuildingKey = bay.mPlace.mBuilding;
+        footprint.mPlacedBy = bay.mPlacedBy;
+        return footprint;
+    }
+
+    // Gives each building that isn't a Main Building, a Bay or one that already has its Main
+    // Building, the Main Building it belongs to.
     static void AssignMainBuildings(std::vector<Footprint>& footprints) {
         std::vector<Rings> grown;
         std::vector<std::optional<GridPoint>> centroids;
         for (const Footprint& footprint : footprints) {
-            grown.push_back(OffsetRings(One(footprint.mOutline), kRoundingGu, OffsetJoin::Mitre)
-                                .value_or(Rings{footprint.mOutline}));
+            grown.push_back(Grown(footprint.mOutline));
             centroids.push_back(Centroid(One(footprint.mOutline)));
         }
         // Whether the middle of an edge of `a` lies in `b` grown by kRoundingGu.
         const auto middleIn = [&](std::size_t a, std::size_t b) {
-            const Ring& outline = footprints[a].mOutline;
-            for (std::size_t i = 0; i < outline.size(); ++i) {
-                if (MiddleOnLand(grown[b], outline[i], outline[(i + 1) % outline.size()])) {
-                    return true;
-                }
-            }
-            return false;
+            return EdgeMiddleOn(footprints[a].mOutline, grown[b]);
         };
         for (std::size_t i = 0; i < footprints.size(); ++i) {
-            if (footprints[i].mPart == BuildingPart::MainBuilding) {
+            if (footprints[i].mPart == BuildingPart::MainBuilding ||
+                footprints[i].mPart == BuildingPart::Bay ||
+                footprints[i].mMainBuilding.has_value()) {
                 continue;
             }
             std::optional<std::size_t> touched;
@@ -1476,8 +1871,10 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     // Outside a ring of `around`.
     facts.Set("side.number", 0.0);
     facts.Set("lot.corner", corner.has_value());
-    // Amenities come later.
-    facts.Set("lot.amenity", std::string("none"));
+    facts.Set("lot.amenity",
+              theLot.mAmenity.has_value()
+                  ? std::string(AmenityNames()[static_cast<std::size_t>(*theLot.mAmenity)])
+                  : std::string("none"));
     facts.Set("block.park",
               std::ranges::find(settings.mParkBlocks, theLot.mBlock) != settings.mParkBlocks.end());
     // Parks come with whole Blocks, later.
