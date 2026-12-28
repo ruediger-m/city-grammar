@@ -347,22 +347,24 @@ void CheckOverlaps(const Layout& layout, Mistakes& mistakes) {
     ReportOverlaps(outlines, LayoutElement::Footprint, Kind::BuildingsOverlap, mistakes);
 }
 
-void CheckLotOverlaps(const Layout& layout, Mistakes& mistakes) {
+// Reports each two of `elements`, Lots or Blocks, whose areas overlap, as ReportOverlaps does.
+template <typename Element>
+void ReportAreaOverlaps(const std::vector<Element>& elements, LayoutElement element, Kind kind,
+                        Mistakes& mistakes) {
     std::vector<std::span<const Ring>> areas;
-    areas.reserve(layout.mLots.size());
-    for (const Lot& lot : layout.mLots) {
-        areas.emplace_back(lot.mArea);
+    areas.reserve(elements.size());
+    for (const Element& each : elements) {
+        areas.emplace_back(each.mArea);
     }
-    ReportOverlaps(areas, LayoutElement::Lot, Kind::LotsOverlap, mistakes);
+    ReportOverlaps(areas, element, kind, mistakes);
+}
+
+void CheckLotOverlaps(const Layout& layout, Mistakes& mistakes) {
+    ReportAreaOverlaps(layout.mLots, LayoutElement::Lot, Kind::LotsOverlap, mistakes);
 }
 
 void CheckBlockOverlaps(const Layout& layout, Mistakes& mistakes) {
-    std::vector<std::span<const Ring>> areas;
-    areas.reserve(layout.mBlocks.size());
-    for (const Block& block : layout.mBlocks) {
-        areas.emplace_back(block.mArea);
-    }
-    ReportOverlaps(areas, LayoutElement::Block, Kind::BlocksOverlap, mistakes);
+    ReportAreaOverlaps(layout.mBlocks, LayoutElement::Block, Kind::BlocksOverlap, mistakes);
 }
 
 // Twice `squareM` square metres in square grid units, as TwiceSignedArea gives an area.
