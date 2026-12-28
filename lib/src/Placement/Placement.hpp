@@ -85,7 +85,7 @@ struct LotPlacement {
 ///
 /// `Wall` draws a line through the middle of its piece, along its longer side, cut to the Lot: of
 /// the parts left on it, the longest counts, the first of them when two are as long, and an end
-/// that the cut moves by no more than twice kRoundingGu stays where it was, so that on a rectangle
+/// that the cut moves by no more than kRoundingGu stays where it was, so that on a rectangle
 /// the line reaches from side to side. When that is longer than 5 m, a gate of 3 m stands in its
 /// middle.
 ///

@@ -1529,8 +1529,9 @@ private:
     // A wall line through the middle of `piece`, along its longer side, cut to the Lot, with a
     // gate in the middle when it is long enough. On a Lot that isn't a rectangle, the line across
     // its piece can reach beyond the Lot: of the parts left on it, the longest counts, the first of
-    // them when two are as long. An end that the cut moves by no more than rounding stays where it
-    // was, so a wall on a rectangle is the same as without the cut.
+    // them when two are as long. An end that the cut moves by no more than kRoundingGu stays where
+    // it was, so a wall on a rectangle is the same as without the cut, and none reaches beyond its
+    // Lot by more than rounding.
     void MakeWall(const Piece& piece) {
         const bool alongAcross = piece.mRightM - piece.mLeftM >= piece.mBackM - piece.mFrontM;
         const double startM = alongAcross ? piece.mLeftM : piece.mFrontM;
@@ -1556,7 +1557,7 @@ private:
         if (longest == parts.end()) {
             return;
         }
-        constexpr std::uint64_t kMovedGu = 2 * kRoundingGu;
+        constexpr std::uint64_t kMovedGu = kRoundingGu;
         const auto moved = [](const GridPoint& from, const GridPoint& to) {
             return SquaredLength(from, to) > kMovedGu * kMovedGu;
         };
