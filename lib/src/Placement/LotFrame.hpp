@@ -63,6 +63,13 @@ struct LotFrame {
 [[nodiscard]] bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
                                 const GridPoint& to) noexcept;
 
+/// The frame whose `across` runs along the line from `from` to `to`, with `back` to its left, and
+/// whose extents and depth are those of the ring `outline`, which needn't touch the line, such as
+/// a ring piece of `around` along a side of its Block. mFrontEdge stays 0. Precondition: `from` and
+/// `to` differ.
+[[nodiscard]] LotFrame FrameOfLine(const GridPoint& from, const GridPoint& to,
+                                   const Ring& outline) noexcept;
+
 /// The frame of the Lot with the outer ring `outline`, canonical and counter-clockwise, whose front
 /// is its edge `edge`. Precondition: `edge` indexes an edge of `outline` that isn't a single point.
 [[nodiscard]] LotFrame FrameOfEdge(const Ring& outline, std::size_t edge) noexcept;
@@ -101,6 +108,14 @@ StreetFront(const Ring& outline, std::span<const std::size_t> edges, std::size_t
 /// as near; std::nullopt when `streets` is empty.
 [[nodiscard]] std::optional<std::size_t> NearestStreet(std::span<const Street> streets,
                                                        const GridPoint& point) noexcept;
+
+/// The squared length of the edge from `from` to `to`, in square grid units, exact. Precondition:
+/// both lie within the grid limit.
+[[nodiscard]] std::uint64_t SquaredLength(const GridPoint& from, const GridPoint& to) noexcept;
+
+/// The index of the longest edge of `ring`, the first of them when two are as long. 0 for an empty
+/// ring. Precondition: every point lies within the grid limit.
+[[nodiscard]] std::size_t LongestEdge(const Ring& ring) noexcept;
 
 /// `block.depth`: the extent of the outer ring `outline` at right angles to its longest side, the
 /// first of them when two are as long, in metres. 0 for fewer than two points.

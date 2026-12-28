@@ -46,6 +46,15 @@ enum class RingSide : std::uint8_t {
 /// grid limit.
 [[nodiscard]] std::optional<GridPoint> Centroid(std::span<const Ring> rings) noexcept;
 
+/// Whether the regions that rings `a` and `b` enclose come nearer each other than `distanceGu`:
+/// whether some point of one lies less than `distanceGu` from some point of the other. Regions that
+/// share a point, or one of which holds the other, are 0 apart. Exact: the squares of a distance
+/// and of an edge's length, at most 2^63 each, and their products, at most 2^126, are taken in
+/// Int128. Every pair of edges is tried. Preconditions: every point lies within the grid limit,
+/// each ring has at least three points, and 0 <= `distanceGu` <= 2^31.
+[[nodiscard]] bool RingsNearer(std::span<const GridPoint> a, std::span<const GridPoint> b,
+                               std::int64_t distanceGu) noexcept;
+
 /// What keeps a ring from being a simple polygon.
 struct RingDefect {
     /// What the defect is.

@@ -103,15 +103,26 @@ double SquaredDistanceToSegmentM(const GridPoint& point, const GridPoint& from,
     return (east * east) + (north * north);
 }
 
-// The squared length of an edge in square grid units, exact: each difference is at most 2^31
-// (kGridLimitGu), so each square is at most 2^62 and their sum fits in 64 bits without a sign.
+} // namespace
+
 std::uint64_t SquaredLength(const GridPoint& from, const GridPoint& to) noexcept {
+    // Each difference is at most 2^31 (kGridLimitGu), so each square is at most 2^62 and their sum
+    // fits in 64 bits without a sign.
     const auto east = static_cast<std::uint64_t>(std::abs(to.mEast - from.mEast));
     const auto north = static_cast<std::uint64_t>(std::abs(to.mNorth - from.mNorth));
     return (east * east) + (north * north);
 }
 
-} // namespace
+std::size_t LongestEdge(const Ring& ring) noexcept {
+    std::size_t longest = 0;
+    for (std::size_t i = 1; i < ring.size(); ++i) {
+        if (SquaredLength(ring[i], ring[(i + 1) % ring.size()]) >
+            SquaredLength(ring[longest], ring[(longest + 1) % ring.size()])) {
+            longest = i;
+        }
+    }
+    return longest;
+}
 
 GridPoint LotFrame::ToGrid(double acrossM, double backM) const noexcept {
     // From the origin, so that two points the same distance from it round alike, as the two
@@ -162,13 +173,10 @@ bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
     return outer > holes;
 }
 
-LotFrame FrameOfEdge(const Ring& outline, std::size_t edge) noexcept {
-    CITY_GRAMMAR_ASSERT(edge < outline.size(), "the edge is one of the ring's");
-    const GridPoint& from = outline[edge];
-    const GridPoint& to = outline[(edge + 1) % outline.size()];
+LotFrame FrameOfLine(const GridPoint& from, const GridPoint& to, const Ring& outline) noexcept {
+    CITY_GRAMMAR_ASSERT(from != to, "the line has a direction");
     LotFrame frame;
     frame.mOrigin = from;
-    frame.mFrontEdge = edge;
     const double east = GuToMetres(to.mEast - from.mEast);
     const double north = GuToMetres(to.mNorth - from.mNorth);
     const double length = std::sqrt((east * east) + (north * north));
@@ -185,6 +193,13 @@ LotFrame FrameOfEdge(const Ring& outline, std::size_t edge) noexcept {
         frame.mBackM = std::max(frame.mBackM, frame.BackOf(point));
     }
     frame.mDepthM = DepthOf(frame, outline);
+    return frame;
+}
+
+LotFrame FrameOfEdge(const Ring& outline, std::size_t edge) noexcept {
+    CITY_GRAMMAR_ASSERT(edge < outline.size(), "the edge is one of the ring's");
+    LotFrame frame = FrameOfLine(outline[edge], outline[(edge + 1) % outline.size()], outline);
+    frame.mFrontEdge = edge;
     return frame;
 }
 
@@ -299,13 +314,7 @@ double BlockDepthM(const Ring& outline) noexcept {
     if (outline.size() < 2) {
         return 0.0;
     }
-    std::size_t longest = 0;
-    for (std::size_t i = 1; i < outline.size(); ++i) {
-        if (SquaredLength(outline[i], outline[(i + 1) % outline.size()]) >
-            SquaredLength(outline[longest], outline[(longest + 1) % outline.size()])) {
-            longest = i;
-        }
-    }
+    const std::size_t longest = LongestEdge(outline);
     const GridPoint& from = outline[longest];
     const GridPoint& to = outline[(longest + 1) % outline.size()];
     const double east = GuToMetres(to.mEast - from.mEast);

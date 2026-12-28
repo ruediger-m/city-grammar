@@ -1,5 +1,6 @@
 #include "Geometry/Polygon.hpp"
 
+#include "Basics/Assert.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Int128.hpp"
 #include "Geometry/Predicates.hpp"
@@ -64,6 +65,31 @@ bool NeighboursFold(const GridPoint& a, const GridPoint& b, const GridPoint& c) 
     const Int128 dot = Multiply(a.mEast - b.mEast, c.mEast - b.mEast) +
                        Multiply(a.mNorth - b.mNorth, c.mNorth - b.mNorth);
     return dot.Sign() > 0;
+}
+
+// Whether `point` lies less than `distanceGu` from the segment from `from` to `to`, exactly. Each
+// difference is at most 2^31, so each square and dot product is at most 2^63, the cross product at
+// most 2^63 and its square at most 2^126, and the square of the distance, at most 2^62, times the
+// squared length, at most 2^63, at most 2^125: all within Int128.
+bool PointNearerSegment(const GridPoint& point, const GridPoint& from, const GridPoint& to,
+                        std::int64_t distanceGu) noexcept {
+    const std::int64_t alongEast = to.mEast - from.mEast;
+    const std::int64_t alongNorth = to.mNorth - from.mNorth;
+    const std::int64_t pointEast = point.mEast - from.mEast;
+    const std::int64_t pointNorth = point.mNorth - from.mNorth;
+    const Int128 squaredDistance = Multiply(distanceGu, distanceGu);
+    const Int128 dot = Multiply(pointEast, alongEast) + Multiply(pointNorth, alongNorth);
+    const Int128 squaredLength = Multiply(alongEast, alongEast) + Multiply(alongNorth, alongNorth);
+    if (dot.Sign() <= 0 || squaredLength.Sign() == 0) {
+        return Multiply(pointEast, pointEast) + Multiply(pointNorth, pointNorth) < squaredDistance;
+    }
+    if (dot >= squaredLength) {
+        const std::int64_t east = point.mEast - to.mEast;
+        const std::int64_t north = point.mNorth - to.mNorth;
+        return Multiply(east, east) + Multiply(north, north) < squaredDistance;
+    }
+    const Int128 cross = Multiply(alongEast, pointNorth) - Multiply(alongNorth, pointEast);
+    return cross * cross < squaredDistance * squaredLength;
 }
 
 } // namespace
@@ -179,6 +205,33 @@ std::optional<RingDefect> FindDefect(std::span<const GridPoint> ring) noexcept {
         }
     }
     return std::nullopt;
+}
+
+bool RingsNearer(std::span<const GridPoint> a, std::span<const GridPoint> b,
+                 std::int64_t distanceGu) noexcept {
+    CITY_GRAMMAR_ASSERT(a.size() >= 3 && b.size() >= 3, "each ring has at least three points");
+    CITY_GRAMMAR_ASSERT(distanceGu >= 0 && distanceGu <= std::int64_t{1} << 31,
+                        "the distance lies within the grid");
+    if (Locate(a, b.front()) != RingSide::Outside || Locate(b, a.front()) != RingSide::Outside) {
+        return distanceGu > 0;
+    }
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        const GridPoint& p = a[i];
+        const GridPoint& q = a[(i + 1) % a.size()];
+        for (std::size_t j = 0; j < b.size(); ++j) {
+            const GridPoint& r = b[j];
+            const GridPoint& s = b[(j + 1) % b.size()];
+            // Two segments that don't meet are nearest at an end of one of them.
+            if ((SegmentsMeet(p, q, r, s) && distanceGu > 0) ||
+                PointNearerSegment(p, r, s, distanceGu) ||
+                PointNearerSegment(q, r, s, distanceGu) ||
+                PointNearerSegment(r, p, q, distanceGu) ||
+                PointNearerSegment(s, p, q, distanceGu)) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 } // namespace CityGrammar::Detail
