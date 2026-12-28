@@ -111,12 +111,13 @@ void FinishFootprints(Layout& layout, std::size_t first, const BoundedRings& rea
                     break;
                 }
             }
-            if (MiddleOnLand(streets, from, to)) {
+            const bool atNeighbour =
+                footprint.mSharedWalls[edge] || !MiddleInsideLand(inner, from, to);
+            if (MiddleOnLand(streets, from, to) ||
+                (!atNeighbour && LooksAtStreet(from, to, lot, onLot, streets))) {
                 footprint.mFaces[edge] = WallFace::Street;
-            } else if (footprint.mSharedWalls[edge] || !MiddleInsideLand(inner, from, to)) {
+            } else if (atNeighbour) {
                 footprint.mFaces[edge] = WallFace::Neighbour;
-            } else if (LooksAtStreet(from, to, lot, onLot, streets)) {
-                footprint.mFaces[edge] = WallFace::Street;
             }
         }
     });
