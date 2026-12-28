@@ -1,5 +1,6 @@
 #include "Placement/Placement.hpp"
 
+#include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
@@ -21,11 +22,14 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using CityGrammar::ErrorCode;
 using CityGrammar::Result;
 using CityGrammar::Detail::AddLotPlacement;
+using CityGrammar::Detail::Boolean;
+using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::Describe;
@@ -46,6 +50,7 @@ using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::Section;
+using CityGrammar::Detail::Street;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
 using HandMadeLots::AtM;
@@ -834,3 +839,244 @@ TEST(Placement, KeepsTheRingsOfOpenLandSimpleWhereTwoBuildingsTouchAtACorner) {
 }
 
 } // namespace
+
+namespace {
+
+// `layout` from MakeLots with a second street along the west side of Lot 0, which meets the first
+// at the south-west, so that Lot 0 is a corner Lot.
+Layout WithWestStreet(Layout layout) {
+    Street& south = layout.mStreets[0];
+    const GridPoint corner{.mEast = -south.mHalfWidthGu, .mNorth = south.mCentreLine[0].mNorth};
+    south.mCentreLine[0] = corner;
+    layout.mStreets.push_back(Street{.mCentreLine = {corner, AtM(-8.0, 100.0)},
+                                     .mHalfWidthGu = south.mHalfWidthGu,
+                                     .mIsMainStreet = false});
+    return layout;
+}
+
+// The extent of a ring along north, in metres.
+double DepthM(const Ring& ring) {
+    const auto [lowest, highest] = std::ranges::minmax(ring, {}, &GridPoint::mNorth);
+    return CityGrammar::Detail::GuToMetres(highest.mNorth - lowest.mNorth);
+}
+
+// Whether `outline` lies on Lot `lot` of `layout`, up to no more than rounding.
+bool LiesOnLot(const Ring& outline, const Layout& layout, std::uint32_t lot) {
+    const std::optional<Rings> outside =
+        Boolean(BooleanOperation::Difference, Rings{outline}, layout.mLots[lot].mArea);
+    return outside.has_value() && AreaSquareM(*outside) < 0.001;
+}
+
+} // namespace
+
+TEST(Placement, GivesATenementCornerLotAnLShapedFrontFromBothStreetsAndNoWing) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("gruenderzeit.toml"));
+    ASSERT_TRUE(file.has_value());
+    const Layout layout = WithWestStreet(MakeLots({}));
+    Rings front{{AtM(0, 0), AtM(18, 0), AtM(18, 12.5), AtM(12.5, 12.5), AtM(12.5, 40), AtM(0, 40)}};
+    MakeCanonical(front);
+    for (std::uint64_t seed = 0; seed < 20; ++seed) {
+        const LotPlacement placed = Place(layout, 0, *file, Settings(seed));
+        ASSERT_EQ(placed.mFootprints.size(), 1U) << seed;
+        EXPECT_EQ(placed.mFootprints[0].mPart, BuildingPart::MainBuilding);
+        EXPECT_EQ(placed.mFootprints[0].mOutline, front.front());
+        const std::vector<OpenLand> courtyards = OfKind(placed, OpenLandKind::Courtyard);
+        ASSERT_EQ(courtyards.size(), 1U);
+        EXPECT_EQ(courtyards[0].mArea, Rings{RectangleM(12.5, 12.5, 18, 40)});
+    }
+    // Lot 1 has one street and keeps its wing.
+    EXPECT_FALSE(
+        OfPart(Place(layout, 1, *PackedTenements(), Settings()), BuildingPart::SideWing).empty());
+}
+
+TEST(Placement, PutsTheHouseOfAFarmOnAWedgeShapedLotCompletelyOnIt) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("pre_industrial.toml"));
+    ASSERT_TRUE(file.has_value());
+    Layout layout = MakeLots({.mDistrictKind = "village",
+                              .mCount = 1,
+                              .mWidthM = 32,
+                              .mDepthM = 62,
+                              .mPartners = false,
+                              .mMainStreet = true});
+    // Its sides lean inwards by 6 m over its depth.
+    layout.mLots[0].mArea = {{AtM(0, 0), AtM(32, 0), AtM(26, 62), AtM(6, 62)}};
+    layout.mLots[0].mKeptChoices = {KeptChoice{.mChoice = "use", .mResult = std::string("farm")}};
+    std::size_t houses = 0;
+    std::size_t smaller = 0;
+    for (std::uint64_t seed = 0; seed < 40; ++seed) {
+        const LotPlacement placed = Place(layout, 0, *file, Settings(seed));
+        const std::vector<Footprint> mains = OfPart(placed, BuildingPart::MainBuilding);
+        ASSERT_EQ(mains.size(), 1U) << seed;
+        EXPECT_TRUE(LiesOnLot(mains[0].mOutline, layout, 0)) << seed;
+        for (const Footprint& footprint : placed.mFootprints) {
+            EXPECT_TRUE(LiesOnLot(footprint.mOutline, layout, 0)) << seed;
+        }
+        ++houses;
+        // A house at its full size, 8.5 x 17 m, would reach over the leaning side.
+        smaller += AreaSquareM({mains[0].mOutline}) < (8.5 * 17.0) - 0.01 ? 1U : 0U;
+    }
+    EXPECT_EQ(houses, 40U);
+    EXPECT_EQ(smaller, 40U);
+}
+
+TEST(Placement, CutsBackABuildingOnACornerLotOfAGrownTownTo12MetresAlongEachStreet) {
+    const std::string text = ReadTestRules("pre_industrial.toml");
+    const std::optional<RuleFile> file = Read(text);
+    const std::optional<RuleFile> otherEra =
+        Read(Changed("pre_industrial.toml", "era = \"Pre-industrial\"", "era = \"Industrial\""));
+    ASSERT_TRUE(file.has_value() && otherEra.has_value());
+    for (const std::string kind : {"grown_town", "planned_town"}) {
+        SCOPED_TRACE(kind);
+        const Layout layout = WithWestStreet(MakeLots({.mDistrictKind = kind,
+                                                       .mCount = 2,
+                                                       .mWidthM = 14,
+                                                       .mDepthM = 32,
+                                                       .mPartners = false}));
+        std::size_t buildings = 0;
+        std::size_t longer = 0;
+        for (std::uint64_t seed = 0; seed < 40; ++seed) {
+            for (const Footprint& footprint : Place(layout, 0, *file, Settings(seed)).mFootprints) {
+                EXPECT_LE(WidthM(footprint.mOutline), 12.001) << seed;
+                EXPECT_LE(DepthM(footprint.mOutline), 12.001) << seed;
+                ++buildings;
+            }
+            // In another Era it is no grown town, and its buildings aren't cut back.
+            for (const Footprint& footprint :
+                 Place(layout, 0, *otherEra, Settings(seed)).mFootprints) {
+                longer += DepthM(footprint.mOutline) > 12.001 ? 1U : 0U;
+            }
+        }
+        EXPECT_GE(buildings, 40U);
+        EXPECT_GE(longer, 40U);
+    }
+}
+
+namespace {
+
+// A Lot 18 m wide and 11.5 m deep with a notch `notchM` deep in its front from east 2 to 12, so
+// that it is at the street only west and east of the notch.
+Layout NotchedLot(double notchM) {
+    Layout layout = MakeLots({.mDistrictKind = "test", .mCount = 1, .mDepthM = 12});
+    layout.mLots[0].mArea = {{AtM(0, 0), AtM(2, 0), AtM(2, notchM), AtM(12, notchM), AtM(12, 0),
+                              AtM(18, 0), AtM(18, 11.5), AtM(0, 11.5)}};
+    return layout;
+}
+
+} // namespace
+
+TEST(Placement, PlacesARectangleThatOnlyFitsAt80PercentAnd3MetresFurtherBackSo) {
+    // 10 x 10 m from east 2 to 12 meets the notch 3 m deep, which 1.5 m back still does, and 3 m
+    // back reaches beyond the Lot's back at 90 % of its size, but not at 80 %.
+    const std::optional<RuleFile> file =
+        WithPlacement("Lot = \"across { 2: Green | 10 x 10: Front | rest: Green }\"");
+    ASSERT_TRUE(file.has_value());
+    const Layout layout = NotchedLot(3.0);
+    const LotPlacement placed = Place(layout, 0, *file, Settings());
+    ASSERT_EQ(placed.mFootprints.size(), 1U);
+    EXPECT_EQ(placed.mFootprints[0].mOutline, RectangleM(3, 3, 11, 11));
+    // Its land that the building leaves stays open, and no open land lies under it.
+    EXPECT_NEAR(LandSquareM(placed), AreaSquareM(layout.mLots[0].mArea), 0.01);
+}
+
+TEST(Placement, KeepsTheLandOfABuildingOpenWhenNothingFits) {
+    // The notch is 6 m deep, further than the building is ever tried back.
+    const std::optional<RuleFile> file =
+        WithPlacement("Lot = \"across { 2: Green | 10 x 10: Front | rest: Green }\"");
+    ASSERT_TRUE(file.has_value());
+    const Layout layout = NotchedLot(6.0);
+    const LotPlacement placed = Place(layout, 0, *file, Settings());
+    EXPECT_TRUE(placed.mFootprints.empty());
+    EXPECT_NEAR(LandSquareM(placed), AreaSquareM(layout.mLots[0].mArea), 0.01);
+    EXPECT_EQ(OfKind(placed, OpenLandKind::Green).size(), placed.mOpenLand.size());
+}
+
+TEST(Placement, PlacesALotWithStreetsAtItsFrontAndBackAsOneWithAStreetAtItsFront) {
+    const std::optional<RuleFile> file = PackedTenements();
+    ASSERT_TRUE(file.has_value());
+    const Layout one = MakeLots({});
+    // A second street leaves the end of the first, turns round the Block and runs along its north.
+    Layout both = one;
+    both.mStreets.push_back(Street{.mCentreLine = {AtM(56, -8), AtM(56, 48), AtM(-20, 48)},
+                                   .mHalfWidthGu = one.mStreets[0].mHalfWidthGu,
+                                   .mIsMainStreet = false});
+    for (std::uint64_t seed = 0; seed < 20; ++seed) {
+        const LotPlacement expected = Place(one, 0, *file, Settings(seed));
+        const LotPlacement placed = Place(both, 0, *file, Settings(seed));
+        EXPECT_EQ(OfPart(placed, BuildingPart::MainBuilding).size(), 1U) << seed;
+        EXPECT_EQ(placed.mFootprints, expected.mFootprints) << seed;
+        EXPECT_EQ(placed.mOpenLand, expected.mOpenLand) << seed;
+    }
+}
+
+TEST(Placement, CutsBackABuildingInAGrownTownAlongStreetsOnThreeSides) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("pre_industrial.toml"));
+    ASSERT_TRUE(file.has_value());
+    // The second street runs along the west and then along the north.
+    Layout layout = WithWestStreet(MakeLots({.mDistrictKind = "grown_town",
+                                             .mCount = 1,
+                                             .mWidthM = 14,
+                                             .mDepthM = 32,
+                                             .mPartners = false}));
+    layout.mStreets[1].mCentreLine = {AtM(-8, -8), AtM(-8, 40), AtM(34, 40)};
+    std::size_t buildings = 0;
+    for (std::uint64_t seed = 0; seed < 40; ++seed) {
+        for (const Footprint& footprint : Place(layout, 0, *file, Settings(seed)).mFootprints) {
+            EXPECT_LE(WidthM(footprint.mOutline), 12.001) << seed;
+            EXPECT_LE(DepthM(footprint.mOutline), 12.001) << seed;
+            ++buildings;
+        }
+    }
+    EXPECT_GE(buildings, 40U);
+}
+
+TEST(Placement, KeepsTheEndAtTheCornerOfABuildingCutBackAtASharpCorner) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("pre_industrial.toml"));
+    ASSERT_TRUE(file.has_value());
+    // The second street leaves the corner at a slope of 4 in 3, so its long side leans over the
+    // short one along the first.
+    Layout layout = MakeLots({.mDistrictKind = "grown_town",
+                              .mCount = 1,
+                              .mWidthM = 38,
+                              .mDepthM = 32,
+                              .mPartners = false});
+    layout.mLots[0].mArea = {{AtM(0, 0), AtM(14, 0), AtM(38, 32), AtM(24, 32)}};
+    // The Lot is 11.2 m deep from the second street, so a building 13 m deep wouldn't fit.
+    layout.mLots[0].mKeptChoices = {KeptChoice{.mChoice = "gap", .mResult = 0.0},
+                                    KeptChoice{.mChoice = "depth", .mResult = 9.0}};
+    layout.mBlocks[0].mArea = layout.mLots[0].mArea;
+    layout.mStreets[0].mCentreLine[0] = AtM(-16, -8);
+    layout.mStreets.push_back(Street{.mCentreLine = {AtM(-16, -8), AtM(29, 52)},
+                                     .mHalfWidthGu = layout.mStreets[0].mHalfWidthGu,
+                                     .mIsMainStreet = false});
+    std::size_t atCorner = 0;
+    for (std::uint64_t seed = 0; seed < 40; ++seed) {
+        const LotPlacement placed = Place(layout, 0, *file, Settings(seed));
+        const std::vector<Footprint> mains = OfPart(placed, BuildingPart::MainBuilding);
+        ASSERT_EQ(mains.size(), 1U) << seed;
+        const Ring& outline = mains[0].mOutline;
+        atCorner += std::ranges::find(outline, AtM(0, 0)) != outline.end() ? 1U : 0U;
+    }
+    EXPECT_EQ(atCorner, 40U);
+}
+
+TEST(Placement, MeasuresBackOnACornerLotOnlyFromTheStreetFrontThatTurns) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("gruenderzeit.toml"));
+    ASSERT_TRUE(file.has_value());
+    // A step in its east side leaves only the edge north of it at a third street, which is a
+    // street front of its own.
+    Layout corner = WithWestStreet(MakeLots({.mCount = 1, .mPartners = false}));
+    corner.mLots[0].mArea = {
+        {AtM(0, 0), AtM(16, 0), AtM(16, 30), AtM(18, 30), AtM(18, 40), AtM(0, 40)}};
+    corner.mStreets[0].mCentreLine[1] = AtM(26, -8);
+    Layout third = corner;
+    third.mStreets.push_back(Street{.mCentreLine = {AtM(26, -8), AtM(26, 60)},
+                                    .mHalfWidthGu = corner.mStreets[0].mHalfWidthGu,
+                                    .mIsMainStreet = false});
+    for (std::uint64_t seed = 0; seed < 20; ++seed) {
+        const LotPlacement expected = Place(corner, 0, *file, Settings(seed));
+        const LotPlacement placed = Place(third, 0, *file, Settings(seed));
+        EXPECT_EQ(OfPart(placed, BuildingPart::MainBuilding).size(), 1U) << seed;
+        EXPECT_EQ(placed.mFootprints, expected.mFootprints) << seed;
+        EXPECT_EQ(placed.mOpenLand, expected.mOpenLand) << seed;
+    }
+}
