@@ -1,5 +1,6 @@
 #include "Layout/LayoutCheck.hpp"
 
+#include "Geometry/Bounds.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
@@ -18,6 +19,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace CityGrammar::Detail {
@@ -34,59 +36,6 @@ ElementIndex At(LayoutElement element, std::size_t index) {
 void Report(Mistakes& mistakes, Kind kind, ElementIndex first,
             std::optional<ElementIndex> second = std::nullopt) {
     mistakes.push_back({.mKind = kind, .mFirst = first, .mSecond = second});
-}
-
-// The smallest rectangle around some points, in grid units.
-struct Bounds {
-    std::int64_t mWest = 0;
-    std::int64_t mSouth = 0;
-    std::int64_t mEast = 0;
-    std::int64_t mNorth = 0;
-};
-
-Bounds BoundsOf(std::span<const GridPoint> points) {
-    Bounds bounds{.mWest = kGridLimitGu,
-                  .mSouth = kGridLimitGu,
-                  .mEast = -kGridLimitGu,
-                  .mNorth = -kGridLimitGu};
-    for (const GridPoint& point : points) {
-        bounds.mWest = std::min(bounds.mWest, point.mEast);
-        bounds.mEast = std::max(bounds.mEast, point.mEast);
-        bounds.mSouth = std::min(bounds.mSouth, point.mNorth);
-        bounds.mNorth = std::max(bounds.mNorth, point.mNorth);
-    }
-    return bounds;
-}
-
-// Whether two rectangles share a point, their edges included.
-bool Touch(const Bounds& a, const Bounds& b) {
-    return a.mWest <= b.mEast && b.mWest <= a.mEast && a.mSouth <= b.mNorth && b.mSouth <= a.mNorth;
-}
-
-// Every pair of indices whose rectangles share a point, each as (lower, higher), sorted. A sweep
-// from west to east, so that only rectangles that reach across each other's west edge are compared.
-std::vector<std::array<std::size_t, 2>> TouchingPairs(std::span<const Bounds> bounds) {
-    std::vector<std::size_t> order(bounds.size());
-    std::iota(order.begin(), order.end(), std::size_t{0});
-    // Ties go by index, a total order (ADR 0001).
-    std::ranges::sort(order, [&](std::size_t a, std::size_t b) {
-        if (bounds[a].mWest != bounds[b].mWest) {
-            return bounds[a].mWest < bounds[b].mWest;
-        }
-        return a < b;
-    });
-    std::vector<std::array<std::size_t, 2>> pairs;
-    for (std::size_t i = 0; i < order.size(); ++i) {
-        const Bounds& first = bounds[order[i]];
-        for (std::size_t j = i + 1; j < order.size() && bounds[order[j]].mWest <= first.mEast;
-             ++j) {
-            if (Touch(first, bounds[order[j]])) {
-                pairs.push_back({std::min(order[i], order[j]), std::max(order[i], order[j])});
-            }
-        }
-    }
-    std::ranges::sort(pairs);
-    return pairs;
 }
 
 // The data.
@@ -373,31 +322,21 @@ double PerimeterGu(std::span<const Ring> rings) {
 
 void CheckLotsReachStreets(const Layout& layout, Mistakes& mistakes) {
     const std::optional<Rings> land = StreetLand(layout.mStreets);
-    const std::optional<Rings> reach =
+    std::optional<Rings> grown =
         land.has_value() ? OffsetRings(*land, kStreetReachGu, OffsetJoin::Mitre) : std::nullopt;
-    std::vector<Bounds> reachBounds;
-    if (reach.has_value()) {
-        for (const Ring& ring : *reach) {
-            reachBounds.push_back(BoundsOf(ring));
-        }
+    std::optional<BoundedRings> reach;
+    if (grown.has_value()) {
+        reach.emplace(std::move(*grown));
     }
     const double minFrontGu = static_cast<double>(MetresToGu(kMinStreetFrontM));
-    Rings nearby;
     for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
         const Rings& area = layout.mLots[i].mArea;
         std::optional<Rings> band;
         if (reach.has_value()) {
-            // A ring winds around no point outside its rectangle, so the rings away from the Lot
-            // don't change the land on it. The giant ring around a whole network stays, but the
-            // holes of the other Blocks go.
-            const Bounds lotBounds = BoundsOf(area.front());
-            nearby.clear();
-            for (std::size_t ring = 0; ring < reach->size(); ++ring) {
-                if (Touch(lotBounds, reachBounds[ring])) {
-                    nearby.push_back((*reach)[ring]);
-                }
-            }
-            band = Boolean(BooleanOperation::Intersection, area, nearby);
+            // The rings away from the Lot don't change the land on it. The giant ring around a
+            // whole network stays, but the holes of the other Blocks go.
+            band =
+                Boolean(BooleanOperation::Intersection, area, reach->Near(BoundsOf(area.front())));
         }
         // A band of width w along a front of length l has a perimeter of 2 * (l + w), and w is at
         // most kStreetReachGu.
