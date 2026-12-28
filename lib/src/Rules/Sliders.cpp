@@ -166,11 +166,9 @@ Error NoSlider(std::string_view name, const RuleFile& file) {
     for (const SliderDefinition& slider : file.mSliders) {
         names.emplace_back(slider.mName);
     }
-    std::string message = std::format("no Slider called `{}`", name);
-    if (const std::optional<std::string_view> suggestion = SuggestName(name, names)) {
-        message += std::format(". Did you mean `{}`?", *suggestion);
-    }
-    return Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(message)};
+    return Error{.mCode = ErrorCode::OutOfRange,
+                 .mMessage = WithSuggestion(std::format("no Slider called `{}`", name),
+                                            SuggestName(name, names))};
 }
 
 // ---- What a District Kind names -----------------------------------------------------------------

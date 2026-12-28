@@ -9,6 +9,7 @@
 
 using CityGrammar::Detail::EditDistance;
 using CityGrammar::Detail::SuggestName;
+using CityGrammar::Detail::WithSuggestion;
 
 TEST(EditDistance, CountsEditsAndSwapsOfNeighbours) {
     EXPECT_EQ(EditDistance("Yard", "Yard", 2), 0U);
@@ -57,4 +58,13 @@ TEST(SuggestName, NeedsADistanceOfAtMostTwoAndLessThanTheNameLength) {
     const std::array<std::string_view, 1> o = {"o"};
     EXPECT_EQ(SuggestName("ö", o), std::nullopt);
     EXPECT_EQ(SuggestName("öa", std::array<std::string_view, 1>{"oa"}), "oa");
+}
+
+TEST(WithSuggestion, AddsTheSuggestionToTheMessage) {
+    EXPECT_EQ(WithSuggestion("no rule called `Yrad`", "Yard"),
+              "no rule called `Yrad`. Did you mean `Yard`?");
+}
+
+TEST(WithSuggestion, LeavesTheMessageAloneWithoutASuggestion) {
+    EXPECT_EQ(WithSuggestion("no rule called `Q`", std::nullopt), "no rule called `Q`");
 }

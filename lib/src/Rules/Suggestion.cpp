@@ -5,8 +5,10 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <format>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -97,6 +99,14 @@ std::optional<std::string_view> SuggestName(std::string_view name,
         }
     }
     return best;
+}
+
+std::string WithSuggestion(std::string message,
+                           std::optional<std::string_view> suggestion) noexcept {
+    if (suggestion.has_value()) {
+        message += std::format(". Did you mean `{}`?", *suggestion);
+    }
+    return message;
 }
 
 } // namespace CityGrammar::Detail
