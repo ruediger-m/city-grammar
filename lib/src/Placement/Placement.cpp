@@ -87,8 +87,8 @@ struct Piece {
     std::uint64_t mKey = 0;
     // The key of the innermost repeated part around the piece, or 0.
     std::uint64_t mBuilding = 0;
-    // The index of the Region the piece lies in, whose frame its sides are measured in.
-    std::size_t mRegion = 0;
+    // The index of the framed land the piece lies in, whose frame its sides are measured in.
+    std::size_t mFramedLand = 0;
 
     // Whether the piece reaches from one side of the Lot to the other.
     [[nodiscard]] bool ReachesAcross() const noexcept { return mAtLeft && mAtRight; }
@@ -102,15 +102,15 @@ Ring RectangleIn(const LotFrame& frame, double leftM, double rightM, double fron
             frame.ToGrid(leftM, backM)};
 }
 
-// Land that rules are applied to in a frame of its own: the whole Lot, a ring piece of `around`
-// along one side, or the inner area that `around` leaves.
-struct Region {
+// Land that rules are applied to in a frame of its own, framed land for short: the whole Lot, a
+// ring piece of `around` along one side, or the inner area that `around` leaves.
+struct FramedLand {
     LotFrame mFrame = {};
     // One area or more: outer rings and their holes.
     Rings mLand = {};
     // The facts there, which differ in `side.number`.
     FactValues mFacts = {};
-    // How far a side of a piece at the Region's side is pushed beyond it, in metres.
+    // How far a side of a piece at the framed land's side is pushed beyond it, in metres.
     double mMarginM = 0.0;
     // A ring piece, on which a building takes the shape of its land.
     bool mRingPiece = false;
@@ -118,7 +118,7 @@ struct Region {
     bool mMiddle = false;
 };
 
-// The margin of a Region with the frame `frame`: kPushM beyond its own size.
+// The margin of a framed land with the frame `frame`: kPushM beyond its own size.
 double MarginOf(const LotFrame& frame) noexcept {
     return kPushM + (frame.mRightM - frame.mLeftM) + (frame.mBackM - frame.mFrontM);
 }
@@ -182,8 +182,8 @@ struct PlacedBuilding {
     Rings mOwnLand = {};
     // Whether it doesn't lie on its own piece's land exactly, so that open land gives way to it.
     bool mOffPiece = false;
-    // The Region it lies in.
-    std::size_t mRegion = 0;
+    // The framed land it lies in.
+    std::size_t mFramedLand = 0;
     // The word of the fact `building.part`.
     std::string_view mPartWord = {};
     BuildingPart mPart = BuildingPart::MainBuilding;
@@ -280,10 +280,10 @@ public:
         : mLotIndex(lot), mLot(layout.mLots[lot]), mFile(file), mKindIndex(kind),
           mKind(file.mDistrictKinds[kind]), mPlace(place), mEvaluator(file, kind, settings.mSeed),
           mCorner(std::move(corner)), mWholeBlock(wholeBlock) {
-        mRegions.push_back(Region{.mFrame = frame,
-                                  .mLand = mLot.mArea,
-                                  .mFacts = std::move(facts),
-                                  .mMarginM = MarginOf(frame)});
+        mFramedLands.push_back(FramedLand{.mFrame = frame,
+                                          .mLand = mLot.mArea,
+                                          .mFacts = std::move(facts),
+                                          .mMarginM = MarginOf(frame)});
         for (const KeptChoice& kept : mLot.mKeptChoices) {
             for (std::size_t choice = 0; choice < mKind.mChoices.size(); ++choice) {
                 const ChoiceDefinition& definition = mKind.mChoices[choice];
@@ -311,7 +311,7 @@ public:
 
     // Carries out the rule at `rule` on the whole Lot. Returns the mistake in the file, if any.
     std::optional<Error> Run(std::size_t rule) {
-        const LotFrame& frame = mRegions.front().mFrame;
+        const LotFrame& frame = mFramedLands.front().mFrame;
         const Piece whole{.mLeftM = frame.mLeftM,
                           .mRightM = frame.mRightM,
                           .mFrontM = 0.0,
@@ -373,7 +373,7 @@ public:
 private:
     // The facts on `piece`.
     [[nodiscard]] const FactValues& FactsOf(const Piece& piece) const noexcept {
-        return mRegions[piece.mRegion].mFacts;
+        return mFramedLands[piece.mFramedLand].mFacts;
     }
 
     // Where the rules are applied on `piece`.
@@ -527,7 +527,7 @@ private:
             return false;
         }
         const Place place = PlaceOf(piece);
-        // Regions live in a deque, so this stays valid while the parts add more.
+        // Framed lands live in a deque, so this stays valid while the parts add more.
         const FactValues& facts = FactsOf(piece);
         const auto copyPlace = [&](std::size_t part, std::size_t copy) {
             Place at = place;
@@ -777,12 +777,12 @@ private:
             const LotFrame frame = FrameOfEdge(outline, LongestEdge(outline));
             FactValues facts = FactsOf(piece);
             facts.Set("side.number", 0.0);
-            mRegions.push_back(Region{.mFrame = frame,
-                                      .mLand = std::move(areaLand),
-                                      .mFacts = std::move(facts),
-                                      .mMarginM = MarginOf(frame),
-                                      .mRingPiece = false,
-                                      .mMiddle = true});
+            mFramedLands.push_back(FramedLand{.mFrame = frame,
+                                              .mLand = std::move(areaLand),
+                                              .mFacts = std::move(facts),
+                                              .mMarginM = MarginOf(frame),
+                                              .mRingPiece = false,
+                                              .mMiddle = true});
             const Piece whole{.mLeftM = frame.mLeftM,
                               .mRightM = frame.mRightM,
                               .mFrontM = 0.0,
@@ -793,7 +793,7 @@ private:
                               .mAtBack = true,
                               .mKey = KeyOfPart(restKey, area),
                               .mBuilding = piece.mBuilding,
-                              .mRegion = mRegions.size() - 1};
+                              .mFramedLand = mFramedLands.size() - 1};
             ApplyName(rule.mParts[*restPart].mShape, whole, source, level, here);
         }
         return true;
@@ -883,13 +883,13 @@ private:
                 frame.mDepthM = toM - fromM;
                 FactValues facts = FactsOf(piece);
                 facts.Set("side.number", number);
-                const bool middle = mRegions[piece.mRegion].mMiddle;
-                mRegions.push_back(Region{.mFrame = frame,
-                                          .mLand = std::move(areaLand),
-                                          .mFacts = std::move(facts),
-                                          .mMarginM = MarginOf(frame),
-                                          .mRingPiece = true,
-                                          .mMiddle = middle});
+                const bool middle = mFramedLands[piece.mFramedLand].mMiddle;
+                mFramedLands.push_back(FramedLand{.mFrame = frame,
+                                                  .mLand = std::move(areaLand),
+                                                  .mFacts = std::move(facts),
+                                                  .mMarginM = MarginOf(frame),
+                                                  .mRingPiece = true,
+                                                  .mMiddle = middle});
                 const Piece ringPiece{.mLeftM = frame.mLeftM,
                                       .mRightM = frame.mRightM,
                                       .mFrontM = fromM,
@@ -900,7 +900,7 @@ private:
                                       .mAtBack = true,
                                       .mKey = KeyOfPart(sideKey, area),
                                       .mBuilding = piece.mBuilding,
-                                      .mRegion = mRegions.size() - 1};
+                                      .mFramedLand = mFramedLands.size() - 1};
                 ApplyName(shape, ringPiece, source, level, here);
             }
         }
@@ -932,12 +932,12 @@ private:
         return part;
     }
 
-    // The rectangle of `piece` in the frame of its Region as a counter-clockwise ring, with its
-    // sides that lie at the Region's sides pushed beyond it when `pushed`.
+    // The rectangle of `piece` in the frame of its framed land as a counter-clockwise ring, with
+    // its sides that lie at the framed land's sides pushed beyond it when `pushed`.
     [[nodiscard]] Ring RectangleOf(const Piece& piece, bool pushed) const noexcept {
-        const Region& region = mRegions[piece.mRegion];
-        const LotFrame& frame = region.mFrame;
-        const double marginM = region.mMarginM;
+        const FramedLand& land = mFramedLands[piece.mFramedLand];
+        const LotFrame& frame = land.mFrame;
+        const double marginM = land.mMarginM;
         double left = piece.mLeftM;
         double right = piece.mRightM;
         double front = piece.mFrontM;
@@ -954,37 +954,37 @@ private:
     // Whether `piece` lies on the corner Lot's own land, where `back` measures from its whole
     // street front.
     [[nodiscard]] bool OnCornerLot(const Piece& piece) const noexcept {
-        return mCorner.has_value() && piece.mRegion == 0;
+        return mCorner.has_value() && piece.mFramedLand == 0;
     }
 
     // The band from `fromM` to `toM` along `back` of `frame`, as a ring that reaches beyond the Lot
     // both ways along `across`.
     [[nodiscard]] Ring StripOf(const LotFrame& frame, double fromM, double toM) const noexcept {
-        const double marginM = mRegions.front().mMarginM;
+        const double marginM = mFramedLands.front().mMarginM;
         const double leftM = frame.mLeftM - marginM;
         const double rightM = frame.mRightM + marginM;
         return RectangleIn(frame, leftM, rightM, fromM, toM);
     }
 
-    // The land of `piece` in its Region, or none when Clipper2 fails. On a corner Lot, `back`
+    // The land of `piece` in its framed land, or none when Clipper2 fails. On a corner Lot, `back`
     // measures from all the edges of its street front together: the piece is the band between its
     // front and its back from all of them, within its `across` sides.
     [[nodiscard]] std::optional<Rings> LandOf(const Piece& piece) const {
-        const Rings& regionLand = mRegions[piece.mRegion].mLand;
-        if (!mCorner.has_value() || piece.mRegion != 0) {
+        const Rings& framedLand = mFramedLands[piece.mFramedLand].mLand;
+        if (!mCorner.has_value() || piece.mFramedLand != 0) {
             const Ring rectangle = RectangleOf(piece, true);
-            return Boolean(BooleanOperation::Intersection, One(rectangle), regionLand);
+            return Boolean(BooleanOperation::Intersection, One(rectangle), framedLand);
         }
         Piece sides = piece;
         sides.mAtFront = true;
         sides.mAtBack = true;
         const Ring rectangle = RectangleOf(sides, true);
         std::optional<Rings> land =
-            Boolean(BooleanOperation::Intersection, One(rectangle), regionLand);
+            Boolean(BooleanOperation::Intersection, One(rectangle), framedLand);
         Rings nearer;
         Rings before;
         for (const LotFrame& street : mCorner->mStreetFrames) {
-            const double fromM = street.mFrontM - mRegions.front().mMarginM;
+            const double fromM = street.mFrontM - mFramedLands.front().mMarginM;
             nearer.push_back(StripOf(street, fromM, piece.mBackM));
             before.push_back(StripOf(street, fromM, piece.mFrontM));
         }
@@ -1022,7 +1022,7 @@ private:
             outline = TriedRectangle(piece);
             onPiece = false;
         }
-        if (outline.has_value() && mCorner.has_value() && piece.mRegion == 0 &&
+        if (outline.has_value() && mCorner.has_value() && piece.mFramedLand == 0 &&
             mCorner->mLimited.has_value()) {
             outline = CutBackAtCorner(*outline);
         }
@@ -1030,14 +1030,15 @@ private:
             MakeOpenLand(OpenLandKind::Green, piece);
             return;
         }
-        PlacedBuilding& placed = mBuildings.emplace_back(PlacedBuilding{.mOutline = *outline,
-                                                                        .mOwnLand = {*outline},
-                                                                        .mOffPiece = !onPiece,
-                                                                        .mRegion = piece.mRegion,
-                                                                        .mPartWord = partWord,
-                                                                        .mPart = part,
-                                                                        .mPlacedBy = source,
-                                                                        .mPlace = PlaceOf(piece)});
+        PlacedBuilding& placed =
+            mBuildings.emplace_back(PlacedBuilding{.mOutline = *outline,
+                                                   .mOwnLand = {*outline},
+                                                   .mOffPiece = !onPiece,
+                                                   .mFramedLand = piece.mFramedLand,
+                                                   .mPartWord = partWord,
+                                                   .mPart = part,
+                                                   .mPlacedBy = source,
+                                                   .mPlace = PlaceOf(piece)});
         if (onPiece) {
             return;
         }
@@ -1069,19 +1070,20 @@ private:
         return area.front();
     }
 
-    // Whether the ring `outline` lies on the land of Region `region`, up to rounding. False when
+    // Whether the ring `outline` lies on framed land `framedLand`, up to rounding. False when
     // Clipper2 fails.
-    [[nodiscard]] bool OnLand(const Ring& outline, std::size_t region) const {
+    [[nodiscard]] bool OnLand(const Ring& outline, std::size_t framedLand) const {
         const std::optional<Rings> outside =
-            Boolean(BooleanOperation::Difference, One(outline), mRegions[region].mLand);
+            Boolean(BooleanOperation::Difference, One(outline), mFramedLands[framedLand].mLand);
         return outside.has_value() && IsRounding(*outside);
     }
 
     // The outline of a building on `piece` where the piece puts it, or none when it fails the
-    // basic checks: a piece that reaches across its Region, or lies in a ring piece of `around`,
-    // takes the shape of its land, and any other has to be a rectangle that lies on its Region.
+    // basic checks: a piece that reaches across its framed land, or lies in a ring piece of
+    // `around`, takes the shape of its land, and any other has to be a rectangle that lies on its
+    // framed land.
     [[nodiscard]] std::optional<Ring> OutlineOf(const Piece& piece) const {
-        if (piece.ReachesAcross() || mRegions[piece.mRegion].mRingPiece) {
+        if (piece.ReachesAcross() || mFramedLands[piece.mFramedLand].mRingPiece) {
             const std::optional<Rings> land = LandOf(piece);
             const std::optional<std::vector<Rings>> areas =
                 land.has_value() ? BooleanAreas(BooleanOperation::Union, *land, {}) : std::nullopt;
@@ -1091,7 +1093,7 @@ private:
             return OneOutline(areas->front());
         }
         const Ring rectangle = RectangleOf(piece, false);
-        if (!OnLand(rectangle, piece.mRegion)) {
+        if (!OnLand(rectangle, piece.mFramedLand)) {
             return std::nullopt;
         }
         return OneOutline(Rings{rectangle});
@@ -1119,9 +1121,9 @@ private:
                                   .mRightM = middleM + (widthM / 2.0),
                                   .mFrontM = piece.mFrontM + shiftM,
                                   .mBackM = piece.mFrontM + shiftM + depthM,
-                                  .mRegion = piece.mRegion};
+                                  .mFramedLand = piece.mFramedLand};
                 const Ring rectangle = RectangleOf(tried, false);
-                if (OnLand(rectangle, piece.mRegion) && !Overlaps(rectangle)) {
+                if (OnLand(rectangle, piece.mFramedLand) && !Overlaps(rectangle)) {
                     return OneOutline(Rings{rectangle});
                 }
             }
@@ -1136,7 +1138,7 @@ private:
         CITY_GRAMMAR_ASSERT(mCorner.has_value() && mCorner->mLimited.has_value(),
                             "the Lot is a corner Lot with a limit");
         Ring cut = outline;
-        const double marginM = mRegions.front().mMarginM;
+        const double marginM = mFramedLands.front().mMarginM;
         for (const CornerStreet& street : *mCorner->mLimited) {
             const LotFrame& frame = street.mFrame;
             const auto [lowest, highest] = std::ranges::minmax(
@@ -1165,7 +1167,7 @@ private:
             cut = std::move(*one);
         }
         // At least kLeastBuildingSideM either way, as the Lot's frame measures.
-        const LotFrame& lotFrame = mRegions.front().mFrame;
+        const LotFrame& lotFrame = mFramedLands.front().mFrame;
         const auto [left, right] = std::ranges::minmax(
             cut, {}, [&lotFrame](const GridPoint& point) { return lotFrame.AcrossOf(point); });
         const auto [front, back] = std::ranges::minmax(
@@ -1199,7 +1201,7 @@ private:
         const double endM = alongAcross ? piece.mRightM : piece.mBackM;
         const double middleM = alongAcross ? (piece.mFrontM + piece.mBackM) / 2.0
                                            : (piece.mLeftM + piece.mRightM) / 2.0;
-        const LotFrame& frame = mRegions[piece.mRegion].mFrame;
+        const LotFrame& frame = mFramedLands[piece.mFramedLand].mFrame;
         const auto at = [&](double alongM) {
             return alongAcross ? frame.ToGrid(alongM, middleM) : frame.ToGrid(middleM, alongM);
         };
@@ -1219,9 +1221,9 @@ private:
     }
 
     [[nodiscard]] Footprint FootprintOf(const PlacedBuilding& building) {
-        const BuildingValues values =
-            WorkOutBuildingValues(mEvaluator, mFile, mKindIndex, mRegions[building.mRegion].mFacts,
-                                  building.mPartWord, building.mPlace);
+        const BuildingValues values = WorkOutBuildingValues(
+            mEvaluator, mFile, mKindIndex, mFramedLands[building.mFramedLand].mFacts,
+            building.mPartWord, building.mPlace);
         double baseM = values.mBaseHeightM;
         double groundFloorM = values.mGroundFloorHeightM;
         double storeyM = values.mStoreyHeightM;
@@ -1266,7 +1268,7 @@ private:
     // Which buildings keep their place in a Block that stays whole, in the order of mBuildings. In
     // the order they were placed, a building nearer than kLeastGapM to an earlier kept one that it
     // doesn't touch, within kRoundingGu, is left out, unless a third kept building touches both, as
-    // at the corner of a row. Then a building in the middle, in a Region of
+    // at the corner of a row. Then a building in the middle, in a framed land of
     // the `rest` of an `around`, is left out when it is nearer than kMiddleGapM to any other kept
     // building, of those in the middle the earlier ones. Exact (RingsNearer).
     [[nodiscard]] std::vector<bool> KeptBySpacing() const {
@@ -1274,7 +1276,7 @@ private:
         const std::int64_t middleGapGu = MetresToGu(kMiddleGapM);
         std::vector<bool> kept(mBuildings.size(), true);
         const auto inMiddle = [this](std::size_t building) {
-            return mRegions[mBuildings[building].mRegion].mMiddle;
+            return mFramedLands[mBuildings[building].mFramedLand].mMiddle;
         };
         const auto touch = [this](std::size_t a, std::size_t b) {
             return RingsNearer(mBuildings[a].mOutline, mBuildings[b].mOutline, kRoundingGu);
@@ -1372,9 +1374,9 @@ private:
     std::optional<CornerLot> mCorner;
     // Whether the Lot is a whole Block, where buildings keep their distances (KeptBySpacing).
     bool mWholeBlock = false;
-    // The Regions the pieces lie in, the whole Lot first. A deque, so that a reference to one
+    // The framed lands the pieces lie in, the whole Lot first. A deque, so that a reference to one
     // stays valid while more are added.
-    std::deque<Region> mRegions = {};
+    std::deque<FramedLand> mFramedLands = {};
     std::size_t mParts = 0;
     std::optional<Error> mError = std::nullopt;
     std::vector<PlacedBuilding> mBuildings = {};
