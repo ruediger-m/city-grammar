@@ -43,8 +43,12 @@ using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::District;
 using CityGrammar::Detail::DrawLayout;
 using CityGrammar::Detail::DrawOptions;
+using CityGrammar::Detail::EraColours;
+using CityGrammar::Detail::EraColoursOfDistricts;
 using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::HexColour;
+using CityGrammar::Detail::kColoursOfNamedEras;
+using CityGrammar::Detail::kColoursOfOtherEras;
 using CityGrammar::Detail::kLotBorderWidthM;
 using CityGrammar::Detail::kWallWidthM;
 using CityGrammar::Detail::Layout;
@@ -298,6 +302,32 @@ TEST(DrawLayout, GivesOtherErasTheirColoursInTurnInTheOrderTheDistrictsNameThem)
         EXPECT_EQ(buildings[2 * i].mColour, expected[i].first);
         EXPECT_EQ(buildings[(2 * i) + 1].mColour, expected[i].second);
     }
+}
+
+TEST(EraColoursOfDistricts, GivesEachDistrictTheColoursOfItsEraByItsIndex) {
+    const Layout layout = LayoutOfEras({"Baroque", "Contemporary", "Medieval", "Pre-industrial",
+                                        "Baroque", "Modernist", "Gründerzeit", "Postmodern"});
+    const std::vector<EraColours> colours = EraColoursOfDistricts(layout);
+    const std::vector<EraColours> expected{
+        kColoursOfOtherEras[0], // Baroque, the first other Era
+        kColoursOfNamedEras[2], // Contemporary
+        kColoursOfOtherEras[1], // Medieval, the second
+        kColoursOfNamedEras[0], // Pre-industrial
+        kColoursOfOtherEras[0], // Baroque again
+        kColoursOfOtherEras[2], // Modernist, the third
+        kColoursOfNamedEras[1], // Gründerzeit
+        kColoursOfOtherEras[0], // Postmodern, the fourth, as the first
+    };
+    ASSERT_EQ(colours.size(), expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(colours[i].mMainBuilding, expected[i].mMainBuilding);
+        EXPECT_EQ(colours[i].mBuilding, expected[i].mBuilding);
+    }
+}
+
+TEST(EraColoursOfDistricts, GivesNoColoursToALayoutWithoutDistricts) {
+    EXPECT_TRUE(EraColoursOfDistricts(Layout{}).empty());
 }
 
 TEST(DrawLayout, GivesEveryShapeALayerInTheirDrawingOrder) {

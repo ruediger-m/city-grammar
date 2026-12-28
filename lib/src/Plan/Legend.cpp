@@ -7,7 +7,6 @@
 #include <CityGrammar/Colour.hpp>
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -88,30 +87,19 @@ struct EraEntry {
 };
 
 std::vector<LegendLine> ByEraLegend(const Layout& layout) {
-    // The Eras in the order in which the Districts first name them, with DrawLayout's colours:
-    // an Era of kErasWithColours has its own, and the others take kColoursOfOtherEras in turn.
+    // The Eras in the order in which the Districts first name them, in the colours that DrawLayout
+    // gives their buildings.
+    const std::vector<EraColours> colours = EraColoursOfDistricts(layout);
     std::vector<EraEntry> eras;
     std::vector<std::size_t> eraOfDistrict;
     eraOfDistrict.reserve(layout.mDistricts.size());
-    std::size_t otherEras = 0;
-    for (const District& district : layout.mDistricts) {
-        const auto known = std::ranges::find(eras, std::string_view(district.mEra),
-                                             [](const EraEntry& entry) { return entry.mEra; });
-        if (known != eras.end()) {
-            eraOfDistrict.push_back(static_cast<std::size_t>(known - eras.begin()));
-            continue;
+    for (std::size_t i = 0; i < layout.mDistricts.size(); ++i) {
+        const std::string_view era = layout.mDistricts[i].mEra;
+        const auto known = std::ranges::find(eras, era, &EraEntry::mEra);
+        eraOfDistrict.push_back(static_cast<std::size_t>(known - eras.begin()));
+        if (known == eras.end()) {
+            eras.push_back({.mEra = era, .mColours = colours[i]});
         }
-        const auto named = static_cast<std::size_t>(std::ranges::distance(
-            kErasWithColours.begin(), std::ranges::find(kErasWithColours, district.mEra)));
-        EraColours colours{};
-        if (named < kErasWithColours.size()) {
-            colours = kColoursOfNamedEras.at(named);
-        } else {
-            colours = kColoursOfOtherEras.at(otherEras % kColoursOfOtherEras.size());
-            ++otherEras;
-        }
-        eraOfDistrict.push_back(eras.size());
-        eras.push_back({.mEra = district.mEra, .mColours = colours});
     }
 
     for (const Footprint& footprint : layout.mFootprints) {
