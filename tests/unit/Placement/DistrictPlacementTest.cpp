@@ -146,23 +146,30 @@ PlacementSettings Settings() {
                              .mParkBlocks = {}};
 }
 
-// Places every District of `layout`, in their order, with `file`, failing the test on a mistake.
-void PlaceAll(Layout& layout, const RuleFile& file, Executor* executor) {
+// Places every District of `layout`, in their order, with `file`. Whether every one was placed;
+// it adds a failure to the test for the first that wasn't.
+[[nodiscard]] bool PlaceAll(Layout& layout, const RuleFile& file, Executor* executor) {
     for (std::uint32_t district = 0; district < layout.mDistricts.size(); ++district) {
         const Result<void> placed =
             PlaceDistrict(layout, district, std::span(&file, 1), Settings(), executor);
-        ASSERT_TRUE(placed.has_value()) << district << ": " << placed.error().mMessage;
+        if (!placed.has_value()) {
+            ADD_FAILURE() << district << ": " << placed.error().mMessage;
+            return false;
+        }
     }
+    return true;
 }
 
-// The Layout of `each` with every District placed on `executor`.
+// The Layout of `each` with every District placed on `executor`, or std::nullopt when that fails.
 std::optional<Layout> PlacedEra(const EraCase& each, Executor* executor) {
     const std::optional<RuleFile> file = ReadRules(each.mFile);
     if (!file.has_value()) {
         return std::nullopt;
     }
     Layout layout = MakeDistricts(file->mEra, each.mKinds);
-    PlaceAll(layout, *file, executor);
+    if (!PlaceAll(layout, *file, executor)) {
+        return std::nullopt;
+    }
     return layout;
 }
 
@@ -296,7 +303,7 @@ TEST(DistrictPlacement, GivesRowHousesOnNeighbouringLotsSharedWallsWithTheNeighb
     const std::array<KindSpec, 1> kinds = {
         KindSpec{.mDistrictKind = "rows", .mWidthM = 8, .mDepthM = 35, .mCount = 6}};
     Layout layout = MakeDistricts(file->mEra, kinds);
-    PlaceAll(layout, *file, nullptr);
+    ASSERT_TRUE(PlaceAll(layout, *file, nullptr));
     // Lots 1 to 4 are rectangles, from east 6 + 8 i, between north 8 and 43. Each row house is
     // 12.5 m deep, behind 3 m of green.
     std::size_t checked = 0;
@@ -333,7 +340,7 @@ TEST(DistrictPlacement, TurnsTheFrontOfATenementAtTheStreetToTheStreetAndItsSide
     const std::array<KindSpec, 1> kinds = {
         KindSpec{.mDistrictKind = "tenements", .mWidthM = 18, .mDepthM = 40, .mCount = 5}};
     Layout layout = MakeDistricts(file->mEra, kinds);
-    PlaceAll(layout, *file, nullptr);
+    ASSERT_TRUE(PlaceAll(layout, *file, nullptr));
     // Lot 2 reaches from east 42 to 60, its front building from north 8 to 20.5.
     const std::vector<std::size_t> fronts = OnLot(layout, 2, BuildingPart::MainBuilding);
     ASSERT_EQ(fronts.size(), 1U);
@@ -413,7 +420,7 @@ TEST(DistrictPlacement, CutsAWallOnAWedgeShapedLotToTheLot) {
     const std::array<KindSpec, 1> kinds = {
         KindSpec{.mDistrictKind = "test", .mWidthM = 16, .mDepthM = 64, .mCount = 3}};
     Layout layout = MakeDistricts("Test", kinds);
-    PlaceAll(layout, *file, nullptr);
+    ASSERT_TRUE(PlaceAll(layout, *file, nullptr));
     for (const LayoutMistake& mistake : CheckLayout(layout)) {
         ADD_FAILURE() << Describe(mistake);
     }
