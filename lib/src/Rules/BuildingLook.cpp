@@ -61,9 +61,9 @@ BuildingLook WorkOutBuildingLook(Evaluator& evaluator, const DistrictKind& kind,
     look.mPlinthHeightM = FirstSize(evaluator, kind.mPlinthHeightM, "plinth_height", facts, place,
                                     baseHeightM != nullptr ? *baseHeightM : 0.0);
     look.mWindowWidthM = FirstSize(evaluator, kind.mWindowWidthM, "window_width", facts, place,
-                                   kDefaultWindowWidthM, true);
+                                   kDefaultWindowWidthM, Lowest::AboveZero);
     look.mWindowHeightM = FirstSize(evaluator, kind.mWindowHeightM, "window_height", facts, place,
-                                    kDefaultWindowHeightM, true);
+                                    kDefaultWindowHeightM, Lowest::AboveZero);
     look.mWindowSillM =
         FirstSize(evaluator, kind.mWindowSillM, "window_sill", facts, place, kDefaultWindowSillM);
     // On another roof there is no flat top to set a floor back on, so nothing is rolled for it.

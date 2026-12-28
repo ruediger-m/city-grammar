@@ -365,14 +365,6 @@ Value WordValue(std::string_view word) {
 
 // ---- What the first pass finds ------------------------------------------------------------------
 
-// The lowest plain number that a key allows.
-enum class Lowest : std::uint8_t {
-    // Any number above 0, such as a slope.
-    AboveZero,
-    // 0 and any number above, such as a height.
-    Zero,
-};
-
 // A key and its value, with the key path that names it.
 struct Entry {
     std::string mName = {};
@@ -1678,14 +1670,11 @@ private:
             return read;
         }
         const double number = read->mValue.mNumber;
-        if (lowest == Lowest::AboveZero && number <= 0.0) {
+        if (!IsAtLeast(number, lowest)) {
             Report(PositionOf(node), path,
-                   std::format("`{}` must be above 0, not {}", key, NumberText(number)));
-            return std::nullopt;
-        }
-        if (lowest == Lowest::Zero && number < 0.0) {
-            Report(PositionOf(node), path,
-                   std::format("`{}` must be at least 0, not {}", key, NumberText(number)));
+                   std::format("`{}` must be {}, not {}", key,
+                               lowest == Lowest::AboveZero ? "above 0" : "at least 0",
+                               NumberText(number)));
             return std::nullopt;
         }
         return read;

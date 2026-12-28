@@ -272,6 +272,19 @@ struct MainBuildingsFit {
     Located<double> mCount = {};
 };
 
+/// The lowest number that a key allows, in the file and as what a calculation gives.
+enum class Lowest : std::uint8_t {
+    /// Any number above 0, such as a slope or the width of a window.
+    AboveZero,
+    /// 0 and any number above, such as a height.
+    Zero,
+};
+
+/// Whether `number` is not below `lowest`.
+[[nodiscard]] constexpr bool IsAtLeast(double number, Lowest lowest) noexcept {
+    return lowest == Lowest::AboveZero ? number > 0.0 : number >= 0.0;
+}
+
 /// The number of storeys: a calculation, or shares whose results are all numbers.
 using Storeys = std::variant<Calculation, Shares>;
 

@@ -331,6 +331,16 @@ TEST(BuildingLook, ACaseWhoseSizeIsMissingInfiniteOrBelowItsLimitDoesNotApply) {
     EXPECT_EQ(look.mEavesOverhangM, 0.35);
 }
 
+TEST(BuildingLook, ACaseThatGivesZeroAppliesWhereASizeMayBeZero) {
+    const std::optional<RuleFile> file =
+        ReadBuildings("plinth_height = [{ do = \"building.depth - 12\" }, { do = 0.9 }]\n"
+                      "window_sill = [{ do = \"building.depth - 12\" }, { do = 0.6 }]");
+    ASSERT_TRUE(file.has_value());
+    const BuildingLook look = LookOf(*file);
+    EXPECT_EQ(look.mPlinthHeightM, 0.0);
+    EXPECT_EQ(look.mWindowSillM, 0.0);
+}
+
 // ---- The new facts
 
 TEST(BuildingLook, TheFacadeRuleOfTheSpecFitsTheGroundFloorAndEachStoreyAbove) {

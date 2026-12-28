@@ -59,15 +59,16 @@ FirstCalculated(Evaluator& evaluator, const Cases<Calculation>& cases, std::stri
         usable);
 }
 
-/// A size in metres from `cases`: the first that applies with a number of at least 0, or of above
-/// 0 when `aboveZero` holds. `fallback` when none does.
+/// A size in metres from `cases`: the first that applies with a number not below `lowest`, the
+/// limit that the reader set for the key. `fallbackM` when none does.
 [[nodiscard]] inline double FirstSize(Evaluator& evaluator, const Cases<Calculation>& cases,
                                       std::string_view key, const FactValues& facts,
-                                      const Place& place, double fallback, bool aboveZero = false) {
+                                      const Place& place, double fallbackM,
+                                      Lowest lowest = Lowest::Zero) {
     const std::optional<FoundNumber> found =
         FirstCalculated(evaluator, cases, key, facts, place,
-                        [aboveZero](double size) { return aboveZero ? size > 0.0 : size >= 0.0; });
-    return found.has_value() ? found->mValue : fallback;
+                        [lowest](double sizeM) { return IsAtLeast(sizeM, lowest); });
+    return found.has_value() ? found->mValue : fallbackM;
 }
 
 /// The word that the first case of `cases` that applies gives, or none. Shares are picked with the

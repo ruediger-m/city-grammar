@@ -105,7 +105,7 @@ BuildingValues WorkOutBuildingValues(Evaluator& evaluator, const RuleFile& file,
     if (values.mRoof != RoofKind::Flat) {
         const std::optional<FoundNumber> pitch =
             FirstCalculated(evaluator, kind.mRoofPitch, "roof_pitch", here, place,
-                            [](double slope) { return slope > 0.0; });
+                            [](double slope) { return IsAtLeast(slope, Lowest::AboveZero); });
         values.mRoofPitch = pitch.has_value() ? pitch->mValue : kRoofPitch;
     }
 
