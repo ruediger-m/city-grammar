@@ -164,6 +164,21 @@ TEST(Clipper, PutsAHoleInItsOuterRingWhereRoundingMovesItsCornersOntoIt) {
     EXPECT_EQ(Boolean(BooleanOperation::Difference, lot, building), expected);
 }
 
+TEST(Clipper, KeepsAHoleOutOfANeighbourWhoseEdgeRoundingMovesOverIt) {
+    // The cut leaves two pieces beside each other. The hole lies in the larger one, and the edge of
+    // the smaller one, once rounded, covers a small part of it.
+    const std::vector<Ring> land{{At(21, 8), At(15, 23), At(12, 4)},
+                                 {At(7, 18), At(11, 8), At(13, 9)}};
+    const std::vector<Ring> cut{{At(1, 3), At(14, 8), At(3, 24)}};
+    const std::optional<std::vector<Rings>> areas = BooleanAreas(BooleanOperation::Xor, land, cut);
+    ASSERT_TRUE(areas.has_value());
+    EXPECT_EQ(*areas,
+              (std::vector<Rings>{
+                  {{At(1, 3), At(12, 7), At(12, 9), At(3, 24)}, {At(11, 8), At(7, 18), At(13, 9)}},
+                  {{At(12, 4), At(21, 8), At(15, 23), At(12, 9), At(14, 8), At(12, 7)}},
+              }));
+}
+
 TEST(Clipper, LeavesOutASliverWithNoLandAroundIt) {
     // What is left of the first triangle is thinner than the grid, and rounding turns it round.
     const std::vector<Ring> land{{At(4, 0), At(3, 2), At(0, 6)}};
@@ -218,6 +233,31 @@ TEST(Clipper, CoversEverySquareOfRandomBoardsOnce) {
         }
     }
     EXPECT_GT(withHoles, 150);
+}
+
+TEST(Clipper, BooleanAndBooleanAreasKeepTheSameRings) {
+    // Small triangles on a coarse grid, where rounding leaves slivers of every shape.
+    for (std::uint64_t seed = 0; seed < 2000; ++seed) {
+        std::vector<Ring> land;
+        std::vector<Ring> cut;
+        for (std::uint64_t i = 0; i < 6; ++i) {
+            Ring triangle = GeometryTestPoints::HashedPoints((seed * 6) + i, 3, 0, 30);
+            if (TwiceSignedArea(triangle).Sign() < 0) {
+                std::ranges::reverse(triangle);
+            }
+            (i % 2 == 0 ? land : cut).push_back(triangle);
+        }
+        const std::optional<Rings> rings = Boolean(BooleanOperation::Xor, land, cut);
+        const std::optional<std::vector<Rings>> areas =
+            BooleanAreas(BooleanOperation::Xor, land, cut);
+        ASSERT_TRUE(rings.has_value() && areas.has_value());
+        Rings together;
+        for (const Rings& area : *areas) {
+            together.insert(together.end(), area.begin(), area.end());
+        }
+        MakeCanonical(together);
+        ASSERT_EQ(*rings, together) << "seed " << seed;
+    }
 }
 
 TEST(Clipper, MakeCanonicalIsATotalOrder) {

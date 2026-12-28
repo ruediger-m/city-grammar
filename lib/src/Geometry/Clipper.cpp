@@ -1,14 +1,16 @@
 #include "Geometry/Clipper.hpp"
 
 #include "Basics/Assert.hpp"
+#include "Geometry/Int128.hpp"
 #include "Geometry/Rings.hpp"
 
 #include <clipper2/clipper.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
-#include <iterator>
 #include <optional>
 #include <span>
 #include <utility>
@@ -20,6 +22,11 @@ namespace {
 
 // Clipper2's default: a mitre reaches at most twice the offset before it is squared off.
 constexpr double kMitreLimit = 2.0;
+
+// Rounding moves each side of a ring by about a grid unit at most, so twice the area of a ring that
+// it alone made is at most this many grid units times the ring's length. The widest found in more
+// than a million trials was 1.7.
+constexpr std::int64_t kThinGu = 4;
 
 template <class RingRange>
 Clipper2Lib::Paths64 ToPaths(const RingRange& rings) {
@@ -108,13 +115,35 @@ std::vector<Rings> ToAreas(const Clipper2Lib::PolyPath64& tree) {
     return areas;
 }
 
-// The pieces of ToAreas together, so that a sliver it leaves out never reaches a caller: a lone
-// clockwise ring would turn OffsetRings round, which takes the orientation of all its rings from
-// the lowest one.
+// Whether `hole` is so thin that rounding alone can have made it. Its length is measured east and
+// north, which is never too short.
+bool IsThin(const Ring& hole) {
+    std::int64_t lengthGu = 0;
+    for (std::size_t i = 0; i < hole.size(); ++i) {
+        const GridPoint& from = hole[i];
+        const GridPoint& to = hole[(i + 1) % hole.size()];
+        lengthGu += std::abs(to.mEast - from.mEast) + std::abs(to.mNorth - from.mNorth);
+    }
+    return -TwiceSignedArea(hole) <= Multiply(lengthGu, kThinGu);
+}
+
+// The rings of ToAreas in one list, in canonical form. A sliver without land around it must not
+// reach a caller: a lone clockwise ring would turn OffsetRings round, which takes the orientation
+// of all its rings from the lowest one. Only thin holes are searched for land around them, because
+// a street net has thousands of holes, and each search looks at every ring.
 Rings ToCanonicalRings(const Clipper2Lib::PolyTree64& tree) {
+    Rings all;
+    CollectRings(tree, all);
     Rings rings;
-    for (Rings& area : ToAreas(tree)) {
-        std::ranges::move(area, std::back_inserter(rings));
+    for (const Ring& ring : all) {
+        const int direction = TwiceSignedArea(ring).Sign();
+        const auto goesAround = [&](const Ring& outer) {
+            return GoesAround(outer, ring);
+        };
+        if (direction > 0 ||
+            (direction < 0 && (!IsThin(ring) || std::ranges::any_of(all, goesAround)))) {
+            rings.push_back(ring);
+        }
     }
     MakeCanonical(rings);
     return rings;
