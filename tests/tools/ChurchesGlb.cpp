@@ -20,23 +20,19 @@
 #include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Rules/Colours.hpp"
+#include "tools/FacadeTools.hpp"
 #include "unit/Facades/ExampleChurches.hpp"
 
 #include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Plan.hpp>
-#include <CityGrammar/Result.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <exception>
-#include <fstream>
 #include <iostream>
-#include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace {
@@ -175,11 +171,7 @@ std::array<double, 2> SlotOf(std::size_t index) {
 
 GlbScene SceneOf(const std::vector<Shown>& shown) {
     GlbScene scene;
-    for (const auto& colour : Colours()) {
-        scene.mMaterials.push_back({.mName = std::string(colour.mName),
-                                    .mColour = colour.mRgb,
-                                    .mRoughness = colour.mName == "glass" ? 0.2 : 0.85});
-    }
+    scene.mMaterials = FacadeTools::ColourMaterials();
     scene.mObjects.push_back({.mName = "churches"});
     scene.mExtras = {{.mName = "generator", .mValue = std::string("city-grammar-churches-glb")}};
     for (std::size_t i = 0; i < shown.size(); ++i) {
@@ -195,18 +187,6 @@ GlbScene SceneOf(const std::vector<Shown>& shown) {
         }
     }
     return scene;
-}
-
-// Adds an area of `colour` with the ring `points` to `plan`.
-void AddArea(CityGrammar::Plan& plan, CityGrammar::Rgb8 colour,
-             const std::vector<CityGrammar::Point>& points) {
-    const auto line = static_cast<std::uint32_t>(plan.mLines.size());
-    plan.mLines.push_back({.mFirst = static_cast<std::uint32_t>(plan.mPoints.size()),
-                           .mCount = static_cast<std::uint32_t>(points.size())});
-    plan.mPoints.insert(plan.mPoints.end(), points.begin(), points.end());
-    plan.mShapes.push_back({.mKind = CityGrammar::ShapeKind::Area,
-                            .mColour = colour,
-                            .mLines = {.mFirst = line, .mCount = 1}});
 }
 
 // A colour lit by a light from the south-west and above, as a face of `normal` gets it.
@@ -275,8 +255,8 @@ CityGrammar::Plan PictureOf(const std::vector<Shown>& shown, bool front, LevelOf
                     front ? static_cast<double>(position[2]) : static_cast<double>(position[0]);
                 ring.push_back({rightM + across, upM + static_cast<double>(position[1])});
             }
-            AddArea(plan, Lit(Colours()[one.mColour].mRgb, mesh.mPoints[triangle[0]].mNormal),
-                    ring);
+            FacadeTools::AddArea(
+                plan, Lit(Colours()[one.mColour].mRgb, mesh.mPoints[triangle[0]].mNormal), ring);
         }
     }
     const double rows = std::ceil(static_cast<double>(shown.size()) / kPerRow);
@@ -287,41 +267,10 @@ CityGrammar::Plan PictureOf(const std::vector<Shown>& shown, bool front, LevelOf
     return plan;
 }
 
-void WritePicture(const CityGrammar::Plan& plan, const std::string& path) {
-    const CityGrammar::PlanImage image = CityGrammar::RasterisePlan(plan, kPicturePx);
-    const CityGrammar::Result<std::vector<std::uint8_t>> png = CityGrammar::EncodePng(image);
-    if (!png) {
-        throw std::runtime_error("Can't encode " + path + ": " + png.error().mMessage);
-    }
-    std::ofstream file(path, std::ios::binary);
-    file.write(reinterpret_cast<const char*>(png->data()),
-               static_cast<std::streamsize>(png->size()));
-    if (!file.flush()) {
-        throw std::runtime_error("Can't write " + path);
-    }
-    std::cout << "Wrote " << path << "\n";
-}
-
 int Run(const std::vector<std::string>& arguments) {
     const std::vector<Shown> shown = MakeAll();
     const GlbScene scene = SceneOf(shown);
-    const CityGrammar::Result<std::vector<std::uint8_t>> bytes =
-        CityGrammar::Detail::EncodeGlb(scene);
-    if (!bytes) {
-        std::cerr << "Can't write the GLB file: " << bytes.error().mMessage << "\n";
-        return 1;
-    }
-    std::ofstream file(arguments[1], std::ios::binary);
-    file.write(reinterpret_cast<const char*>(bytes->data()),
-               static_cast<std::streamsize>(bytes->size()));
-    if (!file.flush()) {
-        std::cerr << "Can't write " << arguments[1] << "\n";
-        return 1;
-    }
-    std::size_t triangles = 0;
-    for (const GlbMesh& mesh : scene.mMeshes) {
-        triangles += mesh.mTriangles.size();
-    }
+    const std::size_t triangles = FacadeTools::WriteGlb(scene, arguments[1]);
     std::cout << "Wrote " << scene.mMeshes.size() << " meshes, " << triangles << " triangles, to "
               << arguments[1] << "\n";
     for (std::size_t i = 2; i < arguments.size(); ++i) {
@@ -329,9 +278,10 @@ int Run(const std::vector<std::string>& arguments) {
             const std::string& beginning = arguments[++i];
             for (const bool front : {true, false}) {
                 for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
-                    WritePicture(PictureOf(shown, front, detail),
-                                 beginning + (front ? "-front-" : "-side-") +
-                                     (detail == LevelOfDetail::Full ? "full" : "simpler") + ".png");
+                    FacadeTools::WritePng(
+                        CityGrammar::RasterisePlan(PictureOf(shown, front, detail), kPicturePx),
+                        beginning + (front ? "-front-" : "-side-") +
+                            (detail == LevelOfDetail::Full ? "full" : "simpler") + ".png");
                 }
             }
         } else {
@@ -345,18 +295,6 @@ int Run(const std::vector<std::string>& arguments) {
 } // namespace
 
 int main(int argc, char** argv) {
-    try {
-        const std::vector<std::string> arguments(argv, argv + argc);
-        if (arguments.size() < 2) {
-            std::cerr << "Usage: city-grammar-churches-glb <file.glb> [pictures <beginning>]\n";
-            return 2;
-        }
-        return Run(arguments);
-    } catch (const std::exception& error) {
-        std::cerr << "city-grammar-churches-glb: " << error.what() << "\n";
-        return 1;
-    } catch (...) {
-        std::cerr << "city-grammar-churches-glb: failed\n";
-        return 1;
-    }
+    return FacadeTools::RunTool("city-grammar-churches-glb", argc, argv, Run,
+                                "[pictures <beginning>]");
 }
