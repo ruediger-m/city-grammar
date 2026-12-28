@@ -75,13 +75,13 @@ constexpr double kChurchLengthM = 50.0;
 constexpr double kChurchArmsFromM = 40.0;
 constexpr double kChurchTowerM = 9.6;
 constexpr double kChurchChoirM = 7.0;
-constexpr double kChurchNave = 0.36;
-constexpr double kChurchChoir = 0.75 * kChurchNave;
-constexpr double kChurchChoirEnd = 0.6 * kChurchNave;
+constexpr double kChurchNaveShare = 0.36;
+constexpr double kChurchChoirShare = 0.75 * kChurchNaveShare;
+constexpr double kChurchChoirEndShare = 0.6 * kChurchNaveShare;
 // Where a church's arms start along its length, as a share of it, and how far they reach along it,
 // as a share of its width.
-constexpr double kChurchArmsAt = 0.08;
-constexpr double kChurchArmsAlong = 0.42;
+constexpr double kChurchArmsAtShare = 0.08;
+constexpr double kChurchArmsAlongShare = 0.42;
 
 // The kinds of open land in their order in the LotPlacement.
 constexpr std::array kOpenLandKinds = {OpenLandKind::Green, OpenLandKind::Courtyard,
@@ -1305,11 +1305,11 @@ private:
                                                                          double centreAcrossM,
                                                                          double centreBackM,
                                                                          const ChurchSize& size) {
-        const double halfM = size.mLengthM / 2.0;
+        const double halfLengthM = size.mLengthM / 2.0;
         const double widthM = size.mWidthM;
-        const double naveM = kChurchNave * widthM;
-        const double naveFromM = -halfM + kChurchTowerM;
-        const double choirFromM = halfM - kChurchChoirM;
+        const double naveHalfWidthM = kChurchNaveShare * widthM;
+        const double naveFromM = -halfLengthM + kChurchTowerM;
+        const double choirFromM = halfLengthM - kChurchChoirM;
         if (!Fits(kLeastBuildingSideM, choirFromM - naveFromM)) {
             return std::nullopt;
         }
@@ -1320,21 +1320,21 @@ private:
             return Ring{at(fromM, rightM), at(toM, rightM), at(toM, leftM), at(fromM, leftM)};
         };
         // Counter-clockwise, as `across` and `back` turn as east and north do.
-        const Ring nave = {at(naveFromM, -naveM),
-                           at(choirFromM, -naveM),
-                           at(choirFromM, -kChurchChoir * widthM),
-                           at(halfM, -kChurchChoirEnd * widthM),
-                           at(halfM, kChurchChoirEnd * widthM),
-                           at(choirFromM, kChurchChoir * widthM),
-                           at(choirFromM, naveM),
-                           at(naveFromM, naveM)};
+        const Ring nave = {at(naveFromM, -naveHalfWidthM),
+                           at(choirFromM, -naveHalfWidthM),
+                           at(choirFromM, -kChurchChoirShare * widthM),
+                           at(halfLengthM, -kChurchChoirEndShare * widthM),
+                           at(halfLengthM, kChurchChoirEndShare * widthM),
+                           at(choirFromM, kChurchChoirShare * widthM),
+                           at(choirFromM, naveHalfWidthM),
+                           at(naveFromM, naveHalfWidthM)};
         const double towerHalfM = kChurchTowerM / 2.0;
-        std::vector<Ring> parts = {nave, box(-halfM, naveFromM, -towerHalfM, towerHalfM)};
+        std::vector<Ring> parts = {nave, box(-halfLengthM, naveFromM, -towerHalfM, towerHalfM)};
         if (size.mLengthM >= kChurchArmsFromM) {
-            const double armsFromM = kChurchArmsAt * size.mLengthM;
-            const double armsToM = armsFromM + (kChurchArmsAlong * widthM);
-            parts.push_back(box(armsFromM, armsToM, -widthM / 2.0, -naveM));
-            parts.push_back(box(armsFromM, armsToM, naveM, widthM / 2.0));
+            const double armsFromM = kChurchArmsAtShare * size.mLengthM;
+            const double armsToM = armsFromM + (kChurchArmsAlongShare * widthM);
+            parts.push_back(box(armsFromM, armsToM, -widthM / 2.0, -naveHalfWidthM));
+            parts.push_back(box(armsFromM, armsToM, naveHalfWidthM, widthM / 2.0));
         }
         std::vector<Ring> outlines;
         for (Ring& part : parts) {
