@@ -2,19 +2,83 @@
 
 #include "Facades/Facade.hpp"
 #include "Rules/Colours.hpp"
+#include "Rules/RuleFile.hpp"
+#include "unit/Facades/ExampleWalls.hpp"
 
+#include <CityGrammar/Result.hpp>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
 
 // The tests' own check of a facade's mesh, apart from the library's code: its parts, triangles
-// that have an area, normals of unit length, and triangles that face the way of their normal.
+// that have an area, normals of unit length, and triangles that face the way of their normal. And
+// what the tests of facades, gables and roofs share to get there: reading their rules, and
+// comparing a mesh with one turned and moved.
 namespace FacadeChecks {
 
+using CityGrammar::Result;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
+using CityGrammar::Detail::ReadRuleFile;
+using CityGrammar::Detail::RuleFile;
+
+/// Reads a Rule File with `buildings`, failing the test on a mistake.
+inline std::optional<RuleFile> ReadBuildings(std::string_view buildings,
+                                             std::string_view choices = {}) {
+    const Result<RuleFile> read = ReadRuleFile(ExampleWalls::RuleFileText(buildings, choices));
+    if (!read.has_value()) {
+        ADD_FAILURE() << read.error().mMessage << " at " << read.error().mLine << ":"
+                      << read.error().mColumn << ", " << read.error().mKeyPath;
+        return std::nullopt;
+    }
+    return read.value();
+}
+
+/// `mesh`, every position turned by the rotation whose first column is (cos, sin) on the ground,
+/// east and north, and moved by (eastM, northM).
+inline FacadeMesh Turned(const FacadeMesh& mesh, double cos, double sin, double eastM,
+                         double northM) {
+    FacadeMesh turned = mesh;
+    for (auto& point : turned.mPoints) {
+        for (std::array<float, 3>* vector : {&point.mPosition, &point.mNormal}) {
+            const double east = static_cast<double>((*vector)[0]);
+            const double north = -static_cast<double>((*vector)[2]);
+            const bool position = vector == &point.mPosition;
+            const double newEast = (cos * east) - (sin * north) + (position ? eastM : 0.0);
+            const double newNorth = (sin * east) + (cos * north) + (position ? northM : 0.0);
+            (*vector)[0] = static_cast<float>(newEast);
+            (*vector)[2] = static_cast<float>(-newNorth);
+        }
+    }
+    return turned;
+}
+
+/// The largest distance between the positions or normals of two meshes of the same shape, or 1e9
+/// when their shapes differ.
+inline double Distance(const FacadeMesh& first, const FacadeMesh& second) {
+    if (first.mPoints.size() != second.mPoints.size() || first.mTriangles != second.mTriangles) {
+        return 1e9;
+    }
+    double most = 0.0;
+    for (std::size_t i = 0; i < first.mPoints.size(); ++i) {
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            most =
+                std::max(most, std::fabs(static_cast<double>(first.mPoints[i].mPosition[axis]) -
+                                         static_cast<double>(second.mPoints[i].mPosition[axis])));
+            most = std::max(most, std::fabs(static_cast<double>(first.mPoints[i].mNormal[axis]) -
+                                            static_cast<double>(second.mPoints[i].mNormal[axis])));
+        }
+    }
+    return most;
+}
 
 /// How far the length of a normal may be from 1.
 constexpr double kUnitTolerance = 1e-5;
