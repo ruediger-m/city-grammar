@@ -504,10 +504,16 @@ TEST(GablesAndRoof, LaysSolarPanelsOnlyOnTheSouthernSide) {
     EXPECT_NEAR(static_cast<double>(*rows.begin()) / 1000.0, (2.5 - 1.74) / 1.25, 1e-3);
 
     const FacadeMesh simpler = Made(rules, TicketBuilding(0.75), LevelOfDetail::Simpler);
-    const std::vector<Box> block = BoxesOf(simpler, "solar");
-    ASSERT_EQ(block.size(), 1U);
-    EXPECT_NEAR(block[0].mMinEast, 0.64, kNear);
-    EXPECT_NEAR(block[0].mMaxEast, 9.36, kNear);
+    const std::vector<Box> face = BoxesOf(simpler, "solar");
+    ASSERT_EQ(face.size(), 1U);
+    // One face over all 16 panels, in their slope.
+    EXPECT_GT(face[0].mNormal[2], 0.0F);
+    EXPECT_NEAR(face[0].mMinEast, 0.64, kNear);
+    EXPECT_NEAR(face[0].mMaxEast, 9.36, kNear);
+    EXPECT_NEAR(face[0].mMinNorth, (2.5 - 1.74) / 1.25, kNear);
+    EXPECT_NEAR(face[0].mMaxNorth, (2.5 + 1.74) / 1.25, kNear);
+    EXPECT_NEAR(face[0].mMinUp, 5.0 + (0.75 * face[0].mMinNorth) + 0.07, kNear);
+    EXPECT_NEAR(face[0].mMaxUp, 5.0 + (0.75 * face[0].mMaxNorth) + 0.07, kNear);
 }
 
 TEST(GablesAndRoof, LaysSolarPanelsOnOneSideOnlyHoweverTheBuildingIsTurned) {
@@ -525,8 +531,14 @@ TEST(GablesAndRoof, LaysSolarPanelsOnOneSideOnlyHoweverTheBuildingIsTurned) {
             // The side at the yard now faces south.
             EXPECT_GT(panels[0].mNormal[2], 0.0F);
         } else {
-            // Both sides face east or west: the first edge's side counts.
+            // Both sides face east or west: the first edge's side counts, the one at the street,
+            // which faces east after a quarter turn and west after three.
             EXPECT_NEAR(panels[0].mNormal[2], 0.0F, 1e-6);
+            if (quarters == 1) {
+                EXPECT_GT(panels[0].mNormal[0], 0.0F);
+            } else {
+                EXPECT_LT(panels[0].mNormal[0], 0.0F);
+            }
         }
     }
 }
@@ -700,6 +712,7 @@ std::vector<std::array<bool, 4>> Marks(const RuleFile& file, RoofKind roof) {
         EXPECT_TRUE(made.has_value());
         std::array<bool, 4> mark{};
         if (made.has_value()) {
+            EXPECT_EQ(FacadeChecks::FaultOf(*made), "") << i;
             for (const Box& box : BoxesOf(*made, "white_frame")) {
                 mark[box.mMinNorth < 6.0 ? 0 : 2] = true;
             }
