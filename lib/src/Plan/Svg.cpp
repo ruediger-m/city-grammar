@@ -1,3 +1,5 @@
+#include "Plan/SvgShapes.hpp"
+
 #include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
@@ -18,13 +20,9 @@
 #include <utility>
 #include <vector>
 
-namespace CityGrammar {
+namespace CityGrammar::Detail {
 
 namespace {
-
-Unexpected Malformed(std::string message) {
-    return Unexpected(Error{.mCode = ErrorCode::FileWriteFailed, .mMessage = std::move(message)});
-}
 
 // The number of layers, and each one's place among them.
 constexpr std::size_t kLayerCount = static_cast<std::size_t>(PlanLayer::ScaleBar) + 1;
@@ -33,13 +31,52 @@ std::size_t LayerIndex(PlanLayer layer) noexcept {
     return static_cast<std::size_t>(layer);
 }
 
-// Why the Plan can't be written at this size, or empty when it can: RasterisePlan's preconditions,
-// checked rather than asserted, since a host may build its own Plan.
-std::optional<std::string> PlanProblem(const Plan& plan, std::int32_t sizePx) {
-    if (sizePx < 1 || sizePx > kMaxPlanSidePx) {
-        return std::format("A Plan's picture has 1 to {} pixels along its longer side, not {}",
-                           kMaxPlanSidePx, sizePx);
+// SVG's y for a northing, since SVG's y runs south. 0 − north keeps a point on the axis from
+// becoming "-0".
+std::string YText(double north) {
+    return SvgNumber(0.0 - north);
+}
+
+// Appends a point as SVG's x and y.
+void AppendPoint(std::string& text, const Point& point) {
+    text += SvgNumber(point.mEast);
+    text += ' ';
+    text += YText(point.mNorth);
+}
+
+// A shape's lines as an SVG path's data: each line from "M", rings closed with "Z", and a stroke's
+// line of one point drawn as a segment of no length, so its round ends make a dot.
+std::string PathData(const Plan& plan, const Shape& shape) {
+    std::string data;
+    for (const Range line : Span(plan.mLines, shape.mLines)) {
+        const std::span<const Point> points = Span(plan.mPoints, line);
+        if (points.empty()) {
+            continue;
+        }
+        if (!data.empty()) {
+            data += ' ';
+        }
+        data += "M ";
+        AppendPoint(data, points.front());
+        for (const Point& point : points.subspan(1)) {
+            data += " L ";
+            AppendPoint(data, point);
+        }
+        if (shape.mKind == ShapeKind::Area) {
+            data += " Z";
+        } else if (points.size() == 1) {
+            data += " L ";
+            AppendPoint(data, points.front());
+        }
     }
+    return data;
+}
+
+} // namespace
+
+// RasterisePlan's preconditions, checked rather than asserted, since a host may build its own
+// Plan.
+std::optional<std::string> SvgPlanProblem(const Plan& plan) {
     const PlanArea& area = plan.mArea;
     if (!std::isfinite(area.mEast) || !std::isfinite(area.mNorth) || !std::isfinite(area.mWidthM) ||
         !std::isfinite(area.mHeightM) || area.mWidthM < kMinPlanAreaSideM ||
@@ -96,88 +133,18 @@ std::optional<std::string> PlanProblem(const Plan& plan, std::int32_t sizePx) {
     return std::nullopt;
 }
 
-// The number as the shortest decimal that reads back to the same double, in any locale.
-std::string NumberText(double value) {
+std::string SvgNumber(double value) {
     std::array<char, 32> buffer{};
     const std::to_chars_result result =
         std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
     return {buffer.data(), result.ptr};
 }
 
-// SVG's y for a northing, since SVG's y runs south. 0 − north keeps a point on the axis from
-// becoming "-0".
-std::string YText(double north) {
-    return NumberText(0.0 - north);
-}
-
-// Appends a point as SVG's x and y.
-void AppendPoint(std::string& text, const Point& point) {
-    text += NumberText(point.mEast);
-    text += ' ';
-    text += YText(point.mNorth);
-}
-
-std::string ColourText(Rgb8 colour) {
+std::string SvgColour(Rgb8 colour) {
     return std::format("#{:02x}{:02x}{:02x}", colour.mRed, colour.mGreen, colour.mBlue);
 }
 
-// A shape's lines as an SVG path's data: each line from "M", rings closed with "Z", and a stroke's
-// line of one point drawn as a segment of no length, so its round ends make a dot.
-std::string PathData(const Plan& plan, const Shape& shape) {
-    std::string data;
-    for (const Range line : Span(plan.mLines, shape.mLines)) {
-        const std::span<const Point> points = Span(plan.mPoints, line);
-        if (points.empty()) {
-            continue;
-        }
-        if (!data.empty()) {
-            data += ' ';
-        }
-        data += "M ";
-        AppendPoint(data, points.front());
-        for (const Point& point : points.subspan(1)) {
-            data += " L ";
-            AppendPoint(data, point);
-        }
-        if (shape.mKind == ShapeKind::Area) {
-            data += " Z";
-        } else if (points.size() == 1) {
-            data += " L ";
-            AppendPoint(data, points.front());
-        }
-    }
-    return data;
-}
-
-} // namespace
-
-Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan, std::int32_t sizePx) noexcept {
-    if (std::optional<std::string> problem = PlanProblem(plan, sizePx)) {
-        return Malformed(std::move(*problem));
-    }
-    const PlanGrid grid = PlanGridOf(plan.mArea, sizePx);
-    const PlanArea& shown = grid.mShown;
-
-    // The viewBox in metres, north up, and the picture's size in pixels, so the SVG and the PNG
-    // look alike. The paper lies under everything, over the whole viewBox.
-    const std::string x = NumberText(shown.mEast);
-    const std::string y = YText(shown.mNorth + shown.mHeightM);
-    const std::string width = NumberText(shown.mWidthM);
-    const std::string height = NumberText(shown.mHeightM);
-    // Inkscape's namespace only when a layer needs it, so a Plan without layers stays as it was.
-    const bool hasLayers = std::ranges::any_of(
-        plan.mShapes, [](const Shape& shape) { return shape.mLayer.has_value(); });
-    std::string svg = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
-    std::format_to(std::back_inserter(svg),
-                   "<svg xmlns=\"http://www.w3.org/2000/svg\"{} version=\"1.1\" width=\"{}\" "
-                   "height=\"{}\" viewBox=\"{} {} {} {}\">\n",
-                   hasLayers ? R"( xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape")"
-                             : "",
-                   grid.mWidth, grid.mHeight, x, y, width, height);
-    std::format_to(std::back_inserter(svg),
-                   "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>\n", x, y,
-                   width, height, ColourText(plan.mPaper));
-
+void AppendSvgShapes(std::string& svg, const Plan& plan) {
     std::optional<PlanLayer> group;
     for (const Shape& shape : plan.mShapes) {
         if (shape.mLayer != group) {
@@ -202,25 +169,71 @@ Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan, std::int32_t sizeP
         const std::string opacity =
             shape.mOpacity < 1.0 ? std::format(" {}-opacity=\"{}\"",
                                                shape.mKind == ShapeKind::Area ? "fill" : "stroke",
-                                               NumberText(shape.mOpacity))
+                                               SvgNumber(shape.mOpacity))
                                  : std::string{};
         switch (shape.mKind) {
         case ShapeKind::Area:
             std::format_to(std::back_inserter(svg),
                            "<path fill=\"{}\" fill-rule=\"evenodd\"{} d=\"{}\"/>\n",
-                           ColourText(shape.mColour), opacity, data);
+                           SvgColour(shape.mColour), opacity, data);
             break;
         case ShapeKind::Stroke:
             std::format_to(std::back_inserter(svg),
                            "<path fill=\"none\" stroke=\"{}\" stroke-width=\"{}\"{} "
                            "stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"{}\"/>\n",
-                           ColourText(shape.mColour), NumberText(shape.mWidthM), opacity, data);
+                           SvgColour(shape.mColour), SvgNumber(shape.mWidthM), opacity, data);
             break;
         }
     }
     if (group) {
         svg += "</g>\n";
     }
+}
+
+} // namespace CityGrammar::Detail
+
+namespace CityGrammar {
+
+namespace {
+
+Unexpected Malformed(std::string message) {
+    return Unexpected(Error{.mCode = ErrorCode::FileWriteFailed, .mMessage = std::move(message)});
+}
+
+} // namespace
+
+Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan, std::int32_t sizePx) noexcept {
+    if (sizePx < 1 || sizePx > kMaxPlanSidePx) {
+        return Malformed(
+            std::format("A Plan's picture has 1 to {} pixels along its longer side, not {}",
+                        kMaxPlanSidePx, sizePx));
+    }
+    if (std::optional<std::string> problem = Detail::SvgPlanProblem(plan)) {
+        return Malformed(std::move(*problem));
+    }
+    const PlanGrid grid = PlanGridOf(plan.mArea, sizePx);
+    const PlanArea& shown = grid.mShown;
+
+    // The viewBox in metres, north up, and the picture's size in pixels, so the SVG and the PNG
+    // look alike. The paper lies under everything, over the whole viewBox.
+    const std::string x = Detail::SvgNumber(shown.mEast);
+    const std::string y = Detail::SvgNumber(0.0 - (shown.mNorth + shown.mHeightM));
+    const std::string width = Detail::SvgNumber(shown.mWidthM);
+    const std::string height = Detail::SvgNumber(shown.mHeightM);
+    // Inkscape's namespace only when a layer needs it, so a Plan without layers stays as it was.
+    const bool hasLayers = std::ranges::any_of(
+        plan.mShapes, [](const Shape& shape) { return shape.mLayer.has_value(); });
+    std::string svg = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+    std::format_to(std::back_inserter(svg),
+                   "<svg xmlns=\"http://www.w3.org/2000/svg\"{} version=\"1.1\" width=\"{}\" "
+                   "height=\"{}\" viewBox=\"{} {} {} {}\">\n",
+                   hasLayers ? std::format(" xmlns:inkscape=\"{}\"", Detail::kInkscapeNamespace)
+                             : std::string{},
+                   grid.mWidth, grid.mHeight, x, y, width, height);
+    std::format_to(std::back_inserter(svg),
+                   "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>\n", x, y,
+                   width, height, Detail::SvgColour(plan.mPaper));
+    Detail::AppendSvgShapes(svg, plan);
     svg += "</svg>\n";
     return std::vector<std::uint8_t>(svg.begin(), svg.end());
 }
