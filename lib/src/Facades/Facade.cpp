@@ -455,6 +455,7 @@ Result<FacadeMesh> MakeFacade(const FacadeWall& wall, Evaluator& evaluator,
                               const DistrictKind& kind, const FactValues& facts,
                               const BuildingLook& look, const Place& place,
                               LevelOfDetail detail) noexcept {
+    CITY_GRAMMAR_ASSERT(wall.mEavesM > 0.0, "a wall has a height");
     if (wall.mSide == EdgeSide::SharedWall || detail == LevelOfDetail::WallsAndRoofs) {
         return FacadeMesh{};
     }
