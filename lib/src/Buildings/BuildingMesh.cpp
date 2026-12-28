@@ -6,6 +6,7 @@
 #include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Roofs/StraightSkeleton.hpp"
+#include "Rules/Facts.hpp"
 
 #include <algorithm>
 #include <array>
