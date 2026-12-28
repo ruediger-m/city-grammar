@@ -1576,29 +1576,21 @@ private:
 
     // The Footprint of the Bay `bay`, which stands on `under`, the Footprint at `underIndex`: with
     // its storeys, heights and roof, belonging to its Main Building.
-    [[nodiscard]] Footprint BayFootprint(const PlacedBuilding& bay, const Footprint& under,
-                                         std::uint32_t underIndex) const {
+    [[nodiscard]] static Footprint BayFootprint(const PlacedBuilding& bay, const Footprint& under,
+                                                std::uint32_t underIndex) {
         const std::size_t edges = bay.mOutline.size();
-        return Footprint{.mLot = mLotIndex,
-                         .mOutline = bay.mOutline,
-                         .mSharedWalls = std::vector<bool>(edges, false),
-                         .mStoreys = under.mStoreys,
-                         .mEavesHeightGu = under.mEavesHeightGu,
-                         .mRoofType = under.mRoofType,
-                         .mPart = BuildingPart::Bay,
-                         .mMainBuilding = under.mPart == BuildingPart::MainBuilding
-                                              ? std::optional<std::uint32_t>(underIndex)
-                                              : under.mMainBuilding,
-                         .mRoofPitch = under.mRoofPitch,
-                         .mBaseHeightGu = under.mBaseHeightGu,
-                         .mGroundFloorHeightGu = under.mGroundFloorHeightGu,
-                         .mStoreyHeightGu = under.mStoreyHeightGu,
-                         .mFaces = std::vector<WallFace>(edges, WallFace::Courtyard),
-                         .mNeighbourEavesGu =
-                             std::vector<std::optional<std::int64_t>>(edges, std::nullopt),
-                         .mBuildingKey = bay.mPlace.mBuilding,
-                         .mPlacedBy = bay.mPlacedBy,
-                         .mStoreysFrom = under.mStoreysFrom};
+        Footprint footprint = under;
+        footprint.mOutline = bay.mOutline;
+        footprint.mSharedWalls = std::vector<bool>(edges, false);
+        footprint.mPart = BuildingPart::Bay;
+        if (under.mPart == BuildingPart::MainBuilding) {
+            footprint.mMainBuilding = underIndex;
+        }
+        footprint.mFaces = std::vector<WallFace>(edges, WallFace::Courtyard);
+        footprint.mNeighbourEavesGu = std::vector<std::optional<std::int64_t>>(edges, std::nullopt);
+        footprint.mBuildingKey = bay.mPlace.mBuilding;
+        footprint.mPlacedBy = bay.mPlacedBy;
+        return footprint;
     }
 
     // Gives each building that isn't a Main Building, a Bay or one that already has its Main
