@@ -95,11 +95,11 @@ std::vector<Rings> ToAreas(const Clipper2Lib::PolyPath64& tree) {
     std::vector<Rings> areas;
     for (const Ring& ring : rings) {
         if (TwiceSignedArea(ring).Sign() > 0) {
-            areas.push_back({ring});
+            MakeCanonicalArea(areas.emplace_back(Rings{ring}));
         }
     }
-    // Smallest first, so the first ring around a hole is its own. Ties go by points, so that
-    // Clipper2's order never shows (ADR 0001).
+    // Smallest first, so the first ring around a hole is its own. Ties go by the points of
+    // the canonical rings, so that Clipper2's order never shows (ADR 0001).
     std::ranges::sort(areas, [](const Rings& a, const Rings& b) {
         const Int128 twiceASquareGu = TwiceSignedArea(a.front());
         const Int128 twiceBSquareGu = TwiceSignedArea(b.front());
@@ -124,7 +124,8 @@ std::vector<Rings> ToAreas(const Clipper2Lib::PolyPath64& tree) {
 }
 
 // Whether `hole` is so thin that rounding alone can have made it. Its length is measured east and
-// north, which is never too short.
+// north, which is never too short: at most 2^31 for each side, so neither the sum nor its product
+// with kThinGu comes near its type's limit.
 bool IsThin(const Ring& hole) {
     std::int64_t lengthGu = 0;
     for (std::size_t i = 0; i < hole.size(); ++i) {
