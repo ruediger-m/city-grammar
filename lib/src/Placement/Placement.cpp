@@ -3,7 +3,6 @@
 #include "Basics/Assert.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
-#include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
@@ -130,27 +129,6 @@ struct AroundSide {
     // The index in the list of sides of the edge that follows it on its ring.
     std::size_t mNext = 0;
 };
-
-// The squared length of the edge from `from` to `to`, in square grid units, exact: each square is
-// at most 2^62.
-Int128 SquaredLength(const GridPoint& from, const GridPoint& to) noexcept {
-    const std::int64_t east = to.mEast - from.mEast;
-    const std::int64_t north = to.mNorth - from.mNorth;
-    return Multiply(east, east) + Multiply(north, north);
-}
-
-// The index of the longest edge of `ring`, the first of them when two are as long. Precondition:
-// the ring has a point.
-std::size_t LongestEdge(const Ring& ring) noexcept {
-    std::size_t longest = 0;
-    for (std::size_t i = 1; i < ring.size(); ++i) {
-        if (SquaredLength(ring[i], ring[(i + 1) % ring.size()]) >
-            SquaredLength(ring[longest], ring[(longest + 1) % ring.size()])) {
-            longest = i;
-        }
-    }
-    return longest;
-}
 
 // One of the two streets at which a corner Lot turns: the frame of its edge, and whether the corner
 // lies at the start of that edge rather than its end, as `across` counts.

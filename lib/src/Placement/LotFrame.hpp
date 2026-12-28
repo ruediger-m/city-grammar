@@ -109,6 +109,14 @@ StreetFront(const Ring& outline, std::span<const std::size_t> edges, std::size_t
 [[nodiscard]] std::optional<std::size_t> NearestStreet(std::span<const Street> streets,
                                                        const GridPoint& point) noexcept;
 
+/// The squared length of the edge from `from` to `to`, in square grid units, exact. Precondition:
+/// both lie within the grid limit.
+[[nodiscard]] std::uint64_t SquaredLength(const GridPoint& from, const GridPoint& to) noexcept;
+
+/// The index of the longest edge of `ring`, the first of them when two are as long. 0 for an empty
+/// ring. Precondition: every point lies within the grid limit.
+[[nodiscard]] std::size_t LongestEdge(const Ring& ring) noexcept;
+
 /// `block.depth`: the extent of the outer ring `outline` at right angles to its longest side, the
 /// first of them when two are as long, in metres. 0 for fewer than two points.
 [[nodiscard]] double BlockDepthM(const Ring& outline) noexcept;
