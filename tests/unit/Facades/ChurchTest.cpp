@@ -634,6 +634,8 @@ void ExpectSameMesh(const FacadeMesh& along, const FacadeMesh& moved, double cos
         const double normalNorth = -static_cast<double>(a.mNormal[2]);
         EXPECT_NEAR(static_cast<double>(b.mNormal[0]), (normalEast * cosine) - (normalNorth * sine),
                     1e-3);
+        EXPECT_NEAR(-static_cast<double>(b.mNormal[2]),
+                    (normalEast * sine) + (normalNorth * cosine), 1e-3);
         EXPECT_NEAR(static_cast<double>(b.mNormal[1]), static_cast<double>(a.mNormal[1]), 1e-3);
     }
     EXPECT_LE(farthestM, 0.001);
@@ -646,8 +648,9 @@ TEST(Church, MakesAChurchAtFortyFiveDegreesAsOneAlongTheGridTurned) {
             SCOPED_TRACE(ExampleChurches::NameOf(top));
             // A tower of 10 m, which is whole grid units along the grid: the 9.6 m of Placement
             // are rounded by 0.4 units there, which the spire's 5.2 a makes 2.3 mm.
-            const FacadeMesh along =
-                MakeChurch(PlacementChurch(50.0, 26.0, 37.0, top, {}, 10.0), detail);
+            const Church alongGrid = PlacementChurch(50.0, 26.0, 37.0, top, {}, 10.0);
+            Checked(alongGrid, detail);
+            const FacadeMesh along = MakeChurch(alongGrid, detail);
             const Church turned =
                 PlacementChurch(50.0, 26.0, 37.0, top, ExampleChurches::Turned45(), 10.0);
             Checked(turned, detail);
@@ -747,6 +750,8 @@ TEST(TownHallTurret, StandsOverTheTipOfAPyramid) {
     const std::int64_t half = MetresToGu(5.0);
     building.mOutline = {{-half, -half}, {half, -half}, {half, half}, {-half, half}};
     const FacadeMesh turret = MakeTownHallTurret(building, MakeBuildingMesh(building));
+    EXPECT_EQ(FacadeChecks::FaultOf(turret), "");
+    EXPECT_EQ(ChurchChecks::ClosedFaultOf(BodyOfMesh(turret)), "");
     const Bounds bounds = BoundsOfMesh(turret);
     EXPECT_NEAR(bounds.mWest + bounds.mEast, 0.0, kNearM);
     EXPECT_NEAR(bounds.mSouth + bounds.mNorth, 0.0, kNearM);
