@@ -28,6 +28,8 @@ target_sources(
         src/Export/Glb.hpp
         src/Export/Map.cpp
         src/Export/Map.hpp
+        src/Facades/BuildingAdditions.cpp
+        src/Facades/BuildingAdditions.hpp
         src/Facades/Church.cpp
         src/Facades/Church.hpp
         src/Facades/Facade.cpp

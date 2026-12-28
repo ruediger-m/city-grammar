@@ -48,6 +48,14 @@ struct Ridge {
     std::int64_t mScaleSquaredSquareGu = 1;
 };
 
+/// Whether edge `edge` of an outline goes on along the line of the edge before it, so that the
+/// point between them is no corner: where they point the same way and the point lies on the line
+/// between its neighbours, or at most sqrt(2) grid units off it, rounded to the grid, while both
+/// edges are at least kShortestRoundedEdgeGu long. SidesAlongLines and CornersOf ask this.
+/// Precondition: `edge` is below the outline's size, and the outline is one MakeStraightSkeleton
+/// takes.
+[[nodiscard]] bool GoesOnAlongLine(const Ring& outline, std::size_t edge);
+
 /// The sides of an outline's edges for its roof: edges along one straight line form one side of
 /// the building and take one side. That is a shared wall if any of them is one, else at the street
 /// if any of them is, else other. MakeStraightSkeleton and MakeProfiledRoof ask the same of edges
