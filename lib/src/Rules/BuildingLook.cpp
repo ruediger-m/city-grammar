@@ -4,6 +4,7 @@
 #include "Rules/CaseValues.hpp"
 #include "Rules/Colours.hpp"
 #include "Rules/Evaluation.hpp"
+#include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 
 #include <cstddef>
@@ -39,8 +40,7 @@ BuildingLook WorkOutBuildingLook(Evaluator& evaluator, const DistrictKind& kind,
                                  const FactValues& facts, const Place& place) noexcept {
     const auto* roof = std::get_if<std::string>(&facts.Get("building.roof"));
     CITY_GRAMMAR_ASSERT(roof != nullptr, "`building.roof` is a word");
-    const bool flat =
-        roof != nullptr && *roof == RoofNames()[static_cast<std::size_t>(RoofKind::Flat)];
+    const bool flat = roof != nullptr && *roof == RoofName(RoofKind::Flat);
     const auto* baseHeightM = std::get_if<double>(&facts.Get("building.base_height"));
     CITY_GRAMMAR_ASSERT(baseHeightM != nullptr, "`building.base_height` is a number");
 

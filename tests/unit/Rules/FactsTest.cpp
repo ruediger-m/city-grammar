@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -16,8 +17,10 @@ using CityGrammar::Detail::FactKind;
 using CityGrammar::Detail::Facts;
 using CityGrammar::Detail::FactsIn;
 using CityGrammar::Detail::FindFact;
+using CityGrammar::Detail::FindRoof;
 using CityGrammar::Detail::FindShape;
 using CityGrammar::Detail::RoofKind;
+using CityGrammar::Detail::RoofName;
 using CityGrammar::Detail::RoofNames;
 using CityGrammar::Detail::Section;
 using CityGrammar::Detail::Shape;
@@ -167,6 +170,10 @@ TEST(Facts, NameTheRoofOfABuilding) {
     // RoofKind follows the same order.
     EXPECT_EQ(names.at(static_cast<std::size_t>(RoofKind::Mansard)), "mansard");
     EXPECT_EQ(names.at(static_cast<std::size_t>(RoofKind::SteepToStreet)), "steep_to_street");
+    EXPECT_EQ(RoofName(RoofKind::Flat), "flat");
+    EXPECT_EQ(RoofName(RoofKind::SteepToStreet), "steep_to_street");
+    EXPECT_EQ(FindRoof("mansard"), RoofKind::Mansard);
+    EXPECT_EQ(FindRoof("pointed"), std::nullopt);
     const Fact* roof = FindFact("building.roof");
     ASSERT_NE(roof, nullptr);
     EXPECT_EQ(roof->mKind, FactKind::Words);

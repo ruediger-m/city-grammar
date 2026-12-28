@@ -1,6 +1,9 @@
 #include "Rules/Facts.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -208,6 +211,18 @@ std::span<const std::string_view> AmenityNames() noexcept {
 
 std::span<const std::string_view> RoofNames() noexcept {
     return kRoofs;
+}
+
+std::string_view RoofName(RoofKind kind) noexcept {
+    return RoofNames()[static_cast<std::size_t>(kind)];
+}
+
+std::optional<RoofKind> FindRoof(std::string_view name) noexcept {
+    const auto* found = std::ranges::find(kRoofs, name);
+    if (found == kRoofs.end()) {
+        return std::nullopt;
+    }
+    return static_cast<RoofKind>(found - kRoofs.begin());
 }
 
 std::span<const Shape> Shapes() noexcept {

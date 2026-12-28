@@ -93,15 +93,9 @@ BuildingValues WorkOutBuildingValues(Evaluator& evaluator, const RuleFile& file,
     // The roof comes before its slope, which may ask about it.
     const std::optional<RoofKind> roof =
         FirstWord(evaluator, kind.mRoof, "roof", here, place,
-                  [](const std::string& name) -> std::optional<RoofKind> {
-                      const auto found = std::ranges::find(RoofNames(), name);
-                      if (found == RoofNames().end()) {
-                          return std::nullopt;
-                      }
-                      return static_cast<RoofKind>(found - RoofNames().begin());
-                  });
+                  [](const std::string& name) { return FindRoof(name); });
     values.mRoof = roof.value_or(RoofKind::Flat);
-    here.Set("building.roof", std::string(RoofNames()[static_cast<std::size_t>(values.mRoof)]));
+    here.Set("building.roof", std::string(RoofName(values.mRoof)));
     if (values.mRoof != RoofKind::Flat) {
         const std::optional<FoundNumber> pitch =
             FirstCalculated(evaluator, kind.mRoofPitch, "roof_pitch", here, place,
