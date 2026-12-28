@@ -40,6 +40,7 @@
 #include <exception>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -61,6 +62,7 @@ using CityGrammar::Detail::MeshPiece;
 using CityGrammar::Detail::MeshPoint;
 using CityGrammar::Detail::PieceKind;
 using CityGrammar::Detail::RuleFile;
+using FacadeTools::View;
 using WholeBuildings::Example;
 
 // The gap between two buildings side by side, and between the two rows of the GLB file, in metres.
@@ -238,150 +240,28 @@ GlbScene SceneOf(const std::vector<MadeBuilding>& buildings) {
     return scene;
 }
 
-// A view of the buildings: from the south, or from the east.
-enum class View : std::uint8_t { Front, Side };
-
-// A triangle as the view sees it: its corners right and up, how near each is, and its colour.
-struct Seen {
-    std::array<CityGrammar::Point, 3> mCorners{};
-    std::array<double, 3> mNear{};
-    CityGrammar::Rgb8 mColour{};
-};
-
-// `colour`, lighter where the face looks up or to the light.
-CityGrammar::Rgb8 Shaded(CityGrammar::Rgb8 colour, const std::array<float, 3>& normal) {
-    const double light = (0.35 * static_cast<double>(normal[0])) +
-                         (0.8 * static_cast<double>(normal[1])) +
-                         (0.5 * static_cast<double>(normal[2]));
-    const double factor = 0.78 + (0.22 * std::clamp(light, -1.0, 1.0));
-    const auto shade = [&](std::uint8_t channel) {
-        return static_cast<std::uint8_t>(
-            std::clamp(std::lround(static_cast<double>(channel) * factor), 0L, 255L));
-    };
-    return {
-        .mRed = shade(colour.mRed), .mGreen = shade(colour.mGreen), .mBlue = shade(colour.mBlue)};
-}
-
-// The buildings side by side, as `view` sees them, with metres to the right and up: each pixel
-// takes the colour of the nearest triangle that faces the view, from 2 x 2 samples. Sorting whole
-// triangles from back to front can't do, because solar panels and dormers lie over triangles of
-// the roof that are far larger than they.
+// The buildings side by side, as `view` sees them, with metres to the right and up, drawn as
+// FacadeTools::DrawSeen draws.
 CityGrammar::PlanImage PictureOf(const std::vector<MadeBuilding>& buildings, View view,
                                  const std::vector<Piece> MadeBuilding::* pieces) {
-    std::vector<Seen> seen;
+    std::vector<FacadeTools::Seen> seen;
     double offsetM = 0.0;
     double highestM = 0.0;
     for (const MadeBuilding& building : buildings) {
         const auto [widthM, depthM] = SizeOf(building.mExample.mBuilding);
         for (const Piece& piece : building.*pieces) {
             for (const auto& triangle : piece.mTriangles) {
-                const std::array<float, 3>& normal = piece.mPoints[triangle[0]].mNormal;
-                // From the south the view looks north, along -z; from the east, west, along -x.
-                const double facing = view == View::Front ? static_cast<double>(normal[2])
-                                                          : static_cast<double>(normal[0]);
-                if (!(facing > 1e-6)) {
-                    continue;
-                }
-                Seen one{.mCorners = {},
-                         .mNear = {},
-                         .mColour = Shaded(Colours()[piece.mColour].mRgb, normal)};
-                for (std::size_t k = 0; k < 3; ++k) {
-                    const auto& position = piece.mPoints[triangle[k]].mPosition;
-                    const double x = static_cast<double>(position[0]);
-                    const double up = static_cast<double>(position[1]);
-                    const double z = static_cast<double>(position[2]);
-                    one.mCorners[k] = view == View::Front
-                                          ? CityGrammar::Point{.mEast = offsetM + x, .mNorth = up}
-                                          : CityGrammar::Point{.mEast = offsetM - z, .mNorth = up};
-                    one.mNear[k] = view == View::Front ? z : x;
-                    highestM = std::max(highestM, up);
-                }
-                seen.push_back(one);
+                const std::optional<double> highM = FacadeTools::See(
+                    view, offsetM,
+                    {piece.mPoints[triangle[0]].mPosition, piece.mPoints[triangle[1]].mPosition,
+                     piece.mPoints[triangle[2]].mPosition},
+                    piece.mPoints[triangle[0]].mNormal, Colours()[piece.mColour].mRgb, seen);
+                highestM = std::max(highestM, highM.value_or(highestM));
             }
         }
         offsetM += (view == View::Front ? widthM : depthM) + kGapM;
     }
-    const double westM = -kGapM / 2.0;
-    const double southM = -1.0;
-    const double widthM = offsetM;
-    const double heightM = highestM + 2.0;
-    const double pixelM = std::max(widthM, heightM) / static_cast<double>(kPicturePx);
-    const auto width = static_cast<std::int32_t>(std::ceil(widthM / pixelM));
-    const auto height = static_cast<std::int32_t>(std::ceil(heightM / pixelM));
-    const std::int32_t samplesWide = 2 * width;
-    const std::int32_t samplesHigh = 2 * height;
-    const double sampleM = pixelM / 2.0;
-    const CityGrammar::Rgb8 paper{.mRed = 0xEE, .mGreen = 0xEE, .mBlue = 0xEA};
-    const auto count =
-        static_cast<std::size_t>(samplesWide) * static_cast<std::size_t>(samplesHigh);
-    std::vector<CityGrammar::Rgb8> colours(count, paper);
-    std::vector<double> nearest(count, -1e30);
-    for (const Seen& one : seen) {
-        // Corners in samples, x to the right and y down.
-        std::array<double, 3> xs{};
-        std::array<double, 3> ys{};
-        for (std::size_t k = 0; k < 3; ++k) {
-            xs[k] = (one.mCorners[k].mEast - westM) / sampleM;
-            ys[k] = (southM + heightM - one.mCorners[k].mNorth) / sampleM;
-        }
-        const double area =
-            ((xs[1] - xs[0]) * (ys[2] - ys[0])) - ((xs[2] - xs[0]) * (ys[1] - ys[0]));
-        if (area == 0.0) {
-            continue;
-        }
-        const auto low = [](double a, double b, double c, std::int32_t most) {
-            return std::clamp(static_cast<std::int32_t>(std::floor(std::min({a, b, c}))), 0, most);
-        };
-        const auto high = [](double a, double b, double c, std::int32_t most) {
-            return std::clamp(static_cast<std::int32_t>(std::ceil(std::max({a, b, c}))), 0, most);
-        };
-        for (std::int32_t row = low(ys[0], ys[1], ys[2], samplesHigh);
-             row < high(ys[0], ys[1], ys[2], samplesHigh); ++row) {
-            for (std::int32_t column = low(xs[0], xs[1], xs[2], samplesWide);
-                 column < high(xs[0], xs[1], xs[2], samplesWide); ++column) {
-                const double px = static_cast<double>(column) + 0.5;
-                const double py = static_cast<double>(row) + 0.5;
-                const double w0 =
-                    (((xs[1] - px) * (ys[2] - py)) - ((xs[2] - px) * (ys[1] - py))) / area;
-                const double w1 =
-                    (((xs[2] - px) * (ys[0] - py)) - ((xs[0] - px) * (ys[2] - py))) / area;
-                const double w2 = 1.0 - w0 - w1;
-                if (w0 < 0.0 || w1 < 0.0 || w2 < 0.0) {
-                    continue;
-                }
-                const double near = (w0 * one.mNear[0]) + (w1 * one.mNear[1]) + (w2 * one.mNear[2]);
-                const std::size_t at =
-                    (static_cast<std::size_t>(row) * static_cast<std::size_t>(samplesWide)) +
-                    static_cast<std::size_t>(column);
-                if (near > nearest[at]) {
-                    nearest[at] = near;
-                    colours[at] = one.mColour;
-                }
-            }
-        }
-    }
-    CityGrammar::PlanImage image{.mWidth = width, .mHeight = height, .mPixels = {}};
-    for (std::int32_t row = 0; row < height; ++row) {
-        for (std::int32_t column = 0; column < width; ++column) {
-            std::array<int, 3> sum{};
-            for (std::int32_t dy = 0; dy < 2; ++dy) {
-                for (std::int32_t dx = 0; dx < 2; ++dx) {
-                    const CityGrammar::Rgb8& colour =
-                        colours[(static_cast<std::size_t>((2 * row) + dy) *
-                                 static_cast<std::size_t>(samplesWide)) +
-                                static_cast<std::size_t>((2 * column) + dx)];
-                    sum[0] += colour.mRed;
-                    sum[1] += colour.mGreen;
-                    sum[2] += colour.mBlue;
-                }
-            }
-            image.mPixels.push_back({.mRed = static_cast<std::uint8_t>(sum[0] / 4),
-                                     .mGreen = static_cast<std::uint8_t>(sum[1] / 4),
-                                     .mBlue = static_cast<std::uint8_t>(sum[2] / 4),
-                                     .mAlpha = 255});
-        }
-    }
-    return image;
+    return FacadeTools::DrawSeen(seen, -kGapM / 2.0, -1.0, offsetM, highestM + 2.0, kPicturePx);
 }
 
 // Makes the gables and roofs of 10,000 buildings of the ticket with 4 dormers at the street and a

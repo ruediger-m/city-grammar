@@ -99,13 +99,31 @@ TEST(Shapes, BelongToPlacementOrBuildings) {
     EXPECT_EQ(names.size(), 25U);
     for (const std::string_view placement : {"Church", "Playground", "Garage", "Shed"}) {
         ASSERT_NE(FindShape(placement), nullptr) << placement;
-        EXPECT_EQ(FindShape(placement)->mSection, Section::Placement) << placement;
+        EXPECT_TRUE(FindShape(placement)->ExistsIn(Section::Placement)) << placement;
+        EXPECT_FALSE(FindShape(placement)->ExistsIn(Section::Buildings)) << placement;
     }
     ASSERT_NE(FindShape("Courtyard"), nullptr);
-    EXPECT_EQ(FindShape("Courtyard")->mSection, Section::Placement);
+    EXPECT_TRUE(FindShape("Courtyard")->ExistsIn(Section::Placement));
     ASSERT_NE(FindShape("Shops"), nullptr);
-    EXPECT_EQ(FindShape("Shops")->mSection, Section::Buildings);
+    EXPECT_TRUE(FindShape("Shops")->ExistsIn(Section::Buildings));
+    EXPECT_FALSE(FindShape("Shops")->ExistsIn(Section::Placement));
     EXPECT_EQ(FindShape("Yard"), nullptr);
+    // No rule of Lots ends in a shape.
+    for (const Shape& shape : Shapes()) {
+        EXPECT_FALSE(shape.ExistsIn(Section::Lots)) << shape.mName;
+    }
+}
+
+TEST(Shapes, HaveTheBayInPlacementAndInBuildingsAndEveryOtherShapeInOneSection) {
+    std::vector<std::string_view> inBoth;
+    for (const Shape& shape : Shapes()) {
+        if (shape.ExistsIn(Section::Placement) && shape.ExistsIn(Section::Buildings)) {
+            inBoth.push_back(shape.mName);
+        }
+        EXPECT_TRUE(shape.ExistsIn(Section::Placement) || shape.ExistsIn(Section::Buildings))
+            << shape.mName;
+    }
+    EXPECT_EQ(inBoth, (std::vector<std::string_view>{"Bay"}));
 }
 
 TEST(Facts, NameTheAmenityOfALotAndOfABuilding) {
@@ -136,22 +154,38 @@ TEST(Facts, NameTheAmenityOfALotAndOfABuilding) {
 TEST(Shapes, HaveTheReadyMadePartsOfWallsAndRoofsInBuildings) {
     for (const std::string_view part :
          {"Plain", "Door", "Gateway", "ShutteredWindow", "TimberWindow", "TimberWall", "Balcony",
-          "Cornice", "Band", "Dormer", "Chimney", "SolarPanels"}) {
+          "Cornice", "Band", "Dormer", "Chimney", "SolarPanels", "Bay"}) {
         ASSERT_NE(FindShape(part), nullptr) << part;
-        EXPECT_EQ(FindShape(part)->mSection, Section::Buildings) << part;
+        EXPECT_TRUE(FindShape(part)->ExistsIn(Section::Buildings)) << part;
     }
 }
 
 TEST(Shapes, KeepTheirOrderWithTheShedAfterThePlayground) {
     std::vector<std::string_view> placement;
     for (const Shape& shape : Shapes()) {
-        if (shape.mSection == Section::Placement) {
+        if (shape.ExistsIn(Section::Placement)) {
             placement.push_back(shape.mName);
         }
     }
     EXPECT_EQ(placement, (std::vector<std::string_view>{"Front", "SideWing", "RearBuilding",
                                                         "Green", "Courtyard", "Bay", "Garage",
                                                         "Wall", "Church", "Playground", "Shed"}));
+}
+
+TEST(Shapes, KeepTheOrderOfTheShapesOfBuildingsWithTheBayWhereItWas) {
+    std::vector<std::string_view> all;
+    std::vector<std::string_view> buildings;
+    for (const Shape& shape : Shapes()) {
+        all.push_back(shape.mName);
+        if (shape.ExistsIn(Section::Buildings)) {
+            buildings.push_back(shape.mName);
+        }
+    }
+    EXPECT_EQ(all.at(5), "Bay");
+    EXPECT_EQ(buildings, (std::vector<std::string_view>{
+                             "Bay", "Window", "Shops", "Plain", "Door", "Gateway",
+                             "ShutteredWindow", "TimberWindow", "TimberWall", "Balcony", "Cornice",
+                             "Band", "Dormer", "Chimney", "SolarPanels"}));
 }
 
 TEST(Facts, NameThePartsOfABuildingWithGarageShedAndBayAtTheEnd) {

@@ -1073,14 +1073,14 @@ private:
         name.mKind = NameKind::Shape;
         if (const Shape* shape = FindShape(token.mText)) {
             name.mIndex = static_cast<std::size_t>(shape - Shapes().data());
-            if (shape->mSection != mScope.mSection) {
+            if (!shape->ExistsIn(mScope.mSection)) {
                 ReportNotAllowed(token.mOffset, token.mText);
             }
             return name;
         }
         std::vector<std::string_view> candidates(mScope.mRules.begin(), mScope.mRules.end());
         for (const Shape& shape : Shapes()) {
-            if (shape.mSection == mScope.mSection) {
+            if (shape.ExistsIn(mScope.mSection)) {
                 candidates.push_back(shape.mName);
             }
         }

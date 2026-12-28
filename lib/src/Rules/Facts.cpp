@@ -125,47 +125,48 @@ constexpr std::array kFacts = {
 };
 
 constexpr std::array kShapes = {
-    Shape{.mName = "Front", .mSection = Section::Placement},
-    Shape{.mName = "SideWing", .mSection = Section::Placement},
-    Shape{.mName = "RearBuilding", .mSection = Section::Placement},
-    Shape{.mName = "Green", .mSection = Section::Placement},
+    Shape{.mName = "Front", .mInPlacement = true, .mInBuildings = false},
+    Shape{.mName = "SideWing", .mInPlacement = true, .mInBuildings = false},
+    Shape{.mName = "RearBuilding", .mInPlacement = true, .mInBuildings = false},
+    Shape{.mName = "Green", .mInPlacement = true, .mInBuildings = false},
     // Paved.
-    Shape{.mName = "Courtyard", .mSection = Section::Placement},
-    // Belongs to the building it touches.
-    Shape{.mName = "Bay", .mSection = Section::Placement},
-    Shape{.mName = "Garage", .mSection = Section::Placement},
+    Shape{.mName = "Courtyard", .mInPlacement = true, .mInBuildings = false},
+    // In Placement a small building, which belongs to the building it touches. In Buildings a
+    // part of the facade, in front of its piece of wall.
+    Shape{.mName = "Bay", .mInPlacement = true, .mInBuildings = true},
+    Shape{.mName = "Garage", .mInPlacement = true, .mInBuildings = false},
     // A wall or a fence with a gate.
-    Shape{.mName = "Wall", .mSection = Section::Placement},
+    Shape{.mName = "Wall", .mInPlacement = true, .mInBuildings = false},
     // With nave, tower and choir.
-    Shape{.mName = "Church", .mSection = Section::Placement},
+    Shape{.mName = "Church", .mInPlacement = true, .mInBuildings = false},
     // A small one in a courtyard, which the rules for the courtyard place, not `amenities`.
-    Shape{.mName = "Playground", .mSection = Section::Placement},
+    Shape{.mName = "Playground", .mInPlacement = true, .mInBuildings = false},
     // A garden shed.
-    Shape{.mName = "Shed", .mSection = Section::Placement},
-    Shape{.mName = "Window", .mSection = Section::Buildings},
-    Shape{.mName = "Shops", .mSection = Section::Buildings},
+    Shape{.mName = "Shed", .mInPlacement = true, .mInBuildings = false},
+    Shape{.mName = "Window", .mInPlacement = false, .mInBuildings = true},
+    Shape{.mName = "Shops", .mInPlacement = false, .mInBuildings = true},
     // A piece of wall or roof with nothing on it.
-    Shape{.mName = "Plain", .mSection = Section::Buildings},
-    Shape{.mName = "Door", .mSection = Section::Buildings},
+    Shape{.mName = "Plain", .mInPlacement = false, .mInBuildings = true},
+    Shape{.mName = "Door", .mInPlacement = false, .mInBuildings = true},
     // A gate that a cart can pass, to the courtyard or into a barn.
-    Shape{.mName = "Gateway", .mSection = Section::Buildings},
-    Shape{.mName = "ShutteredWindow", .mSection = Section::Buildings},
+    Shape{.mName = "Gateway", .mInPlacement = false, .mInBuildings = true},
+    Shape{.mName = "ShutteredWindow", .mInPlacement = false, .mInBuildings = true},
     // A window in timber framing.
-    Shape{.mName = "TimberWindow", .mSection = Section::Buildings},
+    Shape{.mName = "TimberWindow", .mInPlacement = false, .mInBuildings = true},
     // Timber framing without a window.
-    Shape{.mName = "TimberWall", .mSection = Section::Buildings},
+    Shape{.mName = "TimberWall", .mInPlacement = false, .mInBuildings = true},
     // A tall window with a balcony in front.
-    Shape{.mName = "Balcony", .mSection = Section::Buildings},
+    Shape{.mName = "Balcony", .mInPlacement = false, .mInBuildings = true},
     // A strip that sticks out under the eaves.
-    Shape{.mName = "Cornice", .mSection = Section::Buildings},
+    Shape{.mName = "Cornice", .mInPlacement = false, .mInBuildings = true},
     // A flat strip between two storeys.
-    Shape{.mName = "Band", .mSection = Section::Buildings},
+    Shape{.mName = "Band", .mInPlacement = false, .mInBuildings = true},
     // A small window with a roof of its own, on a roof.
-    Shape{.mName = "Dormer", .mSection = Section::Buildings},
+    Shape{.mName = "Dormer", .mInPlacement = false, .mInBuildings = true},
     // Near the ridge.
-    Shape{.mName = "Chimney", .mSection = Section::Buildings},
+    Shape{.mName = "Chimney", .mInPlacement = false, .mInBuildings = true},
     // They fill their piece of the roof.
-    Shape{.mName = "SolarPanels", .mSection = Section::Buildings},
+    Shape{.mName = "SolarPanels", .mInPlacement = false, .mInBuildings = true},
 };
 
 } // namespace
@@ -223,6 +224,18 @@ std::optional<RoofKind> FindRoof(std::string_view name) noexcept {
         return std::nullopt;
     }
     return static_cast<RoofKind>(found - kRoofs.begin());
+}
+
+bool Shape::ExistsIn(Section section) const noexcept {
+    switch (section) {
+    case Section::Lots:
+        return false;
+    case Section::Placement:
+        return mInPlacement;
+    case Section::Buildings:
+        return mInBuildings;
+    }
+    return false;
 }
 
 std::span<const Shape> Shapes() noexcept {

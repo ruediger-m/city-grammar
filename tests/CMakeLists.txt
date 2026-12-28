@@ -17,6 +17,7 @@ add_executable(
     unit/Buildings/TriangulateTest.cpp
     unit/DrawLayoutTest.cpp
     unit/ExecutorTest.cpp
+    unit/Facades/BayTest.cpp
     unit/Facades/ChurchChecks.hpp
     unit/Facades/ChurchTest.cpp
     unit/Facades/ExampleChurches.hpp

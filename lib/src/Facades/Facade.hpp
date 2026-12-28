@@ -16,8 +16,8 @@
 #include <vector>
 
 // Carries out the rules of `buildings` on one wall of a building, and makes a mesh of what stands
-// on it: windows, doors, shop windows, balconies, timber framing, cornices and bands. The wall
-// itself is MakeBuildingMesh's. Nothing calls this yet: the 3D buildings will, for each wall.
+// on it: windows, doors, shop windows, balconies, bays, timber framing, cornices and bands. The
+// wall itself is MakeBuildingMesh's. Nothing calls this yet: the 3D buildings will, for each wall.
 
 namespace CityGrammar::Detail {
 
@@ -96,10 +96,12 @@ struct FacadeMesh {
 /// the piece if that is higher.
 ///
 /// The Shapes are those of AddShape in Facades/FacadeShapes.hpp, with the sizes of `look`, at
-/// kTimberOutM, kFrameOutM and kPaneOutM in front of the wall. Each stays inside its piece as seen
-/// from the front, but the slab of a balcony, which reaches 0.2 m below it. `Bay`, `Dormer`,
+/// kTimberOutM, kFrameOutM and kPaneOutM in front of the wall, and `Bay`, which AddBay in
+/// Facades/Bay.hpp makes with the floors of the storeys above the ground floor. Each stays inside
+/// its piece as seen from the front, but the slab of a balcony, which reaches 0.2 m below it, and
+/// the foot of a bay, and in LevelOfDetail::Full its upper strip and roof beside it. `Dormer`,
 /// `Chimney`, `SolarPanels` and `Plain` give nothing, nor does a Shape that is too small for its
-/// piece.
+/// piece. Within a colour, the faces of bays come after those of the other Shapes.
 ///
 /// Returns ErrorCode::RuleFileInvalid, with the position and key path of a rule's case, when rules
 /// call each other more than kMostFacadeRuleLevels deep or make more than kMostPartsOnWall parts.
