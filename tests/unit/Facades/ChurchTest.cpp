@@ -13,10 +13,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -536,6 +538,66 @@ TEST(Church, PutsButtressesBetweenTheNavesPiecesButNotInAVillage) {
             .empty());
 }
 
+TEST(Church, HasAsManyWindowsAtEveryAngle) {
+    // A nave of 26 m, five pieces of 5.2 m, and an end of the choir of 12 m, five of 2.4 m. The
+    // arms cover two pieces of the nave, and each slanted side of the choir has two windows.
+    std::size_t checked = 0;
+    for (int degrees = 0; degrees < 360; degrees += 5) {
+        SCOPED_TRACE(degrees);
+        const double turn = static_cast<double>(degrees) * std::acos(-1.0) / 180.0;
+        const ExampleChurches::Placing placing{
+            .mMiddle = {}, .mCosine = std::cos(turn), .mSine = std::sin(turn)};
+        const std::vector<ChurchBody> nave = MakeChurchBodies(
+            PlacementChurch(42.6, 20.0, 30.0, TowerTop::Pyramid, placing), LevelOfDetail::Full);
+        EXPECT_EQ(BodiesOf(nave, ChurchPart::Window, ChurchPart::Nave).size(), 6U);
+        const std::vector<ChurchBody> choir =
+            MakeChurchBodies(PlacementChurch(38.0, 12.0 / 0.432, 30.0, TowerTop::Pyramid, placing),
+                             LevelOfDetail::Full);
+        EXPECT_EQ(BodiesOf(choir, ChurchPart::Window, ChurchPart::Choir).size(), 9U);
+        ++checked;
+    }
+    EXPECT_EQ(checked, 72U);
+}
+
+TEST(Church, FitsPiecesThatAreTwoGridUnitsTooLongButNotThree) {
+    // The windows of a nave of 26 m, five pieces of 5.2 m, that is `shortGu` too short.
+    const auto windowsOf = [](std::int64_t shortGu) {
+        Church church = PlacementChurch(38.0, 20.0, 30.0, TowerTop::Pyramid);
+        const std::int64_t west = MetresToGu(-9.4);
+        const std::int64_t east = west + MetresToGu(26.0) - shortGu;
+        const std::int64_t half = MetresToGu(7.2);
+        church.mNaveAndChoir = {{west, -half}, {east, -half}, {east, half}, {west, half}};
+        return BodiesOf(Checked(church, LevelOfDetail::Full), ChurchPart::Window, ChurchPart::Nave)
+            .size();
+    };
+    EXPECT_EQ(windowsOf(0), 10U);
+    EXPECT_EQ(windowsOf(2), 10U);
+    EXPECT_EQ(windowsOf(3), 8U);
+}
+
+TEST(Church, LeavesOutWindowsTooLowForTheirArch) {
+    // A church whose District Kind says nothing has a nave of one storey of 2.8 m, and a tower
+    // twice as high.
+    for (const double heightM : {3.0, 5.6, 6.0, 6.45, 6.5, 6.6, 8.0}) {
+        for (const LevelOfDetail detail : kLevels) {
+            SCOPED_TRACE(heightM);
+            Checked(PlacementChurch(50.0, 26.0, heightM, TowerTop::Pyramid), detail);
+            Checked(PlacementChurch(26.0, 12.0, heightM, TowerTop::Pyramid), detail);
+        }
+    }
+    const auto towerWindows = [](double heightM) {
+        return BodiesOf(Checked(PlacementChurch(26.0, 12.0, heightM, TowerTop::Pyramid),
+                                LevelOfDetail::Simpler),
+                        ChurchPart::Window, ChurchPart::Tower)
+            .size();
+    };
+    // Those at the bells stay, two on each side. Those below them are a tenth of the tower high,
+    // and their arch 0.65 m: it has to begin 1 mm above their bottom.
+    EXPECT_EQ(towerWindows(5.6), 8U);
+    EXPECT_EQ(towerWindows(6.505), 8U);
+    EXPECT_EQ(towerWindows(6.515), 12U);
+}
+
 // --- Churches of other forms.
 
 TEST(Church, MakesAChurchWithoutArms) {
@@ -728,7 +790,8 @@ void ExpectTurretOver(RoofKind roof) {
     EXPECT_NEAR(bounds.mEast, 1.3, kNearM);
     EXPECT_NEAR(bounds.mSouth, -1.3, kNearM);
     EXPECT_NEAR(bounds.mNorth, 1.3, kNearM);
-    EXPECT_NEAR(bounds.mBottom, 16.0 - 1.0, kNearM);
+    // The roof falls by 1.3 m to the turret's sides, and its walls begin 0.1 m below that.
+    EXPECT_NEAR(bounds.mBottom, 16.0 - 1.3 - 0.1, kNearM);
     EXPECT_NEAR(bounds.mTop, 16.0 + 2.6 + (2.2 * 1.3), kNearM);
     ASSERT_EQ(turret.mParts.size(), 2U);
     EXPECT_EQ(turret.mParts[0].mColour, Colour("white"));
@@ -755,7 +818,148 @@ TEST(TownHallTurret, StandsOverTheTipOfAPyramid) {
     const Bounds bounds = BoundsOfMesh(turret);
     EXPECT_NEAR(bounds.mWest + bounds.mEast, 0.0, kNearM);
     EXPECT_NEAR(bounds.mSouth + bounds.mNorth, 0.0, kNearM);
-    EXPECT_NEAR(bounds.mBottom, 15.0 - 1.0, kNearM);
+    EXPECT_NEAR(bounds.mBottom, 15.0 - 1.3 - 0.1, kNearM);
+}
+
+// The height of the roof of `mesh` at a point of the ground, or nothing where it has none there.
+std::optional<double> RoofHeightAt(const BuildingMesh& mesh, double east, double north) {
+    std::optional<double> highest;
+    for (const auto& triangle : mesh.mTriangles) {
+        const auto& a = mesh.mPoints[triangle[0]].mPosition;
+        const auto& b = mesh.mPoints[triangle[1]].mPosition;
+        const auto& c = mesh.mPoints[triangle[2]].mPosition;
+        const auto cross = [](double e1, double n1, double e2, double n2) {
+            return (e1 * n2) - (n1 * e2);
+        };
+        const double bEast = static_cast<double>(b[0] - a[0]);
+        const double bNorth = static_cast<double>(a[2] - b[2]);
+        const double cEast = static_cast<double>(c[0] - a[0]);
+        const double cNorth = static_cast<double>(a[2] - c[2]);
+        const double twiceArea = cross(bEast, bNorth, cEast, cNorth);
+        // Walls have no area as seen from above.
+        if (std::abs(twiceArea) < 1e-3) {
+            continue;
+        }
+        const double pEast = east - static_cast<double>(a[0]);
+        const double pNorth = north + static_cast<double>(a[2]);
+        const double u = cross(pEast, pNorth, cEast, cNorth) / twiceArea;
+        const double v = cross(bEast, bNorth, pEast, pNorth) / twiceArea;
+        if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) {
+            continue;
+        }
+        const double up = static_cast<double>(a[1]) + (u * static_cast<double>(b[1] - a[1])) +
+                          (v * static_cast<double>(c[1] - a[1]));
+        highest = std::max(highest.value_or(up), up);
+    }
+    return highest;
+}
+
+// Checks that the turret stands over a ridge at the top of the roof, and that its walls reach into
+// the roof all the way round.
+void ExpectTurretInTheRoof(const Building& building) {
+    const BuildingMesh mesh = MakeBuildingMesh(building);
+    ASSERT_EQ(mesh.mRoof, building.mRoof);
+    const FacadeMesh turret = MakeTownHallTurret(building, mesh);
+    ASSERT_EQ(FacadeChecks::FaultOf(turret), "");
+    ASSERT_EQ(ChurchChecks::ClosedFaultOf(BodyOfMesh(turret)), "");
+    const Bounds bounds = BoundsOfMesh(turret);
+    double ridgeM = 0.0;
+    for (const auto& point : mesh.mPoints) {
+        ridgeM = std::max(ridgeM, static_cast<double>(point.mPosition[1]));
+    }
+    // The tip of the pyramid is over the middle.
+    std::array<double, 2> middle{};
+    std::vector<std::array<double, 2>> corners;
+    for (const auto& point : turret.mPoints) {
+        const std::array<double, 2> at = {static_cast<double>(point.mPosition[0]),
+                                          -static_cast<double>(point.mPosition[2])};
+        const double up = static_cast<double>(point.mPosition[1]);
+        if (up > bounds.mTop - kNearM) {
+            middle = at;
+        } else if (up < bounds.mBottom + kNearM) {
+            corners.push_back(at);
+        }
+    }
+    EXPECT_NEAR(RoofHeightAt(mesh, middle[0], middle[1]).value_or(0.0), ridgeM, 0.02);
+    // Each wall has two corners at the bottom, one after the other.
+    ASSERT_EQ(corners.size(), 8U);
+    for (std::size_t wall = 0; wall < corners.size(); wall += 2) {
+        for (int step = 0; step <= 10; ++step) {
+            const double share = static_cast<double>(step) / 10.0;
+            const auto& from = corners[wall];
+            const auto& to = corners[wall + 1];
+            const std::optional<double> roof = RoofHeightAt(
+                mesh, from[0] + (share * (to[0] - from[0])), from[1] + (share * (to[1] - from[1])));
+            ASSERT_TRUE(roof.has_value());
+            EXPECT_LT(bounds.mBottom, *roof - 0.09);
+        }
+    }
+}
+
+TEST(TownHallTurret, ReachesIntoTheRoofAtEverySlope) {
+    for (const RoofKind roof : {RoofKind::Gabled, RoofKind::Hipped}) {
+        for (const double slope : {0.3, 0.8, 1.2, 2.0}) {
+            SCOPED_TRACE(slope);
+            Building building = TownHall(roof);
+            building.mSlope = slope;
+            ExpectTurretInTheRoof(building);
+        }
+    }
+    ExpectTurretInTheRoof(TownHall(RoofKind::Mansard));
+    // On a flatter roof, its walls begin 1.0 m below the ridge.
+    Building flatter = TownHall(RoofKind::Gabled);
+    flatter.mSlope = 0.5;
+    const Bounds bounds = BoundsOfMesh(MakeTownHallTurret(flatter, MakeBuildingMesh(flatter)));
+    EXPECT_NEAR(bounds.mBottom, 13.0 - 1.0, kNearM);
+}
+
+TEST(TownHallTurret, StandsOverARidgeOfABuildingWithWings) {
+    using Corners = std::vector<std::array<double, 2>>;
+    const std::array<Corners, 5> outlines = {
+        // An L with a longer and a shorter wing, one with two as long, a T, a Z and a U.
+        Corners{{0, 0}, {24, 0}, {24, 20}, {14, 20}, {14, 10}, {0, 10}},
+        Corners{{0, 0}, {24, 0}, {24, 24}, {14, 24}, {14, 10}, {0, 10}},
+        Corners{{0, 0}, {30, 0}, {30, 10}, {20, 10}, {20, 24}, {10, 24}, {10, 10}, {0, 10}},
+        Corners{{0, 0}, {20, 0}, {20, 10}, {34, 10}, {34, 20}, {10, 20}, {10, 10}, {0, 10}},
+        Corners{{0, 0}, {30, 0}, {30, 24}, {20, 24}, {20, 10}, {10, 10}, {10, 24}, {0, 24}}};
+    std::size_t checked = 0;
+    for (std::size_t shape = 0; shape < outlines.size(); ++shape) {
+        const Corners& corners = outlines.at(shape);
+        for (int degrees = 0; degrees < 360; degrees += 15) {
+            const double turn = static_cast<double>(degrees) * std::acos(-1.0) / 180.0;
+            for (std::size_t first = 0; first < corners.size(); ++first) {
+                SCOPED_TRACE("outline " + std::to_string(shape) + " at " + std::to_string(degrees) +
+                             " degrees from corner " + std::to_string(first));
+                Building building = TownHall(RoofKind::Hipped);
+                building.mSlope = 1.2;
+                building.mOutline.clear();
+                for (std::size_t i = 0; i < corners.size(); ++i) {
+                    const auto& [east, north] = corners[(first + i) % corners.size()];
+                    building.mOutline.push_back(
+                        {MetresToGu((east * std::cos(turn)) - (north * std::sin(turn))),
+                         MetresToGu((east * std::sin(turn)) + (north * std::cos(turn)))});
+                }
+                building.mSides.assign(corners.size(), EdgeSide::Other);
+                ASSERT_NO_FATAL_FAILURE(ExpectTurretInTheRoof(building));
+                ++checked;
+            }
+        }
+    }
+    EXPECT_EQ(checked, 24U * (6U + 6U + 8U + 8U + 8U));
+}
+
+TEST(TownHallTurret, StandsOverTheMiddleOfARidgeThatAnotherMeets) {
+    // The ridge of the T's bar runs from 5 to 25 m, and that of its stem meets it at 13 m.
+    Building building = TownHall(RoofKind::Hipped);
+    building.mOutline.clear();
+    for (const auto& [east, north] : std::vector<std::array<double, 2>>{
+             {0, 0}, {30, 0}, {30, 10}, {18, 10}, {18, 24}, {8, 24}, {8, 10}, {0, 10}}) {
+        building.mOutline.push_back({MetresToGu(east), MetresToGu(north)});
+    }
+    building.mSides.assign(building.mOutline.size(), EdgeSide::Other);
+    const Bounds bounds = BoundsOfMesh(MakeTownHallTurret(building, MakeBuildingMesh(building)));
+    EXPECT_NEAR((bounds.mWest + bounds.mEast) / 2.0, 15.0, kNearM);
+    EXPECT_NEAR((bounds.mSouth + bounds.mNorth) / 2.0, 5.0, kNearM);
 }
 
 TEST(TownHallTurret, IsNotOnAFlatRoof) {

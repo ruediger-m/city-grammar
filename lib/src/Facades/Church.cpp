@@ -5,6 +5,7 @@
 #include "Facades/Facade.hpp"
 #include "Facades/FacadeShapes.hpp"
 #include "Facades/Solids.hpp"
+#include "Facades/SurfaceRules.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Int128.hpp"
 #include "Geometry/Predicates.hpp"
@@ -197,6 +198,13 @@ Ring WithoutPointsOnLines(Ring ring) {
         }
     }
     return ring;
+}
+
+// How many pieces of at least `pieceM` a wall of `lengthM` has room for. One that is too short by
+// up to kFacadeRoundingGu still fits, as for the rules of facades: the wall's ends are rounded to
+// the grid, so a wall of whole pieces would otherwise lose one at some angles.
+std::size_t PieceCountOf(double lengthM, double pieceM) noexcept {
+    return static_cast<std::size_t>(std::floor((lengthM + GuToMetres(kFacadeRoundingGu)) / pieceM));
 }
 
 // What the size of a church makes different.
@@ -622,7 +630,8 @@ private:
 
     // The arched window on `wall` of `on`, its middle `middleM` along it, from `bottomM` up,
     // `widthM` wide and `heightM` high, with its border in LevelOfDetail::Full. Nothing when it
-    // comes nearer than kCornerGapM to a corner of the wall.
+    // comes nearer than kCornerGapM to a corner of the wall, or when it is so low for its width
+    // that its arch wouldn't begin above its bottom, as on a low tower.
     void AddWindow(ChurchPart on, const BodyWall& wall, double middleM, double bottomM,
                    double widthM, double heightM) {
         if (middleM - (widthM / 2.0) < kCornerGapM ||
@@ -630,11 +639,14 @@ private:
             return;
         }
         const bool pointed = !Village();
+        const double archM =
+            bottomM + heightM - (widthM * (pointed ? kPointedArchShare : kRoundArchShare));
+        if (archM - bottomM < kLeastFaceSideM) {
+            return;
+        }
         const auto arch = [&](double growM, double outM) {
             const double half = (widthM / 2.0) + growM;
             const double lowM = bottomM - growM;
-            const double archM =
-                bottomM + heightM - (widthM * (pointed ? kPointedArchShare : kRoundArchShare));
             // The seven corners of the prototype.
             std::vector<std::array<double, 2>> corners = {
                 {middleM - half, lowM}, {middleM + half, lowM}, {middleM + half, archM}};
@@ -695,7 +707,7 @@ private:
             (Village() ? kVillageNaveWindowShare : kNaveWindowShare) * mNaveWallsM;
         const double widthM = Village() ? kVillageNaveWindowM : kNaveWindowM;
         for (const BodyWall& wall : WindowWallsOf(ChurchPart::Nave)) {
-            const auto count = static_cast<std::size_t>(std::floor(wall.mLengthM / pieceM));
+            const std::size_t count = PieceCountOf(wall.mLengthM, pieceM);
             const double lengthM = wall.mLengthM / static_cast<double>(count);
             const auto alongChurch = [&](double atM) {
                 return AlongChurch(FlatOf(wall, atM));
@@ -745,12 +757,12 @@ private:
     void AddChoirWindows() {
         const double widthM = Village() ? kVillageChoirWindowM : kChoirWindowM;
         for (const BodyWall& wall : WindowWallsOf(ChurchPart::Choir)) {
-            const double count = std::floor(wall.mLengthM / kChoirPieceM);
-            for (std::size_t piece = 0; static_cast<double>(piece) < count; ++piece) {
-                AddWindow(ChurchPart::Choir, wall,
-                          (static_cast<double>(piece) + 0.5) * wall.mLengthM / count,
-                          kChoirWindowFromShare * mNaveWallsM, widthM,
-                          kChoirWindowShare * mNaveWallsM);
+            const std::size_t count = PieceCountOf(wall.mLengthM, kChoirPieceM);
+            for (std::size_t piece = 0; piece < count; ++piece) {
+                AddWindow(
+                    ChurchPart::Choir, wall,
+                    (static_cast<double>(piece) + 0.5) * wall.mLengthM / static_cast<double>(count),
+                    kChoirWindowFromShare * mNaveWallsM, widthM, kChoirWindowShare * mNaveWallsM);
             }
         }
     }

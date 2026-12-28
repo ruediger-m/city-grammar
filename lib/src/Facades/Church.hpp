@@ -113,7 +113,9 @@ struct ChurchBody {
 /// - LevelOfDetail::Full has arched windows with borders, the door with its border, bands,
 ///   buttresses, corner towers and a cross; LevelOfDetail::Simpler only the panes and the door;
 ///   LevelOfDetail::WallsAndRoofs none of these. A window that comes nearer than 0.2 m to the
-///   corner of its wall, or one in the nave that an arm covers, is left out.
+///   corner of its wall, one in the nave that an arm covers, or one too low for its arch to begin
+///   above its bottom, is left out. A wall is cut into as many pieces as fit, up to
+///   kFacadeRoundingGu too long.
 ///
 /// Every closed body is closed but at its bottom, as ChurchBody says. Preconditions: the Church's
 /// comments hold.
