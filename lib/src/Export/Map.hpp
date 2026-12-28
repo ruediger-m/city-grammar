@@ -101,9 +101,10 @@ struct MapTextSizes {
 inline constexpr double kMapSmallestTextMm = 2.0;
 
 /// How wide `text` is at most in a browser's sans-serif font `sizeMm` high, in millimetres, bold
-/// when `bold`. The file names no font, so it takes each character as wide as in the widest of the
-/// usual ones, and any character beyond ASCII as wide as its height. Precondition: `text` is valid
-/// UTF-8.
+/// when `bold`. The file names no font, so it takes each character of ASCII as wide as in the
+/// widest of the usual ones. Beyond ASCII, it takes a letter as wide as its height, a symbol or an
+/// emoji 1.4 times as wide, and a mark such as a combining accent as taking no room. Precondition:
+/// `text` is valid UTF-8.
 [[nodiscard]] double MapTextWidthMm(std::string_view text, double sizeMm, bool bold);
 
 /// A name and its value among a Map's origin values, such as `Seed` and `4`.
@@ -169,8 +170,9 @@ struct MapLayout {
 };
 
 /// Lays out a Map of a Plan of `area`, at the largest scale that fits. Long texts go on in the next
-/// line, at a space where there is one. When the column is too full, first the origin values, then
-/// the legend stand in two columns, and only then the text gets smaller.
+/// line, at a space where there is one, and never between a letter and its accent or inside an
+/// emoji. When the column is too full, first the origin values, then the legend stand in two
+/// columns, and only then the text gets smaller.
 ///
 /// Returns `ErrorCode::OutOfRange` when the area doesn't fit on the paper even at 1 : 25,000, or
 /// when the column can't hold everything even with all text kMapSmallestTextMm high.

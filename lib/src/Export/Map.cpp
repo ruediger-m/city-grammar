@@ -45,29 +45,107 @@ constexpr Rgb8 kSheet{.mRed = 0xff, .mGreen = 0xff, .mBlue = 0xff};
 // The ground around the sheet on the screen.
 constexpr Rgb8 kScreenGround{.mRed = 0x80, .mGreen = 0x80, .mBlue = 0x80};
 
-// The width of a character in its font's height. The widths are those of DejaVu Sans, the widest
-// of the usual sans-serif fonts, rounded up into a few classes, so that text measured with them
-// never takes more room in a browser than the Map gives it.
+// A range of code points, both ends included.
+struct CodePointRange {
+    char32_t mFirst;
+    char32_t mLast;
+};
+
+// The marks that stand on the character before them and take no room of their own: accents, the
+// second half of a kana or a Hangul syllable, joiners, and what picks a variant of an emoji.
+constexpr std::array<CodePointRange, 13> kMarks{{{0x0300, 0x036F},
+                                                 {0x0483, 0x0489},
+                                                 {0x0591, 0x05BD},
+                                                 {0x064B, 0x065F},
+                                                 {0x1160, 0x11FF},
+                                                 {0x1AB0, 0x1AFF},
+                                                 {0x1DC0, 0x1DFF},
+                                                 {0x200C, 0x200D},
+                                                 {0x20D0, 0x20F0},
+                                                 {0x3099, 0x309A},
+                                                 {0xFE00, 0xFE0F},
+                                                 {0xFE20, 0xFE2F},
+                                                 {0xE0020, 0xE007F}}};
+
+constexpr char32_t kJoiner = 0x200D;
+constexpr char32_t kEmojiVariant = 0xFE0F;
+constexpr char32_t kKeycap = 0x20E3;
+
+bool IsIn(char32_t character, CodePointRange range) {
+    return character >= range.mFirst && character <= range.mLast;
+}
+
+bool IsMark(char32_t character) {
+    return std::ranges::any_of(kMarks,
+                               [&](CodePointRange range) { return IsIn(character, range); });
+}
+
+// The width of a character in its font's height. For ASCII, the widths are the largest of DejaVu
+// Sans, Arial and Segoe UI, rounded up into a few classes, so that text measured with them never
+// takes more room in a browser than the Map gives it. Beyond ASCII, a letter counts as wide as its
+// height, and symbols and emoji as wide as an emoji of Segoe UI Emoji.
 double EmWidth(char32_t character) {
-    constexpr std::u32string_view kNarrow = U" .,:;'!|iljI";
-    constexpr std::u32string_view kSmall = U"ftr()[]{}/\\-\"`";
-    constexpr std::u32string_view kWide = U"ABCDGHKNOQRUVXYZ&";
+    constexpr std::u32string_view kNarrow = U" .,'|iljI";
+    constexpr std::u32string_view kSmall = U":;!ftr()[]/\\-";
+    constexpr std::u32string_view kMiddle = U"EPS";
+    constexpr std::u32string_view kWide = U"ABCDGHKNOQRUVXYZ";
+    constexpr std::u32string_view kWidest = U"mwMW%&+=<>#~^";
+    constexpr double kEmojiEm = 1.4;
     if (kNarrow.find(character) != std::u32string_view::npos) {
         return 0.34;
     }
     if (kSmall.find(character) != std::u32string_view::npos) {
         return 0.45;
     }
+    if (kMiddle.find(character) != std::u32string_view::npos) {
+        return 0.7;
+    }
     if (kWide.find(character) != std::u32string_view::npos) {
         return 0.8;
     }
-    // Every other character of ASCII but m, w, M, W, %, @, +, =, <, >, # and ~, which are wider.
-    constexpr std::u32string_view kWidest = U"mwMW%@+=<>#~";
-    if (character >= 0x20 && character < 0x7F &&
-        kWidest.find(character) == std::u32string_view::npos) {
+    if (kWidest.find(character) != std::u32string_view::npos) {
+        return 1.0;
+    }
+    if (character == U'@') {
+        return 1.05;
+    }
+    // Every other character of ASCII.
+    if (character >= 0x20 && character < 0x7F) {
         return 0.65;
     }
+    // Both turn the character before them, such as a digit, into an emoji.
+    if (character == kEmojiVariant || character == kKeycap) {
+        return 0.4;
+    }
+    if (IsMark(character)) {
+        return 0.0;
+    }
+    if (IsIn(character, {0x2030, 0x2BFF}) || IsIn(character, {0x1F000, 0x1FFFF})) {
+        return kEmojiEm;
+    }
     return 1.0;
+}
+
+// Where each character a reader sees ends in `codePoints`: a letter keeps its marks, an emoji
+// everything joined to it, and the two halves of a flag stay together.
+std::vector<std::size_t> CharacterEnds(const std::vector<char32_t>& codePoints) {
+    constexpr CodePointRange kFlagHalves{0x1F1E6, 0x1F1FF};
+    constexpr CodePointRange kSkinTones{0x1F3FB, 0x1F3FF};
+    std::vector<std::size_t> ends;
+    bool halfFlag = false;
+    for (std::size_t i = 0; i < codePoints.size(); ++i) {
+        const char32_t character = codePoints[i];
+        const bool flagEnds = halfFlag && IsIn(character, kFlagHalves);
+        const bool goesOn = i > 0 && (IsMark(character) || IsIn(character, kSkinTones) ||
+                                      codePoints[i - 1] == kJoiner || flagEnds);
+        if (goesOn) {
+            ends.back() = i + 1;
+        } else {
+            ends.push_back(i + 1);
+        }
+        halfFlag = IsIn(character, kFlagHalves) && !flagEnds;
+    }
+    return ends;
 }
 
 // How much wider bold text is at most.
@@ -148,7 +226,8 @@ void AppendEscaped(std::string& html, std::string_view text) {
 }
 
 // The text in lines no wider than `widthMm`, broken at spaces, and inside a word only where the
-// word alone is wider. Each line holds at least one character. An empty text is one empty line.
+// word alone is wider, and then between two characters as a reader sees them, never between a
+// letter and its accent. Each line holds at least one character. An empty text is one empty line.
 std::vector<std::string> Wrap(std::string_view text, double widthMm, double sizeMm, bool bold) {
     std::vector<std::string> lines;
     std::string line;
@@ -176,15 +255,18 @@ std::vector<std::string> Wrap(std::string_view text, double widthMm, double size
         // A word wider than the line goes on in the next one, character by character.
         const CodePoints decoded = DecodeUtf8(word);
         std::size_t start = 0;
-        for (std::size_t i = 1; i <= decoded.mCodePoints.size(); ++i) {
-            const std::string_view piece = word.substr(
-                decoded.mByteOffsets[start], decoded.mByteOffsets[i] - decoded.mByteOffsets[start]);
-            if (!fits(piece) && i - 1 > start) {
+        std::size_t previousEnd = 0;
+        for (const std::size_t end : CharacterEnds(decoded.mCodePoints)) {
+            const std::string_view piece =
+                word.substr(decoded.mByteOffsets[start],
+                            decoded.mByteOffsets[end] - decoded.mByteOffsets[start]);
+            if (!fits(piece) && previousEnd > start) {
                 lines.emplace_back(
                     word.substr(decoded.mByteOffsets[start],
-                                decoded.mByteOffsets[i - 1] - decoded.mByteOffsets[start]));
-                start = i - 1;
+                                decoded.mByteOffsets[previousEnd] - decoded.mByteOffsets[start]));
+                start = previousEnd;
             }
+            previousEnd = end;
         }
         line = std::string(word.substr(decoded.mByteOffsets[start]));
     }

@@ -699,14 +699,93 @@ TEST(Map, BreaksALongTextAtSpacesAndALongWordWhereItMust) {
     ExpectNothingOverlaps(*layout);
 }
 
+// A word too long for a line breaks between two characters as a reader sees them.
+TEST(Map, NeverBreaksALetterFromItsAccentNorAnEmojiInTwo) {
+    const std::string accent = "\u0308";
+    const std::string flag = "\U0001F1E9\U0001F1EA";
+    const std::string family = "\U0001F468\u200D\U0001F469\u200D\U0001F467";
+    const std::string thumb = "\U0001F44D\U0001F3FD";
+    const std::string keycap = "1\uFE0F\u20E3";
+    std::size_t broken = 0;
+    for (const std::string& character : {"a" + accent, flag, family, thumb, keycap}) {
+        // Letters before it move the end of the line across every place inside it.
+        for (std::size_t before = 0; before < 16; ++before) {
+            SCOPED_TRACE(std::format("{} after {} letters", character, before));
+            MapContent content = SampleContent();
+            content.mTitle = std::string(before, 'n');
+            for (int i = 0; i < 20; ++i) {
+                content.mTitle += character;
+            }
+            const Result<MapLayout> layout = LayOutMap(SamplePlan().mArea, content);
+            ASSERT_TRUE(layout) << layout.error().mMessage;
+            std::string title;
+            std::size_t lines = 0;
+            for (const MapText& text : layout->mTexts) {
+                if (!text.mBold) {
+                    continue;
+                }
+                title += text.mText;
+                ++lines;
+                // Nothing but letters and whole characters.
+                const std::size_t letters =
+                    std::min(text.mText.find_first_not_of('n'), text.mText.size());
+                const std::string rest = text.mText.substr(letters);
+                EXPECT_EQ(Count(rest, character) * character.size(), rest.size()) << text.mText;
+            }
+            EXPECT_EQ(title, content.mTitle);
+            broken += lines > 1 ? 1 : 0;
+        }
+    }
+    EXPECT_EQ(broken, 5U * 16U);
+}
+
+TEST(Map, KeepsALineOfEmojiInsideTheColumn) {
+    MapContent content = SampleContent();
+    content.mTitle.clear();
+    for (int i = 0; i < 12; ++i) {
+        content.mTitle += "\U0001F3E0";
+    }
+    const Result<MapLayout> layout = LayOutMap(SamplePlan().mArea, content);
+    ASSERT_TRUE(layout) << layout.error().mMessage;
+    std::size_t emoji = 0;
+    for (const MapText& text : layout->mTexts) {
+        if (text.mBold) {
+            const std::size_t inLine = Count(text.mText, "\U0001F3E0");
+            // In Segoe UI Emoji, one is 1.373 of its height wide.
+            EXPECT_LE(static_cast<double>(inLine) * 1.373 * text.mSizeMm,
+                      MapColumnOf(Paper::A3).mWidthMm);
+            emoji += inLine;
+        }
+    }
+    EXPECT_EQ(emoji, 12U);
+}
+
 TEST(Map, MeasuresTextAsWideAsInTheWidestUsualFont) {
-    // DejaVu Sans is 0.989 of its height wide for a W, 0.636 for a digit and 0.278 for an i.
-    EXPECT_GE(MapTextWidthMm("W", 1.0, false), 0.989);
-    EXPECT_GE(MapTextWidthMm("0", 1.0, false), 0.636);
-    EXPECT_GE(MapTextWidthMm("i", 1.0, false), 0.278);
+    // The widest character of each class, as wide as DejaVu Sans, Arial or Segoe UI has it,
+    // whichever is widest, in the usual weight and in bold.
+    struct Width {
+        std::string_view mText;
+        double mEm;
+        double mBoldEm;
+    };
+    for (const auto& [text, em, boldEm] :
+         {Width{" ", 0.318, 0.348}, Width{"I", 0.295, 0.372}, Width{"|", 0.337, 0.365},
+          Width{"!", 0.401, 0.456}, Width{":", 0.337, 0.400}, Width{"r", 0.411, 0.493},
+          Width{"0", 0.636, 0.696}, Width{"{", 0.636, 0.712}, Width{"b", 0.635, 0.716},
+          Width{"E", 0.667, 0.683}, Width{"P", 0.667, 0.733}, Width{"S", 0.667, 0.720},
+          Width{"O", 0.787, 0.850}, Width{"&", 0.801, 0.872}, Width{"^", 0.838, 0.838},
+          Width{"W", 0.989, 1.103}, Width{"@", 1.016, 1.000}}) {
+        EXPECT_GE(MapTextWidthMm(text, 1.0, false), em) << text;
+        EXPECT_GE(MapTextWidthMm(text, 1.0, true), boldEm) << text;
+    }
+    // An emoji of Segoe UI Emoji, alone and made from a digit.
+    EXPECT_GE(MapTextWidthMm("\U0001F3E0", 1.0, false), 1.373);
+    EXPECT_GE(MapTextWidthMm("1\uFE0F\u20E3", 1.0, false), 1.373);
     EXPECT_DOUBLE_EQ(MapTextWidthMm("ii", 2.0, false), 2.0 * 2.0 * MapTextWidthMm("i", 1.0, false));
     EXPECT_GT(MapTextWidthMm("m", 1.0, true), MapTextWidthMm("m", 1.0, false));
     EXPECT_EQ(MapTextWidthMm("ü", 1.0, false), 1.0);
+    // An accent of its own takes no room.
+    EXPECT_EQ(MapTextWidthMm("u\u0308", 1.0, false), MapTextWidthMm("u", 1.0, false));
     EXPECT_EQ(MapTextWidthMm("", 1.0, false), 0.0);
 }
 
