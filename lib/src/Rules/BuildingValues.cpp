@@ -21,7 +21,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-constexpr double kStoreyHeightM = 2.8;
 // The slope of a sloping roof whose District Kind says none: 45 degrees.
 constexpr double kRoofPitch = 1.0;
 
@@ -89,11 +88,18 @@ BuildingValues WorkOutBuildingValues(const RuleFile& file, std::size_t districtK
                                      std::uint64_t seed, const FactValues& facts,
                                      std::string_view part, const Place& place) noexcept {
     CITY_GRAMMAR_ASSERT(districtKind < file.mDistrictKinds.size(), "the District Kind exists");
+    Evaluator evaluator(file, districtKind, seed);
+    return WorkOutBuildingValues(evaluator, file, districtKind, facts, part, place);
+}
+
+BuildingValues WorkOutBuildingValues(Evaluator& evaluator, const RuleFile& file,
+                                     std::size_t districtKind, const FactValues& facts,
+                                     std::string_view part, const Place& place) noexcept {
+    CITY_GRAMMAR_ASSERT(districtKind < file.mDistrictKinds.size(), "the District Kind exists");
     const std::span<const std::string_view> parts = FindFact("building.part")->mWords;
     CITY_GRAMMAR_ASSERT(std::ranges::find(parts, part) != parts.end(),
                         "the part is a word of `building.part`");
     const DistrictKind& kind = file.mDistrictKinds[districtKind];
-    Evaluator evaluator(file, districtKind, seed);
     FactValues here = facts;
     here.Set("building.part", std::string(part));
     BuildingValues values;
@@ -157,7 +163,7 @@ BuildingValues WorkOutBuildingValues(const RuleFile& file, std::size_t districtK
 
     values.mBaseHeightM = Height(evaluator, kind.mBaseHeightM, "base_height", here, place, 0.0);
     values.mStoreyHeightM =
-        Height(evaluator, kind.mStoreyHeightM, "storey_height", here, place, kStoreyHeightM);
+        Height(evaluator, kind.mStoreyHeightM, "storey_height", here, place, kDefaultStoreyHeightM);
     values.mGroundFloorHeightM = Height(evaluator, kind.mGroundFloorHeightM, "ground_floor_height",
                                         here, place, values.mStoreyHeightM);
     values.mAtticHeightM = Height(evaluator, kind.mAtticHeightM, "attic_height", here, place, 0.0);

@@ -1588,13 +1588,19 @@ private:
     std::vector<RuleDefinition> ReadRules(const std::vector<Entry>& entries, const Scope& scope) {
         std::vector<RuleDefinition> rules;
         for (const Entry& entry : entries) {
-            rules.push_back(RuleDefinition{
+            RuleDefinition rule{
                 .mName = entry.mName,
                 .mCases = ReadCases<Rule>(
                     *entry.mNode, entry.mPath, scope,
                     [this](const toml::node& node, const std::string& path, const Scope& in) {
                         return ReadRuleValue(node, path, in);
-                    })});
+                    })};
+            // After a mistake, cases may be missing, but then the file isn't read at all.
+            for (std::size_t i = 0; i < rule.mCases.size(); ++i) {
+                rule.mCaseKeyPaths.push_back(
+                    entry.mNode->is_array() ? Join(Indexed(entry.mPath, i), "do") : entry.mPath);
+            }
+            rules.push_back(std::move(rule));
         }
         return rules;
     }

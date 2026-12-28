@@ -239,11 +239,14 @@ TEST(RuleFile, ReadsEveryValueOfTenementsInTheExample) {
     // Court is a rule of the section, at its index.
     EXPECT_EQ(yard->mCases[1].mDo.mValue.mShape.mKind, NameKind::Rule);
     EXPECT_EQ(yard->mCases[1].mDo.mValue.mShape.mIndex, 2U);
+    EXPECT_EQ(yard->mCaseKeyPaths, (std::vector<std::string>{"tenements.placement.Yard[0].do",
+                                                             "tenements.placement.Yard[1].do"}));
     const RuleDefinition* lot = FindRule(kind.mPlacementRules, "Lot");
     ASSERT_NE(lot, nullptr);
     ASSERT_EQ(lot->mCases.size(), 1U);
     EXPECT_EQ(lot->mCases[0].mDo.mValue.mKind, RuleKind::Cut);
     EXPECT_EQ(lot->mCases[0].mDo.mValue.mParts.size(), 2U);
+    EXPECT_EQ(lot->mCaseKeyPaths, std::vector<std::string>{"tenements.placement.Lot"});
     const RuleDefinition* court = FindRule(kind.mPlacementRules, "Court");
     ASSERT_NE(court, nullptr);
     ASSERT_EQ(court->mCases.size(), 1U);

@@ -173,6 +173,10 @@ struct RuleDefinition {
     std::string mName = {};
     /// Its cases, each with a rule.
     Cases<Rule> mCases = {};
+    /// For each case, the key path of its rule, such as "tenements.placement.Yard[2].do", or
+    /// "tenements.placement.Lot" for a plain value, so that a mistake found while carrying it out
+    /// can say where it is.
+    std::vector<std::string> mCaseKeyPaths = {};
 };
 
 /// Where an Amenity goes.

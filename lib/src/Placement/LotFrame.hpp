@@ -1,0 +1,82 @@
+#pragma once
+
+#include "Geometry/Grid.hpp"
+#include "Layout/Layout.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+
+// Where the street of a Lot is, and the frame that Placement cuts the Lot in: `across` along its
+// front, left to right as seen from the street, and `back` from the street into the Lot. Directions
+// are unit vectors, worked out with `sqrt` alone, and points go back to the grid only through
+// MetresToGu (ADR 0001).
+
+namespace CityGrammar::Detail {
+
+/// The frame of a Lot with its street on one side. Positions in it are in metres from the start of
+/// the front, the first point of the front edge in the Lot's counter-clockwise canonical ring.
+struct LotFrame {
+    /// The start of the front edge.
+    GridPoint mOrigin = {};
+    /// The front edge's index in the Lot's outer ring: it runs from that point to the next.
+    std::size_t mFrontEdge = 0;
+    /// `across` as a unit vector, east and north.
+    double mAcrossEast = 1.0;
+    double mAcrossNorth = 0.0;
+    /// The smallest and the largest `across` position of the Lot's corners, in metres.
+    double mLeftM = 0.0;
+    double mRightM = 0.0;
+    /// The smallest and the largest `back` position of the Lot's corners, in metres. The front
+    /// lies at 0.
+    double mFrontM = 0.0;
+    double mBackM = 0.0;
+    /// `lot.depth`: the smallest extent along `back` at the `across` position of each corner, in
+    /// metres. The left or right end counts only when a side runs along `back` there, up to
+    /// rounding to the grid. The tip of a leaning side doesn't, because any Lot has a depth of 0
+    /// there.
+    double mDepthM = 0.0;
+
+    /// `lot.width`: the Lot's extent along `across`, in metres.
+    [[nodiscard]] double WidthM() const noexcept { return mRightM - mLeftM; }
+
+    /// The grid point at `acrossM` and `backM`, rounded by MetresToGu from the origin.
+    [[nodiscard]] GridPoint ToGrid(double acrossM, double backM) const noexcept;
+
+    /// The `across` position of a grid point, in metres.
+    [[nodiscard]] double AcrossOf(const GridPoint& point) const noexcept;
+
+    /// The `back` position of a grid point, in metres.
+    [[nodiscard]] double BackOf(const GridPoint& point) const noexcept;
+};
+
+/// The land of `layout`'s streets (StreetLand) grown by kStreetReachGu, against which a Lot's edges
+/// are found at a street; std::nullopt when Clipper2 fails, which on the grid is our bug.
+[[nodiscard]] std::optional<Rings> StreetReach(const Layout& layout) noexcept;
+
+/// Whether the middle of the edge from `from` to `to` lies on the land `reach`, an area of outer
+/// rings and holes such as StreetReach gives: inside an outer ring or on its edge, and not inside a
+/// hole. Exact.
+[[nodiscard]] bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
+                                const GridPoint& to) noexcept;
+
+/// The frame of the Lot with the outer ring `outline`, canonical and counter-clockwise: its front
+/// is its longest edge whose middle lies on `reach` (MiddleOnLand), the first of them in the ring
+/// when two are as long. std::nullopt when no edge lies at a street.
+[[nodiscard]] std::optional<LotFrame> FrameOfLot(const Ring& outline,
+                                                 std::span<const Ring> reach) noexcept;
+
+/// The index of the street whose centre line lies nearest `point`, the first of them when two lie
+/// as near; std::nullopt when `streets` is empty.
+[[nodiscard]] std::optional<std::size_t> NearestStreet(std::span<const Street> streets,
+                                                       const GridPoint& point) noexcept;
+
+/// `block.depth`: the extent of the outer ring `outline` at right angles to its longest side, the
+/// first of them when two are as long, in metres. 0 for fewer than two points.
+[[nodiscard]] double BlockDepthM(const Ring& outline) noexcept;
+
+/// The distance between two grid points, in metres.
+[[nodiscard]] double DistanceM(const GridPoint& a, const GridPoint& b) noexcept;
+
+} // namespace CityGrammar::Detail

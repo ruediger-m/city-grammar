@@ -39,6 +39,7 @@ LAYERS = [
     "Ground",
     "Layout",
     "Blocks",
+    "Placement",
     "Plan",
     "Export",
 ]
