@@ -79,6 +79,11 @@ struct LotFrame {
 [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>>
 CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept;
 
+/// Whether the edge `edge` of `outline` has the edge `other` nearer its start than its end, as
+/// measured along it: at a corner, whether the corner lies at the start of `edge`. Exact (ADR
+/// 0001). Precondition: both index edges of `outline`, and `edge` isn't a single point.
+[[nodiscard]] bool CornerAtStart(const Ring& outline, std::size_t edge, std::size_t other) noexcept;
+
 /// The frame of the Lot with the outer ring `outline`, canonical and counter-clockwise: its front
 /// is its longest edge whose middle lies on `reach` (MiddleOnLand), the first of them in the ring
 /// when two are as long. std::nullopt when no edge lies at a street.

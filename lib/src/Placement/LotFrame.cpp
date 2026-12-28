@@ -225,6 +225,23 @@ CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept {
     return std::nullopt;
 }
 
+bool CornerAtStart(const Ring& outline, std::size_t edge, std::size_t other) noexcept {
+    CITY_GRAMMAR_ASSERT(edge < outline.size() && other < outline.size(),
+                        "the edges are the ring's");
+    // Twice the middle of an edge is the sum of its ends, so the sign of the dot product of `edge`
+    // with twice the step from its middle to that of `other` decides, in whole numbers. Each
+    // coordinate of the step is at most 2^32 and of the edge 2^31, so each product fits in Int128.
+    const GridPoint& from = outline[edge];
+    const GridPoint& to = outline[(edge + 1) % outline.size()];
+    const GridPoint& otherFrom = outline[other];
+    const GridPoint& otherTo = outline[(other + 1) % outline.size()];
+    const std::int64_t stepEast = otherFrom.mEast + otherTo.mEast - from.mEast - to.mEast;
+    const std::int64_t stepNorth = otherFrom.mNorth + otherTo.mNorth - from.mNorth - to.mNorth;
+    const Int128 dot =
+        Multiply(to.mEast - from.mEast, stepEast) + Multiply(to.mNorth - from.mNorth, stepNorth);
+    return dot.Sign() < 0;
+}
+
 std::optional<LotFrame> FrameOfLot(const Ring& outline, std::span<const Ring> reach) noexcept {
     std::optional<std::size_t> front;
     std::uint64_t frontLength = 0;

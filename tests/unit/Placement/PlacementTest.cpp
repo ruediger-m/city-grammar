@@ -33,6 +33,7 @@ using CityGrammar::Detail::Boolean;
 using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CheckLayout;
+using CityGrammar::Detail::CornerAtStart;
 using CityGrammar::Detail::CornerEdges;
 using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::Footprint;
@@ -885,6 +886,26 @@ TEST(Placement, FindsACornerWhereTheStreetFrontTurnsByMoreThan45Degrees) {
     EXPECT_EQ(CornerEdges(square, std::vector<std::size_t>{0, 1}),
               (std::pair<std::size_t, std::size_t>{0, 1}));
     EXPECT_FALSE(CornerEdges(square, std::vector<std::size_t>{1}).has_value());
+}
+
+TEST(Placement, FindsAtWhichEndOfItsEdgeACornerLies) {
+    // Edge 0 runs east and edge 1 north from its end, edge 3 south to its start.
+    const Ring square = RectangleM(0, 0, 10, 10);
+    EXPECT_FALSE(CornerAtStart(square, 0, 1));
+    EXPECT_TRUE(CornerAtStart(square, 1, 0));
+    EXPECT_TRUE(CornerAtStart(square, 0, 3));
+    EXPECT_FALSE(CornerAtStart(square, 3, 0));
+    // Exact on both sides of the middle: the top edge's middle lies 1 grid unit either side of the
+    // middle of the bottom one.
+    const auto atStart = [](std::int64_t shiftGu) {
+        const Ring outline{AtM(0, 0), AtM(10, 0),
+                           GridPoint{.mEast = MetresToGu(10) + shiftGu, .mNorth = MetresToGu(10)},
+                           GridPoint{.mEast = shiftGu, .mNorth = MetresToGu(10)}};
+        return CornerAtStart(outline, 0, 2);
+    };
+    EXPECT_TRUE(atStart(-1));
+    EXPECT_FALSE(atStart(0));
+    EXPECT_FALSE(atStart(1));
 }
 
 TEST(Placement, GivesATenementCornerLotAnLShapedFrontFromBothStreetsAndNoWing) {

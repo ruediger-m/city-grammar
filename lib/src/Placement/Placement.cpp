@@ -1027,20 +1027,11 @@ CornerLot CornerOf(const Ring& outline, std::span<const std::size_t> streets,
         lot.mStreetFrames.push_back(FrameOfEdge(outline, edge));
     }
     if (limited) {
-        const LotFrame first = FrameOfEdge(outline, corner.first);
-        const LotFrame second = FrameOfEdge(outline, corner.second);
-        // The corner lies at the end of an edge on the side where the middle of the other edge
-        // lies: twice a middle is the sum of the ends.
-        const auto atStart = [&outline](const LotFrame& frame, std::size_t other) {
-            const double twiceOtherM = frame.AcrossOf(outline[other]) +
-                                       frame.AcrossOf(outline[(other + 1) % outline.size()]);
-            const double twiceOwnM =
-                frame.AcrossOf(outline[(frame.mFrontEdge + 1) % outline.size()]);
-            return twiceOtherM < twiceOwnM;
-        };
         lot.mLimited = std::array{
-            CornerStreet{.mFrame = first, .mCornerAtStart = atStart(first, corner.second)},
-            CornerStreet{.mFrame = second, .mCornerAtStart = atStart(second, corner.first)}};
+            CornerStreet{.mFrame = FrameOfEdge(outline, corner.first),
+                         .mCornerAtStart = CornerAtStart(outline, corner.first, corner.second)},
+            CornerStreet{.mFrame = FrameOfEdge(outline, corner.second),
+                         .mCornerAtStart = CornerAtStart(outline, corner.second, corner.first)}};
     }
     return lot;
 }
