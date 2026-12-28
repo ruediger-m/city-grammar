@@ -85,10 +85,11 @@ CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept;
 [[nodiscard]] bool CornerAtStart(const Ring& outline, std::size_t edge, std::size_t other) noexcept;
 
 /// The frame of the Lot with the outer ring `outline`, canonical and counter-clockwise: its front
-/// is its longest edge whose middle lies on `reach` (MiddleOnLand), the first of them in the ring
-/// when two are as long. std::nullopt when no edge lies at a street.
+/// is the longest of its edges at a street `streetEdges` (StreetEdges), the first of them when two
+/// are as long. std::nullopt when there are none. Precondition: `streetEdges` index edges of
+/// `outline`.
 [[nodiscard]] std::optional<LotFrame> FrameOfLot(const Ring& outline,
-                                                 std::span<const Ring> reach) noexcept;
+                                                 std::span<const std::size_t> streetEdges) noexcept;
 
 /// The index of the street whose centre line lies nearest `point`, the first of them when two lie
 /// as near; std::nullopt when `streets` is empty.

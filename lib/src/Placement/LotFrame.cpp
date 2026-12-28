@@ -242,15 +242,16 @@ bool CornerAtStart(const Ring& outline, std::size_t edge, std::size_t other) noe
     return dot.Sign() < 0;
 }
 
-std::optional<LotFrame> FrameOfLot(const Ring& outline, std::span<const Ring> reach) noexcept {
+std::optional<LotFrame> FrameOfLot(const Ring& outline,
+                                   std::span<const std::size_t> streetEdges) noexcept {
     std::optional<std::size_t> front;
     std::uint64_t frontLength = 0;
-    for (std::size_t i = 0; i < outline.size(); ++i) {
-        const GridPoint& from = outline[i];
-        const GridPoint& to = outline[(i + 1) % outline.size()];
-        const std::uint64_t length = SquaredLength(from, to);
-        if (length > frontLength && MiddleOnLand(reach, from, to)) {
-            front = i;
+    for (const std::size_t edge : streetEdges) {
+        CITY_GRAMMAR_ASSERT(edge < outline.size(), "the edge is one of the ring's");
+        const std::uint64_t length =
+            SquaredLength(outline[edge], outline[(edge + 1) % outline.size()]);
+        if (length > frontLength) {
+            front = edge;
             frontLength = length;
         }
     }

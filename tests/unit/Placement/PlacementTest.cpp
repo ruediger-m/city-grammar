@@ -37,6 +37,7 @@ using CityGrammar::Detail::CornerAtStart;
 using CityGrammar::Detail::CornerEdges;
 using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::Footprint;
+using CityGrammar::Detail::FrameOfLot;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::KeptChoice;
 using CityGrammar::Detail::Layout;
@@ -54,6 +55,7 @@ using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::Section;
 using CityGrammar::Detail::Street;
+using CityGrammar::Detail::StreetEdges;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
 using HandMadeLots::AtM;
@@ -886,6 +888,20 @@ TEST(Placement, FindsACornerWhereTheStreetFrontTurnsByMoreThan45Degrees) {
     EXPECT_EQ(CornerEdges(square, std::vector<std::size_t>{0, 1}),
               (std::pair<std::size_t, std::size_t>{0, 1}));
     EXPECT_FALSE(CornerEdges(square, std::vector<std::size_t>{1}).has_value());
+}
+
+TEST(Placement, FindsTheEdgesAtAStreetInRingOrderAndTakesTheLongestAsTheFront) {
+    // A Lot 18 x 40 m with streets along its south and west sides, which cover the middles of
+    // edges 0 and 3 only.
+    const Ring outline = RectangleM(0, 0, 18, 40);
+    const std::vector<Ring> reach{RectangleM(-8, -8, 30, 0), RectangleM(-8, -8, 0, 50)};
+    const std::vector<std::size_t> edges = StreetEdges(outline, reach);
+    EXPECT_EQ(edges, (std::vector<std::size_t>{0, 3}));
+    const auto frame = FrameOfLot(outline, edges);
+    ASSERT_TRUE(frame.has_value());
+    EXPECT_EQ(frame->mFrontEdge, 3U);
+    EXPECT_FALSE(FrameOfLot(outline, std::vector<std::size_t>{}).has_value());
+    EXPECT_TRUE(StreetEdges(outline, std::vector<Ring>{}).empty());
 }
 
 TEST(Placement, FindsAtWhichEndOfItsEdgeACornerLies) {

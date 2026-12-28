@@ -1073,8 +1073,10 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
         std::ranges::find(kind->mPlacementRules, std::string_view("Lot"), &RuleDefinition::mName);
     // When Clipper2 fails, which on the grid is our bug, no edge is found at a street.
     const std::optional<Rings> reach = StreetReach(layout);
-    const std::optional<LotFrame> frame =
-        reach.has_value() ? FrameOfLot(theLot.mArea.front(), *reach) : std::nullopt;
+    const Ring& outline = theLot.mArea.front();
+    const std::vector<std::size_t> streets =
+        reach.has_value() ? StreetEdges(outline, *reach) : std::vector<std::size_t>{};
+    const std::optional<LotFrame> frame = FrameOfLot(outline, streets);
     if (lotRule == kind->mPlacementRules.end() || !frame.has_value()) {
         return AllGreen(theLot, lot);
     }
@@ -1094,7 +1096,6 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     const GridPoint centroid = Centroid(theLot.mArea).value_or(frame->mOrigin);
     facts.Set("centre.distance", DistanceM(centroid, settings.mCentre));
     facts.Set("phase.main_buildings", settings.mPhaseMainBuildings);
-    const Ring& outline = theLot.mArea.front();
     const GridPoint& frontFrom = outline[frame->mFrontEdge];
     const GridPoint& frontTo = outline[(frame->mFrontEdge + 1) % outline.size()];
     const GridPoint frontMiddle{.mEast = frontFrom.mEast + ((frontTo.mEast - frontFrom.mEast) / 2),
@@ -1111,7 +1112,6 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     facts.Set("lot.area", TwiceAreaToSquareMetres(TwiceSignedArea(theLot.mArea)));
     // Outside a ring of `around`, which whole Blocks bring later.
     facts.Set("side.number", 0.0);
-    const std::vector<std::size_t> streets = StreetEdges(outline, *reach);
     const std::optional<std::pair<std::size_t, std::size_t>> corner = CornerEdges(outline, streets);
     facts.Set("lot.corner", corner.has_value());
     // Amenities come later.
