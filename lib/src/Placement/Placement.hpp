@@ -13,8 +13,8 @@
 
 // The Placement step, the fifth of the six (ADR 0004): it carries out the Placement rules of a
 // District Kind on a Lot, and so cuts the Lot into Footprints, open land and the lines of walls.
-// It handles a Lot with its street on one side. Corner Lots, Lots that aren't rectangles, whole
-// Blocks with `around`, `Bay` and the Church come later: their land stays green for now.
+// It handles a Lot with its street on one side, a corner Lot, a Lot of any shape and a Lot that is
+// a whole Block, with `around`. `Bay` and the Church come later: their land stays green for now.
 
 namespace CityGrammar::Detail {
 
@@ -60,15 +60,47 @@ struct LotPlacement {
 /// Layout, so that Lots can be placed in parallel.
 ///
 /// The Lot's front is its longest edge at a street (FrameOfLot), and its facts are those of
-/// Placement there. The Choices it keeps (Lot::mKeptChoices) aren't rolled again. A cut splits the
+/// Placement there. `lot.corner` holds when its street front turns by more than 45 degrees
+/// (CornerEdges). On a corner Lot, `back` measures from all the edges of that street front together
+/// (StreetFront), so a piece is the band between its two distances from all of them, while
+/// `across`, `lot.width` and `lot.depth` keep to the longest of them. The distance from an edge is
+/// that from the line it lies on, so where the front bends inwards, a piece may also hold land near
+/// such a line but away from every street. Another street front, such as a street at the back,
+/// changes nothing. The Choices it keeps (Lot::mKeptChoices) aren't rolled again. A cut splits the
 /// length of its piece from its `from` side: fixed parts take their size, `at least` parts their
 /// size or more, `repeat` as many parts as fit, and `rest` what is left. A case whose cut doesn't
 /// fit, or one of whose sizes gives no value, doesn't apply, and when none does, the land stays
-/// green. A building that is under 2 m either way, that has fewer than 3 or more than 12 corners,
-/// that isn't a rectangle on the Lot, unless it reaches across the whole Lot, or that overlaps
-/// another one, is left out, and its land stays green as well. A building that isn't a Main
-/// Building belongs to the Main Building of the Lot that it touches, else to the nearest by
-/// centroid.
+/// green. A building that reaches across the whole Lot takes the Lot's shape. Any other has to be a
+/// rectangle that lies on the Lot and overlaps no other building: when it doesn't, it is tried at
+/// 90, 80 and 68 % of its size, keeping the middle of its front, and at each size, also its own,
+/// 1.5, 3 and 5 m further back. On a corner Lot of a grown town, the District Kind `grown_town` of
+/// a Rule File of the Era `Pre-industrial` or one based on it, a building is cut back to at most 12
+/// m along each of the two streets, from its end nearer the corner. A building that is under 2 m
+/// either way, that has fewer than 3 or more than 12 corners, or that doesn't fit by then, is left
+/// out, and its land stays green. The land of its piece that a building leaves stays green, and no
+/// open land lies under a building that left its piece. A building that isn't a Main Building
+/// belongs to the Main Building of the Lot that it touches, else to the nearest by centroid.
+///
+/// A Lot that is a whole Block, whose area equals its Block's, measures `back` and `across` from
+/// its longest side instead, the first of them in its canonical ring when two are as long, and is
+/// no corner Lot, though `lot.corner` still says whether its street front turns.
+///
+/// `around` cuts rings from the edge of its piece's land inwards, outermost first, each part its
+/// size deep, by OffsetRings with mitre joins; `at least` is its size, and the first `rest` takes
+/// the inner area, with no part after it. It fits when land is left inside all the sizes, and
+/// without `rest`, that land stays green. Each side of the land, an edge of one of its rings, makes
+/// a ring piece of its own: the part of the ring within the band of that side and not within the
+/// band of the next side, so that it owns its first corner. In a ring piece `across` runs along its
+/// side and `back` inwards from it, a building takes the shape of its land, and `side.number` is 1
+/// on the longest side, the first of them when two are as long, and counts on round the rings, so
+/// counter-clockwise round a Block. In the inner area, `back` and `across` measure from its longest
+/// side, and `side.number` is 0, as outside any ring.
+///
+/// On a Lot that is a whole Block, in the order the buildings were placed, a building nearer than 6
+/// m to an earlier kept one that it doesn't touch is left out, unless a third kept building touches
+/// both, as at the corner of a row. Then a building in the middle, in the `rest` of an `around`, is
+/// left out when it comes nearer than 14.5 m to any other kept building. The land of a building
+/// left out stays green.
 ///
 /// A Lot with no edge at a street, or whose District Kind has no rule `Lot`, stays green as a
 /// whole. When Clipper2 fails, which on the grid is our bug, the piece it worked on is left out,

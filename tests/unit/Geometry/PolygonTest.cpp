@@ -21,6 +21,7 @@ using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::RingDefect;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RingSide;
+using CityGrammar::Detail::RingsNearer;
 using CityGrammar::Detail::TwiceSignedArea;
 
 namespace {
@@ -188,4 +189,53 @@ TEST(Polygon, FindsDefectsInUnitsFinerThanTheGrid) {
         FindDefect(Ring{At(-far, -far), At(far, far), At(far, -far), At(-far, far)});
     ASSERT_TRUE(defect.has_value());
     EXPECT_EQ(defect->mKind, RingDefect::Kind::EdgesMeet);
+}
+
+TEST(Polygon, TellsWhetherRingsSideBySideComeNearerThanADistance) {
+    // 60 apart along east.
+    const Ring left = Square(0, 100);
+    const Ring right{At(160, 0), At(260, 0), At(260, 100), At(160, 100)};
+    EXPECT_FALSE(RingsNearer(left, right, 60));
+    EXPECT_TRUE(RingsNearer(left, right, 61));
+    // Either winding, and either order.
+    EXPECT_TRUE(RingsNearer(Reversed(right), Reversed(left), 61));
+    EXPECT_FALSE(RingsNearer(Reversed(right), left, 60));
+}
+
+TEST(Polygon, MeasuresBetweenCornersAndFromACornerToTheMiddleOfAnEdge) {
+    // The nearest corners are 30 east and 40 north apart: 50.
+    const Ring diagonal{At(130, 140), At(230, 140), At(230, 240), At(130, 240)};
+    EXPECT_FALSE(RingsNearer(Square(0, 100), diagonal, 50));
+    EXPECT_TRUE(RingsNearer(Square(0, 100), diagonal, 51));
+    // A triangle whose tip lies 7 north of the middle of the square's top edge, which slants, so
+    // that the nearest point is no corner.
+    const Ring slanted{At(0, 0), At(100, 0), At(100, 100), At(0, 60)};
+    // The top edge runs from (100, 100) to (0, 60): the distance of (50, 87) from it is
+    // 7 * 100 / sqrt(100^2 + 40^2) = 6.499...
+    const Ring tip{At(50, 87), At(40, 120), At(60, 120)};
+    EXPECT_FALSE(RingsNearer(slanted, tip, 6));
+    EXPECT_TRUE(RingsNearer(slanted, tip, 7));
+}
+
+TEST(Polygon, CountsTouchingCrossingAndHeldRingsAsNoDistanceApart) {
+    const Ring touching{At(100, 0), At(200, 0), At(200, 100), At(100, 100)};
+    EXPECT_TRUE(RingsNearer(Square(0, 100), touching, 1));
+    EXPECT_FALSE(RingsNearer(Square(0, 100), touching, 0));
+    // A bar across the square, no corner of either inside the other.
+    const Ring bar{At(-50, 40), At(150, 40), At(150, 60), At(-50, 60)};
+    EXPECT_TRUE(RingsNearer(Square(0, 100), bar, 1));
+    // One inside the other, far from its edges.
+    EXPECT_TRUE(RingsNearer(Square(0, 1000), Square(400, 600), 1));
+    EXPECT_TRUE(RingsNearer(Square(400, 600), Square(0, 1000), 1));
+    EXPECT_FALSE(RingsNearer(Square(400, 600), Square(0, 1000), 0));
+}
+
+TEST(Polygon, MeasuresDistancesAcrossTheWholeGrid) {
+    const Ring west{At(-kGridLimitGu, -kGridLimitGu), At(-kGridLimitGu + 10, -kGridLimitGu),
+                    At(-kGridLimitGu + 10, kGridLimitGu), At(-kGridLimitGu, kGridLimitGu)};
+    const Ring east{At(kGridLimitGu - 10, -kGridLimitGu), At(kGridLimitGu, -kGridLimitGu),
+                    At(kGridLimitGu, kGridLimitGu), At(kGridLimitGu - 10, kGridLimitGu)};
+    const std::int64_t apart = (2 * kGridLimitGu) - 20;
+    EXPECT_FALSE(RingsNearer(west, east, apart));
+    EXPECT_TRUE(RingsNearer(west, east, apart + 1));
 }
