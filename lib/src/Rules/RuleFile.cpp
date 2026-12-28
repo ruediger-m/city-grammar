@@ -259,7 +259,7 @@ constexpr std::array<std::string_view, 11> kBuildingsKeys = {
 // The index of `key` in kBuildingsKeys. A name that it lacks doesn't compile, because
 // AssertionFailed can't be called in a constant expression.
 consteval std::size_t LookKey(std::string_view key) {
-    const auto* found = std::ranges::find(kBuildingsKeys, key);
+    const auto found = std::ranges::find(kBuildingsKeys, key);
     if (found == kBuildingsKeys.end()) {
         AssertionFailed(__FILE__, __LINE__, "LookKey", "a key of kBuildingsKeys");
     }

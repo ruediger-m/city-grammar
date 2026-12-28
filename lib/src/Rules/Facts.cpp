@@ -218,7 +218,7 @@ std::string_view RoofName(RoofKind kind) noexcept {
 }
 
 std::optional<RoofKind> FindRoof(std::string_view name) noexcept {
-    const auto* found = std::ranges::find(kRoofs, name);
+    const auto found = std::ranges::find(kRoofs, name);
     if (found == kRoofs.end()) {
         return std::nullopt;
     }
