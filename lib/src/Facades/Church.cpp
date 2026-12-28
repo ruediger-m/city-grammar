@@ -5,6 +5,8 @@
 #include "Facades/Facade.hpp"
 #include "Facades/Solids.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
+#include "Geometry/Predicates.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Rules/Colours.hpp"
 #include "Rules/RuleFile.hpp"
@@ -140,7 +142,7 @@ constexpr double kButtressShare = 0.8;
 
 // How far a point may lie off the line between its neighbours, in grid units, and still lie on it:
 // a ring turned on the grid is rounded by up to half a unit at each point.
-constexpr double kOnLineGu = 2.0;
+constexpr std::int64_t kOnLineGu = 2;
 // How much the sides of a square tower may differ in length, in grid units: each of its corners
 // may be rounded by half a unit either way.
 constexpr std::int64_t kSquareGu = 2;
@@ -179,13 +181,10 @@ FlatPoint Offset(const FlatPoint& origin, const FlatPoint& u, double alongM, con
             .mNorth = origin.mNorth + (alongM * u.mNorth) + (leftM * n.mNorth)};
 }
 
-// Twice the signed area of the triangle a, b, c, in square grid units.
-std::int64_t Cross(const GridPoint& a, const GridPoint& b, const GridPoint& c) noexcept {
-    return ((b.mEast - a.mEast) * (c.mNorth - a.mNorth)) -
-           ((b.mNorth - a.mNorth) * (c.mEast - a.mEast));
-}
-
-// The ring without the points that lie on the line between their neighbours, up to kOnLineGu.
+// The ring without the points that lie on the line between their neighbours, up to kOnLineGu,
+// decided exactly in whole numbers, as the coding conventions ask of grid points: the distance is
+// |twice the area| / |chord|, compared as squares. Twice the area is at most 2^62 and the chord's
+// squared length at most 2^63, so both sides stay below 2^127.
 Ring WithoutPointsOnLines(Ring ring) {
     bool removed = true;
     while (removed && ring.size() > 3) {
@@ -193,10 +192,11 @@ Ring WithoutPointsOnLines(Ring ring) {
         for (std::size_t i = 0; i < ring.size(); ++i) {
             const GridPoint& before = ring[(i + ring.size() - 1) % ring.size()];
             const GridPoint& after = ring[(i + 1) % ring.size()];
-            const auto east = static_cast<double>(after.mEast - before.mEast);
-            const auto north = static_cast<double>(after.mNorth - before.mNorth);
-            const auto twiceArea = static_cast<double>(Cross(before, ring[i], after));
-            if (std::abs(twiceArea) <= kOnLineGu * std::sqrt((east * east) + (north * north))) {
+            const std::int64_t east = after.mEast - before.mEast;
+            const std::int64_t north = after.mNorth - before.mNorth;
+            const std::int64_t twiceArea = TwiceSignedArea(before, ring[i], after);
+            const Int128 squaredChord = Multiply(east, east) + Multiply(north, north);
+            if (Multiply(twiceArea, twiceArea) <= Int128{kOnLineGu * kOnLineGu} * squaredChord) {
                 ring.erase(ring.begin() + static_cast<std::ptrdiff_t>(i));
                 removed = true;
                 break;
@@ -351,8 +351,8 @@ private:
         const Ring& outline = mChurch.mNaveAndChoir;
         std::vector<std::size_t> inward;
         for (std::size_t i = 0; i < outline.size(); ++i) {
-            if (Cross(outline[(i + outline.size() - 1) % outline.size()], outline[i],
-                      outline[(i + 1) % outline.size()]) < 0) {
+            if (Orientation(outline[(i + outline.size() - 1) % outline.size()], outline[i],
+                            outline[(i + 1) % outline.size()]) < 0) {
                 inward.push_back(i);
             }
         }
