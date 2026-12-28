@@ -15,6 +15,7 @@ Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks th
 | C++ files and their folders | PascalCase, after the main type or topic | `lib/src/Basics/RunTasks.hpp` |
 
 - Use the terms of the [glossary](../GLOSSARY.md) word for word, and British spelling (`Colour`, `Neighbours`).
+- A new word of the rules, such as a value of `building.part` or the name of a Shape, gets a glossary entry in the same change when it means something narrower here than in everyday speech, as **Bay** does. `garage` and `shed` need none. It needs no ADR just for being new.
 - A quantity ends in its unit: `M` for metres, `Gu` for grid units, `Ms` for milliseconds, `Px` for pixels (`mWidthM`). An area puts `Square` before the unit (`mAreaSquareM`). Twice an area starts with `Twice` and ends in the same unit (`mTwiceBlocksSquareGu`).
 - A list of the values that a sum or a `Spread` is taken from says `OfEach` (`mTwiceSquareGuOfEachBlock`), so its name can't be mistaken for the sum.
 - Places on the ground are `east` and `north`, and heights are `up`. `x`, `y` and `z` are for general maths.
@@ -27,6 +28,7 @@ Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks th
 - `cli/` holds the command-line tool, the program `city-grammar` of the target `city-grammar-cli`. It links `city-grammar`, never `city-grammar-internal`, so it sees only the public headers.
 - `app/src/` holds the Godot app's C++ extension, in `CityGrammar::App`, the target `city-grammar-app`. It is a thin layer: it calls the library and hands the results to Godot. Like the tool, it sees only the public headers. A Godot class that it uses goes into `app/godot_classes.json`, or its header is missing. `app/godot/` holds the Godot project: scenes, GDScript and the `.uid` files that Godot writes next to them.
 - The headers of a library we use stay in `.cpp` files. godot-cpp's may be in the headers of `app/src/`, because a class for Godot derives from one of its classes.
+- A type that all buildings or Lots share, such as `PlacedBuilding`, may have one field that only some of them use. Two or more that belong together go into a struct of their own, held as one `std::optional`, as `CornerLot` is.
 
 ## Errors
 
@@ -51,6 +53,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 
 - Positions in a Layout are `GridPoint`s: whole numbers of grid units, each 1/1024 m, within ±2³⁰ units. Only `MetresToGu`, `GuToMetres` and `TwiceAreaToSquareMetres` convert, and no other code in `lib/` scales by `kGridUnitsPerMetre`.
 - Decide on which side a point lies, or where two lines cross, with the exact functions in `Geometry/Predicates.hpp`, never with a tolerance. There are two exceptions. One is when events coincide on a roof with several slopes ([ADR 0007](adr/0007-roofs-with-several-slopes-use-a-tolerance.md)). The other is the mesh of a building in `lib/src/Buildings/`: its points are in metres and not on the grid, and meshes only have to match to about 1 mm ([ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md)), so there the sign of a `double` decides, still without a tolerance. Whether the side of a building is straight allows for the rounding of its points to the grid, but is still decided exactly, in whole numbers (`SidesAlongLines` in `Buildings/Gables.hpp`).
+- Two buildings touch when the gap between them is at most `kRoundingGu`: along a grid axis, 2 grid units still touch and 3 don't.
 - Directions are vectors, and slopes are ratios, a rise over a run. No angles.
 - Clipper2 joins, cuts and offsets polygons, and only `Geometry/Clipper.cpp` calls it. Never use its round joins, which call `sin` and `cos`, nor its triangulator, which is in beta.
 - earcut cuts a flat area into triangles, and only `Ground/FlatArea.cpp` calls it. It gets whole grid units from the mesh's zero point, so its `double` products are exact, and `TrianglesCoverArea` checks each result exactly, in whole numbers, because earcut doesn't promise a right one. Where that fails because rings cross by rounding, `Ground/FlatArea.cpp` leads their sides through the points less than a grid unit beside them, decided exactly, and lets `Geometry/Clipper.hpp` resolve the rest. That is for the mesh only: a Layout's rings stay as they are.
