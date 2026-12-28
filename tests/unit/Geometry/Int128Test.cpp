@@ -8,6 +8,7 @@
 using CityGrammar::Detail::Int128;
 using CityGrammar::Detail::Multiply;
 using CityGrammar::Detail::RoundedQuotient;
+using CityGrammar::Detail::ToDouble;
 
 namespace {
 
@@ -25,6 +26,30 @@ std::int64_t NearestHalfUp(std::int64_t numerator, std::int64_t denominator) {
 }
 
 } // namespace
+
+TEST(Int128, ToDoubleIsExactBelowTwoToThe53InMagnitude) {
+    constexpr std::int64_t k2To53 = std::int64_t{1} << 53;
+    for (const std::int64_t value : {std::int64_t{0}, std::int64_t{1}, std::int64_t{5},
+                                     std::int64_t{2049}, k2To53 - 1, k2To53}) {
+        EXPECT_EQ(ToDouble(Int128(value)), static_cast<double>(value));
+        EXPECT_EQ(ToDouble(Int128(-value)), static_cast<double>(-value)) << value;
+    }
+}
+
+TEST(Int128, ToDoubleRoundsLargerValuesToNearest) {
+    // 2^53 + 1 lies halfway between two doubles, and the even one is taken.
+    constexpr std::int64_t k2To53 = std::int64_t{1} << 53;
+    EXPECT_EQ(ToDouble(Int128(k2To53 + 1)), 0x1p53);
+    EXPECT_EQ(ToDouble(Int128(-k2To53 - 1)), -0x1p53);
+    EXPECT_EQ(ToDouble(Int128(k2To53 + 3)), 0x1p53 + 4.0);
+    EXPECT_EQ(ToDouble(Int128(-k2To53 - 3)), -0x1p53 - 4.0);
+    EXPECT_EQ(ToDouble(Int128(kMin)), -0x1p63);
+    // Across the two words, up to the lowest value there is.
+    EXPECT_EQ(ToDouble(Int128::FromWords(0, kAllOnes)), 0x1p64);
+    EXPECT_EQ(ToDouble(Int128::FromWords(3, 1U << 20U)), 0x3p64 + 0x1p20);
+    EXPECT_EQ(ToDouble(-Int128::FromWords(3, 1U << 20U)), -0x3p64 - 0x1p20);
+    EXPECT_EQ(ToDouble(Int128::FromWords(kMin, 0)), -0x1p127);
+}
 
 TEST(Int128, MultipliesAtTheLimitsOf64Bits) {
     // (-2^63)^2 = 2^126.
