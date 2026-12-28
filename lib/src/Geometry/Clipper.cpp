@@ -59,9 +59,11 @@ void CollectRings(const Clipper2Lib::PolyPath64& node, Rings& rings) {
 // Whether `outer` covers more than half of `hole`. In exact geometry an outer ring covers a hole
 // whole or not at all, or it is an island in it, which is smaller. Rounding moves each by less than
 // a grid unit along their edges, so the test is by area and not by points, which may all lie there.
+// Within the grid limit a ring's twice area is at most 2^63, and the shared pieces lie inside the
+// hole, so their sum is too and its double at most 2^64, far within Int128.
 bool GoesAround(const Ring& outer, const Ring& hole) {
-    const Int128 holeArea = -TwiceSignedArea(hole);
-    if (TwiceSignedArea(outer) <= holeArea) {
+    const Int128 twiceHoleSquareGu = -TwiceSignedArea(hole);
+    if (TwiceSignedArea(outer) <= twiceHoleSquareGu) {
         return false;
     }
     const Clipper2Lib::Paths64 outerPath = ToPaths(std::span(&outer, 1));
@@ -69,12 +71,12 @@ bool GoesAround(const Ring& outer, const Ring& hole) {
     if (!Clipper2Lib::GetBounds(outerPath).Intersects(Clipper2Lib::GetBounds(holePath))) {
         return false;
     }
-    Int128 sharedArea;
+    Int128 twiceSharedSquareGu;
     for (const Clipper2Lib::Path64& shared :
          Clipper2Lib::Intersect(outerPath, holePath, Clipper2Lib::FillRule::NonZero)) {
-        sharedArea = sharedArea + TwiceSignedArea(ToRing(shared));
+        twiceSharedSquareGu = twiceSharedSquareGu + TwiceSignedArea(ToRing(shared));
     }
-    return sharedArea + sharedArea > holeArea;
+    return twiceSharedSquareGu + twiceSharedSquareGu > twiceHoleSquareGu;
 }
 
 // Splits Clipper2's rings into pieces, each in canonical form: an outer ring, then the holes it is
