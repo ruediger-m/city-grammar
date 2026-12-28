@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Geometry/Grid.hpp"
+#include "Ground/Trees.hpp"
 #include "Rules/Facts.hpp"
 
 #include <cstdint>
@@ -9,9 +10,10 @@
 #include <variant>
 #include <vector>
 
-// The Layout as data: the Districts, streets, Blocks, Lots, Footprints, open land and walls of a
-// Settlement, before anything is 3D. Every generation step reads and writes it, so it holds only
-// what the glossary names. It stays private until the spec decides what a host sees of a Layout.
+// The Layout as data: the Phases, Districts, streets, Blocks, Lots, Footprints, open land, walls,
+// trees, footpaths and water of a Settlement, before anything is 3D. Every generation step reads
+// and writes it, so it holds only what the glossary names. It stays private until the spec decides
+// what a host sees of a Layout.
 //
 // The rules every step keeps:
 // - Elements name each other by their index in their list. New ones go at the end of their list,
@@ -28,14 +30,32 @@
 
 namespace CityGrammar::Detail {
 
+/// One Phase of a Settlement's growth: its Era, the Rank it ends with, and how many Main Buildings
+/// it asked for and made.
+struct Phase {
+    /// The name of its Era, as its Rule File spells it.
+    std::string mEra = {};
+    /// Its Rank, one of the words of the fact `rank`: `village`, `small_town`,
+    /// `middle_sized_town` or `big_city`.
+    std::string mRank = "village";
+    /// The number of Main Buildings it was asked for.
+    std::uint32_t mMainBuildingsAsked = 0;
+    /// The number of Main Buildings it made.
+    std::uint32_t mMainBuildingsMade = 0;
+
+    friend bool operator==(const Phase&, const Phase&) = default;
+};
+
 /// A part of a Settlement built in one Era and one District Kind.
 struct District {
     /// Its outline: one outer ring, then any holes, because a District can lie around another one.
     Rings mOutline = {};
-    /// The name of its Era, as its Rule File spells it.
+    /// The name of its Era, as its Rule File spells it: the same as that of its Phase.
     std::string mEra = {};
     /// The name of its District Kind, as its Era's Rule File spells it.
     std::string mDistrictKind = {};
+    /// The index of the Phase that made it in Layout::mPhases.
+    std::uint32_t mPhase = 0;
 
     friend bool operator==(const District&, const District&) = default;
 };
@@ -58,6 +78,9 @@ struct Block {
     std::uint32_t mDistrict = 0;
     /// Its area: one outer ring, then any holes.
     Rings mArea = {};
+    /// The Amenity that takes the whole Block, such as a green, a market square or a churchyard
+    /// that Growth lays out; std::nullopt for a Block of Lots.
+    std::optional<AmenityKind> mAmenity = std::nullopt;
 
     friend bool operator==(const Block&, const Block&) = default;
 };
@@ -208,6 +231,8 @@ enum class OpenLandKind : std::uint8_t {
     Playground,
     /// A garden. No Shape makes one yet.
     Garden,
+    /// A paved square, such as a market square.
+    Square,
 };
 
 /// A piece of the open land of a Lot or a Block.
@@ -239,17 +264,55 @@ struct WallLine {
     friend bool operator==(const WallLine&, const WallLine&) = default;
 };
 
-/// The Districts, streets, Blocks, Lots, Footprints, open land and walls of a Settlement.
+/// The smallest radius of a tree's crown, in metres.
+inline constexpr double kMinCrownRadiusM = 1.6;
+
+/// The largest radius of a tree's crown, in metres.
+inline constexpr double kMaxCrownRadiusM = 3.4;
+
+/// A tree.
+struct Tree {
+    /// Where its trunk stands.
+    GridPoint mPlace = {};
+    /// The radius of its crown in grid units, from kMinCrownRadiusM to kMaxCrownRadiusM, each
+    /// rounded to the grid.
+    std::int64_t mCrownRadiusGu = 0;
+    /// Its model.
+    TreeModel mModel = TreeModel::Light;
+
+    friend bool operator==(const Tree&, const Tree&) = default;
+};
+
+/// A footpath. It is no street: it is not part of StreetLand, and no Lot has to reach one.
+struct Footpath {
+    /// Its centre line, at least two points, none twice in a row.
+    Path mCentreLine = {};
+    /// Half its width, in grid units, above 0.
+    std::int64_t mHalfWidthGu = 0;
+
+    friend bool operator==(const Footpath&, const Footpath&) = default;
+};
+
+/// The Phases, Districts, streets, Blocks, Lots, Footprints, open land, walls, trees, footpaths and
+/// water of a Settlement.
 struct Layout {
+    /// The Phases of its growth, the first one first.
+    std::vector<Phase> mPhases = {};
+    /// Where the Settlement started to grow: its Centre.
+    GridPoint mCentre = {};
     std::vector<District> mDistricts = {};
     std::vector<Street> mStreets = {};
     std::vector<Block> mBlocks = {};
     std::vector<Lot> mLots = {};
     std::vector<Footprint> mFootprints = {};
-    /// The open land of the Lots and Blocks: green, courtyards, playgrounds and gardens.
+    /// The open land of the Lots and Blocks: green, courtyards, playgrounds, gardens and squares.
     std::vector<OpenLand> mOpenLand = {};
     /// The lines of the walls on open land.
     std::vector<WallLine> mWalls = {};
+    std::vector<Tree> mTrees = {};
+    std::vector<Footpath> mFootpaths = {};
+    /// The water, such as ponds: each an area of one outer ring, then any holes.
+    std::vector<Rings> mWater = {};
 
     friend bool operator==(const Layout&, const Layout&) = default;
 };

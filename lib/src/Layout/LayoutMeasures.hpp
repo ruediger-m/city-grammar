@@ -59,6 +59,8 @@ struct Measures {
     Land mPlaygrounds = {};
     /// The open land of the kind OpenLandKind::Garden.
     Land mGardens = {};
+    /// The open land of the kind OpenLandKind::Square.
+    Land mSquares = {};
     /// The area of each Block, in square metres; std::nullopt when there is no Block.
     std::optional<Spread<double>> mBlockSquareM = std::nullopt;
     /// The area of each Lot, in square metres; std::nullopt when there is no Lot.
@@ -92,6 +94,9 @@ struct LayoutMeasures {
 /// - The land of the Blocks, or of the Footprints, is the sum of their areas. Open land belongs to
 ///   the District of the Block that OpenLand::mBlock names, and its land of each OpenLandKind is
 ///   the sum of the areas of that kind.
+/// - A Block with an Amenity counts as the land of a Block, like any other. What it is, such as a
+///   green or a market square, is counted from the open land on it alone, so that no land counts
+///   twice.
 /// - The Settlement's area, land and counts are the sums of the Districts'.
 /// - The Spreads cover the areas of the Blocks and of the Lots, the built share of each Lot and the
 ///   storeys of each Main Building. The built share of a Lot is the summed area of the Footprints
@@ -114,7 +119,7 @@ struct LayoutMeasures {
 /// - `Area m2`, the area;
 /// - `Streets m2`, `Streets %`, `Blocks m2`, `Blocks %`, `Footprints m2`, `Footprints %`,
 ///   `Green m2`, `Green %`, `Courtyards m2`, `Courtyards %`, `Playgrounds m2`, `Playgrounds %`,
-///   `Gardens m2`, `Gardens %`, each land and its share of the area;
+///   `Gardens m2`, `Gardens %`, `Squares m2`, `Squares %`, each land and its share of the area;
 /// - `Main`, `Other`, the counts of Main Buildings and of other buildings;
 /// - `Block sizes m2`, `Lot sizes m2`, `Lot built %`, `Storeys`, the Spreads.
 /// Square metres are whole numbers and shares are percent with one decimal, without a `%` sign.

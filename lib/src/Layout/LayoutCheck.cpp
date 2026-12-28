@@ -41,6 +41,15 @@ void Report(Mistakes& mistakes, Kind kind, ElementIndex first,
 // The data.
 
 void CheckIndices(const Layout& layout, Mistakes& mistakes) {
+    for (std::size_t i = 0; i < layout.mDistricts.size(); ++i) {
+        if (layout.mDistricts[i].mPhase >= layout.mPhases.size()) {
+            Report(mistakes, Kind::IndexOutOfRange, At(LayoutElement::District, i),
+                   At(LayoutElement::Phase, layout.mDistricts[i].mPhase));
+        } else if (layout.mDistricts[i].mEra != layout.mPhases[layout.mDistricts[i].mPhase].mEra) {
+            Report(mistakes, Kind::EraNotThatOfPhase, At(LayoutElement::District, i),
+                   At(LayoutElement::Phase, layout.mDistricts[i].mPhase));
+        }
+    }
     for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
         if (layout.mBlocks[i].mDistrict >= layout.mDistricts.size()) {
             Report(mistakes, Kind::IndexOutOfRange, At(LayoutElement::Block, i),
@@ -170,6 +179,9 @@ void CheckAreas(const Layout& layout, Mistakes& mistakes) {
     for (std::size_t i = 0; i < layout.mOpenLand.size(); ++i) {
         CheckArea(layout.mOpenLand[i].mArea, At(LayoutElement::OpenLand, i), mistakes);
     }
+    for (std::size_t i = 0; i < layout.mWater.size(); ++i) {
+        CheckArea(layout.mWater[i], At(LayoutElement::Water, i), mistakes);
+    }
 }
 
 void CheckWallLines(const Layout& layout, Mistakes& mistakes) {
@@ -181,6 +193,46 @@ void CheckWallLines(const Layout& layout, Mistakes& mistakes) {
         }
         if (line.size() < 2) {
             Report(mistakes, Kind::WallLineTooShort, element);
+        }
+    }
+}
+
+void CheckTrees(const Layout& layout, Mistakes& mistakes) {
+    const std::int64_t minGu = MetresToGu(kMinCrownRadiusM);
+    const std::int64_t maxGu = MetresToGu(kMaxCrownRadiusM);
+    for (std::size_t i = 0; i < layout.mTrees.size(); ++i) {
+        const Tree& tree = layout.mTrees[i];
+        if (!IsWithinGridLimit(tree.mPlace)) {
+            Report(mistakes, Kind::PointOutsideGridLimit, At(LayoutElement::Tree, i));
+        }
+        if (tree.mCrownRadiusGu < minGu || tree.mCrownRadiusGu > maxGu) {
+            Report(mistakes, Kind::CrownRadiusOutOfRange, At(LayoutElement::Tree, i));
+        }
+    }
+}
+
+void CheckCentre(const Layout& layout, Mistakes& mistakes) {
+    if (!IsWithinGridLimit(layout.mCentre)) {
+        Report(mistakes, Kind::PointOutsideGridLimit, At(LayoutElement::Centre, 0));
+    }
+}
+
+void CheckFootpaths(const Layout& layout, Mistakes& mistakes) {
+    for (std::size_t i = 0; i < layout.mFootpaths.size(); ++i) {
+        const Footpath& footpath = layout.mFootpaths[i];
+        const ElementIndex element = At(LayoutElement::Footpath, i);
+        if (!std::ranges::all_of(footpath.mCentreLine,
+                                 [](const GridPoint& p) { return IsWithinGridLimit(p); })) {
+            Report(mistakes, Kind::PointOutsideGridLimit, element);
+        }
+        if (footpath.mCentreLine.size() < 2) {
+            Report(mistakes, Kind::CentreLineTooShort, element);
+        }
+        if (std::ranges::adjacent_find(footpath.mCentreLine) != footpath.mCentreLine.end()) {
+            Report(mistakes, Kind::CentreLineRepeatsPoint, element);
+        }
+        if (footpath.mHalfWidthGu <= 0) {
+            Report(mistakes, Kind::HalfWidthNotPositive, element);
         }
     }
 }
@@ -426,8 +478,9 @@ void CheckNetwork(const Layout& layout, Mistakes& mistakes) {
 using Check = void (*)(const Layout&, Mistakes&);
 
 // The checks of the data, which the geometry functions need sound.
-constexpr std::array<Check, 6> kDataChecks{&CheckIndices,       &CheckAreas,    &CheckStreets,
-                                           &CheckFootprintData, &CheckPartners, &CheckWallLines};
+constexpr std::array<Check, 9> kDataChecks{&CheckIndices,       &CheckAreas,     &CheckStreets,
+                                           &CheckFootprintData, &CheckPartners,  &CheckWallLines,
+                                           &CheckTrees,         &CheckFootpaths, &CheckCentre};
 
 // The checks of the geometry. A new one goes here.
 constexpr std::array<Check, 4> kGeometryChecks{&CheckOverlaps, &CheckLotsReachStreets,
@@ -468,6 +521,21 @@ std::string Name(const ElementIndex& element) {
     case LayoutElement::WallLine:
         kind = "wall line";
         break;
+    case LayoutElement::Phase:
+        kind = "Phase";
+        break;
+    case LayoutElement::Tree:
+        kind = "tree";
+        break;
+    case LayoutElement::Footpath:
+        kind = "footpath";
+        break;
+    case LayoutElement::Water:
+        kind = "water";
+        break;
+    case LayoutElement::Centre:
+        // There is only one, so it has no number.
+        return "the Centre";
     }
     return std::format("{} {}", kind, element.mIndex);
 }
@@ -521,6 +589,11 @@ std::string Describe(const LayoutMistake& mistake) {
         return std::format("{} has fewer than two points", first);
     case Kind::LotNotInItsBlock:
         return std::format("{} names {}, which isn't in its Block", first, second);
+    case Kind::CrownRadiusOutOfRange:
+        return std::format("{} has a crown radius outside {} to {} m", first, kMinCrownRadiusM,
+                           kMaxCrownRadiusM);
+    case Kind::EraNotThatOfPhase:
+        return std::format("{} has another Era than {}, which made it", first, second);
     case Kind::BuildingsOverlap:
         return std::format("{} and {} overlap", first, second);
     case Kind::LotAwayFromStreets:

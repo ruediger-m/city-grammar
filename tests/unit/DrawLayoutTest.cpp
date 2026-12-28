@@ -3,6 +3,7 @@
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
 #include "Plan/ScaleBar.hpp"
+#include "Rules/Facts.hpp"
 #include "unit/Layout/ExampleLayout.hpp"
 #include "unit/XmlChecks.hpp"
 
@@ -42,7 +43,12 @@ using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::District;
 using CityGrammar::Detail::DrawLayout;
 using CityGrammar::Detail::DrawOptions;
+using CityGrammar::Detail::EraColours;
+using CityGrammar::Detail::EraColoursOfDistricts;
+using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::HexColour;
+using CityGrammar::Detail::kColoursOfNamedEras;
+using CityGrammar::Detail::kColoursOfOtherEras;
 using CityGrammar::Detail::kLotBorderWidthM;
 using CityGrammar::Detail::kWallWidthM;
 using CityGrammar::Detail::Layout;
@@ -83,6 +89,12 @@ constexpr Rgb8 kSideWing = HexColour(0xcf8a5b);
 constexpr Rgb8 kRear = HexColour(0xe0b45a);
 constexpr Rgb8 kGarageOrShed = HexColour(0xc9b99a);
 constexpr Rgb8 kAmenity = HexColour(0x4c5b78);
+constexpr Rgb8 kSquare = HexColour(0xe9e2d2);
+constexpr Rgb8 kPark = HexColour(0xbcd19a);
+constexpr Rgb8 kCemetery = HexColour(0xc9d3b8);
+constexpr Rgb8 kFootpath = HexColour(0xf6f2e8);
+constexpr Rgb8 kWater = HexColour(0xa9c7d8);
+constexpr Rgb8 kTree = HexColour(0x8fae72);
 constexpr Rgb8 kScaleBar = HexColour(0x1d1d1d);
 
 // The colour of the pixel at a point in whole metres, in a picture with one pixel per metre.
@@ -96,9 +108,12 @@ Rgb8 ColourAt(const Plan& plan, const PlanImage& image, std::int64_t eastM, std:
 }
 
 // The index in the example's Plan of the stroke with the Lots' outlines: after two Districts, the
-// land of the streets, four Blocks and four pieces of open land. The wall lines follow it, then
-// the Footprints.
-constexpr std::size_t kLotsShape = 11;
+// land of the streets, five Blocks, five pieces of open land and one footpath. The wall lines
+// follow it, then the pond, then the Footprints.
+constexpr std::size_t kLotsShape = 14;
+
+// The index in the example's Plan of its first Footprint.
+constexpr std::size_t kFirstFootprintShape = kLotsShape + 3;
 
 // The layers of a Plan's shapes in their order, each run once.
 std::vector<std::optional<PlanLayer>> LayerRuns(const Plan& plan) {
@@ -178,16 +193,23 @@ TEST(DrawLayout, PinsEveryColourOfTheColouredStyle) {
         {.mKind = ShapeKind::Area, .mColour = kBlock, .mLineCount = 1, .mLayer = Blocks},
         {.mKind = ShapeKind::Area, .mColour = kBlock, .mLineCount = 1, .mLayer = Blocks},
         {.mKind = ShapeKind::Area, .mColour = kBlock, .mLineCount = 1, .mLayer = Blocks},
+        // Block 4, a green.
+        {.mKind = ShapeKind::Area, .mColour = kGreen, .mLineCount = 1, .mLayer = Blocks},
         // The open land, in the order of the Layout: a courtyard, a green, a garden that looks
-        // like a green, and a playground.
+        // like a green, a playground and a square.
         {.mKind = ShapeKind::Area, .mColour = kCourtyard, .mLineCount = 1, .mLayer = Blocks},
         {.mKind = ShapeKind::Area, .mColour = kGreen, .mLineCount = 1, .mLayer = Blocks},
         {.mKind = ShapeKind::Area, .mColour = kGreen, .mLineCount = 1, .mLayer = Blocks},
         {.mKind = ShapeKind::Area, .mColour = kPlayground, .mLineCount = 1, .mLayer = Blocks},
+        {.mKind = ShapeKind::Area, .mColour = kSquare, .mLineCount = 1, .mLayer = Blocks},
+        // The footpath.
+        {.mKind = ShapeKind::Stroke, .mColour = kFootpath, .mLineCount = 1, .mLayer = Blocks},
         // All eight Lots in one stroke.
         {.mKind = ShapeKind::Stroke, .mColour = kLotBorder, .mLineCount = 8, .mLayer = Lots},
         // Both wall lines in one stroke.
         {.mKind = ShapeKind::Stroke, .mColour = kWall, .mLineCount = 2, .mLayer = Lots},
+        // The pond.
+        {.mKind = ShapeKind::Area, .mColour = kWater, .mLineCount = 1, .mLayer = WaterAndRailway},
         {.mKind = ShapeKind::Area, .mColour = kMain, .mLineCount = 1, .mLayer = Buildings},
         {.mKind = ShapeKind::Area, .mColour = kMain, .mLineCount = 1, .mLayer = Buildings},
         {.mKind = ShapeKind::Area, .mColour = kRear, .mLineCount = 1, .mLayer = Buildings},
@@ -204,6 +226,10 @@ TEST(DrawLayout, PinsEveryColourOfTheColouredStyle) {
         {.mKind = ShapeKind::Area, .mColour = kGarageOrShed, .mLineCount = 1, .mLayer = Buildings},
         // The bay, which looks like a side wing.
         {.mKind = ShapeKind::Area, .mColour = kSideWing, .mLineCount = 1, .mLayer = Buildings},
+        // The three trees, each a dot of its own.
+        {.mKind = ShapeKind::Stroke, .mColour = kTree, .mLineCount = 1, .mLayer = Trees},
+        {.mKind = ShapeKind::Stroke, .mColour = kTree, .mLineCount = 1, .mLayer = Trees},
+        {.mKind = ShapeKind::Stroke, .mColour = kTree, .mLineCount = 1, .mLayer = Trees},
     };
     // The scale bar follows, as one stroke.
     ASSERT_EQ(plan.mShapes.size(), expected.size() + 1);
@@ -278,6 +304,32 @@ TEST(DrawLayout, GivesOtherErasTheirColoursInTurnInTheOrderTheDistrictsNameThem)
     }
 }
 
+TEST(EraColoursOfDistricts, GivesEachDistrictTheColoursOfItsEraByItsIndex) {
+    const Layout layout = LayoutOfEras({"Baroque", "Contemporary", "Medieval", "Pre-industrial",
+                                        "Baroque", "Modernist", "Gründerzeit", "Postmodern"});
+    const std::vector<EraColours> colours = EraColoursOfDistricts(layout);
+    const std::vector<EraColours> expected{
+        kColoursOfOtherEras[0], // Baroque, the first other Era
+        kColoursOfNamedEras[2], // Contemporary
+        kColoursOfOtherEras[1], // Medieval, the second
+        kColoursOfNamedEras[0], // Pre-industrial
+        kColoursOfOtherEras[0], // Baroque again
+        kColoursOfOtherEras[2], // Modernist, the third
+        kColoursOfNamedEras[1], // Gründerzeit
+        kColoursOfOtherEras[0], // Postmodern, the fourth, as the first
+    };
+    ASSERT_EQ(colours.size(), expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(colours[i].mMainBuilding, expected[i].mMainBuilding);
+        EXPECT_EQ(colours[i].mBuilding, expected[i].mBuilding);
+    }
+}
+
+TEST(EraColoursOfDistricts, GivesNoColoursToALayoutWithoutDistricts) {
+    EXPECT_TRUE(EraColoursOfDistricts(Layout{}).empty());
+}
+
 TEST(DrawLayout, GivesEveryShapeALayerInTheirDrawingOrder) {
     for (const PlanStyle style : kStyles) {
         SCOPED_TRACE(static_cast<int>(style));
@@ -292,8 +344,8 @@ TEST(DrawLayout, GivesEveryShapeALayerInTheirDrawingOrder) {
     }
     using enum PlanLayer;
     EXPECT_EQ(LayerRuns(DrawLayout(Example())),
-              (std::vector<std::optional<PlanLayer>>{Districts, Streets, Blocks, Lots, Buildings,
-                                                     ScaleBar}));
+              (std::vector<std::optional<PlanLayer>>{Districts, Streets, Blocks, Lots,
+                                                     WaterAndRailway, Buildings, Trees, ScaleBar}));
     // The names, in drawing order.
     std::vector<std::string> names;
     for (const PlanLayer layer : {Surroundings, Districts, Streets, Blocks, Lots, WaterAndRailway,
@@ -448,6 +500,100 @@ TEST(DrawLayout, ShowsOpenLandInTheColourOfItsKindAboveTheBlock) {
     EXPECT_EQ(ColourAt(plan, image, -85, -85), kPaper);
 }
 
+TEST(DrawLayout, DrawsEachTreeAsADotAsWideAsItsCrown) {
+    const Layout layout = Example();
+    const Plan plan = DrawLayout(layout, nullptr, kNoScaleBar);
+    const std::vector<Shape> trees = ShapesIn(plan, PlanLayer::Trees);
+    ASSERT_EQ(trees.size(), layout.mTrees.size());
+    for (std::size_t i = 0; i < trees.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(trees[i].mKind, ShapeKind::Stroke);
+        EXPECT_EQ(trees[i].mColour, kTree);
+        EXPECT_EQ(trees[i].mWidthM, 2.0 * GuToMetres(layout.mTrees[i].mCrownRadiusGu));
+        const auto lines = Span(plan.mLines, trees[i].mLines);
+        ASSERT_EQ(lines.size(), 1U);
+        const auto points = Span(plan.mPoints, lines[0]);
+        ASSERT_EQ(points.size(), 1U);
+        EXPECT_EQ(points[0], (Point{.mEast = GuToMetres(layout.mTrees[i].mPlace.mEast),
+                                    .mNorth = GuToMetres(layout.mTrees[i].mPlace.mNorth)}));
+    }
+    // The first tree is 6 m across, at (114, -40).
+    EXPECT_EQ(trees[0].mWidthM, 6.0);
+}
+
+TEST(DrawLayout, DrawsAFootpathAsAnOpenStrokeAsWideAsItOnTheBlocks) {
+    const Layout layout = Example();
+    const Plan plan = DrawLayout(layout, nullptr, kNoScaleBar);
+    const Shape& footpath = plan.mShapes[kLotsShape - 1];
+    ASSERT_EQ(footpath.mColour, kFootpath);
+    EXPECT_EQ(footpath.mKind, ShapeKind::Stroke);
+    EXPECT_EQ(footpath.mLayer, PlanLayer::Blocks);
+    EXPECT_EQ(footpath.mWidthM, 2.0);
+    const auto lines = Span(plan.mLines, footpath.mLines);
+    ASSERT_EQ(lines.size(), 1U);
+    const auto points = Span(plan.mPoints, lines[0]);
+    EXPECT_EQ(std::vector<Point>(points.begin(), points.end()),
+              (std::vector<Point>{{.mEast = 105.0, .mNorth = -14.0},
+                                  {.mEast = 130.0, .mNorth = -24.0},
+                                  {.mEast = 169.0, .mNorth = -24.0}}));
+}
+
+TEST(DrawLayout, ShowsWaterTreesFootpathsSquaresAndAGreenBlockInTheirColours) {
+    const Plan plan = DrawLayout(Example(), nullptr, kNoScaleBar);
+    const PlanImage image = RasterisePlan(plan, 280);
+    // The middle of the pond, of a tree and of the footpath, the square in front of the church,
+    // and the green of Block 4 beside them all.
+    EXPECT_EQ(ColourAt(plan, image, 150, -44), kWater);
+    EXPECT_EQ(ColourAt(plan, image, 114, -40), kTree);
+    EXPECT_EQ(ColourAt(plan, image, 150, -24), kFootpath);
+    EXPECT_EQ(ColourAt(plan, image, 150, 70), kSquare);
+    EXPECT_EQ(ColourAt(plan, image, 165, -55), kGreen);
+}
+
+TEST(DrawLayout, GivesABlockTheColourOfItsAmenity) {
+    using CityGrammar::Detail::AmenityKind;
+    const std::vector<std::pair<AmenityKind, Rgb8>> expected{
+        {AmenityKind::Green, kGreen},           {AmenityKind::MarketSquare, kSquare},
+        {AmenityKind::Church, kCemetery},       {AmenityKind::TownHall, kSquare},
+        {AmenityKind::Square, kSquare},         {AmenityKind::School, kSquare},
+        {AmenityKind::Kindergarten, kSquare},   {AmenityKind::Park, kPark},
+        {AmenityKind::Playground, kPlayground}, {AmenityKind::RainBasin, kGreen},
+        {AmenityKind::Cemetery, kCemetery},     {AmenityKind::MarketHall, kSquare},
+        {AmenityKind::Court, kSquare},          {AmenityKind::Station, kSquare},
+    };
+    // Every AmenityKind, each once.
+    ASSERT_EQ(expected.size(), CityGrammar::Detail::AmenityNames().size());
+    Layout layout = Example();
+    for (const auto& [amenity, colour] : expected) {
+        SCOPED_TRACE(static_cast<int>(amenity));
+        layout.mBlocks[4].mAmenity = amenity;
+        const Plan plan = DrawLayout(layout, nullptr, kNoScaleBar);
+        // Block 4 follows the four Blocks without an Amenity.
+        EXPECT_EQ(plan.mShapes[3 + 4].mColour, colour);
+        EXPECT_EQ(plan.mShapes[3].mColour, kBlock);
+    }
+}
+
+TEST(DrawLayout, ShowsTreesFootpathsAndWaterInTheAreaOfThePlan) {
+    // A Layout of only a tree, only a footpath or only a pond shows it, with the margin around it.
+    using CityGrammar::Detail::Footpath;
+    using CityGrammar::Detail::Tree;
+    Layout tree;
+    tree.mTrees.push_back(Tree{.mPlace = ExampleLayout::AtM(500, 400), .mCrownRadiusGu = 2048});
+    EXPECT_EQ(DrawLayout(tree, nullptr, kNoScaleBar).mArea,
+              (PlanArea{.mEast = 490.0, .mNorth = 390.0, .mWidthM = 20.0, .mHeightM = 20.0}));
+    Layout footpath;
+    footpath.mFootpaths.push_back(
+        Footpath{.mCentreLine = {ExampleLayout::AtM(-300, 0), ExampleLayout::AtM(-200, 50)},
+                 .mHalfWidthGu = 1024});
+    EXPECT_EQ(DrawLayout(footpath, nullptr, kNoScaleBar).mArea,
+              (PlanArea{.mEast = -310.0, .mNorth = -10.0, .mWidthM = 120.0, .mHeightM = 70.0}));
+    Layout pond;
+    pond.mWater.push_back({RectangleM(40, 60, 70, 100)});
+    EXPECT_EQ(DrawLayout(pond, nullptr, kNoScaleBar).mArea,
+              (PlanArea{.mEast = 30.0, .mNorth = 50.0, .mWidthM = 50.0, .mHeightM = 60.0}));
+}
+
 TEST(DrawLayout, GivesOnlyAMainBuildingOnALotWithAnAmenityTheColourOfAnAmenity) {
     Layout layout = Example();
     // A shed by the church on lot 6, and an Amenity for lot 2, whose garage stays a garage and
@@ -457,7 +603,7 @@ TEST(DrawLayout, GivesOnlyAMainBuildingOnALotWithAnAmenityTheColourOfAnAmenity) 
     layout.mLots[2].mAmenity = CityGrammar::Detail::AmenityKind::School;
     const Plan plan = DrawLayout(layout);
     const auto colourOfFootprint = [&](std::size_t footprint) {
-        return plan.mShapes[kLotsShape + 2 + footprint].mColour;
+        return plan.mShapes[kFirstFootprintShape + footprint].mColour;
     };
     EXPECT_EQ(colourOfFootprint(3), kAmenity);
     EXPECT_EQ(colourOfFootprint(7), kAmenity);
@@ -509,7 +655,9 @@ TEST(DrawLayout, DrawsNoShapesOfAnEmptyLayoutAndShowsTwentyMetresAroundTheOrigin
 
 TEST(DrawLayout, WritesOneGroupForEachLayerThatHasShapesInTheSvg) {
     const std::vector<std::pair<PlanStyle, std::vector<std::string>>> cases{
-        {PlanStyle::Coloured, {"districts", "streets", "blocks", "lots", "buildings", "scale-bar"}},
+        {PlanStyle::Coloured,
+         {"districts", "streets", "blocks", "lots", "water-and-railway", "buildings", "trees",
+          "scale-bar"}},
         {PlanStyle::BlackPlan, {"buildings", "scale-bar"}},
         {PlanStyle::ByEra, {"streets", "buildings", "scale-bar"}}};
     for (const auto& [style, layers] : cases) {
