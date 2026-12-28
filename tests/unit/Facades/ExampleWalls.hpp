@@ -153,8 +153,25 @@ inline Example TicketWall() {
             .mEavesM = 15.3};
 }
 
-/// The walls the GLB tool writes, each at the street: a tenement, a village house with timber
-/// framing, and shops with balconies above.
+/// A tenement 18 m long with two bays, each 3 m from an end of the wall, from the band above the
+/// ground floor up to the eaves, and a cornice between them.
+inline Example TenementWithBays() {
+    return {.mName = "tenement with bays",
+            .mBuildings =
+                "StreetWall = \"up { building.base_height + building.ground_floor_height: Ground "
+                "| 0.3: Band | rest: Upper }\"\n"
+                "Ground = \"across { repeat 2.7: Window | 3.6: Gateway | repeat 2.7: Window }\"\n"
+                "Upper = \"across { 3: Floors | 3: Bay | rest: Floors | 3: Bay | 3: Floors }\"\n"
+                "Floors = \"up { repeat building.storey_height: Floor | rest: Cornice }\"\n"
+                "Floor = \"across { repeat 3: Window }\"",
+            .mHeights = {.mBaseM = 0.9, .mGroundFloorM = 3.9, .mStoreyM = 3.5, .mStoreys = 4.0},
+            .mLook = Look(),
+            .mLengthM = 18.0,
+            .mEavesM = 0.9 + 3.9 + 0.3 + (3.0 * 3.5) + 0.45};
+}
+
+/// The walls the GLB tool writes, each at the street: a tenement, the same with two bays, a
+/// village house with timber framing, and shops with balconies above.
 inline std::vector<Example> All() {
     std::vector<Example> all;
     all.push_back(
@@ -168,6 +185,7 @@ inline std::vector<Example> All() {
          .mLook = Look(),
          .mLengthM = 18.0,
          .mEavesM = 0.9 + 3.9 + 0.3 + (3.0 * 3.5) + 0.45});
+    all.push_back(TenementWithBays());
     all.push_back(
         {.mName = "village house",
          .mBuildings =

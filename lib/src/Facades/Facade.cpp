@@ -2,12 +2,14 @@
 
 #include "Basics/Assert.hpp"
 #include "Buildings/BuildingMesh.hpp"
+#include "Facades/Bay.hpp"
 #include "Facades/FacadeShapes.hpp"
 #include "Facades/SurfaceRules.hpp"
 #include "Facades/WallFrame.hpp"
 #include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Rules/BuildingLook.hpp"
+#include "Rules/Colours.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
@@ -20,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -53,6 +56,19 @@ struct Storeys {
         return std::min(mCount, 2 + static_cast<std::size_t>(above));
     }
 
+    // The floors of the storeys above the ground floor, in metres, from the second up, without one
+    // that isn't above the one before.
+    [[nodiscard]] std::vector<double> UpperFloors() const {
+        std::vector<double> floors;
+        for (std::size_t number = 2; number <= mCount; ++number) {
+            const double floorM = FloorOf(number);
+            if (floors.empty() || floorM > floors.back()) {
+                floors.push_back(floorM);
+            }
+        }
+        return floors;
+    }
+
     // The height of the floor of storey `number`, in metres.
     [[nodiscard]] double FloorOf(std::size_t number) const noexcept {
         if (number <= 1) {
@@ -76,7 +92,7 @@ class WallSurface final : public Surface {
 public:
     WallSurface(const FactValues& facts, const ShapeSettings& settings, bool atStreet) noexcept
         : mFacts(facts), mSettings(settings), mStoreys(StoreysOf(facts)),
-          mWallFaces(atStreet ? "street" : "courtyard") {}
+          mUpperFloors(mStoreys.UpperFloors()), mWallFaces(atStreet ? "street" : "courtyard") {}
 
     // The facts on `piece`: the building's, and those of its storey and wall.
     [[nodiscard]] FactValues FactsOf(const RulePiece& piece) const override {
@@ -96,11 +112,17 @@ public:
                                     .mTopM = piece.mTopM,
                                     .mFloorM = std::max(mStoreys.FloorOf(storey), piece.mBottomM),
                                     .mStorey = storey};
-        AddShape(shape, shapePiece, mSettings, mFaces);
+        if (shape == "Bay") {
+            AddBay(shapePiece, mUpperFloors, mSettings, mFrameFaces);
+        } else {
+            AddShape(shape, shapePiece, mSettings, mFaces);
+        }
     }
 
-    // The faces of the Shapes.
+    // The faces of the Shapes, but those of bays.
     std::vector<WallFace>& Faces() noexcept { return mFaces; }
+    // The faces of the bays.
+    std::vector<FrameFace>& FrameFaces() noexcept { return mFrameFaces; }
 
 private:
     [[nodiscard]] std::size_t StoreyOf(const RulePiece& piece) const noexcept {
@@ -110,35 +132,71 @@ private:
     const FactValues& mFacts;
     const ShapeSettings& mSettings;
     Storeys mStoreys;
+    std::vector<double> mUpperFloors;
     std::string_view mWallFaces;
     std::vector<WallFace> mFaces = {};
+    std::vector<FrameFace> mFrameFaces = {};
 };
 
-// The mesh of `faces`, joined by colour in the order of Colours(), and in their own order within a
-// colour.
-FacadeMesh MeshOf(std::vector<WallFace>& faces, const WallFrame& frame) {
+// Adds a face with the corners `positions`, all with `normal`, to `mesh` as a fan of triangles from
+// its first corner, in a part of `colour`, which follows the last part or is new.
+void AddToMesh(FacadeMesh& mesh, std::size_t colour,
+               std::span<const std::array<float, 3>> positions,
+               const std::array<float, 3>& normal) {
+    if (mesh.mParts.empty() || mesh.mParts.back().mColour != colour) {
+        mesh.mParts.push_back(FacadePart{.mColour = colour,
+                                         .mFirstPoint = mesh.mPoints.size(),
+                                         .mFirstTriangle = mesh.mTriangles.size()});
+    }
+    const auto first = static_cast<std::uint32_t>(mesh.mPoints.size());
+    for (const std::array<float, 3>& position : positions) {
+        mesh.mPoints.push_back(MeshPoint{.mPosition = position, .mNormal = normal});
+    }
+    for (std::uint32_t i = 1; i + 1 < positions.size(); ++i) {
+        mesh.mTriangles.push_back({first, first + i, first + i + 1});
+    }
+    FacadePart& part = mesh.mParts.back();
+    part.mPointCount += positions.size();
+    part.mTriangleCount += positions.size() - 2;
+}
+
+// The mesh of `faces` and `frameFaces`, joined by colour in the order of Colours(): within a colour
+// first `faces` and then `frameFaces`, each in their own order.
+FacadeMesh MeshOf(std::vector<WallFace>& faces, std::vector<FrameFace>& frameFaces,
+                  const WallFrame& frame) {
     std::ranges::stable_sort(faces, {}, &WallFace::mColour);
+    std::ranges::stable_sort(frameFaces, {}, &FrameFace::mColour);
     FacadeMesh mesh;
     mesh.mPoints.reserve(faces.size() * 4);
     mesh.mTriangles.reserve(faces.size() * 2);
-    for (const WallFace& face : faces) {
-        if (mesh.mParts.empty() || mesh.mParts.back().mColour != face.mColour) {
-            mesh.mParts.push_back(FacadePart{.mColour = face.mColour,
-                                             .mFirstPoint = mesh.mPoints.size(),
-                                             .mFirstTriangle = mesh.mTriangles.size()});
+    std::size_t next = 0;
+    std::vector<std::array<float, 3>> positions;
+    const auto addFrameFacesBefore = [&](std::size_t colour) {
+        for (; next < frameFaces.size() && frameFaces[next].mColour < colour; ++next) {
+            const FrameFace& face = frameFaces[next];
+            positions.clear();
+            for (const WallPoint& corner : face.mCorners) {
+                positions.push_back(frame.PositionOf(corner));
+            }
+            const std::array<double, 3> normal = frame.DirectionOf(face.mNormal);
+            AddToMesh(mesh, face.mColour, positions,
+                      {static_cast<float>(normal[0]), static_cast<float>(normal[1]),
+                       static_cast<float>(normal[2])});
         }
-        const auto first = static_cast<std::uint32_t>(mesh.mPoints.size());
-        const std::array<float, 3> normal = frame.NormalOf(face.mSide);
-        for (const WallPoint& corner : face.mCorners) {
-            mesh.mPoints.push_back(
-                MeshPoint{.mPosition = frame.PositionOf(corner), .mNormal = normal});
+    };
+    for (std::size_t i = 0; i < faces.size(); ++i) {
+        const WallFace& face = faces[i];
+        addFrameFacesBefore(face.mColour);
+        const std::array<std::array<float, 3>, 4> corners = {
+            frame.PositionOf(face.mCorners[0]), frame.PositionOf(face.mCorners[1]),
+            frame.PositionOf(face.mCorners[2]), frame.PositionOf(face.mCorners[3])};
+        AddToMesh(mesh, face.mColour, corners, frame.NormalOf(face.mSide));
+        // The faces of bays in this colour follow the last of the others.
+        if (i + 1 == faces.size() || faces[i + 1].mColour != face.mColour) {
+            addFrameFacesBefore(face.mColour + 1);
         }
-        mesh.mTriangles.push_back({first, first + 1, first + 2});
-        mesh.mTriangles.push_back({first, first + 2, first + 3});
-        FacadePart& part = mesh.mParts.back();
-        part.mPointCount += 4;
-        part.mTriangleCount += 2;
     }
+    addFrameFacesBefore(Colours().size());
     return mesh;
 }
 
@@ -174,7 +232,9 @@ Result<FacadeMesh> MakeFacade(const FacadeWall& wall, Evaluator& evaluator,
             CarryOutRules(*rule, whole, "wall", evaluator, kind, place, surface)) {
         return Unexpected(std::move(*error));
     }
-    return MeshOf(surface.Faces(), frame);
+    std::vector<WallFace>& faces = surface.Faces();
+    std::vector<FrameFace>& frameFaces = surface.FrameFaces();
+    return MeshOf(faces, frameFaces, frame);
 }
 
 } // namespace CityGrammar::Detail

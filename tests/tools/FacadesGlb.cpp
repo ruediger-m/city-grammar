@@ -5,11 +5,12 @@
 //
 //     out/build/linux/tests/city-grammar-facades-glb facades.glb
 //
-// With `pictures` and a beginning of a path after the file, it also draws the walls from the front
-// as Plans, with metres along the wall in place of east and metres up in place of north, into
-// three PNG files: <beginning>-plain.png with the plain walls only, <beginning>-full.png and
-// <beginning>-simpler.png. With `time`, it says how long 10,000 walls like the wall of the ticket
-// take on one thread.
+// With `pictures` and a beginning of a path after the file, it also draws the walls with metres to
+// the right and metres up, from the front into three PNG files: <beginning>-plain.png with the
+// plain walls only, <beginning>-full.png and <beginning>-simpler.png; and from the side, the east,
+// each wall in a room of its own, into <beginning>-side-plain.png, <beginning>-side-full.png and
+// <beginning>-side-simpler.png. With `time`, it says how long 10,000 walls like the wall of the
+// ticket take on one thread.
 //
 //     out/build/linux/tests/city-grammar-facades-glb facades.glb pictures /tmp/facades time
 
@@ -153,61 +154,64 @@ GlbScene SceneOf(const std::vector<MadeWall>& walls) {
     return scene;
 }
 
-// The walls from the front, side by side, in `detail`: the faces that look out, the nearer over
-// the further. With LevelOfDetail::WallsAndRoofs, the plain walls only.
-CityGrammar::Plan PictureOf(const std::vector<MadeWall>& walls, LevelOfDetail detail) {
-    CityGrammar::Plan plan;
-    plan.mPaper = {.mRed = 0xEE, .mGreen = 0xEE, .mBlue = 0xEA};
-    double eastM = 0.0;
+// How wide the room for each wall is in a picture from the side, in metres.
+constexpr double kSideSlotM = 8.0;
+// How far into its building the plain wall reaches in a picture from the side, in metres.
+constexpr double kWallThicknessM = 0.4;
+
+// Adds the rectangle from `a` over `b` to `c` and the fourth corner, in metres x east, y up and
+// z south, as two triangles of `colour` with `normal`, to `seen` as `view` sees it, moved
+// `offsetM` to the right.
+void SeeRectangle(FacadeTools::View view, double offsetM, const std::array<float, 3>& a,
+                  const std::array<float, 3>& b, const std::array<float, 3>& c,
+                  const std::array<float, 3>& normal, CityGrammar::Rgb8 colour,
+                  std::vector<FacadeTools::Seen>& seen) {
+    const std::array<float, 3> d = {a[0] + c[0] - b[0], a[1] + c[1] - b[1], a[2] + c[2] - b[2]};
+    (void)FacadeTools::See(view, offsetM, {a, b, c}, normal, colour, seen);
+    (void)FacadeTools::See(view, offsetM, {a, c, d}, normal, colour, seen);
+}
+
+// The walls as `view` sees them, in `detail`, with metres to the right and up: from the front side
+// by side, from the side each in a room of its own, kSideSlotM wide. With
+// LevelOfDetail::WallsAndRoofs, the plain walls only.
+CityGrammar::PlanImage PictureOf(const std::vector<MadeWall>& walls, FacadeTools::View view,
+                                 LevelOfDetail detail) {
+    const bool front = view == FacadeTools::View::Front;
+    std::vector<FacadeTools::Seen> seen;
+    double offsetM = 0.0;
     double highestM = 0.0;
     for (const MadeWall& wall : walls) {
         const Example& example = wall.mExample;
-        const double westM = eastM;
-        FacadeTools::AddArea(plan, Colours()[example.mLook.mWallColour].mRgb,
-                             {{westM, 0.0},
-                              {westM + example.mLengthM, 0.0},
-                              {westM + example.mLengthM, example.mEavesM},
-                              {westM, example.mEavesM}});
+        const auto lengthM = static_cast<float>(example.mLengthM);
+        const auto eavesM = static_cast<float>(example.mEavesM);
+        const auto thicknessM = static_cast<float>(kWallThicknessM);
+        const CityGrammar::Rgb8 wallColour = Colours()[example.mLook.mWallColour].mRgb;
+        // From the side, the plain wall stands kGapM / 2 into the room of its wall.
+        const double wallOffsetM = front ? offsetM : offsetM + (kGapM / 2.0);
+        SeeRectangle(view, wallOffsetM, {0.0F, 0.0F, 0.0F}, {lengthM, 0.0F, 0.0F},
+                     {lengthM, eavesM, 0.0F}, {0.0F, 0.0F, 1.0F}, wallColour, seen);
+        SeeRectangle(view, wallOffsetM, {lengthM, 0.0F, 0.0F}, {lengthM, 0.0F, -thicknessM},
+                     {lengthM, eavesM, -thicknessM}, {1.0F, 0.0F, 0.0F}, wallColour, seen);
         highestM = std::max(highestM, example.mEavesM);
-        eastM += example.mLengthM + kGapM;
-        if (detail == LevelOfDetail::WallsAndRoofs) {
-            continue;
-        }
-        const FacadeMesh& mesh = detail == LevelOfDetail::Full ? wall.mFull : wall.mSimpler;
-        // Each face has four points of its own. Those that look out, from the back to the front.
-        std::vector<std::pair<float, std::size_t>> faces;
-        for (const FacadePart& part : mesh.mParts) {
-            for (std::size_t p = part.mFirstPoint; p < part.mFirstPoint + part.mPointCount;
-                 p += 4) {
-                if (mesh.mPoints[p].mNormal[2] > 0.5F) {
-                    faces.emplace_back(mesh.mPoints[p].mPosition[2], p);
+        if (detail != LevelOfDetail::WallsAndRoofs) {
+            const FacadeMesh& mesh = detail == LevelOfDetail::Full ? wall.mFull : wall.mSimpler;
+            for (const FacadePart& part : mesh.mParts) {
+                for (std::size_t t = part.mFirstTriangle;
+                     t < part.mFirstTriangle + part.mTriangleCount; ++t) {
+                    const auto& triangle = mesh.mTriangles[t];
+                    const std::optional<double> highM = FacadeTools::See(
+                        view, wallOffsetM,
+                        {mesh.mPoints[triangle[0]].mPosition, mesh.mPoints[triangle[1]].mPosition,
+                         mesh.mPoints[triangle[2]].mPosition},
+                        mesh.mPoints[triangle[0]].mNormal, Colours()[part.mColour].mRgb, seen);
+                    highestM = std::max(highestM, highM.value_or(highestM));
                 }
             }
         }
-        std::ranges::stable_sort(faces, {}, &std::pair<float, std::size_t>::first);
-        for (const auto& [out, first] : faces) {
-            const FacadePart* part = nullptr;
-            for (const FacadePart& candidate : mesh.mParts) {
-                if (first >= candidate.mFirstPoint &&
-                    first < candidate.mFirstPoint + candidate.mPointCount) {
-                    part = &candidate;
-                }
-            }
-            std::vector<CityGrammar::Point> ring;
-            for (std::size_t p = first; p < first + 4; ++p) {
-                ring.push_back({westM + static_cast<double>(mesh.mPoints[p].mPosition[0]),
-                                static_cast<double>(mesh.mPoints[p].mPosition[1])});
-            }
-            FacadeTools::AddArea(plan, Colours()[part != nullptr ? part->mColour : 0].mRgb, ring);
-        }
+        offsetM += front ? example.mLengthM + kGapM : kSideSlotM;
     }
-    plan.mArea = {
-        .mEast = -kGapM / 2.0, .mNorth = -1.0, .mWidthM = eastM, .mHeightM = highestM + 2.0};
-    return plan;
-}
-
-void WritePicture(const CityGrammar::Plan& plan, const std::string& path) {
-    FacadeTools::WritePng(CityGrammar::RasterisePlan(plan, kPicturePx), path);
+    return FacadeTools::DrawSeen(seen, front ? -kGapM / 2.0 : 0.0, -1.0, offsetM, highestM + 2.0,
+                                 kPicturePx);
 }
 
 // Makes 10,000 walls like the wall of the ticket, each with an Evaluator of its own as each
@@ -241,9 +245,16 @@ int Run(const std::vector<std::string>& arguments) {
     for (std::size_t i = 2; i < arguments.size(); ++i) {
         if (arguments[i] == "pictures" && i + 1 < arguments.size()) {
             const std::string& beginning = arguments[++i];
-            WritePicture(PictureOf(walls, LevelOfDetail::WallsAndRoofs), beginning + "-plain.png");
-            WritePicture(PictureOf(walls, LevelOfDetail::Full), beginning + "-full.png");
-            WritePicture(PictureOf(walls, LevelOfDetail::Simpler), beginning + "-simpler.png");
+            for (const auto& [view, name] : {std::pair{FacadeTools::View::Front, ""},
+                                             std::pair{FacadeTools::View::Side, "-side"}}) {
+                const std::string start = beginning + name;
+                FacadeTools::WritePng(PictureOf(walls, view, LevelOfDetail::WallsAndRoofs),
+                                      start + "-plain.png");
+                FacadeTools::WritePng(PictureOf(walls, view, LevelOfDetail::Full),
+                                      start + "-full.png");
+                FacadeTools::WritePng(PictureOf(walls, view, LevelOfDetail::Simpler),
+                                      start + "-simpler.png");
+            }
         } else if (arguments[i] == "time") {
             TimeWalls();
         } else {

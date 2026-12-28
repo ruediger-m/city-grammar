@@ -2,6 +2,7 @@
 
 #include "RuleFileChecks.hpp"
 #include "Rules/Colours.hpp"
+#include "Rules/Facts.hpp"
 #include "Rules/Notation.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -36,6 +37,7 @@ using CityGrammar::Detail::RoofNames;
 using CityGrammar::Detail::RuleDefinition;
 using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::RuleKind;
+using CityGrammar::Detail::Shapes;
 using CityGrammar::Detail::Shares;
 using CityGrammar::Detail::SideKind;
 using CityGrammar::Detail::SizeKind;
@@ -1402,8 +1404,8 @@ TEST(RuleFile, NamesTheTowerTopsInTheOrderOfTowerTop) {
 
 TEST(RuleFile, AcceptsEveryPartOfWallsAndRoofsInBuildings) {
     const std::vector<std::string_view> parts = {
-        "Plain",   "Door",    "Gateway", "ShutteredWindow", "TimberWindow", "TimberWall",
-        "Balcony", "Cornice", "Band",    "Dormer",          "Chimney",      "SolarPanels"};
+        "Plain",   "Door", "Gateway", "ShutteredWindow", "TimberWindow", "TimberWall", "Balcony",
+        "Cornice", "Band", "Dormer",  "Chimney",         "SolarPanels",  "Bay"};
     for (const std::string_view part : parts) {
         const std::string changed =
             Replace(kSmall, "Floor = \"across { repeat 2.5: Window }\"",
@@ -1592,6 +1594,27 @@ TEST(RuleFile, KeepsTheRoofPartsOutOfPlacement) {
     const std::string dormer = Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
                                        "Lot = \"back { 12: Front | rest: Dormer }\"");
     ExpectMistake(dormer, Find(dormer, "Dormer"), "`Dormer` can't be used here");
+}
+
+TEST(RuleFile, ReadsABayInPlacementAndInBuildings) {
+    const std::string bay = Replace(Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
+                                            "Lot = \"back { 12: Front | 3: Bay | rest: Green }\""),
+                                    "Floor = \"across { repeat 2.5: Window }\"",
+                                    "Floor = \"across { rest: Plain | 3: Bay | rest: Plain }\"");
+    const Result<RuleFile> read = ReadRuleFile(bay);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage;
+    const DistrictKind& town = read->mDistrictKinds.at(0);
+    const RuleDefinition* floor = FindRule(town.mBuildingsRules, "Floor");
+    ASSERT_NE(floor, nullptr);
+    const auto& inBuildings = floor->mCases.at(0).mDo.mValue.mParts.at(1).mShape;
+    EXPECT_EQ(inBuildings.mKind, NameKind::Shape);
+    ASSERT_LT(inBuildings.mIndex, Shapes().size());
+    EXPECT_EQ(Shapes()[inBuildings.mIndex].mName, "Bay");
+    const RuleDefinition* lot = FindRule(town.mPlacementRules, "Lot");
+    ASSERT_NE(lot, nullptr);
+    const auto& inPlacement = lot->mCases.at(0).mDo.mValue.mParts.at(1).mShape;
+    EXPECT_EQ(inPlacement.mKind, NameKind::Shape);
+    EXPECT_EQ(inPlacement.mIndex, inBuildings.mIndex);
 }
 
 TEST(RuleFile, RejectsMistakesInAChurchTower) {
