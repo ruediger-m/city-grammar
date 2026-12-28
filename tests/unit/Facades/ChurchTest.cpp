@@ -87,7 +87,7 @@ double Rounded(double metres) {
 
 TEST(ChurchChecks, RejectABodyWithAHoleAboveItsBottom) {
     ChurchBody body;
-    const std::array<CityGrammar::Detail::FlatPoint, 4> square = {
+    const std::array<CityGrammar::Detail::GroundPoint, 4> square = {
         {{0.0, 0.0}, {1.0, 0.0}, {1.0, 1.0}, {0.0, 1.0}}};
     CityGrammar::Detail::AddWalls(0, square, 0.0, 1.0, body.mFaces);
     CityGrammar::Detail::AddPyramid(0, square, 1.0, {0.5, 0.5, 2.0}, body.mFaces);
@@ -98,7 +98,7 @@ TEST(ChurchChecks, RejectABodyWithAHoleAboveItsBottom) {
 
 TEST(ChurchChecks, RejectABodyThatLooksInwards) {
     ChurchBody body;
-    const std::array<CityGrammar::Detail::FlatPoint, 4> clockwise = {
+    const std::array<CityGrammar::Detail::GroundPoint, 4> clockwise = {
         {{0.0, 0.0}, {0.0, 1.0}, {1.0, 1.0}, {1.0, 0.0}}};
     CityGrammar::Detail::AddWalls(0, clockwise, 0.0, 1.0, body.mFaces);
     CityGrammar::Detail::AddPyramid(0, clockwise, 1.0, {0.5, 0.5, 0.5}, body.mFaces);

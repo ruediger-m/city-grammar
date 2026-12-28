@@ -24,6 +24,10 @@ add_executable(
     unit/Facades/FacadeChecks.hpp
     unit/Facades/FacadeShapesTest.cpp
     unit/Facades/FacadeTest.cpp
+    unit/Facades/FaceMeshTest.cpp
+    unit/Facades/GablesAndRoofTest.cpp
+    unit/Facades/RoofSideTest.cpp
+    unit/Facades/WholeBuildings.hpp
     unit/Export/GlbChecks.hpp
     unit/Export/GlbChecksTest.cpp
     unit/Export/GlbTest.cpp
@@ -75,6 +79,7 @@ add_executable(
     unit/Rules/NotationTest.cpp
     unit/Rules/RuleFileChecks.hpp
     unit/Rules/RuleFileTest.cpp
+    unit/Rules/SlidersTest.cpp
     unit/Rules/SuggestionTest.cpp
     unit/Rules/Utf8Test.cpp
     unit/SvgTest.cpp
@@ -149,10 +154,25 @@ city_grammar_compiler_settings(city-grammar-buildings-glb)
 # at by hand, and with `pictures` draws them from the front as PNG files. With `time`, it says how
 # long 10,000 walls take. Not a test: city-grammar-facades-glb <file.glb> [pictures <beginning>]
 # [time].
-add_executable(city-grammar-facades-glb tools/FacadesGlb.cpp unit/Facades/ExampleWalls.hpp)
+add_executable(
+    city-grammar-facades-glb tools/FacadesGlb.cpp tools/FacadeTools.hpp unit/Facades/ExampleWalls.hpp
+)
 target_include_directories(city-grammar-facades-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-facades-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-facades-glb)
+
+# Writes the buildings of the tests of gables and roofs into one GLB file, whole, to look at by
+# hand, and with `pictures` draws them from the front and the side as PNG files. With `time`, it
+# says how long the gables and roofs of 10,000 buildings take. Not a test:
+# city-grammar-whole-buildings-glb <file.glb> [pictures <beginning>] [time].
+add_executable(
+    city-grammar-whole-buildings-glb tools/WholeBuildingsGlb.cpp tools/FacadeTools.hpp
+        unit/Facades/WholeBuildings.hpp
+        unit/Facades/ExampleWalls.hpp unit/Buildings/ExampleBuildings.hpp
+)
+target_include_directories(city-grammar-whole-buildings-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-whole-buildings-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-whole-buildings-glb)
 
 # Writes the churches of the tests, each with each top, and a town hall with its turret into one
 # GLB file, to look at by hand, and with `pictures` draws them from the front and the side as PNG

@@ -3,6 +3,7 @@
 #include "Basics/Assert.hpp"
 #include "Buildings/BuildingMesh.hpp"
 #include "Facades/Facade.hpp"
+#include "Facades/FacadeShapes.hpp"
 #include "Facades/Solids.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Int128.hpp"
@@ -91,7 +92,7 @@ constexpr double kRoundArchShare = 0.5;
 constexpr double kPointedArchShare = 0.85;
 constexpr double kBorderM = 0.18;
 constexpr double kBorderOutM = 0.03;
-constexpr double kPaneOutM = 0.05;
+constexpr double kWindowPaneOutM = 0.05;
 constexpr double kSimplerPaneOutM = 0.03;
 // The least a window leaves to the corner of its wall.
 constexpr double kCornerGapM = 0.2;
@@ -147,28 +148,28 @@ constexpr std::int64_t kSquareGu = 2;
 // How much of a unit vector a direction must share with another to run along it.
 constexpr double kAlongShare = 0.5;
 
-double Dot(const FlatPoint& a, const FlatPoint& b) noexcept {
+double Dot(const GroundPoint& a, const GroundPoint& b) noexcept {
     return (a.mEast * b.mEast) + (a.mNorth * b.mNorth);
 }
 
-FlatPoint Minus(const FlatPoint& a, const FlatPoint& b) noexcept {
+GroundPoint Minus(const GroundPoint& a, const GroundPoint& b) noexcept {
     return {.mEast = a.mEast - b.mEast, .mNorth = a.mNorth - b.mNorth};
 }
 
-FlatPoint Unit(const FlatPoint& v) noexcept {
+GroundPoint Unit(const GroundPoint& v) noexcept {
     const double length = std::sqrt(Dot(v, v));
     CITY_GRAMMAR_ASSERT(length > 0.0, "a direction has a length");
     return {.mEast = v.mEast / length, .mNorth = v.mNorth / length};
 }
 
 // The direction turned left by a right angle.
-FlatPoint Left(const FlatPoint& v) noexcept {
+GroundPoint Left(const GroundPoint& v) noexcept {
     return {.mEast = -v.mNorth, .mNorth = v.mEast};
 }
 
 // The point `alongM` along `u` and `leftM` along `n` from `origin`.
-FlatPoint Offset(const FlatPoint& origin, const FlatPoint& u, double alongM, const FlatPoint& n,
-                 double leftM) noexcept {
+GroundPoint Offset(const GroundPoint& origin, const GroundPoint& u, double alongM,
+                   const GroundPoint& n, double leftM) noexcept {
     return {.mEast = origin.mEast + (alongM * u.mEast) + (leftM * n.mEast),
             .mNorth = origin.mNorth + (alongM * u.mNorth) + (leftM * n.mNorth)};
 }
@@ -249,13 +250,13 @@ private:
     [[nodiscard]] bool Full() const noexcept { return mDetail == LevelOfDetail::Full; }
     [[nodiscard]] bool Village() const noexcept { return mSize == ChurchSize::Village; }
 
-    [[nodiscard]] FlatPoint FlatOf(const GridPoint& point) const noexcept {
+    [[nodiscard]] GroundPoint FlatOf(const GridPoint& point) const noexcept {
         return {.mEast = GuToMetres(point.mEast - mChurch.mZero.mEast),
                 .mNorth = GuToMetres(point.mNorth - mChurch.mZero.mNorth)};
     }
 
     // Where along the church a point lies, in metres from the middle of the tower.
-    [[nodiscard]] double AlongChurch(const FlatPoint& point) const noexcept {
+    [[nodiscard]] double AlongChurch(const GroundPoint& point) const noexcept {
         return Dot(Minus(point, mTowerMiddle), mAlong);
     }
 
@@ -264,15 +265,16 @@ private:
     void FindTowerFrame() {
         const Ring& tower = mChurch.mTower;
         CITY_GRAMMAR_ASSERT(tower.size() == 4, "the tower has 4 corners");
-        std::array<FlatPoint, 4> corners{};
+        std::array<GroundPoint, 4> corners{};
         for (std::size_t i = 0; i < 4; ++i) {
             corners.at(i) = FlatOf(tower.at(i));
             mTowerMiddle.mEast += corners.at(i).mEast / 4.0;
             mTowerMiddle.mNorth += corners.at(i).mNorth / 4.0;
         }
         // The first and third sides run opposite ways, as do the second and fourth.
-        const FlatPoint first = Minus(Minus(corners[1], corners[0]), Minus(corners[3], corners[2]));
-        const FlatPoint second =
+        const GroundPoint first =
+            Minus(Minus(corners[1], corners[0]), Minus(corners[3], corners[2]));
+        const GroundPoint second =
             Minus(Minus(corners[2], corners[1]), Minus(corners[0], corners[3]));
         // Sides that differ by the rounding of their corners only are as long, and their average
         // is nearest to the length before the rounding.
@@ -282,20 +284,21 @@ private:
                          ? (firstM + secondM) / 4.0
                          : std::min(firstM, secondM) / 2.0;
         // The second side runs to the left of the first.
-        const FlatPoint firstUnit = Unit(first);
-        const FlatPoint secondUnit = Unit(second);
-        const FlatPoint axis = Unit({.mEast = firstUnit.mEast + secondUnit.mNorth,
-                                     .mNorth = firstUnit.mNorth - secondUnit.mEast});
+        const GroundPoint firstUnit = Unit(first);
+        const GroundPoint secondUnit = Unit(second);
+        const GroundPoint axis = Unit({.mEast = firstUnit.mEast + secondUnit.mNorth,
+                                       .mNorth = firstUnit.mNorth - secondUnit.mEast});
         // Along the church is the way along a side that points most to the nave.
-        FlatPoint nave{};
+        GroundPoint nave{};
         const Ring& outline = mChurch.mNaveAndChoir;
         for (const GridPoint& point : outline) {
             nave.mEast += FlatOf(point).mEast / static_cast<double>(outline.size());
             nave.mNorth += FlatOf(point).mNorth / static_cast<double>(outline.size());
         }
-        const FlatPoint toNave = Minus(nave, mTowerMiddle);
+        const GroundPoint toNave = Minus(nave, mTowerMiddle);
         mAlong = axis;
-        for (const FlatPoint& candidate : {Left(axis), Left(Left(axis)), Left(Left(Left(axis)))}) {
+        for (const GroundPoint& candidate :
+             {Left(axis), Left(Left(axis)), Left(Left(Left(axis)))}) {
             if (Dot(candidate, toNave) > Dot(mAlong, toNave)) {
                 mAlong = candidate;
             }
@@ -334,8 +337,8 @@ private:
 
     // Whether an edge of a ring runs along the church.
     [[nodiscard]] bool RunsAlong(const Ring& ring, std::size_t edge) const noexcept {
-        const FlatPoint start = FlatOf(ring[edge]);
-        const FlatPoint end = FlatOf(ring[(edge + 1) % ring.size()]);
+        const GroundPoint start = FlatOf(ring[edge]);
+        const GroundPoint end = FlatOf(ring[(edge + 1) % ring.size()]);
         return std::abs(Dot(Unit(Minus(end, start)), mAlong)) >= kAlongShare;
     }
 
@@ -401,7 +404,7 @@ private:
         for (const Ring& arm : mChurch.mArms) {
             std::vector<std::pair<double, GridPoint>> corners;
             for (const GridPoint& point : arm) {
-                const FlatPoint at = Minus(FlatOf(point), mTowerMiddle);
+                const GroundPoint at = Minus(FlatOf(point), mTowerMiddle);
                 corners.emplace_back(Dot(at, mAcross), point);
             }
             // Ties, as between the two far corners of an arm along the grid, are broken by the
@@ -467,12 +470,12 @@ private:
         case TowerTop::SaddleRoof: {
             const std::size_t roof = mChurch.mLook.mRoofColour;
             const auto at = [&](std::size_t i) {
-                const FlatPoint& corner = mTowerSquare.at(i);
+                const GroundPoint& corner = mTowerSquare.at(i);
                 return SpacePoint{corner.mEast, corner.mNorth, topM};
             };
             const double ridgeM = topM + (kSaddleRoofSlope * a);
-            const FlatPoint backEnd = Offset(mTowerMiddle, mAlong, -a, mAcross, 0.0);
-            const FlatPoint frontEnd = Offset(mTowerMiddle, mAlong, a, mAcross, 0.0);
+            const GroundPoint backEnd = Offset(mTowerMiddle, mAlong, -a, mAcross, 0.0);
+            const GroundPoint frontEnd = Offset(mTowerMiddle, mAlong, a, mAcross, 0.0);
             const SpacePoint back{backEnd.mEast, backEnd.mNorth, ridgeM};
             const SpacePoint front{frontEnd.mEast, frontEnd.mNorth, ridgeM};
             tower.mFaces.push_back(ConvexFace(roof, {at(0), at(1), front, back}));
@@ -491,7 +494,7 @@ private:
         case TowerTop::Spire:
             if (gables) {
                 std::vector<SpacePoint> flat;
-                for (const FlatPoint& corner : mTowerSquare) {
+                for (const GroundPoint& corner : mTowerSquare) {
                     flat.push_back({corner.mEast, corner.mNorth, topM});
                 }
                 tower.mFaces.push_back(ConvexFace(top, std::move(flat)));
@@ -568,13 +571,13 @@ private:
 
     void MakeCornerTowers() {
         const double topM = mChurch.mTowerHeightM;
-        for (const FlatPoint& corner : mTowerSquare) {
-            const FlatPoint middle{
+        for (const GroundPoint& corner : mTowerSquare) {
+            const GroundPoint middle{
                 .mEast = corner.mEast + (kCornerTowerInShare * (mTowerMiddle.mEast - corner.mEast)),
                 .mNorth =
                     corner.mNorth + (kCornerTowerInShare * (mTowerMiddle.mNorth - corner.mNorth))};
             const double h = kCornerTowerHalfM;
-            const std::array<FlatPoint, 4> square = {
+            const std::array<GroundPoint, 4> square = {
                 Offset(middle, mAlong, -h, mAcross, -h), Offset(middle, mAlong, h, mAcross, -h),
                 Offset(middle, mAlong, h, mAcross, h), Offset(middle, mAlong, -h, mAcross, h)};
             const double wallsTopM = topM + kCornerTowerAboveM;
@@ -664,7 +667,7 @@ private:
              .mOn = on,
              .mClosed = false,
              .mFaces = {ConvexFace(ChurchColoursOf().mGlass,
-                                   arch(0.0, Full() ? kPaneOutM : kSimplerPaneOutM))}});
+                                   arch(0.0, Full() ? kWindowPaneOutM : kSimplerPaneOutM))}});
     }
 
     // The walls of `part` that windows stand on: of the nave those along the church, of the arms
@@ -725,7 +728,7 @@ private:
         }
     }
 
-    [[nodiscard]] static FlatPoint FlatOf(const BodyWall& wall, double alongM) noexcept {
+    [[nodiscard]] static GroundPoint FlatOf(const BodyWall& wall, double alongM) noexcept {
         const SpacePoint at = wall.At(alongM, 0.0, 0.0);
         return {.mEast = at.mEast, .mNorth = at.mNorth};
     }
@@ -769,7 +772,7 @@ private:
             AddWindow(ChurchPart::Tower, wall, sideM / 2.0, kBelowBellsFromShare * topM,
                       two ? kBelowBellsWideWindowM : kBelowBellsWindowM, kBelowBellsShare * topM);
             // Out is the right of along: the front faces away from the nave.
-            const FlatPoint out{.mEast = wall.mAlong.mNorth, .mNorth = -wall.mAlong.mEast};
+            const GroundPoint out{.mEast = wall.mAlong.mNorth, .mNorth = -wall.mAlong.mEast};
             if (Dot(out, mAlong) > -kAlongShare) {
                 continue;
             }
@@ -808,11 +811,11 @@ private:
     double mNaveSlope;
     // The tower: its middle, half its side, its square counter-clockwise, and the directions along
     // and across the church, the latter to the left.
-    FlatPoint mTowerMiddle{};
+    GroundPoint mTowerMiddle{};
     double mHalfSideM = 0.0;
-    std::array<FlatPoint, 4> mTowerSquare{};
-    FlatPoint mAlong{};
-    FlatPoint mAcross{};
+    std::array<GroundPoint, 4> mTowerSquare{};
+    GroundPoint mAlong{};
+    GroundPoint mAcross{};
     // Where the arms lie along the church, from the middle of the tower; none without arms.
     double mArmsFromM = 1e300;
     double mArmsToM = -1e300;

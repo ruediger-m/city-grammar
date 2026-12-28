@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Buildings/BuildingMesh.hpp"
+#include "Facades/SurfaceRules.hpp"
 #include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Rules/BuildingLook.hpp"
@@ -19,17 +20,6 @@
 // itself is MakeBuildingMesh's. Nothing calls this yet: the 3D buildings will, for each wall.
 
 namespace CityGrammar::Detail {
-
-/// How deep the rules of `buildings` may call each other on one wall. A Rule File that goes deeper
-/// has a mistake.
-inline constexpr std::size_t kMostFacadeRuleLevels = 64;
-
-/// How many parts the cuts may make on one wall. A Rule File that makes more has a mistake.
-inline constexpr std::size_t kMostPartsOnWall = 10'000;
-
-/// How much a cut on a wall may be too long and still fit, in grid units: the ends of a wall are
-/// rounded to the grid, as the corners of a Lot are for Placement.
-inline constexpr std::int64_t kFacadeRoundingGu = 2;
 
 /// How much a wall shows of what stands on it.
 enum class LevelOfDetail : std::uint8_t {

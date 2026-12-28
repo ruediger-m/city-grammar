@@ -3,6 +3,7 @@
 #include "Buildings/BuildingMesh.hpp"
 #include "Buildings/Gables.hpp"
 #include "Facades/Facade.hpp"
+#include "Facades/FacadeShapes.hpp"
 #include "Facades/Solids.hpp"
 #include "Roofs/RoofProfiles.hpp"
 
@@ -42,8 +43,8 @@ FacadeMesh MakeTownHallTurret(const Building& building, const BuildingMesh& mesh
     const auto east = static_cast<double>(ridge.mEast);
     const auto north = static_cast<double>(ridge.mNorth);
     const double length = std::sqrt((east * east) + (north * north));
-    const FlatPoint along{.mEast = east / length, .mNorth = north / length};
-    const FlatPoint across{.mEast = -along.mNorth, .mNorth = along.mEast};
+    const GroundPoint along{.mEast = east / length, .mNorth = north / length};
+    const GroundPoint across{.mEast = -along.mNorth, .mNorth = along.mEast};
     // The highest height of the roof, and the points at it that lie furthest apart along the ridge.
     double highestM = -1e300;
     for (const MeshPiece& piece : mesh.mPieces) {
@@ -53,9 +54,9 @@ FacadeMesh MakeTownHallTurret(const Building& building, const BuildingMesh& mesh
             }
         }
     }
-    std::optional<FlatPoint> first;
-    std::optional<FlatPoint> last;
-    const auto alongOf = [&along](const FlatPoint& point) {
+    std::optional<GroundPoint> first;
+    std::optional<GroundPoint> last;
+    const auto alongOf = [&along](const GroundPoint& point) {
         return (point.mEast * along.mEast) + (point.mNorth * along.mNorth);
     };
     for (const MeshPiece& piece : mesh.mPieces) {
@@ -64,8 +65,8 @@ FacadeMesh MakeTownHallTurret(const Building& building, const BuildingMesh& mesh
             if (!IsRoof(piece.mKind) || static_cast<double>(position[1]) < highestM - kAsHighM) {
                 continue;
             }
-            const FlatPoint point{.mEast = static_cast<double>(position[0]),
-                                  .mNorth = 0.0 - static_cast<double>(position[2])};
+            const GroundPoint point{.mEast = static_cast<double>(position[0]),
+                                    .mNorth = 0.0 - static_cast<double>(position[2])};
             if (!first.has_value() || alongOf(point) < alongOf(*first)) {
                 first = point;
             }
@@ -77,15 +78,15 @@ FacadeMesh MakeTownHallTurret(const Building& building, const BuildingMesh& mesh
     if (!first.has_value() || !last.has_value()) {
         return {};
     }
-    const FlatPoint middle{.mEast = (first->mEast + last->mEast) / 2.0,
-                           .mNorth = (first->mNorth + last->mNorth) / 2.0};
+    const GroundPoint middle{.mEast = (first->mEast + last->mEast) / 2.0,
+                             .mNorth = (first->mNorth + last->mNorth) / 2.0};
     const double half = kTurretSideM / 2.0;
     const auto corner = [&](double a, double b) {
-        return FlatPoint{.mEast = middle.mEast + (a * along.mEast) + (b * across.mEast),
-                         .mNorth = middle.mNorth + (a * along.mNorth) + (b * across.mNorth)};
+        return GroundPoint{.mEast = middle.mEast + (a * along.mEast) + (b * across.mEast),
+                           .mNorth = middle.mNorth + (a * along.mNorth) + (b * across.mNorth)};
     };
-    const std::array<FlatPoint, 4> square = {corner(-half, -half), corner(half, -half),
-                                             corner(half, half), corner(-half, half)};
+    const std::array<GroundPoint, 4> square = {corner(-half, -half), corner(half, -half),
+                                               corner(half, half), corner(-half, half)};
     const double topM = highestM + kAboveRoofM;
     std::vector<SolidFace> faces;
     AddWalls(ColourIndex("white"), square, highestM - kBelowRoofM, topM, faces);

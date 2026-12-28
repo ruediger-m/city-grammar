@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include <string_view>
 #include <vector>
 
 // Bodies made of flat faces in metres, and the mesh they become: what a church and the turret of a
@@ -23,7 +22,7 @@ struct SpacePoint {
 };
 
 /// A point or a direction on the ground, in metres east and north.
-struct FlatPoint {
+struct GroundPoint {
     double mEast = 0.0;
     double mNorth = 0.0;
 };
@@ -42,9 +41,9 @@ struct SolidFace {
 /// up from the ground, and out in front of it.
 struct BodyWall {
     /// Its start on the ground, in metres east and north of the zero point.
-    FlatPoint mStart;
+    GroundPoint mStart;
     /// Its direction, of unit length.
-    FlatPoint mAlong;
+    GroundPoint mAlong;
     /// Its length in metres.
     double mLengthM = 0.0;
 
@@ -54,7 +53,7 @@ struct BodyWall {
 
 /// The wall from `start` to `end`, in metres east and north, seen from the right of that line.
 /// Precondition: the two differ.
-[[nodiscard]] BodyWall WallBetween(FlatPoint start, FlatPoint end) noexcept;
+[[nodiscard]] BodyWall WallBetween(GroundPoint start, GroundPoint end) noexcept;
 
 /// A face of `colour` over the convex polygon `corners`, counter-clockwise as seen from outside,
 /// cut into a fan of triangles from its first corner. Precondition: it has at least three corners
@@ -63,13 +62,13 @@ struct BodyWall {
 
 /// Adds the upright walls of `colour` from `bottomM` to `topM` metres above the ground on every
 /// edge of `base`, a convex ring counter-clockwise as seen from above, to `faces`.
-void AddWalls(std::size_t colour, std::span<const FlatPoint> base, double bottomM, double topM,
+void AddWalls(std::size_t colour, std::span<const GroundPoint> base, double bottomM, double topM,
               std::vector<SolidFace>& faces);
 
 /// Adds a roof of `colour` from every edge of `base`, at `upM` metres, up to `tip`: one triangle on
 /// each edge, to `faces`. Precondition: `base` is a convex ring, counter-clockwise as seen from
 /// above, and `tip` lies above its inside.
-void AddPyramid(std::size_t colour, std::span<const FlatPoint> base, double upM,
+void AddPyramid(std::size_t colour, std::span<const GroundPoint> base, double upM,
                 const SpacePoint& tip, std::vector<SolidFace>& faces);
 
 /// Adds a box of `colour` to `faces`: on `wall`, from `leftM` to `rightM` along it, `bottomM` to
@@ -89,17 +88,13 @@ struct LatheRing {
 /// triangles to the last ring if its radius is 0. Four sides are parallel to `along`, a direction
 /// of unit length. Its bottom stays open. Preconditions: the rings go up, only the last may have a
 /// radius of 0, and two rings in a row don't have the same radius and height.
-void AddLathe(std::size_t colour, const FlatPoint& middle, const FlatPoint& along,
+void AddLathe(std::size_t colour, const GroundPoint& middle, const GroundPoint& along,
               std::span<const LatheRing> rings, std::vector<SolidFace>& faces);
 
 /// The faces of a building's mesh, the walls in `wallColour` and the roof in `roofColour`, with
 /// its positions as SpacePoints.
 [[nodiscard]] std::vector<SolidFace> FacesOf(const BuildingMesh& mesh, std::size_t wallColour,
                                              std::size_t roofColour);
-
-/// The index in Colours() of the colour called `name`. Precondition: the colour exists; otherwise
-/// it asserts, and returns 0 where asserts are off.
-[[nodiscard]] std::size_t ColourIndex(std::string_view name) noexcept;
 
 /// The faces as one mesh: one part for each colour, in the order of Colours(), with the faces in
 /// their order. Every face gets points of its own, with the normal of its plane, and positions of

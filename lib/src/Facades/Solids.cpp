@@ -9,9 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <span>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -52,7 +50,7 @@ SpacePoint BodyWall::At(double alongM, double upM, double outM) const noexcept {
             .mUp = upM};
 }
 
-BodyWall WallBetween(FlatPoint start, FlatPoint end) noexcept {
+BodyWall WallBetween(GroundPoint start, GroundPoint end) noexcept {
     const double east = end.mEast - start.mEast;
     const double north = end.mNorth - start.mNorth;
     const double length = std::sqrt((east * east) + (north * north));
@@ -71,11 +69,11 @@ SolidFace ConvexFace(std::size_t colour, std::vector<SpacePoint> corners) {
     return face;
 }
 
-void AddWalls(std::size_t colour, std::span<const FlatPoint> base, double bottomM, double topM,
+void AddWalls(std::size_t colour, std::span<const GroundPoint> base, double bottomM, double topM,
               std::vector<SolidFace>& faces) {
     for (std::size_t i = 0; i < base.size(); ++i) {
-        const FlatPoint& a = base[i];
-        const FlatPoint& b = base[(i + 1) % base.size()];
+        const GroundPoint& a = base[i];
+        const GroundPoint& b = base[(i + 1) % base.size()];
         faces.push_back(ConvexFace(colour, {{a.mEast, a.mNorth, bottomM},
                                             {b.mEast, b.mNorth, bottomM},
                                             {b.mEast, b.mNorth, topM},
@@ -83,11 +81,11 @@ void AddWalls(std::size_t colour, std::span<const FlatPoint> base, double bottom
     }
 }
 
-void AddPyramid(std::size_t colour, std::span<const FlatPoint> base, double upM,
+void AddPyramid(std::size_t colour, std::span<const GroundPoint> base, double upM,
                 const SpacePoint& tip, std::vector<SolidFace>& faces) {
     for (std::size_t i = 0; i < base.size(); ++i) {
-        const FlatPoint& a = base[i];
-        const FlatPoint& b = base[(i + 1) % base.size()];
+        const GroundPoint& a = base[i];
+        const GroundPoint& b = base[(i + 1) % base.size()];
         faces.push_back(
             ConvexFace(colour, {{a.mEast, a.mNorth, upM}, {b.mEast, b.mNorth, upM}, tip}));
     }
@@ -118,24 +116,24 @@ void AddBox(std::size_t colour, const BodyWall& wall, const std::array<double, 2
     }
 }
 
-void AddLathe(std::size_t colour, const FlatPoint& middle, const FlatPoint& along,
+void AddLathe(std::size_t colour, const GroundPoint& middle, const GroundPoint& along,
               std::span<const LatheRing> rings, std::vector<SolidFace>& faces) {
     // The corners lie at 22.5 degrees and every 45 degrees on from there, counter-clockwise from
     // `along`, so the sides between them face along, across and diagonally.
     const double root2 = std::sqrt(2.0);
     const double cosine = std::sqrt(2.0 + root2) / 2.0;
     const double sine = std::sqrt(2.0 - root2) / 2.0;
-    const std::array<FlatPoint, 8> turns = {{{cosine, sine},
-                                             {sine, cosine},
-                                             {-sine, cosine},
-                                             {-cosine, sine},
-                                             {-cosine, -sine},
-                                             {-sine, -cosine},
-                                             {sine, -cosine},
-                                             {cosine, -sine}}};
-    const FlatPoint left{.mEast = -along.mNorth, .mNorth = along.mEast};
+    const std::array<GroundPoint, 8> turns = {{{cosine, sine},
+                                               {sine, cosine},
+                                               {-sine, cosine},
+                                               {-cosine, sine},
+                                               {-cosine, -sine},
+                                               {-sine, -cosine},
+                                               {sine, -cosine},
+                                               {cosine, -sine}}};
+    const GroundPoint left{.mEast = -along.mNorth, .mNorth = along.mEast};
     const auto corner = [&](const LatheRing& ring, std::size_t i) {
-        const FlatPoint& turn = turns[i % turns.size()];
+        const GroundPoint& turn = turns[i % turns.size()];
         return SpacePoint{
             .mEast = middle.mEast +
                      (ring.mRadiusM * ((turn.mEast * along.mEast) + (turn.mNorth * left.mEast))),
@@ -184,12 +182,6 @@ std::vector<SolidFace> FacesOf(const BuildingMesh& mesh, std::size_t wallColour,
         faces.push_back(std::move(face));
     }
     return faces;
-}
-
-std::size_t ColourIndex(std::string_view name) noexcept {
-    const std::optional<std::size_t> index = FindColour(name);
-    CITY_GRAMMAR_ASSERT(index.has_value(), "the colour exists");
-    return index.value_or(0);
 }
 
 FacadeMesh MeshOfFaces(std::span<const SolidFace* const> faces) {
