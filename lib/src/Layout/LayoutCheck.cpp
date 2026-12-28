@@ -39,6 +39,12 @@ void Report(Mistakes& mistakes, Kind kind, ElementIndex first,
     mistakes.push_back({.mKind = kind, .mFirst = first, .mSecond = second});
 }
 
+// The District of `footprint`: that of its Lot's Block, by index, wherever it lies. The indices
+// have to be sound.
+std::uint32_t DistrictOf(const Layout& layout, const Footprint& footprint) {
+    return layout.mBlocks[layout.mLots[footprint.mLot].mBlock].mDistrict;
+}
+
 // The data.
 
 void CheckIndices(const Layout& layout, Mistakes& mistakes) {
@@ -400,8 +406,7 @@ void CheckBuildingsOnOthersLand(const Layout& layout, Mistakes& mistakes) {
         if (!streets.has_value() || CoversTooMuch(footprint.mOutline, streets->Near(bounds))) {
             Report(mistakes, Kind::BuildingOnStreet, At(LayoutElement::Footprint, i));
         }
-        const std::uint32_t phase =
-            layout.mDistricts[layout.mBlocks[layout.mLots[footprint.mLot].mBlock].mDistrict].mPhase;
+        const std::uint32_t phase = layout.mDistricts[DistrictOf(layout, footprint)].mPhase;
         for (std::size_t d = 0; d < layout.mDistricts.size(); ++d) {
             const District& district = layout.mDistricts[d];
             if (district.mPhase < phase && Touch(bounds, districtBounds[d]) &&
@@ -737,7 +742,7 @@ std::vector<LayoutMistake> CheckStoreys(const Layout& layout, const StoreysTable
         if (footprint.mPart != BuildingPart::MainBuilding || lot.mAmenity.has_value()) {
             continue;
         }
-        const std::uint32_t district = layout.mBlocks[lot.mBlock].mDistrict;
+        const std::uint32_t district = DistrictOf(layout, footprint);
         const std::optional<StoreysRange>& range = ranges[district];
         if (range.has_value() &&
             (footprint.mStoreys < range->mLowest || footprint.mStoreys > range->mHighest)) {
