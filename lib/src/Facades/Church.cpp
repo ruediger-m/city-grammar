@@ -8,7 +8,6 @@
 #include "Geometry/Int128.hpp"
 #include "Geometry/Predicates.hpp"
 #include "Roofs/RoofProfiles.hpp"
-#include "Rules/Colours.hpp"
 #include "Rules/RuleFile.hpp"
 
 #include <algorithm>
@@ -16,9 +15,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <span>
-#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -149,12 +146,6 @@ constexpr std::int64_t kOnLineGu = 2;
 constexpr std::int64_t kSquareGu = 2;
 // How much of a unit vector a direction must share with another to run along it.
 constexpr double kAlongShare = 0.5;
-
-std::size_t ColourIndex(std::string_view name) noexcept {
-    const std::optional<std::size_t> index = FindColour(name);
-    CITY_GRAMMAR_ASSERT(index.has_value(), "the colour exists");
-    return index.value_or(0);
-}
 
 double Dot(const FlatPoint& a, const FlatPoint& b) noexcept {
     return (a.mEast * b.mEast) + (a.mNorth * b.mNorth);

@@ -9,7 +9,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -182,6 +184,12 @@ std::vector<SolidFace> FacesOf(const BuildingMesh& mesh, std::size_t wallColour,
         faces.push_back(std::move(face));
     }
     return faces;
+}
+
+std::size_t ColourIndex(std::string_view name) noexcept {
+    const std::optional<std::size_t> index = FindColour(name);
+    CITY_GRAMMAR_ASSERT(index.has_value(), "the colour exists");
+    return index.value_or(0);
 }
 
 FacadeMesh MeshOfFaces(std::span<const SolidFace* const> faces) {

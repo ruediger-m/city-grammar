@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <vector>
 
 // Bodies made of flat faces in metres, and the mesh they become: what a church and the turret of a
@@ -95,6 +96,10 @@ void AddLathe(std::size_t colour, const FlatPoint& middle, const FlatPoint& alon
 /// its positions as SpacePoints.
 [[nodiscard]] std::vector<SolidFace> FacesOf(const BuildingMesh& mesh, std::size_t wallColour,
                                              std::size_t roofColour);
+
+/// The index in Colours() of the colour called `name`. Precondition: the colour exists; otherwise
+/// it asserts, and returns 0 where asserts are off.
+[[nodiscard]] std::size_t ColourIndex(std::string_view name) noexcept;
 
 /// The faces as one mesh: one part for each colour, in the order of Colours(), with the faces in
 /// their order. Every face gets points of its own, with the normal of its plane, and positions of

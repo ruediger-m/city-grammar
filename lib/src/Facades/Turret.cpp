@@ -1,19 +1,16 @@
 #include "Facades/Turret.hpp"
 
-#include "Basics/Assert.hpp"
 #include "Buildings/BuildingMesh.hpp"
 #include "Buildings/Gables.hpp"
 #include "Facades/Facade.hpp"
 #include "Facades/Solids.hpp"
 #include "Roofs/RoofProfiles.hpp"
-#include "Rules/Colours.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <optional>
-#include <string_view>
 #include <vector>
 
 namespace CityGrammar::Detail {
@@ -28,12 +25,6 @@ constexpr double kPyramidSlope = 2.2;
 // How much lower than the highest point of the roof a point may be and still be as high, in
 // metres: the mesh's points are `float`s.
 constexpr double kAsHighM = 0.001;
-
-std::size_t ColourIndex(std::string_view name) noexcept {
-    const std::optional<std::size_t> index = FindColour(name);
-    CITY_GRAMMAR_ASSERT(index.has_value(), "the colour exists");
-    return index.value_or(0);
-}
 
 bool IsRoof(PieceKind kind) noexcept {
     return kind != PieceKind::WallBelowEaves && kind != PieceKind::WallAboveEaves &&
