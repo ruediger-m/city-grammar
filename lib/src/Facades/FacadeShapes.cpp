@@ -82,6 +82,12 @@ struct Rect {
     }
 };
 
+// Whether `valueM` is at least `limitM`, both in metres, when up to kLimitRoundingM missing doesn't
+// count.
+bool Reaches(double valueM, double limitM) noexcept {
+    return limitM - valueM <= kLimitRoundingM;
+}
+
 std::size_t ColourIndex(std::string_view name) noexcept {
     const std::optional<std::size_t> index = FindColour(name);
     CITY_GRAMMAR_ASSERT(index.has_value(), "the colour exists");
@@ -208,14 +214,14 @@ private:
     [[nodiscard]] std::optional<Rect> WindowIn(const ShapePiece& piece) const noexcept {
         const double widthM =
             std::min(mSettings.mLook.mWindowWidthM, (piece.mRightM - piece.mLeftM) - kFreeWidthM);
-        if (widthM < kLeastOpeningWidthM) {
+        if (!Reaches(widthM, kLeastOpeningWidthM)) {
             return std::nullopt;
         }
         const double middleM = (piece.mLeftM + piece.mRightM) / 2.0;
         const double heightM = mSettings.mLook.mWindowHeightM;
         double bottomM = piece.mFloorM + mSettings.mLook.mWindowSillM;
         bottomM = std::min(bottomM, piece.mTopM - kWindowMarginM - heightM);
-        if (bottomM < piece.mBottomM + kWindowMarginM) {
+        if (!Reaches(bottomM, piece.mBottomM + kWindowMarginM)) {
             return std::nullopt;
         }
         return Rect{middleM - (widthM / 2.0), middleM + (widthM / 2.0), bottomM, bottomM + heightM};
@@ -233,7 +239,7 @@ private:
             return;
         }
         AddFront(frame, window.Grown(kWindowFrameM), kFrameOutM);
-        if (frame == mColours.mDarkFrame && window.WidthM() < kNarrowWindowM) {
+        if (frame == mColours.mDarkFrame && !Reaches(window.WidthM(), kNarrowWindowM)) {
             AddFront(mColours.mGlass, panes, kPaneOutM);
             return;
         }
@@ -241,7 +247,7 @@ private:
         const std::array<std::array<double, 2>, 2> columns = {
             {{panes.mLeftM, middleM - (kPaneGapM / 2.0)},
              {middleM + (kPaneGapM / 2.0), panes.mRightM}}};
-        const bool tall = frame == mColours.mWhiteFrame && window.HeightM() > kTallWindowM;
+        const bool tall = frame == mColours.mWhiteFrame && !Reaches(kTallWindowM, window.HeightM());
         const double cutM = window.mBottomM + (kTallCutShare * window.HeightM());
         for (const auto& [leftM, rightM] : columns) {
             if (tall) {
@@ -259,11 +265,13 @@ private:
     // they fit in `piece`.
     void AddShutters(const Rect& window, const ShapePiece& piece) {
         const double widthM = window.WidthM() / 2.0;
-        const double leftM = window.mLeftM - kShutterGapM - widthM;
-        const double rightM = window.mRightM + kShutterGapM + widthM;
-        if (leftM < piece.mLeftM || rightM > piece.mRightM) {
+        // The window stands in the middle of its piece, so both shutters fit or neither does.
+        if (!Reaches(piece.mRightM - piece.mLeftM,
+                     window.WidthM() + (2.0 * (kShutterGapM + widthM)))) {
             return;
         }
+        const double leftM = window.mLeftM - kShutterGapM - widthM;
+        const double rightM = window.mRightM + kShutterGapM + widthM;
         AddFront(mColours.mShutter,
                  {leftM, window.mLeftM - kShutterGapM, window.mBottomM, window.mTopM}, kPaneOutM);
         AddFront(mColours.mShutter,
@@ -290,7 +298,7 @@ private:
                  kTimberOutM);
         AddFront(mColours.mTimber, {innerLeftM, innerRightM, innerTopM, piece.mTopM}, kTimberOutM);
         const double sillM = piece.mFloorM + mSettings.mLook.mWindowSillM;
-        if (sillM - kRailM >= innerBottomM && sillM <= innerTopM) {
+        if (Reaches(sillM - kRailM, innerBottomM) && Reaches(innerTopM, sillM)) {
             if (window.has_value()) {
                 const Rect frame = window->Grown(kWindowFrameM);
                 AddFront(mColours.mTimber, {innerLeftM, frame.mLeftM, sillM - kRailM, sillM},
@@ -344,7 +352,7 @@ private:
         const double bottomM = piece.mBottomM + kDoorStartM;
         const double topM = std::min(bottomM + (kDoorShare * mSettings.mGroundFloorHeightM),
                                      piece.mTopM - kDoorTopMarginM);
-        if (widthM < kLeastOpeningWidthM || topM - bottomM < kLowestDoorM) {
+        if (!Reaches(widthM, kLeastOpeningWidthM) || !Reaches(topM - bottomM, kLowestDoorM)) {
             return;
         }
         const double middleM = (piece.mLeftM + piece.mRightM) / 2.0;
@@ -370,7 +378,7 @@ private:
     void AddShops(const ShapePiece& piece) {
         const Rect frame{piece.mLeftM + kShopSideM, piece.mRightM - kShopSideM,
                          piece.mFloorM + kShopBottomM, piece.mTopM - kShopTopM};
-        if (frame.WidthM() < kLeastShopM || frame.HeightM() < kLeastShopM) {
+        if (!Reaches(frame.WidthM(), kLeastShopM) || !Reaches(frame.HeightM(), kLeastShopM)) {
             return;
         }
         const std::size_t frameColour = mSettings.mLook.mFrameColour;
@@ -383,8 +391,9 @@ private:
             return;
         }
         AddFront(frameColour, frame, kFrameOutM);
-        const double panes =
-            std::ceil((inner.WidthM() + kShopPaneGapM) / (kWidestShopPaneM + kShopPaneGapM));
+        // Too wide by rounding only, it gets no pane more.
+        const double panes = std::ceil((inner.WidthM() - kLimitRoundingM + kShopPaneGapM) /
+                                       (kWidestShopPaneM + kShopPaneGapM));
         const auto count = static_cast<std::size_t>(std::max(panes, 1.0));
         const double paneM = (inner.WidthM() - (static_cast<double>(count - 1) * kShopPaneGapM)) /
                              static_cast<double>(count);
@@ -410,7 +419,7 @@ private:
             return;
         }
         AddWindow(tall);
-        if (piece.mStorey <= 1 || piece.mFloorM + kRailingTopM > piece.mTopM) {
+        if (piece.mStorey <= 1 || !Reaches(piece.mTopM, piece.mFloorM + kRailingTopM)) {
             return;
         }
         const double widthM = std::min(piece.mRightM - piece.mLeftM, kWidestBalconyM);

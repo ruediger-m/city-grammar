@@ -23,6 +23,10 @@ inline constexpr double kPaneOutM = 0.09;
 /// The shortest side a face may have, in metres. A shorter one is left out, so that no triangle
 /// is without an area as a `float`.
 inline constexpr double kLeastFaceSideM = 0.001;
+/// How much a Shape may miss one of its limits and still count as at it, in metres. Where a piece
+/// lies moves its sizes by the rounding of a `double`, so without this a Shape that only just fits
+/// would stand in one storey and be missing in the next.
+inline constexpr double kLimitRoundingM = 1e-6;
 
 /// A point in the frame of a wall, in metres: along it from its start, which is on the left as
 /// seen from outside, up from the ground, and out in front of it. The three turn as x, y and z do.

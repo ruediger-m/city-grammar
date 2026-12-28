@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,6 +20,7 @@ using CityGrammar::Detail::AddShape;
 using CityGrammar::Detail::BuildingLook;
 using CityGrammar::Detail::Colours;
 using CityGrammar::Detail::FaceSide;
+using CityGrammar::Detail::kLimitRoundingM;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::ShapePiece;
 using CityGrammar::Detail::ShapeSettings;
@@ -512,4 +514,97 @@ TEST(FacadeShapes, KeepsEveryShapeInsideItsPieceButTheSlabOfABalcony) {
         }
     }
     EXPECT_GT(checked, 200U);
+}
+
+// ---- Limits
+
+TEST(FacadeShapes, DecidesEveryLimitAlikeWhereverThePieceLies) {
+    // The piece numbered `i` of many side by side and above each other, whose sides are sums that
+    // a `double` rounds, each a little differently.
+    const auto piece = [](int i, double widthM, double heightM) {
+        const double leftM = i * 1.9;
+        const double bottomM = 3.5 + (i * 2.5);
+        return ShapePiece{.mLeftM = leftM,
+                          .mRightM = leftM + widthM,
+                          .mBottomM = bottomM,
+                          .mTopM = bottomM + heightM,
+                          .mFloorM = bottomM,
+                          .mStorey = 2};
+    };
+    const auto withLook = [](const BuildingLook& look) {
+        return Settings(LevelOfDetail::Full, true, look);
+    };
+    // A Shape in the piece numbered `i`, `beyondM` past one of its limits, and how many faces that
+    // look out it has in one colour at the limit and past it.
+    struct Limit {
+        std::string mName;
+        std::string_view mColour;
+        std::size_t mAtLimit = 0;
+        std::size_t mPastLimit = 0;
+        std::function<std::vector<WallFace>(int i, double beyondM)> mFaces;
+    };
+    const std::vector<Limit> limits = {
+        {"a window 0.45 wide", "white_frame", 1, 0,
+         [&](int i, double beyondM) { return Faces("Window", piece(i, 0.8 - beyondM, 3.5)); }},
+        {"a window 0.1 above the bottom", "white_frame", 1, 0,
+         [&](int i, double beyondM) {
+             return Faces("Window", piece(i, 3.0, 2.5 - beyondM),
+                          withLook(Look("white_frame", 1.0, 2.3)));
+         }},
+        {"shutters as wide as the piece", "shutter", 2, 0,
+         [&](int i, double beyondM) {
+             return Faces("ShutteredWindow", piece(i, 1.9 - beyondM, 3.5),
+                          withLook(Look("white_frame", 0.9, 1.25)));
+         }},
+        {"a window 1.7 high", "glass", 2, 4,
+         [&](int i, double beyondM) {
+             return Faces("Window", piece(i, 3.0, 3.5),
+                          withLook(Look("white_frame", 1.0, 1.7 + beyondM)));
+         }},
+        {"a window 1.7 wide", "glass", 2, 1,
+         [&](int i, double beyondM) {
+             return Faces("Window", piece(i, 3.0, 3.5),
+                          withLook(Look("dark_frame", 1.7 - beyondM, 1.4)));
+         }},
+        {"a rail on the bottom beam", "timber", 6, 5,
+         [&](int i, double beyondM) {
+             return Faces("TimberWall", piece(i, 3.0, 2.5),
+                          withLook(Look("white_frame", 1.0, 1.4, 0.35 - beyondM)));
+         }},
+        {"a rail under the top beam", "timber", 6, 5,
+         [&](int i, double beyondM) { return Faces("TimberWall", piece(i, 3.0, 1.03 - beyondM)); }},
+        {"a door 0.45 wide", "door", 1, 0,
+         [&](int i, double beyondM) { return Faces("Door", piece(i, 0.8 - beyondM, 3.5)); }},
+        {"a door 1.8 high under the top", "door", 1, 0,
+         [&](int i, double beyondM) { return Faces("Door", piece(i, 3.0, 2.05 - beyondM)); }},
+        {"a door 1.8 high in a low ground floor", "door", 1, 0,
+         [&](int i, double beyondM) {
+             ShapeSettings settings = Settings();
+             settings.mGroundFloorHeightM = 2.4 - (beyondM / 0.75);
+             return Faces("Door", piece(i, 3.0, 3.5), settings);
+         }},
+        {"a shop window 1 wide", "white_frame", 1, 0,
+         [&](int i, double beyondM) { return Faces("Shops", piece(i, 1.5 - beyondM, 3.5)); }},
+        {"a shop window 1 high", "white_frame", 1, 0,
+         [&](int i, double beyondM) { return Faces("Shops", piece(i, 3.0, 1.7 - beyondM)); }},
+        {"a shop pane 2.8 wide", "glass", 1, 2,
+         [&](int i, double beyondM) { return Faces("Shops", piece(i, 3.5 + beyondM, 3.5)); }},
+        {"a railing up to the top", "railing", 3, 0,
+         [&](int i, double beyondM) {
+             ShapePiece high = piece(i, 3.0, 3.55 - beyondM);
+             high.mFloorM = high.mBottomM + 2.5;
+             return Faces("Balcony", high);
+         }},
+    };
+    for (const Limit& limit : limits) {
+        for (int i = 0; i < 40; ++i) {
+            for (const double beyondM : {0.0, 0.5 * kLimitRoundingM}) {
+                EXPECT_EQ(Fronts(limit.mFaces(i, beyondM), limit.mColour).size(), limit.mAtLimit)
+                    << limit.mName << ", piece " << i << ", past by " << beyondM;
+            }
+            EXPECT_EQ(Fronts(limit.mFaces(i, 2.0 * kLimitRoundingM), limit.mColour).size(),
+                      limit.mPastLimit)
+                << limit.mName << ", piece " << i;
+        }
+    }
 }

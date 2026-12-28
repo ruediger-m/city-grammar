@@ -200,6 +200,21 @@ TEST(Facade, PutsARowOfWindowsInEveryUpperStorey) {
     EXPECT_EQ(checked, 24U);
 }
 
+TEST(Facade, GivesEveryWindowOfAVillageWallItsShutters) {
+    // A window 0.9 m wide with its shutters takes exactly the 1.9 m of its piece.
+    const std::optional<RuleFile> file =
+        ReadBuildings("StreetWall = \"across { repeat 1.9: ShutteredWindow | rest: Plain }\"");
+    ASSERT_TRUE(file.has_value());
+    const Heights heights{.mBaseM = 0.35, .mGroundFloorM = 2.6, .mStoreys = 1.0};
+    for (const std::size_t windows : {1U, 6U, 7U, 8U, 20U}) {
+        const double lengthM = (static_cast<double>(windows) * 1.9) + 0.6;
+        const FacadeMesh mesh = Made(*file, WallAlongEast(lengthM, heights.TopM()),
+                                     BuildingFacts(heights), Look("white_frame", 0.9, 1.25, 0.75));
+        EXPECT_EQ(FacesOf(mesh, "white_frame").size(), windows);
+        EXPECT_EQ(FacesOf(mesh, "shutter").size(), 2 * windows);
+    }
+}
+
 TEST(Facade, GivesASharedWallNothing) {
     EXPECT_TRUE(TicketMesh(LevelOfDetail::Full, EdgeSide::SharedWall).mTriangles.empty());
 }
