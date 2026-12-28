@@ -49,6 +49,10 @@ struct FactValues {
     /// every text that asks about a fact where it doesn't exist: asking for another is a mistake
     /// in our code.
     [[nodiscard]] const FactValue& Get(std::size_t fact) const noexcept;
+
+    /// The value of the fact called `name`. The fact exists and the place has it: anything else is
+    /// a mistake in our code.
+    [[nodiscard]] const FactValue& Get(std::string_view name) const noexcept;
 };
 
 /// Where a rule is applied: the indices of the elements around it, which key its rolls. What a

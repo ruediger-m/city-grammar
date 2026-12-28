@@ -4,7 +4,6 @@
 #include "Rules/CaseValues.hpp"
 #include "Rules/Colours.hpp"
 #include "Rules/Evaluation.hpp"
-#include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 
 #include <cstddef>
@@ -24,13 +23,6 @@ std::size_t ColourIndex(std::string_view name) noexcept {
     return index.value_or(0);
 }
 
-// The index in Facts() of the fact called `name`, which exists.
-std::size_t FactIndex(std::string_view name) noexcept {
-    const Fact* fact = FindFact(name);
-    CITY_GRAMMAR_ASSERT(fact != nullptr, "the fact exists");
-    return fact != nullptr ? static_cast<std::size_t>(fact - Facts().data()) : 0;
-}
-
 // The colour from `cases`, or `fallback` when none applies.
 std::size_t Colour(Evaluator& evaluator, const Cases<WordOrShares<std::size_t>>& cases,
                    std::string_view key, const FactValues& facts, const Place& place,
@@ -45,11 +37,11 @@ std::size_t Colour(Evaluator& evaluator, const Cases<WordOrShares<std::size_t>>&
 
 BuildingLook WorkOutBuildingLook(Evaluator& evaluator, const DistrictKind& kind,
                                  const FactValues& facts, const Place& place) noexcept {
-    const auto* roof = std::get_if<std::string>(&facts.Get(FactIndex("building.roof")));
+    const auto* roof = std::get_if<std::string>(&facts.Get("building.roof"));
     CITY_GRAMMAR_ASSERT(roof != nullptr, "`building.roof` is a word");
     const bool flat =
         roof != nullptr && *roof == RoofNames()[static_cast<std::size_t>(RoofKind::Flat)];
-    const auto* baseHeightM = std::get_if<double>(&facts.Get(FactIndex("building.base_height")));
+    const auto* baseHeightM = std::get_if<double>(&facts.Get("building.base_height"));
     CITY_GRAMMAR_ASSERT(baseHeightM != nullptr, "`building.base_height` is a number");
 
     BuildingLook look;
