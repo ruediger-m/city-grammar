@@ -30,6 +30,8 @@ target_sources(
         src/Facades/Facade.hpp
         src/Facades/FacadeShapes.cpp
         src/Facades/FacadeShapes.hpp
+        src/Geometry/Bounds.cpp
+        src/Geometry/Bounds.hpp
         src/Geometry/Clipper.cpp
         src/Geometry/Clipper.hpp
         src/Geometry/Grid.cpp
@@ -50,10 +52,14 @@ target_sources(
         src/Layout/Layout.hpp
         src/Layout/LayoutCheck.cpp
         src/Layout/LayoutCheck.hpp
+        src/Layout/LayoutHash.cpp
+        src/Layout/LayoutHash.hpp
         src/Layout/LayoutMeasures.cpp
         src/Layout/LayoutMeasures.hpp
         src/Layout/StreetLand.cpp
         src/Layout/StreetLand.hpp
+        src/Placement/DistrictPlacement.cpp
+        src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
         src/Placement/JoinLand.hpp
         src/Placement/LotFrame.cpp
