@@ -38,6 +38,10 @@ constexpr double kOnWallM = 0.001;
 // The shortest edge that a set-back floor keeps, in metres. Edges along one line of the outline,
 // moved inwards, leave shorter ones, which nobody sees.
 constexpr double kShortestFloorEdgeM = 0.001;
+// How far two edges of the outline must turn at a corner, as the sine of the angle, for the outer
+// lines of their strips to be cut where they cross. Edges that turn less are almost parallel, and
+// their lines would cross far away, so the strips end on the line halfway between them instead.
+constexpr double kLeastMitreTurn = 1e-9;
 
 // What a corner of a polygon seen from above says about the edge from it to the next corner.
 // For a strip: whether that edge lies on the outside, where the roof's rim or the plinth's face is.
@@ -240,7 +244,7 @@ private:
         const double widthM = mWidthsM[edge];
         const GroundPoint& out = mEdges[edge].mOut;
         const double turn = Cross(first.mOut, second.mOut);
-        if (mAlongLine[corner] || std::fabs(turn) < 1e-9) {
+        if (mAlongLine[corner] || std::fabs(turn) < kLeastMitreTurn) {
             // Both strips end on the line halfway between the two edges' directions.
             GroundPoint half = Plus(first.mOut, second.mOut);
             const double length = LengthOf(half);
