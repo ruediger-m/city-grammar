@@ -1590,13 +1590,14 @@ private:
 
     // Which buildings keep their place in a Block that stays whole, in the order of mBuildings. In
     // the order they were placed, a building nearer than kLeastGapM to an earlier kept one that it
-    // doesn't touch, at most kRoundingGu away, is left out, unless a third kept building touches
-    // both, as at the corner of a row. Then a building in the middle, in a framed land of the
+    // doesn't touch is left out, unless a third kept building touches both, as at the corner of a
+    // row. Two buildings touch when the gap between them is at most kRoundingGu, or along a slanted
+    // wall less than 1 grid unit more. Then a building in the middle, in a framed land of the
     // `rest` of an `around`, is left out when it is nearer than kMiddleGapM to any other kept
     // building, of those in the middle the earlier ones. A church counts as one building, whose
     // nave stands for all its parts: they are always kept here and go with it (Finish). A Bay
     // belongs to the building it touches, so it is always kept here, and no building is left out
-    // because of it. Exact (RingsNearer).
+    // because of it. Every distance is compared exactly (RingsNearer).
     [[nodiscard]] std::vector<bool> KeptBySpacing() const {
         const std::int64_t leastGapGu = MetresToGu(kLeastGapM);
         const std::int64_t middleGapGu = MetresToGu(kMiddleGapM);
