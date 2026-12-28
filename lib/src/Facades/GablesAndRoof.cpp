@@ -80,25 +80,6 @@ constexpr double kPanelAboveM = 0.07;
 // them the wrong way.
 constexpr double kLeastTwiceAreaSquareM = 1e-6;
 
-std::size_t ColourIndex(std::string_view name) noexcept {
-    const std::optional<std::size_t> index = FindColour(name);
-    CITY_GRAMMAR_ASSERT(index.has_value(), "the colour exists");
-    return index.value_or(0);
-}
-
-// A number fact of the building, which the caller has set.
-double NumberFact(const FactValues& facts, std::string_view name) noexcept {
-    const auto* value = std::get_if<double>(&facts.Get(name));
-    CITY_GRAMMAR_ASSERT(value != nullptr, "the fact is a number");
-    return value != nullptr ? *value : 0.0;
-}
-
-// The number of the building's top storey.
-std::size_t TopStorey(const FactValues& facts) noexcept {
-    const double storeys = std::floor(NumberFact(facts, "building.storeys"));
-    return storeys >= 1.0 ? static_cast<std::size_t>(storeys) : 1;
-}
-
 // A flat face in a wall's frame, of three or more corners, counter-clockwise as seen from the way
 // it looks, with its normal of unit length in that frame.
 struct Face {
@@ -107,24 +88,8 @@ struct Face {
     std::vector<WallPoint> mCorners;
 };
 
-WallPoint NormalOf(FaceSide side) noexcept {
-    switch (side) {
-    case FaceSide::Front:
-        return {.mAlongM = 0.0, .mUpM = 0.0, .mOutM = 1.0};
-    case FaceSide::Top:
-        return {.mAlongM = 0.0, .mUpM = 1.0, .mOutM = 0.0};
-    case FaceSide::Bottom:
-        return {.mAlongM = 0.0, .mUpM = -1.0, .mOutM = 0.0};
-    case FaceSide::Left:
-        return {.mAlongM = -1.0, .mUpM = 0.0, .mOutM = 0.0};
-    case FaceSide::Right:
-        break;
-    }
-    return {.mAlongM = 1.0, .mUpM = 0.0, .mOutM = 0.0};
-}
-
 Face FaceOf(const WallFace& face, double outByM = 0.0) {
-    Face made{.mColour = face.mColour, .mNormal = NormalOf(face.mSide), .mCorners = {}};
+    Face made{.mColour = face.mColour, .mNormal = DirectionOf(face.mSide), .mCorners = {}};
     for (const WallPoint& corner : face.mCorners) {
         made.mCorners.push_back(
             {.mAlongM = corner.mAlongM, .mUpM = corner.mUpM, .mOutM = corner.mOutM + outByM});
@@ -497,7 +462,7 @@ private:
             if (inside.size() < 3) {
                 continue;
             }
-            Face cut{.mColour = face.mColour, .mNormal = NormalOf(face.mSide), .mCorners = {}};
+            Face cut{.mColour = face.mColour, .mNormal = DirectionOf(face.mSide), .mCorners = {}};
             for (const FlatPoint& point : inside) {
                 cut.mCorners.push_back({.mAlongM = point.mX, .mUpM = point.mY, .mOutM = outM});
             }
@@ -677,7 +642,7 @@ Result<FacadeMesh> MakeGablesAndRoof(const Building& building, const BuildingMes
     }
 
     FactValues surfaceFacts = facts;
-    const std::size_t topStorey = TopStorey(facts);
+    const std::size_t topStorey = StoreyCountOf(facts);
     surfaceFacts.Set("storey.number", static_cast<double>(topStorey));
     surfaceFacts.Set("storey.top", true);
     std::vector<MeshFace> meshFaces;

@@ -88,12 +88,6 @@ bool Reaches(double valueM, double limitM) noexcept {
     return limitM - valueM <= kLimitRoundingM;
 }
 
-std::size_t ColourIndex(std::string_view name) noexcept {
-    const std::optional<std::size_t> index = FindColour(name);
-    CITY_GRAMMAR_ASSERT(index.has_value(), "the colour exists");
-    return index.value_or(0);
-}
-
 // The colours of the parts of buildings that the Shapes use, as indices in Colours().
 struct PartColours {
     std::size_t mGlass = ColourIndex("glass");
@@ -453,6 +447,28 @@ private:
 };
 
 } // namespace
+
+std::size_t ColourIndex(std::string_view name) noexcept {
+    const std::optional<std::size_t> index = FindColour(name);
+    CITY_GRAMMAR_ASSERT(index.has_value(), "the colour exists");
+    return index.value_or(0);
+}
+
+WallPoint DirectionOf(FaceSide side) noexcept {
+    switch (side) {
+    case FaceSide::Front:
+        return {.mAlongM = 0.0, .mUpM = 0.0, .mOutM = 1.0};
+    case FaceSide::Top:
+        return {.mAlongM = 0.0, .mUpM = 1.0, .mOutM = 0.0};
+    case FaceSide::Bottom:
+        return {.mAlongM = 0.0, .mUpM = -1.0, .mOutM = 0.0};
+    case FaceSide::Left:
+        return {.mAlongM = -1.0, .mUpM = 0.0, .mOutM = 0.0};
+    case FaceSide::Right:
+        break;
+    }
+    return {.mAlongM = 1.0, .mUpM = 0.0, .mOutM = 0.0};
+}
 
 void AddShape(std::string_view shape, const ShapePiece& piece, const ShapeSettings& settings,
               std::vector<WallFace>& faces) {

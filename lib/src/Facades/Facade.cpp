@@ -30,13 +30,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// A number fact of the building, which the caller has set.
-double NumberFact(const FactValues& facts, std::string_view name) noexcept {
-    const auto* value = std::get_if<double>(&facts.Get(name));
-    CITY_GRAMMAR_ASSERT(value != nullptr, "the fact is a number");
-    return value != nullptr ? *value : 0.0;
-}
-
 // The heights of the storeys of a building, in metres.
 struct Storeys {
     // Where the ground floor ends, and the floor it stands on.
@@ -71,11 +64,10 @@ struct Storeys {
 
 Storeys StoreysOf(const FactValues& facts) noexcept {
     const double baseM = NumberFact(facts, "building.base_height");
-    const double storeys = std::floor(NumberFact(facts, "building.storeys"));
     return Storeys{.mGroundFloorTopM = baseM + NumberFact(facts, "building.ground_floor_height"),
                    .mGroundFloorM = baseM,
                    .mStoreyHeightM = NumberFact(facts, "building.storey_height"),
-                   .mCount = storeys >= 1.0 ? static_cast<std::size_t>(storeys) : 1};
+                   .mCount = StoreyCountOf(facts)};
 }
 
 // A wall that the rules of `buildings` are carried out on: the facts of each piece, from its

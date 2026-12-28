@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Rules/Evaluation.hpp"
+#include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -54,6 +55,12 @@ protected:
     Surface& operator=(Surface&&) = default;
     ~Surface() = default;
 };
+
+/// The number fact `name` of a building, which the caller has set. Precondition: it is a number.
+[[nodiscard]] double NumberFact(const FactValues& facts, std::string_view name) noexcept;
+
+/// How many storeys a building has: its fact `building.storeys`, rounded down, and at least 1.
+[[nodiscard]] std::size_t StoreyCountOf(const FactValues& facts) noexcept;
 
 /// The index of the rule of `buildings` of `kind` called `name`, or none.
 [[nodiscard]] std::optional<std::size_t> FindRule(const DistrictKind& kind,

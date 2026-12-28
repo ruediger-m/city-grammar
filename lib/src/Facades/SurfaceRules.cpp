@@ -11,6 +11,7 @@
 #include <CityGrammar/Result.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -267,6 +268,17 @@ private:
 };
 
 } // namespace
+
+double NumberFact(const FactValues& facts, std::string_view name) noexcept {
+    const auto* value = std::get_if<double>(&facts.Get(name));
+    CITY_GRAMMAR_ASSERT(value != nullptr, "the fact is a number");
+    return value != nullptr ? *value : 0.0;
+}
+
+std::size_t StoreyCountOf(const FactValues& facts) noexcept {
+    const double storeys = std::floor(NumberFact(facts, "building.storeys"));
+    return storeys >= 1.0 ? static_cast<std::size_t>(storeys) : 1;
+}
 
 std::optional<std::size_t> FindRule(const DistrictKind& kind, std::string_view name) noexcept {
     for (std::size_t i = 0; i < kind.mBuildingsRules.size(); ++i) {
