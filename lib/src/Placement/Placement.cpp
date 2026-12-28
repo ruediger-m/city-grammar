@@ -1281,19 +1281,19 @@ private:
         const auto aboveZero = [](double number) {
             return number > 0.0;
         };
-        const std::optional<double> width =
+        const std::optional<double> widthM =
             ChurchNumber(line->mWidthM, "church.width", piece, aboveZero);
-        const std::optional<double> length =
+        const std::optional<double> lengthM =
             ChurchNumber(line->mLengthM, "church.length", piece, aboveZero);
-        if (width.has_value() || length.has_value()) {
-            return ChurchSize{.mWidthM = width.value_or(length.value_or(0.0) / 2.0),
-                              .mLengthM = length.value_or(2.0 * width.value_or(0.0))};
+        if (widthM.has_value() || lengthM.has_value()) {
+            return ChurchSize{.mWidthM = widthM.value_or(lengthM.value_or(0.0) / 2.0),
+                              .mLengthM = lengthM.value_or(2.0 * widthM.value_or(0.0))};
         }
-        const std::optional<double> area =
+        const std::optional<double> areaSquareM =
             ChurchNumber(line->mAreaSquareM, "church.area", piece, aboveZero);
-        if (area.has_value()) {
-            const double widthM = std::sqrt(*area / 2.0);
-            return ChurchSize{.mWidthM = widthM, .mLengthM = 2.0 * widthM};
+        if (areaSquareM.has_value()) {
+            const double widthByAreaM = std::sqrt(*areaSquareM / 2.0);
+            return ChurchSize{.mWidthM = widthByAreaM, .mLengthM = 2.0 * widthByAreaM};
         }
         return {};
     }
@@ -1394,7 +1394,7 @@ private:
             return;
         }
         const AmenityDefinition* line = ChurchLine();
-        const std::optional<double> towerHeight =
+        const std::optional<double> towerHeightM =
             line != nullptr ? ChurchNumber(line->mTowerHeightM, "church.tower_height", piece,
                                            [](double height) { return height >= 0.0; })
                             : std::nullopt;
@@ -1415,7 +1415,7 @@ private:
                 .mPlace = PlaceOf(piece),
                 .mNave = i == 0 ? std::nullopt : std::optional<std::size_t>(nave),
                 .mTower = i == 1,
-                .mTowerHeightM = i == 1 ? towerHeight : std::nullopt});
+                .mTowerHeightM = i == 1 ? towerHeightM : std::nullopt});
         }
         // The land of the piece that the church leaves stays green. When Clipper2 fails, which on
         // the grid is our bug, that land is left out.
