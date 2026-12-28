@@ -30,6 +30,8 @@ enum class LayoutElement : std::uint8_t {
     Tree,
     Footpath,
     Water,
+    /// The Centre, Layout::mCentre, which is no list: its index is always 0.
+    Centre,
 };
 
 /// An element of a Layout: its kind and its index in its list.
@@ -132,9 +134,10 @@ inline constexpr std::int64_t kStreetReachGu = 2 * kRoundingGu;
 /// each once; empty when there is none. The checks:
 /// - The data: every LayoutMistake::Kind before BuildingsOverlap. When there are any of these, it
 ///   returns them alone, since the geometry functions need sound input. The rings of open land
-///   and of water are checked as those of a Block, and the points of a wall line, a tree or a
-///   footpath against the grid limit. A footpath's centre line and half width are checked as a
-///   street's, but its land needn't fit within the grid limit, since no geometry check uses it.
+///   and of water are checked as those of a Block, and the points of a wall line, a tree, a
+///   footpath and the Centre against the grid limit. A footpath's centre line and half width are
+///   checked as a street's, but its land needn't fit within the grid limit, since no geometry check
+///   uses it.
 /// - Buildings overlap: two Footprints whose common area keeps something after it has been shrunk
 ///   by kRoundingGu from every side. Neighbours may share a wall. Along a wall that runs along a
 ///   grid axis, an overlap of up to 4 grid units passes and one of 5 is a mistake. Along a slanted

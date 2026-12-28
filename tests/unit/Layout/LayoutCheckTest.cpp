@@ -334,6 +334,15 @@ TEST(LayoutCheck, FindsATreeOrAFootpathWithAPointOutsideTheGridLimit) {
                                        "footpath 0 reaches beyond the grid limit"}));
 }
 
+TEST(LayoutCheck, FindsACentreOutsideTheGridLimitAndLetsItsEdgePass) {
+    Layout layout = Example();
+    layout.mCentre = {.mEast = kGridLimitGu, .mNorth = -kGridLimitGu};
+    EXPECT_EQ(Mistakes(layout), Lines{});
+
+    layout.mCentre.mEast = kGridLimitGu + 1;
+    EXPECT_EQ(Mistakes(layout), Lines{"the Centre reaches beyond the grid limit"});
+}
+
 TEST(LayoutCheck, LetsAFootpathReachTheGridLimitWithItsLand) {
     // Unlike a street's, a footpath's land needn't fit: no check of the geometry uses it.
     Layout layout = Example();

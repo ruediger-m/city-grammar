@@ -208,6 +208,12 @@ void CheckTrees(const Layout& layout, Mistakes& mistakes) {
     }
 }
 
+void CheckCentre(const Layout& layout, Mistakes& mistakes) {
+    if (!IsWithinGridLimit(layout.mCentre)) {
+        Report(mistakes, Kind::PointOutsideGridLimit, At(LayoutElement::Centre, 0));
+    }
+}
+
 void CheckFootpaths(const Layout& layout, Mistakes& mistakes) {
     for (std::size_t i = 0; i < layout.mFootpaths.size(); ++i) {
         const Footpath& footpath = layout.mFootpaths[i];
@@ -469,9 +475,9 @@ void CheckNetwork(const Layout& layout, Mistakes& mistakes) {
 using Check = void (*)(const Layout&, Mistakes&);
 
 // The checks of the data, which the geometry functions need sound.
-constexpr std::array<Check, 8> kDataChecks{&CheckIndices,       &CheckAreas,    &CheckStreets,
-                                           &CheckFootprintData, &CheckPartners, &CheckWallLines,
-                                           &CheckTrees,         &CheckFootpaths};
+constexpr std::array<Check, 9> kDataChecks{&CheckIndices,       &CheckAreas,     &CheckStreets,
+                                           &CheckFootprintData, &CheckPartners,  &CheckWallLines,
+                                           &CheckTrees,         &CheckFootpaths, &CheckCentre};
 
 // The checks of the geometry. A new one goes here.
 constexpr std::array<Check, 4> kGeometryChecks{&CheckOverlaps, &CheckLotsReachStreets,
@@ -524,6 +530,9 @@ std::string Name(const ElementIndex& element) {
     case LayoutElement::Water:
         kind = "water";
         break;
+    case LayoutElement::Centre:
+        // There is only one, so it has no number.
+        return "the Centre";
     }
     return std::format("{} {}", kind, element.mIndex);
 }
