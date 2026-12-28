@@ -28,14 +28,15 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # From the bottom up. Rules reads the notation of a Rule File and needs only Basics. The generation
 # steps follow Layout in their order (ADR 0004), then Plan, and export at the end. Ground meshes the
-# flat areas and trees beside the buildings. They are also the private folders of the library, in
-# lib/src/.
+# flat areas and trees beside the buildings, and Facades what stands on their walls. They are also
+# the private folders of the library, in lib/src/.
 LAYERS = [
     "Basics",
     "Rules",
     "Geometry",
     "Roofs",
     "Buildings",
+    "Facades",
     "Ground",
     "Layout",
     "Blocks",

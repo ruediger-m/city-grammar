@@ -24,6 +24,8 @@ Issues and specs live as GitHub issues on `ruediger-m/city-grammar`, managed wit
 
 A pull request says `Closes #n` for the ticket it finishes, or starts a line with `No ticket`, alone or with a full stop or colon and a reason after it. The review finds the ticket it checks against through that line, and a `No ticket` line wins over any `Closes #n` in the text.
 
+Before a pull request is merged, every change request and comment on it has an answer: the commit that settles it, or the decision and its reason. Answer an inline comment in its thread and resolve the thread. Answer the review's verdict, and any other comment without a thread, in a new comment that goes through each open point.
+
 ### Domain docs
 
 Single context: one `GLOSSARY.md` and `docs/adr/` at the repo root.
