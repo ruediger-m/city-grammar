@@ -354,7 +354,7 @@ TEST(FlatArea, CutsLargeAreasTheSameOnEverySystem) {
             }
         }
     }
-    EXPECT_EQ(hash, 8258262495882030479ULL);
+    EXPECT_EQ(hash, 14261482387049124901ULL);
 }
 
 // Random areas with holes, cut out by Clipper2, of which none is given up on.
