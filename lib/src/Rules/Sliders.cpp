@@ -85,8 +85,8 @@ struct Snapped {
 };
 
 // The value of `slider` nearest to `wanted`: `min`, every `step` above it, or `max`, the higher of
-// two that are as near. Each step is rounded to the decimals of `min`, `max` and `step`, so that
-// sums such as 6 + 27 × 0.1 come out as 8.7.
+// two that are as near, counted in decimals. Each step is rounded to the decimals of `min`, `max`
+// and `step`, so that sums such as 6 + 27 × 0.1 come out as 8.7.
 Snapped Snap(const SliderDefinition& slider, double wanted) {
     const int decimals =
         std::max({DecimalsOf(slider.mMin), DecimalsOf(slider.mMax), DecimalsOf(slider.mStep)});
@@ -125,7 +125,11 @@ Snapped Snap(const SliderDefinition& slider, double wanted) {
         lower = stepValue(k);
         upper = stepValue(k + 1.0);
     }
-    return written(value - lower < upper - value ? lower : upper);
+    // Half-way between two allowed values is a decimal with one decimal more than they have. The
+    // double nearest to it, not the distances to both, decides, so that 0.15 is half-way between
+    // 0.1 and 0.2, although the double 0.15 is a little below 0.15.
+    const double halfWay = NumberOf(FixedText((lower + upper) / 2.0, decimals + 1));
+    return written(value >= halfWay ? upper : lower);
 }
 
 // ---- Finding the number in the text -------------------------------------------------------------

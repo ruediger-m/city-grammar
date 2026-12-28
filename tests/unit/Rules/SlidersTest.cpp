@@ -19,6 +19,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using CityGrammar::ErrorCode;
@@ -246,6 +247,20 @@ TEST(MoveSlider, SnapsHalfWayToTheHigherStep) {
     EXPECT_EQ(SnappedText("0", "max = 100, step = 5", 12.5), "15");
     EXPECT_EQ(SnappedText("0", "max = 10, step = 0.5", 1.25), "1.5");
     EXPECT_EQ(SnappedText("1", "max = 10, step = 2", 4), "5");
+    // Half-way in decimals, although the doubles of these are a little below or above it.
+    for (const auto& [wanted, expected] :
+         std::to_array<std::pair<double, std::string_view>>({{0.15, "0.2"},
+                                                             {0.35, "0.4"},
+                                                             {0.45, "0.5"},
+                                                             {0.85, "0.9"},
+                                                             {0.95, "1"},
+                                                             {0.1499, "0.1"},
+                                                             {0.1501, "0.2"}})) {
+        EXPECT_EQ(SnappedText("0", "max = 1, step = 0.1", wanted), expected) << wanted;
+    }
+    // Half-way between the last step and a max that is no whole number of steps above min.
+    EXPECT_EQ(SnappedText("0", "max = 0.25, step = 0.1", 0.225), "0.25");
+    EXPECT_EQ(SnappedText("0", "max = 0.25, step = 0.1", 0.2249), "0.2");
 }
 
 TEST(MoveSlider, SnapsBelowMinToMin) {
