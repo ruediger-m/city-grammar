@@ -66,6 +66,7 @@ add_executable(
     unit/Placement/HandMadeLots.hpp
     unit/Placement/JoinLandTest.cpp
     unit/Placement/LotFrameTest.cpp
+    unit/Placement/PlacementChecks.hpp
     unit/Placement/PlacementCutSizesTest.cpp
     unit/Placement/PlacementTest.cpp
     unit/Placement/PreIndustrialPlacementTest.cpp

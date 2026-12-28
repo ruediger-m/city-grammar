@@ -7,6 +7,7 @@
 #include "HandMadeLots.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
+#include "PlacementChecks.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
@@ -34,13 +35,11 @@ using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::CutRoundingLoops;
-using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::FindDefect;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::KeptChoice;
 using CityGrammar::Detail::Layout;
-using CityGrammar::Detail::LayoutMistake;
 using CityGrammar::Detail::LotPlacement;
 using CityGrammar::Detail::MakeCanonical;
 using CityGrammar::Detail::MetresToGu;
@@ -62,6 +61,9 @@ using HandMadeLots::LotsSpec;
 using HandMadeLots::MakeLots;
 using HandMadeLots::RectangleM;
 using HandMadeLots::Turned;
+using PlacementChecks::DepthM;
+using PlacementChecks::Place;
+using PlacementChecks::WidthM;
 using RuleFileChecks::ReadTestRules;
 
 namespace {
@@ -109,22 +111,6 @@ PlacementSettings Settings(std::uint64_t seed = 7) {
                              .mParkBlocks = {}};
 }
 
-// Places Lot `lot` and checks that the result passes CheckLayout once added to the Layout.
-LotPlacement Place(const Layout& layout, std::uint32_t lot, const RuleFile& file,
-                   const PlacementSettings& settings) {
-    Result<LotPlacement> placed = PlaceLot(layout, lot, file, settings);
-    if (!placed.has_value()) {
-        ADD_FAILURE() << placed.error().mMessage;
-        return {};
-    }
-    Layout added = layout;
-    AddLotPlacement(added, placed.value());
-    for (const LayoutMistake& mistake : CheckLayout(added)) {
-        ADD_FAILURE() << Describe(mistake);
-    }
-    return std::move(placed).value();
-}
-
 // The Footprints of `placement` that are `part`.
 std::vector<Footprint> OfPart(const LotPlacement& placement, BuildingPart part) {
     std::vector<Footprint> found;
@@ -139,12 +125,6 @@ std::vector<OpenLand> OfKind(const LotPlacement& placement, OpenLandKind kind) {
     std::ranges::copy_if(placement.mOpenLand, std::back_inserter(found),
                          [kind](const OpenLand& land) { return land.mKind == kind; });
     return found;
-}
-
-// The extent of a ring along east, in metres.
-double WidthM(const Ring& ring) {
-    const auto [lowest, highest] = std::ranges::minmax(ring, {}, &GridPoint::mEast);
-    return CityGrammar::Detail::GuToMetres(highest.mEast - lowest.mEast);
 }
 
 double AreaSquareM(const Rings& rings) {
@@ -859,12 +839,6 @@ Layout WithWestStreet(Layout layout) {
                                      .mHalfWidthGu = south.mHalfWidthGu,
                                      .mIsMainStreet = false});
     return layout;
-}
-
-// The extent of a ring along north, in metres.
-double DepthM(const Ring& ring) {
-    const auto [lowest, highest] = std::ranges::minmax(ring, {}, &GridPoint::mNorth);
-    return CityGrammar::Detail::GuToMetres(highest.mNorth - lowest.mNorth);
 }
 
 // Whether `outline` lies on Lot `lot` of `layout`, up to no more than rounding.

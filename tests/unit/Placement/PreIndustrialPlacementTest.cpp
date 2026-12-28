@@ -1,17 +1,14 @@
 #include "Geometry/Grid.hpp"
 #include "HandMadeLots.hpp"
 #include "Layout/Layout.hpp"
-#include "Layout/LayoutCheck.hpp"
 #include "Placement/Placement.hpp"
+#include "PlacementChecks.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
-#include <CityGrammar/Result.hpp>
-
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -19,7 +16,6 @@
 #include <optional>
 #include <set>
 #include <string>
-#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -27,21 +23,13 @@
 // Placement with the Rule File of the Pre-industrial Era that ships, built into the library, on
 // Lots made by hand.
 
-using CityGrammar::Result;
-using CityGrammar::Detail::AddLotPlacement;
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::BuildingPart;
-using CityGrammar::Detail::CheckLayout;
-using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::Footprint;
-using CityGrammar::Detail::GridPoint;
-using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::KeptChoice;
 using CityGrammar::Detail::Layout;
-using CityGrammar::Detail::LayoutMistake;
 using CityGrammar::Detail::LotPlacement;
 using CityGrammar::Detail::MetresToGu;
-using CityGrammar::Detail::PlaceLot;
 using CityGrammar::Detail::PlacementSettings;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::RoofType;
@@ -49,6 +37,9 @@ using CityGrammar::Detail::RuleFile;
 using HandMadeLots::AtM;
 using HandMadeLots::MakeLots;
 using HandMadeLots::RectangleM;
+using PlacementChecks::DepthM;
+using PlacementChecks::Place;
+using PlacementChecks::WidthM;
 using RuleFileChecks::ReadBuiltInOfEra;
 
 namespace {
@@ -63,22 +54,6 @@ PlacementSettings Settings(std::uint64_t seed, std::string rank = "small_town") 
                              .mParkBlocks = {}};
 }
 
-// Places Lot `lot` and checks that the result passes CheckLayout once added to the Layout.
-LotPlacement Place(const Layout& layout, std::uint32_t lot, const RuleFile& file,
-                   const PlacementSettings& settings) {
-    Result<LotPlacement> placed = PlaceLot(layout, lot, file, settings);
-    if (!placed.has_value()) {
-        ADD_FAILURE() << placed.error().mMessage;
-        return {};
-    }
-    Layout added = layout;
-    AddLotPlacement(added, placed.value());
-    for (const LayoutMistake& mistake : CheckLayout(added)) {
-        ADD_FAILURE() << Describe(mistake);
-    }
-    return std::move(placed).value();
-}
-
 // One Lot of `widthM` x `depthM` of the District Kind `kind`, for the Amenity `amenity`.
 Layout AmenityLot(std::string kind, AmenityKind amenity, std::int64_t widthM, std::int64_t depthM) {
     Layout layout = MakeLots({.mDistrictKind = std::move(kind),
@@ -90,27 +65,13 @@ Layout AmenityLot(std::string kind, AmenityKind amenity, std::int64_t widthM, st
     return layout;
 }
 
-// The extent of all `footprints` along east, or else north, in metres.
-double ExtentM(const std::vector<Footprint>& footprints, bool east) {
-    std::vector<std::int64_t> values;
+// How far all `footprints` together reach along north, in metres.
+double DepthOfAllM(const std::vector<Footprint>& footprints) {
+    Ring corners;
     for (const Footprint& footprint : footprints) {
-        for (const GridPoint& point : footprint.mOutline) {
-            values.push_back(east ? point.mEast : point.mNorth);
-        }
+        corners.insert(corners.end(), footprint.mOutline.begin(), footprint.mOutline.end());
     }
-    if (values.empty()) {
-        return 0.0;
-    }
-    const auto [lowest, highest] = std::ranges::minmax(values);
-    return GuToMetres(highest - lowest);
-}
-
-double WidthM(const Ring& ring) {
-    return ExtentM({Footprint{.mOutline = ring}}, true);
-}
-
-double DepthM(const Ring& ring) {
-    return ExtentM({Footprint{.mOutline = ring}}, false);
+    return corners.empty() ? 0.0 : DepthM(corners);
 }
 
 } // namespace
@@ -135,7 +96,7 @@ TEST(PreIndustrialPlacement, BuildsAChurchOnALotForTheChurch) {
             EXPECT_EQ(placed.mFootprints[i].mPart, BuildingPart::SideWing);
             EXPECT_EQ(placed.mFootprints[i].mMainBuilding, 0U);
         }
-        EXPECT_NEAR(ExtentM(placed.mFootprints, false), lengthM, 0.01);
+        EXPECT_NEAR(DepthOfAllM(placed.mFootprints), lengthM, 0.01);
     }
 }
 
