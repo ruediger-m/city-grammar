@@ -47,16 +47,16 @@ constexpr double kLeastWallForGateM = 5.0;
 // piece is cut out of it, beyond the Lot's own size, in metres, so that the piece takes the Lot's
 // shape there.
 constexpr double kPushM = 10.0;
-// How long a building on a corner Lot of an old town centre may be along each street, in metres.
-constexpr double kOldTownCornerM = 12.0;
+// How long a building on a corner Lot of a grown town may be along each street, in metres.
+constexpr double kGrownTownCornerM = 12.0;
 // The sizes, as shares of its own, and how far further back, in metres, a building that has to be
 // a rectangle is tried at when it doesn't fit, in the order they are tried. The first is where its
 // piece puts it.
 constexpr std::array kTriedSizes = {1.0, 0.9, 0.8, 0.68};
 constexpr std::array kTriedShiftsM = {0.0, 1.5, 3.0, 5.0};
-// The District Kind of an old town centre, and the Era of its Rule File.
-constexpr std::string_view kOldTownKind = "grown_town";
-constexpr std::string_view kOldTownEra = "Pre-industrial";
+// The District Kind of a grown town, and the Era of its Rule File.
+constexpr std::string_view kGrownTownKind = "grown_town";
+constexpr std::string_view kGrownTownEra = "Pre-industrial";
 
 // The kinds of open land in their order in the LotPlacement.
 constexpr std::array kOpenLandKinds = {OpenLandKind::Green, OpenLandKind::Courtyard,
@@ -90,8 +90,8 @@ struct CornerStreet {
 struct CornerLot {
     // The frame of each edge at a street: `back` measures from all of them together.
     std::vector<LotFrame> mStreetFrames = {};
-    // The two streets at which the Lot turns, when its buildings are at most kOldTownCornerM long
-    // along each, as in an old town centre.
+    // The two streets at which the Lot turns, when its buildings are at most kGrownTownCornerM long
+    // along each, as in a grown town.
     std::optional<std::array<CornerStreet, 2>> mLimited = std::nullopt;
 };
 
@@ -790,7 +790,7 @@ private:
         return std::nullopt;
     }
 
-    // `outline` cut back to at most kOldTownCornerM along each of the two streets at which the
+    // `outline` cut back to at most kGrownTownCornerM along each of the two streets at which the
     // corner Lot turns, keeping its end nearer the corner. None when what is left fails the basic
     // checks or overlaps another building.
     [[nodiscard]] std::optional<Ring> CutBackAtCorner(const Ring& outline) const {
@@ -803,13 +803,13 @@ private:
                 cut, {}, [&frame](const GridPoint& point) { return frame.AcrossOf(point); });
             const double lowestM = frame.AcrossOf(lowest);
             const double highestM = frame.AcrossOf(highest);
-            if (Fits(highestM - lowestM, kOldTownCornerM)) {
+            if (Fits(highestM - lowestM, kGrownTownCornerM)) {
                 continue;
             }
             const double fromM =
-                street.mCornerAtStart ? frame.mLeftM - mMarginM : highestM - kOldTownCornerM;
+                street.mCornerAtStart ? frame.mLeftM - mMarginM : highestM - kGrownTownCornerM;
             const double toM =
-                street.mCornerAtStart ? lowestM + kOldTownCornerM : frame.mRightM + mMarginM;
+                street.mCornerAtStart ? lowestM + kGrownTownCornerM : frame.mRightM + mMarginM;
             const double frontM = frame.mFrontM - mMarginM;
             const double backM = frame.mBackM + mMarginM;
             const Ring keep{frame.ToGrid(fromM, frontM), frame.ToGrid(toM, frontM),
@@ -996,16 +996,16 @@ private:
     std::vector<Path> mWallLines = {};
 };
 
-// Whether District Kind `kind` of `file` is that of an old town centre: kOldTownKind of a Rule File
-// of kOldTownEra, or one based on it, however many steps away.
-bool IsOldTown(const RuleFile& file, std::size_t kind) noexcept {
-    if (file.mEra != kOldTownEra) {
+// Whether District Kind `kind` of `file` is that of a grown town: kGrownTownKind of a Rule File of
+// kGrownTownEra, or one based on it, however many steps away.
+bool IsGrownTown(const RuleFile& file, std::size_t kind) noexcept {
+    if (file.mEra != kGrownTownEra) {
         return false;
     }
     std::string_view name = file.mDistrictKinds[kind].mName;
     // More steps than District Kinds would go round in a circle, which a Rule File can't.
     for (std::size_t step = 0; step <= file.mDistrictKinds.size() && !name.empty(); ++step) {
-        if (name == kOldTownKind) {
+        if (name == kGrownTownKind) {
             return true;
         }
         const auto next = std::ranges::find(file.mDistrictKinds, name, &DistrictKind::mName);
@@ -1018,8 +1018,8 @@ bool IsOldTown(const RuleFile& file, std::size_t kind) noexcept {
 }
 
 // What a corner Lot with the outer ring `outline` adds to its frame: its edges at a street
-// `streets`, of which `corner` are the two at which it turns. `limited` when it lies in an old town
-// centre.
+// `streets`, of which `corner` are the two at which it turns. `limited` when it lies in a grown
+// town.
 CornerLot CornerOf(const Ring& outline, std::span<const std::size_t> streets,
                    const std::pair<std::size_t, std::size_t>& corner, bool limited) {
     CornerLot lot;
@@ -1128,7 +1128,7 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     const auto kindIndex = static_cast<std::size_t>(kind - file.mDistrictKinds.begin());
     std::optional<CornerLot> cornerLot;
     if (corner.has_value()) {
-        cornerLot = CornerOf(outline, streets, *corner, IsOldTown(file, kindIndex));
+        cornerLot = CornerOf(outline, streets, *corner, IsGrownTown(file, kindIndex));
     }
     Placer placer(layout, lot, file, kindIndex, settings, *frame, std::move(facts), place,
                   std::move(cornerLot));

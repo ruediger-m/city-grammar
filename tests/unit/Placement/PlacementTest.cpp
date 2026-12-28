@@ -937,7 +937,7 @@ TEST(Placement, PutsTheHouseOfAFarmOnAWedgeShapedLotCompletelyOnIt) {
     EXPECT_EQ(smaller, 40U);
 }
 
-TEST(Placement, CutsBackABuildingOnACornerLotOfAnOldTownCentreTo12MetresAlongEachStreet) {
+TEST(Placement, CutsBackABuildingOnACornerLotOfAGrownTownTo12MetresAlongEachStreet) {
     const std::string text = ReadTestRules("pre_industrial.toml");
     const std::optional<RuleFile> file = Read(text);
     const std::optional<RuleFile> otherEra =
@@ -958,7 +958,7 @@ TEST(Placement, CutsBackABuildingOnACornerLotOfAnOldTownCentreTo12MetresAlongEac
                 EXPECT_LE(DepthM(footprint.mOutline), 12.001) << seed;
                 ++buildings;
             }
-            // In another Era it is no old town centre, and its buildings aren't cut back.
+            // In another Era it is no grown town, and its buildings aren't cut back.
             for (const Footprint& footprint :
                  Place(layout, 0, *otherEra, Settings(seed)).mFootprints) {
                 longer += DepthM(footprint.mOutline) > 12.001 ? 1U : 0U;
