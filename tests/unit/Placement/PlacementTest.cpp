@@ -1374,3 +1374,30 @@ TEST(Placement, LeavesOutABuildingOfAWholeBlockNearerThan6MetresToAnEarlierOne) 
         EXPECT_NEAR(LandSquareM(placed), 7600.0, 0.01) << seed;
     }
 }
+
+namespace {
+
+// A whole Block of 40 x 20 m with a Front 10 m wide at one end and one over the rest, `gap` metres
+// of green between them.
+LotPlacement TwoFrontsOnAWholeBlock(std::string_view gap) {
+    const std::optional<RuleFile> file = WithPlacement(
+        "Lot = \"across { 10: Front | " + std::string(gap) + ": Green | rest: Front }\"");
+    EXPECT_TRUE(file.has_value());
+    return file.has_value() ? Place(WholeBlock("test", 40, 20), 0, *file, Settings())
+                            : LotPlacement{};
+}
+
+} // namespace
+
+TEST(Placement, KeepsBuildingsOfAWholeBlockThatTouchWithinRounding) {
+    // 1 grid unit apart, less than kRoundingGu: they touch.
+    EXPECT_EQ(TwoFrontsOnAWholeBlock("0.0009765625").mFootprints.size(), 2U);
+}
+
+TEST(Placement, LeavesOutABuildingOfAWholeBlockJustBeyondTouching) {
+    // 2 grid units apart, kRoundingGu: they don't touch, and are nearer than 6 m.
+    const LotPlacement placed = TwoFrontsOnAWholeBlock("0.001953125");
+    ASSERT_EQ(placed.mFootprints.size(), 1U);
+    EXPECT_NEAR(AreaSquareM({placed.mFootprints[0].mOutline}), 200.0, 0.01);
+    EXPECT_NEAR(LandSquareM(placed), 800.0, 0.01);
+}
