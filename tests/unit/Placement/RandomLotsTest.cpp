@@ -100,19 +100,19 @@ TEST_P(RandomLotsOfEra, GiveBuildingsThatFitTheirLots) {
 }
 
 // On this Lot of an inner city, the land of a ring piece of `around` touched itself at a point
-// once rounded to the grid, and the building that took its shape kept a loop of 1 square grid
-// unit there, so its outline wasn't simple. The loop is cut off, and the building stays.
+// once rounded to the grid, and the building that took its shape kept a loop a grid unit or two
+// across there, so its outline wasn't simple. The loop is cut off, and the building stays.
 TEST(RandomLots, LoseALoopThatRoundingLeftOnABuildingThatTakesTheShapeOfItsLand) {
     const Result<RuleFile> read = ReadRuleFile(ReadTestRules("contemporary.toml"));
     ASSERT_TRUE(read.has_value()) << read.error().mMessage;
     const RuleFile& file = read.value();
-    constexpr std::uint64_t kLot = 706;
+    constexpr std::uint64_t kLot = 520;
     Layout layout = MakeRandomLot(kSeed, kLot, file.mEra, "inner_city");
     ASSERT_TRUE(PlaceDistrict(layout, 0, std::span(&file, 1), RandomSettings(kSeed, kLot), nullptr)
                     .has_value());
     EXPECT_TRUE(CheckLayout(layout).empty());
-    ASSERT_EQ(layout.mFootprints.size(), 7U);
-    EXPECT_EQ(layout.mFootprints[0].mOutline.size(), 4U);
+    ASSERT_EQ(layout.mFootprints.size(), 5U);
+    EXPECT_EQ(layout.mFootprints[0].mOutline.size(), 5U);
 }
 
 INSTANTIATE_TEST_SUITE_P(EraRuleFiles, RandomLotsOfEra, testing::ValuesIn(kRuleFiles),

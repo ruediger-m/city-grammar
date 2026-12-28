@@ -53,14 +53,16 @@ struct PointM {
     double mNorthM = 0.0;
 };
 
-/// The random values of one Lot, drawn one after the other.
+/// The random values of one attempt at a Lot, drawn one after the other.
 class Draws {
 public:
-    Draws(std::uint64_t seed, std::uint64_t index) : mSeed(seed), mIndex(index) {}
+    Draws(std::uint64_t seed, std::uint64_t index, std::uint64_t attempt)
+        : mSeed(seed), mIndex(index), mAttempt(attempt) {}
 
     /// The next value, in [0, 1).
     double Next() {
-        return CityGrammar::Detail::ToUnitDouble(Hash(mSeed, StreamId::Choice, mIndex, mCount++));
+        return CityGrammar::Detail::ToUnitDouble(
+            Hash(mSeed, StreamId::Choice, mIndex, mAttempt, mCount++));
     }
 
     /// The next value, in [low, high).
@@ -72,6 +74,7 @@ public:
 private:
     std::uint64_t mSeed = 0;
     std::uint64_t mIndex = 0;
+    std::uint64_t mAttempt = 0;
     std::uint64_t mCount = 0;
 };
 
@@ -148,8 +151,9 @@ inline std::vector<PointM> Outline(Draws& draws, bool whole) {
 inline Layout MakeRandomLot(std::uint64_t seed, std::uint64_t index, const std::string& era,
                             const std::string& districtKind) {
     for (std::uint64_t attempt = 0;; ++attempt) {
-        // Each attempt draws anew, in case rounding to the grid straightened a corner.
-        Draws draws(seed, (index << 8U) + attempt);
+        // Each attempt draws anew, in case rounding to the grid straightened a corner, and never
+        // the values of another Lot.
+        Draws draws(seed, index, attempt);
         const bool whole = draws.Chance(1.0 / 3.0);
         const std::vector<PointM> outline = Outline(draws, whole);
         const double halfStreetM = draws.Between(4.0, 10.0);
@@ -231,7 +235,7 @@ inline CityGrammar::Detail::PlacementSettings RandomSettings(std::uint64_t seed,
                                                         "middle_sized_town", "big_city"};
     constexpr std::array<std::string_view, 2> kRegions = {"north", "centre_and_south"};
     // Draws of their own, apart from those of the Lot's shape.
-    Draws draws(~seed, index);
+    Draws draws(~seed, index, 0);
     const auto pick = [&](std::size_t count) {
         return std::min(count - 1,
                         static_cast<std::size_t>(draws.Next() * static_cast<double>(count)));
