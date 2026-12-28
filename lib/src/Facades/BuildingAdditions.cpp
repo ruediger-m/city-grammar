@@ -31,10 +31,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// How far from the line of an edge, seen from above, a corner of a slope may lie and still count as
-// on it, in metres. The corners are `float`s, rounded from points on that line, so they lie far
-// closer, and no slope that ends elsewhere comes so near.
-constexpr double kOnWallM = 0.001;
 // How far two edges of the outline must turn at a corner, as the sine of the angle, for the outer
 // lines of their strips to be cut where they cross. Edges that turn less are almost parallel, and
 // their lines would cross far away, so the strips end on the line halfway between them instead.

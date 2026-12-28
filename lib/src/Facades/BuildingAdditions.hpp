@@ -31,6 +31,11 @@ inline constexpr double kSetBackWindowPieceM = 2.6;
 inline constexpr double kSetBackWindowWidthM = 1.9;
 inline constexpr double kSetBackWindowBottomM = 0.15;
 inline constexpr double kSetBackWindowTopM = 2.5;
+/// How far from the line of an edge, seen from above, a corner of a slope may lie and still count
+/// as on it, in metres, so that the slope goes on over that edge as a gable. The corners are
+/// `float`s, rounded from points on that line, so they lie far closer, and no slope that ends
+/// elsewhere comes so near.
+inline constexpr double kOnWallM = 0.001;
 /// How far apart, in metres, two sides of the roof may be at a corner of their eaves and still
 /// count as meeting there. Meshes only have to match to about a millimetre (ADR 0001), and planes
 /// from the `float` points of a mesh are a little off.

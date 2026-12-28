@@ -23,6 +23,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using CityGrammar::Detail::Building;
@@ -32,10 +33,13 @@ using CityGrammar::Detail::EdgeSide;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
 using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::kEavesMeetM;
+using CityGrammar::Detail::kOnWallM;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::MakeBuildingAdditions;
 using CityGrammar::Detail::MakeBuildingMesh;
 using CityGrammar::Detail::MeshPiece;
+using CityGrammar::Detail::MeshPoint;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::PieceKind;
 using CityGrammar::Detail::RoofKind;
@@ -52,14 +56,20 @@ namespace {
 constexpr std::array<LevelOfDetail, 3> kLevels{LevelOfDetail::Full, LevelOfDetail::Simpler,
                                                LevelOfDetail::WallsAndRoofs};
 
-// What MakeBuildingAdditions makes of `building`, failing the test on a fault of the mesh.
-FacadeMesh Made(const Building& building, const BuildingLook& look,
-                LevelOfDetail detail = LevelOfDetail::Full) {
-    const FacadeMesh mesh =
-        MakeBuildingAdditions(building, MakeBuildingMesh(building), look, detail);
+// What MakeBuildingAdditions makes of `building`, whose mesh is `buildingMesh`, failing the test
+// on a fault of the mesh.
+FacadeMesh MadeFrom(const Building& building, const BuildingMesh& buildingMesh,
+                    const BuildingLook& look, LevelOfDetail detail = LevelOfDetail::Full) {
+    const FacadeMesh mesh = MakeBuildingAdditions(building, buildingMesh, look, detail);
     const std::string fault = FacadeChecks::FaultOf(mesh);
     EXPECT_EQ(fault, "");
     return mesh;
+}
+
+// What MakeBuildingAdditions makes of `building`, failing the test on a fault of the mesh.
+FacadeMesh Made(const Building& building, const BuildingLook& look,
+                LevelOfDetail detail = LevelOfDetail::Full) {
+    return MadeFrom(building, MakeBuildingMesh(building), look, detail);
 }
 
 // A point of a mesh: east, north and up, in metres.
@@ -190,7 +200,7 @@ std::size_t TrianglesFacing(const FacadeMesh& mesh, std::string_view colour, dou
     return count;
 }
 
-// The lowest point of `colour` within `withinM` of a line east = `eastM`, or of north = `northM`.
+// The lowest point of `colour` on the line east = `atM` with `east`, or else north = `atM`.
 double LowestAlong(const FacadeMesh& mesh, std::string_view colour, bool east, double atM) {
     double lowest = 1e9;
     for (const Spot& spot : SpotsOf(mesh, colour)) {
@@ -368,6 +378,46 @@ TEST(BuildingAdditions, LaysTheTopOfTheEavesInThePlaneOfTheSlopeItGoesOnFrom) {
         }
     }
     EXPECT_GT(checked, 50U);
+}
+
+TEST(BuildingAdditions, TakesASlopeAsEndingOnAGableWhenItsCornersLieWithinKOnWallMOfItsLine) {
+    // The whole mesh moved east: on both sides, the corners of the slopes lie that far off the
+    // gables.
+    const Building house = House();
+    for (const auto [share, gable] : {std::pair{0.9, true}, std::pair{1.1, false}}) {
+        BuildingMesh mesh = MakeBuildingMesh(house);
+        for (MeshPoint& point : mesh.mPoints) {
+            point.mPosition[0] += static_cast<float>(share * kOnWallM);
+        }
+        const Box top = BoxOf(SpotsOf(MadeFrom(house, mesh, Look()), "red"));
+        EXPECT_NEAR(top.mLow.mEast, gable ? -0.22 : 0.0, 0.01) << share;
+        EXPECT_NEAR(top.mHigh.mEast, gable ? 10.22 : 10.0, 0.01) << share;
+    }
+}
+
+TEST(BuildingAdditions, SplitsTheEavesAtACornerWhereTheSlopesAreMoreThanKEavesMeetMApart) {
+    // The slope at the street raised: at its two corners it is that much higher than the slopes
+    // beside it.
+    const Building house = House(RoofKind::Hipped, 0.9);
+    const std::size_t meeting = FacesOf(Made(house, Look()), "red");
+    for (const auto [share, split] : {std::pair{0.9, false}, std::pair{1.1, true}}) {
+        BuildingMesh mesh = MakeBuildingMesh(house);
+        std::size_t raised = 0;
+        for (const MeshPiece& piece : mesh.mPieces) {
+            if (piece.mKind != PieceKind::FirstSlope || piece.mEdge != std::size_t{0}) {
+                continue;
+            }
+            for (std::size_t p = piece.mFirstPoint; p < piece.mFirstPoint + piece.mPointCount;
+                 ++p) {
+                mesh.mPoints[p].mPosition[1] += static_cast<float>(share * kEavesMeetM);
+                ++raised;
+            }
+        }
+        ASSERT_GT(raised, 0U);
+        const std::size_t faces = FacesOf(MadeFrom(house, mesh, Look()), "red");
+        // A split corner gives the lower slope a second face, beyond the mitre.
+        EXPECT_EQ(faces, split ? meeting + 2 : meeting) << share;
+    }
 }
 
 TEST(BuildingAdditions, GivesNoEavesToAFlatRoofOrWithoutAnOverhang) {
