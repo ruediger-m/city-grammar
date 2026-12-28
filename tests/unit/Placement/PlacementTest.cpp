@@ -35,6 +35,7 @@ using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::CutRoundingLoops;
 using CityGrammar::Detail::Describe;
+using CityGrammar::Detail::FindDefect;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::KeptChoice;
@@ -1915,6 +1916,52 @@ TEST(Placement, CutsOffATwistedLoopThatRoundingExplains) {
                  GridPoint{0, sideGu}};
     CutRoundingLoops(ring);
     EXPECT_EQ(ring, Square());
+}
+
+// Rounding can move a corner across an edge near it. The ring then crosses itself, but passes no
+// point twice: here its last edge crosses the one along y = 2.
+TEST(Placement, CutsOffARoundingLoopWhereEdgesCross) {
+    const std::int64_t sideGu = MetresToGu(10.0);
+    Ring ring = {GridPoint{0, 0}, GridPoint{-2, 2}, GridPoint{sideGu, 2}, GridPoint{sideGu, sideGu},
+                 GridPoint{0, sideGu}};
+    CutRoundingLoops(ring);
+    EXPECT_EQ(ring, (Ring{GridPoint{0, 2}, GridPoint{sideGu, 2}, GridPoint{sideGu, sideGu},
+                          GridPoint{0, sideGu}}));
+}
+
+// Rounding can also move a corner onto an edge: here (0, 2) onto the last one.
+TEST(Placement, CutsOffARoundingLoopWhereACornerTouchesAnEdge) {
+    const std::int64_t sideGu = MetresToGu(10.0);
+    Ring ring = {GridPoint{0, 0},      GridPoint{-2, 1},          GridPoint{0, 2},
+                 GridPoint{sideGu, 0}, GridPoint{sideGu, sideGu}, GridPoint{0, sideGu}};
+    CutRoundingLoops(ring);
+    Rings area = {ring};
+    MakeCanonical(area);
+    EXPECT_EQ(area, (Rings{{GridPoint{sideGu, 0}, GridPoint{sideGu, sideGu}, GridPoint{0, sideGu},
+                            GridPoint{0, 2}}}));
+}
+
+// The outline of a building in an inner city, 316 m2, whose last edge crosses its first corner by
+// less than a grid unit. It was left out as a whole before such a loop was cut off.
+TEST(Placement, KeepsABuildingWhoseEdgesCrossByLessThanAGridUnit) {
+    Ring ring = {GridPoint{0, 0},          GridPoint{0, 2},           GridPoint{19'470, 4'212},
+                 GridPoint{24'875, 5'380}, GridPoint{21'968, 18'822}, GridPoint{21'076, 19'227},
+                 GridPoint{1'432, 14'979}};
+    ASSERT_TRUE(FindDefect(ring).has_value());
+    CutRoundingLoops(ring);
+    EXPECT_FALSE(FindDefect(ring).has_value());
+    EXPECT_EQ(ring.size(), 6U);
+    EXPECT_NEAR(TwiceAreaToSquareMetres(TwiceSignedArea(ring)), 316.5, 0.1);
+}
+
+// Two triangles whose edges cross: each is more than rounding, so the ring stays as it is.
+TEST(Placement, KeepsEdgesThatCrossByMoreThanRounding) {
+    const std::int64_t sideGu = MetresToGu(10.0);
+    const Ring bowTie = {GridPoint{0, 0}, GridPoint{sideGu, sideGu}, GridPoint{sideGu, 0},
+                         GridPoint{0, sideGu}};
+    Ring ring = bowTie;
+    CutRoundingLoops(ring);
+    EXPECT_EQ(ring, bowTie);
 }
 
 // Two squares of 10 m that touch at a corner: neither loop is rounding, so the ring stays as it
