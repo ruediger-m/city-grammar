@@ -1,0 +1,917 @@
+#include "Placement/Placement.hpp"
+
+#include "Basics/Assert.hpp"
+#include "Geometry/Clipper.hpp"
+#include "Geometry/Grid.hpp"
+#include "Geometry/Polygon.hpp"
+#include "Geometry/Rings.hpp"
+#include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
+#include "Placement/JoinLand.hpp"
+#include "Placement/LotFrame.hpp"
+#include "Rules/BuildingValues.hpp"
+#include "Rules/Evaluation.hpp"
+#include "Rules/Facts.hpp"
+#include "Rules/Notation.hpp"
+#include "Rules/RuleFile.hpp"
+
+#include <CityGrammar/Result.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <limits>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace CityGrammar::Detail {
+
+namespace {
+
+// The smallest a building may be either way, in metres.
+constexpr double kLeastBuildingSideM = 2.0;
+// The fewest and the most corners of a building's outline.
+constexpr std::size_t kLeastCorners = 3;
+constexpr std::size_t kMostCorners = 12;
+// The gap of the gate in the middle of a wall, and how long a wall has to be to get one, in metres.
+constexpr double kGateM = 3.0;
+constexpr double kLeastWallForGateM = 5.0;
+// How far the side of a piece that lies at the Lot's side is pushed beyond the Lot before the
+// piece is cut out of it, beyond the Lot's own size, in metres, so that the piece takes the Lot's
+// shape there.
+constexpr double kPushM = 10.0;
+
+// The kinds of open land in their order in the LotPlacement.
+constexpr std::array kOpenLandKinds = {OpenLandKind::Green, OpenLandKind::Courtyard,
+                                       OpenLandKind::Playground, OpenLandKind::Garden};
+
+// A rectangle of the Lot's frame that a rule is applied to, in metres, with whether each of its
+// sides lies at the Lot's own side.
+struct Piece {
+    double mLeftM = 0.0;
+    double mRightM = 0.0;
+    double mFrontM = 0.0;
+    double mBackM = 0.0;
+    bool mAtLeft = false;
+    bool mAtRight = false;
+    bool mAtFront = false;
+    bool mAtBack = false;
+    // KeyOfPart and KeyOfRepeatedPart: the whole Lot is 0.
+    std::uint64_t mKey = 0;
+    // The key of the innermost repeated part around the piece, or 0.
+    std::uint64_t mBuilding = 0;
+};
+
+// Where a case of a rule stands in the Rule File, for a mistake found while carrying it out.
+struct CaseRef {
+    FilePosition mPosition = {};
+    std::string_view mKeyPath = {};
+};
+
+// A building that passed the basic checks.
+struct PlacedBuilding {
+    Ring mOutline = {};
+    // The word of the fact `building.part`.
+    std::string_view mPartWord = {};
+    BuildingPart mPart = BuildingPart::MainBuilding;
+    RuleSource mPlacedBy = {};
+    Place mPlace = {};
+};
+
+// The size of one part of a cut, once it is worked out.
+struct Laid {
+    std::size_t mPart = 0;
+    // For a repeated part, which copy.
+    std::optional<std::size_t> mCopy = std::nullopt;
+    // Along the cut, in metres.
+    double mSizeM = 0.0;
+    // For `a x b`, b, across the cut.
+    std::optional<double> mCrossM = std::nullopt;
+};
+
+RoofType RoofTypeOf(RoofKind roof) noexcept {
+    switch (roof) {
+    case RoofKind::Flat:
+        return RoofType::Flat;
+    case RoofKind::Gabled:
+        return RoofType::Gabled;
+    case RoofKind::Hipped:
+        return RoofType::Hipped;
+    case RoofKind::Mansard:
+        return RoofType::Mansard;
+    case RoofKind::SteepToStreet:
+        break;
+    }
+    return RoofType::SteepToStreet;
+}
+
+// Whether two results of a Choice are the same. Unlike ==, it can't throw.
+bool SameResult(const NumberOrWord& first, const NumberOrWord& second) noexcept {
+    const std::string* firstWord = std::get_if<std::string>(&first);
+    const std::string* secondWord = std::get_if<std::string>(&second);
+    if (firstWord != nullptr || secondWord != nullptr) {
+        return firstWord != nullptr && secondWord != nullptr && *firstWord == *secondWord;
+    }
+    const double* firstNumber = std::get_if<double>(&first);
+    const double* secondNumber = std::get_if<double>(&second);
+    return firstNumber != nullptr && secondNumber != nullptr && *firstNumber == *secondNumber;
+}
+
+// Whether `sizeM` fits into `roomM`, both in metres. The corners of a Lot are rounded to the grid,
+// so a Lot along a slanted street is up to about kRoundingGu narrower or wider than it was meant to
+// be, and so much missing doesn't count. Neither do the last digits of a sum of sizes.
+bool Fits(double sizeM, double roomM) noexcept {
+    return sizeM - roomM <= GuToMetres(kRoundingGu);
+}
+
+// Whether `area`, where a building overlaps another or reaches outside its Lot, is no more than
+// rounding explains, as CheckLayout tells: nothing of it is left once it is shrunk by kRoundingGu.
+bool IsRounding(const Rings& area) noexcept {
+    if (area.empty()) {
+        return true;
+    }
+    const std::optional<Rings> shrunk = OffsetRings(area, -kRoundingGu, OffsetJoin::Mitre);
+    return shrunk.has_value() && shrunk->empty();
+}
+
+std::span<const Ring> One(const Ring& ring) noexcept {
+    return {&ring, 1};
+}
+
+// Drops the straight points of every ring of an area and makes it canonical again, since dropping
+// a ring's lowest point moves its start.
+void Tidy(Rings& area) {
+    for (Ring& ring : area) {
+        DropStraightPoints(ring);
+    }
+    MakeCanonicalArea(area);
+}
+
+// The number of Lot `lot` among the Lots of its Block, in the order of the Layout's Lots.
+std::size_t NumberInBlock(const Layout& layout, std::uint32_t lot) noexcept {
+    std::size_t number = 0;
+    for (std::uint32_t i = 0; i < lot; ++i) {
+        if (layout.mLots[i].mBlock == layout.mLots[lot].mBlock) {
+            ++number;
+        }
+    }
+    return number;
+}
+
+// Carries out the rules of one District Kind on one Lot.
+class Placer {
+public:
+    Placer(const Layout& layout, std::uint32_t lot, const RuleFile& file, std::size_t kind,
+           const PlacementSettings& settings, const LotFrame& frame, FactValues facts,
+           const Place& place)
+        : mLotIndex(lot), mLot(layout.mLots[lot]), mFile(file), mKindIndex(kind),
+          mKind(file.mDistrictKinds[kind]), mFrame(frame), mFacts(std::move(facts)), mPlace(place),
+          mEvaluator(file, kind, settings.mSeed),
+          mMarginM(kPushM + (frame.mRightM - frame.mLeftM) + (frame.mBackM - frame.mFrontM)) {
+        for (const KeptChoice& kept : mLot.mKeptChoices) {
+            for (std::size_t choice = 0; choice < mKind.mChoices.size(); ++choice) {
+                const ChoiceDefinition& definition = mKind.mChoices[choice];
+                // A result the Choice can't have, after the Rule File changed, is rolled again.
+                if (definition.mName == kept.mChoice &&
+                    std::ranges::any_of(definition.mResults, [&kept](const NumberOrWord& result) {
+                        return SameResult(result, kept.mResult);
+                    })) {
+                    mEvaluator.Keep(choice, mPlace, kept.mResult);
+                }
+            }
+        }
+        if (const std::optional<std::uint32_t> partnerLot = mLot.mPartner) {
+            const std::optional<GridPoint> own = Centroid(mLot.mArea);
+            const std::optional<GridPoint> partner = Centroid(layout.mLots[*partnerLot].mArea);
+            if (own.has_value() && partner.has_value()) {
+                const double ownAcross = frame.AcrossOf(*own);
+                const double partnerAcross = frame.AcrossOf(*partner);
+                if (ownAcross != partnerAcross) {
+                    mPairedSideIsRight = partnerAcross > ownAcross;
+                }
+            }
+        }
+    }
+
+    // Carries out the rule at `rule` on the whole Lot. Returns the mistake in the file, if any.
+    std::optional<Error> Run(std::size_t rule) {
+        const Piece whole{.mLeftM = mFrame.mLeftM,
+                          .mRightM = mFrame.mRightM,
+                          .mFrontM = 0.0,
+                          .mBackM = mFrame.mDepthM,
+                          .mAtLeft = true,
+                          .mAtRight = true,
+                          .mAtFront = true,
+                          .mAtBack = true};
+        ApplyRule(rule, whole, 1, nullptr);
+        return mError;
+    }
+
+    // What the rules made.
+    LotPlacement Finish() {
+        LotPlacement placement;
+        for (const PlacedBuilding& building : mBuildings) {
+            placement.mFootprints.push_back(FootprintOf(building));
+        }
+        AssignMainBuildings(placement.mFootprints);
+        const std::uint32_t block = mLot.mBlock;
+        for (const OpenLandKind kind : kOpenLandKinds) {
+            const std::vector<Ring>& pieces = mOpenLand[static_cast<std::size_t>(kind)];
+            if (pieces.empty()) {
+                continue;
+            }
+            std::optional<std::vector<Rings>> areas = JoinLand(pieces);
+            // When Clipper2 fails, which on the grid is our bug, this open land is left out.
+            for (Rings& area : areas.value_or(std::vector<Rings>{})) {
+                placement.mOpenLand.push_back(OpenLand{
+                    .mKind = kind, .mBlock = block, .mLot = mLotIndex, .mArea = std::move(area)});
+            }
+        }
+        for (Path& line : mWallLines) {
+            placement.mWalls.push_back(
+                WallLine{.mBlock = block, .mLot = mLotIndex, .mLine = std::move(line)});
+        }
+        return placement;
+    }
+
+private:
+    // Where the rules are applied on `piece`.
+    [[nodiscard]] Place PlaceOf(const Piece& piece) const noexcept {
+        Place place = mPlace;
+        place.mPiece = piece.mKey;
+        place.mBuilding = piece.mBuilding;
+        return place;
+    }
+
+    void Fail(const CaseRef& where, std::string message) {
+        if (!mError.has_value()) {
+            mError = Error{.mCode = ErrorCode::RuleFileInvalid,
+                           .mMessage = std::move(message),
+                           .mKeyPath = std::string(where.mKeyPath),
+                           .mLine = where.mPosition.mLine,
+                           .mColumn = where.mPosition.mColumn};
+        }
+    }
+
+    // Carries out the rule at `rule` on `piece`, `level` rules deep, named by the case `caller`.
+    void ApplyRule(std::size_t rule, const Piece& piece, std::size_t level, const CaseRef* caller) {
+        if (mError.has_value()) {
+            return;
+        }
+        if (level > kMostRuleLevels) {
+            CITY_GRAMMAR_ASSERT(caller != nullptr, "a rule deeper than the first has a caller");
+            Fail(
+                caller != nullptr ? *caller : CaseRef{},
+                std::format("the rules call each other more than {} levels deep", kMostRuleLevels));
+            return;
+        }
+        CITY_GRAMMAR_ASSERT(rule < mKind.mPlacementRules.size(), "the rule exists");
+        const RuleDefinition& definition = mKind.mPlacementRules[rule];
+        const Place place = PlaceOf(piece);
+        std::optional<std::size_t> at =
+            mEvaluator.FirstCase(definition.mCases, definition.mName, mFacts, place);
+        while (at.has_value()) {
+            const Located<Rule>& what = definition.mCases[*at].mDo;
+            const CaseRef here{.mPosition = what.mPosition,
+                               .mKeyPath = *at < definition.mCaseKeyPaths.size()
+                                               ? std::string_view(definition.mCaseKeyPaths[*at])
+                                               : std::string_view{}};
+            const RuleSource source{.mDistrictKind = mKind.mName,
+                                    .mSection = Section::Placement,
+                                    .mName = definition.mName,
+                                    .mCase = static_cast<std::uint32_t>(*at)};
+            if (what.mValue.mKind == RuleKind::Shape) {
+                ApplyName(what.mValue.mShape, piece, source, level, here);
+                return;
+            }
+            if (TryCut(what.mValue, piece, source, level, here)) {
+                return;
+            }
+            at = mEvaluator.FirstCase(definition.mCases, definition.mName, mFacts, place, *at + 1);
+        }
+        // No case applies: the land stays green, which is no mistake.
+        MakeOpenLand(OpenLandKind::Green, piece);
+    }
+
+    // Makes `name`, a rule or a Shape, of `piece`, which the case `here` of `source` gave.
+    void ApplyName(const Name& name, const Piece& piece, const RuleSource& source,
+                   std::size_t level, const CaseRef& here) {
+        if (mError.has_value()) {
+            return;
+        }
+        if (name.mKind == NameKind::Rule) {
+            ApplyRule(name.mIndex, piece, level + 1, &here);
+            return;
+        }
+        CITY_GRAMMAR_ASSERT(name.mKind == NameKind::Shape && name.mIndex < Shapes().size(),
+                            "a rule names rules and Shapes");
+        MakeShape(Shapes()[name.mIndex].mName, piece, source);
+    }
+
+    void MakeShape(std::string_view shape, const Piece& piece, const RuleSource& source) {
+        if (shape == "Front") {
+            MakeBuilding("main_building", BuildingPart::MainBuilding, piece, source);
+        } else if (shape == "SideWing") {
+            MakeBuilding("side_wing", BuildingPart::SideWing, piece, source);
+        } else if (shape == "RearBuilding") {
+            MakeBuilding("rear_building", BuildingPart::RearBuilding, piece, source);
+        } else if (shape == "Garage") {
+            MakeBuilding("garage", BuildingPart::Garage, piece, source);
+        } else if (shape == "Shed") {
+            MakeBuilding("shed", BuildingPart::Shed, piece, source);
+        } else if (shape == "Courtyard") {
+            MakeOpenLand(OpenLandKind::Courtyard, piece);
+        } else if (shape == "Playground") {
+            MakeOpenLand(OpenLandKind::Playground, piece);
+        } else if (shape == "Wall") {
+            MakeWall(piece);
+        } else {
+            // Green, and for now `Bay` and `Church`, which later tickets build.
+            MakeOpenLand(OpenLandKind::Green, piece);
+        }
+    }
+
+    // Which side a cut starts from: whether it is the right one. None when the cut doesn't fit.
+    std::optional<bool> FromRight(const std::optional<Side>& side, const Piece& piece) {
+        if (!side.has_value()) {
+            return false;
+        }
+        switch (side->mKind) {
+        case SideKind::Left:
+            return false;
+        case SideKind::Right:
+            return true;
+        case SideKind::PairedSide:
+            return mPairedSideIsRight;
+        case SideKind::Choice:
+            break;
+        }
+        const std::optional<NumberOrWord> result =
+            mEvaluator.ChoiceResult(side->mChoice.mIndex, mFacts, PlaceOf(piece));
+        const std::string* word = result.has_value() ? std::get_if<std::string>(&*result) : nullptr;
+        if (word == nullptr) {
+            return std::nullopt;
+        }
+        return *word == "right";
+    }
+
+    // A size in metres from `calculation` at `place`, or none when it gives no value or is below 0
+    // by more than rounding explains.
+    std::optional<double> SizeOf(const Calculation& calculation, const Place& place) {
+        const std::optional<double> size = mEvaluator.Calculate(calculation, mFacts, place);
+        if (!size.has_value() || !Fits(0.0, *size)) {
+            return std::nullopt;
+        }
+        return std::max(*size, 0.0);
+    }
+
+    // Carries out the cut `rule` on `piece`, the case `here` of `source`. Returns whether the cut
+    // fits; when it doesn't, it has made nothing.
+    bool TryCut(const Rule& rule, const Piece& piece, const RuleSource& source, std::size_t level,
+                const CaseRef& here) {
+        if (rule.mDirection != CutDirection::Back && rule.mDirection != CutDirection::Across) {
+            // `up` belongs to Buildings, and `around` to whole Blocks, which come later.
+            return false;
+        }
+        const bool across = rule.mDirection == CutDirection::Across;
+        const double length = across ? piece.mRightM - piece.mLeftM : piece.mBackM - piece.mFrontM;
+        const double width = across ? piece.mBackM - piece.mFrontM : piece.mRightM - piece.mLeftM;
+        const std::optional<bool> fromRight = FromRight(rule.mFrom, piece);
+        if (!fromRight.has_value()) {
+            return false;
+        }
+        const Place place = PlaceOf(piece);
+        const auto copyPlace = [&](std::size_t part, std::size_t copy) {
+            Place at = place;
+            at.mPiece = KeyOfRepeatedPart(piece.mKey, part, copy);
+            at.mBuilding = at.mPiece;
+            return at;
+        };
+
+        // The sizes, with the first part of each `repeat` counted as fixed.
+        std::vector<Laid> sized;
+        double fixedM = 0.0;
+        std::size_t rests = 0;
+        std::size_t atLeasts = 0;
+        for (std::size_t part = 0; part < rule.mParts.size(); ++part) {
+            const CutPart& cutPart = rule.mParts[part];
+            Laid one{.mPart = part};
+            if (cutPart.mKind == SizeKind::Rest) {
+                ++rests;
+                sized.push_back(one);
+                continue;
+            }
+            CITY_GRAMMAR_ASSERT(!cutPart.mSizes.empty(), "a size has a calculation");
+            const bool repeat = cutPart.mKind == SizeKind::Repeat;
+            const std::optional<double> size =
+                SizeOf(cutPart.mSizes.front(), repeat ? copyPlace(part, 0) : place);
+            if (!size.has_value()) {
+                return false;
+            }
+            one.mSizeM = *size;
+            if (repeat) {
+                one.mCopy = 0;
+            }
+            if (cutPart.mKind == SizeKind::Rectangle) {
+                CITY_GRAMMAR_ASSERT(cutPart.mSizes.size() == 2, "a rectangle has two sizes");
+                const std::optional<double> cross = SizeOf(cutPart.mSizes.back(), place);
+                if (!cross.has_value() || !Fits(*cross, width)) {
+                    return false;
+                }
+                one.mCrossM = cross;
+            }
+            atLeasts += cutPart.mKind == SizeKind::AtLeast ? 1 : 0;
+            fixedM += *size;
+            sized.push_back(one);
+        }
+        if (!Fits(fixedM, length)) {
+            return false;
+        }
+
+        // As many more copies of each `repeat` as fit, each with a size of its own.
+        double freeM = length - fixedM;
+        std::vector<Laid> laid;
+        for (const Laid& one : sized) {
+            laid.push_back(one);
+            if (!one.mCopy.has_value() || one.mSizeM <= 0.0) {
+                // A part of size 0 makes nothing, and repeating it would never end.
+                continue;
+            }
+            for (std::size_t copy = 1;; ++copy) {
+                if (mParts + laid.size() > kMostPartsOnLot) {
+                    Fail(here, std::format("the rules make more than {} parts on one Lot",
+                                           kMostPartsOnLot));
+                    return true;
+                }
+                const std::optional<double> size =
+                    SizeOf(rule.mParts[one.mPart].mSizes.front(), copyPlace(one.mPart, copy));
+                // One more part fits when less than kRepeatSlackM is missing.
+                if (!size.has_value() || *size <= 0.0 || *size - freeM >= kRepeatSlackM) {
+                    break;
+                }
+                laid.push_back(Laid{.mPart = one.mPart, .mCopy = copy, .mSizeM = *size});
+                freeM -= *size;
+            }
+        }
+
+        // What is left goes to `rest`, else stretches the repeated parts, else goes to the
+        // `at least` parts, else stays green at the end.
+        double repeatedM = 0.0;
+        for (const Laid& one : laid) {
+            repeatedM += one.mCopy.has_value() ? one.mSizeM : 0.0;
+        }
+        double restM = 0.0;
+        double stretch = 1.0;
+        double atLeastExtraM = 0.0;
+        double greenM = 0.0;
+        if (rests > 0) {
+            restM = std::max(freeM, 0.0) / static_cast<double>(rests);
+        }
+        if (repeatedM > 0.0 && (rests == 0 || freeM < 0.0)) {
+            stretch = (repeatedM + freeM) / repeatedM;
+        } else if (rests == 0 && atLeasts > 0) {
+            atLeastExtraM = freeM / static_cast<double>(atLeasts);
+        } else if (rests == 0) {
+            greenM = freeM;
+        }
+        for (Laid& one : laid) {
+            switch (rule.mParts[one.mPart].mKind) {
+            case SizeKind::Rest:
+                one.mSizeM = restM;
+                break;
+            case SizeKind::AtLeast:
+                one.mSizeM += atLeastExtraM;
+                break;
+            case SizeKind::Repeat:
+                one.mSizeM *= stretch;
+                break;
+            case SizeKind::Length:
+            case SizeKind::Rectangle:
+                break;
+            }
+        }
+
+        // Lay the parts out from the start side.
+        std::size_t last = laid.size();
+        for (std::size_t i = 0; i < laid.size(); ++i) {
+            last = laid[i].mSizeM > 0.0 ? i : last;
+        }
+        // A strip as thin as rounding isn't land of its own: the last part takes it.
+        const bool fillsEnd = Fits(greenM, 0.0);
+        double atM = 0.0;
+        for (std::size_t i = 0; i < laid.size() && !mError.has_value(); ++i) {
+            const Laid& one = laid[i];
+            // Never beyond the piece, where fixed sizes are too long by rounding.
+            const double beginM = std::min(atM, length);
+            atM = std::min(atM + one.mSizeM, length);
+            if (one.mSizeM <= 0.0) {
+                continue;
+            }
+            const bool atStart = beginM == 0.0;
+            const bool atEnd = i == last && fillsEnd;
+            if (++mParts > kMostPartsOnLot) {
+                Fail(here,
+                     std::format("the rules make more than {} parts on one Lot", kMostPartsOnLot));
+                return true;
+            }
+            Piece sub = Along(piece, across, *fromRight, beginM, atM, atStart, atEnd);
+            if (one.mCopy.has_value()) {
+                sub.mKey = KeyOfRepeatedPart(piece.mKey, one.mPart, *one.mCopy);
+                sub.mBuilding = sub.mKey;
+            } else {
+                sub.mKey = KeyOfPart(piece.mKey, one.mPart);
+            }
+            if (one.mCrossM.has_value()) {
+                // `a x b` lies at the start of the other way: at the front of an `across` cut and
+                // at the `from` side of a `back` cut. The land beside it stays green.
+                const double crossM = *one.mCrossM;
+                const bool full = Fits(width, crossM);
+                Piece beside =
+                    Along(sub, !across, !across && *fromRight, crossM, width, crossM <= 0.0, true);
+                sub = Along(sub, !across, !across && *fromRight, 0.0, crossM, true, full);
+                if (!full) {
+                    MakeOpenLand(OpenLandKind::Green, beside);
+                }
+                if (crossM <= 0.0) {
+                    continue;
+                }
+            }
+            ApplyName(rule.mParts[one.mPart].mShape, sub, source, level, here);
+        }
+        if (!fillsEnd && !mError.has_value()) {
+            MakeOpenLand(OpenLandKind::Green,
+                         Along(piece, across, *fromRight, atM, length, atM == 0.0, true));
+        }
+        return true;
+    }
+
+    // The part of `piece` from `beginM` to `endM` along the way `across` or `back`, counted from
+    // its right side when `fromRight`, else from its left side or its front. `atStart` and `atEnd`
+    // say whether it reaches the piece's start and end, and then it takes the piece's side
+    // exactly, so that no rounding leaves a sliver.
+    static Piece Along(const Piece& piece, bool across, bool fromRight, double beginM, double endM,
+                       bool atStart, bool atEnd) noexcept {
+        Piece part = piece;
+        if (!across) {
+            part.mFrontM = atStart ? piece.mFrontM : piece.mFrontM + beginM;
+            part.mBackM = atEnd ? piece.mBackM : piece.mFrontM + endM;
+            part.mAtFront = piece.mAtFront && atStart;
+            part.mAtBack = piece.mAtBack && atEnd;
+        } else if (!fromRight) {
+            part.mLeftM = atStart ? piece.mLeftM : piece.mLeftM + beginM;
+            part.mRightM = atEnd ? piece.mRightM : piece.mLeftM + endM;
+            part.mAtLeft = piece.mAtLeft && atStart;
+            part.mAtRight = piece.mAtRight && atEnd;
+        } else {
+            part.mRightM = atStart ? piece.mRightM : piece.mRightM - beginM;
+            part.mLeftM = atEnd ? piece.mLeftM : piece.mRightM - endM;
+            part.mAtRight = piece.mAtRight && atStart;
+            part.mAtLeft = piece.mAtLeft && atEnd;
+        }
+        return part;
+    }
+
+    // The rectangle of `piece` as a counter-clockwise ring, with its sides that lie at the Lot's
+    // sides pushed beyond the Lot when `pushed`.
+    [[nodiscard]] Ring RectangleOf(const Piece& piece, bool pushed) const noexcept {
+        double left = piece.mLeftM;
+        double right = piece.mRightM;
+        double front = piece.mFrontM;
+        double back = piece.mBackM;
+        if (pushed) {
+            left = piece.mAtLeft ? mFrame.mLeftM - mMarginM : left;
+            right = piece.mAtRight ? mFrame.mRightM + mMarginM : right;
+            front = piece.mAtFront ? mFrame.mFrontM - mMarginM : front;
+            back = piece.mAtBack ? mFrame.mBackM + mMarginM : back;
+        }
+        // `across` and `back` turn as east and north do, so this runs counter-clockwise.
+        return {mFrame.ToGrid(left, front), mFrame.ToGrid(right, front), mFrame.ToGrid(right, back),
+                mFrame.ToGrid(left, back)};
+    }
+
+    // The land of `piece` on the Lot, or none when Clipper2 fails.
+    [[nodiscard]] std::optional<Rings> LandOf(const Piece& piece) const {
+        const Ring rectangle = RectangleOf(piece, true);
+        return Boolean(BooleanOperation::Intersection, One(rectangle), mLot.mArea);
+    }
+
+    void MakeOpenLand(OpenLandKind kind, const Piece& piece) {
+        // When Clipper2 fails, which on the grid is our bug, the piece is left out.
+        const std::optional<Rings> land = LandOf(piece);
+        if (land.has_value()) {
+            std::vector<Ring>& pieces = mOpenLand[static_cast<std::size_t>(kind)];
+            pieces.insert(pieces.end(), land->begin(), land->end());
+        }
+    }
+
+    void MakeBuilding(std::string_view partWord, BuildingPart part, const Piece& piece,
+                      const RuleSource& source) {
+        const std::optional<Ring> outline = OutlineOf(piece);
+        if (!outline.has_value() || Overlaps(*outline)) {
+            MakeOpenLand(OpenLandKind::Green, piece);
+            return;
+        }
+        mBuildings.push_back(PlacedBuilding{.mOutline = *outline,
+                                            .mPartWord = partWord,
+                                            .mPart = part,
+                                            .mPlacedBy = source,
+                                            .mPlace = PlaceOf(piece)});
+    }
+
+    // The outline of a building on `piece`, or none when it fails the basic checks: a piece that
+    // reaches across the whole Lot takes the Lot's shape, and any other has to be a rectangle that
+    // lies on the Lot.
+    [[nodiscard]] std::optional<Ring> OutlineOf(const Piece& piece) const {
+        if (!Fits(kLeastBuildingSideM, piece.mRightM - piece.mLeftM) ||
+            !Fits(kLeastBuildingSideM, piece.mBackM - piece.mFrontM)) {
+            return std::nullopt;
+        }
+        Rings area;
+        if (piece.mAtLeft && piece.mAtRight) {
+            const Ring rectangle = RectangleOf(piece, true);
+            const std::optional<std::vector<Rings>> areas =
+                BooleanAreas(BooleanOperation::Intersection, One(rectangle), mLot.mArea);
+            if (!areas.has_value() || areas->size() != 1) {
+                return std::nullopt;
+            }
+            area = areas->front();
+        } else {
+            area = Rings{RectangleOf(piece, false)};
+            const std::optional<Rings> outside =
+                Boolean(BooleanOperation::Difference, area, mLot.mArea);
+            if (!outside.has_value() || !IsRounding(*outside)) {
+                return std::nullopt;
+            }
+        }
+        Tidy(area);
+        if (area.size() != 1 || area.front().size() < kLeastCorners ||
+            area.front().size() > kMostCorners) {
+            return std::nullopt;
+        }
+        return area.front();
+    }
+
+    // Whether `outline` overlaps a building already placed by more than rounding explains, as
+    // CheckLayout tells.
+    [[nodiscard]] bool Overlaps(const Ring& outline) const {
+        for (const PlacedBuilding& other : mBuildings) {
+            const std::optional<Rings> common =
+                Boolean(BooleanOperation::Intersection, One(outline), One(other.mOutline));
+            if (!common.has_value() || !IsRounding(*common)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // A wall line through the middle of `piece`, along its longer side, with a gate in the middle
+    // when it is long enough.
+    void MakeWall(const Piece& piece) {
+        const bool alongAcross = piece.mRightM - piece.mLeftM >= piece.mBackM - piece.mFrontM;
+        const double startM = alongAcross ? piece.mLeftM : piece.mFrontM;
+        const double endM = alongAcross ? piece.mRightM : piece.mBackM;
+        const double middleM = alongAcross ? (piece.mFrontM + piece.mBackM) / 2.0
+                                           : (piece.mLeftM + piece.mRightM) / 2.0;
+        const auto at = [&](double alongM) {
+            return alongAcross ? mFrame.ToGrid(alongM, middleM) : mFrame.ToGrid(middleM, alongM);
+        };
+        const auto add = [&](double fromM, double toM) {
+            Path line{at(fromM), at(toM)};
+            if (line.front() != line.back()) {
+                mWallLines.push_back(std::move(line));
+            }
+        };
+        if (endM - startM > kLeastWallForGateM) {
+            const double gateM = (startM + endM) / 2.0;
+            add(startM, gateM - (kGateM / 2.0));
+            add(gateM + (kGateM / 2.0), endM);
+        } else {
+            add(startM, endM);
+        }
+    }
+
+    [[nodiscard]] Footprint FootprintOf(const PlacedBuilding& building) {
+        const BuildingValues values = WorkOutBuildingValues(mEvaluator, mFile, mKindIndex, mFacts,
+                                                            building.mPartWord, building.mPlace);
+        double baseM = values.mBaseHeightM;
+        double groundFloorM = values.mGroundFloorHeightM;
+        double storeyM = values.mStoreyHeightM;
+        double eavesM = values.mEavesHeightM;
+        if (MetresToGu(eavesM) == 0) {
+            // So that its walls always have a height.
+            baseM = 0.0;
+            groundFloorM = kDefaultStoreyHeightM;
+            storeyM = kDefaultStoreyHeightM;
+            eavesM = kDefaultStoreyHeightM * static_cast<double>(values.mStoreys);
+        }
+        const std::size_t edges = building.mOutline.size();
+        const RuleSource storeysFrom =
+            values.mStoreysFrom.has_value()
+                ? RuleSource{.mDistrictKind = values.mStoreysFrom->mDistrictKind,
+                             .mSection = values.mStoreysFrom->mSection,
+                             .mName = values.mStoreysFrom->mName,
+                             .mCase = values.mStoreysFrom->mCase}
+                // A garage, a shed, or a District Kind without `storeys`: the rule that placed it
+                // decided its one storey.
+                : building.mPlacedBy;
+        return Footprint{.mLot = mLotIndex,
+                         .mOutline = building.mOutline,
+                         .mSharedWalls = std::vector<bool>(edges, false),
+                         .mStoreys = values.mStoreys,
+                         .mEavesHeightGu = MetresToGu(eavesM),
+                         .mRoofType = RoofTypeOf(values.mRoof),
+                         .mPart = building.mPart,
+                         .mMainBuilding = std::nullopt,
+                         .mRoofPitch = values.mRoofPitch,
+                         .mBaseHeightGu = MetresToGu(baseM),
+                         .mGroundFloorHeightGu = MetresToGu(groundFloorM),
+                         .mStoreyHeightGu = MetresToGu(storeyM),
+                         .mFaces = std::vector<WallFace>(edges, WallFace::Courtyard),
+                         .mNeighbourEavesGu =
+                             std::vector<std::optional<std::int64_t>>(edges, std::nullopt),
+                         .mBuildingKey = building.mPlace.mBuilding,
+                         .mPlacedBy = building.mPlacedBy,
+                         .mStoreysFrom = storeysFrom};
+    }
+
+    // Gives each building that isn't a Main Building the Main Building it belongs to.
+    static void AssignMainBuildings(std::vector<Footprint>& footprints) {
+        std::vector<Rings> grown;
+        std::vector<std::optional<GridPoint>> centroids;
+        for (const Footprint& footprint : footprints) {
+            grown.push_back(OffsetRings(One(footprint.mOutline), kRoundingGu, OffsetJoin::Mitre)
+                                .value_or(Rings{footprint.mOutline}));
+            centroids.push_back(Centroid(One(footprint.mOutline)));
+        }
+        // Whether the middle of an edge of `a` lies in `b` grown by kRoundingGu.
+        const auto middleIn = [&](std::size_t a, std::size_t b) {
+            const Ring& outline = footprints[a].mOutline;
+            for (std::size_t i = 0; i < outline.size(); ++i) {
+                if (MiddleOnLand(grown[b], outline[i], outline[(i + 1) % outline.size()])) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        for (std::size_t i = 0; i < footprints.size(); ++i) {
+            if (footprints[i].mPart == BuildingPart::MainBuilding) {
+                continue;
+            }
+            std::optional<std::size_t> touched;
+            std::optional<std::size_t> nearest;
+            double nearestM = std::numeric_limits<double>::infinity();
+            for (std::size_t main = 0; main < footprints.size(); ++main) {
+                if (footprints[main].mPart != BuildingPart::MainBuilding) {
+                    continue;
+                }
+                if (!touched.has_value() && (middleIn(i, main) || middleIn(main, i))) {
+                    touched = main;
+                }
+                const std::optional<GridPoint> own = centroids[i];
+                const std::optional<GridPoint> other = centroids[main];
+                if (own.has_value() && other.has_value()) {
+                    const double distanceM = DistanceM(*own, *other);
+                    if (distanceM < nearestM) {
+                        nearest = main;
+                        nearestM = distanceM;
+                    }
+                }
+            }
+            const std::optional<std::size_t> owner = touched.has_value() ? touched : nearest;
+            if (owner.has_value()) {
+                footprints[i].mMainBuilding = static_cast<std::uint32_t>(*owner);
+            }
+        }
+    }
+
+    std::uint32_t mLotIndex;
+    const Lot& mLot;
+    const RuleFile& mFile;
+    std::size_t mKindIndex;
+    const DistrictKind& mKind;
+    LotFrame mFrame;
+    FactValues mFacts;
+    Place mPlace;
+    Evaluator mEvaluator;
+    double mMarginM;
+    // Whether the side shared with the partner is the right one; none without a partner.
+    std::optional<bool> mPairedSideIsRight = std::nullopt;
+    std::size_t mParts = 0;
+    std::optional<Error> mError = std::nullopt;
+    std::vector<PlacedBuilding> mBuildings = {};
+    // The rings of the open land of each kind, in the order of OpenLandKind.
+    std::array<std::vector<Ring>, kOpenLandKinds.size()> mOpenLand = {};
+    std::vector<Path> mWallLines = {};
+};
+
+// The whole Lot as green land, for a Lot that no rule can cut.
+LotPlacement AllGreen(const Lot& lot, std::uint32_t lotIndex) {
+    LotPlacement placement;
+    if (!lot.mArea.empty()) {
+        placement.mOpenLand.push_back(OpenLand{.mKind = OpenLandKind::Green,
+                                               .mBlock = lot.mBlock,
+                                               .mLot = lotIndex,
+                                               .mArea = lot.mArea});
+    }
+    return placement;
+}
+
+} // namespace
+
+Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const RuleFile& file,
+                              const PlacementSettings& settings) noexcept {
+    CITY_GRAMMAR_ASSERT(lot < layout.mLots.size(), "the Lot exists");
+    const Lot& theLot = layout.mLots[lot];
+    CITY_GRAMMAR_ASSERT(theLot.mBlock < layout.mBlocks.size(), "the Lot's Block exists");
+    const Block& block = layout.mBlocks[theLot.mBlock];
+    CITY_GRAMMAR_ASSERT(block.mDistrict < layout.mDistricts.size(), "the Block's District exists");
+    const District& district = layout.mDistricts[block.mDistrict];
+    const auto kind =
+        std::ranges::find(file.mDistrictKinds, district.mDistrictKind, &DistrictKind::mName);
+    CITY_GRAMMAR_ASSERT(kind != file.mDistrictKinds.end(), "the Rule File has the District Kind");
+    if (kind == file.mDistrictKinds.end() || theLot.mArea.empty()) {
+        return AllGreen(theLot, lot);
+    }
+    const auto lotRule =
+        std::ranges::find(kind->mPlacementRules, std::string_view("Lot"), &RuleDefinition::mName);
+    // When Clipper2 fails, which on the grid is our bug, no edge is found at a street.
+    const std::optional<Rings> reach = StreetReach(layout);
+    const std::optional<LotFrame> frame =
+        reach.has_value() ? FrameOfLot(theLot.mArea.front(), *reach) : std::nullopt;
+    if (lotRule == kind->mPlacementRules.end() || !frame.has_value()) {
+        return AllGreen(theLot, lot);
+    }
+
+    const Place place{.mPhase = settings.mPhase,
+                      .mDistrict = block.mDistrict,
+                      .mBlock = theLot.mBlock,
+                      .mLot = NumberInBlock(layout, lot),
+                      .mPartner =
+                          theLot.mPartner.has_value()
+                              ? std::optional<std::size_t>(NumberInBlock(layout, *theLot.mPartner))
+                              : std::nullopt};
+
+    FactValues facts;
+    facts.Set("rank", settings.mRank);
+    facts.Set("region", settings.mRegion);
+    const GridPoint centroid = Centroid(theLot.mArea).value_or(frame->mOrigin);
+    facts.Set("centre.distance", DistanceM(centroid, settings.mCentre));
+    facts.Set("phase.main_buildings", settings.mPhaseMainBuildings);
+    const Ring& outline = theLot.mArea.front();
+    const GridPoint& frontFrom = outline[frame->mFrontEdge];
+    const GridPoint& frontTo = outline[(frame->mFrontEdge + 1) % outline.size()];
+    const GridPoint frontMiddle{.mEast = frontFrom.mEast + ((frontTo.mEast - frontFrom.mEast) / 2),
+                                .mNorth =
+                                    frontFrom.mNorth + ((frontTo.mNorth - frontFrom.mNorth) / 2)};
+    const std::optional<std::size_t> street = NearestStreet(layout.mStreets, frontMiddle);
+    facts.Set("street.main", street.has_value() && layout.mStreets[*street].mIsMainStreet);
+    facts.Set("street.width",
+              street.has_value() ? GuToMetres(2 * layout.mStreets[*street].mHalfWidthGu) : 0.0);
+    facts.Set("block.area", TwiceAreaToSquareMetres(TwiceSignedArea(block.mArea)));
+    facts.Set("block.depth", block.mArea.empty() ? 0.0 : BlockDepthM(block.mArea.front()));
+    facts.Set("lot.width", frame->WidthM());
+    facts.Set("lot.depth", frame->mDepthM);
+    facts.Set("lot.area", TwiceAreaToSquareMetres(TwiceSignedArea(theLot.mArea)));
+    // Outside a ring of `around`, which whole Blocks bring later.
+    facts.Set("side.number", 0.0);
+    // Corner Lots and Amenities come later.
+    facts.Set("lot.corner", false);
+    facts.Set("lot.amenity", std::string("none"));
+    facts.Set("block.park",
+              std::ranges::find(settings.mParkBlocks, theLot.mBlock) != settings.mParkBlocks.end());
+    // Parks come with whole Blocks, later.
+    facts.Set("street.park", false);
+
+    Placer placer(layout, lot, file, static_cast<std::size_t>(kind - file.mDistrictKinds.begin()),
+                  settings, *frame, std::move(facts), place);
+    if (std::optional<Error> mistake =
+            placer.Run(static_cast<std::size_t>(lotRule - kind->mPlacementRules.begin()))) {
+        return Unexpected(std::move(*mistake));
+    }
+    return placer.Finish();
+}
+
+void AddLotPlacement(Layout& layout, LotPlacement placement) noexcept {
+    const auto offset = static_cast<std::uint32_t>(layout.mFootprints.size());
+    for (Footprint& footprint : placement.mFootprints) {
+        if (footprint.mMainBuilding.has_value()) {
+            *footprint.mMainBuilding += offset;
+        }
+        layout.mFootprints.push_back(std::move(footprint));
+    }
+    for (OpenLand& land : placement.mOpenLand) {
+        layout.mOpenLand.push_back(std::move(land));
+    }
+    for (WallLine& wall : placement.mWalls) {
+        layout.mWalls.push_back(std::move(wall));
+    }
+}
+
+} // namespace CityGrammar::Detail

@@ -124,6 +124,12 @@ public:
     [[nodiscard]] std::optional<NumberOrWord>
     ChoiceResult(std::size_t choice, const FactValues& facts, const Place& place);
 
+    /// Keeps `result` as the result of the Choice at `choice` in the District Kind's choices for
+    /// the element around `place` that it is picked once for, as if it had been rolled, so that
+    /// ChoiceResult gives it and doesn't roll. A result that is already kept for that element
+    /// stays. For a result rolled before, such as that of a Choice per Lot before the Lot was cut.
+    void Keep(std::size_t choice, const Place& place, NumberOrWord result);
+
     /// The number of the first case of `cases` that applies at `place`, counted from 0, or none.
     /// `when` is asked first, then `chance` is rolled: the case applies when the roll is below
     /// it. The roll belongs to the piece, the rule `ruleName` and the case. For the keys of
