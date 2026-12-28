@@ -468,11 +468,10 @@ TEST(Facade, ReportsRulesThatCallEachOtherWithTheLineOfTheCase) {
         ExampleWalls::FacadeOf(*file, WallAlongEast(10.0, 6.0), BuildingFacts(), Look());
     ASSERT_FALSE(made.has_value());
     EXPECT_EQ(made.error().mCode, ErrorCode::RuleFileInvalid);
-    EXPECT_TRUE(made.error().mLine == 9 || made.error().mLine == 10) << made.error().mLine;
+    // The wall's rule is level 1, so level 65, one too deep, is Pong, which the case of Ping names.
+    EXPECT_EQ(made.error().mLine, 9);
     EXPECT_EQ(made.error().mColumn, 9);
-    EXPECT_TRUE(made.error().mKeyPath == "town.buildings.Ping" ||
-                made.error().mKeyPath == "town.buildings.Pong")
-        << made.error().mKeyPath;
+    EXPECT_EQ(made.error().mKeyPath, "town.buildings.Ping");
     EXPECT_NE(made.error().mMessage.find("64"), std::string::npos) << made.error().mMessage;
 }
 
