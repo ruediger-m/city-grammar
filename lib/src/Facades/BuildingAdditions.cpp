@@ -7,6 +7,7 @@
 #include "Facades/FaceMesh.hpp"
 #include "Facades/Solids.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Predicates.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Rules/BuildingLook.hpp"
 
@@ -14,7 +15,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <limits>
 #include <optional>
 #include <span>
@@ -591,12 +591,11 @@ void AddPlinth(const Building& building, const std::vector<Edge>& edges,
 std::optional<Polygon> SetBackOutline(const Building& building, const std::vector<Edge>& edges,
                                       std::span<const EdgeSide> sides, double setBackM) {
     const Ring& outline = building.mOutline;
-    for (std::size_t point = 0; point < outline.size(); ++point) {
-        const GridVector before = EdgeOf(outline, (point + outline.size() - 1) % outline.size());
-        const GridVector after = EdgeOf(outline, point);
-        // Points within kBuildingSpanGu of each other: the products stay far below 2^63.
-        const std::int64_t turn = (before.mEast * after.mNorth) - (before.mNorth * after.mEast);
-        if (turn < 0 && !GoesOnAlongLine(outline, point)) {
+    const std::size_t count = outline.size();
+    for (std::size_t point = 0; point < count; ++point) {
+        const GridPoint& before = outline[(point + count - 1) % count];
+        const GridPoint& after = outline[(point + 1) % count];
+        if (Orientation(before, outline[point], after) < 0 && !GoesOnAlongLine(outline, point)) {
             return std::nullopt;
         }
     }
