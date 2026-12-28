@@ -108,8 +108,10 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
         [](Layout& layout) { layout.mFootprints[0].mNeighbourEavesGu[1] = 13'999; },
         [](Layout& layout) { layout.mFootprints[0].mBuildingKey = 98; },
         [](Layout& layout) { layout.mOpenLand[0].mKind = OpenLandKind::Green; },
+        [](Layout& layout) { layout.mOpenLand[0].mBlock = 1; },
         [](Layout& layout) { layout.mOpenLand[0].mLot.reset(); },
         [](Layout& layout) { layout.mOpenLand[0].mArea[0][2].mNorth -= 1; },
+        [](Layout& layout) { layout.mWalls[0].mBlock = 1; },
         [](Layout& layout) { layout.mWalls[0].mLot = 1; },
         [](Layout& layout) { layout.mWalls[0].mLine[1].mEast -= 1; },
         // The same elements in other lists.
