@@ -26,16 +26,20 @@
 #include <vector>
 
 using CityGrammar::Result;
+using CityGrammar::Detail::AddBay;
 using CityGrammar::Detail::BuildingLook;
 using CityGrammar::Detail::EdgeSide;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
 using CityGrammar::Detail::FacadeWall;
 using CityGrammar::Detail::FactValues;
+using CityGrammar::Detail::FrameFace;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::ShapePiece;
+using CityGrammar::Detail::ShapeSettings;
 using ExampleWalls::BuildingFacts;
 using ExampleWalls::ColourIndex;
 using ExampleWalls::Heights;
@@ -314,6 +318,10 @@ TEST(Bay, StandsInTheMiddleOfTheWallWithItsWallsRoofFootAndNineWindows) {
     }
 }
 
+TEST(Bay, GivesNothingInWallsAndRoofs) {
+    EXPECT_TRUE(Made(kTicketRules, LevelOfDetail::WallsAndRoofs).mTriangles.empty());
+}
+
 TEST(Bay, IsTheSameWhenItIsTheWholeHeightOfTheWall) {
     for (const LevelOfDetail detail : kLevels) {
         const FacadeMesh above = Made(kTicketRules, detail);
@@ -344,6 +352,56 @@ TEST(Bay, LeavesOutAWindowThatOnlyJustDoesNotFit) {
         FramesOf(Made(kTicketRules, LevelOfDetail::Full, {}, 12.0, EdgeSide::Street, 15.299));
     EXPECT_EQ(front.size(), 2U);
     EXPECT_EQ(sides.size(), 4U);
+}
+
+// The faces of the frames of the windows that AddBay makes in a piece from `leftM` to `rightM`
+// and from `bottomM` to `topM` of the building of the ticket, at the street, in `full`; and
+// whether it makes a bay at all.
+std::pair<std::size_t, bool> FramesOfAddBay(double leftM, double rightM, double bottomM,
+                                            double topM) {
+    const std::array<double, 3> upperFloorsM = {4.8, 8.3, 11.8};
+    const ShapeSettings settings{.mDetail = LevelOfDetail::Full,
+                                 .mAtStreet = true,
+                                 .mLook = TicketLook(),
+                                 .mGroundFloorHeightM = 3.9};
+    std::vector<FrameFace> faces;
+    AddBay(ShapePiece{.mLeftM = leftM,
+                      .mRightM = rightM,
+                      .mBottomM = bottomM,
+                      .mTopM = topM,
+                      .mFloorM = bottomM,
+                      .mStorey = 2},
+           upperFloorsM, settings, faces);
+    const auto frames = static_cast<std::size_t>(std::ranges::count_if(
+        faces, [](const FrameFace& face) { return face.mColour == ColourIndex("white_frame"); }));
+    return {frames, !faces.empty()};
+}
+
+TEST(Bay, AllowsForTheRoundingOfADoubleAtItsNarrowestWidthAndNoMore) {
+    // kLimitRoundingM is 1e-6 m.
+    EXPECT_TRUE(FramesOfAddBay(5.0, 6.6, 4.8, 15.3).second);
+    EXPECT_TRUE(FramesOfAddBay(5.0, 6.6 - 0.5e-6, 4.8, 15.3).second);
+    EXPECT_FALSE(FramesOfAddBay(5.0, 6.6 - 2e-6, 4.8, 15.3).second);
+}
+
+TEST(Bay, AllowsForTheRoundingOfADoubleWhereAWindowMeetsTheEndOfTheWallsAndNoMore) {
+    // With the top at 15.3 m, the windows of the top storey end exactly 0.15 m below the walls.
+    const std::size_t all = FramesOfAddBay(4.5, 7.5, 4.8, 15.3).first;
+    ASSERT_GT(all, 0U);
+    EXPECT_EQ(FramesOfAddBay(4.5, 7.5, 4.8, 15.3 - 0.5e-6).first, all);
+    const std::size_t without = FramesOfAddBay(4.5, 7.5, 4.8, 15.3 - 2e-6).first;
+    EXPECT_GT(without, 0U);
+    EXPECT_LT(without, all);
+}
+
+TEST(Bay, AllowsForTheRoundingOfADoubleWhereAWindowMeetsTheStartOfTheWallsAndNoMore) {
+    // The windows of the second storey begin at 4.8 + 0.75 = 5.55 m.
+    const std::size_t all = FramesOfAddBay(4.5, 7.5, 5.55, 15.3).first;
+    ASSERT_GT(all, 0U);
+    EXPECT_EQ(FramesOfAddBay(4.5, 7.5, 5.55 + 0.5e-6, 15.3).first, all);
+    const std::size_t without = FramesOfAddBay(4.5, 7.5, 5.55 + 2e-6, 15.3).first;
+    EXPECT_GT(without, 0U);
+    EXPECT_LT(without, all);
 }
 
 TEST(Bay, NeedsAPieceAtLeast1Point6MetresWideAboveTheGroundFloorOfABuildingWithStoreys) {
