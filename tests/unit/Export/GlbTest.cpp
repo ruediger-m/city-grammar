@@ -189,7 +189,9 @@ TEST(Glb, ComesBackWithTheSameTreeNamesPlacesPointsAndValues) {
 
     EXPECT_EQ(NumbersOf(GlbChecks::ListOf(root, "scenes")[0].Find("nodes")),
               std::vector<double>{0});
+    // The file's own values stand on the scene and in the asset.
     ASSERT_NO_FATAL_FAILURE(ExpectExtras(GlbChecks::ListOf(root, "scenes")[0].Find("extras")));
+    ASSERT_NO_FATAL_FAILURE(ExpectExtras(root.Find("asset")->Find("extras")));
     ASSERT_EQ(GlbChecks::ListOf(root, "nodes").size(), 3U);
     const Json::Value& street = file.Node(0);
     EXPECT_EQ(street.Find("name")->mText, "street");

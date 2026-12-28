@@ -106,8 +106,9 @@ struct GlbScene {
     std::vector<GlbMesh> mMeshes = {};
     /// Each one after its parent.
     std::vector<GlbObject> mObjects = {};
-    /// Shown with the whole file. They go into the extras of its one glTF scene, because programs
-    /// such as Blender read those and not the ones at the file's root.
+    /// Values of the whole file. They are written twice: into the extras of `asset`, where glTF
+    /// keeps what is known about a file, and into those of its one glTF scene, because programs
+    /// such as Blender show only the latter.
     std::vector<GlbExtra> mExtras = {};
 };
 

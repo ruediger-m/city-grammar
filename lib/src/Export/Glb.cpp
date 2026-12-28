@@ -627,7 +627,13 @@ void AppendViewsAndBuffer(std::string& json, const BufferPlan& plan) {
 }
 
 std::string MakeJson(const GlbScene& scene, const BufferPlan& plan) {
-    std::string json = R"({"asset":{"generator":"City Grammar","version":"2.0"},"scene":0)";
+    std::string json = R"({"asset":{"generator":"City Grammar","version":"2.0")";
+    // The file's extra values stand here and on the scene, as GlbScene::mExtras says.
+    if (!scene.mExtras.empty()) {
+        json += ',';
+        AppendExtras(json, scene.mExtras);
+    }
+    json += "},\"scene\":0";
 
     std::vector<std::vector<std::size_t>> children(scene.mObjects.size());
     std::vector<std::size_t> roots;
