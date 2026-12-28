@@ -56,6 +56,7 @@ add_executable(
     unit/Layout/LayoutCheckTest.cpp
     unit/Layout/LayoutHashTest.cpp
     unit/Layout/LayoutMeasuresTest.cpp
+    unit/Layout/StoreysCheckTest.cpp
     unit/Layout/StreetLandTest.cpp
     unit/LegendTest.cpp
     unit/LogTest.cpp
@@ -97,6 +98,10 @@ target_include_directories(city-grammar-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DI
 # The Rule Files that tests read.
 target_compile_definitions(
     city-grammar-tests PRIVATE CITY_GRAMMAR_TEST_RULES="${CMAKE_CURRENT_SOURCE_DIR}/rules"
+)
+# The tables of values that tests check Layouts against.
+target_compile_definitions(
+    city-grammar-tests PRIVATE CITY_GRAMMAR_TEST_TABLES="${CMAKE_CURRENT_SOURCE_DIR}/tables"
 )
 # Where tests write the pictures they make, for people to look at.
 target_compile_definitions(

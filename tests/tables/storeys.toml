@@ -1,0 +1,30 @@
+# The storeys that the Main Buildings of each District Kind may have, the lowest and the highest, at
+# each Rank of the Phase that made their District. Buildings of an Amenity, and parts of a building
+# other than its Main Building, may have any. CheckStoreys in Layout/LayoutCheck.hpp checks them.
+#
+# green_village copies village, which it is based on, and the column village of the towns copies
+# small_town: the spec's table has neither.
+
+[village]
+village = [1, 2]
+small_town = [1, 2]
+middle_sized_town = [2, 2]
+big_city = [2, 3]
+
+[green_village]
+village = [1, 2]
+small_town = [1, 2]
+middle_sized_town = [2, 2]
+big_city = [2, 3]
+
+[grown_town]
+village = [2, 3]
+small_town = [2, 3]
+middle_sized_town = [2, 3]
+big_city = [3, 4]
+
+[planned_town]
+village = [2, 3]
+small_town = [2, 3]
+middle_sized_town = [2, 3]
+big_city = [3, 4]

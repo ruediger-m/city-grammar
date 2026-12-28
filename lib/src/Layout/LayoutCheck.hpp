@@ -4,6 +4,8 @@
 
 #include <compare>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -11,6 +13,8 @@
 // The check every generated Layout has to pass, whatever its seed: it finds basic mistakes, so the
 // tests of each generation step can call it. First it checks the data itself, which the geometry
 // functions need to be sound; only when that has no mistakes does it look at the geometry.
+// Beside it are the checks that need more than one Layout, or a table: that a later Phase keeps
+// the older ones, and that storeys lie within a table.
 //
 // Adding a check: give its mistakes a LayoutMistake::Kind, at the end of the data mistakes or of
 // the geometry ones, a line in Describe, and a function in the list of LayoutCheck.cpp.
@@ -109,6 +113,40 @@ struct LayoutMistake {
         /// Footprint mFirst reaches outside Lot mSecond, its own, by more than rounding to the grid
         /// explains.
         FootprintOutsideLot,
+        /// Footprint mFirst covers more than kMaxBuildingOnLandSquareM of the land of the streets.
+        BuildingOnStreet,
+        /// Footprint mFirst covers more than kMaxBuildingOnLandSquareM of District mSecond, which
+        /// an older Phase made than the one that made the Footprint's own District.
+        BuildingOnOlderPhase,
+        /// Lots mFirst and mSecond overlap by more than rounding to the grid explains.
+        LotsOverlap,
+        /// Blocks mFirst and mSecond overlap by more than rounding to the grid explains.
+        BlocksOverlap,
+        /// Phase mFirst made no District.
+        PhaseWithoutDistrict,
+        /// No District of Phase mFirst touches a District of an earlier Phase.
+        PhaseApart,
+        /// Block mFirst is larger than kMaxBlockSquareM.
+        BlockTooLarge,
+
+        // Found by CheckOlderPhasesKept, which compares two Layouts.
+
+        /// Element mFirst of the older Layout is another in the newer one.
+        ElementChanged,
+        /// Element mFirst of the older Layout isn't in the newer one.
+        ElementMissing,
+
+        // Found by CheckStoreys, against a table.
+
+        /// District mFirst has a District Kind that the table lacks.
+        DistrictKindNotInTable,
+        /// District mFirst has a District Kind whose row lacks the Rank of Phase mSecond, which
+        /// made it.
+        RankNotInTable,
+        /// Footprint mFirst, a Main Building, has storeys outside the range that the table gives
+        /// for
+        /// District mSecond, the one it stands in.
+        StoreysOutsideTable,
     };
 
     Kind mKind = Kind::IndexOutOfRange;
@@ -131,6 +169,13 @@ inline constexpr double kMinStreetFrontM = 1.0;
 /// kRoundingGu, so that a gap of kRoundingGu still leaves a band of Lot that the rounding of a
 /// slanted offset doesn't close. So this, not kRoundingGu, is about where a gap becomes a mistake.
 inline constexpr std::int64_t kStreetReachGu = 2 * kRoundingGu;
+
+/// How much of the land of the streets, or of an older Phase's District, a Footprint may cover, in
+/// square metres.
+inline constexpr std::int64_t kMaxBuildingOnLandSquareM = 1;
+
+/// How large a Block may be, in square metres: 5 ha.
+inline constexpr std::int64_t kMaxBlockSquareM = 50'000;
 
 /// Every mistake CheckLayout finds in `layout`, sorted by kind and then by the elements they name,
 /// each once; empty when there is none. The checks:
@@ -157,9 +202,56 @@ inline constexpr std::int64_t kStreetReachGu = 2 * kRoundingGu;
 /// - A Footprint reaches outside its Lot: the part of it outside the Lot keeps something after it
 ///   has been shrunk by kRoundingGu from every side, as for buildings that overlap. Along a wall
 ///   that runs along a grid axis, 4 grid units outside pass and 5 are a mistake.
+/// - A building stands on a street or on older land: the common area of a Footprint with the land
+///   of the streets (StreetLand), or with a District that an older Phase made than its own
+///   District's, is above kMaxBuildingOnLandSquareM. Older means a smaller index in
+///   Layout::mPhases. The areas are compared exactly, as twice square grid units (ADR 0001).
+/// - Lots overlap, or Blocks overlap: as for buildings that overlap.
+/// - A Phase doesn't touch the Settlement: a Phase made no District, or none of the Districts of a
+///   Phase after the first touches one of an earlier Phase. Two Districts touch when they share an
+///   edge or a point, up to kRoundingGu: along an edge that runs along a grid axis, a gap of 2 grid
+///   units passes and one of 3 is a mistake.
+/// - A Block is too large: its area, less its holes, is above kMaxBlockSquareM, compared exactly.
+///   That holds for a Block with an Amenity too.
 /// When Clipper2 fails, which on the grid is our bug (Geometry/Clipper.hpp), the check couldn't
 /// show the elements sound, so it reports the mistake it was looking for.
 [[nodiscard]] std::vector<LayoutMistake> CheckLayout(const Layout& layout) noexcept;
+
+/// Every element of `before` that `after` doesn't keep, sorted by kind and then by element, as
+/// CheckLayout sorts them; empty when `after` keeps them all. It compares list by list, the Phases
+/// and the Centre included: the element at each index of `before` has to be equal to the one at
+/// the same index of `after`. It is ElementChanged when it isn't, and ElementMissing when `after`
+/// has no element at that index. Elements that `after` adds at the end of a list are no mistake,
+/// since a later Phase adds what it makes there (ADR 0005). It isn't noexcept, because comparing a
+/// Lot compares the std::variant of its kept Choices, which may throw std::bad_variant_access.
+[[nodiscard]] std::vector<LayoutMistake> CheckOlderPhasesKept(const Layout& before,
+                                                              const Layout& after);
+
+/// The lowest and the highest storeys a Main Building may have.
+struct StoreysRange {
+    std::int32_t mLowest = 1;
+    std::int32_t mHighest = 1;
+
+    friend bool operator==(const StoreysRange&, const StoreysRange&) = default;
+};
+
+/// The storeys that the Main Buildings of each District Kind may have at each Rank: by the name of
+/// the District Kind, as its Era's Rule File spells it, and then by the word of the Rank, as
+/// Phase::mRank holds it.
+using StoreysTable =
+    std::map<std::string, std::map<std::string, StoreysRange, std::less<>>, std::less<>>;
+
+/// Every mistake CheckStoreys finds in `layout` against `table`, sorted as CheckLayout sorts them;
+/// empty when there is none:
+/// - The data mistakes of CheckLayout, alone when there are any, since the others need sound
+///   indices.
+/// - DistrictKindNotInTable for each District whose District Kind the table lacks, and
+///   RankNotInTable for each whose row in it lacks the Rank of its Phase.
+/// - StoreysOutsideTable for each Main Building on a Lot without an Amenity whose storeys lie
+///   outside the range of its District's Kind and its Phase's Rank. Other parts of a building, and
+///   the buildings of an Amenity, may have any storeys.
+[[nodiscard]] std::vector<LayoutMistake> CheckStoreys(const Layout& layout,
+                                                      const StoreysTable& table) noexcept;
 
 /// A mistake as one line of text that names the elements to look at, such as
 /// "Footprint 0 and Footprint 1 overlap".

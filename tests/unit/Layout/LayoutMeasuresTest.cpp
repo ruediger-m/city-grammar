@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using CityGrammar::Detail::CheckLayout;
@@ -30,6 +31,13 @@ LayoutMeasures MeasureChecked(const Layout& layout) {
     const std::optional<LayoutMeasures> measures = MeasureLayout(layout);
     EXPECT_TRUE(measures.has_value());
     return measures.value_or(LayoutMeasures{});
+}
+
+// Lets Phase 0 make District 1 and Phase 1 District 0, so that the buildings of a Block moved to
+// District 1, which lie in District 0, don't stand on older land.
+void SwapPhases(Layout& layout) {
+    std::swap(layout.mDistricts[0].mPhase, layout.mDistricts[1].mPhase);
+    std::swap(layout.mDistricts[0].mEra, layout.mDistricts[1].mEra);
 }
 
 // The measures of the example Layout.
@@ -245,6 +253,7 @@ TEST(LayoutMeasures, CountsAFootprintForItsBlocksDistrictNotWhereItLies) {
     // Block 0 says it is in District 1, though it lies in District 0: the index decides.
     Layout layout = ExampleLayout::Example();
     layout.mBlocks[0].mDistrict = 1;
+    SwapPhases(layout);
     const LayoutMeasures measures = MeasureChecked(layout);
     ASSERT_EQ(measures.mDistricts.size(), 2U);
     EXPECT_EQ(measures.mDistricts[0].mMainBuildings, 0U);
@@ -304,6 +313,7 @@ TEST(LayoutMeasures, LeavesOutTheSizesOfADistrictWithNothingToMeasure) {
     // Block 0 moves to District 1, which leaves District 0 without Blocks, Lots or Main Buildings.
     Layout layout = ExampleLayout::Example();
     layout.mBlocks[0].mDistrict = 1;
+    SwapPhases(layout);
     const LayoutMeasures measures = MeasureChecked(layout);
     ASSERT_EQ(measures.mDistricts.size(), 2U);
     ExpectNoSizes(measures.mDistricts[0]);
