@@ -17,12 +17,13 @@ add_executable(
     unit/Buildings/TriangulateTest.cpp
     unit/DrawLayoutTest.cpp
     unit/ExecutorTest.cpp
-    unit/Facades/WholeBuildings.hpp
     unit/Facades/ExampleWalls.hpp
     unit/Facades/FacadeChecks.hpp
     unit/Facades/FacadeShapesTest.cpp
     unit/Facades/FacadeTest.cpp
     unit/Facades/GablesAndRoofTest.cpp
+    unit/Facades/RoofSideTest.cpp
+    unit/Facades/WholeBuildings.hpp
     unit/Export/GlbChecks.hpp
     unit/Export/GlbChecksTest.cpp
     unit/Export/GlbTest.cpp
