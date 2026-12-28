@@ -109,9 +109,9 @@ private:
     return Int128(a) * Int128(b);
 }
 
-/// The value as a double: exact up to 2^53 in magnitude, and rounded to nearest up to 2^64, which
-/// twice the area of a simple ring on the grid never exceeds. Beyond that the last digit may be
-/// off.
+/// The value as a double: exact up to 2^53 in magnitude, and rounded to nearest up to 2^64. Twice
+/// any area on the grid, one ring's or the sum of rings that don't overlap, is at most 2^63, as
+/// the grid is 2^31 grid units wide. Beyond 2^64 the last bit may be off.
 [[nodiscard]] constexpr double ToDouble(const Int128& value) noexcept {
     constexpr double kTwoTo64 = 18446744073709551616.0;
     // The low word of a small negative value is close to 2^64, where a double holds only multiples
