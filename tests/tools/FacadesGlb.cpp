@@ -153,7 +153,7 @@ GlbScene SceneOf(const std::vector<MadeWall>& walls) {
             const std::string name = wall.mExample.mName + (full ? ", full" : ", simpler");
             scene.mObjects.push_back({.mName = name,
                                       .mMesh = scene.mMeshes.size(),
-                                      .mParent = 0,
+                                      .mParent = std::size_t{0},
                                       .mPositionM = {eastM, 0.0, full ? 0.0 : -kRowsApartM}});
             scene.mMeshes.push_back(MeshOf(name, wall.mExample, full ? wall.mFull : wall.mSimpler));
         }
