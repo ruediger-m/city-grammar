@@ -77,6 +77,7 @@ add_executable(
     unit/Placement/BentNetPlacementTest.cpp
     unit/Placement/ContemporaryPlacementTest.cpp
     unit/Placement/DistrictPlacementTest.cpp
+    unit/Placement/GruenderzeitPlacementTest.cpp
     unit/Placement/HandMadeDistricts.hpp
     unit/Placement/HandMadeLots.hpp
     unit/Placement/JoinLandTest.cpp
@@ -104,6 +105,7 @@ add_executable(
     unit/Rules/EraRuleFilesTest.cpp
     unit/Rules/EvaluationTest.cpp
     unit/Rules/FactsTest.cpp
+    unit/Rules/GruenderzeitRuleFileTest.cpp
     unit/Rules/NotationTest.cpp
     unit/Rules/RuleFileChecks.hpp
     unit/Rules/RuleFileTest.cpp

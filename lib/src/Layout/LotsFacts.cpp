@@ -46,6 +46,7 @@ FactValues LotsFacts(const Layout& layout, std::uint32_t block, const PhaseFacts
     facts.Set("region", phase.mRegion);
     facts.Set("centre.distance", DistanceM(points.mInLot, points.mCentre));
     facts.Set("phase.main_buildings", phase.mMainBuildings);
+    facts.Set("settlement.main_buildings", phase.mSettlementMainBuildings);
     const std::optional<std::size_t> street = NearestStreet(layout.mStreets, points.mAtStreet);
     facts.Set("street.main", street.has_value() && layout.mStreets[*street].mIsMainStreet);
     facts.Set("street.width",

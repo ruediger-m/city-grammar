@@ -168,12 +168,14 @@ TEST(Phases, ResolveEachPhaseToItsRuleFileDistrictKindAndRank) {
                                              .mRuleFile = 0,
                                              .mDistrictKind = 1,
                                              .mRank = Rank::SmallTown,
-                                             .mMainBuildings = 100}));
+                                             .mMainBuildings = 100,
+                                             .mSettlementMainBuildings = 100}));
     EXPECT_EQ((*resolved)[1], (ResolvedPhase{.mEra = "Gründerzeit",
                                              .mRuleFile = 1,
                                              .mDistrictKind = 0,
                                              .mRank = Rank::SmallTown,
-                                             .mMainBuildings = 900}));
+                                             .mMainBuildings = 900,
+                                             .mSettlementMainBuildings = 1000}));
 }
 
 TEST(Phases, CarryTheMainBuildingsAskedAndTheRegionOfTheSettlement) {
