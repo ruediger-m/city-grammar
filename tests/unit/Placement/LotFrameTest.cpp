@@ -16,6 +16,7 @@ using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CornerEdges;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::FrameOfLot;
+using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::LooksAtStreet;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
@@ -64,6 +65,28 @@ TEST(LotFrame, FindsACornerOnlyWhereOneStreetFrontTurns) {
     // Of a front that turns a little and then a lot, the edges nearest the turn make the corner.
     const Ring bent{AtM(0, 0), AtM(10, 0), AtM(20, 1), AtM(20, 20), AtM(0, 20)};
     EXPECT_EQ(CornerEdges(bent, Edges{0, 1, 2}), (Pair{1, 2}));
+}
+
+TEST(LotFrame, TakesNoEdgeShorterThan25CentimetresForACorner) {
+    using Edges = std::vector<std::size_t>;
+    using Pair = std::pair<std::size_t, std::size_t>;
+    // A front that runs east, jogs north by `jogGu`, and runs on east.
+    const auto corner = [](std::int64_t jogGu) {
+        const auto at = [&](double eastM, bool afterJog) {
+            GridPoint point = AtM(eastM, 0);
+            point.mNorth += afterJog ? jogGu : 0;
+            return point;
+        };
+        const Ring outline{at(0, false), at(10, false), at(10, true),
+                           at(20, true), AtM(20, 30),   AtM(0, 30)};
+        return CornerEdges(outline, Edges{0, 1, 2});
+    };
+    EXPECT_FALSE(corner(1).has_value());
+    EXPECT_FALSE(corner(255).has_value());
+    EXPECT_EQ(corner(256), (Pair{0, 1}));
+    // A corner cut off by less than that is still one, between the two long edges.
+    const Ring cutOff{AtM(0, 0), AtM(10, 0), AtM(10.125, 0.125), AtM(10.125, 20), AtM(0, 20)};
+    EXPECT_EQ(CornerEdges(cutOff, Edges{0, 1, 2}), (Pair{0, 2}));
 }
 
 TEST(LotFrame, FindsTheStreetFrontThatHoldsAnEdge) {

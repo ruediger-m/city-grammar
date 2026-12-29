@@ -104,12 +104,6 @@ struct NearestFront {
     const Cases<Value>* mCornerWidth = nullptr;
 };
 
-// The value `key` of `technique`, or null.
-const Cases<Value>* Find(const Technique& technique, std::string_view key) noexcept {
-    const auto found = std::ranges::find(technique.mValues, key, &TechniqueValue::mKey);
-    return found == technique.mValues.end() ? nullptr : &found->mValue;
-}
-
 // The word of a value that is one plain word, or none.
 std::optional<std::string> PlainWord(const Cases<Value>* cases) {
     if (cases == nullptr || cases->size() != 1) {
@@ -203,7 +197,7 @@ Result<NearestFront> ReadNearestFront(const DistrictKind& kind) {
             kind.mName)));
     }
     const Technique& lots = *kind.mLots;
-    const std::optional<std::string> technique = PlainWord(Find(lots, "technique"));
+    const std::optional<std::string> technique = PlainWord(CasesOf(lots, "technique"));
     if (!technique.has_value()) {
         return Unexpected(
             Mistake(std::format("The lots of the District Kind {} name no technique", kind.mName)));
@@ -213,7 +207,7 @@ Result<NearestFront> ReadNearestFront(const DistrictKind& kind) {
             std::format("The lots of the District Kind {} use the technique {}, which isn't built",
                         kind.mName, *technique)));
     }
-    const std::optional<std::string> leftover = PlainWord(Find(lots, "leftover"));
+    const std::optional<std::string> leftover = PlainWord(CasesOf(lots, "leftover"));
     if (!leftover.has_value()) {
         return Unexpected(Mistake(
             std::format("The lots of the District Kind {} don't say what happens to the leftover",
@@ -225,10 +219,10 @@ Result<NearestFront> ReadNearestFront(const DistrictKind& kind) {
             "\"green\" is",
             kind.mName, *leftover)));
     }
-    NearestFront values{.mWidth = Find(lots, "width"),
-                        .mDepth = Find(lots, "depth"),
-                        .mVary = Find(lots, "vary"),
-                        .mCornerWidth = Find(lots, "corner_width")};
+    NearestFront values{.mWidth = CasesOf(lots, "width"),
+                        .mDepth = CasesOf(lots, "depth"),
+                        .mVary = CasesOf(lots, "vary"),
+                        .mCornerWidth = CasesOf(lots, "corner_width")};
     for (const auto& [value, key] : {std::pair{values.mWidth, "width"}, {values.mDepth, "depth"}}) {
         if (value == nullptr) {
             return Unexpected(Mistake(
@@ -792,7 +786,7 @@ public:
     BlockCutter(const Layout& layout, std::uint32_t block, const RuleFile& file,
                 std::size_t kindIndex, const NearestFront& values, std::uint64_t seed,
                 const PhaseFacts& phase)
-        : mLayout(layout), mBlockIndex(block), mBlock(layout.mBlocks[block]), mFile(file),
+        : mLayout(layout), mBlockIndex(block), mBlock(layout.mBlocks[block]),
           mKind(file.mDistrictKinds[kindIndex]), mValues(values), mSeed(seed), mPhase(phase),
           mPhaseIndex(layout.mDistricts[mBlock.mDistrict].mPhase),
           mEvaluator(file, kindIndex, seed) {}
@@ -838,30 +832,10 @@ private:
         if (!found.has_value()) {
             return std::nullopt;
         }
-        const Value& value = cases[*found].mDo.mValue;
-        switch (value.mKind) {
-        case ValueKind::Number:
-            return value.mNumber;
-        case ValueKind::Calculation:
-            return mEvaluator.Calculate(value.mCalculation, facts, place);
-        case ValueKind::Name:
-            if (value.mName.mKind == NameKind::Slider) {
-                return mFile.mSliders[value.mName.mIndex].mValue;
-            }
-            if (value.mName.mKind == NameKind::Choice) {
-                const std::optional<NumberOrWord> result =
-                    mEvaluator.ChoiceResult(value.mName.mIndex, facts, place);
-                if (result.has_value()) {
-                    if (const double* number = std::get_if<double>(&*result)) {
-                        return *number;
-                    }
-                }
-            }
-            return std::nullopt;
-        case ValueKind::Word:
-            break;
-        }
-        return std::nullopt;
+        const std::optional<NumberOrWord> result =
+            mEvaluator.ValueResult(cases[*found].mDo.mValue, facts, place);
+        const double* number = result.has_value() ? std::get_if<double>(&*result) : nullptr;
+        return number != nullptr ? std::optional<double>(*number) : std::nullopt;
     }
 
     // A length that `key` gives for Lot `lot`, or the mistake AddLots returns.
@@ -1289,7 +1263,6 @@ private:
     const Layout& mLayout;
     std::uint32_t mBlockIndex;
     const Block& mBlock;
-    const RuleFile& mFile;
     const DistrictKind& mKind;
     NearestFront mValues;
     std::uint64_t mSeed;

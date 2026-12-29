@@ -10,6 +10,7 @@
 #include "Facades/SurfaceRules.hpp"
 #include "Facades/Turret.hpp"
 #include "Facades/WallFrame.hpp"
+#include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Rules/BuildingLook.hpp"
 #include "Rules/Evaluation.hpp"
@@ -266,9 +267,11 @@ FacadeMesh ColourWallsAndRoof(const Building& building, const BuildingMesh& mesh
     const std::vector<EdgeSide> sides = SidesAlongLines(building.mOutline, building.mSides);
     const std::size_t fireWall = ColourIndex("fire_wall");
     const auto cutM = static_cast<float>(groundFloorTopM);
-    const bool cut = look.mGroundFloorColour != look.mWallColour &&
-                     cutM > static_cast<float>(building.mWallBottomM) &&
-                     cutM < static_cast<float>(building.mEavesM);
+    // The Layout rounds the eaves to its grid, so they may lie a little above a ground floor that
+    // reaches them.
+    const bool reachesEaves = groundFloorTopM >= building.mEavesM - GuToMetres(kFacadeRoundingGu);
+    const bool cut = look.mGroundFloorColour != look.mWallColour && !reachesEaves &&
+                     cutM > static_cast<float>(building.mWallBottomM);
     std::vector<Chunk> chunks;
     for (const MeshPiece& piece : mesh.mPieces) {
         const std::optional<EdgeSide> side =
@@ -282,8 +285,7 @@ FacadeMesh ColourWallsAndRoof(const Building& building, const BuildingMesh& mesh
         const std::size_t lower = shared ? fireWall : look.mGroundFloorColour;
         const std::size_t upper = shared ? fireWall : look.mWallColour;
         if (!cut) {
-            AddChunk(cutM < static_cast<float>(building.mEavesM) ? upper : lower, mesh, piece,
-                     chunks);
+            AddChunk(reachesEaves ? lower : upper, mesh, piece, chunks);
             continue;
         }
         Chunk below{.mColour = lower, .mPoints = {}, .mTriangles = {}};

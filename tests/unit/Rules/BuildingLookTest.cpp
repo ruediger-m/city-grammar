@@ -131,6 +131,29 @@ TEST(BuildingLook, AFlatRoofHasNoEavesByDefaultAndThePlinthFollowsTheBase) {
     EXPECT_EQ(LookOf(*eaves, BuildingFacts("flat")).mEavesOverhangM, 0.2);
 }
 
+TEST(BuildingLook, TheDefaultEavesAreShorterOnRoofsThatAreSteepAtTheWall) {
+    // Without the key, and with one whose only case doesn't apply.
+    for (const std::string_view keys :
+         {"", "eaves_overhang = [{ when = \"building.depth > 1000\", do = 0.5 }]"}) {
+        const std::optional<RuleFile> file = ReadBuildings(std::string(keys));
+        ASSERT_TRUE(file.has_value());
+        const auto overhangM = [&file](std::string_view roof) {
+            return LookOf(*file, BuildingFacts(roof)).mEavesOverhangM;
+        };
+        EXPECT_EQ(overhangM("flat"), 0.0) << keys;
+        EXPECT_EQ(overhangM("gabled"), 0.35) << keys;
+        EXPECT_EQ(overhangM("hipped"), 0.35) << keys;
+        EXPECT_EQ(overhangM("mansard"), 0.12) << keys;
+        EXPECT_EQ(overhangM("steep_to_street"), 0.2) << keys;
+    }
+    // What the file says wins.
+    const std::optional<RuleFile> said = ReadBuildings("eaves_overhang = 0.5");
+    ASSERT_TRUE(said.has_value());
+    for (const std::string_view roof : {"mansard", "steep_to_street"}) {
+        EXPECT_EQ(LookOf(*said, BuildingFacts(roof)).mEavesOverhangM, 0.5) << roof;
+    }
+}
+
 TEST(BuildingLook, ASetBackFloorCountsOnlyOnAFlatRoof) {
     const std::optional<RuleFile> file = ReadBuildings("set_back_floor = 2.5");
     ASSERT_TRUE(file.has_value());

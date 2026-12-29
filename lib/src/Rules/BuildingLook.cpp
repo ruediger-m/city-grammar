@@ -34,13 +34,31 @@ std::size_t Colour(Evaluator& evaluator, const Cases<WordOrShares<std::size_t>>&
     return colour.value_or(fallback);
 }
 
+// How far the eaves of a roof of `kind` stick out when the District Kind says nothing, in metres.
+double DefaultOverhangM(RoofKind kind) noexcept {
+    switch (kind) {
+    case RoofKind::Flat:
+        return 0.0;
+    case RoofKind::Mansard:
+        return kDefaultMansardOverhangM;
+    case RoofKind::SteepToStreet:
+        return kDefaultSteepToStreetOverhangM;
+    case RoofKind::Gabled:
+    case RoofKind::Hipped:
+        break;
+    }
+    return kDefaultEavesOverhangM;
+}
+
 } // namespace
 
 BuildingLook WorkOutBuildingLook(Evaluator& evaluator, const DistrictKind& kind,
                                  const FactValues& facts, const Place& place) noexcept {
-    const auto* roof = std::get_if<std::string>(&facts.Get("building.roof"));
-    CITY_GRAMMAR_ASSERT(roof != nullptr, "`building.roof` is a word");
-    const bool flat = roof != nullptr && *roof == RoofName(RoofKind::Flat);
+    const auto* roofName = std::get_if<std::string>(&facts.Get("building.roof"));
+    CITY_GRAMMAR_ASSERT(roofName != nullptr, "`building.roof` is a word");
+    const std::optional<RoofKind> roof =
+        roofName != nullptr ? FindRoof(*roofName) : std::optional<RoofKind>();
+    CITY_GRAMMAR_ASSERT(roof.has_value(), "`building.roof` is the name of a roof");
     const auto* baseHeightM = std::get_if<double>(&facts.Get("building.base_height"));
     CITY_GRAMMAR_ASSERT(baseHeightM != nullptr, "`building.base_height` is a number");
 
@@ -57,7 +75,7 @@ BuildingLook WorkOutBuildingLook(Evaluator& evaluator, const DistrictKind& kind,
                                ColourIndex("white_frame"));
 
     look.mEavesOverhangM = FirstSize(evaluator, kind.mEavesOverhangM, "eaves_overhang", facts,
-                                     place, flat ? 0.0 : kDefaultEavesOverhangM);
+                                     place, DefaultOverhangM(roof.value_or(RoofKind::Gabled)));
     look.mPlinthHeightM = FirstSize(evaluator, kind.mPlinthHeightM, "plinth_height", facts, place,
                                     baseHeightM != nullptr ? *baseHeightM : 0.0);
     look.mWindowWidthM = FirstSize(evaluator, kind.mWindowWidthM, "window_width", facts, place,
@@ -67,7 +85,7 @@ BuildingLook WorkOutBuildingLook(Evaluator& evaluator, const DistrictKind& kind,
     look.mWindowSillM =
         FirstSize(evaluator, kind.mWindowSillM, "window_sill", facts, place, kDefaultWindowSillM);
     // On another roof there is no flat top to set a floor back on, so nothing is rolled for it.
-    if (flat) {
+    if (roof == RoofKind::Flat) {
         look.mSetBackFloorM =
             FirstSize(evaluator, kind.mSetBackFloorM, "set_back_floor", facts, place, 0.0);
     }

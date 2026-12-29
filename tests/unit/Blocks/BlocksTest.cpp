@@ -6,6 +6,7 @@
 #include "Geometry/Polygon.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
+#include "Rules/Facts.hpp"
 #include "unit/Blocks/BentNet.hpp"
 #include "unit/Layout/ExampleLayout.hpp"
 
@@ -20,6 +21,7 @@
 #include <vector>
 
 using CityGrammar::Detail::AddBlocks;
+using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Block;
 using CityGrammar::Detail::Boolean;
 using CityGrammar::Detail::BooleanAreas;
@@ -117,6 +119,32 @@ TEST(Blocks, ARingOfStreetsGivesTwoBlocksAndTheOuterOneHasAHole) {
         {RectangleM(55, 55, 145, 145)},
     };
     EXPECT_EQ(BlocksOfDistrictZero(layout), expected);
+}
+
+TEST(Blocks, LeaveOutTheLandThatBlocksOfTheDistrictAlreadyTake) {
+    // A churchyard in the middle of the land south of the street, and a green with a hole that
+    // reaches to the street north of it: the rest of the land becomes Blocks.
+    Layout layout =
+        OneDistrict({RectangleM(0, 0, 200, 100)}, {StreetM({AtM(0, 50), AtM(200, 50)}, 10.0)});
+    layout.mBlocks.push_back(
+        {.mDistrict = 0, .mArea = {RectangleM(80, 10, 120, 40)}, .mAmenity = AmenityKind::Church});
+    layout.mBlocks.push_back(
+        {.mDistrict = 0,
+         .mArea = {RectangleM(50, 55, 150, 100), RectangleHoleM(90, 70, 110, 90)},
+         .mAmenity = AmenityKind::Green});
+    const std::vector<Rings> blocks = BlocksOfDistrictZero(layout);
+    ASSERT_EQ(blocks.size(), 6U);
+    // The two that were there stay as they were, first.
+    EXPECT_EQ(blocks[0], layout.mBlocks[0].mArea);
+    EXPECT_EQ(blocks[1], layout.mBlocks[1].mArea);
+    // South of the street, one Block round the churchyard, with it as a hole.
+    const std::vector<Rings> expected{
+        {RectangleM(0, 0, 200, 45), RectangleHoleM(80, 10, 120, 40)},
+        {RectangleM(0, 55, 50, 100)},
+        {RectangleM(150, 55, 200, 100)},
+        {RectangleM(90, 70, 110, 90)},
+    };
+    EXPECT_EQ(std::vector<Rings>(blocks.begin() + 2, blocks.end()), expected);
 }
 
 TEST(Blocks, ADistrictAroundAnotherGetsNoBlockInsideItAndLeavesItsBlocksAsTheyWere) {

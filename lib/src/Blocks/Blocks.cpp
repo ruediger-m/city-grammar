@@ -21,10 +21,25 @@ namespace CityGrammar::Detail {
 namespace {
 
 // The District's Blocks, or std::nullopt when Clipper2 fails.
-std::optional<std::vector<Rings>> FindBlocks(const Layout& layout, const District& district) {
+std::optional<std::vector<Rings>> FindBlocks(const Layout& layout, std::uint32_t districtIndex) {
+    const District& district = layout.mDistricts[districtIndex];
     std::optional<Rings> land = StreetLand(layout.mStreets);
     if (!land) {
         return std::nullopt;
+    }
+    // Blocks never overlap, so the rings of all of them, read with the non-zero fill rule, are
+    // their union: a hole's ring takes off only what its own outer ring adds.
+    std::vector<Ring> taken;
+    for (const Block& block : layout.mBlocks) {
+        if (block.mDistrict == districtIndex) {
+            taken.insert(taken.end(), block.mArea.begin(), block.mArea.end());
+        }
+    }
+    if (!taken.empty()) {
+        land = Boolean(BooleanOperation::Union, *land, taken);
+        if (!land) {
+            return std::nullopt;
+        }
     }
     std::optional<std::vector<Rings>> pieces =
         BooleanAreas(BooleanOperation::Difference, district.mOutline, *land);
@@ -57,7 +72,7 @@ std::optional<std::vector<Rings>> FindBlocks(const Layout& layout, const Distric
 
 void AddBlocks(Layout& layout, std::uint32_t district, LogSink* logSink) noexcept {
     CITY_GRAMMAR_ASSERT(district < layout.mDistricts.size(), "AddBlocks takes a District's index");
-    std::optional<std::vector<Rings>> blocks = FindBlocks(layout, layout.mDistricts[district]);
+    std::optional<std::vector<Rings>> blocks = FindBlocks(layout, district);
     if (!blocks) {
         Log(logSink, LogLevel::Error, LogSource::Settlement,
             "The Blocks of District {} could not be worked out, so it gets none.", district);

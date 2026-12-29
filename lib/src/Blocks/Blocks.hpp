@@ -19,11 +19,13 @@ inline constexpr double kThinPieceShrinkM = 1.0;
 /// is already in the Layout (ADR 0005).
 ///
 /// The Blocks are the District's outline without the land of all the Layout's streets
-/// (StreetLand): each connected piece is one Block, its outer ring first and then its holes, as
-/// BooleanAreas gives them, with no point where a ring runs straight on. Where no street runs along
-/// the District's edge, a Block reaches to the outline. A piece of which nothing is left after
-/// shrinking it by kThinPieceShrinkM is too thin to use, and is left out. The Blocks come in the
-/// order of their outer rings, from their geometry alone, so the order of the streets never shows.
+/// (StreetLand) and without the Blocks the District already has, such as those of the Amenities
+/// that Growth lays out at the Centre: each connected piece is one Block, its outer ring first and
+/// then its holes, as BooleanAreas gives them, with no point where a ring runs straight on. Where
+/// no street runs along the District's edge, a Block reaches to the outline. A piece of which
+/// nothing is left after shrinking it by kThinPieceShrinkM is too thin to use, and is left out. The
+/// Blocks come in the order of their outer rings, from their geometry alone, so the order of the
+/// streets never shows.
 ///
 /// When Clipper2 fails, which on the grid is our bug, it logs an error under
 /// `LogSource::Settlement` to `logSink`, if there is one, and the District gets no Blocks.
