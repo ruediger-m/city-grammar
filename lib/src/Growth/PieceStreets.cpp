@@ -113,30 +113,31 @@ SketchRegion KeepLeft(const SketchRegion& region, const SketchLine& line, double
 }
 
 double AreaSquareM(std::span<const PointM> points) noexcept {
-    double twice = 0.0;
+    double twiceSquareM = 0.0;
     for (std::size_t i = 0; i < points.size(); ++i) {
         const PointM& a = points[i];
         const PointM& b = points[(i + 1) % points.size()];
-        twice += (a.mEastM * b.mNorthM) - (b.mEastM * a.mNorthM);
+        twiceSquareM += (a.mEastM * b.mNorthM) - (b.mEastM * a.mNorthM);
     }
-    return twice / 2.0;
+    return twiceSquareM / 2.0;
 }
 
 PointM CentroidOf(std::span<const PointM> points) noexcept {
     // Taken from the first point, so that the products stay small.
     const PointM& origin = points.front();
-    double twiceArea = 0.0;
+    double twiceAreaSquareM = 0.0;
     double east = 0.0;
     double north = 0.0;
     for (std::size_t i = 1; i + 1 < points.size(); ++i) {
-        const double twice = Cross(origin, points[i], points[i + 1]);
-        twiceArea += twice;
-        east += twice * (points[i].mEastM + points[i + 1].mEastM - (2.0 * origin.mEastM));
-        north += twice * (points[i].mNorthM + points[i + 1].mNorthM - (2.0 * origin.mNorthM));
+        const double twiceSquareM = Cross(origin, points[i], points[i + 1]);
+        twiceAreaSquareM += twiceSquareM;
+        east += twiceSquareM * (points[i].mEastM + points[i + 1].mEastM - (2.0 * origin.mEastM));
+        north +=
+            twiceSquareM * (points[i].mNorthM + points[i + 1].mNorthM - (2.0 * origin.mNorthM));
     }
-    CITY_GRAMMAR_ASSERT(twiceArea > 0.0, "a centroid needs an area above 0");
-    return {.mEastM = origin.mEastM + (east / (3.0 * twiceArea)),
-            .mNorthM = origin.mNorthM + (north / (3.0 * twiceArea))};
+    CITY_GRAMMAR_ASSERT(twiceAreaSquareM > 0.0, "a centroid needs an area above 0");
+    return {.mEastM = origin.mEastM + (east / (3.0 * twiceAreaSquareM)),
+            .mNorthM = origin.mNorthM + (north / (3.0 * twiceAreaSquareM))};
 }
 
 double Along(const PointM& point, const Direction& along) noexcept {
@@ -157,15 +158,15 @@ bool IsBlockLargeEnough(std::span<const PointM> points, const Direction& along) 
     if (points.size() < 3) {
         return false;
     }
-    const double areaM = AreaSquareM(points);
-    if (!(areaM >= kLeastBlockSquareM + kRoundingSquareM)) {
+    const double areaSquareM = AreaSquareM(points);
+    if (!(areaSquareM >= kLeastBlockSquareM + kRoundingSquareM)) {
         return false;
     }
     for (const Direction& way : {along, LeftOf(along)}) {
         const Extent extent = ExtentAlong(points, way);
         const double lengthM = extent.mLargestM - extent.mLeastM;
         if (!(lengthM >= kLeastBlockDepthM + kRoundingDepthM) ||
-            !(areaM / lengthM >= kLeastBlockMeanDepthM + kRoundingDepthM)) {
+            !(areaSquareM / lengthM >= kLeastBlockMeanDepthM + kRoundingDepthM)) {
             return false;
         }
     }
@@ -295,13 +296,13 @@ std::optional<PointM> PieceSketch::BendToEdge(const PointM& end, const Direction
     const SketchLine edgeLine = OwnerLine({.mIsPieceEdge = true, .mIndex = edge});
     const Direction outwards = Opposite(LeftOf(edgeLine.mAlong));
     const Direction towardsEdge = isStart ? Opposite(along) : along;
-    const double slant = std::abs(Dot(towardsEdge, edgeLine.mAlong));
-    const double square = Dot(towardsEdge, outwards);
-    if (!(widthM / 2.0 * slant > edgeHalfWidthM) || !(square >= kLeastBendCosine)) {
+    const double slantCosine = std::abs(Dot(towardsEdge, edgeLine.mAlong));
+    const double squareCosine = Dot(towardsEdge, outwards);
+    if (!(widthM / 2.0 * slantCosine > edgeHalfWidthM) || !(squareCosine >= kLeastBendCosine)) {
         return std::nullopt;
     }
     // The last widthM / 2 metres run square to the edge.
-    const PointM bend = Moved(end, towardsEdge, -(widthM / 2.0) / square);
+    const PointM bend = Moved(end, towardsEdge, -(widthM / 2.0) / squareCosine);
     const PointM onEdge = Moved(bend, outwards, widthM / 2.0);
     const double atM = Along(onEdge, edgeLine.mAlong) - Along(edgeLine.mThrough, edgeLine.mAlong);
     const Ring& ring = mPiece->mRing;

@@ -65,8 +65,10 @@ private:
     static std::optional<std::pair<SketchRegion, SketchRegion>>
     Parts(const SketchRegion& land, const SketchLine& line, double widthM) {
         const SketchLine back{.mThrough = line.mThrough, .mAlong = Opposite(line.mAlong)};
-        SketchRegion left = KeepLeft(land, line, widthM / 2.0, {});
-        SketchRegion right = KeepLeft(land, back, widthM / 2.0, {});
+        // Nothing reads who owns the edges of land, only those of regions.
+        const EdgeOwner landOwner{};
+        SketchRegion left = KeepLeft(land, line, widthM / 2.0, landOwner);
+        SketchRegion right = KeepLeft(land, back, widthM / 2.0, landOwner);
         if (left.mPoints.empty() || right.mPoints.empty() ||
             !(AreaSquareM(left.mPoints) >= kLeastCutPartSquareM) ||
             !(AreaSquareM(right.mPoints) >= kLeastCutPartSquareM)) {

@@ -100,9 +100,10 @@ std::vector<GridPart> Divide(GridPart whole, const std::vector<PlannedLine>& lin
     for (const PlannedLine& line : lines) {
         const SketchLine centre{.mThrough = PointAt(normal, line.mAtM), .mAlong = along};
         const SketchLine reversed{.mThrough = centre.mThrough, .mAlong = back};
-        const EdgeOwner none{};
-        SketchRegion before = KeepLeft(whole.mLand, reversed, line.mWidthM / 2.0, none);
-        SketchRegion after = KeepLeft(whole.mLand, centre, line.mWidthM / 2.0, none);
+        // Nothing reads who owns the edges of land, only those of regions.
+        const EdgeOwner landOwner{};
+        SketchRegion before = KeepLeft(whole.mLand, reversed, line.mWidthM / 2.0, landOwner);
+        SketchRegion after = KeepLeft(whole.mLand, centre, line.mWidthM / 2.0, landOwner);
         if (!IsBlockLargeEnough(before.mPoints, along) ||
             !IsBlockLargeEnough(after.mPoints, along)) {
             continue;

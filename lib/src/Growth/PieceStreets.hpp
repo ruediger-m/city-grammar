@@ -224,11 +224,14 @@ private:
 /// The centroid of `points`, a ring of an area above 0.
 [[nodiscard]] PointM CentroidOf(std::span<const PointM> points) noexcept;
 
-/// The least and the largest distance of `points` along `along`, from the origin, in metres.
+/// How far a set of points reaches along a direction: its least and its largest distance along
+/// it from the origin, in metres.
 struct Extent {
     double mLeastM = 0.0;
     double mLargestM = 0.0;
 };
+
+/// The least and the largest distance of `points` along `along`, from the origin, in metres.
 [[nodiscard]] Extent ExtentAlong(std::span<const PointM> points, const Direction& along) noexcept;
 
 /// The distance of `point` along `along` from the origin, in metres.
