@@ -5,7 +5,6 @@
 #include "Facades/Facade.hpp"
 #include "Facades/WholeBuilding.hpp"
 #include "Geometry/Grid.hpp"
-#include "Roofs/RoofProfiles.hpp"
 #include "Rules/BuildingLook.hpp"
 #include "Rules/BuildingValues.hpp"
 #include "Rules/Evaluation.hpp"
@@ -13,11 +12,11 @@
 #include "Rules/RuleFile.hpp"
 #include "unit/Buildings/ExampleBuildings.hpp"
 #include "unit/Facades/ExampleChurches.hpp"
+#include "unit/Facades/ShippedBuildings.hpp"
 #include "unit/Facades/WholeBuildings.hpp"
 #include "unit/Roofs/SkeletonOutlines.hpp"
 
 #include <CityGrammar/Result.hpp>
-#include <CityGrammar/RuleFiles.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -39,40 +38,27 @@ using CityGrammar::Detail::Building;
 using CityGrammar::Detail::BuildingLook;
 using CityGrammar::Detail::BuildingValues;
 using CityGrammar::Detail::Church;
-using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::EdgeSide;
-using CityGrammar::Detail::Evaluator;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FactValues;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::Place;
 using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::TowerTop;
-using CityGrammar::Detail::WholeBuilding;
 
-/// The seed of every building.
-inline constexpr std::uint64_t kSeed = 7;
+using ShippedBuildings::CasePlace;
+using ShippedBuildings::KindIndex;
+using ShippedBuildings::kSeed;
 
 /// The text of the Rule File of the Pre-industrial Era that ships, rules/pre_industrial.toml,
 /// built into the library.
 inline std::string_view ShippedText() {
-    for (const CityGrammar::BuiltInRuleFile& file : CityGrammar::BuiltInRuleFiles()) {
-        if (file.mEra == "Pre-industrial") {
-            return file.mText;
-        }
-    }
-    return {};
+    return ShippedBuildings::ShippedText("Pre-industrial");
 }
 
 /// The Rule File of the Pre-industrial Era that ships, read, or its mistake.
 inline Result<RuleFile> ReadShipped() {
-    return CityGrammar::Detail::ReadRuleFile(ShippedText());
-}
-
-/// The index of the District Kind called `name` in `file`, which has it.
-inline std::size_t KindIndex(const RuleFile& file, std::string_view name) {
-    const auto found = std::ranges::find(file.mDistrictKinds, name, &DistrictKind::mName);
-    return static_cast<std::size_t>(found - file.mDistrictKinds.begin());
+    return ShippedBuildings::ReadShipped("Pre-industrial");
 }
 
 using WholeBuildings::BuildingPlace;
@@ -149,26 +135,12 @@ inline FactValues PlacementFacts(const Asked& asked) {
 
 /// The facts of Buildings for a whole building with `values`, as `asked`.
 inline FactValues BuildingFacts(const Asked& asked, const BuildingValues& values) {
-    FactValues facts = SettlementFacts();
-    facts.Set("building.storeys", static_cast<double>(values.mStoreys));
-    facts.Set("building.eaves_height", values.mEavesHeightM);
-    facts.Set("building.corner", false);
-    facts.Set("building.roof", std::string(CityGrammar::Detail::RoofName(values.mRoof)));
-    facts.Set("building.part", asked.mPart);
-    facts.Set("building.amenity", asked.mAmenity);
-    facts.Set("building.base_height", values.mBaseHeightM);
-    facts.Set("building.ground_floor_height", values.mGroundFloorHeightM);
-    facts.Set("building.storey_height", values.mStoreyHeightM);
-    facts.Set("building.depth", std::min(asked.mWidthM, asked.mDepthM));
-    return facts;
-}
-
-/// The place of attempt `attempt` at the building to show numbered `index`. Each building and each
-/// attempt at it has a key of its own, so that adding a building to show changes no other, and none
-/// is that of a BuildingPlace.
-inline Place CasePlace(std::size_t index, std::size_t attempt) {
-    const std::uint64_t key = CityGrammar::Detail::KeyOfRepeatedPart(0, index + 1, attempt);
-    return Place{.mBuilding = key, .mPiece = key};
+    return ShippedBuildings::BuildingFacts(SettlementFacts(),
+                                           {.mPart = asked.mPart,
+                                            .mAmenity = asked.mAmenity,
+                                            .mDepthM = std::min(asked.mWidthM, asked.mDepthM),
+                                            .mCorner = false},
+                                           values);
 }
 
 /// The building of `asked`, numbered `index`, with the heights, storeys and roof that `placement`
@@ -333,10 +305,7 @@ inline std::vector<Shown> All(const RuleFile& file) {
 
 /// What `shown` looks like by the rules of its District Kind in `file`, with a new Evaluator.
 inline BuildingLook LookOf(const RuleFile& file, const Shown& shown) {
-    const std::size_t kind = KindIndex(file, shown.mKind);
-    Evaluator evaluator(file, kind, kSeed);
-    return CityGrammar::Detail::WorkOutBuildingLook(evaluator, file.mDistrictKinds.at(kind),
-                                                    shown.mFacts, shown.mPlace);
+    return ShippedBuildings::LookOf(file, shown.mKind, shown.mFacts, shown.mPlace);
 }
 
 /// The church of `shown`, which is one, with the look of its rules in `file`.
@@ -353,19 +322,12 @@ inline Result<FacadeMesh> MeshOf(const RuleFile& file, const Shown& shown, Level
     if (shown.mChurch.has_value()) {
         return CityGrammar::Detail::MakeChurch(ChurchOf(file, shown), detail);
     }
-    const std::size_t kind = KindIndex(file, shown.mKind);
-    Evaluator evaluator(file, kind, kSeed);
-    Result<WholeBuilding> made =
-        CityGrammar::Detail::MakeWholeBuilding({.mBuilding = shown.mBuilding,
-                                                .mFacts = shown.mFacts,
-                                                .mPlace = shown.mPlace,
-                                                .mTownHallTurret = shown.mTurret,
-                                                .mDetail = detail},
-                                               evaluator, file.mDistrictKinds.at(kind));
-    if (!made.has_value()) {
-        return CityGrammar::Unexpected(std::move(made).error());
-    }
-    return std::move(made).value().mMesh;
+    return ShippedBuildings::WholeMeshOf(file, shown.mKind,
+                                         {.mBuilding = shown.mBuilding,
+                                          .mFacts = shown.mFacts,
+                                          .mPlace = shown.mPlace,
+                                          .mTownHallTurret = shown.mTurret,
+                                          .mDetail = detail});
 }
 
 } // namespace PreIndustrialBuildings
