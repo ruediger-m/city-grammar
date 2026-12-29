@@ -83,7 +83,7 @@ inline std::vector<Shown> All(const RuleFile& file) {
         const RoofKind roof = kRoofs.at(i % 3);
         const bool first = i == 0;
         const bool last = i + 1 == kTenementCount;
-        const bool yard = i == 2 || i == 5 || i == 9;
+        const bool withCourtyardBuildings = i == 2 || i == 5 || i == 9;
         const Sides sides = first  ? Sides{kStreet, kShared, kFree, kStreet}
                             : last ? Sides{kStreet, kStreet, kFree, kShared}
                                    : Sides{kStreet, kShared, kFree, kShared};
@@ -102,7 +102,7 @@ inline std::vector<Shown> All(const RuleFile& file) {
                          .mRank = TenementRank(storeys),
                          .mCorner = first || last,
                          .mGapAfterM = last ? 5.0 : 0.0});
-        if (yard) {
+        if (withCourtyardBuildings) {
             asked.push_back({.mName = name + ", side wing",
                              .mGroup = kTenements,
                              .mKind = "tenements",

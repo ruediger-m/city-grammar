@@ -131,7 +131,7 @@ struct Asked {
 };
 
 /// The facts of the Settlement and the street that Placement and Buildings share: a Settlement of
-/// `rank`, at a main street.
+/// `rank`, on a Main Street.
 inline FactValues SettlementFacts(const std::string& rank) {
     FactValues facts;
     facts.Set("rank", rank);

@@ -256,7 +256,7 @@ roof_colour = [
   { when = "roofing is red", do = "red" },
   { do = "brown" },
 ]
-# The flatter upper part of a mansard, and the yard side and top of a roof steep to the street.
+# The flatter upper part of a mansard, and the courtyard side and top of a roof steep to the street.
 # Without a case, it has the colour of the roof.
 upper_roof_colour = [
   { when = "building.amenity is church", do = "copper" },   # the top of the tower
@@ -525,7 +525,7 @@ roof_colour = [
   { when = "roofing is red", do = "red" },
   { do = "brown" },
 ]
-# The flatter upper part of a mansard, and the yard side and top of a roof steep to the street.
+# The flatter upper part of a mansard, and the courtyard side and top of a roof steep to the street.
 # Without a case, it has the colour of the roof.
 upper_roof_colour = [
   { when = "building.amenity is church", do = "copper" },   # the top of the tower
@@ -764,7 +764,7 @@ roof_colour = [
   { when = "roofing is red", do = "red" },
   { do = "brown" },
 ]
-# The flatter upper part of a mansard, and the yard side and top of a roof steep to the street.
+# The flatter upper part of a mansard, and the courtyard side and top of a roof steep to the street.
 # Without a case, it has the colour of the roof.
 upper_roof_colour = [
   { when = "building.amenity is church", do = "copper" },   # the top of the tower

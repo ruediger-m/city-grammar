@@ -143,10 +143,10 @@ std::size_t ChimneysOf(const FacadeMesh& mesh) {
 }
 
 // The number of dormers on the roof of `shown`: each has one window above the eaves that looks
-// south, at the street, or north, at the yard. A gable looks east or west.
+// south, at the street, or north, at the courtyard. A gable looks east or west.
 std::pair<std::size_t, std::size_t> DormersOf(const FacadeMesh& mesh, const Shown& shown) {
     std::size_t street = 0;
-    std::size_t yard = 0;
+    std::size_t courtyard = 0;
     for (const FacadePart& part : mesh.mParts) {
         if (part.mColour != Colour("glass")) {
             continue;
@@ -158,10 +158,10 @@ std::pair<std::size_t, std::size_t> DormersOf(const FacadeMesh& mesh, const Show
                 continue;
             }
             street += point.mNormal[2] > 0.99F ? 1U : 0U;
-            yard += point.mNormal[2] < -0.99F ? 1U : 0U;
+            courtyard += point.mNormal[2] < -0.99F ? 1U : 0U;
         }
     }
-    return {street, yard};
+    return {street, courtyard};
 }
 
 // The colours of the tables of the ticket, each with its weight.
@@ -468,7 +468,7 @@ TEST(GruenderzeitBuildings, GivesTheChurchBrickWallsASlateRoofAndACopperSpire) {
 // ---- Roofs
 
 // Two chimneys on every front and public building, none on a side wing or rear building; dormers
-// at the street on a mansard and a gabled or hipped roof, and at the yard but on a villa.
+// at the street on a mansard and a gabled or hipped roof, and at the courtyard but on a villa.
 TEST(GruenderzeitBuildings, GivesFrontsTwoChimneysAndRowsOfDormersAndSideWingsNeither) {
     const std::optional<RuleFile> file = Shipped();
     ASSERT_TRUE(file.has_value());
@@ -483,24 +483,24 @@ TEST(GruenderzeitBuildings, GivesFrontsTwoChimneysAndRowsOfDormersAndSideWingsNe
         ASSERT_TRUE(mesh.has_value());
         const auto& part = std::get<std::string>(shown.mFacts.Get("building.part"));
         const auto& amenity = std::get<std::string>(shown.mFacts.Get("building.amenity"));
-        const auto [street, yard] = DormersOf(*mesh, shown);
+        const auto [street, courtyard] = DormersOf(*mesh, shown);
         if (part != "main_building" && amenity == "none") {
             EXPECT_EQ(ChimneysOf(*mesh), 0U);
-            EXPECT_EQ(street + yard, 0U);
+            EXPECT_EQ(street + courtyard, 0U);
             ++checked;
             continue;
         }
         EXPECT_EQ(ChimneysOf(*mesh), 2U);
         const RoofKind roof = shown.mBuilding.mRoof;
         if (amenity != "none") {
-            EXPECT_EQ(street + yard, 0U);
+            EXPECT_EQ(street + courtyard, 0U);
         } else if (roof == RoofKind::SteepToStreet) {
             // The ridge of a roof steep to the street on a front 12.5 m deep lies lower than the
             // ridge of a dormer would, so it has none; see the pull request.
-            EXPECT_EQ(yard, 0U);
+            EXPECT_EQ(courtyard, 0U);
         } else {
             EXPECT_GT(street, 0U);
-            EXPECT_EQ(yard > 0, shown.mKind != "villas");
+            EXPECT_EQ(courtyard > 0, shown.mKind != "villas");
         }
         ++checked;
     }
