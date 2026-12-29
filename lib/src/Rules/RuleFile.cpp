@@ -275,6 +275,21 @@ constexpr std::array<AmenityWhere, 8> kAmenityWhereValues = {
     AmenityWhere::OuterEdge, AmenityWhere::FieldSide};
 constexpr double kHundred = 100.0;
 
+constexpr std::array kKeysAndWords = {
+    KeysOrWords{.mWhere = "the top of a Rule File", .mNames = kTopKeys},
+    KeysOrWords{.mWhere = "a Slider", .mNames = kSliderKeys},
+    KeysOrWords{.mWhere = "a District Kind", .mNames = kDistrictKindKeys},
+    KeysOrWords{.mWhere = "`placement` besides its rules", .mNames = kPlacementKeys},
+    KeysOrWords{.mWhere = "`buildings` besides its rules", .mNames = kBuildingsKeys},
+    KeysOrWords{.mWhere = "a choice", .mNames = kChoiceKeys},
+    KeysOrWords{.mWhere = "a case", .mNames = kCaseKeys},
+    KeysOrWords{.mWhere = "a case of `belongs`", .mNames = kBelongsKeys},
+    KeysOrWords{.mWhere = "an Amenity", .mNames = kAmenityKeys},
+    KeysOrWords{.mWhere = "a value of `per`", .mNames = kPers},
+    KeysOrWords{.mWhere = "a value of `leftover`", .mNames = kLeftovers},
+    KeysOrWords{.mWhere = "a value of `where`", .mNames = kAmenityWhereWords},
+};
+
 // A rule's name starts with a capital letter, as the names of shapes do. Outside ASCII, only the
 // small letters of Latin-1, such as `ö`, are told apart, and every other character counts as a
 // capital: a name can be in any language, and many have no capitals.
@@ -1754,6 +1769,10 @@ private:
 
 std::span<const std::string_view> TowerTopNames() noexcept {
     return kTowerTops;
+}
+
+std::span<const KeysOrWords> KeysAndWords() noexcept {
+    return kKeysAndWords;
 }
 
 const Cases<Value>* CasesOf(const Technique& technique, std::string_view key) noexcept {

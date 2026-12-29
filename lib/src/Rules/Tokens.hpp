@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -115,6 +116,10 @@ struct Token {
     /// What is wrong, for TokenKind::Invalid.
     std::string mProblem = {};
 };
+
+/// The words of the notation, such as "is" and "around", in the order of Keyword. `at` and `least`
+/// are two of them, which only stand together.
+[[nodiscard]] std::span<const std::string_view> KeywordNames() noexcept;
 
 /// Splits `text` into tokens, which end with one of kind End. A character that is not part of the
 /// notation, or a byte that is not UTF-8, becomes a token of kind Invalid, and nothing after it is

@@ -379,6 +379,20 @@ struct RuleFile {
     std::vector<DistrictKind> mDistrictKinds = {};
 };
 
+/// A list of the keys or words that a Rule File can use in one place, such as the keys of a Slider.
+struct KeysOrWords {
+    /// Where they stand, as a sentence ends after "a name of": "the top of a Rule File".
+    std::string_view mWhere;
+    /// The keys or words, in the order the reader lists them in its messages.
+    std::span<const std::string_view> mNames;
+};
+
+/// Every list of keys and words that ReadRuleFile knows besides the names of Facts.hpp, Colours()
+/// and TowerTopNames(): the keys of each table and case, and the words of `per`, `leftover` and
+/// `where`. The keys of `streets` and `lots` aren't among them, because the reader doesn't check
+/// them.
+[[nodiscard]] std::span<const KeysOrWords> KeysAndWords() noexcept;
+
 /// The cases of the value `key` of `technique`, or null when it has none.
 [[nodiscard]] const Cases<Value>* CasesOf(const Technique& technique,
                                           std::string_view key) noexcept;

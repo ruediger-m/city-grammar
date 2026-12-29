@@ -6,6 +6,8 @@ It will be a C++ library with a command-line tool and a Godot app that shows the
 
 **Status: planning.** The build and some general code are in place, but nothing is generated yet. The open decisions are tracked on the [map](https://github.com/ruediger-m/city-grammar/issues?q=label%3Awayfinder%3Amap), and the terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
+[docs/rule-files.md](docs/rule-files.md) is the guide to Rule Files, for people who want to change one or write their own, and [docs/rule-file-prompt.md](docs/rule-file-prompt.md) a prompt that has an AI agent write one.
+
 ## Building
 
 You need CMake 4.2 or newer, Python, a C++20 compiler and [vcpkg](https://github.com/microsoft/vcpkg), with the environment variable `VCPKG_ROOT` set to its folder. On Windows that is Visual Studio 2022 or 2026, on Linux GCC 15 and Ninja.

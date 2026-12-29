@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -173,6 +174,8 @@ Error NoSlider(std::string_view name, const RuleFile& file) {
 
 // ---- What a District Kind names -----------------------------------------------------------------
 
+// The rule of `placement` that a Lot starts from.
+constexpr std::array<std::string_view, 1> kPlacementStarts = {"Lot"};
 // The rules of `buildings` that a building starts from.
 constexpr std::array<std::string_view, 5> kBuildingsStarts = {
     "StreetWall", "CourtyardWall", "Gable", "StreetRoof", "CourtyardRoof"};
@@ -184,7 +187,7 @@ public:
         : mKind(kind), mSliders(sliderCount, false), mFacts(Facts().size(), false),
           mChoices(kind.mChoices.size(), false) {
         WalkAlwaysCounted();
-        WalkRules(kind.mPlacementRules, std::array<std::string_view, 1>{"Lot"});
+        WalkRules(kind.mPlacementRules, kPlacementStarts);
         WalkRules(kind.mBuildingsRules, kBuildingsStarts);
         // The choices last, once each: their shares name only Sliders and facts, never another
         // choice or a rule.
@@ -426,6 +429,18 @@ Result<std::string> MoveSlider(std::string_view text, std::string_view name,
     moved.append(snapped.mText);
     moved.append(text.substr(end));
     return moved;
+}
+
+std::span<const std::string_view> StartRules(Section section) noexcept {
+    switch (section) {
+    case Section::Placement:
+        return kPlacementStarts;
+    case Section::Buildings:
+        return kBuildingsStarts;
+    case Section::Lots:
+        break;
+    }
+    return {};
 }
 
 std::vector<std::size_t> DistrictKindsUsing(const RuleFile& file, std::size_t slider) noexcept {
