@@ -164,17 +164,29 @@ TEST(GruenderzeitRuleFile, IsBuiltInWithItsThreeDistrictKindsSlidersAndCounts) {
         EXPECT_EQ(Kind(kind).mMainBuildingsFit->mCount.mValue, count);
     }
 
-    // `floors` comes after the choices that were there before.
-    for (const auto& [kind, choices] :
-         {std::pair{"tenements", std::vector<std::string>{"fullness", "rear_building", "floors"}},
-          std::pair{"rows", std::vector<std::string>{"wing_length", "floors"}},
-          std::pair{"villas", std::vector<std::string>{"double", "width", "depth", "floors"}}}) {
+    // `floors` comes after the choices that were there before, and the choices of how a building
+    // looks, one per building, after it.
+    for (const auto& [kind, choices, look] :
+         {std::tuple{"tenements", std::vector<std::string>{"fullness", "rear_building", "floors"},
+                     std::vector<std::string>{"brick_walls", "stone_ground_floor", "roofing",
+                                              "bays", "balconies"}},
+          std::tuple{"rows", std::vector<std::string>{"wing_length", "floors"},
+                     std::vector<std::string>{"roofing", "bays", "balconies"}},
+          std::tuple{"villas", std::vector<std::string>{"double", "width", "depth", "floors"},
+                     std::vector<std::string>{"roofing"}}}) {
         SCOPED_TRACE(kind);
         std::vector<std::string> read;
         std::ranges::transform(Kind(kind).mChoices, std::back_inserter(read),
                                &CityGrammar::Detail::ChoiceDefinition::mName);
-        EXPECT_EQ(read, choices);
-        EXPECT_EQ(Kind(kind).mChoices.back().mPer, CityGrammar::Detail::ChoicePer::Lot);
+        std::vector<std::string> expected = choices;
+        expected.insert(expected.end(), look.begin(), look.end());
+        EXPECT_EQ(read, expected);
+        ASSERT_EQ(Kind(kind).mChoices.size(), expected.size());
+        EXPECT_EQ(Kind(kind).mChoices.at(choices.size() - 1).mPer,
+                  CityGrammar::Detail::ChoicePer::Lot);
+        for (std::size_t i = choices.size(); i < expected.size(); ++i) {
+            EXPECT_EQ(Kind(kind).mChoices[i].mPer, CityGrammar::Detail::ChoicePer::Building);
+        }
     }
 
     // Each District Kind has the rules of the Amenities after its own.

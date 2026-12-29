@@ -1,31 +1,18 @@
 #pragma once
 
-#include "Buildings/BuildingMesh.hpp"
 #include "Facades/Church.hpp"
-#include "Facades/Facade.hpp"
-#include "Facades/WholeBuilding.hpp"
-#include "Geometry/Grid.hpp"
-#include "Rules/BuildingLook.hpp"
-#include "Rules/BuildingValues.hpp"
-#include "Rules/Evaluation.hpp"
-#include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Buildings/ExampleBuildings.hpp"
+#include "unit/Facades/EraBuildings.hpp"
 #include "unit/Facades/ExampleChurches.hpp"
-#include "unit/Facades/ShippedBuildings.hpp"
-#include "unit/Facades/WholeBuildings.hpp"
-#include "unit/Roofs/SkeletonOutlines.hpp"
 
 #include <CityGrammar/Result.hpp>
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
-#include <utility>
 #include <vector>
 
 // The buildings of villages and old town centres as the Rule File of the Pre-industrial Era that
@@ -34,168 +21,29 @@
 namespace PreIndustrialBuildings {
 
 using CityGrammar::Result;
-using CityGrammar::Detail::Building;
-using CityGrammar::Detail::BuildingLook;
-using CityGrammar::Detail::BuildingValues;
-using CityGrammar::Detail::Church;
 using CityGrammar::Detail::EdgeSide;
-using CityGrammar::Detail::FacadeMesh;
-using CityGrammar::Detail::FactValues;
-using CityGrammar::Detail::LevelOfDetail;
-using CityGrammar::Detail::Place;
 using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::TowerTop;
+using EraBuildings::Asked;
+using EraBuildings::BuildingPlace;
+using EraBuildings::ChurchOf;
+using EraBuildings::KindIndex;
+using EraBuildings::LookOf;
+using EraBuildings::Make;
+using EraBuildings::MeshOf;
+using EraBuildings::Shown;
 
-using ShippedBuildings::CasePlace;
-using ShippedBuildings::KindIndex;
-using ShippedBuildings::kSeed;
-
-/// The text of the Rule File of the Pre-industrial Era that ships, rules/pre_industrial.toml,
-/// built into the library.
-inline std::string_view ShippedText() {
-    return ShippedBuildings::ShippedText("Pre-industrial");
-}
+/// The rows of buildings to show, from south to north.
+inline constexpr std::size_t kVillageHouses = 0;
+inline constexpr std::size_t kTownHouses = 1;
+/// Barns, stables and sheds.
+inline constexpr std::size_t kOutbuildings = 2;
+/// The old town hall and the churches.
+inline constexpr std::size_t kPublic = 3;
 
 /// The Rule File of the Pre-industrial Era that ships, read, or its mistake.
 inline Result<RuleFile> ReadShipped() {
-    return ShippedBuildings::ReadShipped("Pre-industrial");
-}
-
-using WholeBuildings::BuildingPlace;
-
-/// What a building to show is.
-enum class Group : std::uint8_t {
-    /// The houses of villages.
-    VillageHouses,
-    /// The houses of old town centres.
-    TownHouses,
-    /// Barns, stables and sheds.
-    Outbuildings,
-    /// The old town hall and the churches.
-    Public,
-};
-
-/// A building to show and to check.
-struct Shown {
-    std::string mName;
-    Group mGroup = Group::VillageHouses;
-    /// Its District Kind, as the Rule File spells it.
-    std::string mKind;
-    /// Its outline, heights and roof, from the origin. For a church, empty.
-    Building mBuilding;
-    /// The facts of Buildings for the whole building.
-    FactValues mFacts;
-    Place mPlace;
-    /// Whether it has the turret of an old town hall.
-    bool mTurret = false;
-    /// For a church, the church, whose look is still to be worked out.
-    std::optional<Church> mChurch = std::nullopt;
-    /// How far the next building stands from it, in metres: 0 for a neighbour it shares a wall
-    /// with.
-    double mGapAfterM = 5.0;
-};
-
-/// How a building to show is placed: its District Kind, the Rank, its part and Amenity, its
-/// outline of `widthM` along the street, to the south, and `depthM`, where its edges stand, and
-/// the storeys it should have, or none for any.
-struct Asked {
-    std::string mName;
-    Group mGroup = Group::VillageHouses;
-    std::string mKind;
-    std::string mPart = "main_building";
-    std::string mAmenity = "none";
-    double mWidthM = 10.0;
-    double mDepthM = 8.0;
-    std::vector<EdgeSide> mSides = ExampleBuildings::StreetFirst(4);
-    std::optional<std::int32_t> mStoreys = std::nullopt;
-    double mGapAfterM = 5.0;
-};
-
-/// The facts of the Settlement and the street that Placement and Buildings share: a small town,
-/// at a main street.
-inline FactValues SettlementFacts() {
-    FactValues facts;
-    facts.Set("rank", std::string("small_town"));
-    facts.Set("region", std::string("centre_and_south"));
-    facts.Set("centre.distance", 60.0);
-    facts.Set("phase.main_buildings", 120.0);
-    facts.Set("street.main", true);
-    return facts;
-}
-
-/// The facts of Placement that `asked` has, in a small town.
-inline FactValues PlacementFacts(const Asked& asked) {
-    FactValues facts = SettlementFacts();
-    facts.Set("street.width", 9.0);
-    facts.Set("lot.width", asked.mWidthM);
-    facts.Set("lot.depth", 32.0);
-    facts.Set("lot.amenity", asked.mAmenity);
-    return facts;
-}
-
-/// The facts of Buildings for a whole building with `values`, as `asked`.
-inline FactValues BuildingFacts(const Asked& asked, const BuildingValues& values) {
-    return ShippedBuildings::BuildingFacts(SettlementFacts(),
-                                           {.mPart = asked.mPart,
-                                            .mAmenity = asked.mAmenity,
-                                            .mDepthM = std::min(asked.mWidthM, asked.mDepthM),
-                                            .mCorner = false},
-                                           values);
-}
-
-/// The building of `asked`, numbered `index`, with the heights, storeys and roof that `placement`
-/// of `file` gives it at the first CasePlace of `index` that gives it the storeys it should have.
-inline Shown Make(const RuleFile& file, const Asked& asked, std::size_t index) {
-    const std::size_t kind = KindIndex(file, asked.mKind);
-    const FactValues placement = PlacementFacts(asked);
-    BuildingValues values;
-    Place place;
-    // Half of all attempts give each of two numbers of storeys, so 200 is far more than enough.
-    for (std::size_t attempt = 0; attempt < 200; ++attempt) {
-        place = CasePlace(index, attempt);
-        values = CityGrammar::Detail::WorkOutBuildingValues(file, kind, kSeed, placement,
-                                                            asked.mPart, place);
-        if (!asked.mStoreys.has_value() || values.mStoreys == *asked.mStoreys) {
-            break;
-        }
-    }
-    Building building =
-        ExampleBuildings::Make(SkeletonOutlines::Rectangle(0.0, 0.0, asked.mWidthM, asked.mDepthM),
-                               asked.mSides, values.mRoof, values.mRoofPitch);
-    building.mEavesM = values.mEavesHeightM;
-    return Shown{.mName = asked.mName,
-                 .mGroup = asked.mGroup,
-                 .mKind = asked.mKind,
-                 .mBuilding = std::move(building),
-                 .mFacts = BuildingFacts(asked, values),
-                 .mPlace = place,
-                 .mTurret = asked.mAmenity == "town_hall",
-                 .mChurch = std::nullopt,
-                 .mGapAfterM = asked.mGapAfterM};
-}
-
-/// The church of `kind`, `church`, as the building to show numbered `index`.
-inline Shown MakeChurch(const std::string& name, const std::string& kind, Church church,
-                        std::size_t index) {
-    const Asked asked{.mName = name, .mGroup = Group::Public, .mKind = kind, .mAmenity = "church"};
-    const BuildingValues values{.mStoreys = 1,
-                                .mRoof = CityGrammar::Detail::RoofKind::Gabled,
-                                .mRoofPitch = 1.15,
-                                .mBaseHeightM = 0.0,
-                                .mGroundFloorHeightM = 6.0,
-                                .mStoreyHeightM = 6.0,
-                                .mAtticHeightM = 0.0,
-                                .mEavesHeightM = 6.0};
-    Shown shown{.mName = name,
-                .mGroup = Group::Public,
-                .mKind = kind,
-                .mBuilding = {},
-                .mFacts = BuildingFacts(asked, values),
-                .mPlace = CasePlace(index, 0),
-                .mTurret = false,
-                .mChurch = std::move(church),
-                .mGapAfterM = 8.0};
-    return shown;
+    return EraBuildings::ReadShipped("Pre-industrial");
 }
 
 /// The buildings of the GLB tool:
@@ -228,7 +76,7 @@ inline std::vector<Shown> All(const RuleFile& file) {
               std::tuple{"small farmhouse, gable to the street", 8.5, 14.0},
               std::tuple{"small cottage, eaves to the street", 9.0, 7.3}}) {
             asked.push_back({.mName = std::string("village ") + name + ", " + one,
-                             .mGroup = Group::VillageHouses,
+                             .mGroup = kVillageHouses,
                              .mKind = "village",
                              .mWidthM = widthM,
                              .mDepthM = depthM,
@@ -243,7 +91,7 @@ inline std::vector<Shown> All(const RuleFile& file) {
               std::tuple{"town house, wide", 14.0, 11.0},
               std::tuple{"town house, narrow and deep", 8.7, 13.0}}) {
             asked.push_back({.mName = std::string(name) + ", " + one,
-                             .mGroup = Group::TownHouses,
+                             .mGroup = kTownHouses,
                              .mKind = "grown_town",
                              .mWidthM = widthM,
                              .mDepthM = depthM,
@@ -254,7 +102,7 @@ inline std::vector<Shown> All(const RuleFile& file) {
              {std::tuple{"first", rowStart, 0.0}, std::tuple{"middle", row, 0.0},
               std::tuple{"last", rowEnd, 5.0}}) {
             asked.push_back({.mName = std::string("town house in a row, ") + place + ", " + one,
-                             .mGroup = Group::TownHouses,
+                             .mGroup = kTownHouses,
                              .mKind = "grown_town",
                              .mWidthM = 8.7,
                              .mDepthM = 11.0,
@@ -274,7 +122,7 @@ inline std::vector<Shown> All(const RuleFile& file) {
           std::tuple{"small shed", "village", "shed", 5.0, 4.0},
           std::tuple{"shed of a town house", "grown_town", "shed", 6.0, 4.5}}) {
         asked.push_back({.mName = name,
-                         .mGroup = Group::Outbuildings,
+                         .mGroup = kOutbuildings,
                          .mKind = kind,
                          .mPart = part,
                          .mWidthM = widthM,
@@ -282,52 +130,27 @@ inline std::vector<Shown> All(const RuleFile& file) {
                          .mSides = courtyard});
     }
     asked.push_back({.mName = "old town hall",
-                     .mGroup = Group::Public,
+                     .mGroup = kPublic,
                      .mKind = "grown_town",
                      .mAmenity = "town_hall",
                      .mWidthM = 12.0,
                      .mDepthM = 12.0,
                      .mSides = street,
+                     .mTurret = true,
                      .mGapAfterM = 8.0});
 
     std::vector<Shown> shown;
     for (const Asked& one : asked) {
         shown.push_back(Make(file, one, shown.size()));
     }
-    shown.push_back(
-        MakeChurch("church of a village", "village",
-                   ExampleChurches::PlacementChurch(23.0, 12.0, 14.5, TowerTop::Pyramid, {}, 5.8),
-                   shown.size()));
-    shown.push_back(MakeChurch("church of an old town centre", "grown_town",
-                               ExampleChurches::TownChurch(TowerTop::Spire), shown.size()));
+    shown.push_back(EraBuildings::ShownChurch(
+        "church of a village", kPublic, "village",
+        ExampleChurches::PlacementChurch(23.0, 12.0, 14.5, TowerTop::Pyramid, {}, 5.8),
+        shown.size()));
+    shown.push_back(EraBuildings::ShownChurch("church of an old town centre", kPublic, "grown_town",
+                                              ExampleChurches::TownChurch(TowerTop::Spire),
+                                              shown.size()));
     return shown;
-}
-
-/// What `shown` looks like by the rules of its District Kind in `file`, with a new Evaluator.
-inline BuildingLook LookOf(const RuleFile& file, const Shown& shown) {
-    return ShippedBuildings::LookOf(file, shown.mKind, shown.mFacts, shown.mPlace);
-}
-
-/// The church of `shown`, which is one, with the look of its rules in `file`.
-inline Church ChurchOf(const RuleFile& file, const Shown& shown) {
-    Church church = *shown.mChurch;
-    church.mLook = LookOf(file, shown);
-    return church;
-}
-
-/// The mesh of `shown` in `detail`, by the rules of its District Kind in `file`, with a new
-/// Evaluator: MakeWholeBuilding's, or MakeChurch's with the look of its rules for a church. Or the
-/// mistake of MakeWholeBuilding.
-inline Result<FacadeMesh> MeshOf(const RuleFile& file, const Shown& shown, LevelOfDetail detail) {
-    if (shown.mChurch.has_value()) {
-        return CityGrammar::Detail::MakeChurch(ChurchOf(file, shown), detail);
-    }
-    return ShippedBuildings::WholeMeshOf(file, shown.mKind,
-                                         {.mBuilding = shown.mBuilding,
-                                          .mFacts = shown.mFacts,
-                                          .mPlace = shown.mPlace,
-                                          .mTownHallTurret = shown.mTurret,
-                                          .mDetail = detail});
 }
 
 } // namespace PreIndustrialBuildings
