@@ -50,42 +50,42 @@ constexpr double kShortestFrontEdgeM = 0.25;
 constexpr double kOutsideM = 0.5;
 
 // A vector in metres, east and north.
-struct Metres {
-    double mEast = 0.0;
-    double mNorth = 0.0;
+struct OffsetM {
+    double mEastM = 0.0;
+    double mNorthM = 0.0;
 };
 
-Metres operator+(const Metres& a, const Metres& b) noexcept {
-    return {.mEast = a.mEast + b.mEast, .mNorth = a.mNorth + b.mNorth};
+OffsetM operator+(const OffsetM& a, const OffsetM& b) noexcept {
+    return {.mEastM = a.mEastM + b.mEastM, .mNorthM = a.mNorthM + b.mNorthM};
 }
 
-Metres operator*(double factor, const Metres& a) noexcept {
-    return {.mEast = factor * a.mEast, .mNorth = factor * a.mNorth};
+OffsetM operator*(double factor, const OffsetM& a) noexcept {
+    return {.mEastM = factor * a.mEastM, .mNorthM = factor * a.mNorthM};
 }
 
-double Dot(const Metres& a, const Metres& b) noexcept {
-    return (a.mEast * b.mEast) + (a.mNorth * b.mNorth);
+double Dot(const OffsetM& a, const OffsetM& b) noexcept {
+    return (a.mEastM * b.mEastM) + (a.mNorthM * b.mNorthM);
 }
 
 // From the grid point `from` to `to`, in metres: exact, since grid units are (ADR 0001).
-Metres Between(const GridPoint& from, const GridPoint& to) noexcept {
-    return {.mEast = GuToMetres(to.mEast - from.mEast),
-            .mNorth = GuToMetres(to.mNorth - from.mNorth)};
+OffsetM Between(const GridPoint& from, const GridPoint& to) noexcept {
+    return {.mEastM = GuToMetres(to.mEast - from.mEast),
+            .mNorthM = GuToMetres(to.mNorth - from.mNorth)};
 }
 
 // `point` moved by `by`, rounded to the grid.
-GridPoint Moved(const GridPoint& point, const Metres& by) noexcept {
-    return {.mEast = point.mEast + MetresToGu(by.mEast),
-            .mNorth = point.mNorth + MetresToGu(by.mNorth)};
+GridPoint Moved(const GridPoint& point, const OffsetM& by) noexcept {
+    return {.mEast = point.mEast + MetresToGu(by.mEastM),
+            .mNorth = point.mNorth + MetresToGu(by.mNorthM)};
 }
 
 // The left-hand normal of the edge from `from` to `to`, a unit vector. A Block's rings keep its
 // land on their left, the outer ring running counter-clockwise and the holes clockwise, so it
 // points into the Block. Precondition: `from` and `to` differ.
-Metres LeftNormal(const GridPoint& from, const GridPoint& to) noexcept {
-    const Metres along = Between(from, to);
-    const double length = std::sqrt(Dot(along, along));
-    return {.mEast = -along.mNorth / length, .mNorth = along.mEast / length};
+OffsetM LeftNormal(const GridPoint& from, const GridPoint& to) noexcept {
+    const OffsetM along = Between(from, to);
+    const double lengthM = std::sqrt(Dot(along, along));
+    return {.mEastM = -along.mNorthM / lengthM, .mNorthM = along.mEastM / lengthM};
 }
 
 Error Mistake(std::string message) {
@@ -237,7 +237,7 @@ struct Station {
     GridPoint mPoint = {};
     // The direction the side runs into the Block, scaled so that one step of it goes 1 m deeper
     // from the line of the edge, or the two edges, beside the point.
-    Metres mStep = {};
+    OffsetM mStep = {};
     // The index of the front's edge that follows the point.
     std::size_t mEdgeAfter = 0;
 };
@@ -256,8 +256,8 @@ Station StationAtPoint(const Front& front, std::size_t index) {
     } else if (!front.mAllRound && index == edges) {
         station.mStep = normal(edges - 1);
     } else {
-        const Metres before = normal(index == 0 ? edges - 1 : index - 1);
-        const Metres after = normal(index % edges);
+        const OffsetM before = normal(index == 0 ? edges - 1 : index - 1);
+        const OffsetM after = normal(index % edges);
         const double sum = 1.0 + Dot(before, after);
         station.mStep = sum < kLeastTurnBack ? after : (1.0 / sum) * (before + after);
     }
@@ -266,8 +266,9 @@ Station StationAtPoint(const Front& front, std::size_t index) {
 
 // The point kOutsideM outside the Block from `station`, back along its side.
 GridPoint Outside(const Station& station) noexcept {
-    const double length = std::sqrt(Dot(station.mStep, station.mStep));
-    return Moved(station.mPoint, (-kOutsideM / length) * station.mStep);
+    // How far a step goes along the side, for 1 m deeper.
+    const double slant = std::sqrt(Dot(station.mStep, station.mStep));
+    return Moved(station.mPoint, (-kOutsideM / slant) * station.mStep);
 }
 
 // The edge of `front` on which the point `atM` along it lies, the later one at a point.
@@ -281,8 +282,8 @@ std::size_t EdgeAt(const Front& front, double atM) noexcept {
 // The point `atM` along `front`, rounded to the grid.
 GridPoint PointAt(const Front& front, double atM) noexcept {
     const std::size_t edge = EdgeAt(front, atM);
-    const double length = front.mAtM[edge + 1] - front.mAtM[edge];
-    const double share = std::clamp((atM - front.mAtM[edge]) / length, 0.0, 1.0);
+    const double lengthM = front.mAtM[edge + 1] - front.mAtM[edge];
+    const double share = std::clamp((atM - front.mAtM[edge]) / lengthM, 0.0, 1.0);
     return Moved(front.mPoints[edge],
                  share * Between(front.mPoints[edge], front.mPoints[edge + 1]));
 }
@@ -329,7 +330,7 @@ struct Piece {
     Bounds mBounds = {};
     // A point of the edge, and the edge's normal into the Block, to measure from its line.
     GridPoint mOrigin = {};
-    Metres mNormal = {};
+    OffsetM mNormal = {};
     // The front it lies on, and the indices of its two stations in that front's.
     std::size_t mFront = 0;
     std::size_t mFirstStation = 0;
@@ -401,15 +402,15 @@ void AddPiecesOfFront(const Front& front, std::size_t frontIndex, std::span<cons
     for (std::size_t i = 0; i < spans.size(); ++i) {
         const Station& from = stations[spans[i].mFirst];
         const Station& to = stations[spans[i].mLast];
-        const Metres along = Between(from.mPoint, to.mPoint);
-        const double length = std::sqrt(Dot(along, along));
-        const Metres unit = (1.0 / length) * along;
+        const OffsetM along = Between(from.mPoint, to.mPoint);
+        const double lengthM = std::sqrt(Dot(along, along));
+        const OffsetM unit = (1.0 / lengthM) * along;
         // The sides reach each other where the start's moves along the edge as far beyond the
         // end's as the edge is long.
         const double closing = Dot(from.mStep, unit) - Dot(to.mStep, unit);
         const double depthM = spans[i].mDepthM;
-        if (closing > 0.0 && length / closing < depthM) {
-            const double meetM = length / closing;
+        if (closing > 0.0 && lengthM / closing < depthM) {
+            const double meetM = lengthM / closing;
             const GridPoint meet = Moved(from.mPoint, meetM * from.mStep);
             ends[i] = {Mark{.mDepthM = meetM, .mPoint = meet},
                        Mark{.mDepthM = meetM, .mPoint = meet}};
@@ -471,7 +472,7 @@ void AddPiecesOfFront(const Front& front, std::size_t frontIndex, std::span<cons
 }
 
 // How much nearer the line of `nearer`'s edge lies to `point` than that of `farther`'s, in metres.
-double Lead(const Piece& nearer, const Piece& farther, const GridPoint& point) noexcept {
+double LeadM(const Piece& nearer, const Piece& farther, const GridPoint& point) noexcept {
     return Dot(farther.mNormal, Between(farther.mOrigin, point)) -
            Dot(nearer.mNormal, Between(nearer.mOrigin, point));
 }
@@ -483,13 +484,13 @@ Ring NearerPart(const Piece& nearer, const Piece& farther) {
     for (std::size_t i = 0; i < area.size(); ++i) {
         const GridPoint& a = area[i];
         const GridPoint& b = area[(i + 1) % area.size()];
-        const double leadA = Lead(nearer, farther, a);
-        const double leadB = Lead(nearer, farther, b);
-        if (leadA > 0.0) {
+        const double leadAM = LeadM(nearer, farther, a);
+        const double leadBM = LeadM(nearer, farther, b);
+        if (leadAM > 0.0) {
             part.push_back(a);
         }
-        if ((leadA > 0.0) != (leadB > 0.0)) {
-            part.push_back(Moved(a, (leadA / (leadA - leadB)) * Between(a, b)));
+        if ((leadAM > 0.0) != (leadBM > 0.0)) {
+            part.push_back(Moved(a, (leadAM / (leadAM - leadBM)) * Between(a, b)));
         }
     }
     const auto repeats = std::ranges::unique(part);
@@ -639,14 +640,14 @@ private:
     // A length that `key` gives for Lot `lot`, or the mistake AddLots returns.
     Result<double> LengthOf(const Cases<Value>& cases, std::string_view key,
                             const FactValues& facts, const Place& place) {
-        const std::optional<double> length = NumberOf(cases, key, facts, place);
-        if (!length.has_value() || !(*length > 0.0) || !MetresFitGrid(*length)) {
+        const std::optional<double> lengthM = NumberOf(cases, key, facts, place);
+        if (!lengthM.has_value() || !(*lengthM > 0.0) || !MetresFitGrid(*lengthM)) {
             return Unexpected(Mistake(std::format(
                 "The {} of the lots of the District Kind {} gives no length above 0 for Lot {} of "
                 "Block {}",
                 key, mKind.mName, place.mLot, mBlockIndex)));
         }
-        return *length;
+        return *lengthM;
     }
 
     // Rolls Lot number `lot`, which starts `atM` along `front`.
@@ -726,21 +727,21 @@ private:
             return std::vector<CutLot>{};
         }
         const std::size_t all = rolled.size();
-        const double lowestOfAll = sumOf(all, &RolledLot::mLowestM);
+        const double lowestOfAllM = sumOf(all, &RolledLot::mLowestM);
         const double fewerM = sumM - rolled.back().mWidthM;
-        const double highestOfFewer = sumOf(all - 1, &RolledLot::mHighestM);
-        const bool allFit = lowestOfAll <= lengthM;
-        const bool fewerFit = all >= 2 && highestOfFewer >= lengthM;
+        const double highestOfFewerM = sumOf(all - 1, &RolledLot::mHighestM);
+        const bool allFit = lowestOfAllM <= lengthM;
+        const bool fewerFit = all >= 2 && highestOfFewerM >= lengthM;
         std::vector<double> widths;
         if (allFit && (!fewerFit || sumM - lengthM <= lengthM - fewerM)) {
-            const double room = sumM - lowestOfAll;
-            const double shrink = room > 0.0 ? (sumM - lengthM) / room : 0.0;
+            const double roomM = sumM - lowestOfAllM;
+            const double shrink = roomM > 0.0 ? (sumM - lengthM) / roomM : 0.0;
             for (const RolledLot& lot : rolled) {
                 widths.push_back(lot.mWidthM - (shrink * (lot.mWidthM - lot.mLowestM)));
             }
         } else {
-            const double room = highestOfFewer - fewerM;
-            const double stretch = fewerFit && room > 0.0 ? (lengthM - fewerM) / room : 1.0;
+            const double roomM = highestOfFewerM - fewerM;
+            const double stretch = fewerFit && roomM > 0.0 ? (lengthM - fewerM) / roomM : 1.0;
             for (std::size_t i = 0; i + 1 < all; ++i) {
                 widths.push_back(rolled[i].mWidthM +
                                  (stretch * (rolled[i].mHighestM - rolled[i].mWidthM)));
