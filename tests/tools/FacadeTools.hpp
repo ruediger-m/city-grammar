@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Export/Glb.hpp"
+#include "Facades/Facade.hpp"
 #include "Rules/Colours.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Facades/ExampleWalls.hpp"
@@ -68,8 +69,9 @@ inline void AddArea(CityGrammar::Plan& plan, CityGrammar::Rgb8 colour,
                             .mLines = {.mFirst = line, .mCount = 1}});
 }
 
-/// A view of a mesh: from the south, looking north, or from the east, looking west.
-enum class View : std::uint8_t { Front, Side };
+/// A view of a mesh: from the south, looking north, from the east, looking west, or from the
+/// north, looking south.
+enum class View : std::uint8_t { Front, Side, Back };
 
 /// A triangle as a view sees it: its corners right and up, in metres, how near each is, and its
 /// colour.
@@ -95,14 +97,15 @@ inline CityGrammar::Rgb8 Shaded(CityGrammar::Rgb8 colour, const std::array<float
 
 /// Adds the triangle with the corners `positions`, in metres x east, y up and z south, the normal
 /// `normal` and the colour `colour`, to `seen` as `view` sees it, moved `offsetM` to the right,
-/// when it faces the view. From the front, east is to the right; from the side, north. Returns its
-/// highest corner, in metres up, or nothing when it doesn't face the view.
+/// when it faces the view. From the front, east is to the right; from the side, north; from the
+/// back, west. Returns its highest corner, in metres up, or nothing when it doesn't face the view.
 inline std::optional<double> See(View view, double offsetM,
                                  const std::array<std::array<float, 3>, 3>& positions,
                                  const std::array<float, 3>& normal, CityGrammar::Rgb8 colour,
                                  std::vector<Seen>& seen) {
-    const double facing =
-        view == View::Front ? static_cast<double>(normal[2]) : static_cast<double>(normal[0]);
+    const double facing = view == View::Front  ? static_cast<double>(normal[2])
+                          : view == View::Back ? -static_cast<double>(normal[2])
+                                               : static_cast<double>(normal[0]);
     if (!(facing > 1e-6)) {
         return std::nullopt;
     }
@@ -112,14 +115,61 @@ inline std::optional<double> See(View view, double offsetM,
         const double x = static_cast<double>(positions.at(k)[0]);
         const double up = static_cast<double>(positions.at(k)[1]);
         const double z = static_cast<double>(positions.at(k)[2]);
-        one.mCorners.at(k) = view == View::Front
-                                 ? CityGrammar::Point{.mEast = offsetM + x, .mNorth = up}
-                                 : CityGrammar::Point{.mEast = offsetM - z, .mNorth = up};
-        one.mNear.at(k) = view == View::Front ? z : x;
+        switch (view) {
+        case View::Front:
+            one.mCorners.at(k) = {.mEast = offsetM + x, .mNorth = up};
+            one.mNear.at(k) = z;
+            break;
+        case View::Side:
+            one.mCorners.at(k) = {.mEast = offsetM - z, .mNorth = up};
+            one.mNear.at(k) = x;
+            break;
+        case View::Back:
+            one.mCorners.at(k) = {.mEast = offsetM - x, .mNorth = up};
+            one.mNear.at(k) = -z;
+            break;
+        }
         highestM = std::max(highestM, up);
     }
     seen.push_back(one);
     return highestM;
+}
+
+/// Adds every triangle of `mesh` that faces `view` to `seen`, as See does, moved `offsetM` to the
+/// right. Returns its highest corner, in metres up, or `highestM` when that is higher.
+inline double SeeMesh(View view, double offsetM, const CityGrammar::Detail::FacadeMesh& mesh,
+                      std::vector<Seen>& seen, double highestM) {
+    for (const CityGrammar::Detail::FacadePart& part : mesh.mParts) {
+        for (std::size_t t = part.mFirstTriangle; t < part.mFirstTriangle + part.mTriangleCount;
+             ++t) {
+            const auto& triangle = mesh.mTriangles[t];
+            const std::optional<double> highM =
+                See(view, offsetM,
+                    {mesh.mPoints[triangle[0]].mPosition, mesh.mPoints[triangle[1]].mPosition,
+                     mesh.mPoints[triangle[2]].mPosition},
+                    mesh.mPoints[triangle[0]].mNormal,
+                    CityGrammar::Detail::Colours()[part.mColour].mRgb, seen);
+            highestM = std::max(highestM, highM.value_or(highestM));
+        }
+    }
+    return highestM;
+}
+
+/// `mesh` as a mesh of a GLB file called `name`, with a piece for each of its parts, whose
+/// material is its colour's, as ColourMaterials() has them.
+inline CityGrammar::Detail::GlbMesh GlbMeshOf(const std::string& name,
+                                              const CityGrammar::Detail::FacadeMesh& mesh) {
+    CityGrammar::Detail::GlbMesh glb{.mName = name};
+    glb.mPoints = mesh.mPoints;
+    glb.mTriangles = mesh.mTriangles;
+    for (const CityGrammar::Detail::FacadePart& part : mesh.mParts) {
+        glb.mPieces.push_back({.mFirstPoint = part.mFirstPoint,
+                               .mPointCount = part.mPointCount,
+                               .mFirstTriangle = part.mFirstTriangle,
+                               .mTriangleCount = part.mTriangleCount,
+                               .mMaterial = part.mColour});
+    }
+    return glb;
 }
 
 /// A picture of `seen` over the area that begins `westM` to the right and `southM` up and is

@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <variant>
 #include <vector>
 
@@ -658,7 +659,8 @@ TEST(EraRuleFiles, ReadsTheStreetsAndLotsOfPreIndustrial) {
     EXPECT_EQ(mainStreet[1].mDo.mValue.mNumber, 13.0);
 
     ASSERT_TRUE(village->mLots.has_value());
-    EXPECT_EQ(Keys(*village->mLots), (Words{"technique", "width", "depth", "vary", "leftover"}));
+    EXPECT_EQ(Keys(*village->mLots),
+              (Words{"technique", "width", "depth", "vary", "corner_width", "leftover"}));
     ExpectWord(*village->mLots, "technique", "nearest_front");
     ExpectWord(*village->mLots, "leftover", "green");
     const auto& width = village->mLots->mValues.at(1).mValue;
@@ -668,6 +670,20 @@ TEST(EraRuleFiles, ReadsTheStreetsAndLotsOfPreIndustrial) {
     EXPECT_EQ(width[0].mWhen->mValue.mWord, "farm");
     EXPECT_EQ(width[0].mDo.mValue.mNumber, 32.0);
     EXPECT_EQ(width[1].mDo.mValue.mNumber, 16.0);
+
+    // corner_width = [ { when = "street.main", do = 20 }, { do = 15 } ], and 9 m or 8 m in the
+    // towns.
+    for (const auto& [kind, mainM, otherM] :
+         {std::tuple{village, 20.0, 15.0}, std::tuple{grown, 9.0, 8.0}}) {
+        ASSERT_TRUE(kind->mLots.has_value());
+        const auto& cornerWidth = kind->mLots->mValues.at(4).mValue;
+        EXPECT_EQ(kind->mLots->mValues.at(4).mKey, "corner_width");
+        ASSERT_EQ(cornerWidth.size(), 2U);
+        ASSERT_TRUE(cornerWidth[0].mWhen.has_value());
+        EXPECT_EQ(cornerWidth[0].mWhen->mValue.mName.mText, "street.main");
+        EXPECT_EQ(cornerWidth[0].mDo.mValue.mNumber, mainM);
+        EXPECT_EQ(cornerWidth[1].mDo.mValue.mNumber, otherM);
+    }
 }
 
 TEST(EraRuleFiles, PlannedTownTakesOverWhatItDoesntSayFromGrownTown) {
@@ -689,6 +705,8 @@ TEST(EraRuleFiles, PlannedTownTakesOverWhatItDoesntSayFromGrownTown) {
     ExpectNumber(*planned->mStreets, "cross_streets", 84);
     ASSERT_TRUE(planned->mLots.has_value());
     ExpectNumber(*planned->mLots, "vary", 8);
+    EXPECT_EQ(planned->mLots->mValues.at(4).mKey, "corner_width");
+    EXPECT_EQ(planned->mLots->mValues.at(4).mValue.at(1).mDo.mValue.mNumber, 8.0);
     EXPECT_EQ(planned->mLots->mValues.at(1).mValue.at(1).mDo.mValue.mNumber, 7.8);
 
     // Its own use, gap and wing in place of those of grown_town, which keep their order.

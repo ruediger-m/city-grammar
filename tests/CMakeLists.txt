@@ -29,6 +29,8 @@ add_executable(
     unit/Facades/FacadeTest.cpp
     unit/Facades/FaceMeshTest.cpp
     unit/Facades/GablesAndRoofTest.cpp
+    unit/Facades/PreIndustrialBuildings.hpp
+    unit/Facades/PreIndustrialBuildingsTest.cpp
     unit/Facades/RoofSideTest.cpp
     unit/Facades/WholeBuildingTest.cpp
     unit/Facades/WholeBuildings.hpp
@@ -109,6 +111,7 @@ add_executable(
     unit/Rules/SlidersTest.cpp
     unit/Rules/SuggestionTest.cpp
     unit/Rules/Utf8Test.cpp
+    unit/SettlementFile/SettlementFileTest.cpp
     unit/SvgTest.cpp
     unit/TempFolder.hpp
     unit/XmlChecks.hpp
@@ -121,6 +124,14 @@ target_compile_definitions(
 # The Rule Files that ship, built into the library, which tests compare with their files.
 target_compile_definitions(
     city-grammar-tests PRIVATE CITY_GRAMMAR_RULES="${PROJECT_SOURCE_DIR}/rules"
+)
+# The version of City Grammar, which the library writes into a Settlement File.
+target_compile_definitions(
+    city-grammar-tests
+    PRIVATE
+        CITY_GRAMMAR_TEST_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+        CITY_GRAMMAR_TEST_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+        CITY_GRAMMAR_TEST_VERSION_PATCH=${PROJECT_VERSION_PATCH}
 )
 # The tables of values that tests check Layouts against.
 target_compile_definitions(
@@ -258,3 +269,16 @@ add_executable(
 target_include_directories(city-grammar-additions-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-additions-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-additions-glb)
+
+# Writes the buildings of villages and old town centres, as the Rule File of the Pre-industrial Era
+# that ships says they look, into one GLB file, to look at by hand, and with `pictures` draws them
+# from the street and from the courtyard as PNG files. Not a test:
+# city-grammar-old-houses-glb <file.glb> [pictures <beginning>].
+add_executable(
+    city-grammar-old-houses-glb tools/OldHousesGlb.cpp tools/FacadeTools.hpp
+        unit/Facades/PreIndustrialBuildings.hpp unit/Facades/WholeBuildings.hpp
+        unit/Facades/ExampleChurches.hpp unit/Buildings/ExampleBuildings.hpp
+)
+target_include_directories(city-grammar-old-houses-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-old-houses-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-old-houses-glb)

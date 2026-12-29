@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Facades/Church.hpp"
+#include "Facades/Facade.hpp"
 #include "Facades/Solids.hpp"
 
 #include <algorithm>
@@ -22,6 +23,24 @@ using CityGrammar::Detail::ChurchBody;
 using CityGrammar::Detail::ChurchPart;
 using CityGrammar::Detail::SolidFace;
 using CityGrammar::Detail::SpacePoint;
+
+/// `mesh`, such as a turret's, as one body, each triangle a face of its own, with its positions
+/// turned from x east, y up and z south to east, north and up.
+inline ChurchBody BodyOfMesh(const CityGrammar::Detail::FacadeMesh& mesh) {
+    ChurchBody body;
+    for (const auto& triangle : mesh.mTriangles) {
+        SolidFace face;
+        for (const std::uint32_t index : triangle) {
+            const auto& position = mesh.mPoints[index].mPosition;
+            face.mPoints.push_back({static_cast<double>(position[0]),
+                                    -static_cast<double>(position[2]),
+                                    static_cast<double>(position[1])});
+        }
+        face.mTriangles = {{0, 1, 2}};
+        body.mFaces.push_back(std::move(face));
+    }
+    return body;
+}
 
 /// The box around bodies, in metres east, north and up.
 struct Bounds {
