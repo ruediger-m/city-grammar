@@ -53,6 +53,7 @@ add_executable(
     unit/Ground/FlatAreaChecksTest.cpp
     unit/Ground/FlatAreaTest.cpp
     unit/Ground/TreesTest.cpp
+    unit/Growth/PhasesTest.cpp
     unit/HashTest.cpp
     unit/Layout/ExampleLayout.hpp
     unit/Layout/ExampleLayoutTest.cpp

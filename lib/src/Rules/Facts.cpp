@@ -16,6 +16,9 @@ namespace {
 constexpr std::array<std::string_view, 4> kRanks = {"village", "small_town", "middle_sized_town",
                                                     "big_city"};
 constexpr std::array<std::string_view, 2> kRegions = {"north", "centre_and_south"};
+// In the order of Rank and of Region, which RankWord() and RegionWord() index them by.
+static_assert(kRanks.size() == static_cast<std::size_t>(Rank::BigCity) + 1);
+static_assert(kRegions.size() == static_cast<std::size_t>(Region::CentreAndSouth) + 1);
 // In the order of RoofKind.
 constexpr std::array<std::string_view, 5> kRoofs = {"flat", "gabled", "hipped", "mansard",
                                                     "steep_to_street"};
@@ -216,6 +219,14 @@ std::span<const std::string_view> RoofNames() noexcept {
 
 std::string_view RoofName(RoofKind kind) noexcept {
     return RoofNames()[static_cast<std::size_t>(kind)];
+}
+
+std::string_view RankWord(Rank rank) noexcept {
+    return kRanks[static_cast<std::size_t>(rank)];
+}
+
+std::string_view RegionWord(Region region) noexcept {
+    return kRegions[static_cast<std::size_t>(region)];
 }
 
 std::optional<RoofKind> FindRoof(std::string_view name) noexcept {

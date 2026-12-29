@@ -78,6 +78,26 @@ std::optional<double> PercentOf(const Share& share,
     return std::nullopt;
 }
 
+// The index of the first of `count` percentages, each `percentAt(index)`, where `roll` is below
+// their sum so far. When rounding leaves none, it is the last above 0, and when none is above 0,
+// none.
+template <typename PercentAt>
+std::optional<std::size_t> PickIndex(std::size_t count, PercentAt percentAt, double roll) noexcept {
+    double sum = 0.0;
+    std::optional<std::size_t> lastAboveZero;
+    for (std::size_t index = 0; index < count; ++index) {
+        const double percent = percentAt(index);
+        sum += percent;
+        if (roll < sum) {
+            return index;
+        }
+        if (percent > 0.0) {
+            lastAboveZero = index;
+        }
+    }
+    return lastAboveZero;
+}
+
 } // namespace
 
 void FactValues::Set(std::string_view name, FactValue value) noexcept {
@@ -123,20 +143,14 @@ NumberOrWord PickShare(const Shares& shares, std::span<const SliderDefinition> s
     for (const Share& share : shares.mParts) {
         others += PercentOf(share, sliders).value_or(0.0);
     }
-    double sum = 0.0;
-    const Share* lastAboveZero = nullptr;
-    for (const Share& share : shares.mParts) {
-        const double percent = PercentOf(share, sliders).value_or(100.0 - others);
-        sum += percent;
-        if (roll < sum) {
-            return share.mResult;
-        }
-        if (percent > 0.0) {
-            lastAboveZero = &share;
-        }
-    }
-    CITY_GRAMMAR_ASSERT(lastAboveZero != nullptr, "a part of the shares is above 0");
-    return lastAboveZero != nullptr ? lastAboveZero->mResult : shares.mParts.back().mResult;
+    const std::optional<std::size_t> picked = PickIndex(
+        shares.mParts.size(),
+        [&](std::size_t part) {
+            return PercentOf(shares.mParts[part], sliders).value_or(100.0 - others);
+        },
+        roll);
+    CITY_GRAMMAR_ASSERT(picked.has_value(), "a part of the shares is above 0");
+    return shares.mParts[picked.value_or(shares.mParts.size() - 1)].mResult;
 }
 
 Evaluator::Evaluator(const RuleFile& file, std::size_t districtKind, std::uint64_t seed) noexcept
@@ -413,6 +427,12 @@ std::vector<double> BelongsShares(const RuleFile& file, const FactValues& everyw
         share = sum > 0.0 ? share * 100.0 / sum : 0.0;
     }
     return shares;
+}
+
+std::optional<std::size_t> PickBelongs(const RuleFile& file, const FactValues& everywhere,
+                                       std::uint64_t hash) noexcept {
+    const std::vector<double> shares = BelongsShares(file, everywhere);
+    return PickIndex(shares.size(), [&](std::size_t kind) { return shares[kind]; }, Roll(hash));
 }
 
 } // namespace CityGrammar::Detail

@@ -211,4 +211,10 @@ private:
 [[nodiscard]] std::vector<double> BelongsShares(const RuleFile& file,
                                                 const FactValues& everywhere) noexcept;
 
+/// The index of the District Kind of `file` that the shares of BelongsShares() pick, by
+/// `everywhere`, for a roll from `hash`, as PickShare() picks: the kinds are taken in file order.
+/// None when no District Kind has a share above 0.
+[[nodiscard]] std::optional<std::size_t>
+PickBelongs(const RuleFile& file, const FactValues& everywhere, std::uint64_t hash) noexcept;
+
 } // namespace CityGrammar::Detail
