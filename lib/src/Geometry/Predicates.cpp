@@ -48,9 +48,9 @@ int InCircle(const GridPoint& a, const GridPoint& b, const GridPoint& c,
 }
 
 SharpTurn TurnsSharply(const GridPoint& from, const GridPoint& to) noexcept {
-    constexpr std::int64_t kLimit = 2 * kGridLimitGu;
+    constexpr std::int64_t kLimitGu = 2 * kGridLimitGu;
     const auto within = [](std::int64_t gu) {
-        return gu >= -kLimit && gu <= kLimit;
+        return gu >= -kLimitGu && gu <= kLimitGu;
     };
     const auto isDirection = [&within](const GridPoint& direction) {
         return direction != GridPoint{} && within(direction.mEast) && within(direction.mNorth);
