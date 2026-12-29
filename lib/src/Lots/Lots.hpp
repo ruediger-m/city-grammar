@@ -61,8 +61,7 @@ inline constexpr std::size_t kMostLotsInBlock = 10'000;
 /// - The rest of each side, from the end of the corner Lot before it to the start of the one after
 ///   it, is cut as below. When no Lot fits there, because the rest is shorter than its first Lot
 ///   can be, the corner Lot at the start of the side takes the rest, else the one at its end.
-///   Otherwise `vary` stays strict, and the stretch that no width fills is leftover, with the land
-///   behind it down to the depth of the Lot before it, as if it were a Lot that `leftover` takes.
+///   Otherwise `vary` stays strict, and the stretch that no width fills gets no Lot.
 /// - The Lots of a front are numbered in front order, a corner Lot where it starts, and the one
 ///   round the start of a front all round first.
 /// - Before a Lot of a rest is cut, `width`, `depth` and `vary` are worked out with the facts of
@@ -93,10 +92,7 @@ inline constexpr std::size_t kMostLotsInBlock = 10'000;
 /// - A Lot is grown and shrunk back by kRoundingGu, which joins what rounding parted, cut to the
 ///   Block, and loses what an earlier Lot of the Block already holds, so that no two overlap. It
 ///   loses the loops that rounding leaves where its ring meets itself (CutRoundingLoops). A Lot
-///   whose land falls apart keeps its largest piece, and one with nothing left is left out. With
-///   `corner_width`, a Lot's rings also lose the corners where they turn towards its land and that
-///   span a triangle with their neighbours that is rounding (IsRounding), unless the ring would
-///   then meet itself, since Placement measures a Lot from its corners.
+///   whose land falls apart keeps its largest piece, and one with nothing left is left out.
 /// - `leftover` says what happens to the land that no Lot takes. `green` leaves it as open land of
 ///   the kind OpenLandKind::Green that belongs to the Block and no Lot: the Block without its Lots
 ///   grown by kRoundingGu, so that the hairs between them don't count, one piece for each

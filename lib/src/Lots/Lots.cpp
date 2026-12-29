@@ -497,13 +497,9 @@ struct RolledLot {
     std::vector<KeptChoice> mKept = {};
 };
 
-// The number of a stretch of a front that `leftover` takes, as if it were a Lot.
-constexpr std::size_t kLeftover = static_cast<std::size_t>(-1);
-
-// One Lot along a front, one part of a corner Lot round the start of a front all round, or a
-// stretch that `leftover` takes.
+// One Lot along a front, or one part of a corner Lot round the start of a front all round.
 struct CutLot {
-    // The Lot's number among the Lots of the Block, or kLeftover.
+    // The Lot's number among the Lots of the Block.
     std::size_t mLot = 0;
     double mFromM = 0.0;
     double mToM = 0.0;
@@ -738,40 +734,6 @@ std::optional<std::vector<Rings>> SmoothedPieces(const Rings& area) {
         return std::ranges::lexicographical_compare(a.front(), b.front());
     });
     return tidied;
-}
-
-// Drops the corners of each ring of `area` where it turns towards its land and that span a
-// triangle with their neighbours that is rounding (IsRounding), such as the jogs of a grid unit or
-// two that rounding leaves where Lots meet, one at a time in ring order, until none is left or a
-// ring has three points, and puts the area back into canonical form (TidyArea). A corner whose ring
-// would then meet itself (FindDefect) stays.
-void DropRoundingCorners(Rings& area) {
-    for (Ring& ring : area) {
-        bool dropped = true;
-        while (dropped && ring.size() > 3) {
-            dropped = false;
-            for (std::size_t i = 0; i < ring.size() && ring.size() > 3;) {
-                Ring triangle = {ring[(i + ring.size() - 1) % ring.size()], ring[i],
-                                 ring[(i + 1) % ring.size()]};
-                // Rings keep their land on their left, so a corner where the ring turns left
-                // takes only land of the ring with it, and the Lot overlaps no other one more.
-                if (TwiceSignedArea(triangle).Sign() > 0 &&
-                    IsRounding(Rings{std::move(triangle)})) {
-                    Ring without = ring;
-                    without.erase(without.begin() + static_cast<std::ptrdiff_t>(i));
-                    // Where the ring passes close by itself, the corner stays, or it would meet
-                    // itself.
-                    if (!FindDefect(without).has_value()) {
-                        ring = std::move(without);
-                        dropped = true;
-                        continue;
-                    }
-                }
-                ++i;
-            }
-        }
-    }
-    TidyArea(area);
 }
 
 // What one Block gets.
@@ -1119,15 +1081,6 @@ private:
                 return Unexpected(std::move(rest).error());
             }
             if (!rest.value().empty()) {
-                const CutLot& last = rest.value().back();
-                // What no width fills is leftover, down to the depth of the Lot before it, so
-                // that no Lot of another side reaches round into the land behind it.
-                if (last.mToM < toM) {
-                    lots.push_back(CutLot{.mLot = kLeftover,
-                                          .mFromM = last.mToM,
-                                          .mToM = toM,
-                                          .mDepthM = last.mDepthM});
-                }
                 lots.insert(lots.end(), rest.value().begin(), rest.value().end());
             } else if (side.mStart.has_value()) {
                 cornerLots[*side.mStart].mToM = toM;
@@ -1147,8 +1100,8 @@ private:
                                   .mToM = std::min(corner.mToM, lengthM),
                                   .mDepthM = corner.mDepthM});
         }
-        // A Lot or stretch can be empty, so ties are broken by their end and number (a total
-        // order, as the same Layout on every system needs).
+        // A Lot can be empty, so ties are broken by their end and number (a total order, as the
+        // same Layout on every system needs).
         std::ranges::sort(
             lots, {}, [](const CutLot& lot) { return std::tuple{lot.mFromM, lot.mToM, lot.mLot}; });
         return lots;
@@ -1162,11 +1115,6 @@ private:
         // lines lie nearer, take of it.
         std::vector<Rings> landOfLot(kept.size());
         for (const Piece& piece : pieces) {
-            // The land of a stretch that `leftover` takes claims land from Lots, but goes to
-            // none.
-            if (piece.mLot == kLeftover) {
-                continue;
-            }
             Rings claimed;
             for (const Piece& other : pieces) {
                 if (other.mLot == piece.mLot || SideBySide(other, piece) ||
@@ -1226,11 +1174,6 @@ private:
                 std::move(*std::ranges::max_element(*parts, [](const Rings& a, const Rings& b) {
                     return TwiceSignedArea(a) < TwiceSignedArea(b);
                 }));
-            // Placement measures a Lot from its corners, and a jog that rounding leaves can make
-            // it as good as 0 m deep. Without corner Lots, the Layout stays as it was.
-            if (mValues.mCornerWidth != nullptr) {
-                DropRoundingCorners(area);
-            }
             allLots.insert(allLots.end(), area.begin(), area.end());
             result.mLots.push_back(Lot{.mBlock = mBlockIndex,
                                        .mArea = std::move(area),
