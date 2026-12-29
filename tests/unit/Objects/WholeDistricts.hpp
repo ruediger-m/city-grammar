@@ -93,16 +93,24 @@ inline CityGrammar::Detail::GridPoint Centre() {
             .mNorth = CityGrammar::Detail::MetresToGu(180.0)};
 }
 
+/// Gives `layout` the Era of `file` in its first Phase and in every District, kRank and
+/// kMainBuildings in that Phase, and the Centre.
+inline void SetEra(Layout& layout, const RuleFile& file) {
+    layout.mPhases[0].mEra = file.mEra;
+    layout.mPhases[0].mRank = std::string(kRank);
+    layout.mPhases[0].mMainBuildingsAsked = kMainBuildings;
+    for (CityGrammar::Detail::District& district : layout.mDistricts) {
+        district.mEra = file.mEra;
+    }
+    layout.mCentre = Centre();
+}
+
 /// The Layout before Lots are cut: bent net `net` as one District of `kind` in the Era of `file`,
 /// with its Blocks, and its one Phase with kRank and kMainBuildings.
 inline Layout Net(std::string_view kind, std::uint64_t net, const RuleFile& file) {
     Layout layout = BentNet::Make(net);
-    layout.mPhases[0].mEra = file.mEra;
-    layout.mPhases[0].mRank = std::string(kRank);
-    layout.mPhases[0].mMainBuildingsAsked = kMainBuildings;
-    layout.mDistricts[0].mEra = file.mEra;
+    SetEra(layout, file);
     layout.mDistricts[0].mDistrictKind = std::string(kind);
-    layout.mCentre = Centre();
     CityGrammar::Detail::AddBlocks(layout, 0);
     return layout;
 }

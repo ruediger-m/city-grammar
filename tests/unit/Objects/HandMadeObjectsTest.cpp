@@ -11,6 +11,7 @@
 #include "unit/Objects/WholeDistricts.hpp"
 #include "unit/Placement/HandMadeDistricts.hpp"
 #include "unit/Placement/HandMadeLots.hpp"
+#include "unit/Rules/RuleFileChecks.hpp"
 
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/RuleFiles.hpp>
@@ -62,13 +63,7 @@ namespace {
 std::optional<Layout> Placed(Layout layout, const RuleFile& file,
                              std::optional<AmenityKind> amenity = std::nullopt,
                              std::uint64_t seed = WholeDistricts::kSeed) {
-    layout.mPhases[0].mEra = file.mEra;
-    layout.mPhases[0].mRank = std::string(WholeDistricts::kRank);
-    layout.mPhases[0].mMainBuildingsAsked = WholeDistricts::kMainBuildings;
-    for (CityGrammar::Detail::District& district : layout.mDistricts) {
-        district.mEra = file.mEra;
-    }
-    layout.mCentre = WholeDistricts::Centre();
+    WholeDistricts::SetEra(layout, file);
     for (CityGrammar::Detail::Lot& lot : layout.mLots) {
         lot.mAmenity = amenity;
     }
@@ -95,19 +90,13 @@ std::vector<BuildingObject> MadeOf(const Layout& layout, const RuleFile& file, L
 
 // The shipped Rule File of `era`, or an empty one, which fails the test.
 RuleFile Shipped(std::string_view era) {
-    std::optional<RuleFile> file = WholeDistricts::ShippedFile(era);
-    EXPECT_TRUE(file.has_value()) << era;
-    return file.value_or(RuleFile{});
+    return RuleFileChecks::ReadBuiltInOfEra(era).value_or(RuleFile{});
 }
 
-// The text of the shipped Rule File of `era`.
+// The text of the shipped Rule File of `era`, or none, which fails the test.
 std::string ShippedText(std::string_view era) {
-    for (const CityGrammar::BuiltInRuleFile& file : CityGrammar::BuiltInRuleFiles()) {
-        if (file.mEra == era) {
-            return std::string(file.mText);
-        }
-    }
-    return {};
+    const CityGrammar::BuiltInRuleFile* file = RuleFileChecks::BuiltInOfEra(era);
+    return file != nullptr ? std::string(file->mText) : std::string();
 }
 
 // The Rule File of the text `text`, or an empty one, which fails the test.
