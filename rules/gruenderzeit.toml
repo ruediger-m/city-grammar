@@ -392,14 +392,12 @@ CourtSide  = [
 # A wall at the street starts with StreetWall, any other free wall with CourtyardWall. The public
 # buildings come first, so that the wings and the rear building of a court look like the court.
 StreetWall = [
-  { when = "building.amenity is market_hall", do = "up { rest: HallEntrance | 0.5: Cornice }" },
   { when = "not building.amenity is none", do = "PublicFront" },
   { when = "building.part is side_wing or building.part is rear_building", do = "PlainWall" },
   { when = "building.storeys < 2", do = "up { rest: StreetGroundFloor | 0.45: Cornice }" },
   { do = "up { building.base_height + building.ground_floor_height: BandedGroundFloor | rest: UpperFront }" },
 ]
 CourtyardWall = [
-  { when = "building.amenity is market_hall", do = "HallWindows" },
   { when = "not building.amenity is none", do = "up { building.base_height + building.ground_floor_height: PublicWindows | rest: PublicFloors }" },
   { when = "building.part is side_wing or building.part is rear_building", do = "PlainWall" },
   { do = "up { building.base_height + building.ground_floor_height: Windows | rest: Floors }" },
@@ -467,12 +465,6 @@ PublicFloor = [
 ]
 PublicFloors = "up { repeat building.storey_height: PublicWindows }"
 PublicWindows = [ { do = "across { repeat 3: Window }" }, { do = "Window" } ]
-# The market hall: one high hall with a gateway in the middle at the street.
-HallEntrance = [
-  { do = "across { at least 4.5: HallWindows | 4.5: Gateway | at least 4.5: HallWindows }" },
-  { do = "HallWindows" },
-]
-HallWindows = [ { do = "across { repeat 4.5: Window }" }, { do = "Window" } ]
 
 # Windows in a free gable of a front: a row as high as a storey, and one more above where there is
 # room.
@@ -547,18 +539,16 @@ plinth_height = [
   { do = 0.9 },
 ]
 window_width = [
-  { when = "building.amenity is market_hall", do = 2.4 },
   { when = "not building.amenity is none", do = 1.5 },
   { when = "building.part is side_wing or building.part is rear_building", do = 1.0 },
   { do = 1.1 },
 ]
 window_height = [
-  { when = "building.amenity is market_hall", do = 4.5 },
   { when = "not building.amenity is none", do = 2.6 },
   { when = "building.part is side_wing or building.part is rear_building", do = 1.8 },
   { do = 2.0 },
 ]
-window_sill = [ { when = "building.amenity is market_hall", do = 2.5 }, { do = 0.75 } ]
+window_sill = 0.75
 
 [rows.amenities]
 square    = { one_per = 600, where = "main_street" }
@@ -646,14 +636,12 @@ CourtSide  = [
 # A wall at the street starts with StreetWall, any other free wall with CourtyardWall. The public
 # buildings come first, so that the wings and the rear building of a court look like the court.
 StreetWall = [
-  { when = "building.amenity is market_hall", do = "up { rest: HallEntrance | 0.5: Cornice }" },
   { when = "not building.amenity is none", do = "PublicFront" },
   { when = "building.part is side_wing or building.part is rear_building", do = "PlainWall" },
   { when = "building.storeys < 2", do = "up { rest: StreetGroundFloor | 0.3: Cornice }" },
   { do = "up { building.base_height + building.ground_floor_height: BandedGroundFloor | rest: UpperFront }" },
 ]
 CourtyardWall = [
-  { when = "building.amenity is market_hall", do = "HallWindows" },
   { when = "not building.amenity is none", do = "up { building.base_height + building.ground_floor_height: PublicWindows | rest: PublicFloors }" },
   { when = "building.part is side_wing or building.part is rear_building", do = "PlainWall" },
   { when = "building.storeys < 2", do = "up { rest: Windows | 0.3: Cornice }" },
@@ -710,12 +698,6 @@ PublicFloor = [
 ]
 PublicFloors = "up { repeat building.storey_height: PublicWindows }"
 PublicWindows = [ { do = "across { repeat 3: Window }" }, { do = "Window" } ]
-# The market hall: one high hall with a gateway in the middle at the street.
-HallEntrance = [
-  { do = "across { at least 4.5: HallWindows | 4.5: Gateway | at least 4.5: HallWindows }" },
-  { do = "HallWindows" },
-]
-HallWindows = [ { do = "across { repeat 4.5: Window }" }, { do = "Window" } ]
 
 # Windows in a free gable of a front: a row as high as a storey, and one more above where there is
 # room.
@@ -785,18 +767,16 @@ plinth_height = [
   { do = 0.9 },
 ]
 window_width = [
-  { when = "building.amenity is market_hall", do = 2.4 },
   { when = "not building.amenity is none", do = 1.5 },
   { when = "building.part is side_wing or building.part is rear_building", do = 1.0 },
   { do = 1.15 },
 ]
 window_height = [
-  { when = "building.amenity is market_hall", do = 4.5 },
   { when = "not building.amenity is none", do = 2.6 },
   { when = "building.part is side_wing or building.part is rear_building", do = 1.8 },
   { do = 2.1 },
 ]
-window_sill = [ { when = "building.amenity is market_hall", do = 2.5 }, { do = 0.75 } ]
+window_sill = 0.75
 
 [villas.amenities]
 square    = { one_per = 300, where = "main_street" }
