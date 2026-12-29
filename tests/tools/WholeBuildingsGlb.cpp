@@ -18,7 +18,6 @@
 #include "Export/Glb.hpp"
 #include "Facades/Facade.hpp"
 #include "Facades/WholeBuilding.hpp"
-#include "Rules/Colours.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/RuleFile.hpp"
 #include "tools/FacadeTools.hpp"
@@ -35,7 +34,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
-#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -44,12 +42,8 @@
 namespace {
 
 using CityGrammar::Detail::Building;
-using CityGrammar::Detail::Colours;
 using CityGrammar::Detail::Evaluator;
 using CityGrammar::Detail::FacadeMesh;
-using CityGrammar::Detail::FacadePart;
-using CityGrammar::Detail::GlbMesh;
-using CityGrammar::Detail::GlbPiece;
 using CityGrammar::Detail::GlbScene;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::RuleFile;
@@ -123,20 +117,6 @@ std::pair<double, double> SizeOf(const Building& building) {
     return {east, north};
 }
 
-GlbMesh MeshOf(const std::string& name, const FacadeMesh& mesh) {
-    GlbMesh glb{.mName = name};
-    glb.mPoints = mesh.mPoints;
-    glb.mTriangles = mesh.mTriangles;
-    for (const FacadePart& part : mesh.mParts) {
-        glb.mPieces.push_back(GlbPiece{.mFirstPoint = part.mFirstPoint,
-                                       .mPointCount = part.mPointCount,
-                                       .mFirstTriangle = part.mFirstTriangle,
-                                       .mTriangleCount = part.mTriangleCount,
-                                       .mMaterial = part.mColour});
-    }
-    return glb;
-}
-
 GlbScene SceneOf(const std::vector<MadeBuilding>& buildings) {
     GlbScene scene;
     scene.mMaterials = FacadeTools::ColourMaterials();
@@ -152,7 +132,8 @@ GlbScene SceneOf(const std::vector<MadeBuilding>& buildings) {
                                       .mMesh = scene.mMeshes.size(),
                                       .mParent = std::size_t{0},
                                       .mPositionM = {eastM, 0.0, full ? 0.0 : -kRowsApartM}});
-            scene.mMeshes.push_back(MeshOf(name, full ? building.mFull : building.mSimpler));
+            scene.mMeshes.push_back(
+                FacadeTools::GlbMeshOf(name, full ? building.mFull : building.mSimpler));
         }
         eastM += SizeOf(building.mExample.mBuilding).first + kGapM;
     }
@@ -168,19 +149,7 @@ CityGrammar::PlanImage PictureOf(const std::vector<MadeBuilding>& buildings, Vie
     double highestM = 0.0;
     for (const MadeBuilding& building : buildings) {
         const auto [widthM, depthM] = SizeOf(building.mExample.mBuilding);
-        const FacadeMesh& mesh = building.*level;
-        for (const FacadePart& part : mesh.mParts) {
-            for (std::size_t t = part.mFirstTriangle; t < part.mFirstTriangle + part.mTriangleCount;
-                 ++t) {
-                const auto& triangle = mesh.mTriangles[t];
-                const std::optional<double> highM = FacadeTools::See(
-                    view, offsetM,
-                    {mesh.mPoints[triangle[0]].mPosition, mesh.mPoints[triangle[1]].mPosition,
-                     mesh.mPoints[triangle[2]].mPosition},
-                    mesh.mPoints[triangle[0]].mNormal, Colours()[part.mColour].mRgb, seen);
-                highestM = std::max(highestM, highM.value_or(highestM));
-            }
-        }
+        highestM = FacadeTools::SeeMesh(view, offsetM, building.*level, seen, highestM);
         offsetM += (view == View::Front ? widthM : depthM) + kGapM;
     }
     return FacadeTools::DrawSeen(seen, -kGapM / 2.0, -1.0, offsetM, highestM + 2.0, kPicturePx);
