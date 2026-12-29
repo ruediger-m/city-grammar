@@ -95,18 +95,10 @@ PhaseFacts Facts() {
     return PhaseFacts{.mRank = "big_city", .mRegion = "north", .mMainBuildings = 2000.0};
 }
 
-// The text of the built-in Rule File of `era`.
-std::string BuiltInText(std::string_view era) {
-    const auto found = std::ranges::find(CityGrammar::BuiltInRuleFiles(), era,
-                                         &CityGrammar::BuiltInRuleFile::mEra);
-    EXPECT_NE(found, CityGrammar::BuiltInRuleFiles().end()) << era;
-    return found == CityGrammar::BuiltInRuleFiles().end() ? std::string{}
-                                                          : std::string(found->mText);
-}
-
 // The shipped rules/gruenderzeit.toml with `replace` replaced by `with`, when given.
 std::optional<RuleFile> Gruenderzeit(std::string_view replace = {}, std::string_view with = {}) {
-    std::string text = BuiltInText(kGruenderzeit);
+    const CityGrammar::BuiltInRuleFile* builtIn = RuleFileChecks::BuiltInOfEra(kGruenderzeit);
+    std::string text = builtIn == nullptr ? std::string{} : std::string(builtIn->mText);
     if (!replace.empty()) {
         RuleFileChecks::ReplaceOnce(text, replace, with);
     }
