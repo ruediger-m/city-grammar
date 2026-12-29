@@ -7,11 +7,35 @@
 #include "Layout/StreetLand.hpp"
 #include "Rules/Evaluation.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 
 namespace CityGrammar::Detail {
+
+double BlockDepthM(const Ring& outline) noexcept {
+    if (outline.size() < 2) {
+        return 0.0;
+    }
+    const std::size_t longest = LongestEdge(outline);
+    const GridPoint& from = outline[longest];
+    const GridPoint& to = outline[(longest + 1) % outline.size()];
+    const double east = GuToMetres(to.mEast - from.mEast);
+    const double north = GuToMetres(to.mNorth - from.mNorth);
+    const double length = std::sqrt((east * east) + (north * north));
+    double lowest = 0.0;
+    double highest = 0.0;
+    for (const GridPoint& point : outline) {
+        const double pointEast = GuToMetres(point.mEast - from.mEast);
+        const double pointNorth = GuToMetres(point.mNorth - from.mNorth);
+        const double across = ((east * pointNorth) - (north * pointEast)) / length;
+        lowest = std::min(lowest, across);
+        highest = std::max(highest, across);
+    }
+    return highest - lowest;
+}
 
 FactValues LotsFacts(const Layout& layout, std::uint32_t block, const PhaseFacts& phase,
                      const LotsFactsPoints& points) {

@@ -32,6 +32,10 @@ struct LotsFactsPoints {
     GridPoint mAtStreet = {};
 };
 
+/// `block.depth`: the extent of the outer ring `outline` at right angles to its longest side, the
+/// first of them when two are as long, in metres. 0 for fewer than two points.
+[[nodiscard]] double BlockDepthM(const Ring& outline) noexcept;
+
 /// The facts of Section::Lots for a Lot of Block `block` of `layout`: those of `phase`,
 /// `centre.distance` and the facts of the street from `points`, in metres, and `block.area` and
 /// `block.depth` (BlockDepthM) of the Block. Where `layout` has no street, `street.main` is no and

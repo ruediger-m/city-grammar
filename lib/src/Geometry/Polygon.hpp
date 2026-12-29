@@ -93,10 +93,6 @@ struct RingDefect {
 /// ring. Precondition: every point lies within the grid limit.
 [[nodiscard]] std::size_t LongestEdge(const Ring& ring) noexcept;
 
-/// `block.depth`: the extent of the outer ring `outline` at right angles to its longest side, the
-/// first of them when two are as long, in metres. 0 for fewer than two points.
-[[nodiscard]] double BlockDepthM(const Ring& outline) noexcept;
-
 /// The distance between two grid points, in metres.
 [[nodiscard]] double DistanceM(const GridPoint& a, const GridPoint& b) noexcept;
 

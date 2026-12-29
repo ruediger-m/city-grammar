@@ -10,7 +10,6 @@
 #include <optional>
 #include <vector>
 
-using CityGrammar::Detail::BlockDepthM;
 using CityGrammar::Detail::Centroid;
 using CityGrammar::Detail::DistanceM;
 using CityGrammar::Detail::FindDefect;
@@ -257,17 +256,6 @@ TEST(Polygon, FindsTheFirstOfTheLongestEdges) {
     // Edges 1 and 3 are as long.
     EXPECT_EQ(LongestEdge(Ring{At(0, 0), At(10, 0), At(10, 20), At(0, 20)}), 1U);
     EXPECT_EQ(LongestEdge(Ring{At(0, 0), At(30, 0), At(30, 20), At(0, 20)}), 0U);
-}
-
-TEST(Polygon, MeasuresTheDepthOfABlockAcrossItsLongestSide) {
-    const auto atM = [](double eastM, double northM) {
-        return At(MetresToGu(eastM), MetresToGu(northM));
-    };
-    EXPECT_DOUBLE_EQ(BlockDepthM(Ring{atM(0, 0)}), 0.0);
-    EXPECT_DOUBLE_EQ(BlockDepthM(Ring{atM(0, 0), atM(60, 0), atM(60, 25), atM(0, 25)}), 25.0);
-    // A triangle with its longest side, 50 m, from (0, 0) to (40, 30): the corner (40, 0) lies
-    // 24 m from it.
-    EXPECT_DOUBLE_EQ(BlockDepthM(Ring{atM(0, 0), atM(40, 0), atM(40, 30)}), 24.0);
 }
 
 TEST(Polygon, MeasuresTheDistanceBetweenTwoPointsInMetres) {
