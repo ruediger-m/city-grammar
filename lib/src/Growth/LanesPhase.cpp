@@ -85,16 +85,6 @@ double SegmentsApartM(const PointM& a, const PointM& b, const PointM& c, const P
                      DistanceBetweenM(NearestOnSegment(d, a, b), d)});
 }
 
-// A Way of the half width `halfWidthGu` all along, built all along.
-Way PlainWay(Path line, std::int64_t halfWidthGu, std::uint32_t frontSides, bool isMainStreet) {
-    const std::size_t segments = line.size() - 1;
-    return {.mLine = std::move(line),
-            .mHalfWidthGuOfEachSegment = std::vector<std::int64_t>(segments, halfWidthGu),
-            .mBuiltSegments = segments,
-            .mFrontSides = frontSides,
-            .mIsMainStreet = isMainStreet};
-}
-
 // The net of the Main Streets of `sketch`, each `halfWidthGu` wide.
 StreetNet NetOf(const CentreSketch& sketch, std::int64_t halfWidthGu) {
     StreetNet net;

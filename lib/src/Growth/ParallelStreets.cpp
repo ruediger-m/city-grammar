@@ -52,16 +52,6 @@ Unexpected Mistake(std::string message) {
     return Unexpected(Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(message)});
 }
 
-// A Way of the half width `halfWidthGu` all along, built all along, with Main Buildings on both
-// sides.
-Way PlainWay(Path line, std::int64_t halfWidthGu, bool isMainStreet) {
-    const std::size_t segments = line.size() - 1;
-    return {.mLine = std::move(line),
-            .mHalfWidthGuOfEachSegment = std::vector<std::int64_t>(segments, halfWidthGu),
-            .mBuiltSegments = segments,
-            .mIsMainStreet = isMainStreet};
-}
-
 // Where the market square starts and which way the churchyard follows it.
 struct MarketPlace {
     // The index of the cross street it starts from.
@@ -290,7 +280,7 @@ private:
         };
         // The Main Street, then the roads through the fields it runs on as.
         const Path mainLine = rowLine(mainRow);
-        if (!net.TryAdd(PlainWay(mainLine, mMainGu, true), {})) {
+        if (!net.TryAdd(PlainWay(mainLine, mMainGu, 2, true), {})) {
             return std::nullopt;
         }
         for (const bool atStart : {true, false}) {
@@ -298,14 +288,14 @@ private:
             const GridPoint& before = atStart ? mainLine[1] : mainLine[mainLine.size() - 2];
             const Direction out = DirectionFrom(ToMetres(before), ToMetres(end));
             Way road =
-                PlainWay({end, ToGrid(Moved(ToMetres(end), out, kFieldRoadM))}, mMainGu, true);
+                PlainWay({end, ToGrid(Moved(ToMetres(end), out, kFieldRoadM))}, mMainGu, 2, true);
             road.mBuiltSegments = 0;
             if (!net.TryAdd(std::move(road), {})) {
                 return std::nullopt;
             }
         }
         for (std::size_t row = 0; row < rows; ++row) {
-            if (row != mainRow && !net.TryAdd(PlainWay(rowLine(row), mLaneGu, false), {})) {
+            if (row != mainRow && !net.TryAdd(PlainWay(rowLine(row), mLaneGu, 2, false), {})) {
                 return std::nullopt;
             }
         }
@@ -316,7 +306,7 @@ private:
                 run.push_back(ToGrid(frame.At(crossM[street], row)));
                 const bool cut = row + 1 == rows || (row == mStrip && !inStrip(street));
                 if (cut) {
-                    if (run.size() >= 2 && !net.TryAdd(PlainWay(run, mLaneGu, false), {})) {
+                    if (run.size() >= 2 && !net.TryAdd(PlainWay(run, mLaneGu, 2, false), {})) {
                         return std::nullopt;
                     }
                     run.clear();
@@ -325,7 +315,7 @@ private:
         }
         // The lane that closes the churchyard, or the market square without one.
         const Path lane = {ToGrid(frame.At(endM, mStrip)), ToGrid(frame.At(endM, mStrip + 1))};
-        if (!net.TryAdd(PlainWay(lane, mLaneGu, false), {})) {
+        if (!net.TryAdd(PlainWay(lane, mLaneGu, 2, false), {})) {
             return std::nullopt;
         }
 

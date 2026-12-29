@@ -95,6 +95,16 @@ std::optional<std::size_t> Insert(Way& way, std::size_t segment, const GridPoint
 
 } // namespace
 
+Way PlainWay(Path line, std::int64_t halfWidthGu, std::uint32_t frontSides, bool isMainStreet) {
+    CITY_GRAMMAR_ASSERT(line.size() >= 2, "A Way has at least two points");
+    const std::size_t segments = line.size() - 1;
+    return {.mLine = std::move(line),
+            .mHalfWidthGuOfEachSegment = std::vector<std::int64_t>(segments, halfWidthGu),
+            .mBuiltSegments = segments,
+            .mFrontSides = frontSides,
+            .mIsMainStreet = isMainStreet};
+}
+
 bool MeetWell(const GridPoint& p, const GridPoint& q, const GridPoint& r,
               const GridPoint& s) noexcept {
     const SegmentIntersection meet = IntersectSegments(p, q, r, s);
