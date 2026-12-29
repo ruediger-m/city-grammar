@@ -6,12 +6,10 @@
 #include "Placement/DistrictPlacement.hpp"
 #include "Placement/Placement.hpp"
 #include "PlacementChecks.hpp"
-#include "Plan/DrawLayout.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
-#include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
 
 #include <gtest/gtest.h>
@@ -21,7 +19,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
-#include <fstream>
 #include <map>
 #include <optional>
 #include <span>
@@ -53,8 +50,10 @@ using HandMadeLots::AtM;
 using HandMadeLots::MakeLots;
 using HandMadeLots::RectangleM;
 using PlacementChecks::DepthM;
+using PlacementChecks::OfPart;
 using PlacementChecks::Place;
 using PlacementChecks::WidthM;
+using PlacementChecks::WritePlan;
 using RuleFileChecks::ReadBuiltInOfEra;
 using RuleFileChecks::ReadTestRules;
 
@@ -94,17 +93,6 @@ Layout SemiDetached(double widthM) {
     layout.mLots[0].mArea = {RectangleM(0.0, 0.0, widthM, 28.0)};
     layout.mLots[1].mArea = {RectangleM(widthM, 0.0, 2.0 * widthM, 28.0)};
     return layout;
-}
-
-// The Footprints of `placed` that are `part`.
-std::vector<Footprint> OfPart(const LotPlacement& placed, BuildingPart part) {
-    std::vector<Footprint> found;
-    for (const Footprint& footprint : placed.mFootprints) {
-        if (footprint.mPart == part) {
-            found.push_back(footprint);
-        }
-    }
-    return found;
 }
 
 // Checks the heights of `footprint` in metres, and that its eaves are their sum.
@@ -468,15 +456,7 @@ TEST(ContemporaryPlacement, DrawsAPlanOfEachDistrictKindWithASchoolAndBothKinder
                     << lot;
             }
         }
-        const CityGrammar::PlanImage image =
-            CityGrammar::RasterisePlan(CityGrammar::Detail::DrawLayout(*layout), 1600);
-        const Result<std::vector<std::uint8_t>> png = CityGrammar::EncodePng(image);
-        ASSERT_TRUE(png.has_value());
-        std::ofstream out(
-            std::format("{}/placement-contemporary-{}.png", CITY_GRAMMAR_TEST_OUTPUT, name),
-            std::ios::binary);
-        out.write(reinterpret_cast<const char*>(png->data()),
-                  static_cast<std::streamsize>(png->size()));
-        EXPECT_TRUE(out.good());
+        WritePlan(*layout,
+                  std::format("{}/placement-contemporary-{}.png", CITY_GRAMMAR_TEST_OUTPUT, name));
     }
 }

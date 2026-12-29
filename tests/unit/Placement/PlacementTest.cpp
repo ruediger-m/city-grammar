@@ -62,6 +62,7 @@ using HandMadeLots::MakeLots;
 using HandMadeLots::RectangleM;
 using HandMadeLots::Turned;
 using PlacementChecks::DepthM;
+using PlacementChecks::OfPart;
 using PlacementChecks::Place;
 using PlacementChecks::WidthM;
 using RuleFileChecks::ReadTestRules;
@@ -108,14 +109,6 @@ PlacementSettings Settings(std::uint64_t seed = 7) {
         .mPhaseFacts = {.mRank = "big_city", .mRegion = "north", .mMainBuildings = 400.0},
         .mCentre = AtM(0.0, -500.0),
         .mParkBlocks = {}};
-}
-
-// The Footprints of `placement` that are `part`.
-std::vector<Footprint> OfPart(const LotPlacement& placement, BuildingPart part) {
-    std::vector<Footprint> found;
-    std::ranges::copy_if(placement.mFootprints, std::back_inserter(found),
-                         [part](const Footprint& footprint) { return footprint.mPart == part; });
-    return found;
 }
 
 // The open land of `placement` that is `kind`.
