@@ -66,6 +66,24 @@ jobs:
           pipx install typos==1.53.0
           typos
 
+      # The archive's sum was worked out from the release itself, which names none. For another
+      # version, work it out again.
+      - name: Install the glTF checker
+        if: matrix.preset == 'linux'
+        env:
+          VERSION: 2.0.0-dev.3.10
+          SHA256: 168eba887964125abe17ae97899b38d0b3cfd73c266c78424c194929ddcbc522
+        run: |
+          archive="$RUNNER_TEMP/gltf_validator.tar.xz"
+          curl -sSfL --retry 3 -o "$archive" "https://github.com/KhronosGroup/glTF-Validator/releases/download/$VERSION/gltf_validator-$VERSION-linux64.tar.xz"
+          echo "$SHA256  $archive" | sha256sum --check
+          tar -xJf "$archive" -C "$RUNNER_TEMP" gltf_validator
+
+      # The script says which findings are all right for us, and why.
+      - name: Check the GLB files that our programs write
+        if: matrix.preset == 'linux'
+        run: python3 tools/check_glb.py out/build/linux/tests "$RUNNER_TEMP/gltf_validator"
+
       - name: Run clang-tidy
         if: matrix.preset == 'linux-sanitizers'
         run: |

@@ -135,6 +135,11 @@ add_test(
     NAME dependencies.self-test
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/check_dependencies.py" --self-test
 )
+# GitHub runs the check of GLB files itself, because it needs the official glTF checker.
+add_test(
+    NAME glb-check.self-test
+    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/check_glb.py" --self-test
+)
 
 # The command-line tool, run as a program.
 foreach(case version help no-arguments unknown-option)
