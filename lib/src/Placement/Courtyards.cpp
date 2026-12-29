@@ -48,6 +48,28 @@ struct Playground {
     double mHalfBackM = 0.0;
 };
 
+// The playground at the place (`across`, `back`) of the grid of `frame`, as PlaygroundAt says.
+Playground PlaygroundOf(const LotFrame& frame, std::int64_t across, std::int64_t back, bool along) {
+    Playground playground{.mAcrossM = kPlaygroundGridM * static_cast<double>(across),
+                          .mBackM = kPlaygroundGridM * static_cast<double>(back),
+                          .mHalfAcrossM = (along ? kPlaygroundLongM : kPlaygroundShortM) / 2.0,
+                          .mHalfBackM = (along ? kPlaygroundShortM : kPlaygroundLongM) / 2.0};
+    const double acrossM = playground.mAcrossM;
+    const double backM = playground.mBackM;
+    const double halfAcrossM = playground.mHalfAcrossM;
+    const double halfBackM = playground.mHalfBackM;
+    // `across` and `back` turn as east and north do, so the ring runs counter-clockwise.
+    Rings rings = {{frame.ToGrid(acrossM - halfAcrossM, backM - halfBackM),
+                    frame.ToGrid(acrossM + halfAcrossM, backM - halfBackM),
+                    frame.ToGrid(acrossM + halfAcrossM, backM + halfBackM),
+                    frame.ToGrid(acrossM - halfAcrossM, backM + halfBackM)}};
+    MakeCanonical(rings);
+    if (!rings.empty()) {
+        playground.mRing = std::move(rings.front());
+    }
+    return playground;
+}
+
 // A footpath that counts, with what decides which are taken.
 struct FootpathCandidate {
     GridPoint mStart = {};
@@ -275,29 +297,24 @@ std::optional<Playground> FindPlayground(const LotFrame& frame, std::span<const 
     const auto last = [](double toM) {
         return static_cast<std::int64_t>(std::floor((toM - kLeastFromExtentM) / kPlaygroundGridM));
     };
+    const auto middleAt = [&frame](std::int64_t across, std::int64_t back) {
+        return frame.ToGrid(kPlaygroundGridM * static_cast<double>(across),
+                            kPlaygroundGridM * static_cast<double>(back));
+    };
     // Each place by its squared distance from the centroid, the way round, `back` and `across`.
     std::vector<std::tuple<std::uint64_t, int, std::int64_t, std::int64_t>> places;
     for (std::int64_t back = first(frame.mFrontM); back <= last(frame.mBackM); ++back) {
         for (std::int64_t across = first(frame.mLeftM); across <= last(frame.mRightM); ++across) {
-            const GridPoint middle = frame.ToGrid(kPlaygroundGridM * static_cast<double>(across),
-                                                  kPlaygroundGridM * static_cast<double>(back));
-            const std::uint64_t squaredGu = SquaredLength(middle, *centroid);
+            const std::uint64_t squaredGu = SquaredLength(middleAt(across, back), *centroid);
             places.emplace_back(squaredGu, 0, back, across);
             places.emplace_back(squaredGu, 1, back, across);
         }
     }
     std::ranges::sort(places);
     for (const auto& [squaredGu, way, back, across] : places) {
-        const bool along = way == 0;
-        Ring ring = PlaygroundAt(frame, across, back, along);
-        const GridPoint middle = frame.ToGrid(kPlaygroundGridM * static_cast<double>(across),
-                                              kPlaygroundGridM * static_cast<double>(back));
-        if (PlaygroundFits(ring, middle, area, buildings, green)) {
-            return Playground{.mRing = std::move(ring),
-                              .mAcrossM = kPlaygroundGridM * static_cast<double>(across),
-                              .mBackM = kPlaygroundGridM * static_cast<double>(back),
-                              .mHalfAcrossM = (along ? kPlaygroundLongM : kPlaygroundShortM) / 2.0,
-                              .mHalfBackM = (along ? kPlaygroundShortM : kPlaygroundLongM) / 2.0};
+        Playground playground = PlaygroundOf(frame, across, back, way == 0);
+        if (PlaygroundFits(playground.mRing, middleAt(across, back), area, buildings, green)) {
+            return playground;
         }
     }
     return std::nullopt;
@@ -505,17 +522,7 @@ LotFrame CourtyardFrame(const Ring& outline) noexcept {
 }
 
 Ring PlaygroundAt(const LotFrame& frame, std::int64_t across, std::int64_t back, bool along) {
-    const double acrossM = kPlaygroundGridM * static_cast<double>(across);
-    const double backM = kPlaygroundGridM * static_cast<double>(back);
-    const double halfAcrossM = (along ? kPlaygroundLongM : kPlaygroundShortM) / 2.0;
-    const double halfBackM = (along ? kPlaygroundShortM : kPlaygroundLongM) / 2.0;
-    // `across` and `back` turn as east and north do, so the ring runs counter-clockwise.
-    Rings rings = {{frame.ToGrid(acrossM - halfAcrossM, backM - halfBackM),
-                    frame.ToGrid(acrossM + halfAcrossM, backM - halfBackM),
-                    frame.ToGrid(acrossM + halfAcrossM, backM + halfBackM),
-                    frame.ToGrid(acrossM - halfAcrossM, backM + halfBackM)}};
-    MakeCanonical(rings);
-    return rings.empty() ? Ring{} : std::move(rings.front());
+    return PlaygroundOf(frame, across, back, along).mRing;
 }
 
 void AddCourtyard(LotPlacement& placement, const CourtyardSite& site) {
