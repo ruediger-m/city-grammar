@@ -18,6 +18,8 @@ using CityGrammar::Detail::Multiply;
 using CityGrammar::Detail::Orientation;
 using CityGrammar::Detail::SegmentContact;
 using CityGrammar::Detail::SegmentIntersection;
+using CityGrammar::Detail::SharpTurn;
+using CityGrammar::Detail::TurnsSharply;
 using CityGrammar::Detail::TwiceSignedArea;
 
 namespace {
@@ -202,4 +204,53 @@ TEST(Predicates, CollinearSegmentsOverlap) {
               SegmentContact::None);
     EXPECT_EQ(IntersectSegments(At(0, 0), At(4, 0), At(0, 1), At(4, 1)).mContact,
               SegmentContact::None);
+}
+
+TEST(Predicates, TurnsSharplyOnBothSidesOf45DegreesToTheLeftAndRight) {
+    const GridPoint east = At(1000, 0);
+    // Just over and just under 45 degrees to the left: north 1001 and 999 for east 1000.
+    EXPECT_EQ(TurnsSharply(east, At(1000, 1001)), SharpTurn::Left);
+    EXPECT_EQ(TurnsSharply(east, At(1000, 999)), SharpTurn::None);
+    EXPECT_EQ(TurnsSharply(east, At(1000, -1001)), SharpTurn::Right);
+    EXPECT_EQ(TurnsSharply(east, At(1000, -999)), SharpTurn::None);
+    // Just under and just over 135 degrees, still a turn to each side.
+    EXPECT_EQ(TurnsSharply(east, At(-999, 1000)), SharpTurn::Left);
+    EXPECT_EQ(TurnsSharply(east, At(-1001, 1000)), SharpTurn::Left);
+    EXPECT_EQ(TurnsSharply(east, At(-1001, -1000)), SharpTurn::Right);
+    // A right angle, and the same turn from another direction.
+    EXPECT_EQ(TurnsSharply(At(0, 3), At(-7, 0)), SharpTurn::Left);
+    EXPECT_EQ(TurnsSharply(At(0, 3), At(7, 0)), SharpTurn::Right);
+    EXPECT_EQ(TurnsSharply(At(3, 4), At(-4, 3)), SharpTurn::Left);
+}
+
+TEST(Predicates, TurnsSharplyNotAtExactly45Degrees) {
+    EXPECT_EQ(TurnsSharply(At(5, 0), At(3, 3)), SharpTurn::None);
+    EXPECT_EQ(TurnsSharply(At(5, 0), At(3, -3)), SharpTurn::None);
+    EXPECT_EQ(TurnsSharply(At(0, 2), At(-9, 9)), SharpTurn::None);
+    EXPECT_EQ(TurnsSharply(At(1, 1), At(0, 1)), SharpTurn::None);
+    EXPECT_EQ(TurnsSharply(At(1, 1), At(1, 0)), SharpTurn::None);
+}
+
+TEST(Predicates, TurnsSharplyStraightBackButNotStraightOn) {
+    EXPECT_EQ(TurnsSharply(At(3, 4), At(6, 8)), SharpTurn::None);
+    EXPECT_EQ(TurnsSharply(At(1, 0), At(1, 0)), SharpTurn::None);
+    EXPECT_EQ(TurnsSharply(At(3, 4), At(-6, -8)), SharpTurn::Back);
+    EXPECT_EQ(TurnsSharply(At(0, -1), At(0, 5)), SharpTurn::Back);
+}
+
+TEST(Predicates, TurnsSharplyIsExactForDirectionsAtTheGridLimit) {
+    // Directions across the whole grid, from one corner to the other: each coordinate is 2^31.
+    constexpr std::int64_t kD = 2 * kL;
+    EXPECT_EQ(TurnsSharply(At(kD, 0), At(kD, kD)), SharpTurn::None);
+    EXPECT_EQ(TurnsSharply(At(kD, 0), At(kD, -kD)), SharpTurn::None);
+    EXPECT_EQ(TurnsSharply(At(kD, 0), At(kD - 1, kD)), SharpTurn::Left);
+    EXPECT_EQ(TurnsSharply(At(kD, 0), At(kD - 1, -kD)), SharpTurn::Right);
+    EXPECT_EQ(TurnsSharply(At(kD, -kD), At(-kD, kD)), SharpTurn::Back);
+    EXPECT_EQ(TurnsSharply(At(kD, -kD), At(kD, -kD)), SharpTurn::None);
+    // Just over 45 degrees between long directions: cross and dot differ by far less than the
+    // products, so a double would round the difference away and find no turn.
+    EXPECT_EQ(TurnsSharply(At(kD, kD - 2), At(1, kD)), SharpTurn::Left);
+    EXPECT_EQ(TurnsSharply(At(kD, 1), At(kD - 1, kD)), SharpTurn::None);
+    EXPECT_EQ(TurnsSharply(At(-kD, -1), At(-kD + 1, -kD)), SharpTurn::None);
+    EXPECT_EQ(TurnsSharply(At(-kD, 1), At(kD - 1, kD)), SharpTurn::Right);
 }
