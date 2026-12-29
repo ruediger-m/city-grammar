@@ -41,6 +41,7 @@ technique = "nearest_front"
 width = [ { when = "use is farm", do = 32 }, { do = 16 } ]
 depth = [ { when = "use is farm", do = 62 }, { do = 34 } ]
 vary = 20
+corner_width = [ { when = "street.main", do = 20 }, { do = 15 } ]
 leftover = "green"
 
 [village.placement]
@@ -118,6 +119,7 @@ technique = "nearest_front"
 width = [ { when = "use is wide", do = 14 }, { do = "town_lot" } ]   # town_lot is a Slider, 8.7 m
 depth = 32
 vary = 20
+corner_width = [ { when = "street.main", do = 9 }, { do = 8 } ]
 leftover = "green"
 
 [grown_town.placement]
@@ -182,6 +184,7 @@ technique = "nearest_front"
 width = [ { when = "use is wide", do = 14 }, { do = 7.8 } ]
 depth = 32
 vary = 8
+corner_width = [ { when = "street.main", do = 9 }, { do = 8 } ]
 leftover = "green"
 
 [planned_town.choices]
