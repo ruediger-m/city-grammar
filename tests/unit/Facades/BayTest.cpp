@@ -371,7 +371,7 @@ std::pair<std::size_t, bool> FramesOfAddBay(double leftM, double rightM, double 
                       .mTopM = topM,
                       .mFloorM = bottomM,
                       .mStorey = 2},
-           upperFloorsM, settings, faces);
+           upperFloorsM, settings, CityGrammar::Detail::BayRoof::Pointed, faces);
     const auto frames = static_cast<std::size_t>(std::ranges::count_if(
         faces, [](const FrameFace& face) { return face.mColour == ColourIndex("white_frame"); }));
     return {frames, !faces.empty()};
@@ -748,4 +748,126 @@ TEST(Bay, GivesAGoodMeshForManyPiecesAndBuildings) {
         }
     }
     EXPECT_EQ(bays, 6U * 3U * 3U * 2U);
+}
+
+// ---- A flat bay
+
+namespace {
+
+// The rules of the ticket with a flat bay under a cornice 0.35 m high, at the eaves of 15.3 m.
+constexpr std::string_view kUnderCornice =
+    "StreetWall = \"up { 4.8: Plain | rest: Upper }\"\n"
+    "Upper = \"across { rest: Columns | 3: BayColumn | rest: Columns }\"\n"
+    "Columns = \"up { rest: Plain | 0.35: Cornice }\"\n"
+    "BayColumn = \"up { rest: FlatBay | 0.35: Cornice }\"";
+
+} // namespace
+
+TEST(Bay, EndsAFlatBayAtTheTopOfItsPieceWithAFlatRoofThatLooksUp) {
+    for (const LevelOfDetail detail : kLevels) {
+        const FacadeMesh mesh = Made(kUnderCornice, detail);
+        const Box walls = BoxOf(FacesOf(mesh, "cream"));
+        EXPECT_NEAR(walls.mLeast[1], 4.8, 1e-3);
+        EXPECT_NEAR(walls.mMost[1], 14.95, 1e-4);
+        const std::vector<Face> roof = FacesOf(mesh, "red");
+        ASSERT_EQ(roof.size(), 1U);
+        ASSERT_EQ(roof[0].mCorners.size(), 4U);
+        ExpectNear(roof[0].mNormal, {0.0, 1.0, 0.0}, 1e-6);
+        // Over the walls, or in `full` over the upper strip, back to the wall.
+        const std::array<std::array<double, 2>, 4> outline =
+            TicketOutline(detail == LevelOfDetail::Full ? 0.12 : 0.0);
+        for (const auto& corner : outline) {
+            EXPECT_TRUE(HasCorner(roof[0], {corner[0], 14.95, corner[1]}))
+                << corner[0] << ", " << corner[1];
+        }
+    }
+}
+
+TEST(Bay, KeepsTheWindowOfTheTopStoreyInAFlatBayUnderACorniceWhereAPointedOneLosesIt) {
+    // The windows of the top storey end at 11.8 + 0.75 + 2.1 = 14.65 m. The walls of a flat bay end
+    // at 14.95 m, under the cornice, and those of a pointed one 0.5 m lower, at 14.45 m.
+    std::string pointed(kUnderCornice);
+    pointed.replace(pointed.find("FlatBay"), 7, "Bay");
+    for (const LevelOfDetail detail : kLevels) {
+        const auto [flatFront, flatSides] = FramesOf(Made(kUnderCornice, detail));
+        std::vector<Face> flat = flatFront;
+        flat.insert(flat.end(), flatSides.begin(), flatSides.end());
+        EXPECT_EQ(Rows(flat), (std::map<long, std::size_t>{{5480, 3}, {8980, 3}, {12480, 3}}));
+        const auto [pointedFront, pointedSides] = FramesOf(Made(pointed, detail));
+        EXPECT_EQ(pointedFront.size(), 2U);
+        EXPECT_EQ(pointedSides.size(), 4U);
+    }
+}
+
+TEST(Bay, LeavesTheCorniceAboveAFlatBayAsLongAsTheWall) {
+    for (const LevelOfDetail detail : kLevels) {
+        const FacadeMesh mesh = Made(kUnderCornice, detail);
+        // The fronts of the cornice, 0.35 m in front of the wall from 14.95 m to 15.3 m.
+        double lengthM = 0.0;
+        for (const Face& face : FacesOf(mesh, "light_trim", 4)) {
+            const Box box = BoxOf({face});
+            if (face.mNormal[2] > 0.999 && std::fabs(box.mLeast[2] - 0.35) < 1e-4 &&
+                std::fabs(box.mLeast[1] - 14.95) < 1e-4 && std::fabs(box.mMost[1] - 15.3) < 1e-4) {
+                lengthM += box.mMost[0] - box.mLeast[0];
+            }
+        }
+        EXPECT_NEAR(lengthM, 12.0, 1e-4);
+    }
+}
+
+TEST(Bay, GivesAGoodMeshForManyFlatBays) {
+    // Made checks the mesh: triangles with an area, normals of unit length, facing their way.
+    std::size_t bays = 0;
+    for (const double widthM : {1.6, 2.4, 2.9, 4.5}) {
+        for (const double storeyM : {3.0, 3.5}) {
+            for (const double storeys : {2.0, 3.0, 6.0}) {
+                const Heights heights{.mStoreyM = storeyM, .mStoreys = storeys};
+                for (const LevelOfDetail detail : kLevels) {
+                    const FacadeMesh mesh =
+                        Made("StreetWall = \"across { rest: Plain | " + std::to_string(widthM) +
+                                 ": FlatBay | rest: Plain }\"",
+                             detail, heights, 12.0, EdgeSide::Street, heights.TopM() + 0.5);
+                    bays += FacesOf(mesh, "red").size() == 1 ? 1U : 0U;
+                }
+            }
+        }
+    }
+    EXPECT_EQ(bays, 4U * 2U * 3U * 2U);
+}
+
+TEST(Bay, ClosesAFlatBayWithItsRoofSoThatNobodyInFrontOfItLooksInside) {
+    std::size_t checked = 0;
+    for (const LevelOfDetail detail : kLevels) {
+        const FacadeMesh mesh = Made(
+            "StreetWall = \"up { 4.8: Plain | rest: Upper }\"\nUpper = \"across { rest: Plain | 3: "
+            "FlatBay | rest: Plain }\"",
+            detail);
+        std::vector<Face> shell;
+        for (const std::string_view colour : {"cream", "red", "light_trim"}) {
+            const std::vector<Face> faces = FacesOf(mesh, colour);
+            shell.insert(shell.end(), faces.begin(), faces.end());
+        }
+        // Inside the walls, which end at 15.3 m, at odd places so that no ray meets an edge.
+        std::vector<Vector> insides;
+        for (const double outM : {0.013, 0.37, 0.987}) {
+            const double halfM = 1.45 - (0.35 * outM) - 0.011;
+            for (const double share : {-0.93, 0.29}) {
+                for (const double upM : {5.31, 11.93, 15.29}) {
+                    insides.push_back({6.0 + (share * halfM), upM, outM});
+                }
+            }
+        }
+        // Above it, in front of it and beside it, out of the box round it.
+        for (const Vector& viewpoint :
+             {Vector{6.11, 40.3, 0.53}, Vector{6.11, 40.3, 13.3}, Vector{1.07, 15.61, 1.9},
+              Vector{10.9, 16.7, 0.07}, Vector{4.03, 9.7, 60.1}, Vector{31.7, 15.9, 0.53}}) {
+            for (const Vector& inside : insides) {
+                EXPECT_TRUE(SeesOuterFaceFirst(shell, viewpoint, inside))
+                    << "from " << viewpoint[0] << ", " << viewpoint[1] << ", " << viewpoint[2]
+                    << " to " << inside[0] << ", " << inside[1] << ", " << inside[2];
+                ++checked;
+            }
+        }
+    }
+    EXPECT_EQ(checked, 2U * 6U * 18U);
 }
