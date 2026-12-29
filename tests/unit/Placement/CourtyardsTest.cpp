@@ -5,6 +5,7 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
+#include "HandMadeLots.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 #include "Layout/StreetLand.hpp"
@@ -42,11 +43,14 @@ using CityGrammar::RasterisePlan;
 using CityGrammar::Result;
 using CityGrammar::Rgba8;
 using CityGrammar::ThreadPool;
+using CityGrammar::Detail::AddCourtyard;
 using CityGrammar::Detail::Boolean;
+using CityGrammar::Detail::BooleanAreas;
 using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::Centroid;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::CourtyardFrame;
+using CityGrammar::Detail::CourtyardSite;
 using CityGrammar::Detail::CutsWholeBlocks;
 using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::DrawLayout;
@@ -58,6 +62,7 @@ using CityGrammar::Detail::Int128;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::Locate;
 using CityGrammar::Detail::LotFrame;
+using CityGrammar::Detail::LotPlacement;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::OpenLand;
 using CityGrammar::Detail::OpenLandKind;
@@ -83,6 +88,7 @@ using CourtyardBlocks::ChangedRules;
 using CourtyardBlocks::InnerCityPattern;
 using CourtyardBlocks::MakeBlock;
 using HandMadeLots::AtM;
+using HandMadeLots::RectangleM;
 
 namespace {
 
@@ -625,4 +631,56 @@ TEST(Courtyards, LaysOutCourtyardsOnlyWhereTheLotsOfADistrictKindAreWholeBlocks)
     EXPECT_TRUE(std::ranges::none_of(files->mWithout.mDistrictKinds, [](const DistrictKind& kind) {
         return CutsWholeBlocks(kind);
     }));
+}
+
+namespace {
+
+// The courtyard that AddCourtyard lays out on a hand-made Block of 100 x 76 m with streets all
+// round and one building in its north-east corner, whose open land is green but for `strip`, a
+// square along its south side, when it has one.
+std::optional<LotPlacement> HandMadeCourtyard(const std::optional<Ring>& strip) {
+    const Ring outline = RectangleM(0.0, 0.0, 100.0, 76.0);
+    const Ring building = RectangleM(70.0, 50.0, 100.0, 76.0);
+    Rings cutOut = {building};
+    if (strip.has_value()) {
+        cutOut.push_back(*strip);
+    }
+    const std::optional<std::vector<Rings>> green =
+        BooleanAreas(BooleanOperation::Difference, Rings{outline}, cutOut);
+    if (!green.has_value()) {
+        return std::nullopt;
+    }
+    LotPlacement placement;
+    placement.mFootprints.push_back(Footprint{.mOutline = building, .mSharedWalls = {}});
+    for (const Rings& piece : *green) {
+        placement.mOpenLand.push_back(
+            OpenLand{.mKind = OpenLandKind::Green, .mLot = 0, .mArea = piece});
+    }
+    if (strip.has_value()) {
+        placement.mOpenLand.push_back(
+            OpenLand{.mKind = OpenLandKind::Square, .mLot = 0, .mArea = {*strip}});
+    }
+    const Rings area = {outline};
+    const std::array<std::size_t, 4> streets = {0, 1, 2, 3};
+    AddCourtyard(placement, CourtyardSite{.mArea = area, .mStreetEdges = streets, .mSeed = 1});
+    return placement;
+}
+
+} // namespace
+
+TEST(Courtyards, LeadsNoFootpathAcrossOpenLandThatIsNotGreen) {
+    // All green, the courtyard has a footpath from the south side, so the square there matters.
+    const std::optional<LotPlacement> green = HandMadeCourtyard(std::nullopt);
+    ASSERT_TRUE(green.has_value());
+    EXPECT_TRUE(std::ranges::any_of(green->mFootpaths, [](const Footpath& footpath) {
+        return footpath.mCentreLine.front().mNorth == 0;
+    }));
+    const Ring strip = RectangleM(0.0, 0.0, 100.0, 12.0);
+    const std::optional<LotPlacement> paved = HandMadeCourtyard(strip);
+    ASSERT_TRUE(paved.has_value());
+    EXPECT_FALSE(paved->mFootpaths.empty());
+    for (const Footpath& footpath : paved->mFootpaths) {
+        EXPECT_FALSE(NearerRegion(footpath.mCentreLine.front(), footpath.mCentreLine.back(), strip,
+                                  MetresToGu(kFootpathWidthM / 2.0)));
+    }
 }

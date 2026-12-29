@@ -108,7 +108,8 @@ struct CourtyardSite {
 /// kFootpathFromCornerM from either end of it, rounded to the grid. Its centre line runs straight
 /// towards the middle of the playground and ends where it meets the playground's edge, rounded to
 /// the grid. It counts when its centre line keeps at least kFootpathFromBuildingM from every
-/// building, decided exactly. Of those, the one with the most room, the least distance from its
+/// building, and it lies on the green land, half its width from all other open land but the
+/// playground, decided exactly. Of those, the one with the most room, the least distance from its
 /// centre line to a building in metres as a `double` of `+ - * /` and `sqrt`, is taken first, of
 /// equal ones the shortest, then the first in the order of the edges and along each, and each next
 /// one only when its start lies at least kFootpathApartM from the start of every one taken, up to

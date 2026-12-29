@@ -341,9 +341,30 @@ CutPlayground(const LotPlacement& placement, const Ring& playground, const Court
 // The footpaths from the edges of `site` at a street to `playground`, as AddCourtyard says.
 std::vector<Footpath> FindFootpaths(const LotFrame& frame, const CourtyardSite& site,
                                     const Playground& playground,
-                                    std::span<const BoundedBuilding> buildings) {
+                                    std::span<const BoundedBuilding> buildings,
+                                    std::span<const OpenLand> openLand) {
     const Ring& outline = site.mArea.front();
     const std::int64_t buildingGu = MetresToGu(kFootpathFromBuildingM);
+    const std::int64_t halfWidthGu = MetresToGu(kFootpathWidthM / 2.0);
+    // The open land a footpath keeps off, so that it lies on the green land: all but the green
+    // land and the playground it leads to.
+    std::vector<std::pair<const Rings*, Bounds>> notGreen;
+    for (const OpenLand& land : openLand) {
+        const bool ours =
+            land.mKind == OpenLandKind::Playground && land.mArea == Rings{playground.mRing};
+        if (land.mKind != OpenLandKind::Green && !ours && !land.mArea.empty()) {
+            notGreen.emplace_back(&land.mArea, BoundsOf(land.mArea.front()));
+        }
+    }
+    const auto offGreen = [&](const GridPoint& start, const GridPoint& end) {
+        const std::array ends = {start, end};
+        const Bounds bounds = Grown(BoundsOf(ends), halfWidthGu);
+        return std::ranges::any_of(notGreen, [&](const auto& land) {
+            return Touch(bounds, land.second) &&
+                   (InsideArea(*land.first, start) ||
+                    SegmentNearerEdges(start, end, *land.first, halfWidthGu));
+        });
+    };
     std::vector<FootpathCandidate> candidates;
     for (const std::size_t edge : site.mStreetEdges) {
         const GridPoint& from = outline[edge];
@@ -371,7 +392,8 @@ std::vector<Footpath> FindFootpaths(const LotFrame& frame, const CourtyardSite& 
                                           entering(backM, playground.mHalfBackM));
             const GridPoint end = frame.ToGrid(playground.mAcrossM + (acrossM * (1.0 - reach)),
                                                playground.mBackM + (backM * (1.0 - reach)));
-            if (end == start || SegmentNearerBuildings(start, end, buildings, buildingGu)) {
+            if (end == start || SegmentNearerBuildings(start, end, buildings, buildingGu) ||
+                offGreen(start, end)) {
                 continue;
             }
             candidates.push_back(FootpathCandidate{.mStart = start,
@@ -400,7 +422,7 @@ std::vector<Footpath> FindFootpaths(const LotFrame& frame, const CourtyardSite& 
                        squaredApartGu;
             })) {
             taken.push_back(Footpath{.mCentreLine = {candidate.mStart, candidate.mEnd},
-                                     .mHalfWidthGu = MetresToGu(kFootpathWidthM / 2.0)});
+                                     .mHalfWidthGu = halfWidthGu});
         }
     }
     return taken;
@@ -518,7 +540,8 @@ void AddCourtyard(LotPlacement& placement, const CourtyardSite& site) {
             CutPlayground(placement, playground->mRing, site);
         if (open.has_value()) {
             placement.mOpenLand = std::move(*open);
-            placement.mFootpaths = FindFootpaths(frame, site, *playground, buildings);
+            placement.mFootpaths =
+                FindFootpaths(frame, site, *playground, buildings, placement.mOpenLand);
         } else {
             playground.reset();
         }
