@@ -9,8 +9,8 @@ https://github.com/KhronosGroup/glTF-Validator/releases:
 
     python3 tools/check_glb.py out/build/linux/tests path/to/gltf_validator
 
-The checker calls what it finds an error, a warning, an info or a hint. All four fail, unless
-ACCEPTED holds the kind with a reason.
+The checker calls what it finds an error, a warning, an info or a hint. All four fail, because our
+files are plain enough to need none of them. ACCEPTED holds the exceptions, each with its reason.
 """
 
 from __future__ import annotations
@@ -27,16 +27,23 @@ from pathlib import Path
 
 PROGRAMS = "city-grammar-*-glb"
 
-# What the checker may find without failing: its code, and why that is all right for us. The codes
-# are in https://github.com/KhronosGroup/glTF-Validator/blob/main/ISSUES.md.
-ACCEPTED: dict[str, str] = {}
+# What the checker may find without failing: its code, the beginning of the place in the file's JSON,
+# and why that is all right for us. An error is never all right. The codes are in
+# https://github.com/KhronosGroup/glTF-Validator/blob/main/ISSUES.md.
+ACCEPTED: dict[tuple[str, str], str] = {
+    # Only for materials: an unused mesh, accessor or part of the buffer is a mistake of the writer.
+    ("UNUSED_OBJECT", "/materials/"): (
+        "the test programs write a material for every colour of the library, used or not, so that "
+        "a colour's index is also its material's"
+    ),
+}
 
 # The checker's words for its severities, 0 to 3, and the name of each one's number in its report.
 SEVERITIES = ["error", "warning", "info", "hint"]
 COUNTS = ["numErrors", "numWarnings", "numInfos", "numHints"]
 
 # A mistake in a mesh often comes back for each of its triangles.
-SHOWN_PER_CODE = 5
+SHOWN_PER_KIND = 5
 
 
 def read_json_chunk(path: Path) -> dict:
@@ -71,30 +78,39 @@ def owner(document: dict, pointer: str) -> str:
         return ""
 
 
+def reason_to_accept(message: dict) -> str:
+    """Why something the checker found is all right, from ACCEPTED, or nothing when it isn't."""
+    if SEVERITIES[message["severity"]] == "error":
+        return ""
+    for (code, place), reason in ACCEPTED.items():
+        if message["code"] == code and message.get("pointer", "").startswith(place):
+            return reason
+    return ""
+
+
 def judge(report: dict, document: dict) -> tuple[bool, list[str]]:
     """Whether a file passes, from the checker's report and the file's own JSON, and what to say."""
     issues = report["issues"]
     counts = [issues[name] for name in COUNTS]
     lines = [", ".join(f"{count} {word}s" for count, word in zip(counts, SEVERITIES))]
-    by_code: dict[str, list[dict]] = {}
+    kinds: dict[tuple[str, str], list[dict]] = {}
     for message in issues["messages"]:
-        by_code.setdefault(message["code"], []).append(message)
+        kinds.setdefault((message["code"], reason_to_accept(message)), []).append(message)
     # A report that counts more than it names would hide something.
     passes = len(issues["messages"]) == sum(counts)
-    for code, messages in by_code.items():
+    for (code, reason), messages in kinds.items():
         severity = SEVERITIES[messages[0]["severity"]]
-        accepted = code in ACCEPTED and severity != "error"
-        passes = passes and accepted
-        verdict = f"accepted: {ACCEPTED[code]}" if accepted else "FAIL"
+        verdict = f"accepted: {reason}" if reason else "FAIL"
         lines.append(f"  {severity} {code}, {len(messages)} times, {verdict}")
-        if accepted:
+        if reason:
             continue
-        for message in messages[:SHOWN_PER_CODE]:
+        passes = False
+        for message in messages[:SHOWN_PER_KIND]:
             place = message.get("pointer") or f"byte {message.get('offset', '?')}"
             name = owner(document, place)
             lines.append(f"    {place}{f' ({name})' if name else ''}: {message['message']}")
-        if len(messages) > SHOWN_PER_CODE:
-            lines.append(f"    and {len(messages) - SHOWN_PER_CODE} more")
+        if len(messages) > SHOWN_PER_KIND:
+            lines.append(f"    and {len(messages) - SHOWN_PER_KIND} more")
     return passes, lines
 
 
@@ -127,7 +143,7 @@ def check_program(checker: Path, program: Path, folder: Path) -> tuple[bool, lis
 def self_test() -> None:
     """Shows which reports of the checker pass, and that a mesh with a mistake is named."""
     ACCEPTED.clear()
-    ACCEPTED.update({"FINE": "a reason", "BAD": "a reason that doesn't count for an error"})
+    ACCEPTED.update({("FINE", "/materials/"): "a reason", ("BAD", ""): "none for an error"})
     document = {
         "meshes": [
             {"name": "House", "primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]},
@@ -141,6 +157,7 @@ def self_test() -> None:
         ([("ODD", 2, "/materials/0")], False, "/materials/0: what is wrong"),
         ([("ODD", 3, "/bufferViews/0")], False, "0 errors, 0 warnings, 0 infos, 1 hints"),
         ([("FINE", 2, "/materials/0")], True, "accepted: a reason"),
+        ([("FINE", 2, "/materials/0"), ("FINE", 2, "/meshes/1")], False, "/meshes/1 (Church): what"),
         ([("FINE", 2, "/materials/0"), ("ODD", 1, "/asset")], False, "warning ODD, 1 times, FAIL"),
         ([("ODD", 1, "/accessors/0")] * 7, False, "and 2 more"),
     ]
