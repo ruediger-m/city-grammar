@@ -302,12 +302,13 @@ TEST(ContemporaryBuildings, GivesOneBuildingOfEachRowItsColoursWindowsInEachStor
     // 4 of 7 in the yard and 2 of 3 on each side of 14 m. A house 14 m wide: its door between two
     // windows, 4 windows above, and no balconies. A garage: the gateway fills its wall but 0.35 m,
     // in its frame. A school 62 m long: 20 windows, and in the ground floor 9 on each side of the
-    // door.
+    // door. The colours are those that the rolls of ShippedBuildings::kSeed give each building, one
+    // of its row of the ticket. The ticket gives a garage no frames, so its frames go unchecked.
     const std::vector<Row> rows = {
         {"apartments, free, 22 m, 4 storeys, set back",
-         "",
-         "",
-         "",
+         "sand",
+         "gravel",
+         "white_frame",
          0.0,
          1.3,
          2.25,
@@ -316,9 +317,9 @@ TEST(ContemporaryBuildings, GivesOneBuildingOfEachRowItsColoursWindowsInEachStor
          {1.6},
          24},
         {"inner city, free, 22 m, 4 storeys",
-         "",
-         "",
-         "",
+         "brick",
+         "planted",
+         "dark_frame",
          0.0,
          1.3,
          2.25,
@@ -327,8 +328,8 @@ TEST(ContemporaryBuildings, GivesOneBuildingOfEachRowItsColoursWindowsInEachStor
          {1.6},
          24},
         {"village edge, house 14 x 12 m, 2 storeys",
-         "",
-         "",
+         "white",
+         "red",
          "white_frame",
          0.5,
          1.3,
@@ -348,18 +349,16 @@ TEST(ContemporaryBuildings, GivesOneBuildingOfEachRowItsColoursWindowsInEachStor
          {0},
          {2.93, 2.65},
          0},
-        {"school", "", "", "dark_frame", 0.0, 1.3, 2.25, 0.15, {18, 20, 20}, {1.6}, 0},
-        {"kindergarten", "", "", "dark_frame", 0.0, 1.3, 2.25, 0.15, {8, 9}, {1.6}, 0},
+        {"school", "ochre", "gravel", "dark_frame", 0.0, 1.3, 2.25, 0.15, {18, 20, 20}, {1.6}, 0},
+        {"kindergarten", "sand", "gravel", "dark_frame", 0.0, 1.3, 2.25, 0.15, {8, 9}, {1.6}, 0},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(row.mName);
         const Shown* shown = Find(all, row.mName);
         ASSERT_NE(shown, nullptr);
         const BuildingLook look = ContemporaryBuildings::LookOf(*file, *shown);
-        if (!row.mWalls.empty()) {
-            EXPECT_EQ(NameOf(look.mWallColour), row.mWalls);
-            EXPECT_EQ(NameOf(look.mRoofColour), row.mRoof);
-        }
+        EXPECT_EQ(NameOf(look.mWallColour), row.mWalls);
+        EXPECT_EQ(NameOf(look.mRoofColour), row.mRoof);
         if (!row.mFrames.empty()) {
             EXPECT_EQ(NameOf(look.mFrameColour), row.mFrames);
         }
@@ -375,6 +374,8 @@ TEST(ContemporaryBuildings, GivesOneBuildingOfEachRowItsColoursWindowsInEachStor
         ASSERT_TRUE(mesh.has_value());
         EXPECT_EQ(WindowsPerStorey(*mesh, *shown), row.mWindows);
         EXPECT_EQ(DoorWidthsM(*mesh), row.mDoorsM);
+        EXPECT_TRUE(HasColour(*mesh, row.mWalls));
+        EXPECT_TRUE(HasColour(*mesh, row.mRoof));
         EXPECT_EQ(Balconies(*mesh), row.mBalconies);
     }
 }
