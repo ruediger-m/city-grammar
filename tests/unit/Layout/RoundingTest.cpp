@@ -45,6 +45,19 @@ Ring Square() {
     return {GridPoint{0, 0}, GridPoint{sideGu, 0}, GridPoint{sideGu, sideGu}, GridPoint{0, sideGu}};
 }
 
+// The parts of `ring`, each in canonical form, sorted.
+std::vector<Rings> SortedParts(const Ring& ring) {
+    std::vector<Rings> parts;
+    for (const Ring& part : PartsWhereItMeetsItself(ring)) {
+        EXPECT_FALSE(FindDefect(part).has_value());
+        Rings area = {part};
+        MakeCanonical(area);
+        parts.push_back(area);
+    }
+    std::ranges::sort(parts);
+    return parts;
+}
+
 } // namespace
 
 TEST(Rounding, CutsOffALoopThatRoundingExplains) {
@@ -174,19 +187,6 @@ TEST(Rounding, KeepsALoopThatIsMoreThanRounding) {
     Ring ring = figureEight;
     CutRoundingLoops(ring);
     EXPECT_EQ(ring, figureEight);
-}
-
-// The parts of `ring`, each in canonical form, sorted.
-static std::vector<Rings> SortedParts(const Ring& ring) {
-    std::vector<Rings> parts;
-    for (const Ring& part : PartsWhereItMeetsItself(ring)) {
-        EXPECT_FALSE(FindDefect(part).has_value());
-        Rings area = {part};
-        MakeCanonical(area);
-        parts.push_back(area);
-    }
-    std::ranges::sort(parts);
-    return parts;
 }
 
 // Land falls apart where it hangs together by one point only: where a corner touches an edge, where

@@ -566,14 +566,19 @@ GridPoint PointAt(const Front& front, double atM) noexcept {
                  share * Between(front.mPoints[edge], front.mPoints[edge + 1]));
 }
 
-// The point `atM` along `front`, which round a front all round may lie before its start or beyond
-// its end.
-GridPoint PointRound(const Front& front, double atM) noexcept {
+// Where `atM` lies along `front`, from 0 to its length: round a front all round, it may lie before
+// its start or beyond its end.
+double RoundM(const Front& front, double atM) noexcept {
     const double lengthM = front.LengthM();
     if (atM < 0.0) {
-        return PointAt(front, atM + lengthM);
+        return atM + lengthM;
     }
-    return PointAt(front, atM > lengthM ? atM - lengthM : atM);
+    return atM > lengthM ? atM - lengthM : atM;
+}
+
+// The point `atM` along `front`, as RoundM takes it.
+GridPoint PointRound(const Front& front, double atM) noexcept {
+    return PointAt(front, RoundM(front, atM));
 }
 
 // The station at `atM` along `front`: that of a point of the front when it rounds onto one, else
@@ -601,6 +606,13 @@ struct RolledLot {
     std::vector<KeptChoice> mKept = {};
 };
 
+// A line that a Lot doesn't reach across, through a point of its street front.
+struct EndLine {
+    GridPoint mPoint = {};
+    // Across the line, to the side on which the Lot lies.
+    OffsetM mInto = {};
+};
+
 // One Lot along a front, or one part of a corner Lot round the start of a front all round.
 struct CutLot {
     // The Lot's number among the Lots of the Block.
@@ -608,6 +620,8 @@ struct CutLot {
     double mFromM = 0.0;
     double mToM = 0.0;
     double mDepthM = 0.0;
+    // For a corner Lot of `strips`, the lines of its two sides, which it doesn't reach across.
+    std::vector<EndLine> mWithin = {};
 };
 
 // The land that a Lot may take from one edge of its street front, before other Lots claim it.
@@ -639,19 +653,66 @@ struct Mark {
     GridPoint mPoint = {};
 };
 
+// The lines of the sides at both ends of the Lot that runs from station `from` to station `to`.
+std::vector<EndLine> EndLinesOf(const Station& from, const Station& to) {
+    // The front runs to the right of the way into the Block.
+    return {EndLine{.mPoint = from.mPoint,
+                    .mInto = {.mEastM = from.mStep.mNorthM, .mNorthM = -from.mStep.mEastM}},
+            EndLine{.mPoint = to.mPoint,
+                    .mInto = {.mEastM = -to.mStep.mNorthM, .mNorthM = to.mStep.mEastM}}};
+}
+
+// How much nearer the line of `nearer`'s edge lies to `point` than that of `farther`'s, in metres.
+double LeadM(const Piece& nearer, const Piece& farther, const GridPoint& point) noexcept {
+    return Dot(farther.mNormal, Between(farther.mOrigin, point)) -
+           Dot(nearer.mNormal, Between(nearer.mOrigin, point));
+}
+
+// The part of `area` where `lead`, which grows evenly along any line, is above 0. Its new corners
+// are rounded to the grid.
+template <typename Lead>
+Ring PartAhead(const Ring& area, const Lead& lead) {
+    Ring part;
+    for (std::size_t i = 0; i < area.size(); ++i) {
+        const GridPoint& a = area[i];
+        const GridPoint& b = area[(i + 1) % area.size()];
+        const double leadAM = lead(a);
+        const double leadBM = lead(b);
+        if (leadAM > 0.0) {
+            part.push_back(a);
+        }
+        if ((leadAM > 0.0) != (leadBM > 0.0)) {
+            part.push_back(Moved(a, (leadAM / (leadAM - leadBM)) * Between(a, b)));
+        }
+    }
+    const auto repeats = std::ranges::unique(part);
+    part.erase(repeats.begin(), repeats.end());
+    if (part.size() > 1 && part.front() == part.back()) {
+        part.pop_back();
+    }
+    return part.size() < 3 ? Ring{} : part;
+}
+
+// The part of `nearer`'s area that lies nearer the line of its edge than that of `farther`'s.
+Ring NearerPart(const Piece& nearer, const Piece& farther) {
+    return PartAhead(nearer.mArea,
+                     [&](const GridPoint& point) { return LeadM(nearer, farther, point); });
+}
+
 // Adds the pieces of `lots`, the Lots of `front` in front order, the front numbered `frontIndex` of
 // the Block, one for each edge each Lot touches. A piece runs
 // from its two stations down to its Lot's depth, a quadrilateral, or to the point where its sides
-// meet before that depth, a triangle. Pieces side by side share their station, and each holds the
-// point where the other's side ends on it, so that they share every point of the side and join
-// without a gap that rounding opens.
+// meet before that depth, a triangle, but not across the lines of CutLot::mWithin. Pieces side by
+// side share their station, and each holds the point where the other's side ends on it, so that
+// they share every point of the side and join without a gap that rounding opens.
 void AddPiecesOfFront(const Front& front, std::size_t frontIndex, std::span<const CutLot> lots,
                       std::vector<Piece>& pieces) {
     struct Span {
         std::size_t mFirst = 0;
         std::size_t mLast = 0;
         double mDepthM = 0.0;
-        std::size_t mLot = 0;
+        // The index of its Lot in `lots`.
+        std::size_t mCut = 0;
     };
     std::vector<Station> stations;
     std::vector<Span> spans;
@@ -673,7 +734,7 @@ void AddPiecesOfFront(const Front& front, std::size_t frontIndex, std::span<cons
             spans.push_back(Span{.mFirst = stations.size() - 2,
                                  .mLast = stations.size() - 1,
                                  .mDepthM = lots[lot].mDepthM,
-                                 .mLot = lots[lot].mLot});
+                                 .mCut = lot});
         }
     }
     // Round a whole ring, the last Lot can end where the first starts.
@@ -722,7 +783,7 @@ void AddPiecesOfFront(const Front& front, std::size_t frontIndex, std::span<cons
     for (std::size_t i = 0; i < spans.size(); ++i) {
         const Span& span = spans[i];
         const Station& from = stations[span.mFirst];
-        Piece piece{.mLot = span.mLot,
+        Piece piece{.mLot = lots[span.mCut].mLot,
                     .mOrigin = from.mPoint,
                     .mNormal = LeftNormal(front.mPoints[from.mEdgeAfter],
                                           front.mPoints[from.mEdgeAfter + 1]),
@@ -752,42 +813,20 @@ void AddPiecesOfFront(const Front& front, std::size_t frontIndex, std::span<cons
         while (piece.mArea.size() > 1 && piece.mArea.back() == piece.mArea.front()) {
             piece.mArea.pop_back();
         }
+        for (const EndLine& line : lots[span.mCut].mWithin) {
+            // The piece at that end already ends at its own side.
+            if (from.mPoint != line.mPoint && to.mPoint != line.mPoint) {
+                piece.mArea = PartAhead(piece.mArea, [&line](const GridPoint& point) {
+                    return Dot(line.mInto, Between(line.mPoint, point));
+                });
+            }
+        }
         if (piece.mArea.size() < 3) {
             continue;
         }
         piece.mBounds = BoundsOf(piece.mArea);
         pieces.push_back(std::move(piece));
     }
-}
-
-// How much nearer the line of `nearer`'s edge lies to `point` than that of `farther`'s, in metres.
-double LeadM(const Piece& nearer, const Piece& farther, const GridPoint& point) noexcept {
-    return Dot(farther.mNormal, Between(farther.mOrigin, point)) -
-           Dot(nearer.mNormal, Between(nearer.mOrigin, point));
-}
-
-// The part of `nearer`'s area that lies nearer the line of its edge than that of `farther`'s.
-Ring NearerPart(const Piece& nearer, const Piece& farther) {
-    Ring part;
-    const Ring& area = nearer.mArea;
-    for (std::size_t i = 0; i < area.size(); ++i) {
-        const GridPoint& a = area[i];
-        const GridPoint& b = area[(i + 1) % area.size()];
-        const double leadAM = LeadM(nearer, farther, a);
-        const double leadBM = LeadM(nearer, farther, b);
-        if (leadAM > 0.0) {
-            part.push_back(a);
-        }
-        if ((leadAM > 0.0) != (leadBM > 0.0)) {
-            part.push_back(Moved(a, (leadAM / (leadAM - leadBM)) * Between(a, b)));
-        }
-    }
-    const auto repeats = std::ranges::unique(part);
-    part.erase(repeats.begin(), repeats.end());
-    if (part.size() > 1 && part.front() == part.back()) {
-        part.pop_back();
-    }
-    return part.size() < 3 ? Ring{} : part;
 }
 
 // The union of `rings`, grown and shrunk back by kRoundingGu, which joins what rounding parted;
@@ -905,16 +944,21 @@ void AddAlongFront(std::vector<CutLot>& lots, const CutLot& lot, double lengthM)
         lots.push_back(CutLot{.mLot = lot.mLot,
                               .mFromM = lot.mFromM + lengthM,
                               .mToM = lengthM,
-                              .mDepthM = lot.mDepthM});
+                              .mDepthM = lot.mDepthM,
+                              .mWithin = lot.mWithin});
     }
     if (lot.mToM > lengthM) {
-        lots.push_back(CutLot{
-            .mLot = lot.mLot, .mFromM = 0.0, .mToM = lot.mToM - lengthM, .mDepthM = lot.mDepthM});
+        lots.push_back(CutLot{.mLot = lot.mLot,
+                              .mFromM = 0.0,
+                              .mToM = lot.mToM - lengthM,
+                              .mDepthM = lot.mDepthM,
+                              .mWithin = lot.mWithin});
     }
     lots.push_back(CutLot{.mLot = lot.mLot,
                           .mFromM = std::max(lot.mFromM, 0.0),
                           .mToM = std::min(lot.mToM, lengthM),
-                          .mDepthM = lot.mDepthM});
+                          .mDepthM = lot.mDepthM,
+                          .mWithin = lot.mWithin});
 }
 
 // Cuts one Block into Lots.
@@ -1433,12 +1477,15 @@ private:
             }
         }
         for (const CornerLot& corner : cornerLots) {
-            AddAlongFront(lots,
-                          CutLot{.mLot = corner.mLot,
-                                 .mFromM = corner.mFromM,
-                                 .mToM = corner.mToM,
-                                 .mDepthM = corner.mDepthM},
-                          lengthM);
+            CutLot lot{.mLot = corner.mLot,
+                       .mFromM = corner.mFromM,
+                       .mToM = corner.mToM,
+                       .mDepthM = corner.mDepthM};
+            if (strips) {
+                lot.mWithin = EndLinesOf(StationAt(front, RoundM(front, corner.mFromM)),
+                                         StationAt(front, RoundM(front, corner.mToM)));
+            }
+            AddAlongFront(lots, lot, lengthM);
         }
         // A Lot can be empty, so ties are broken by their end and number (a total order, as the
         // same Layout on every system needs).

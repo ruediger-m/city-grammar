@@ -501,6 +501,39 @@ TEST(Strips, EndsTheLotsOfAShortSideAfterShortSideDepth) {
     }
 }
 
+// A Block of tenements whose south-west corner has a jog of 1 m, as streets that meet a little
+// apart leave one. Each corner Lot ends where the sides at its two ends cross, so it reaches no
+// further from either street than its street front on the other one, and not along the middle
+// between its neighbours down to `depth`.
+TEST(Strips, EndsACornerLotWhereItsTwoSidesCross) {
+    const std::optional<RuleFile> file = Gruenderzeit();
+    ASSERT_TRUE(file.has_value());
+    const KindCase& tenements = kKindCases[0];
+    const double eastM = tenements.mWidthM + (2.0 * kHalfWidthM);
+    const double northM = tenements.mDepthM + (2.0 * kHalfWidthM);
+    const Ring outline = {AtM(1.0, 0.0),    AtM(eastM, 0.0), AtM(eastM, northM),
+                          AtM(0.0, northM), AtM(0.0, 1.0),   AtM(1.0, 1.0)};
+    Path around = outline;
+    around.push_back(outline.front());
+    Layout layout = OneDistrict(
+        kGruenderzeit, "tenements", outline,
+        {Street{.mCentreLine = std::move(around), .mHalfWidthGu = MetresToGu(kHalfWidthM)}});
+    ASSERT_EQ(layout.mBlocks.size(), 1U);
+    ASSERT_TRUE(Cut(layout, *file));
+    ExpectNoMistake(layout);
+    const OnSides sorted = SortBySide(layout, tenements.mWidthM, tenements.mDepthM);
+    ASSERT_EQ(sorted.mCorners.size(), 4U);
+    for (const Lot* lot : sorted.mCorners) {
+        const double southM = ReachM(*lot, kHalfWidthM, std::nullopt);
+        const double northToM = ReachM(*lot, kHalfWidthM + tenements.mDepthM, std::nullopt);
+        const double westM = ReachM(*lot, std::nullopt, kHalfWidthM);
+        const double eastToM = ReachM(*lot, std::nullopt, kHalfWidthM + tenements.mWidthM);
+        EXPECT_NEAR(std::min(southM, northToM), tenements.mCornerWidthM, kSlackM);
+        EXPECT_NEAR(std::min(westM, eastToM), tenements.mCornerWidthM, kSlackM);
+    }
+    EXPECT_EQ(LotsTileTheirBlocks(layout), 1U);
+}
+
 // A Block of tenements with a street at its south only gets Lots along it, 100 m / 18 m of them,
 // and nowhere else: a front without corners is one side, without corner Lots.
 TEST(Strips, CutsABlockWithAStreetOnOneSideOnlyThere) {
@@ -649,9 +682,9 @@ TEST(Strips, GivesTheSameLayoutOnEverySystem) {
     const std::optional<RuleFile> file = Gruenderzeit();
     ASSERT_TRUE(file.has_value());
     const std::array<std::array<std::uint64_t, 3>, 3> hashes = {{
-        {0x9718c805ff5210ca, 0x088bfdc87a3f9a19, 0x78b5b4257d58ddd2},
-        {0x90a18e44841ea188, 0xfe8054616fcd8393, 0x59d95cdbbc72265f},
-        {0x0b6fcca94719a2ac, 0xf4979942d4089684, 0x0ee28580df948f2b},
+        {0xe6dbbb61ea66e339, 0x4eace2c361277aff, 0xf79c78913e9760a2},
+        {0x3a6751cafa3c791e, 0x032c909ab22ee9d9, 0xb0499e3c73b9fdf4},
+        {0xc11caf09948f432c, 0x1397f62355e58423, 0x91f662de8aaaa5eb},
     }};
     const std::array<std::uint64_t, 3> nets = {3, 5, 8};
     for (std::size_t net = 0; net < nets.size(); ++net) {

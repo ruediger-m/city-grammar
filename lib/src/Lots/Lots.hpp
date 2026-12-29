@@ -154,8 +154,10 @@ struct StripRun {
 ///   rolls are StreamId::LotRun, for the side's number among the sides of the Block in front order.
 /// - A Lot reaches at most `depth`, and on a short side (IsShortSide) `short_side_depth`, if there
 ///   is one. A side is short against the longest side of the Block, the first of them, by their
-///   directions from start to end. A Block with fewer than four sides has none. A corner Lot takes
-///   the deeper of its two sides.
+///   directions from start to end. A Block with fewer than four sides has none. A corner Lot ends
+///   where the sides at its two ends cross, as neither reaches across the line of the other, so a
+///   small jog at the corner gives it no tongue between its neighbours, and at the deeper depth of
+///   its two sides at the latest.
 /// - Along each side, the first and second Lot of its rest are partners (Lot::mPartner), the third
 ///   and fourth, and so on. An odd last one and the corner Lots are Pairs by themselves, and so is
 ///   a Lot whose partner is left out because it has no land.
