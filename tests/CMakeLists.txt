@@ -87,6 +87,10 @@ add_executable(
     unit/Lots/LotChecks.hpp
     unit/Lots/LotsTest.cpp
     unit/Lots/StripsTest.cpp
+    unit/Objects/DistrictObjectsTest.cpp
+    unit/Objects/HandMadeObjectsTest.cpp
+    unit/Objects/ObjectChecks.hpp
+    unit/Objects/WholeDistricts.hpp
     unit/OriginValuesTest.cpp
     unit/Placement/BentNetPlacementTest.cpp
     unit/Placement/ContemporaryPlacementTest.cpp
@@ -257,6 +261,19 @@ add_executable(
 target_include_directories(city-grammar-whole-buildings-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-whole-buildings-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-whole-buildings-glb)
+
+# Writes the buildings of a whole District of a Rule File that ships into one GLB file, each Main
+# Building with what belongs to it as one object, over its streets and Blocks, to look at by hand.
+# With `pictures` it draws the District from above and from a street as PNG files, and with `stats`
+# it says how many objects and triangles each level has and how long they take. Not a test:
+# city-grammar-district-glb <file.glb> [<district kind>] [pictures <beginning>] [stats].
+add_executable(
+    city-grammar-district-glb tools/DistrictGlb.cpp tools/FacadeTools.hpp
+        unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp
+)
+target_include_directories(city-grammar-district-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-district-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-district-glb)
 
 # Writes the churches of the tests, each with each top, and a town hall with its turret into one
 # GLB file, to look at by hand, and with `pictures` draws them from the front and the side as PNG
