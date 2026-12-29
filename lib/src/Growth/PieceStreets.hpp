@@ -32,11 +32,12 @@ enum class PieceRoll : std::uint32_t {
     CrossAt = 2,
     /// Whether a cross street of a grid is wide, by its number.
     CrossWide = 3,
-    /// Whether a cross street of a grid is left out in a row, by the row and its number.
+    /// Whether a cross street of a grid is left out in a row, by the number of the row (the planned
+    /// row street it ends at) and its own.
     LeaveOut = 4,
-    /// Whether the cross streets of a row of a grid are shifted, by the row.
+    /// Whether the cross streets of a row of a grid are shifted, by the number of the row.
     RowShifted = 5,
-    /// How far a cross street of a grid is shifted in a row, by the row and its number.
+    /// How far a cross street of a grid is shifted in a row, by the number of the row and its own.
     ShiftBy = 6,
     /// Which side of a cut in two gets one Block more, by the part.
     CutOdd = 7,

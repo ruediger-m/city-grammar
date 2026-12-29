@@ -83,10 +83,13 @@ std::vector<PlannedLine> PlanLines(const Extent& extent, const Direction& normal
 }
 
 // A part of the land between two streets of a grid, or a street and the edge of the piece, with
-// the region between their centre lines.
+// the region between their centre lines, and its number: that of the planned line it ends at, or
+// the number of lines for the last part. Leaving out a line merges two parts under the number of
+// the later one, so that every other part keeps its number and its rolls.
 struct GridPart {
     SketchRegion mLand = {};
     SketchRegion mRegion = {};
+    std::size_t mNumber = 0;
 };
 
 // Divides `whole` by `lines`, which run along `along` and lie at their distances along its left,
@@ -97,7 +100,8 @@ std::vector<GridPart> Divide(GridPart whole, const std::vector<PlannedLine>& lin
     const Direction normal = LeftOf(along);
     const Direction back = Opposite(along);
     std::vector<GridPart> parts;
-    for (const PlannedLine& line : lines) {
+    for (std::size_t number = 0; number < lines.size(); ++number) {
+        const PlannedLine& line = lines[number];
         const SketchLine centre{.mThrough = PointAt(normal, line.mAtM), .mAlong = along};
         const SketchLine reversed{.mThrough = centre.mThrough, .mAlong = back};
         // Nothing reads who owns the edges of land, only those of regions.
@@ -114,10 +118,12 @@ std::vector<GridPart> Divide(GridPart whole, const std::vector<PlannedLine>& lin
             continue;
         }
         const EdgeOwner owner{.mIsPieceEdge = false, .mIndex = *street};
-        parts.push_back(
-            {.mLand = std::move(before), .mRegion = KeepLeft(whole.mRegion, reversed, 0.0, owner)});
+        parts.push_back({.mLand = std::move(before),
+                         .mRegion = KeepLeft(whole.mRegion, reversed, 0.0, owner),
+                         .mNumber = number});
         whole = {.mLand = std::move(after), .mRegion = KeepLeft(whole.mRegion, centre, 0.0, owner)};
     }
+    whole.mNumber = lines.size();
     parts.push_back(std::move(whole));
     return parts;
 }
@@ -162,7 +168,10 @@ PieceStreets GridStreets(const StreetPiece& piece, const Direction& longSide,
 
     std::vector<GridRow> rowsLaidOut;
     std::vector<std::vector<PointM>> blocks;
-    for (std::size_t row = 0; row < rows.size(); ++row) {
+    for (const GridPart& rowPart : rows) {
+        // Rolled by the row's number, so that leaving out a row street never rolls another row
+        // again.
+        const std::size_t row = rowPart.mNumber;
         GridRow laidOut{.mLeftOut = std::vector<bool>(crossLines.size(), false),
                         .mShifted =
                             PieceRandom(key, PieceRoll::RowShifted, row) < kShiftedRowsShare};
@@ -190,12 +199,12 @@ PieceStreets GridStreets(const StreetPiece& piece, const Direction& longSide,
         // The cross streets lie across the long side; seen along their direction backwards, their
         // distances along the long side grow to the left, as Divide wants them.
         const Direction crossAlong = Opposite(across);
-        if (LeavesBlocksTooLarge(rows[row].mLand, mine, crossAlong)) {
+        if (LeavesBlocksTooLarge(rowPart.mLand, mine, crossAlong)) {
             mine = crossLines;
             laidOut.mLeftOut.assign(crossLines.size(), false);
             laidOut.mShifted = false;
         }
-        const std::vector<GridPart> parts = Divide(rows[row], mine, crossAlong, sketch);
+        const std::vector<GridPart> parts = Divide(rowPart, mine, crossAlong, sketch);
         for (const GridPart& part : parts) {
             blocks.push_back(part.mLand.mPoints);
         }

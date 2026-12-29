@@ -359,6 +359,42 @@ TEST(GridStreets, LeavesOutNoCrossStreetWhereThePieceHasFewerThanThree) {
     }
 }
 
+TEST(GridStreets, KeepsTheRollsOfTheLaterRowsWhenARowStreetIsLeftOut) {
+    // tenements with Blocks 0.7 times as large, in a rectangle of 1,200 by 700 m, and in the same
+    // piece with a point at the bottom: there the first row street would leave a Block that is too
+    // small, and is left out, but every row above it is the same.
+    const Kind& tenements = kKinds[0];
+    constexpr double kScale = 0.7;
+    const StreetPiece rectangle = Rectangle(1200.0, 700.0, 12.0);
+    const std::array<PointM, 5> pointed = {{{.mEastM = 600.0, .mNorthM = 0.0},
+                                            {.mEastM = 1200.0, .mNorthM = 400.0},
+                                            {.mEastM = 1200.0, .mNorthM = 700.0},
+                                            {.mEastM = 0.0, .mNorthM = 700.0},
+                                            {.mEastM = 0.0, .mNorthM = 400.0}}};
+    const StreetPiece piece = StreetPieces::PieceOf(pointed, 12.0);
+    std::size_t seedsCompared = 0;
+    std::size_t rowsCompared = 0;
+    for (std::uint64_t seed = 0; seed < 20; ++seed) {
+        const PieceStreets whole = LayOut(tenements, rectangle, kEast, seed, false, kScale);
+        const PieceStreets cut = LayOut(tenements, piece, kEast, seed, false, kScale);
+        ASSERT_GE(whole.mRows.size(), 3U);
+        if (cut.mRows.size() + 1 != whole.mRows.size()) {
+            // Here the pointed piece keeps as many row streets as the rectangle.
+            continue;
+        }
+        ++seedsCompared;
+        for (std::size_t row = 1; row < cut.mRows.size(); ++row) {
+            EXPECT_EQ(cut.mRows[row].mShifted, whole.mRows[row + 1].mShifted)
+                << "seed " << seed << ", row " << row;
+            EXPECT_EQ(cut.mRows[row].mLeftOut, whole.mRows[row + 1].mLeftOut)
+                << "seed " << seed << ", row " << row;
+            ++rowsCompared;
+        }
+    }
+    EXPECT_GE(seedsCompared, 10U);
+    EXPECT_GE(rowsCompared, 50U);
+}
+
 // ---- Cuts in two
 
 namespace {
