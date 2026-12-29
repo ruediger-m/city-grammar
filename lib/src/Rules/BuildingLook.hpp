@@ -11,8 +11,14 @@
 
 namespace CityGrammar::Detail {
 
-/// How far the eaves stick out when the District Kind says nothing, in metres, but on a flat roof.
+/// How far the eaves of a gabled or hipped roof stick out when the District Kind says nothing, in
+/// metres. A flat roof has none then.
 inline constexpr double kDefaultEavesOverhangM = 0.35;
+/// The same for a mansard. Eaves go on outwards with the slope of the roof, so on a steep roof they
+/// have to be shorter, or they hang down over the windows.
+inline constexpr double kDefaultMansardOverhangM = 0.12;
+/// The same for a roof that is steep to the street, on all its sides.
+inline constexpr double kDefaultSteepToStreetOverhangM = 0.2;
 /// The width of a window when the District Kind says nothing, in metres.
 inline constexpr double kDefaultWindowWidthM = 1.0;
 /// The height of a window when the District Kind says nothing, in metres.
@@ -58,9 +64,10 @@ struct BuildingLook {
 /// Each value comes from the first case of its key that applies and gives a usable value: a colour
 /// always, a size when it is finite and within its limit. Without one: `cream` walls, `red` roofs
 /// and `white_frame` frames; the ground floor as the walls and the upper roof as the roof, the
-/// colours this building got; eaves of 0.35 m, and 0 on a flat roof; a plinth as high as
-/// `building.base_height`; windows 1.0 m wide and 1.4 m high with sills 0.85 m above the floor; no
-/// extra floor. `set_back_floor` counts only on a flat roof.
+/// colours this building got; eaves of 0.35 m, but 0.12 m on a mansard, 0.2 m on a roof that is
+/// `steep_to_street` and 0 on a flat one; a plinth as high as `building.base_height`; windows 1.0 m
+/// wide and 1.4 m high with sills 0.85 m above the floor; no extra floor. `set_back_floor` counts
+/// only on a flat roof.
 [[nodiscard]] BuildingLook WorkOutBuildingLook(Evaluator& evaluator, const DistrictKind& kind,
                                                const FactValues& facts,
                                                const Place& place) noexcept;

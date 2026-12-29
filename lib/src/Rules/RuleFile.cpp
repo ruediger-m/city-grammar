@@ -1753,6 +1753,16 @@ std::span<const std::string_view> TowerTopNames() noexcept {
     return kTowerTops;
 }
 
+const Cases<Value>* CasesOf(const Technique& technique, std::string_view key) noexcept {
+    const auto found = std::ranges::find(technique.mValues, key, &TechniqueValue::mKey);
+    return found == technique.mValues.end() ? nullptr : &found->mValue;
+}
+
+const Cases<Value>* CasesOf(const std::optional<Technique>& technique,
+                            std::string_view key) noexcept {
+    return technique.has_value() ? CasesOf(*technique, key) : nullptr;
+}
+
 Result<RuleFile> ReadRuleFile(std::string_view text) noexcept {
     const TomlInput input = GuardToml(text);
     const toml::parse_result parsed = toml::parse(input.mText);

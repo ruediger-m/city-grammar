@@ -29,6 +29,8 @@ add_executable(
     unit/Facades/FacadeTest.cpp
     unit/Facades/FaceMeshTest.cpp
     unit/Facades/GablesAndRoofTest.cpp
+    unit/Facades/PreIndustrialBuildings.hpp
+    unit/Facades/PreIndustrialBuildingsTest.cpp
     unit/Facades/RoofSideTest.cpp
     unit/Facades/WholeBuildingTest.cpp
     unit/Facades/WholeBuildings.hpp
@@ -54,6 +56,9 @@ add_executable(
     unit/Ground/FlatAreaChecksTest.cpp
     unit/Ground/FlatAreaTest.cpp
     unit/Ground/TreesTest.cpp
+    unit/Growth/CentreFormsTest.cpp
+    unit/Growth/DirectionsTest.cpp
+    unit/Growth/GrowthTest.cpp
     unit/Growth/PhasesTest.cpp
     unit/HashTest.cpp
     unit/Layout/ExampleLayout.hpp
@@ -69,6 +74,7 @@ add_executable(
     unit/LogTest.cpp
     unit/Lots/LotsTest.cpp
     unit/OriginValuesTest.cpp
+    unit/Placement/BentNetPlacementTest.cpp
     unit/Placement/DistrictPlacementTest.cpp
     unit/Placement/HandMadeDistricts.hpp
     unit/Placement/HandMadeLots.hpp
@@ -260,3 +266,16 @@ add_executable(
 target_include_directories(city-grammar-additions-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-additions-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-additions-glb)
+
+# Writes the buildings of villages and old town centres, as the Rule File of the Pre-industrial Era
+# that ships says they look, into one GLB file, to look at by hand, and with `pictures` draws them
+# from the street and from the courtyard as PNG files. Not a test:
+# city-grammar-old-houses-glb <file.glb> [pictures <beginning>].
+add_executable(
+    city-grammar-old-houses-glb tools/OldHousesGlb.cpp tools/FacadeTools.hpp
+        unit/Facades/PreIndustrialBuildings.hpp unit/Facades/WholeBuildings.hpp
+        unit/Facades/ExampleChurches.hpp unit/Buildings/ExampleBuildings.hpp
+)
+target_include_directories(city-grammar-old-houses-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-old-houses-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-old-houses-glb)

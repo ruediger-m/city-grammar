@@ -37,7 +37,9 @@ struct LotFrame {
     /// `lot.depth`: the smallest extent along `back` at the `across` position of each corner, in
     /// metres. The left or right end counts only when a side runs along `back` there, up to
     /// rounding to the grid. The tip of a leaning side doesn't, because any Lot has a depth of 0
-    /// there.
+    /// there. The cuts of a whole Lot run to mBackM instead: this says how much land there is over
+    /// all of the width, for rules that ask for it, while a row of buildings may reach further back
+    /// where the Lot is deeper, and is cut to the Lot where it isn't.
     double mDepthM = 0.0;
 
     /// `lot.width`: the Lot's extent along `across`, in metres.
@@ -89,11 +91,12 @@ struct LotFrame {
 /// `lot.corner`: the two of the edges `edges` of `outline` at which a street front turns by more
 /// than 45 degrees: whose directions a and b have |cross(a, b)| > dot(a, b). A street front is a
 /// run of edges with no other edge between them, so streets at two opposite sides of a Lot make no
-/// corner. Of several such pairs, it is the one with the fewest edges between, then the first in
-/// the order of `edges`. The second edge follows the first round the ring, so the corner lies at
-/// the end of the first and the start of the second. std::nullopt when there are none. Exact, with
-/// no angles (ADR 0001). Precondition: `edges` index edges of `outline`, each once, in ring order,
-/// as StreetEdges gives them.
+/// corner. An edge shorter than 0.25 m, such as a jog of a grid unit that rounding leaves, is
+/// neither of the two, but still joins the edges beside it. Of several such pairs, it is the one
+/// with the fewest edges between, then the first in the order of `edges`. The second edge follows
+/// the first round the ring, so the corner lies at the end of the first and the start of the
+/// second. std::nullopt when there are none. Exact, with no angles (ADR 0001). Precondition:
+/// `edges` index edges of `outline`, each once, in ring order, as StreetEdges gives them.
 [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>>
 CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept;
 

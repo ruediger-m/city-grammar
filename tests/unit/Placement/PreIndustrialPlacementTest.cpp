@@ -7,6 +7,9 @@
 #include "Rules/RuleFile.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
+#include <CityGrammar/Result.hpp>
+#include <CityGrammar/RuleFiles.hpp>
+
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -15,7 +18,9 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -23,6 +28,7 @@
 // Placement with the Rule File of the Pre-industrial Era that ships, built into the library, on
 // Lots made by hand.
 
+using CityGrammar::Result;
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::Footprint;
@@ -31,6 +37,7 @@ using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LotPlacement;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::PlacementSettings;
+using CityGrammar::Detail::ReadRuleFile;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::RoofType;
 using CityGrammar::Detail::RuleFile;
@@ -41,6 +48,7 @@ using PlacementChecks::DepthM;
 using PlacementChecks::Place;
 using PlacementChecks::WidthM;
 using RuleFileChecks::ReadBuiltInOfEra;
+using RuleFileChecks::ReadTestRules;
 
 namespace {
 
@@ -71,6 +79,23 @@ double DepthOfAllM(const std::vector<Footprint>& footprints) {
         corners.insert(corners.end(), footprint.mOutline.begin(), footprint.mOutline.end());
     }
     return corners.empty() ? 0.0 : DepthM(corners);
+}
+
+// `text`, a Rule File, without its sections `[kind.buildings]` and its choices per building, which
+// only those ask: each such section up to the next table, and each line of `per = "building"`.
+std::string WithoutBuildings(std::string_view text) {
+    std::istringstream lines{std::string(text)};
+    std::string kept;
+    bool inBuildings = false;
+    for (std::string line; std::getline(lines, line);) {
+        if (line.starts_with("[")) {
+            inBuildings = line.ends_with(".buildings]");
+        }
+        if (!inBuildings && line.find("per = \"building\"") == std::string::npos) {
+            kept += line + "\n";
+        }
+    }
+    return kept;
 }
 
 } // namespace
@@ -116,6 +141,38 @@ TEST(PreIndustrialPlacement, BuildsATownHallOf12By12MetresWithTwoStoreysAndItsOw
             EXPECT_EQ(hall.mGroundFloorHeightGu, MetresToGu(4.0));
             EXPECT_EQ(hall.mStoreyHeightGu, MetresToGu(3.6));
             EXPECT_EQ(hall.mEavesHeightGu, MetresToGu(0.35 + 4.0 + 3.6));
+        }
+    }
+}
+
+TEST(PreIndustrialPlacement, CoversATownLotThatIsTooShallowForTheFrontRowWithAHouse) {
+    const std::optional<RuleFile> shipped = ReadBuiltInOfEra("Pre-industrial");
+    const Result<RuleFile> tested = ReadRuleFile(ReadTestRules("pre_industrial.toml"));
+    ASSERT_TRUE(shipped.has_value());
+    ASSERT_TRUE(tested.has_value());
+    for (const RuleFile* file : {&*shipped, &tested.value()}) {
+        for (const std::string kind : {"grown_town", "planned_town"}) {
+            SCOPED_TRACE(std::format("{}, {} file", kind, file == &*shipped ? "shipped" : "test"));
+            // The front row is at least 9 m deep. Two Lots, so that the Block isn't one Lot.
+            const Layout layout = MakeLots({.mDistrictKind = kind,
+                                            .mCount = 2,
+                                            .mWidthM = 8,
+                                            .mDepthM = 7,
+                                            .mPartners = false});
+            std::size_t houses = 0;
+            for (std::uint64_t seed = 0; seed < 40; ++seed) {
+                const LotPlacement placed = Place(layout, 0, *file, Settings(seed));
+                if (placed.mFootprints.empty()) {
+                    // One of the few Lots left open behind a wall, as deeper ones are.
+                    EXPECT_FALSE(placed.mWalls.empty()) << seed;
+                    continue;
+                }
+                ++houses;
+                ASSERT_EQ(placed.mFootprints.size(), 1U) << seed;
+                EXPECT_EQ(placed.mFootprints[0].mPart, BuildingPart::MainBuilding);
+                EXPECT_EQ(placed.mFootprints[0].mOutline, RectangleM(0, 0, 8, 7));
+            }
+            EXPECT_GE(houses, 30U);
         }
     }
 }
@@ -202,4 +259,50 @@ TEST(PreIndustrialPlacement, GivesMainBuildingsTheStoreysOfTheirRankAndOtherBuil
             EXPECT_GE(others, 10U);
         }
     }
+}
+
+TEST(PreIndustrialPlacement, PlacesTheSameWithAndWithoutTheSectionsOfBuildings) {
+    const auto builtIn = std::ranges::find(CityGrammar::BuiltInRuleFiles(), "Pre-industrial",
+                                           &CityGrammar::BuiltInRuleFile::mEra);
+    ASSERT_NE(builtIn, CityGrammar::BuiltInRuleFiles().end());
+    const std::optional<RuleFile> file = ReadBuiltInOfEra("Pre-industrial");
+    ASSERT_TRUE(file.has_value());
+    const CityGrammar::Result<RuleFile> without =
+        CityGrammar::Detail::ReadRuleFile(WithoutBuildings(builtIn->mText));
+    ASSERT_TRUE(without.has_value()) << without.error().mMessage << " at " << without.error().mLine;
+    // The sections are gone, and with them the choices that only they ask.
+    ASSERT_EQ(without->mDistrictKinds.size(), file->mDistrictKinds.size());
+    for (std::size_t kind = 0; kind < file->mDistrictKinds.size(); ++kind) {
+        EXPECT_FALSE(file->mDistrictKinds[kind].mBuildingsRules.empty());
+        EXPECT_TRUE(without->mDistrictKinds[kind].mBuildingsRules.empty());
+        EXPECT_TRUE(without->mDistrictKinds[kind].mWallColour.empty());
+        EXPECT_LT(without->mDistrictKinds[kind].mChoices.size(),
+                  file->mDistrictKinds[kind].mChoices.size());
+    }
+    std::size_t footprints = 0;
+    for (const auto& [kind, widthM, depthM] :
+         {std::tuple{"village", 32, 62}, std::tuple{"village", 16, 34},
+          std::tuple{"green_village", 32, 62}, std::tuple{"grown_town", 9, 32},
+          std::tuple{"grown_town", 14, 32}, std::tuple{"planned_town", 8, 32}}) {
+        const Layout layout = MakeLots({.mDistrictKind = kind,
+                                        .mCount = 3,
+                                        .mWidthM = widthM,
+                                        .mDepthM = depthM,
+                                        .mPartners = false});
+        for (const std::string rank : {"village", "small_town", "big_city"}) {
+            for (std::uint64_t seed = 0; seed < 8; ++seed) {
+                for (std::uint32_t lot = 0; lot < layout.mLots.size(); ++lot) {
+                    SCOPED_TRACE(std::format("{} {} x {} m, {}, seed {}, Lot {}", kind, widthM,
+                                             depthM, rank, seed, lot));
+                    const LotPlacement with = Place(layout, lot, *file, Settings(seed, rank));
+                    const LotPlacement plain = Place(layout, lot, *without, Settings(seed, rank));
+                    EXPECT_EQ(with.mFootprints, plain.mFootprints);
+                    EXPECT_EQ(with.mOpenLand, plain.mOpenLand);
+                    EXPECT_EQ(with.mWalls, plain.mWalls);
+                    footprints += with.mFootprints.size();
+                }
+            }
+        }
+    }
+    EXPECT_GE(footprints, 500U);
 }

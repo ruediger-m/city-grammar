@@ -43,8 +43,6 @@ using CityGrammar::Detail::Colours;
 using CityGrammar::Detail::EdgeSide;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
-using CityGrammar::Detail::GlbMesh;
-using CityGrammar::Detail::GlbPiece;
 using CityGrammar::Detail::GlbScene;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::MeshPoint;
@@ -151,18 +149,6 @@ std::vector<Shown> MakeAll() {
     return shown;
 }
 
-GlbMesh GlbMeshOf(const std::string& name, const FacadeMesh& mesh) {
-    GlbMesh glb{.mName = name, .mPoints = mesh.mPoints, .mTriangles = mesh.mTriangles};
-    for (const FacadePart& part : mesh.mParts) {
-        glb.mPieces.push_back(GlbPiece{.mFirstPoint = part.mFirstPoint,
-                                       .mPointCount = part.mPointCount,
-                                       .mFirstTriangle = part.mFirstTriangle,
-                                       .mTriangleCount = part.mTriangleCount,
-                                       .mMaterial = part.mColour});
-    }
-    return glb;
-}
-
 // Where the thing at `index` stands in a grid of rows of three.
 std::array<double, 2> SlotOf(std::size_t index) {
     return {static_cast<double>(std::size_t{index / 3}) * kEastApartM,
@@ -183,7 +169,8 @@ GlbScene SceneOf(const std::vector<Shown>& shown) {
                  .mMesh = scene.mMeshes.size(),
                  .mParent = std::size_t{0},
                  .mPositionM = {east, 0.0, -(north + (full ? 0.0 : kLevelsApartM))}});
-            scene.mMeshes.push_back(GlbMeshOf(name, full ? shown[i].mFull : shown[i].mSimpler));
+            scene.mMeshes.push_back(
+                FacadeTools::GlbMeshOf(name, full ? shown[i].mFull : shown[i].mSimpler));
         }
     }
     return scene;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Rules/Evaluation.hpp"
 #include "Rules/RuleFile.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -26,6 +27,10 @@ struct ResolvedPhase {
     std::size_t mDistrictKind = 0;
     /// The Rank it ends with.
     Rank mRank = Rank::Village;
+    /// The number of Main Buildings it asks for.
+    std::int64_t mMainBuildings = 0;
+    /// The Region of the Settlement.
+    Region mRegion = Region::CentreAndSouth;
 
     friend bool operator==(const ResolvedPhase&, const ResolvedPhase&) = default;
 };
@@ -33,6 +38,11 @@ struct ResolvedPhase {
 /// The Rank that `mainBuildings`, counted over a Phase and all before it, give: a village up to
 /// 500, a small town up to 2,000, a middle-sized town up to 10,000 and a big city above.
 [[nodiscard]] Rank RankOfMainBuildings(std::int64_t mainBuildings) noexcept;
+
+/// The facts for everywhere of a Phase with the Rank `rank`, in the Region `region`, that asks
+/// for `mainBuildings`: `rank`, `region`, `phase.main_buildings`, and `centre.distance`, which is
+/// 0, that of the Centre, since its District has no place yet.
+[[nodiscard]] FactValues EverywhereFacts(Rank rank, Region region, double mainBuildings);
 
 /// One entry for each Phase of `settings`, in their order, with `ruleFiles` the Rule Files read.
 ///

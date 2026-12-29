@@ -760,30 +760,13 @@ Bounds BoundsOfMesh(const FacadeMesh& mesh) {
     return bounds;
 }
 
-// The turret's mesh as one closed body.
-ChurchBody BodyOfMesh(const FacadeMesh& mesh) {
-    ChurchBody body;
-    for (const auto& triangle : mesh.mTriangles) {
-        SolidFace face;
-        for (const std::uint32_t index : triangle) {
-            const auto& position = mesh.mPoints[index].mPosition;
-            face.mPoints.push_back({static_cast<double>(position[0]),
-                                    -static_cast<double>(position[2]),
-                                    static_cast<double>(position[1])});
-        }
-        face.mTriangles = {{0, 1, 2}};
-        body.mFaces.push_back(std::move(face));
-    }
-    return body;
-}
-
 void ExpectTurretOver(RoofKind roof) {
     const Building building = TownHall(roof);
     const BuildingMesh mesh = MakeBuildingMesh(building);
     ASSERT_EQ(mesh.mRoof, roof);
     const FacadeMesh turret = MakeTownHallTurret(building, mesh);
     EXPECT_EQ(FacadeChecks::FaultOf(turret), "");
-    EXPECT_EQ(ChurchChecks::ClosedFaultOf(BodyOfMesh(turret)), "");
+    EXPECT_EQ(ChurchChecks::ClosedFaultOf(ChurchChecks::BodyOfMesh(turret)), "");
     // The ridge lies 6 m above the eaves, along the east, over the middle.
     const Bounds bounds = BoundsOfMesh(turret);
     EXPECT_NEAR(bounds.mWest, -1.3, kNearM);
@@ -814,7 +797,7 @@ TEST(TownHallTurret, StandsOverTheTipOfAPyramid) {
     building.mOutline = {{-half, -half}, {half, -half}, {half, half}, {-half, half}};
     const FacadeMesh turret = MakeTownHallTurret(building, MakeBuildingMesh(building));
     EXPECT_EQ(FacadeChecks::FaultOf(turret), "");
-    EXPECT_EQ(ChurchChecks::ClosedFaultOf(BodyOfMesh(turret)), "");
+    EXPECT_EQ(ChurchChecks::ClosedFaultOf(ChurchChecks::BodyOfMesh(turret)), "");
     const Bounds bounds = BoundsOfMesh(turret);
     EXPECT_NEAR(bounds.mWest + bounds.mEast, 0.0, kNearM);
     EXPECT_NEAR(bounds.mSouth + bounds.mNorth, 0.0, kNearM);
@@ -861,7 +844,7 @@ void ExpectTurretInTheRoof(const Building& building) {
     ASSERT_EQ(mesh.mRoof, building.mRoof);
     const FacadeMesh turret = MakeTownHallTurret(building, mesh);
     ASSERT_EQ(FacadeChecks::FaultOf(turret), "");
-    ASSERT_EQ(ChurchChecks::ClosedFaultOf(BodyOfMesh(turret)), "");
+    ASSERT_EQ(ChurchChecks::ClosedFaultOf(ChurchChecks::BodyOfMesh(turret)), "");
     const Bounds bounds = BoundsOfMesh(turret);
     double ridgeM = 0.0;
     for (const auto& point : mesh.mPoints) {
