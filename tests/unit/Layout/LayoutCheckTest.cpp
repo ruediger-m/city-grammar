@@ -277,6 +277,25 @@ Layout WithDistrict1East(std::int64_t gapGu) {
     return layout;
 }
 
+// The example with a Phase 2 that makes a District, 100 m deep north of street 0, from `westM` to
+// `eastM` east of it for each pair in `spans`, in that order. District 1 reaches 180 m east.
+Layout WithPhase2Districts(const std::vector<std::pair<std::int64_t, std::int64_t>>& spans) {
+    Layout layout = Example();
+    layout.mPhases.push_back({.mEra = "Contemporary", .mRank = "small_town"});
+    for (const auto& [westM, eastM] : spans) {
+        layout.mDistricts.push_back({.mOutline = {RectangleM(westM, 0, eastM, 100)},
+                                     .mEra = "Contemporary",
+                                     .mDistrictKind = "Villas",
+                                     .mPhase = 2});
+    }
+    return layout;
+}
+
+// The line that CheckLayout writes for District `index`, which is apart.
+std::string Apart(int index) {
+    return std::format("District {} isn't connected to the Districts of the earlier Phases", index);
+}
+
 // The example with block 5 added east of the Settlement, 250 m wide and 200 m deep, so 5 ha, and
 // then `moreGu` grid units wider.
 Layout WithA5HaBlock(std::int64_t moreGu, std::optional<AmenityKind> amenity) {
@@ -795,22 +814,78 @@ TEST(LayoutCheck, FindsBlocksThatOverlapAndLetsThemOverlapByFourGridUnits) {
     EXPECT_EQ(Mistakes(overlapping((2 * kRoundingGu) + 1)), Lines{"Block 1 and Block 4 overlap"});
 }
 
-TEST(LayoutCheck, LetsAPhaseTouchTheEarlierOnesUpToTwoGridUnitsAway) {
+TEST(LayoutCheck, LetsADistrictTouchAnEarlierPhaseUpToTwoGridUnitsAway) {
     EXPECT_EQ(Mistakes(WithDistrict1East(0)), Lines{});
     EXPECT_EQ(Mistakes(WithDistrict1East(kRoundingGu)), Lines{});
     EXPECT_EQ(Mistakes(WithDistrict1East(kRoundingGu + 1)),
-              Lines{"Phase 1 doesn't touch the Districts of the earlier Phases"});
+              Lines{"District 1 isn't connected to the Districts of the earlier Phases"});
     EXPECT_EQ(Mistakes(WithDistrict1East(MetresToGu(50.0))),
-              Lines{"Phase 1 doesn't touch the Districts of the earlier Phases"});
+              Lines{"District 1 isn't connected to the Districts of the earlier Phases"});
 }
 
-TEST(LayoutCheck, LetsAPhaseTouchTheEarlierOnesAtAPoint) {
+TEST(LayoutCheck, LetsADistrictTouchAnEarlierPhaseAtAPoint) {
     Layout layout = Example();
     layout.mDistricts[1].mOutline = {RectangleM(100, 100, 180, 180)};
     EXPECT_EQ(Mistakes(layout), Lines{});
     // Moved 3 grid units north-east, it doesn't touch any more.
     layout.mDistricts[1].mOutline[0] = Moved(layout.mDistricts[1].mOutline[0], 3, 3);
-    EXPECT_EQ(Mistakes(layout), Lines{"Phase 1 doesn't touch the Districts of the earlier Phases"});
+    EXPECT_EQ(Mistakes(layout),
+              Lines{"District 1 isn't connected to the Districts of the earlier Phases"});
+}
+
+TEST(LayoutCheck, LetsADistrictReachAnEarlierPhaseThroughOneOtherOfItsPhase) {
+    // District 2 touches District 1, and District 3 only District 2.
+    EXPECT_EQ(Mistakes(WithPhase2Districts({{180, 260}, {260, 340}})), Lines{});
+    EXPECT_EQ(Mistakes(WithPhase2Districts({{260, 340}, {180, 260}})), Lines{});
+}
+
+TEST(LayoutCheck, LetsADistrictReachAnEarlierPhaseThroughTwoOthersOfItsPhaseInAnyOrder) {
+    // Only the District from 180 m east touches District 1, and the others lie in a row beyond.
+    std::vector<std::pair<std::int64_t, std::int64_t>> spans{{180, 260}, {260, 340}, {340, 420}};
+    int orders = 0;
+    do {
+        EXPECT_EQ(Mistakes(WithPhase2Districts(spans)), Lines{});
+        ++orders;
+    } while (std::ranges::next_permutation(spans).found);
+    EXPECT_EQ(orders, 6);
+}
+
+TEST(LayoutCheck, FindsOnlyTheDistrictOfAPhaseThatLiesApart) {
+    // District 2 touches District 1, and District 3 lies 40 m beyond it.
+    EXPECT_EQ(Mistakes(WithPhase2Districts({{180, 260}, {300, 380}})), Lines{Apart(3)});
+    EXPECT_EQ(Mistakes(WithPhase2Districts({{300, 380}, {180, 260}})), Lines{Apart(2)});
+}
+
+TEST(LayoutCheck, FindsDistrictsThatTouchEachOtherButNothingOlder) {
+    EXPECT_EQ(Mistakes(WithPhase2Districts({{300, 380}, {380, 460}})), (Lines{Apart(2), Apart(3)}));
+}
+
+TEST(LayoutCheck, FindsADistrictThatOnlyALaterPhaseConnects) {
+    // District 2, of Phase 2, lies 80 m east of District 1. District 3, of Phase 3, fills the gap.
+    Layout layout = WithPhase2Districts({{260, 340}});
+    layout.mPhases.push_back({.mEra = "Contemporary", .mRank = "middle_sized_town"});
+    layout.mDistricts.push_back({.mOutline = {RectangleM(180, 0, 260, 100)},
+                                 .mEra = "Contemporary",
+                                 .mDistrictKind = "Villas",
+                                 .mPhase = 3});
+    EXPECT_EQ(Mistakes(layout), Lines{Apart(2)});
+}
+
+TEST(LayoutCheck, LetsTwoDistrictsOfAPhaseTouchUpToTwoGridUnitsApart) {
+    // District 2 touches District 1, and District 3's west edge moves `gapGu` east of District 2.
+    const auto apart = [](std::int64_t gapGu) {
+        Layout layout = WithPhase2Districts({{180, 260}, {260, 340}});
+        Ring& outline = layout.mDistricts[3].mOutline[0];
+        for (GridPoint& point : outline) {
+            if (point.mEast == MetresToGu(260.0)) {
+                point.mEast += gapGu;
+            }
+        }
+        return layout;
+    };
+    EXPECT_EQ(Mistakes(apart(0)), Lines{});
+    EXPECT_EQ(Mistakes(apart(kRoundingGu)), Lines{});
+    EXPECT_EQ(Mistakes(apart(kRoundingGu + 1)), Lines{Apart(3)});
 }
 
 TEST(LayoutCheck, LetsTheFirstPhaseStandAlone) {
