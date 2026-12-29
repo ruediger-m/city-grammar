@@ -48,7 +48,7 @@ A **District Kind** is one pattern that an Era builds, such as villages or dense
 
 A Rule File is a [TOML](https://toml.io) file: plain text, with a name, `=` and a value on each line. Any text editor opens it. A `#` starts a comment, which the program skips. The rules themselves are short texts in quotation marks, in a small notation of their own: [The notation of the rules](#the-notation-of-the-rules) explains it.
 
-What the program carries out today: it grows the first **Phase** of a Settlement, with the techniques `grown_lanes` and `parallel_streets` for its streets. So only the Pre-industrial Rule File makes a whole Settlement yet. The other two are read and checked, and their Lots, Placement and Buildings work, but the program can't lay out their streets yet.
+What the program carries out today: it grows the first **Phase** of a Settlement, with the techniques `grown_lanes` and `parallel_streets` for its streets. So only the Pre-industrial Rule File makes a whole Settlement yet. The other two are read and checked, and their Lots, Placement and Buildings work, but the program can't lay out their streets yet. The Lots of `village_edge` don't work either: [Techniques](#techniques) says why.
 
 #### A first change
 
@@ -111,7 +111,7 @@ A key that the program doesn't know is a mistake, and the program names the key 
 
 ##### `format` and `era`
 
-`format` is the version of the language. It is the whole number 1, and it comes first. Without it, the program reads nothing else.
+`format` is the version of the language. It is the whole number 1, at the top of the file. Without it, the program reads nothing else.
 
 `era` is the name of the Era, a text. A Settlement asks for an Era by this name.
 
@@ -149,7 +149,7 @@ The table of a District Kind has its name, such as `[village]`. Its name is free
 | `based_on` | Another District Kind that it takes everything over from. | It takes nothing over. |
 | `belongs` | When it is picked, and for what share. | It is only built where a person names it. |
 | `main_buildings_per_100_m` | How many **Main Buildings** fit on 100 m of street front. | The program can't grow it: it says the key is missing. |
-| `main_buildings_per_hectare` | How many Main Buildings fit on a hectare of **Blocks**. It is read, but has no effect yet. | — |
+| `main_buildings_per_hectare` | How many Main Buildings fit on a hectare of **Blocks**. It is read, but the program can't grow a District Kind with it yet: it says that `main_buildings_per_100_m` is missing. | — |
 | `choices` | Results picked by chance. | It has none. |
 | `streets` | How its streets are laid out. | The program can't grow it. |
 | `lots` | How its Blocks are cut into **Lots**. | The program can't cut its Blocks. |
@@ -229,13 +229,13 @@ Where a choice may be named:
 |---|---|
 | `belongs` and `amenities` | None. |
 | `streets` | Those per `district`. |
-| `lots` | All but those per `building`. Some values are worked out before a Lot is cut, and those can't name a choice per `lot` or `pair` either: see [Techniques](#techniques). |
+| `lots` | All but those per `building`, and fewer for some values: see [Techniques](#techniques). |
 | The keys of `placement`, such as `storeys` | All but those per `building`, so that all buildings of a Lot can agree. `storeys_at_most` names none. |
 | The rules, and the keys of `buildings` | All. |
 
 ###### `streets`
 
-`streets` says how the streets of the District Kind are laid out. Its key `technique` names a technique, and the other keys are its values. The program doesn't check them when it reads the file. [Techniques](#techniques) lists each technique and its values.
+`streets` says how the streets of the District Kind are laid out. Its key `technique` names a technique, and the other keys are its values. [Techniques](#techniques) lists each technique and its values.
 
 ```toml
 technique = "grown_lanes"
@@ -250,7 +250,7 @@ A value of `streets` or `lots` is a number, a calculation, the bare name of a Sl
 
 ###### `lots`
 
-`lots` says how Blocks are cut into Lots. It is built like `streets`, and can ask the facts of Lots. Its key `leftover` says what happens to land that no Lot takes: `green`, `join` or `cut`. Only `green` is carried out so far: it leaves the land as green open land.
+`lots` says how Blocks are cut into Lots. It is built like `streets`, and can ask the facts of Lots. Its key `leftover` says what happens to land that no Lot takes: [Techniques](#techniques) has its words.
 
 ```toml
 technique = "nearest_front"
@@ -770,7 +770,7 @@ Their values:
 | `semi_detached` | `strips` | Not carried out yet: `strips` refuses it. |
 | `semi_detached_share` | `strips` | Not carried out yet: `strips` refuses it. |
 | `small_apartment_building` | `strips` | Not carried out yet: `strips` refuses it. |
-| `leftover` | `nearest_front`, `strips` | What happens to land that no Lot takes: `green`, `join` or `cut`. Only `green` is carried out. It is needed. |
+| `leftover` | `nearest_front`, `strips` | What happens to land that no Lot takes: `green`, `join` or `cut`. Only `green` is carried out: it leaves the land as green open land. It is needed. |
 
 `corner_width`, and with `strips` every value, is worked out before the Lots are cut. So it can't name a choice per `building`, `lot` or `pair`, and can't have a `chance`.
 
