@@ -62,15 +62,6 @@ std::int64_t AddSaturated(std::int64_t a, std::int64_t b) noexcept {
     return a + b;
 }
 
-// The cases of the key `key` of `technique`, or none.
-const Cases<Value>* ValueOf(const std::optional<Technique>& technique, std::string_view key) {
-    if (!technique.has_value()) {
-        return nullptr;
-    }
-    const auto found = std::ranges::find(technique->mValues, key, &TechniqueValue::mKey);
-    return found != technique->mValues.end() ? &found->mValue : nullptr;
-}
-
 // Whether a case of `cases` gives the word `word`, as a word or as a result of a choice it names.
 bool CanBeWord(const Cases<Value>* cases, const DistrictKind& kind, std::string_view word) {
     if (cases == nullptr) {
@@ -96,7 +87,7 @@ bool CanBeWord(const Cases<Value>* cases, const DistrictKind& kind, std::string_
 // The technique of the streets of `kind` that keeps it to the first Phase, `grown_lanes` or
 // `parallel_streets`, or empty.
 std::string_view FirstPhaseTechnique(const DistrictKind& kind) {
-    const Cases<Value>* technique = ValueOf(kind.mStreets, "technique");
+    const Cases<Value>* technique = CasesOf(kind.mStreets, "technique");
     for (const std::string_view word : {"grown_lanes", "parallel_streets"}) {
         if (CanBeWord(technique, kind, word)) {
             return word;
@@ -141,7 +132,7 @@ Result<void> CheckFirstPhaseSize(const DistrictKind& kind, std::int64_t mainBuil
         }
         return {};
     }
-    if (!CanBeWord(ValueOf(kind.mStreets, "centre"), kind, "crossing")) {
+    if (!CanBeWord(CasesOf(kind.mStreets, "centre"), kind, "crossing")) {
         if (mainBuildings < kFewestMainBuildings ||
             mainBuildings > kMostMainBuildingsOfVillageWithoutCrossing) {
             return Mistake(std::format("The first Phase asks for {} Main Buildings, but the "

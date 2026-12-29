@@ -67,14 +67,6 @@ Unexpected Mistake(std::string message) {
     return Unexpected(Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(message)});
 }
 
-const Cases<Value>* Find(const std::optional<Technique>& technique, std::string_view key) noexcept {
-    if (!technique.has_value()) {
-        return nullptr;
-    }
-    const auto found = std::ranges::find(technique->mValues, key, &TechniqueValue::mKey);
-    return found == technique->mValues.end() ? nullptr : &found->mValue;
-}
-
 // What Growth reads from the Rule File.
 struct GrowthValues {
     CentreForm mForm = CentreForm::Road;
@@ -88,7 +80,7 @@ class ValueReader {
 public:
     ValueReader(const RuleFile& file, std::size_t kind, std::uint64_t seed, FactValues facts,
                 const Place& place)
-        : mFile(file), mEvaluator(file, kind, seed), mFacts(std::move(facts)), mPlace(place) {}
+        : mEvaluator(file, kind, seed), mFacts(std::move(facts)), mPlace(place) {}
 
     // What the first case of `cases` that applies gives: a number or a word, or none.
     std::optional<NumberOrWord> ResultOf(const Cases<Value>& cases, std::string_view key) {
@@ -96,28 +88,7 @@ public:
         if (!found.has_value()) {
             return std::nullopt;
         }
-        const Value& value = cases[*found].mDo.mValue;
-        switch (value.mKind) {
-        case ValueKind::Number:
-            return value.mNumber;
-        case ValueKind::Calculation:
-            if (const std::optional<double> number =
-                    mEvaluator.Calculate(value.mCalculation, mFacts, mPlace)) {
-                return *number;
-            }
-            return std::nullopt;
-        case ValueKind::Name:
-            if (value.mName.mKind == NameKind::Slider) {
-                return mFile.mSliders[value.mName.mIndex].mValue;
-            }
-            if (value.mName.mKind == NameKind::Choice) {
-                return mEvaluator.ChoiceResult(value.mName.mIndex, mFacts, mPlace);
-            }
-            return std::nullopt;
-        case ValueKind::Word:
-            return value.mWord;
-        }
-        return std::nullopt;
+        return mEvaluator.ValueResult(cases[*found].mDo.mValue, mFacts, mPlace);
     }
 
     // What the first case of `cases` that applies calculates, or none.
@@ -135,7 +106,6 @@ public:
     }
 
 private:
-    const RuleFile& mFile;
     Evaluator mEvaluator;
     FactValues mFacts;
     Place mPlace;
@@ -177,8 +147,8 @@ Result<GrowthValues> ReadValues(const ResolvedPhase& phase, const RuleFile& file
         file, phase.mDistrictKind, seed,
         EverywhereFacts(phase.mRank, phase.mRegion, static_cast<double>(phase.mMainBuildings)),
         place);
-    const Cases<Value>* centre = Find(kind.mStreets, "centre");
-    const Cases<Value>* mainStreet = Find(kind.mStreets, "main_street");
+    const Cases<Value>* centre = CasesOf(kind.mStreets, "centre");
+    const Cases<Value>* mainStreet = CasesOf(kind.mStreets, "main_street");
     if (centre == nullptr || mainStreet == nullptr) {
         return Mistake(std::format("The streets of the District Kind {} lack {}", kind.mName,
                                    centre == nullptr ? "centre" : "main_street"));
