@@ -622,6 +622,30 @@ TEST(CutInTwo, LetsACutGoOnFromAnOlderStreetButNotFromOneAtTooFlatAnAngle) {
     }
 }
 
+TEST(PieceSketch, EndsAStreetAtAnOlderStreetWithin1MetreOfItButNotFurther) {
+    // A street from south to north across a square, 0.9 m and 1.1 m east of where an older street
+    // arrives at the south edge.
+    const StreetPiece square =
+        WithOlder(Rectangle(200.0, 200.0, 12.0), {.mEastM = 100.0, .mNorthM = 0.0}, 0.0, 15.0);
+    const GridPoint older = square.mOlderStreets.front().mPoint;
+    for (const double offM : {0.9, 1.1}) {
+        SCOPED_TRACE(offM);
+        CityGrammar::Detail::PieceSketch sketch(square);
+        const CityGrammar::Detail::SketchLine line{
+            .mThrough = {.mEastM = 100.0 + offM, .mNorthM = 100.0},
+            .mAlong = {.mEast = 0.0, .mNorth = 1.0}};
+        ASSERT_TRUE(sketch.AddStreet(sketch.PieceRegion(), line, 15.0).has_value());
+        const PieceStreets finished = sketch.Finish();
+        ASSERT_EQ(finished.mStreets.size(), 1U);
+        const GridPoint south = finished.mStreets.front().mCentreLine.front();
+        const CityGrammar::Detail::EdgePoint expected{
+            .mEdge = 0,
+            .mPoint = offM < 1.0 ? older : ToGrid({.mEastM = 100.0 + offM, .mNorthM = 0.0})};
+        EXPECT_EQ(south, expected.mPoint);
+        EXPECT_NE(std::ranges::find(finished.mEdgePoints, expected), finished.mEdgePoints.end());
+    }
+}
+
 // ---- The direction
 
 TEST(BestLongSide, PicksADirectionOtherThanThatOfTheLongestEdgeWhereItLeavesFewerPointedBlocks) {
