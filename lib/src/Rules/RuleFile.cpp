@@ -6,6 +6,7 @@
 #include "Rules/Notation.hpp"
 #include "Rules/Suggestion.hpp"
 #include "Rules/Tokens.hpp"
+#include "Rules/TomlInput.hpp"
 #include "Rules/Utf8.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -26,7 +27,8 @@
 #include <variant>
 #include <vector>
 
-// lib/CMakeLists.txt sets how toml++ is compiled here: without exceptions (ADR 0002).
+// lib/CMakeLists.txt sets how toml++ is compiled here, as in every file that includes it: without
+// exceptions (ADR 0002).
 #include <toml++/toml.hpp>
 
 namespace CityGrammar::Detail {
@@ -35,13 +37,8 @@ namespace {
 
 // ---- Positions, paths and mistakes --------------------------------------------------------------
 
-std::int32_t ToInt32(std::uint64_t value) {
-    constexpr auto kLargest = static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max());
-    return static_cast<std::int32_t>(std::min(value, kLargest));
-}
-
 FilePosition PositionOf(const toml::source_position& position) {
-    return {.mLine = ToInt32(position.line), .mColumn = ToInt32(position.column)};
+    return ToFilePosition(position.line, position.column);
 }
 
 FilePosition PositionOf(const toml::node& node) {
@@ -50,11 +47,6 @@ FilePosition PositionOf(const toml::node& node) {
 
 FilePosition PositionOf(const toml::key& key) {
     return PositionOf(key.source().begin);
-}
-
-bool Before(FilePosition first, FilePosition second) {
-    return first.mLine < second.mLine ||
-           (first.mLine == second.mLine && first.mColumn < second.mColumn);
 }
 
 // The position `columns` characters to the right of `position`.
@@ -452,99 +444,6 @@ struct Text {
     FilePosition mPosition;
     bool mExact = false;
 };
-
-// ---- Keys with too many parts -------------------------------------------------------------------
-
-// The most parts a key may have, such as the 2 of `town.choices`. toml++ makes a table inside a
-// table for each part, without a limit, and walks and destroys them by recursion, so a long key
-// would overflow the stack. No key that a Rule File knows needs more than 4. Together with
-// TOML_MAX_NESTED_VALUES in lib/CMakeLists.txt this bounds how deep the tables nest.
-constexpr std::size_t kMostKeyParts = 16;
-
-// A key with more than kMostKeyParts parts, by its bytes in the file.
-struct LongKey {
-    // Where the key starts.
-    std::size_t mStart = 0;
-    // The dot behind its last part that may be there.
-    std::size_t mCut = 0;
-};
-
-// The byte behind the TOML string whose opening quote stands at `start`, or behind what there is of
-// it when it doesn't end.
-std::size_t EndOfString(std::string_view text, std::size_t start) {
-    constexpr std::size_t kTriple = 3;
-    const char mark = text[start];
-    const std::string triple(kTriple, mark);
-    const bool isTriple = text.substr(start, kTriple) == triple;
-    std::size_t i = start + (isTriple ? kTriple : 1);
-    while (i < text.size()) {
-        if (mark == '"' && text[i] == '\\') {
-            i += 2;
-        } else if (isTriple && text.substr(i, kTriple) == triple) {
-            // Up to two quotes may stand right before the closing three.
-            i += kTriple;
-            for (int extra = 0; extra < 2 && i < text.size() && text[i] == mark; ++extra) {
-                ++i;
-            }
-            return i;
-        } else if (!isTriple && (text[i] == mark || text[i] == '\n')) {
-            return text[i] == mark ? i + 1 : i;
-        } else {
-            ++i;
-        }
-    }
-    return text.size();
-}
-
-// The first key with too many parts, if any. Up to the first mistake of TOML it sees the strings
-// and comments as toml++ does, and toml++ reads nothing behind that mistake.
-std::optional<LongKey> FindLongKey(std::string_view text) {
-    LongKey key;
-    std::size_t dots = 0;
-    // The last character of the key so far that is no space, or a null character before the key.
-    char last = '\0';
-    std::size_t i = 0;
-    while (i < text.size()) {
-        const char c = text[i];
-        if (c == '#') {
-            i = std::min(text.find('\n', i), text.size());
-            continue;
-        }
-        if (std::string_view("[]{}=,\n").find(c) != std::string_view::npos) {
-            last = '\0';
-            dots = 0;
-            ++i;
-            continue;
-        }
-        if (c == ' ' || c == '\t' || c == '\r') {
-            ++i;
-            continue;
-        }
-        if (last == '\0') {
-            key.mStart = i;
-        }
-        if (c == '.') {
-            // Two dots in a row are a mistake that toml++ stops at.
-            dots = last == '.' ? 0 : dots + 1;
-            if (dots == kMostKeyParts) {
-                key.mCut = i;
-                return key;
-            }
-        }
-        last = c;
-        i = c == '"' || c == '\'' ? EndOfString(text, i) : i + 1;
-    }
-    return std::nullopt;
-}
-
-// The position of the character at `byte`.
-FilePosition PositionAt(std::string_view text, std::size_t byte) {
-    const std::string_view before = text.substr(0, byte);
-    const std::size_t lineBreak = before.rfind('\n');
-    const std::size_t lineStart = lineBreak == std::string_view::npos ? 0 : lineBreak + 1;
-    return {.mLine = ToInt32(static_cast<std::uint64_t>(std::ranges::count(before, '\n')) + 1),
-            .mColumn = ToInt32(DecodeUtf8(before.substr(lineStart)).mCodePoints.size() + 1)};
-}
 
 // ---- The reader ---------------------------------------------------------------------------------
 
@@ -1865,28 +1764,17 @@ const Cases<Value>* CasesOf(const std::optional<Technique>& technique,
 }
 
 Result<RuleFile> ReadRuleFile(std::string_view text) noexcept {
-    // toml++ sees nothing of a key with too many parts behind the ones it may have.
-    const std::optional<LongKey> longKey = FindLongKey(text);
-    const toml::parse_result parsed =
-        toml::parse(longKey.has_value() ? text.substr(0, longKey->mCut) : text);
-    std::optional<Error> mistake;
+    const TomlInput input = GuardToml(text);
+    const toml::parse_result parsed = toml::parse(input.mText);
+    std::optional<TomlMistake> parseMistake;
     if (!parsed) {
         const toml::parse_error& error = parsed.error();
-        const FilePosition position = PositionOf(error.source().begin);
-        mistake = Mistake({.mLine = std::max(position.mLine, std::int32_t{1}),
-                           .mColumn = std::max(position.mColumn, std::int32_t{1})},
-                          "", std::format("the file is not valid TOML: {}", error.description()));
+        parseMistake = TomlMistake{
+            .mPosition = PositionOf(error.source().begin),
+            .mMessage = std::format("the file is not valid TOML: {}", error.description())};
     }
-    if (longKey.has_value()) {
-        // A mistake of TOML before the key comes first. One behind its start only says that the
-        // file ends there.
-        const FilePosition start = PositionAt(text, longKey->mStart);
-        if (!mistake.has_value() || !Before({mistake->mLine, mistake->mColumn}, start)) {
-            mistake = Mistake(start, "", std::format("a key has at most {} parts", kMostKeyParts));
-        }
-    }
-    if (mistake.has_value()) {
-        return Unexpected(std::move(*mistake));
+    if (std::optional<TomlMistake> mistake = FirstTomlMistake(input, std::move(parseMistake))) {
+        return Unexpected(Mistake(mistake->mPosition, "", std::move(mistake->mMessage)));
     }
     return FileReader(text, parsed.table()).Read();
 }

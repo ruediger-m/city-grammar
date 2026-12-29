@@ -21,6 +21,9 @@ enum class ErrorCode : std::int32_t {
     /// A Rule File is not valid TOML, or breaks a rule of the Rule File language, and the line,
     /// column and key path say where.
     RuleFileInvalid = 3,
+    /// A Settlement File is not valid TOML, has a mistake in its form, or comes from a version of
+    /// City Grammar that this one is too old to open. The line, column and key path say where.
+    SettlementFileInvalid = 4,
 };
 
 /// The code's name, such as "OutOfRange", for logs and messages. A value that is not one of the

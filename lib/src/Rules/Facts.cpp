@@ -221,8 +221,16 @@ std::string_view RoofName(RoofKind kind) noexcept {
     return RoofNames()[static_cast<std::size_t>(kind)];
 }
 
+std::span<const std::string_view> RankWords() noexcept {
+    return kRanks;
+}
+
 std::string_view RankWord(Rank rank) noexcept {
     return kRanks[static_cast<std::size_t>(rank)];
+}
+
+std::span<const std::string_view> RegionWords() noexcept {
+    return kRegions;
 }
 
 std::string_view RegionWord(Region region) noexcept {
