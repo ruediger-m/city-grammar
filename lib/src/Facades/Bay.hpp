@@ -52,8 +52,8 @@ struct FrameFace {
 /// - Its roof is three triangles in the roof colour, one above each wall, that meet in the middle
 ///   of the bay, on the wall, at the top of the piece. With BayRoof::Flat it is one flat face in
 ///   the roof colour that looks up, at the top of the walls, from them back to the wall. Its foot
-///   is three in `light_trim` below them, that meet 0.4 m below its walls: the only part that may
-///   reach below the piece.
+///   is three triangles in `light_trim` under its walls, that meet 0.4 m below them: the only part
+///   that may reach below the piece.
 /// - Each of its three walls has a window in each storey whose floor `upperFloorsM` holds, made as
 ///   AddWindowAt makes one, in the middle of the wall, leaving 0.12 m free beside it and 1.7 m wide
 ///   at most, with the building's window height and sill. A window that doesn't end 0.15 m below
