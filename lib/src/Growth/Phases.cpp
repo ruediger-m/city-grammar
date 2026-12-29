@@ -28,15 +28,15 @@ namespace {
 
 constexpr std::int64_t kFewestMainBuildings = 20;
 constexpr std::int64_t kMostMainBuildings = 10'000;
-constexpr std::int64_t kMostVillageMainBuildings = 350;
-constexpr std::int64_t kMostVillageWithoutCrossingMainBuildings = 45;
-constexpr std::int64_t kFewestOldTownCentreMainBuildings = 80;
-constexpr std::int64_t kMostOldTownCentreMainBuildings = 200;
+constexpr std::int64_t kMostMainBuildingsOfVillage = 350;
+constexpr std::int64_t kMostMainBuildingsOfVillageWithoutCrossing = 45;
+constexpr std::int64_t kFewestMainBuildingsOfOldTownCentre = 80;
+constexpr std::int64_t kMostMainBuildingsOfOldTownCentre = 200;
 
 // The most Main Buildings of each Rank but big city, which has no limit.
-constexpr std::int64_t kMostVillage = 500;
-constexpr std::int64_t kMostSmallTown = 2'000;
-constexpr std::int64_t kMostMiddleSizedTown = 10'000;
+constexpr std::int64_t kMostMainBuildingsOfRankVillage = 500;
+constexpr std::int64_t kMostMainBuildingsOfRankSmallTown = 2'000;
+constexpr std::int64_t kMostMainBuildingsOfRankMiddleSizedTown = 10'000;
 
 constexpr std::string_view kPreIndustrial = "Pre-industrial";
 
@@ -119,33 +119,34 @@ bool HasMarketSquare(const DistrictKind& kind) {
 Result<void> CheckFirstPhaseSize(const DistrictKind& kind, std::int64_t mainBuildings) {
     const std::string key = PhaseKey(0, "main_buildings");
     if (HasMarketSquare(kind)) {
-        if (mainBuildings < kFewestOldTownCentreMainBuildings ||
-            mainBuildings > kMostOldTownCentreMainBuildings) {
+        if (mainBuildings < kFewestMainBuildingsOfOldTownCentre ||
+            mainBuildings > kMostMainBuildingsOfOldTownCentre) {
             return Mistake(std::format("The first Phase asks for {} Main Buildings, but the old "
                                        "town centre {} has {} to {}.",
-                                       mainBuildings, kind.mName, kFewestOldTownCentreMainBuildings,
-                                       kMostOldTownCentreMainBuildings),
+                                       mainBuildings, kind.mName,
+                                       kFewestMainBuildingsOfOldTownCentre,
+                                       kMostMainBuildingsOfOldTownCentre),
                            key);
         }
         return {};
     }
     if (!CanBeWord(ValueOf(kind.mStreets, "centre"), kind, "crossing")) {
         if (mainBuildings < kFewestMainBuildings ||
-            mainBuildings > kMostVillageWithoutCrossingMainBuildings) {
+            mainBuildings > kMostMainBuildingsOfVillageWithoutCrossing) {
             return Mistake(std::format("The first Phase asks for {} Main Buildings, but the "
                                        "village {}, whose Centre is never a crossing, has {} to "
                                        "{}.",
                                        mainBuildings, kind.mName, kFewestMainBuildings,
-                                       kMostVillageWithoutCrossingMainBuildings),
+                                       kMostMainBuildingsOfVillageWithoutCrossing),
                            key);
         }
         return {};
     }
-    if (mainBuildings < kFewestMainBuildings || mainBuildings > kMostVillageMainBuildings) {
+    if (mainBuildings < kFewestMainBuildings || mainBuildings > kMostMainBuildingsOfVillage) {
         return Mistake(std::format("The first Phase asks for {} Main Buildings, but the village {} "
                                    "has {} to {}.",
                                    mainBuildings, kind.mName, kFewestMainBuildings,
-                                   kMostVillageMainBuildings),
+                                   kMostMainBuildingsOfVillage),
                        key);
     }
     return {};
@@ -204,13 +205,13 @@ Result<void> CheckMainBuildings(const SettlementSettings& settings) {
 } // namespace
 
 Rank RankOfMainBuildings(std::int64_t mainBuildings) noexcept {
-    if (mainBuildings <= kMostVillage) {
+    if (mainBuildings <= kMostMainBuildingsOfRankVillage) {
         return Rank::Village;
     }
-    if (mainBuildings <= kMostSmallTown) {
+    if (mainBuildings <= kMostMainBuildingsOfRankSmallTown) {
         return Rank::SmallTown;
     }
-    if (mainBuildings <= kMostMiddleSizedTown) {
+    if (mainBuildings <= kMostMainBuildingsOfRankMiddleSizedTown) {
         return Rank::MiddleSizedTown;
     }
     return Rank::BigCity;
