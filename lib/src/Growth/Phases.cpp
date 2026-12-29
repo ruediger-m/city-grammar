@@ -163,23 +163,14 @@ Result<void> CheckFirstPhaseSize(const DistrictKind& kind, std::int64_t mainBuil
     return {};
 }
 
-// The facts for everywhere of the Phase at `phase`, for `belongs`. Its District has no place
-// yet, so `centre.distance` is that of the Centre.
-FactValues EverywhereFacts(const SettlementSettings& settings, std::size_t phase, Rank rank) {
-    FactValues facts;
-    facts.Set("rank", std::string(RankWord(rank)));
-    facts.Set("region", std::string(RegionWord(settings.mRegion)));
-    facts.Set("centre.distance", 0.0);
-    facts.Set("phase.main_buildings", static_cast<double>(settings.mPhases[phase].mMainBuildings));
-    return facts;
-}
-
 // The District Kind of `file` that the Phase at `phase` builds, picked by the shares of
 // `belongs`. The kinds are taken in file order, and the roll belongs to the Phase (ADR 0001).
 Result<std::size_t> PickDistrictKind(const SettlementSettings& settings, std::size_t phase,
                                      const RuleFile& file, Rank rank) {
     const std::optional<std::size_t> picked =
-        PickBelongs(file, EverywhereFacts(settings, phase, rank),
+        PickBelongs(file,
+                    EverywhereFacts(rank, settings.mRegion,
+                                    static_cast<double>(settings.mPhases[phase].mMainBuildings)),
                     Hash(settings.mSeed, StreamId::DistrictKind, phase));
     if (picked.has_value()) {
         return *picked;
@@ -214,6 +205,15 @@ Result<void> CheckMainBuildings(const SettlementSettings& settings) {
 }
 
 } // namespace
+
+FactValues EverywhereFacts(Rank rank, Region region, double mainBuildings) {
+    FactValues facts;
+    facts.Set("rank", std::string(RankWord(rank)));
+    facts.Set("region", std::string(RegionWord(region)));
+    facts.Set("centre.distance", 0.0);
+    facts.Set("phase.main_buildings", mainBuildings);
+    return facts;
+}
 
 Rank RankOfMainBuildings(std::int64_t mainBuildings) noexcept {
     if (mainBuildings <= kMostMainBuildingsOfRankVillage) {
@@ -303,7 +303,9 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
         resolved.push_back({.mEra = file->mEra,
                             .mRuleFile = static_cast<std::size_t>(file - ruleFiles.begin()),
                             .mDistrictKind = kind,
-                            .mRank = rank});
+                            .mRank = rank,
+                            .mMainBuildings = asked.mMainBuildings,
+                            .mRegion = settings.mRegion});
     }
     return resolved;
 }

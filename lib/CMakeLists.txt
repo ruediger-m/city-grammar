@@ -73,6 +73,12 @@ target_sources(
         src/Ground/GroundMesh.hpp
         src/Ground/Trees.cpp
         src/Ground/Trees.hpp
+        src/Growth/CentreForms.cpp
+        src/Growth/CentreForms.hpp
+        src/Growth/Directions.cpp
+        src/Growth/Directions.hpp
+        src/Growth/Growth.cpp
+        src/Growth/Growth.hpp
         src/Growth/Phases.cpp
         src/Growth/Phases.hpp
         src/Layout/Layout.hpp
