@@ -3,7 +3,6 @@
 #include "Geometry/Grid.hpp"
 #include "HandMadeLots.hpp"
 #include "Layout/Layout.hpp"
-#include "Layout/StreetLand.hpp"
 
 #include <gtest/gtest.h>
 
@@ -18,8 +17,6 @@ using CityGrammar::Detail::CornerEdges;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::FrameOfLot;
 using CityGrammar::Detail::LooksAtStreet;
-using CityGrammar::Detail::MiddleInsideLand;
-using CityGrammar::Detail::MiddleOnLand;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::StreetEdges;
@@ -95,26 +92,6 @@ TEST(LotFrame, FindsTheEdgesAtAStreetInRingOrderAndTakesTheLongestAsTheFront) {
     EXPECT_EQ(frame->mFrontEdge, 3U);
     EXPECT_FALSE(FrameOfLot(outline, std::vector<std::size_t>{}).has_value());
     EXPECT_TRUE(StreetEdges(outline, std::vector<Ring>{}).empty());
-}
-
-TEST(LotFrame, TellsAMiddleOnLandWithItsEdgesFromOneInsideIt) {
-    // A square of 10 m with a hole of 4 m, the hole clockwise, and an island of 2 m in the hole.
-    Ring hole = RectangleM(3, 3, 7, 7);
-    std::ranges::reverse(hole);
-    const Rings land = {RectangleM(0, 0, 10, 10), hole, RectangleM(4, 4, 6, 6)};
-    // Inside the land, on its outer edge, on the hole's edge, in the hole, on the island and on its
-    // edge, and outside.
-    const std::vector<std::pair<Ring, std::pair<bool, bool>>> cases = {
-        {{AtM(1, 1), AtM(2, 1)}, {true, true}},     {{AtM(1, 0), AtM(2, 0)}, {true, false}},
-        {{AtM(3, 4), AtM(3, 5)}, {true, false}},    {{AtM(3.5, 4), AtM(3.5, 5)}, {false, false}},
-        {{AtM(5, 5), AtM(5, 5)}, {true, true}},     {{AtM(4, 5), AtM(4, 5)}, {true, false}},
-        {{AtM(11, 1), AtM(12, 1)}, {false, false}},
-    };
-    for (std::size_t i = 0; i < cases.size(); ++i) {
-        const auto& [edge, expected] = cases[i];
-        EXPECT_EQ(MiddleOnLand(land, edge[0], edge[1]), expected.first) << "case " << i;
-        EXPECT_EQ(MiddleInsideLand(land, edge[0], edge[1]), expected.second) << "case " << i;
-    }
 }
 
 TEST(LotFrame, SeesTheStreetFromAWallAcrossNothingButOpenLandOfItsLot) {

@@ -60,6 +60,7 @@ add_executable(
     unit/Layout/LayoutHashTest.cpp
     unit/Layout/LayoutMeasuresTest.cpp
     unit/Layout/LotsFactsTest.cpp
+    unit/Layout/RoundingTest.cpp
     unit/Layout/StoreysCheckTest.cpp
     unit/Layout/StreetLandTest.cpp
     unit/LegendTest.cpp
