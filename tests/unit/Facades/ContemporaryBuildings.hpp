@@ -150,10 +150,12 @@ inline BuildingLook LookOf(const RuleFile& file, const Shown& shown) {
 }
 
 /// The place of attempt `attempt` at the building to show numbered `index`: ShippedBuildings'
-/// CasePlace, on a Lot of its own, so that a Choice per Lot or per Pair is rolled again too.
+/// CasePlace, on a Lot of its own, so that a Choice per Lot or per Pair is rolled again too. The
+/// building is its Block and the attempt its Lot, so that no two attempts share coordinates.
 inline Place AttemptPlace(std::size_t index, std::size_t attempt) {
     Place place = ShippedBuildings::CasePlace(index, attempt);
-    place.mLot = (index << 8U) + attempt;
+    place.mBlock = index;
+    place.mLot = attempt;
     return place;
 }
 
