@@ -23,7 +23,7 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-constexpr double kHundred = 100.0;
+constexpr double kMostPercent = 100.0;
 
 // Whether `a` and `b` are the same place in the file.
 bool SamePlace(FilePosition a, FilePosition b) {
@@ -142,9 +142,9 @@ private:
 
     void CheckKind(const DistrictKind& kind) {
         const DistrictKind* base = BaseOf(kind);
-        const auto section = [&](const std::optional<Technique>& technique,
-                                 const std::optional<Technique>* baseTechnique,
-                                 TechniqueSection which) {
+        const auto checkSection = [&](const std::optional<Technique>& technique,
+                                      const std::optional<Technique>* baseTechnique,
+                                      TechniqueSection which) {
             const std::string_view name = SectionName(which);
             if (!technique.has_value()) {
                 Report(kind.mPosition, Join(kind.mName, name),
@@ -162,9 +162,9 @@ private:
                                              (*baseTechnique)->mValues.front().mPosition);
             CheckTechnique(kind, takenOver ? *base : kind, *technique, which);
         };
-        section(kind.mStreets, base != nullptr ? &base->mStreets : nullptr,
-                TechniqueSection::Streets);
-        section(kind.mLots, base != nullptr ? &base->mLots : nullptr, TechniqueSection::Lots);
+        checkSection(kind.mStreets, base != nullptr ? &base->mStreets : nullptr,
+                     TechniqueSection::Streets);
+        checkSection(kind.mLots, base != nullptr ? &base->mLots : nullptr, TechniqueSection::Lots);
 
         if (kind.mStoreys.empty()) {
             Report(kind.mPosition, Join(kind.mName, "placement.storeys"),
@@ -290,7 +290,7 @@ private:
             return std::format("{}`{}` is {}, not a number", what, key.mKey, WhatItIs(key));
         }
         const bool tooLow = key.mAboveLowest ? !(number > key.mLowest) : !(number >= key.mLowest);
-        const bool tooHigh = key.mKind == TechniqueValueKind::Percentage && number > kHundred;
+        const bool tooHigh = key.mKind == TechniqueValueKind::Percentage && number > kMostPercent;
         if (tooLow || tooHigh) {
             return std::format("{}`{}` is {}, not {}", what, key.mKey, WhatItIs(key), number);
         }
