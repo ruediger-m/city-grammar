@@ -480,12 +480,17 @@ TEST(PreIndustrialBuildings, MakesEveryBuildingOfTheToolClosedWithOnlyGoodTriang
                 continue;
             }
             if (shown.mChurch.has_value()) {
+                // Only the bodies that MakeChurchBodies calls closed have to be; each church has
+                // some.
+                int closedBodies = 0;
                 for (const ChurchBody& body : CityGrammar::Detail::MakeChurchBodies(
                          PreIndustrialBuildings::ChurchOf(*file, shown), detail)) {
                     if (body.mClosed) {
                         EXPECT_EQ(ChurchChecks::ClosedFaultOf(body), "") << shown.mName;
+                        ++closedBodies;
                     }
                 }
+                EXPECT_GT(closedBodies, 0) << shown.mName;
             } else {
                 // The walls and roof alone, which are closed but at the bottom of the walls, and
                 // the turret on its own, closed but at its bottom.
