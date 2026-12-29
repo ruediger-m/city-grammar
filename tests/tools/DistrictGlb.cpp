@@ -36,6 +36,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -47,6 +48,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -80,20 +82,30 @@ constexpr double kBlocksDownM = 0.02;
 const CityGrammar::Rgb8 kStreetColour{.mRed = 0x8C, .mGreen = 0x8C, .mBlue = 0x88};
 const CityGrammar::Rgb8 kBlockColour{.mRed = 0xA9, .mGreen = 0xC2, .mBlue = 0x8E};
 
-// Counts the records that say how many roofs were simpler, and prints every record.
-class CountingSink final : public CityGrammar::LogSink {
+// Keeps the number of buildings that got a simpler roof, from the one record that
+// MakeBuildingObjects logs then, which begins with it. Other records count for nothing.
+class SimplerRoofsSink final : public CityGrammar::LogSink {
 public:
     [[nodiscard]] CityGrammar::LogLevel HighestLevel() const noexcept override {
         return CityGrammar::LogLevel::Info;
     }
     void Write(const CityGrammar::LogRecord& record) noexcept override {
-        mLast = std::string(record.mMessage);
+        const std::string_view message = record.mMessage;
+        if (message.find("simpler roof") == std::string_view::npos) {
+            return;
+        }
+        std::size_t count = 0;
+        const auto [end, error] =
+            std::from_chars(message.data(), message.data() + message.size(), count);
+        if (error == std::errc{}) {
+            mSimplerRoofs = count;
+        }
     }
-    // The number at the start of the last record, 0 without one.
-    [[nodiscard]] std::size_t SimplerRoofs() const { return mLast.empty() ? 0 : std::stoul(mLast); }
+    // The number of the last such record, 0 without one.
+    [[nodiscard]] std::size_t SimplerRoofs() const noexcept { return mSimplerRoofs; }
 
 private:
-    std::string mLast;
+    std::size_t mSimplerRoofs = 0;
 };
 
 // The District Kind's District, built, with its file.
@@ -368,7 +380,7 @@ void Stats(const District& district) {
         std::array<long long, 2> milliseconds{};
         std::size_t objects = 0;
         std::size_t triangles = 0;
-        CountingSink sink;
+        SimplerRoofsSink sink;
         for (std::size_t i = 0; i < 2; ++i) {
             CityGrammar::ThreadPool pool(i == 0 ? 1 : 8);
             const auto start = std::chrono::steady_clock::now();
