@@ -260,8 +260,8 @@ city_grammar_compiler_settings(city-grammar-additions-glb)
 # city-grammar-old-houses-glb <file.glb> [pictures <beginning>].
 add_executable(
     city-grammar-old-houses-glb tools/OldHousesGlb.cpp tools/FacadeTools.hpp
-        unit/Facades/PreIndustrialBuildings.hpp unit/Facades/ExampleChurches.hpp
-        unit/Buildings/ExampleBuildings.hpp
+        unit/Facades/PreIndustrialBuildings.hpp unit/Facades/WholeBuildings.hpp
+        unit/Facades/ExampleChurches.hpp unit/Buildings/ExampleBuildings.hpp
 )
 target_include_directories(city-grammar-old-houses-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-old-houses-glb PRIVATE city-grammar-internal)

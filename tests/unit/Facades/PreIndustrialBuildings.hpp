@@ -13,6 +13,7 @@
 #include "Rules/RuleFile.hpp"
 #include "unit/Buildings/ExampleBuildings.hpp"
 #include "unit/Facades/ExampleChurches.hpp"
+#include "unit/Facades/WholeBuildings.hpp"
 #include "unit/Roofs/SkeletonOutlines.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -74,11 +75,7 @@ inline std::size_t KindIndex(const RuleFile& file, std::string_view name) {
     return static_cast<std::size_t>(found - file.mDistrictKinds.begin());
 }
 
-/// The place of the building numbered `number`, whose key is its own.
-inline Place BuildingPlace(std::size_t number) {
-    const std::uint64_t key = CityGrammar::Detail::KeyOfRepeatedPart(0, 0, number);
-    return Place{.mBuilding = key, .mPiece = key};
-}
+using WholeBuildings::BuildingPlace;
 
 /// What a building to show is.
 enum class Group : std::uint8_t {
@@ -128,14 +125,21 @@ struct Asked {
     double mGapAfterM = 5.0;
 };
 
-/// The facts of Placement that `asked` has, in a small town.
-inline FactValues PlacementFacts(const Asked& asked) {
+/// The facts of the Settlement and the street that Placement and Buildings share: a small town,
+/// at a main street.
+inline FactValues SettlementFacts() {
     FactValues facts;
     facts.Set("rank", std::string("small_town"));
     facts.Set("region", std::string("centre_and_south"));
     facts.Set("centre.distance", 60.0);
     facts.Set("phase.main_buildings", 120.0);
     facts.Set("street.main", true);
+    return facts;
+}
+
+/// The facts of Placement that `asked` has, in a small town.
+inline FactValues PlacementFacts(const Asked& asked) {
+    FactValues facts = SettlementFacts();
     facts.Set("street.width", 9.0);
     facts.Set("lot.width", asked.mWidthM);
     facts.Set("lot.depth", 32.0);
@@ -145,12 +149,7 @@ inline FactValues PlacementFacts(const Asked& asked) {
 
 /// The facts of Buildings for a whole building with `values`, as `asked`.
 inline FactValues BuildingFacts(const Asked& asked, const BuildingValues& values) {
-    FactValues facts;
-    facts.Set("rank", std::string("small_town"));
-    facts.Set("region", std::string("centre_and_south"));
-    facts.Set("centre.distance", 60.0);
-    facts.Set("phase.main_buildings", 120.0);
-    facts.Set("street.main", true);
+    FactValues facts = SettlementFacts();
     facts.Set("building.storeys", static_cast<double>(values.mStoreys));
     facts.Set("building.eaves_height", values.mEavesHeightM);
     facts.Set("building.corner", false);
@@ -334,14 +333,19 @@ inline BuildingLook LookOf(const RuleFile& file, const Shown& shown) {
                                                     shown.mFacts, shown.mPlace);
 }
 
+/// The church of `shown`, which is one, with the look of its rules in `file`.
+inline Church ChurchOf(const RuleFile& file, const Shown& shown) {
+    Church church = *shown.mChurch;
+    church.mLook = LookOf(file, shown);
+    return church;
+}
+
 /// The mesh of `shown` in `detail`, by the rules of its District Kind in `file`, with a new
 /// Evaluator: MakeWholeBuilding's, or MakeChurch's with the look of its rules for a church. Or the
 /// mistake of MakeWholeBuilding.
 inline Result<FacadeMesh> MeshOf(const RuleFile& file, const Shown& shown, LevelOfDetail detail) {
     if (shown.mChurch.has_value()) {
-        Church church = *shown.mChurch;
-        church.mLook = LookOf(file, shown);
-        return CityGrammar::Detail::MakeChurch(church, detail);
+        return CityGrammar::Detail::MakeChurch(ChurchOf(file, shown), detail);
     }
     const std::size_t kind = KindIndex(file, shown.mKind);
     Evaluator evaluator(file, kind, kSeed);

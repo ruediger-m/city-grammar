@@ -158,12 +158,12 @@ std::vector<int> WindowsPerStorey(const FacadeMesh& simpler, const Shown& shown)
 
 // The doors and gateways of the wall that looks south: the width of each, in metres, as the
 // level `simpler` shows them.
-std::vector<double> DoorWidths(const FacadeMesh& simpler) {
-    std::vector<double> widths;
+std::vector<double> DoorWidthsM(const FacadeMesh& simpler) {
+    std::vector<double> widthsM;
     for (const Seen& door : SouthFacesOf(simpler, Colour("door"))) {
-        widths.push_back(std::round((door.mRightM - door.mLeftM) * 100.0) / 100.0);
+        widthsM.push_back(std::round((door.mRightM - door.mLeftM) * 100.0) / 100.0);
     }
-    return widths;
+    return widthsM;
 }
 
 // The building of PreIndustrialBuildings::All called `name`.
@@ -326,7 +326,7 @@ TEST(PreIndustrialBuildings, GivesAHouseItsColoursWindowsInEachStoreyAndItsDoor)
     EXPECT_TRUE(std::ranges::any_of(
         mesh->mParts, [](const FacadePart& part) { return part.mColour == Colour("timber"); }));
     EXPECT_EQ(WindowsPerStorey(*mesh, *house), (std::vector<int>{6, 7}));
-    EXPECT_EQ(DoorWidths(*mesh), (std::vector<double>{1.55}));
+    EXPECT_EQ(DoorWidthsM(*mesh), (std::vector<double>{1.55}));
 }
 
 TEST(PreIndustrialBuildings, GivesABarnAndAStableTheirColoursWindowsAndAGatewayOrADoor) {
@@ -335,7 +335,7 @@ TEST(PreIndustrialBuildings, GivesABarnAndAStableTheirColoursWindowsAndAGatewayO
     const std::vector<Shown> all = PreIndustrialBuildings::All(*file);
     // A barn 32 m long: three windows about 4 m apart on each side of the gateway in its middle.
     // A stable 17 m long: one window on each side of the door in its middle.
-    for (const auto& [name, walls, windows, door] :
+    for (const auto& [name, walls, windows, doorM] :
          {std::tuple{"barn of a farm", "sand", 6, 3.2},
           std::tuple{"stable along the courtyard", "brown_wood", 2, 1.6}}) {
         SCOPED_TRACE(name);
@@ -350,7 +350,7 @@ TEST(PreIndustrialBuildings, GivesABarnAndAStableTheirColoursWindowsAndAGatewayO
         const std::optional<FacadeMesh> mesh = Made(*file, *building, LevelOfDetail::Simpler);
         ASSERT_TRUE(mesh.has_value());
         EXPECT_EQ(WindowsPerStorey(*mesh, *building), (std::vector<int>{windows}));
-        EXPECT_EQ(DoorWidths(*mesh), (std::vector<double>{door}));
+        EXPECT_EQ(DoorWidthsM(*mesh), (std::vector<double>{doorM}));
     }
 }
 
@@ -372,7 +372,7 @@ TEST(PreIndustrialBuildings,
     ASSERT_TRUE(mesh.has_value());
     EXPECT_EQ(WindowsPerStorey(*mesh, *shed), (std::vector<int>{0}));
     EXPECT_EQ(Fact(*shed, "building.ground_floor_height"), 2.3);
-    EXPECT_EQ(DoorWidths(*mesh), (std::vector<double>{}));
+    EXPECT_EQ(DoorWidthsM(*mesh), (std::vector<double>{}));
 }
 
 TEST(PreIndustrialBuildings, GivesTheTownHallRoseWallsLargerWindowsAndADoorButNoTimberOrShutters) {
@@ -391,7 +391,7 @@ TEST(PreIndustrialBuildings, GivesTheTownHallRoseWallsLargerWindowsAndADoorButNo
     ASSERT_TRUE(mesh.has_value());
     // 12 m: two windows on each side of the door, and six above.
     EXPECT_EQ(WindowsPerStorey(*mesh, *hall), (std::vector<int>{4, 6}));
-    EXPECT_EQ(DoorWidths(*mesh), (std::vector<double>{1.55}));
+    EXPECT_EQ(DoorWidthsM(*mesh), (std::vector<double>{1.55}));
     for (const FacadePart& part : mesh->mParts) {
         EXPECT_NE(part.mColour, Colour("timber"));
         EXPECT_NE(part.mColour, Colour("shutter"));
@@ -480,10 +480,8 @@ TEST(PreIndustrialBuildings, MakesEveryBuildingOfTheToolClosedWithOnlyGoodTriang
                 continue;
             }
             if (shown.mChurch.has_value()) {
-                CityGrammar::Detail::Church church = *shown.mChurch;
-                church.mLook = PreIndustrialBuildings::LookOf(*file, shown);
-                for (const ChurchBody& body :
-                     CityGrammar::Detail::MakeChurchBodies(church, detail)) {
+                for (const ChurchBody& body : CityGrammar::Detail::MakeChurchBodies(
+                         PreIndustrialBuildings::ChurchOf(*file, shown), detail)) {
                     if (body.mClosed) {
                         EXPECT_EQ(ChurchChecks::ClosedFaultOf(body), "") << shown.mName;
                     }
