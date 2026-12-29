@@ -541,18 +541,32 @@ TEST(GruenderzeitBuildings, GivesTheChurchBrickWallsASlateRoofAndACopperSpire) {
 // ---- Roofs
 
 // Expects the front `shown`, whose roof is steep to the street, to have a row of dormers at the
-// street, `simpler` its mesh: one above each window of its top storey or every second one, and
-// none at the courtyard. The dormers are as far apart as the windows of a front without a bay, so
-// on a front with one, whose bay takes 2.9 m for one window, they may be one more.
+// street, `simpler` its mesh: one in line with each window of its top storey, those of its bays
+// among them, and none at the courtyard. At a corner, where the roof slopes down to the other
+// street too, the window next to the corner may have none.
 void ExpectSteepRoofDormers(const FacadeMesh& simpler, const Shown& shown) {
-    const auto [street, courtyard] = DormersOf(simpler, shown);
-    const std::vector<int> perStorey = WindowsPerStorey(simpler, shown);
-    ASSERT_FALSE(perStorey.empty());
-    const auto windows = static_cast<std::size_t>(perStorey.back());
-    EXPECT_GE(street, windows / 2) << windows << " windows";
-    EXPECT_LE(street, windows + (HasBay(simpler) ? 1U : 0U)) << windows << " windows";
-    EXPECT_GT(street, 0U);
-    EXPECT_EQ(courtyard, 0U);
+    const double eavesM = shown.mBuilding.mEavesM;
+    const double storeyM = Fact(shown, "building.storey_height");
+    std::vector<double> dormersM;
+    std::vector<double> windowsM;
+    for (const EraBuildingChecks::Seen& pane : SouthFacesOf(simpler, Colour("glass"))) {
+        const double middleM = (pane.mLeftM + pane.mRightM) / 2.0;
+        if (pane.mBottomM > eavesM) {
+            dormersM.push_back(middleM);
+        } else if (pane.mTopM > eavesM - storeyM) {
+            windowsM.push_back(middleM);
+        }
+    }
+    const bool corner = std::get<bool>(shown.mFacts.Get("building.corner"));
+    EXPECT_GE(dormersM.size() + (corner ? 1U : 0U), windowsM.size());
+    EXPECT_GT(dormersM.size(), 0U);
+    for (const double dormerM : dormersM) {
+        EXPECT_EQ(std::ranges::count_if(
+                      windowsM, [&](double windowM) { return std::abs(windowM - dormerM) < 0.01; }),
+                  1)
+            << "a dormer at " << dormerM << " m";
+    }
+    EXPECT_EQ(DormersOf(simpler, shown).second, 0U);
 }
 
 // Two chimneys on every front and public building, none on a side wing or rear building; dormers
@@ -597,6 +611,7 @@ TEST(GruenderzeitBuildings, GivesFrontsTwoChimneysAndRowsOfDormersAndSideWingsNe
 
     std::size_t steep = 0;
     std::size_t withBays = 0;
+    std::size_t withBalconies = 0;
     for (const double widthM : {12.0, 13.0, 13.8, 14.5, 16.2, 18.0, 21.0, 24.0, 27.5, 30.0}) {
         for (const bool corner : {false, true}) {
             if (corner && widthM < 13.8) {
@@ -624,12 +639,43 @@ TEST(GruenderzeitBuildings, GivesFrontsTwoChimneysAndRowsOfDormersAndSideWingsNe
                 ExpectSteepRoofDormers(*mesh, shown);
                 EXPECT_EQ(ChimneysOf(*mesh), 2U);
                 withBays += HasBay(*mesh) ? 1U : 0U;
+                withBalconies += HasColour(*mesh, "railing") ? 1U : 0U;
                 ++steep;
             }
         }
     }
     EXPECT_EQ(steep, (10U + 8U) * 6U);
     EXPECT_GT(withBays, 10U);
+    EXPECT_GT(withBalconies, 10U);
+}
+
+// A corner tenement stands along both streets, as an L. The side at the south has its dormers in
+// line with the windows too, and the two sides at the courtyard have the chimneys: 17.5 m have room
+// for two, 8.2 m for one.
+TEST(GruenderzeitBuildings, GivesACornerTenementAlongBothStreetsDormersAboveItsWindows) {
+    const std::optional<RuleFile> file = Shipped();
+    ASSERT_TRUE(file.has_value());
+    for (std::size_t number = 0; number < 12; ++number) {
+        const Asked asked{.mName = std::format("corner tenement {}", number),
+                          .mKind = "tenements",
+                          .mWidthM = 20.7,
+                          .mDepthM = 30.0,
+                          .mStoreys = 4,
+                          .mRoof = RoofKind::SteepToStreet,
+                          .mRank = "middle_sized_town",
+                          .mCorner = true};
+        Shown shown = GruenderzeitBuildings::MakeOnLot(*file, asked, number);
+        SCOPED_TRACE(shown.mName);
+        using SkeletonOutlines::At;
+        shown.mBuilding.mOutline = {At(0.0, 0.0),   At(20.7, 0.0),  At(20.7, 12.5),
+                                    At(12.5, 12.5), At(12.5, 30.0), At(0.0, 30.0)};
+        shown.mBuilding.mSides = {EdgeSide::Street, EdgeSide::SharedWall, EdgeSide::Other,
+                                  EdgeSide::Other,  EdgeSide::SharedWall, EdgeSide::Street};
+        const std::optional<FacadeMesh> mesh = Made(*file, shown, LevelOfDetail::Simpler);
+        ASSERT_TRUE(mesh.has_value());
+        ExpectSteepRoofDormers(*mesh, shown);
+        EXPECT_EQ(ChimneysOf(*mesh), 3U);
+    }
 }
 
 // The wings of a court stand between its Main Building and its rear building, so only the two

@@ -224,30 +224,39 @@ GableTop     = "across { rest: Plain | 2.7: Window | rest: Plain }"
 
 # A row of dormers, one above each window on a mansard and on a roof steep to the street, and one
 # above every second window on other roofs, and a chimney near the ridge, on each side of the roof of
-# a front. A roof that is steep to the street has dormers only at the street, with the chimney of
-# that side between them. The public buildings have chimneys, side wings and rear buildings nothing.
+# a front. A roof that is steep to the street has its dormers only at the street, and its chimneys
+# only at the courtyard. The public buildings have chimneys, side wings and rear buildings nothing.
 StreetRoof = [
   { when = "not building.amenity is none", do = "ChimneyRow" },
   { when = "building.part is side_wing or building.part is rear_building", do = "Plain" },
   { when = "building.roof is steep_to_street", do = "SteepStreetRoof" },
   { do = "up { rest: Dormers | 1.4: ChimneyRow }" },
 ]
-# The side at the street of a roof steep to the street is about 1.6 m deep, too little for a row of
-# chimneys behind the dormers, so its chimney stands between them: in the middle, or on a corner
-# house only on its longer side, as LongSideChimney says.
+# The side at the street of a roof steep to the street is about 1.6 m deep, too little for a chimney
+# behind the dormers. Between them it would push them off the windows, so the chimneys stand right
+# behind the ridge. The cuts are those of UpperFront, so that each dormer stands above a window, a
+# bay or a balcony: change them together.
 SteepStreetRoof = [
-  { when = "building.corner", do = "across { at least building.depth / 2 - 0.2: Dormers | 1: Chimney | at least building.depth / 2 - 0.2: Dormers }" },
-  { when = "building.corner", do = "Dormers" },
-  { do = "across { rest: Dormers | 1: Chimney | rest: Dormers }" },
+  { when = "bays is yes", do = "across { 2.7: Dormer | 2.9: Dormer | at least 3.81: Dormers | 2.9: Dormer | 2.7: Dormer }" },
+  { when = "bays is yes", do = "across { at least 2: Dormers | 2.9: Dormer | at least 2: Dormers }" },
+  { when = "bays is no and balconies is yes and building.storeys >= 3", do = "across { 2.7: Dormer | 2.7: Dormer | at least 3.3: Dormers | 2.7: Dormer | 2.7: Dormer }" },
+  { do = "Dormers" },
+]
+# A corner house along both streets has two sides at the courtyard, and a short one has room for one
+# chimney only.
+SteepCourtyardRoof = [
+  { do = "across { at least 3: Plain | 1: Chimney | at least 3: Plain | 1: Chimney | at least 3: Plain }" },
+  { do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
 ]
 CourtyardRoof = [
   { when = "not building.amenity is none", do = "ChimneyRow" },
   { when = "building.part is side_wing or building.part is rear_building", do = "Plain" },
-  { when = "building.roof is steep_to_street", do = "ChimneyRow" },
+  { when = "building.roof is steep_to_street", do = "SteepCourtyardRoof" },
   { do = "up { rest: Dormers | 1.4: ChimneyRow }" },
 ]
 Dormers = [
   { when = "building.roof is mansard or building.roof is steep_to_street", do = "across { repeat 2.7: Dormer }" },
+  { when = "building.roof is steep_to_street", do = "Dormer" },
   { do = "across { repeat 5.4: Dormer }" },
 ]
 # A hipped roof and the roof of a corner house have more sides than two: only the two longest get a
