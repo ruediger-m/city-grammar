@@ -20,11 +20,11 @@ belongs = [
 ]
 main_buildings_per_100_m = 4.3
 streets = { technique = "grids_between_main_streets", main_street = 24, block_length = "tenement_block", block_depth = 84, side_street = 15, wide_street = 20 }
-lots = { technique = "strips", width = "tenement_width" }   # tenement_width is a Slider, 18 m
+lots = { technique = "strips", width = "tenement_width" }   # tenement_width is a Slider
 
 [tenements.choices]
 fullness      = { per = "block", from = "25%: nearly_empty | 50%: normal | 25%: packed" }
-rear_building = { per = "pair", from = "rear_share: yes | rest: no" }   # rear_share is a Slider, 50 %
+rear_building = { per = "pair", from = "rear_share: yes | rest: no" }   # rear_share is a Slider
 # The storeys of all buildings of a Lot.
 floors        = { per = "lot", from = [
   { when = "rank is big_city", do = "50%: 4 | 50%: 5" },
@@ -119,7 +119,7 @@ belongs = [
 ]
 main_buildings_per_100_m = 10.1
 streets = { technique = "grids_between_main_streets", main_street = 24, block_length = 165, block_depth = 80, side_street = 15, wide_street = 20 }
-lots = { technique = "strips", width = "row_width" }   # row_width is a Slider, 8 m
+lots = { technique = "strips", width = "row_width" }   # row_width is a Slider
 
 [rows.choices]
 wing_length = { per = "pair", from = "25%: 6 | 25%: 9 | 25%: 11 | 25%: 14" }
@@ -197,7 +197,7 @@ cemetery  = { at_most = 1, when = "not rank is village", where = "outer_edge", a
 belongs = [ { when = "not rank is big_city and phase.main_buildings >= 500", share = 15 } ]
 main_buildings_per_hectare = 11.9
 streets = { technique = "grids_between_main_streets", main_street = 24, block_length = 200, block_depth = 90, side_street = 13, wide_street = 20 }
-lots = { technique = "strips", width = "villa_width" }   # villa_width is a Slider, 20 m
+lots = { technique = "strips", width = "villa_width" }   # villa_width is a Slider
 
 [villas.choices]
 double = { per = "pair", from = "30%: yes | 70%: no" }
