@@ -34,10 +34,6 @@ constexpr std::array<std::string_view, 4> kPhaseKeys = {"era", "main_buildings",
                                                         "rank"};
 constexpr std::array<std::string_view, 2> kRuleFileKeys = {"era", "text"};
 
-constexpr std::array<Region, 2> kRegions = {Region::North, Region::CentreAndSouth};
-constexpr std::array<Rank, 4> kRanks = {Rank::Village, Rank::SmallTown, Rank::MiddleSizedTown,
-                                        Rank::BigCity};
-
 FilePosition PositionOf(const toml::source_position& position) {
     return ToFilePosition(position.line, position.column);
 }
@@ -83,14 +79,6 @@ public:
 private:
     std::optional<Error> mFirst;
 };
-
-// The words for a Region or Rank, in the order of `values`.
-template <class T, std::size_t Count, class WordFunction>
-std::array<std::string_view, Count> WordsOf(const std::array<T, Count>& values, WordFunction word) {
-    std::array<std::string_view, Count> words = {};
-    std::ranges::transform(values, words.begin(), word);
-    return words;
-}
 
 // The words as a message lists them, such as "`north` or `centre_and_south`".
 std::string OneOf(std::span<const std::string_view> words) {
@@ -287,10 +275,9 @@ private:
             }
         }
         if (const toml::node* region = mRoot.get("region")) {
-            const std::array words = WordsOf(kRegions, RegionWord);
             if (const std::optional<std::size_t> index =
-                    ReadWord(*region, "region", "region", "Region", words)) {
-                settings.mRegion = kRegions.at(*index);
+                    ReadWord(*region, "region", "region", "Region", RegionWords())) {
+                settings.mRegion = static_cast<Region>(*index);
             }
         }
         const toml::node* phases = mRoot.get("phases");
@@ -335,10 +322,9 @@ private:
             phase.mDistrictKind = ReadText(*kind, Join(path, "district_kind"), "district_kind");
         }
         if (const toml::node* rank = table.get("rank")) {
-            const std::array words = WordsOf(kRanks, RankWord);
             if (const std::optional<std::size_t> index =
-                    ReadWord(*rank, Join(path, "rank"), "rank", "Rank", words)) {
-                phase.mRank = kRanks.at(*index);
+                    ReadWord(*rank, Join(path, "rank"), "rank", "Rank", RankWords())) {
+                phase.mRank = static_cast<Rank>(*index);
             }
         }
         return phase;
