@@ -288,13 +288,15 @@ TEST(Lanes, GivesLanesTheirWidthsWithinAThird) {
     ForEachGrown([&](const Grown& grown, const Case& grownCase) {
         // 9 m in a village, 6.2 m in a grown town, whose narrow lanes are 4 m.
         const double laneM = IsTown(grownCase) ? 6.2 : 9.0;
+        // A width is twice a half width rounded to the grid, so it may lie a grid unit off.
+        const double roundingM = GuToMetres(1);
         for (const Street* street : LanesOf(grown.mLayout)) {
             const double widthM = 2.0 * GuToMetres(street->mHalfWidthGu);
             if (IsTown(grownCase) && street->mHalfWidthGu == MetresToGu(kNarrowLaneM / 2.0)) {
                 continue;
             }
-            EXPECT_GE(widthM, laneM * (1.0 - kLaneWidthChange) - 0.01);
-            EXPECT_LE(widthM, laneM * (1.0 + kLaneWidthChange) + 0.01);
+            EXPECT_GE(widthM, laneM * (1.0 - kLaneWidthChange) - roundingM);
+            EXPECT_LE(widthM, laneM * (1.0 + kLaneWidthChange) + roundingM);
             EXPECT_GT(widthM, laneM * 2.0 / 3.0);
             EXPECT_LT(widthM, laneM * 4.0 / 3.0);
             ++lanes;
