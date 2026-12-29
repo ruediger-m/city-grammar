@@ -169,10 +169,10 @@ void AddCutPiece(const BuildingMesh& mesh, const MeshPiece& piece, float cutM, C
     }
 }
 
-// The colour of a piece of the roof, or of a wall above the eaves, that stands on an edge whose
-// side is `side`, or on none.
-std::size_t ColourOfRoofPiece(PieceKind kind, std::optional<EdgeSide> side, RoofKind roof,
-                              const BuildingLook& look, std::size_t fireWall) noexcept {
+// The colour of a piece of `mesh` that stands on an edge whose side is `side`, or on none: for a
+// wall below the eaves, that above the top of the ground floor.
+std::size_t ColourOfPiece(PieceKind kind, std::optional<EdgeSide> side, RoofKind roof,
+                          const BuildingLook& look, std::size_t fireWall) noexcept {
     switch (kind) {
     case PieceKind::FirstSlope:
         return roof == RoofKind::SteepToStreet && side != EdgeSide::Street ? look.mUpperRoofColour
@@ -274,7 +274,7 @@ FacadeMesh ColourWallsAndRoof(const Building& building, const BuildingMesh& mesh
         const std::optional<EdgeSide> side =
             piece.mEdge.has_value() ? std::optional<EdgeSide>(sides[*piece.mEdge]) : std::nullopt;
         if (piece.mKind != PieceKind::WallBelowEaves) {
-            AddChunk(ColourOfRoofPiece(piece.mKind, side, mesh.mRoof, look, fireWall), mesh, piece,
+            AddChunk(ColourOfPiece(piece.mKind, side, mesh.mRoof, look, fireWall), mesh, piece,
                      chunks);
             continue;
         }

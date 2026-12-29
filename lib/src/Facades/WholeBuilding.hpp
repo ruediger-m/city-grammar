@@ -19,8 +19,8 @@ namespace CityGrammar::Detail {
 /// a FacadeMesh in the building's frame:
 ///
 /// - A wall that isn't shared is `look.mGroundFloorColour` from its bottom up to `groundFloorTopM`
-///   above the ground, and `look.mWallColour` above that, and so are its gable, the parapet and an
-///   upright part of the roof.
+///   above the ground, and `look.mWallColour` above that. Its gable, the parapet and an upright
+///   part of the roof are `look.mWallColour`, all of them.
 /// - A shared wall is `fire_wall`, all of it, below and above the eaves.
 /// - PieceKind::FirstSlope and PieceKind::FlatRoof are `look.mRoofColour`, but the FirstSlope of a
 ///   roof that is steep to the street above an edge that isn't at the street, which is
