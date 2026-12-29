@@ -328,6 +328,30 @@ void Evaluator::Keep(std::size_t choice, const Place& place, NumberOrWord result
                            std::move(result));
 }
 
+std::optional<NumberOrWord> Evaluator::ValueResult(const Value& value, const FactValues& facts,
+                                                   const Place& place) {
+    switch (value.mKind) {
+    case ValueKind::Number:
+        return value.mNumber;
+    case ValueKind::Calculation:
+        if (const std::optional<double> number = Calculate(value.mCalculation, facts, place)) {
+            return *number;
+        }
+        return std::nullopt;
+    case ValueKind::Name:
+        if (value.mName.mKind == NameKind::Slider) {
+            return mFile->mSliders[value.mName.mIndex].mValue;
+        }
+        if (value.mName.mKind == NameKind::Choice) {
+            return ChoiceResult(value.mName.mIndex, facts, place);
+        }
+        return std::nullopt;
+    case ValueKind::Word:
+        return value.mWord;
+    }
+    return std::nullopt;
+}
+
 std::optional<NumberOrWord> Evaluator::Kept(std::size_t choice, const Place& place) const noexcept {
     CITY_GRAMMAR_ASSERT(choice < mKind->mChoices.size(), "the Choice exists");
     const auto kept = mChoiceResults.find(ElementOf(choice, mKind->mChoices[choice].mPer, place));

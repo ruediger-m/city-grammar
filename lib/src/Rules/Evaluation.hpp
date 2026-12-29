@@ -128,6 +128,12 @@ public:
     [[nodiscard]] std::optional<NumberOrWord>
     ChoiceResult(std::size_t choice, const FactValues& facts, const Place& place);
 
+    /// What `value`, the `do` of a case, gives with `facts` at `place`: its number or word, what
+    /// its calculation gives, or the value of the Slider or the result of the Choice it names. None
+    /// when the calculation or the Choice gives none, or it names anything else.
+    [[nodiscard]] std::optional<NumberOrWord>
+    ValueResult(const Value& value, const FactValues& facts, const Place& place);
+
     /// Keeps `result` as the result of the Choice at `choice` in the District Kind's choices for
     /// the element around `place` that it is picked once for, as if it had been rolled, so that
     /// ChoiceResult gives it and doesn't roll. A result that is already kept for that element
