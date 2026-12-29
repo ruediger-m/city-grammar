@@ -104,7 +104,7 @@ std::vector<Footprint> OfPart(const LotPlacement& placed, BuildingPart part) {
     return found;
 }
 
-// The heights of a building in metres, as the table of the ticket has them, and its eaves.
+// The heights of a building in metres, as the table of the ticket has them.
 struct Heights {
     double mBaseM = 0.0;
     double mGroundFloorM = 0.0;
@@ -114,16 +114,16 @@ struct Heights {
 
 // Checks the heights of `footprint` against `heights`, its eaves from them and its storeys.
 void ExpectHeights(const Footprint& footprint, const Heights& heights) {
-    constexpr double kGuM = 0.001;
-    EXPECT_NEAR(GuToMetres(footprint.mBaseHeightGu), heights.mBaseM, kGuM);
-    EXPECT_NEAR(GuToMetres(footprint.mGroundFloorHeightGu), heights.mGroundFloorM, kGuM);
+    constexpr double kMillimetreM = 0.001;
+    EXPECT_NEAR(GuToMetres(footprint.mBaseHeightGu), heights.mBaseM, kMillimetreM);
+    EXPECT_NEAR(GuToMetres(footprint.mGroundFloorHeightGu), heights.mGroundFloorM, kMillimetreM);
     if (footprint.mStoreys > 1) {
-        EXPECT_NEAR(GuToMetres(footprint.mStoreyHeightGu), heights.mStoreyM, kGuM);
+        EXPECT_NEAR(GuToMetres(footprint.mStoreyHeightGu), heights.mStoreyM, kMillimetreM);
     }
     const double eavesM = heights.mBaseM + heights.mGroundFloorM +
                           (heights.mStoreyM * static_cast<double>(footprint.mStoreys - 1)) +
                           heights.mAtticM;
-    EXPECT_NEAR(GuToMetres(footprint.mEavesHeightGu), eavesM, kGuM);
+    EXPECT_NEAR(GuToMetres(footprint.mEavesHeightGu), eavesM, kMillimetreM);
 }
 
 // The width and depth of a District Kind's ordinary Lots, as its `lots` and `streets` give them.
@@ -318,7 +318,7 @@ std::vector<OpenLand> OfKind(const LotPlacement& placed, OpenLandKind kind) {
 }
 
 // The area of `land` in square metres.
-double AreaM(const OpenLand& land) {
+double AreaSquareM(const OpenLand& land) {
     return CityGrammar::Detail::TwiceAreaToSquareMetres(
         CityGrammar::Detail::TwiceSignedArea(land.mArea));
 }
@@ -338,7 +338,7 @@ TEST(GruenderzeitPlacement, BuildsASchoolOf60By18MetresBehindAStripOfGreen) {
         ExpectThreeHighStoreysAndAHippedRoof(school);
         const std::vector<OpenLand> yard = OfKind(placed, OpenLandKind::Courtyard);
         ASSERT_EQ(yard.size(), 1U);
-        EXPECT_NEAR(AreaM(yard[0]), 60.0 * 18.0, 0.01);
+        EXPECT_NEAR(AreaSquareM(yard[0]), 60.0 * 18.0, 0.01);
     }
 }
 
@@ -370,11 +370,11 @@ TEST(GruenderzeitPlacement, BuildsAMarketHallOfOneHighStoreyWithACourtyardAround
         ExpectHeights(hall, {.mBaseM = 1.0, .mGroundFloorM = 8.5});
         EXPECT_EQ(hall.mRoofType, RoofType::Hipped);
         EXPECT_DOUBLE_EQ(hall.mRoofPitch, 0.8);
-        double courtyardM = 0.0;
+        double courtyardSquareM = 0.0;
         for (const OpenLand& land : OfKind(placed, OpenLandKind::Courtyard)) {
-            courtyardM += AreaM(land);
+            courtyardSquareM += AreaSquareM(land);
         }
-        EXPECT_NEAR(courtyardM, (60.0 * 40.0) - (52.0 * 32.0), 0.01);
+        EXPECT_NEAR(courtyardSquareM, (60.0 * 40.0) - (52.0 * 32.0), 0.01);
     }
 }
 
@@ -412,7 +412,7 @@ TEST(GruenderzeitPlacement, BuildsTheCourtAsOneMainBuildingWithTwoSideWingsAndAR
             // The courtyard between them is open land.
             const std::vector<OpenLand> courtyard = OfKind(placed, OpenLandKind::Courtyard);
             ASSERT_EQ(courtyard.size(), 1U);
-            EXPECT_NEAR(AreaM(courtyard[0]), (widthM - 28.0) * (depthM - 28.0), 0.01);
+            EXPECT_NEAR(AreaSquareM(courtyard[0]), (widthM - 28.0) * (depthM - 28.0), 0.01);
             EXPECT_TRUE(OfKind(placed, OpenLandKind::Green).empty());
         }
     }
@@ -450,8 +450,8 @@ TEST(GruenderzeitPlacement, BuildsAChurchOf26By50MetresWithTheHeightsOfAMainBuil
             corners.insert(corners.end(), footprint.mOutline.begin(), footprint.mOutline.end());
         }
         ASSERT_FALSE(corners.empty());
-        EXPECT_NEAR(corners.empty() ? 0.0 : DepthM(corners), 50.0, 0.01);
-        EXPECT_NEAR(corners.empty() ? 0.0 : WidthM(corners), 26.0, 0.01);
+        EXPECT_NEAR(DepthM(corners), 50.0, 0.01);
+        EXPECT_NEAR(WidthM(corners), 26.0, 0.01);
     }
 }
 
