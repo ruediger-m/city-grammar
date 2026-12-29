@@ -11,6 +11,7 @@
 #include "unit/Rules/RuleFileChecks.hpp"
 
 #include <CityGrammar/Result.hpp>
+#include <CityGrammar/RuleFiles.hpp>
 
 #include <gtest/gtest.h>
 
@@ -22,6 +23,7 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -174,6 +176,27 @@ PlacedDistricts(const RuleFile& file, std::span<const KindSpec> kinds,
         }
     }
     return layout;
+}
+
+// `text`, a Rule File, without its sections `[kind.buildings]` and the choices per building that
+// only those ask, `choices`: each such section up to the next table, and each line that sets one
+// of those choices. The choices per building that Placement asks, such as `length`, stay.
+std::string WithoutBuildings(std::string_view text, std::span<const std::string_view> choices) {
+    std::istringstream lines{std::string(text)};
+    std::string kept;
+    bool inBuildings = false;
+    for (std::string line; std::getline(lines, line);) {
+        if (line.starts_with("[")) {
+            inBuildings = line.ends_with(".buildings]");
+        }
+        const bool choice = std::ranges::any_of(choices, [&](std::string_view name) {
+            return line.starts_with(name) && line.find("per = \"building\"") != std::string::npos;
+        });
+        if (!inBuildings && !choice) {
+            kept += line + "\n";
+        }
+    }
+    return kept;
 }
 
 } // namespace
@@ -392,6 +415,62 @@ TEST(ContemporaryPlacement, PlacesWholeBlocksWithoutAnAmenityAsTheTestFileDoes) 
                 }
                 EXPECT_EQ(mine.mOpenLand, theirs.mOpenLand);
                 footprints += mine.mFootprints.size();
+            }
+        }
+    }
+    EXPECT_GE(footprints, 1000U);
+}
+
+TEST(ContemporaryPlacement, PlacesTheSameWithAndWithoutTheSectionsOfBuildings) {
+    const auto builtIn = std::ranges::find(CityGrammar::BuiltInRuleFiles(), "Contemporary",
+                                           &CityGrammar::BuiltInRuleFile::mEra);
+    ASSERT_NE(builtIn, CityGrammar::BuiltInRuleFiles().end());
+    const std::optional<RuleFile> file = ReadBuiltInOfEra("Contemporary");
+    ASSERT_TRUE(file.has_value());
+    constexpr std::array<std::string_view, 2> kLookChoices = {"set_back", "solar"};
+    const Result<RuleFile> without = ReadRuleFile(WithoutBuildings(builtIn->mText, kLookChoices));
+    ASSERT_TRUE(without.has_value()) << without.error().mMessage << " at " << without.error().mLine;
+    // The sections are gone, and with them the choices that only they ask.
+    ASSERT_EQ(without->mDistrictKinds.size(), file->mDistrictKinds.size());
+    for (std::size_t kind = 0; kind < file->mDistrictKinds.size(); ++kind) {
+        EXPECT_FALSE(file->mDistrictKinds[kind].mBuildingsRules.empty());
+        EXPECT_TRUE(without->mDistrictKinds[kind].mBuildingsRules.empty());
+        EXPECT_TRUE(without->mDistrictKinds[kind].mWallColour.empty());
+        EXPECT_EQ(without->mDistrictKinds[kind].mChoices.size() + 1,
+                  file->mDistrictKinds[kind].mChoices.size());
+    }
+    std::size_t footprints = 0;
+    std::vector<std::pair<std::string, Layout>> layouts = {
+        {"apartments 140 x 100", Lots("apartments", 1, 140, 100)},
+        {"apartments 100 x 76", Lots("apartments", 1, 100, 76)},
+        {"inner city 98 x 66", Lots("inner_city", 1, 98, 66)},
+        {"inner city 100 x 76", Lots("inner_city", 1, 100, 76)},
+        {"village edge 18 x 28", Lots("village_edge", 3, 18, 28)},
+        {"village edge 27 x 28", Lots("village_edge", 2, 27, 28)},
+        {"semi-detached 10 m", SemiDetached(10.0)}};
+    for (const auto& [kind, widthM, depthM, amenity] :
+         {std::tuple{"apartments", 100, 70, AmenityKind::School},
+          std::tuple{"inner_city", 45, 40, AmenityKind::Kindergarten},
+          std::tuple{"village_edge", 54, 28, AmenityKind::Kindergarten}}) {
+        Layout layout = Lots(kind, 1, widthM, depthM);
+        layout.mLots[0].mAmenity = amenity;
+        layouts.emplace_back(std::format("{} with an Amenity", kind), std::move(layout));
+    }
+    for (const auto& [name, layout] : layouts) {
+        for (const std::string_view rank : kRanks) {
+            for (std::uint64_t seed = 0; seed < 6; ++seed) {
+                for (std::uint32_t lot = 0; lot < layout.mLots.size(); ++lot) {
+                    SCOPED_TRACE(std::format("{}, {}, seed {}, Lot {}", name, rank, seed, lot));
+                    const LotPlacement with = Place(layout, lot, *file, Settings(seed, rank));
+                    const LotPlacement plain =
+                        Place(layout, lot, without.value(), Settings(seed, rank));
+                    EXPECT_EQ(with.mFootprints, plain.mFootprints);
+                    EXPECT_EQ(with.mOpenLand, plain.mOpenLand);
+                    EXPECT_EQ(with.mWalls, plain.mWalls);
+                    EXPECT_EQ(with.mTrees, plain.mTrees);
+                    EXPECT_EQ(with.mFootpaths, plain.mFootpaths);
+                    footprints += with.mFootprints.size();
+                }
             }
         }
     }
