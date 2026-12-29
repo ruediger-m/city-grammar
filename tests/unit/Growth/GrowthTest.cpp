@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <format>
 #include <fstream>
 #include <optional>
@@ -226,7 +227,7 @@ void WritePlan(const Layout& layout, const std::string& name) {
 
 } // namespace
 
-TEST(Growth, LaysOutLayoutsWithoutAMistakeWhoseStreetsConnect) {
+TEST(Growth, LaysOutLayoutsWithoutAMistakeWhoseStreetsConnectAndAre13MWide) {
     std::size_t checked = 0;
     ForEachGrown([&](const Grown& grown, std::int64_t) {
         const std::vector<LayoutMistake> mistakes = CheckLayout(grown.mLayout);
@@ -236,6 +237,11 @@ TEST(Growth, LaysOutLayoutsWithoutAMistakeWhoseStreetsConnect) {
         EXPECT_EQ(grown.mLayout.mPhases.size(), 1U);
         EXPECT_EQ(grown.mLayout.mDistricts.size(), 1U);
         EXPECT_GE(grown.mLayout.mStreets.size(), 2U);
+        // 13 m, from `main_street` for a village up to 45.
+        for (const Street& street : grown.mLayout.mStreets) {
+            EXPECT_TRUE(street.mIsMainStreet);
+            EXPECT_EQ(street.mHalfWidthGu, MetresToGu(6.5));
+        }
         ++checked;
     });
     EXPECT_EQ(checked, kKinds.size() * kSizes.size() * kSeeds);
@@ -352,11 +358,19 @@ TEST(Growth, MakesAChurchyardOfAbout1350SquareMetres) {
 }
 
 TEST(Growth, GivesTheSameLayoutForTheSameSeed) {
+    std::size_t checked = 0;
     for (const std::string_view kind : kKinds) {
-        const Grown first = Grow(kind, 33, 12);
-        EXPECT_EQ(first.mLayout, Grow(kind, 33, 12).mLayout);
-        EXPECT_NE(first.mLayout, Grow(kind, 33, 13).mLayout);
+        for (const std::int64_t size : kSizes) {
+            for (std::uint64_t seed = 0; seed < 8; ++seed) {
+                SCOPED_TRACE(std::format("{}, {} Main Buildings, seed {}", kind, size, seed));
+                const Grown first = Grow(kind, size, seed);
+                EXPECT_EQ(first.mLayout, Grow(kind, size, seed).mLayout);
+                EXPECT_NE(first.mLayout, Grow(kind, size, seed + 1).mLayout);
+                ++checked;
+            }
+        }
     }
+    EXPECT_EQ(checked, kKinds.size() * kSizes.size() * 8);
 }
 
 TEST(Growth, RollsEachFormOfAVillage) {
