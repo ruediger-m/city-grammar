@@ -75,6 +75,7 @@ add_executable(
     unit/Lots/LotsTest.cpp
     unit/OriginValuesTest.cpp
     unit/Placement/BentNetPlacementTest.cpp
+    unit/Placement/ContemporaryPlacementTest.cpp
     unit/Placement/DistrictPlacementTest.cpp
     unit/Placement/HandMadeDistricts.hpp
     unit/Placement/HandMadeLots.hpp
@@ -98,6 +99,7 @@ add_executable(
     unit/Rules/BuildingValuesTest.cpp
     unit/Rules/BuiltInRuleFilesTest.cpp
     unit/Rules/ColoursTest.cpp
+    unit/Rules/ContemporaryRuleFileTest.cpp
     unit/Rules/CutSizesTest.cpp
     unit/Rules/EraRuleFilesTest.cpp
     unit/Rules/EvaluationTest.cpp

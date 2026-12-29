@@ -179,8 +179,9 @@ target_sources(
 # configured, as tools/check.sh's is. The script leaves the file alone when nothing changed.
 file(GLOB rule_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/rules/*.toml")
 set(rule_files_cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/RuleFiles.cpp")
+list(JOIN rule_files "|" rule_files_argument)
 set(embed_rule_files
-    "${CMAKE_COMMAND}" "-DOUTPUT=${rule_files_cpp}" "-DFILES=${rule_files}" -P
+    "${CMAKE_COMMAND}" "-DOUTPUT=${rule_files_cpp}" "-DFILES=${rule_files_argument}" -P
     "${PROJECT_SOURCE_DIR}/cmake/EmbedRuleFiles.cmake"
 )
 execute_process(COMMAND ${embed_rule_files} COMMAND_ERROR_IS_FATAL ANY)

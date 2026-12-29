@@ -963,7 +963,7 @@ private:
             read.mMainBuildingsFit = ReadMainBuildingsFit(*districtKind.mMainBuildingsFit);
         }
         // The facts of Placement and `building.part`: a side wing can be lower than its Main
-        // Building, and have another roof. Only rules may use the choices.
+        // Building, and have another roof. Only rules and `storeys` may use the choices.
         const auto buildingScope = [&scope, &none](std::initializer_list<std::string_view> more) {
             std::vector<std::string> facts = FactsIn(Section::Placement);
             facts.emplace_back("building.part");
@@ -974,7 +974,9 @@ private:
         };
         if (districtKind.mStoreys.has_value()) {
             const Entry& entry = *districtKind.mStoreys;
-            const Scope storeys = buildingScope({});
+            // With the choices too, so that a choice per Pair gives both halves of a pair of
+            // semi-detached houses the same storeys.
+            const Scope storeys = scope(buildingScope({}).mFacts, all);
             read.mStoreys =
                 ReadCases<Storeys>(*entry.mNode, entry.mPath, storeys,
                                    [this](const toml::node& node, const std::string& path,
