@@ -83,7 +83,7 @@ A name with two meanings, by the section of the Rule File it stands in. In `plac
 _Avoid_: Oriel, extension
 
 **Amenity**:
-Something a **Settlement** has for everyone, not for one household, such as a square, a park, a church or a school. It takes a **Lot**, a **Block** or more, and its building, if it has one, is a **Main Building**. On the **Plan**, its building has a colour of its own.
+Something a **Settlement** has for everyone, not for one household, such as a square, a park, a church or a school. It takes a **Lot**, a **Block** or more, and its building, if it has one, is a **Main Building**. Its side wings and rear buildings, such as those of a court, belong to that **Main Building**, as on any other **Lot**, and become **Main Buildings** themselves only on a **Lot** that has none. On the **Plan**, its building has a colour of its own.
 _Avoid_: Special building, public place, facility
 
 **Open land**:

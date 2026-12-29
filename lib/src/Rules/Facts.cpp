@@ -95,6 +95,8 @@ constexpr std::array kFacts = {
     Everywhere("centre.distance", kNumber),
     // The number of Main Buildings the Phase asks for.
     Everywhere("phase.main_buildings", kNumber),
+    // The number of Main Buildings asked for in this Phase and all Phases before it.
+    Everywhere("settlement.main_buildings", kNumber),
     InEverySection("street.main", kYesNo),
     InLotsAndPlacement("street.width", kNumber),
     InLotsAndPlacement("block.area", kNumber),

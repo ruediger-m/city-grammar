@@ -20,6 +20,9 @@ struct PhaseFacts {
     std::string mRegion = "north";
     /// The number of Main Buildings the Phase asks for, the fact `phase.main_buildings`.
     double mMainBuildings = 0.0;
+    /// The number of Main Buildings asked for in this Phase and all Phases before it, the fact
+    /// `settlement.main_buildings`.
+    double mSettlementMainBuildings = 0.0;
 };
 
 /// Where the facts of a Lot are taken.

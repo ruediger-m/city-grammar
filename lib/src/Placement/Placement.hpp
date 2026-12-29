@@ -99,7 +99,10 @@ struct LotPlacement {
 /// middle.
 ///
 /// `lot.amenity` is the name of the Lot's Amenity (Lot::mAmenity), or `none`. On a Lot with an
-/// Amenity, every building is a Main Building, except the parts of a Church and a Bay.
+/// Amenity, every building is a Main Building, except the parts of a Church, a Bay, and a side wing
+/// or a rear building, which belong to their Main Building as on any other Lot. When no building
+/// that is kept on such a Lot is a Main Building, as where it has no `Front`, its side wings and
+/// rear buildings are Main Buildings too.
 ///
 /// `Church` makes a church of width B and length L, from the first applying cases of `width` and
 /// `length` of the District Kind's `church` line of `amenities`, each above 0. With only a width, L

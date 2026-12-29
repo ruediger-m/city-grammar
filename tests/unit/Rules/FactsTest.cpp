@@ -57,7 +57,8 @@ TEST(Facts, HoldTheFactsOfEachSection) {
     const std::vector<std::string> placement = FactsIn(Section::Placement);
     const std::vector<std::string> buildings = FactsIn(Section::Buildings);
     for (const std::string_view inAll :
-         {"rank", "region", "centre.distance", "phase.main_buildings", "street.main"}) {
+         {"rank", "region", "centre.distance", "phase.main_buildings", "settlement.main_buildings",
+          "street.main"}) {
         EXPECT_TRUE(Contains(lots, inAll)) << inAll;
         EXPECT_TRUE(Contains(placement, inAll)) << inAll;
         EXPECT_TRUE(Contains(buildings, inAll)) << inAll;
@@ -70,17 +71,18 @@ TEST(Facts, HoldTheFactsOfEachSection) {
             EXPECT_TRUE(fact.mInLots && fact.mInPlacement && fact.mInBuildings) << fact.mName;
         }
     }
-    EXPECT_EQ(everywhere, (std::vector<std::string_view>{"rank", "region", "centre.distance",
-                                                         "phase.main_buildings"}));
+    EXPECT_EQ(everywhere,
+              (std::vector<std::string_view>{"rank", "region", "centre.distance",
+                                             "phase.main_buildings", "settlement.main_buildings"}));
     EXPECT_TRUE(Contains(lots, "street.width"));
     EXPECT_FALSE(Contains(lots, "lot.width"));
     EXPECT_TRUE(Contains(placement, "side.number"));
     EXPECT_FALSE(Contains(placement, "building.storeys"));
     EXPECT_TRUE(Contains(buildings, "wall.faces"));
     EXPECT_FALSE(Contains(buildings, "street.width"));
-    EXPECT_EQ(lots.size(), 8U);
-    EXPECT_EQ(placement.size(), 16U);
-    EXPECT_EQ(buildings.size(), 18U);
+    EXPECT_EQ(lots.size(), 9U);
+    EXPECT_EQ(placement.size(), 17U);
+    EXPECT_EQ(buildings.size(), 19U);
     for (const std::string_view height : {"building.base_height", "building.ground_floor_height",
                                           "building.storey_height", "building.depth"}) {
         EXPECT_TRUE(Contains(buildings, height)) << height;

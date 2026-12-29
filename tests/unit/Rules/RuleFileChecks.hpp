@@ -97,6 +97,14 @@ FindRule(const std::vector<CityGrammar::Detail::RuleDefinition>& rules, std::str
     return nullptr;
 }
 
+/// The District Kind called `name` in `file`, or null when there is none.
+inline const CityGrammar::Detail::DistrictKind* FindKind(const CityGrammar::Detail::RuleFile& file,
+                                                         std::string_view name) {
+    const auto found =
+        std::ranges::find(file.mDistrictKinds, name, &CityGrammar::Detail::DistrictKind::mName);
+    return found != file.mDistrictKinds.end() ? &*found : nullptr;
+}
+
 /// Checks that `kind` says how many Main Buildings fit: `count` of them per `per`.
 inline void ExpectMainBuildingsFit(const CityGrammar::Detail::DistrictKind& kind,
                                    CityGrammar::Detail::MainBuildingsPer per, double count) {

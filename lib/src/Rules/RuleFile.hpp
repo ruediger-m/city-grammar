@@ -303,7 +303,10 @@ struct DistrictKind {
     /// How many Main Buildings fit, if the file says. A District Kind with `based_on` takes it over
     /// unless it has one of the two keys itself.
     std::optional<MainBuildingsFit> mMainBuildingsFit = std::nullopt;
-    /// How many storeys its buildings have, empty when the file says nothing.
+    /// How many storeys its buildings have, empty when the file says nothing. It, mRoof,
+    /// mRoofPitch and the four heights below may ask about the Sliders, the facts of Placement,
+    /// `building.part`, and the choices but those per building, so that all buildings of a Lot can
+    /// agree.
     Cases<Storeys> mStoreys = {};
     /// How many storeys its buildings have at most, empty when the file says nothing.
     Cases<Calculation> mStoreysAtMost = {};

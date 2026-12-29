@@ -728,14 +728,21 @@ TEST(RuleFile, KeepsBuildingsFactsOutOfPlacementButBuildingPartInStoreys) {
     ExpectMistake(most, Find(most, "building.part"), "`building.part` can't be used here");
 }
 
-TEST(RuleFile, KeepsChoicesOutOfStoreys) {
-    const std::string changed = Replace(kSmall, "storeys = \"2\"", "storeys = \"height + 1\"");
-    ExpectMistake(changed, Find(changed, "height + 1"), "`height` can't be used here");
+TEST(RuleFile, LetsStoreysAskTheChoicesOfALotButNotThoseOfABuilding) {
+    // So that all buildings of a Lot can agree on their storeys.
+    ExpectAccepted(Replace(kSmall, "storeys = \"2\"", "storeys = \"height + 1\""));
     ExpectAccepted(Replace(kSmall, "storeys = \"2\"", "storeys = \"share / 10 + 1\""));
+    const std::string changed =
+        Replace(kSmall, "storeys = \"2\"",
+                "storeys = [{ when = \"colour is brick\", do = 3 }, { do = 2 }]");
+    ExpectMistake(changed, Find(changed, "colour is"), "`colour` can't be used here");
+    const std::string most =
+        Replace(kSmall, "storeys_at_most = \"4\"", "storeys_at_most = \"height + 1\"");
+    ExpectMistake(most, Find(most, "height + 1"), "`height` can't be used here");
     // A rule may use it.
     ExpectAccepted(
         Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",
-                "Lot = [{ when = \"height is 1\", do = \"Front\" }, { do = \"Green\" }]"));
+                "Lot = [{ when = \"colour is brick\", do = \"Front\" }, { do = \"Green\" }]"));
 }
 
 TEST(RuleFile, KeepsAroundOutOfBuildings) {
@@ -1598,8 +1605,10 @@ TEST(RuleFile, LetsTheHeightsAskWhatTheStoreysMayAsk) {
     const std::string roof =
         WithRoof("attic_height = [{ when = \"building.roof is flat\", do = 1 }, { do = 0 }]");
     ExpectMistake(roof, Find(roof, "building.roof"), "`building.roof` can't be used here");
-    const std::string choice = WithRoof("base_height = \"height / 2\"");
-    ExpectMistake(choice, Find(choice, "height / 2"), "can't be used here");
+    ExpectAccepted(WithRoof("base_height = \"height / 2\""));
+    const std::string choice =
+        WithRoof("base_height = [{ when = \"colour is brick\", do = 1 }, { do = 0 }]");
+    ExpectMistake(choice, Find(choice, "colour is"), "can't be used here");
     const std::string storey = WithRoof("storey_height = \"storey.number\"");
     ExpectMistake(storey, Find(storey, "storey.number"), "`storey.number` can't be used here");
     const std::string typo = WithRoof("storey_heights = 3");
