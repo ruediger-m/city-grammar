@@ -310,7 +310,7 @@ GridVector ChurchFacingOf(const Ring& tower, const Ring& nave) {
     return best;
 }
 
-// The parts of `mesh` added to `parts`, each colour's in a list of its own.
+// Adds the parts of `mesh` to `byColour`, each colour's to the list of that colour.
 void AddParts(const FacadeMesh& mesh, std::vector<std::vector<FacadeMesh>>& byColour) {
     for (const FacadePart& part : mesh.mParts) {
         FacadeMesh one;
