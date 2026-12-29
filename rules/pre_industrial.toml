@@ -27,6 +27,10 @@ gable_on   = { per = "lot", from = "85%: yes | 15%: no" }
 yard       = { per = "lot", from = "45%: three_sided | 8%: four_sided | 33%: hook | 14%: loose" }
 joined     = { per = "lot", from = "joined_share: yes | rest: no" }   # joined_share is a Slider, 60 %
 
+# How a house looks, rolled once for each building. Only the rules of [village.buildings] ask them.
+timber_framing = { per = "building", from = "50%: yes | 50%: no" }
+shutters       = { per = "building", from = "45%: yes | 55%: no" }
+
 [village.streets]
 technique = "grown_lanes"
 centre = "form"
@@ -88,6 +92,95 @@ LongCottageRow = "across from house_side { 10.5: Front | rest: Green }"
 Garden = [ { chance = 60, do = "back { 5: Green | 5.5: ShedRow | rest: Green }" }, { do = "Green" } ]
 ShedRow = "across from house_side { rest: Green | 7: Shed }"
 
+[village.buildings]
+# A wall at the street starts with StreetWall, any other free wall with CourtyardWall. A house is
+# cut into its ground floor and the storeys above it, which a house of one storey doesn't have.
+StreetWall = [
+  { when = "building.part is side_wing", do = "StableWall" },
+  { when = "building.part is rear_building", do = "BarnWall" },
+  { do = "up { building.base_height + building.ground_floor_height: StreetGroundFloor | rest: UpperFloors }" },
+]
+CourtyardWall = [
+  { when = "building.part is side_wing", do = "StableWall" },
+  { when = "building.part is rear_building", do = "BarnWall" },
+  { do = "up { building.base_height + building.ground_floor_height: GroundFloor | rest: UpperFloors }" },
+]
+# The door takes the place of a window near the middle: both sides of it are as wide. A wall too
+# short for windows beside it keeps the door.
+StreetGroundFloor = [
+  { do = "across { at least 1.9: HouseWindows | 1.9: Door | at least 1.9: HouseWindows }" },
+  { do = "across { rest: Plain | 1.9: Door | rest: Plain }" },
+]
+GroundFloor  = "HouseWindows"
+HouseWindows = "across { repeat 1.9: HouseWindow }"
+UpperFloors = "up { repeat building.storey_height: UpperFloor }"
+# Timber framing covers the storeys above the ground floor, with a brace at each end of a wall of
+# 3.9 m or more.
+UpperFloor = [
+  { when = "building.amenity is none and timber_framing is yes", do = "across { 1: TimberWall | repeat 1.9: TimberWindow | 1: TimberWall }" },
+  { when = "building.amenity is none and timber_framing is yes", do = "across { repeat 1.9: TimberWindow }" },
+  { do = "across { repeat 1.9: HouseWindow }" },
+]
+# Shutters hang only on walls without timber framing, which a house of one storey has only in its
+# gables. The town hall has none.
+HouseWindow = [
+  { when = "building.amenity is none and shutters is yes and (timber_framing is no or building.storeys < 2)", do = "ShutteredWindow" },
+  { do = "Window" },
+]
+# A barn has a gateway in the middle of its long walls: a wall under 12 m, its gable end, has none.
+BarnWall = [
+  { do = "across { at least 4: SmallWindows | 4: Gateway | at least 4: SmallWindows }" },
+  { do = "SmallWindows" },
+]
+# A stable has a door in the middle of its long walls: its short walls are 7 m at most.
+StableWall = [
+  { do = "across { at least 4: SmallWindows | 2: Door | at least 4: SmallWindows }" },
+  { do = "SmallWindows" },
+]
+SmallWindows = "across { repeat 4: Window }"
+# Small windows in the gables: a row as high as a storey, and one more above where there is room.
+Gable = [
+  { when = "building.part is side_wing or building.part is rear_building", do = "across { rest: Plain | 1.5: Window | rest: Plain }" },
+  { when = "building.amenity is none and timber_framing is yes", do = "up { building.storey_height: TimberGableFloor | rest: TimberGableTop }" },
+  { do = "up { building.storey_height: GableFloor | rest: GableTop }" },
+]
+GableFloor = "across { repeat 1.9: Window }"
+GableTop   = "across { rest: Plain | 1.9: Window | rest: Plain }"
+# The timbers are cut off along the edges of the gable.
+TimberGableFloor = "across { repeat 1.9: TimberWindow }"
+TimberGableTop   = [
+  { do = "across { repeat 1.25: TimberWall | 1.9: TimberWindow | repeat 1.25: TimberWall }" },
+  { do = "across { repeat 1.25: TimberWall }" },
+]
+# A chimney near the ridge of a house. A house whose gable is at the street has two, one on each
+# side of its roof.
+CourtyardRoof = [
+  { when = "building.part is main_building and building.amenity is none", do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
+]
+wall_colour = [
+  { when = "building.amenity is church", do = "white" },
+  { when = "building.part is shed", do = "50%: grey_wood | 50%: brown_wood" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "38%: stone | 25%: sand | 37%: brown_wood" },
+  # The fields between the timbers. The ground floor keeps the colours of a house.
+  { when = "timber_framing is yes", do = "40%: white | 40%: cream | 20%: ochre" },
+  { do = "33%: cream | 25%: white | 17%: ochre | 17%: sand | 8%: rose" },
+]
+# Without a case, the ground floor has the colour of the walls, so that a house without timber
+# framing is one colour.
+ground_floor_colour = [
+  { when = "building.part is main_building and building.amenity is none and timber_framing is yes", do = "33%: cream | 25%: white | 17%: ochre | 17%: sand | 8%: rose" },
+]
+roof_colour = [
+  { when = "building.amenity is church", do = "red" },
+  { when = "building.part is shed", do = "50%: red | 50%: brown" },
+  { do = "46%: red | 36%: red_brown | 18%: brown" },
+]
+eaves_overhang = [ { when = "building.part is shed", do = 0 }, { do = 0.35 } ]
+plinth_height  = [ { when = "building.part is shed", do = 0 }, { do = 0.55 } ]
+window_width  = [ { when = "building.part is side_wing or building.part is rear_building", do = 0.7 }, { do = 0.9 } ]
+window_height = [ { when = "building.part is side_wing or building.part is rear_building", do = 0.6 }, { do = 1.25 } ]
+window_sill   = [ { when = "building.part is side_wing or building.part is rear_building", do = 1.2 }, { do = 0.75 } ]
+
 # The church's area is that of its churchyard.
 [village.amenities]
 church = { where = "centre", width = [ { when = "phase.main_buildings >= 100", do = 13 }, { do = 12 } ], length = [ { when = "phase.main_buildings >= 100", do = 32 }, { do = 23 } ], area = 1350 }
@@ -104,6 +197,12 @@ gap        = { per = "lot", from = "35%: 0.9 | 65%: 0" }
 depth      = { per = "lot", from = "25%: 9 | 50%: 11 | 25%: 13" }
 wing       = { per = "lot", from = "60%: yes | 40%: no" }
 rear       = { per = "lot", from = "70%: yes | 30%: no" }
+
+# How a house looks, rolled once for each building. Only the rules of [grown_town.buildings] ask
+# them.
+timber_framing = { per = "building", from = "60%: yes | 40%: no" }
+shutters       = { per = "building", from = "45%: yes | 55%: no" }
+dormer         = { per = "building", from = "40%: yes | 60%: no" }
 
 [grown_town.streets]
 technique = "grown_lanes"
@@ -157,6 +256,103 @@ Yard = [
   { do = "Courtyard" },
 ]
 WingRow = "across from house_side { 4: SideWing | rest: Courtyard }"
+
+[grown_town.buildings]
+# A wall at the street starts with StreetWall, any other free wall with CourtyardWall. A house is
+# cut into its ground floor and the storeys above it, which a house of one storey doesn't have.
+StreetWall = [
+  { when = "building.part is side_wing", do = "StableWall" },
+  { when = "building.part is rear_building", do = "BarnWall" },
+  { do = "up { building.base_height + building.ground_floor_height: StreetGroundFloor | rest: UpperFloors }" },
+]
+CourtyardWall = [
+  { when = "building.part is side_wing", do = "StableWall" },
+  { when = "building.part is rear_building", do = "BarnWall" },
+  { do = "up { building.base_height + building.ground_floor_height: GroundFloor | rest: UpperFloors }" },
+]
+# The door takes the place of a window near the middle: both sides of it are as wide. A wall too
+# short for windows beside it keeps the door.
+StreetGroundFloor = [
+  { do = "across { at least 1.9: HouseWindows | 1.9: Door | at least 1.9: HouseWindows }" },
+  { do = "across { rest: Plain | 1.9: Door | rest: Plain }" },
+]
+GroundFloor  = "HouseWindows"
+HouseWindows = "across { repeat 1.9: HouseWindow }"
+UpperFloors = "up { repeat building.storey_height: UpperFloor }"
+# Timber framing covers the storeys above the ground floor, with a brace at each end of a wall of
+# 3.9 m or more.
+UpperFloor = [
+  { when = "building.amenity is none and timber_framing is yes", do = "across { 1: TimberWall | repeat 1.9: TimberWindow | 1: TimberWall }" },
+  { when = "building.amenity is none and timber_framing is yes", do = "across { repeat 1.9: TimberWindow }" },
+  { do = "across { repeat 1.9: HouseWindow }" },
+]
+# Shutters hang only on walls without timber framing, which a house of one storey has only in its
+# gables. The town hall has none.
+HouseWindow = [
+  { when = "building.amenity is none and shutters is yes and (timber_framing is no or building.storeys < 2)", do = "ShutteredWindow" },
+  { do = "Window" },
+]
+# A barn has a gateway in the middle of its long walls: those along the Lot's width, 8 m and more,
+# where its gable ends are 7.5 m.
+BarnWall = [
+  { do = "across { at least 2: SmallWindows | 4: Gateway | at least 2: SmallWindows }" },
+  { do = "SmallWindows" },
+]
+# A stable has a door in the middle of its long walls: 7 m, where its short walls are 4 m.
+StableWall = [
+  { do = "across { at least 2: SmallWindows | 2: Door | at least 2: SmallWindows }" },
+  { do = "SmallWindows" },
+]
+SmallWindows = "across { repeat 4: Window }"
+# Small windows in the gables: a row as high as a storey, and one more above where there is room.
+Gable = [
+  { when = "building.part is side_wing or building.part is rear_building", do = "across { rest: Plain | 1.5: Window | rest: Plain }" },
+  { when = "building.amenity is none and timber_framing is yes", do = "up { building.storey_height: TimberGableFloor | rest: TimberGableTop }" },
+  { do = "up { building.storey_height: GableFloor | rest: GableTop }" },
+]
+GableFloor = "across { repeat 1.9: Window }"
+GableTop   = "across { rest: Plain | 1.9: Window | rest: Plain }"
+# The timbers are cut off along the edges of the gable.
+TimberGableFloor = "across { repeat 1.9: TimberWindow }"
+TimberGableTop   = [
+  { do = "across { repeat 1.25: TimberWall | 1.9: TimberWindow | repeat 1.25: TimberWall }" },
+  { do = "across { repeat 1.25: TimberWall }" },
+]
+# A single dormer on the side of the roof at the street.
+StreetRoof = [
+  { when = "building.part is main_building and building.amenity is none and dormer is yes", do = "across { rest: Plain | 3: Dormer | rest: Plain }" },
+]
+# A chimney near the ridge of a house. A house whose gable is at the street has two, one on each
+# side of its roof.
+CourtyardRoof = [
+  { when = "building.part is main_building and building.amenity is none", do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
+]
+wall_colour = [
+  { when = "building.amenity is church", do = "cream" },
+  { when = "building.amenity is town_hall", do = "rose" },
+  { when = "building.part is shed", do = "50%: grey_wood | 50%: brown_wood" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "38%: stone | 25%: sand | 37%: brown_wood" },
+  # The fields between the timbers. The ground floor keeps the colours of a house.
+  { when = "timber_framing is yes", do = "40%: white | 40%: cream | 20%: ochre" },
+  { do = "33%: cream | 25%: white | 17%: ochre | 17%: sand | 8%: rose" },
+]
+# Without a case, the ground floor has the colour of the walls, so that a house without timber
+# framing is one colour.
+ground_floor_colour = [
+  { when = "building.part is main_building and building.amenity is none and timber_framing is yes", do = "33%: cream | 25%: white | 17%: ochre | 17%: sand | 8%: rose" },
+]
+roof_colour = [
+  { when = "building.amenity is church", do = "red_brown" },
+  { when = "building.part is shed", do = "50%: red | 50%: brown" },
+  { do = "46%: red | 36%: red_brown | 18%: brown" },
+]
+# The top of the church's tower.
+upper_roof_colour = [ { when = "building.amenity is church", do = "slate" } ]
+eaves_overhang = [ { when = "building.part is shed", do = 0 }, { do = 0.35 } ]
+plinth_height  = [ { when = "building.part is shed", do = 0 }, { do = 0.55 } ]
+window_width  = [ { when = "building.amenity is town_hall", do = 1.1 }, { when = "building.part is side_wing or building.part is rear_building", do = 0.7 }, { do = 0.9 } ]
+window_height = [ { when = "building.amenity is town_hall", do = 1.9 }, { when = "building.part is side_wing or building.part is rear_building", do = 0.6 }, { do = 1.25 } ]
+window_sill   = [ { when = "building.part is side_wing or building.part is rear_building", do = 1.2 }, { do = 0.75 } ]
 
 # The market square makes it an old town centre, with its corner buildings cut back to 12 m. The
 # church's area is that of its churchyard.
