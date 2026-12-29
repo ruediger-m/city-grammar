@@ -55,6 +55,18 @@ enum class RingSide : std::uint8_t {
 [[nodiscard]] bool RingsNearer(std::span<const GridPoint> a, std::span<const GridPoint> b,
                                std::int64_t distanceGu) noexcept;
 
+/// Whether `point` lies less than `distanceGu` from the segment from `from` to `to`, its ends
+/// included, exactly, in Int128. `from` and `to` may be the same point. Preconditions: every point
+/// lies within the grid limit, and 0 <= `distanceGu` <= 2^31.
+[[nodiscard]] bool PointNearerSegment(const GridPoint& point, const GridPoint& from,
+                                      const GridPoint& to, std::int64_t distanceGu) noexcept;
+
+/// Whether some point of the segment from `p` to `q` lies less than `distanceGu` from some point of
+/// the segment from `r` to `s`: segments that share a point are 0 apart. Exact, as RingsNearer.
+/// Preconditions: every point lies within the grid limit, and 0 <= `distanceGu` <= 2^31.
+[[nodiscard]] bool SegmentsNearer(const GridPoint& p, const GridPoint& q, const GridPoint& r,
+                                  const GridPoint& s, std::int64_t distanceGu) noexcept;
+
 /// What keeps a ring from being a simple polygon.
 struct RingDefect {
     /// What the defect is.

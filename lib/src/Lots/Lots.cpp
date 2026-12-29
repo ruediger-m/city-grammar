@@ -104,19 +104,6 @@ struct NearestFront {
     const Cases<Value>* mCornerWidth = nullptr;
 };
 
-// The word of a value that is one plain word, or none.
-std::optional<std::string> PlainWord(const Cases<Value>* cases) {
-    if (cases == nullptr || cases->size() != 1) {
-        return std::nullopt;
-    }
-    const Case<Value>& only = cases->front();
-    if (only.mWhen.has_value() || only.mChance.has_value() ||
-        only.mDo.mValue.mKind != ValueKind::Word) {
-        return std::nullopt;
-    }
-    return only.mDo.mValue.mWord;
-}
-
 // Whether `name` is a Choice of `kind` that is rolled for each building, Lot or Pair.
 bool IsChoiceOfALot(const Name& name, const DistrictKind& kind) noexcept {
     if (name.mKind != NameKind::Choice || name.mIndex >= kind.mChoices.size()) {
@@ -197,7 +184,7 @@ Result<NearestFront> ReadNearestFront(const DistrictKind& kind) {
             kind.mName)));
     }
     const Technique& lots = *kind.mLots;
-    const std::optional<std::string> technique = PlainWord(CasesOf(lots, "technique"));
+    const std::optional<std::string_view> technique = PlainWord(CasesOf(lots, "technique"));
     if (!technique.has_value()) {
         return Unexpected(
             Mistake(std::format("The lots of the District Kind {} name no technique", kind.mName)));
@@ -207,7 +194,7 @@ Result<NearestFront> ReadNearestFront(const DistrictKind& kind) {
             std::format("The lots of the District Kind {} use the technique {}, which isn't built",
                         kind.mName, *technique)));
     }
-    const std::optional<std::string> leftover = PlainWord(CasesOf(lots, "leftover"));
+    const std::optional<std::string_view> leftover = PlainWord(CasesOf(lots, "leftover"));
     if (!leftover.has_value()) {
         return Unexpected(Mistake(
             std::format("The lots of the District Kind {} don't say what happens to the leftover",

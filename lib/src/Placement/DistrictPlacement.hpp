@@ -21,7 +21,10 @@ namespace CityGrammar::Detail {
 /// It works out StreetReach once and runs PlaceLot once per Lot of the District, the Lots whose
 /// Block lies in it, one task per Lot through RunTasks on `executor`, so the number of tasks
 /// follows from the Lots alone. It appends the results in Lot order (AddLotPlacement), turning
-/// each Lot's indices into the Layout's, and changes nothing that is already there (ADR 0005).
+/// each Lot's indices into the Layout's, and changes nothing that is already there (ADR 0005). The
+/// trees and footpaths of a shared courtyard, which PlaceLot lays out on a whole Block in the
+/// Contemporary Era, come with their Lot, so each task still works on its Lot alone and the
+/// number of threads changes nothing.
 ///
 /// Then, for the new Footprints only, it grows them and the older ones near them by kRoundingGu,
 /// one task each, and works out, one task per new Footprint, for each edge:

@@ -92,6 +92,8 @@ add_executable(
     unit/Placement/PreIndustrialPlacementTest.cpp
     unit/Placement/RandomLots.hpp
     unit/Placement/RandomLotsTest.cpp
+    unit/Placement/SharedCourtyardBlocks.hpp
+    unit/Placement/SharedCourtyardsTest.cpp
     unit/PlanTest.cpp
     unit/ResultTest.cpp
     unit/Roofs/ProfiledRoofTest.cpp
