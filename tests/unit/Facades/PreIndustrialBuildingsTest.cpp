@@ -10,10 +10,8 @@
 #include "Rules/Evaluation.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Buildings/ExampleBuildings.hpp"
-#include "unit/Buildings/MeshChecks.hpp"
 #include "unit/Facades/ChurchChecks.hpp"
-#include "unit/Facades/FacadeChecks.hpp"
-#include "unit/Facades/LookChecks.hpp"
+#include "unit/Facades/EraBuildingChecks.hpp"
 #include "unit/Roofs/SkeletonOutlines.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
@@ -22,10 +20,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <array>
-#include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <format>
 #include <map>
 #include <optional>
@@ -42,51 +37,33 @@
 namespace {
 
 using CityGrammar::Result;
-using CityGrammar::Detail::Building;
 using CityGrammar::Detail::BuildingLook;
-using CityGrammar::Detail::BuildingMesh;
-using CityGrammar::Detail::ChurchBody;
 using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::EdgeSide;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::RuleFile;
-using LookChecks::Colour;
-using LookChecks::DoorWidthsM;
-using LookChecks::ExpectColours;
-using LookChecks::ExpectShare;
-using LookChecks::kLevels;
-using LookChecks::NameOf;
-using LookChecks::Seen;
-using LookChecks::SouthFacesOf;
+using EraBuildingChecks::Colour;
+using EraBuildingChecks::DoorWidthsM;
+using EraBuildingChecks::ExpectClosed;
+using EraBuildingChecks::ExpectColours;
+using EraBuildingChecks::ExpectShare;
+using EraBuildingChecks::Fact;
+using EraBuildingChecks::Find;
+using EraBuildingChecks::kLevels;
+using EraBuildingChecks::Made;
+using EraBuildingChecks::NameOf;
+using EraBuildingChecks::RowsOfWindows;
+using EraBuildingChecks::Seen;
+using EraBuildingChecks::SouthFacesOf;
+using EraBuildingChecks::WindowsPerStorey;
 using PreIndustrialBuildings::Asked;
 using PreIndustrialBuildings::Shown;
 
 // The shipped Rule File, or none after a mistake that the test reports.
 std::optional<RuleFile> Shipped() {
     return RuleFileChecks::ReadBuiltInOfEra("Pre-industrial");
-}
-
-// The mesh of `shown` in `detail`, or none after a failure that the test reports.
-std::optional<FacadeMesh> MeshOrFailure(const RuleFile& file, const Shown& shown,
-                                        LevelOfDetail detail) {
-    return LookChecks::MeshOrFailure(PreIndustrialBuildings::MeshOf(file, shown, detail),
-                                     shown.mName);
-}
-
-double Fact(const Shown& shown, std::string_view name) {
-    return LookChecks::Fact(shown.mFacts, name);
-}
-
-std::vector<int> WindowsPerStorey(const FacadeMesh& simpler, const Shown& shown) {
-    return LookChecks::WindowsPerStorey(simpler, shown.mFacts, shown.mBuilding.mEavesM);
-}
-
-// The building of PreIndustrialBuildings::All called `name`.
-const Shown* Find(const std::vector<Shown>& all, std::string_view name) {
-    const auto found = std::ranges::find(all, name, &Shown::mName);
-    return found != all.end() ? &*found : nullptr;
 }
 
 // A Main Building of `kind` that is no Amenity, numbered `number`, of `storeys`, 10 m along the
@@ -96,13 +73,7 @@ Shown MainBuilding(const RuleFile& file, const std::string& kind, std::size_t nu
     const Asked asked{.mName = "house", .mKind = kind, .mWidthM = 10.0, .mDepthM = 8.0};
     Shown house = PreIndustrialBuildings::Make(file, asked, 0);
     house.mPlace = PreIndustrialBuildings::BuildingPlace(number);
-    const double baseM = Fact(house, "building.base_height");
-    const double eavesM = baseM + groundFloorM + (storeyM * static_cast<double>(storeys - 1));
-    house.mFacts.Set("building.storeys", static_cast<double>(storeys));
-    house.mFacts.Set("building.ground_floor_height", groundFloorM);
-    house.mFacts.Set("building.storey_height", storeyM);
-    house.mFacts.Set("building.eaves_height", eavesM);
-    house.mBuilding.mEavesM = eavesM;
+    EraBuildings::SetStoreys(house, storeys, groundFloorM, storeyM);
     return house;
 }
 
@@ -157,8 +128,7 @@ TEST(PreIndustrialBuildings, GivesTheSharesOfTheTicketOver2000HousesOfEachDistri
         std::map<std::size_t, std::size_t> roofColours;
         for (std::size_t number = 0; number < kHouses; ++number) {
             const Shown house = MainBuilding(*file, kind, number);
-            const std::optional<FacadeMesh> mesh =
-                MeshOrFailure(*file, house, LevelOfDetail::Simpler);
+            const std::optional<FacadeMesh> mesh = Made(*file, house, LevelOfDetail::Simpler);
             ASSERT_TRUE(mesh.has_value());
             std::set<std::size_t> colours;
             for (const FacadePart& part : mesh->mParts) {
@@ -214,7 +184,7 @@ TEST(PreIndustrialBuildings, GivesAHouseItsColoursWindowsInEachStoreyAndItsDoor)
     EXPECT_EQ(look.mWindowSillM, 0.75);
     EXPECT_EQ(look.mEavesOverhangM, 0.35);
     EXPECT_EQ(look.mPlinthHeightM, 0.55);
-    const std::optional<FacadeMesh> mesh = MeshOrFailure(*file, *house, LevelOfDetail::Simpler);
+    const std::optional<FacadeMesh> mesh = Made(*file, *house, LevelOfDetail::Simpler);
     ASSERT_TRUE(mesh.has_value());
     EXPECT_TRUE(std::ranges::any_of(
         mesh->mParts, [](const FacadePart& part) { return part.mColour == Colour("timber"); }));
@@ -240,8 +210,7 @@ TEST(PreIndustrialBuildings, GivesABarnAndAStableTheirColoursWindowsAndAGatewayO
         EXPECT_EQ(look.mWindowWidthM, 0.7);
         EXPECT_EQ(look.mWindowHeightM, 0.6);
         EXPECT_EQ(look.mWindowSillM, 1.2);
-        const std::optional<FacadeMesh> mesh =
-            MeshOrFailure(*file, *building, LevelOfDetail::Simpler);
+        const std::optional<FacadeMesh> mesh = Made(*file, *building, LevelOfDetail::Simpler);
         ASSERT_TRUE(mesh.has_value());
         EXPECT_EQ(WindowsPerStorey(*mesh, *building), (std::vector<int>{windows}));
         EXPECT_EQ(DoorWidthsM(*mesh), (std::vector<double>{doorM}));
@@ -268,8 +237,7 @@ TEST(PreIndustrialBuildings, GivesTheBarnsAndStablesOfNarrowTownLotsAWindowOnEac
                           .mDepthM = depthM,
                           .mSides = std::vector<EdgeSide>(4, EdgeSide::Other)};
         const Shown building = PreIndustrialBuildings::Make(*file, asked, 0);
-        const std::optional<FacadeMesh> mesh =
-            MeshOrFailure(*file, building, LevelOfDetail::Simpler);
+        const std::optional<FacadeMesh> mesh = Made(*file, building, LevelOfDetail::Simpler);
         ASSERT_TRUE(mesh.has_value());
         EXPECT_EQ(WindowsPerStorey(*mesh, building), (std::vector<int>{windows}));
         EXPECT_EQ(DoorWidthsM(*mesh), doorsM);
@@ -290,7 +258,7 @@ TEST(PreIndustrialBuildings,
     EXPECT_EQ(NameOf(look.mRoofColour), "brown");
     EXPECT_EQ(look.mEavesOverhangM, 0.0);
     EXPECT_EQ(look.mPlinthHeightM, 0.0);
-    const std::optional<FacadeMesh> mesh = MeshOrFailure(*file, *shed, LevelOfDetail::Simpler);
+    const std::optional<FacadeMesh> mesh = Made(*file, *shed, LevelOfDetail::Simpler);
     ASSERT_TRUE(mesh.has_value());
     EXPECT_EQ(WindowsPerStorey(*mesh, *shed), (std::vector<int>{0}));
     EXPECT_EQ(Fact(*shed, "building.ground_floor_height"), 2.3);
@@ -309,7 +277,7 @@ TEST(PreIndustrialBuildings, GivesTheTownHallRoseWallsLargerWindowsAndADoorButNo
     EXPECT_EQ(look.mWindowWidthM, 1.1);
     EXPECT_EQ(look.mWindowHeightM, 1.9);
     EXPECT_EQ(look.mWindowSillM, 0.75);
-    const std::optional<FacadeMesh> mesh = MeshOrFailure(*file, *hall, LevelOfDetail::Simpler);
+    const std::optional<FacadeMesh> mesh = Made(*file, *hall, LevelOfDetail::Simpler);
     ASSERT_TRUE(mesh.has_value());
     // 12 m: two windows on each side of the door, and six above.
     EXPECT_EQ(WindowsPerStorey(*mesh, *hall), (std::vector<int>{4, 6}));
@@ -322,7 +290,7 @@ TEST(PreIndustrialBuildings, GivesTheTownHallRoseWallsLargerWindowsAndADoorButNo
     for (std::size_t number = 0; number < 40; ++number) {
         Shown other = *hall;
         other.mPlace = PreIndustrialBuildings::BuildingPlace(1000 + number);
-        const std::optional<FacadeMesh> made = MeshOrFailure(*file, other, LevelOfDetail::Simpler);
+        const std::optional<FacadeMesh> made = Made(*file, other, LevelOfDetail::Simpler);
         ASSERT_TRUE(made.has_value());
         for (const FacadePart& part : made->mParts) {
             EXPECT_NE(part.mColour, Colour("timber")) << number;
@@ -363,15 +331,9 @@ TEST(PreIndustrialBuildings, GivesAHouseAsManyRowsOfWindowsAsStoreysWhateverItsH
                     const Shown house =
                         MainBuilding(*file, kind, number, storeys, groundFloorM, storeyM);
                     const std::optional<FacadeMesh> mesh =
-                        MeshOrFailure(*file, house, LevelOfDetail::Simpler);
+                        Made(*file, house, LevelOfDetail::Simpler);
                     ASSERT_TRUE(mesh.has_value());
-                    std::set<long> rows;
-                    for (const Seen& pane : SouthFacesOf(*mesh, Colour("glass"))) {
-                        if (pane.mTopM < house.mBuilding.mEavesM) {
-                            rows.insert(std::lround(pane.mBottomM * 100.0));
-                        }
-                    }
-                    EXPECT_EQ(static_cast<int>(rows.size()), storeys)
+                    EXPECT_EQ(static_cast<int>(RowsOfWindows(*mesh, house).size()), storeys)
                         << kind << ", " << storeys << " storeys, " << groundFloorM << " m and "
                         << storeyM << " m, " << number;
                     const std::vector<int> perStorey = WindowsPerStorey(*mesh, house);
@@ -391,40 +353,21 @@ TEST(PreIndustrialBuildings, MakesEveryBuildingOfTheToolClosedWithOnlyGoodTriang
     ASSERT_TRUE(file.has_value());
     const std::vector<Shown> all = PreIndustrialBuildings::All(*file);
     ASSERT_EQ(all.size(), 36U);
-    int closed = 0;
+    std::size_t made = 0;
     for (const Shown& shown : all) {
         for (const LevelOfDetail detail : kLevels) {
-            const std::optional<FacadeMesh> mesh = MeshOrFailure(*file, shown, detail);
+            const std::optional<FacadeMesh> mesh = Made(*file, shown, detail);
             ASSERT_TRUE(mesh.has_value());
-            EXPECT_EQ(FacadeChecks::FaultOf(*mesh), "")
-                << shown.mName << ", level " << static_cast<int>(detail);
-            if (detail != LevelOfDetail::WallsAndRoofs) {
-                continue;
-            }
             if (shown.mChurch.has_value()) {
-                // Only the bodies that MakeChurchBodies calls closed have to be; each church has
-                // some.
-                int closedBodies = 0;
-                for (const ChurchBody& body : CityGrammar::Detail::MakeChurchBodies(
-                         PreIndustrialBuildings::ChurchOf(*file, shown), detail)) {
-                    if (body.mClosed) {
-                        EXPECT_EQ(ChurchChecks::ClosedFaultOf(body), "") << shown.mName;
-                        ++closedBodies;
-                    }
-                }
-                EXPECT_GT(closedBodies, 0) << shown.mName;
+                ExpectClosed(*file, shown, detail, *mesh, *mesh);
             } else {
-                // The walls and roof alone, which are closed but at the bottom of the walls, and
-                // the turret on its own, closed but at its bottom.
+                // The walls and roof alone, and the turret on its own, closed but at its bottom.
                 Shown alone = shown;
                 alone.mTurret = false;
-                const std::optional<FacadeMesh> walls = MeshOrFailure(*file, alone, detail);
+                const std::optional<FacadeMesh> walls = Made(*file, alone, detail);
                 ASSERT_TRUE(walls.has_value());
-                BuildingMesh asBuilding;
-                asBuilding.mPoints = walls->mPoints;
-                asBuilding.mTriangles = walls->mTriangles;
-                EXPECT_EQ(MeshChecks::FaultOf(asBuilding, shown.mBuilding), "") << shown.mName;
-                if (shown.mTurret) {
+                ExpectClosed(*file, shown, detail, *mesh, *walls);
+                if (shown.mTurret && detail == LevelOfDetail::WallsAndRoofs) {
                     const FacadeMesh turret = CityGrammar::Detail::MakeTownHallTurret(
                         shown.mBuilding, CityGrammar::Detail::MakeBuildingMesh(shown.mBuilding));
                     EXPECT_FALSE(turret.mTriangles.empty());
@@ -433,10 +376,10 @@ TEST(PreIndustrialBuildings, MakesEveryBuildingOfTheToolClosedWithOnlyGoodTriang
                               mesh->mTriangles.size());
                 }
             }
-            ++closed;
+            ++made;
         }
     }
-    EXPECT_EQ(closed, 36);
+    EXPECT_EQ(made, all.size() * kLevels.size());
 }
 
 } // namespace

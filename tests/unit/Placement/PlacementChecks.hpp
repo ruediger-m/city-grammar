@@ -13,7 +13,9 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <format>
 #include <fstream>
 #include <ios>
 #include <iterator>
@@ -55,6 +57,32 @@ OfPart(const CityGrammar::Detail::LotPlacement& placement, CityGrammar::Detail::
                              return footprint.mPart == part;
                          });
     return found;
+}
+
+/// Expects `one` and `other` to place each Lot of each of `layouts`, with each of `settings`, the
+/// same: the same Footprints, Open land and walls. Gives the number of Footprints it compared.
+inline std::size_t
+ExpectSamePlacement(const CityGrammar::Detail::RuleFile& one,
+                    const CityGrammar::Detail::RuleFile& other,
+                    const std::vector<CityGrammar::Detail::Layout>& layouts,
+                    const std::vector<CityGrammar::Detail::PlacementSettings>& settings) {
+    std::size_t footprints = 0;
+    for (std::size_t index = 0; index < layouts.size(); ++index) {
+        const CityGrammar::Detail::Layout& layout = layouts[index];
+        for (const CityGrammar::Detail::PlacementSettings& each : settings) {
+            for (std::uint32_t lot = 0; lot < layout.mLots.size(); ++lot) {
+                SCOPED_TRACE(std::format("Layout {}, {}, seed {}, Lot {}", index,
+                                         each.mPhaseFacts.mRank, each.mSeed, lot));
+                const CityGrammar::Detail::LotPlacement first = Place(layout, lot, one, each);
+                const CityGrammar::Detail::LotPlacement second = Place(layout, lot, other, each);
+                EXPECT_EQ(first.mFootprints, second.mFootprints);
+                EXPECT_EQ(first.mOpenLand, second.mOpenLand);
+                EXPECT_EQ(first.mWalls, second.mWalls);
+                footprints += first.mFootprints.size();
+            }
+        }
+    }
+    return footprints;
 }
 
 /// The extent of a ring along east, in metres.

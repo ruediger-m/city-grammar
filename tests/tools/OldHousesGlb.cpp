@@ -18,6 +18,7 @@
 #include "Rules/RuleFile.hpp"
 #include "tools/BuildingRows.hpp"
 #include "tools/FacadeTools.hpp"
+#include "unit/Facades/EraBuildings.hpp"
 #include "unit/Facades/PreIndustrialBuildings.hpp"
 
 #include <string>
@@ -27,15 +28,15 @@ namespace {
 
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::RuleFile;
-using PreIndustrialBuildings::Shown;
+using EraBuildings::Shown;
 
 int Run(const std::vector<std::string>& arguments) {
     const RuleFile file = BuildingRows::ShippedOrThrow(PreIndustrialBuildings::ReadShipped(),
                                                        "rules/pre_industrial.toml");
     const auto meshOf = [&](const Shown& shown, LevelOfDetail detail) {
-        return PreIndustrialBuildings::MeshOf(file, shown, detail);
+        return EraBuildings::MeshOf(file, shown, detail);
     };
-    // The names of the rows and their pictures, in the order of PreIndustrialBuildings::Group.
+    // The names of the rows and their pictures, in the order of PreIndustrialBuildings' rows.
     const BuildingRows::Tool tool{.mProgram = "city-grammar-old-houses-glb",
                                   .mObject = "old houses",
                                   .mRowNames = {"village", "town", "outbuildings", "public"}};

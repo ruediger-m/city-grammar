@@ -70,6 +70,14 @@ inline Place CasePlace(std::size_t index, std::size_t attempt) {
     return Place{.mBuilding = key, .mPiece = key};
 }
 
+/// Where a building to show stands that takes no room in its row, such as a side wing behind its
+/// Main Building: east and north of the zero point of the last building before it that takes room,
+/// in metres.
+struct Behind {
+    double mEastM = 0.0;
+    double mNorthM = 0.0;
+};
+
 /// What a building to show, of the part `part` and the Amenity `amenity`, `depthM` deep and at a
 /// corner when `corner` holds, is.
 struct BuildingKind {
