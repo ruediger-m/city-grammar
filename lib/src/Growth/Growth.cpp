@@ -50,6 +50,10 @@ constexpr double kPondHalfLengthSpreadM = 3.0;
 constexpr double kPondHalfWidthM = 7.0;
 constexpr double kPondHalfWidthSpreadM = 2.0;
 
+// The largest `lane` and `junctions` that Growth reads, in metres: far beyond any street, and
+// small enough that lanes laid out from them stay well inside the grid limit.
+constexpr double kLargestLaneValueM = 2048.0;
+
 Unexpected Mistake(std::string message) {
     return Unexpected(Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(message)});
 }
@@ -214,10 +218,9 @@ Result<LanesValues> ReadLanesValues(const DistrictKind& kind, ValueReader& reade
         double* mInto;
         double mScale;
     };
-    const double widest = 2.0 * GuToMetres(kGridLimitGu) / 1024.0;
     const std::array<Read, 4> reads = {{
-        {"lane", widest, true, &lanes.mLanes.mWidthM, 1.0},
-        {"junctions", widest, true, &lanes.mLanes.mJunctionsM, 1.0},
+        {"lane", kLargestLaneValueM, true, &lanes.mLanes.mWidthM, 1.0},
+        {"junctions", kLargestLaneValueM, true, &lanes.mLanes.mJunctionsM, 1.0},
         {"follow_centre", 100.0, false, &lanes.mLanes.mFollowCentre, 0.01},
         {"dead_ends", 100.0, false, &lanes.mLanes.mDeadEnds, 0.01},
     }};

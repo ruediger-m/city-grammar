@@ -490,11 +490,17 @@ private:
         }
         std::vector<double> distancesM;
         for (std::size_t point = 0; point < kTownLanePoints; ++point) {
+            // The mean of the rolls of the point and its two neighbours, so that the lane bends
+            // gently.
+            const std::array<std::size_t, 3> nearPoints = {point + kTownLanePoints - 1, point,
+                                                           point + 1};
             double rolls = 0.0;
-            for (const std::size_t near : {point + kTownLanePoints - 1, point, point + 1}) {
+            for (const std::size_t near : nearPoints) {
                 rolls += RollOf(mSeed, mPhase, GrowthRoll::TownLanePoint, near % kTownLanePoints);
             }
-            double distanceM = radiusM * (kTownLaneLeast + (kTownLaneSpread * rolls / 3.0));
+            double distanceM =
+                radiusM * (kTownLaneLeast +
+                           (kTownLaneSpread * rolls / static_cast<double>(nearPoints.size())));
             // It bends outwards where the streets inside need room, as in the prototype.
             const Direction round = DirectionRoundCircle(point);
             for (const PointM& at : inner) {
