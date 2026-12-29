@@ -188,6 +188,12 @@ jobs:
           BASE: ${{ steps.branch.outputs.base }}
         run: |
           set -euo pipefail
+          # The agent may have gone back to an older commit and stayed there, so that HEAD no
+          # longer has its commits. They are still on the branch: return to it. Commits it made
+          # beside the branch are not on it, so then HEAD stays where it is.
+          if git merge-base --is-ancestor HEAD "$BRANCH"; then
+            git checkout "$BRANCH"
+          fi
           commits=$(git rev-list --count "$BASE..HEAD")
           if [ "$commits" -eq 0 ]; then
             echo "::error::The agent finished without committing anything. Nothing to open a PR for."

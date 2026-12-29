@@ -32,6 +32,7 @@
 
 using CityGrammar::EncodeSvg;
 using CityGrammar::ErrorCode;
+using CityGrammar::OriginValue;
 using CityGrammar::Plan;
 using CityGrammar::PlanArea;
 using CityGrammar::PlanLayer;
@@ -64,7 +65,6 @@ using CityGrammar::Detail::MapScaleOf;
 using CityGrammar::Detail::MapText;
 using CityGrammar::Detail::MapTextSizesOf;
 using CityGrammar::Detail::MapTextWidthMm;
-using CityGrammar::Detail::OriginValue;
 using CityGrammar::Detail::Paper;
 using CityGrammar::Detail::PaperName;
 using CityGrammar::Detail::PaperSizeOf;

@@ -1,4 +1,6 @@
+#include "Plan/OriginValues.hpp"
 #include "Plan/SvgShapes.hpp"
+#include "Rules/Utf8.hpp"
 
 #include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Plan.hpp>
@@ -144,6 +146,33 @@ std::string SvgColour(Rgb8 colour) {
     return std::format("#{:02x}{:02x}{:02x}", colour.mRed, colour.mGreen, colour.mBlue);
 }
 
+void AppendXmlEscaped(std::string& xml, std::string_view text) {
+    for (const char character : text) {
+        switch (character) {
+        case '&':
+            xml += "&amp;";
+            break;
+        case '<':
+            xml += "&lt;";
+            break;
+        case '>':
+            xml += "&gt;";
+            break;
+        case '"':
+            xml += "&quot;";
+            break;
+        case '\'':
+            xml += "&#39;";
+            break;
+        case '\r':
+            xml += "&#13;";
+            break;
+        default:
+            xml += character;
+        }
+    }
+}
+
 void AppendSvgShapes(std::string& svg, const Plan& plan) {
     std::optional<PlanLayer> group;
     for (const Shape& shape : plan.mShapes) {
@@ -200,9 +229,45 @@ Unexpected Malformed(std::string message) {
     return Unexpected(Error{.mCode = ErrorCode::FileWriteFailed, .mMessage = std::move(message)});
 }
 
+// Whether XML 1.0 allows a character: a tab, a line feed, a carriage return, and from U+0020 on but
+// for the surrogates, which valid UTF-8 doesn't hold, and U+FFFE and U+FFFF.
+bool XmlAllows(char32_t character) noexcept {
+    return character == U'\t' || character == U'\n' || character == U'\r' ||
+           (character >= 0x20 && character != 0xFFFE && character != 0xFFFF);
+}
+
+// Appends text to `svg`, escaped, without the characters XML doesn't allow. Precondition: valid
+// UTF-8.
+void AppendXmlText(std::string& svg, std::string_view text) {
+    const Detail::CodePoints decoded = Detail::DecodeUtf8(text);
+    std::string kept;
+    kept.reserve(text.size());
+    for (std::size_t i = 0; i < decoded.mCodePoints.size(); ++i) {
+        if (XmlAllows(decoded.mCodePoints[i])) {
+            kept += text.substr(decoded.mByteOffsets[i],
+                                decoded.mByteOffsets[i + 1] - decoded.mByteOffsets[i]);
+        }
+    }
+    Detail::AppendXmlEscaped(svg, kept);
+}
+
+// The origin values as one line of metadata, in their order.
+void AppendOriginValues(std::string& svg, std::span<const OriginValue> originValues) {
+    svg += "<metadata><origin xmlns=\"https://github.com/ruediger-m/city-grammar\">";
+    for (const OriginValue& value : originValues) {
+        svg += "<value name=\"";
+        AppendXmlText(svg, value.mName);
+        svg += "\">";
+        AppendXmlText(svg, value.mValue);
+        svg += "</value>";
+    }
+    svg += "</origin></metadata>\n";
+}
+
 } // namespace
 
-Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan, std::int32_t sizePx) noexcept {
+Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan, std::int32_t sizePx,
+                                            std::span<const OriginValue> originValues) noexcept {
     if (sizePx < 1 || sizePx > kMaxPlanSidePx) {
         return Malformed(
             std::format("A Plan's picture has 1 to {} pixels along its longer side, not {}",
@@ -210,6 +275,9 @@ Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan, std::int32_t sizeP
     }
     if (std::optional<std::string> problem = Detail::SvgPlanProblem(plan)) {
         return Malformed(std::move(*problem));
+    }
+    if (std::optional<std::string> problem = Detail::OriginValuesProblem(originValues)) {
+        return Unexpected(Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(*problem)});
     }
     const PlanGrid grid = PlanGridOf(plan.mArea, sizePx);
     const PlanArea& shown = grid.mShown;
@@ -230,6 +298,10 @@ Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan, std::int32_t sizeP
                    hasLayers ? std::format(" xmlns:inkscape=\"{}\"", Detail::kInkscapeNamespace)
                              : std::string{},
                    grid.mWidth, grid.mHeight, x, y, width, height);
+    // Without origin values, the SVG stays as it was before they existed.
+    if (!originValues.empty()) {
+        AppendOriginValues(svg, originValues);
+    }
     std::format_to(std::back_inserter(svg),
                    "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>\n", x, y,
                    width, height, Detail::SvgColour(plan.mPaper));

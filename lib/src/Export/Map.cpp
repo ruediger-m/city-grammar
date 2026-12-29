@@ -199,32 +199,6 @@ std::string WithoutControls(std::string_view text) {
     return kept;
 }
 
-// Appends text from a person, escaped for HTML and XML alike, so it can't end an element, open one
-// or add an attribute.
-void AppendEscaped(std::string& html, std::string_view text) {
-    for (const char character : text) {
-        switch (character) {
-        case '&':
-            html += "&amp;";
-            break;
-        case '<':
-            html += "&lt;";
-            break;
-        case '>':
-            html += "&gt;";
-            break;
-        case '"':
-            html += "&quot;";
-            break;
-        case '\'':
-            html += "&#39;";
-            break;
-        default:
-            html += character;
-        }
-    }
-}
-
 // The text in lines no wider than `widthMm`, broken at spaces, and inside a word only where the
 // word alone is wider, and then between two characters as a reader sees them, never between a
 // letter and its accent. Each line holds at least one character. An empty text is one empty line.
@@ -500,7 +474,7 @@ void AppendText(std::string& html, const MapText& text) {
     std::format_to(std::back_inserter(html), "<text x=\"{}\" y=\"{}\" font-size=\"{}\"{}>",
                    MmText(text.mBox.mLeftMm), MmText(text.mBox.mTopMm + text.mSizeMm),
                    MmText(text.mSizeMm), text.mBold ? " font-weight=\"bold\"" : "");
-    AppendEscaped(html, text.mText);
+    AppendXmlEscaped(html, text.mText);
     html += "</text>\n";
 }
 
@@ -724,7 +698,7 @@ Result<std::vector<std::uint8_t>> EncodeMap(const Plan& plan, const MapContent& 
 
     std::string html = "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n";
     html += "<title>";
-    AppendEscaped(html, clean.mTitle);
+    AppendXmlEscaped(html, clean.mTitle);
     html += "</title>\n";
     // One page of the paper's size without a margin, printed at 100 % with its colours. On the
     // screen, the sheet is no wider than the window.
