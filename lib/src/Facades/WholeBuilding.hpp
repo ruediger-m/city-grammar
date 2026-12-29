@@ -30,9 +30,10 @@ namespace CityGrammar::Detail {
 /// cut at `groundFloorTopM` all round the building, shared walls too, so that the mesh stays closed
 /// but at the bottom of its walls, as `mesh` is. Each triangle that the cut crosses becomes a
 /// triangle and a four-cornered face, which is cut into two triangles. Nothing is cut when the two
-/// colours are the same, or when that height, as a `float`, isn't above the bottom of the walls and
-/// below the eaves. Every flat piece keeps its normal. Precondition: `mesh` is MakeBuildingMesh's
-/// of `building`.
+/// colours are the same, when that height, as a `float`, isn't above the bottom of the walls, or
+/// when the ground floor reaches the eaves. It does so up to kFacadeRoundingGu below them too, and
+/// then the walls below the eaves are ground floor all the way up. Every flat piece keeps its
+/// normal. Precondition: `mesh` is MakeBuildingMesh's of `building`.
 [[nodiscard]] FacadeMesh ColourWallsAndRoof(const Building& building, const BuildingMesh& mesh,
                                             const BuildingLook& look, double groundFloorTopM);
 
