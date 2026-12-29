@@ -9,16 +9,21 @@
 #include <CityGrammar/Result.hpp>
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 
 // The Growth step, the first of the six (ADR 0004): the Centre, the Main Streets and the District
-// of a Phase. Only the first Phase of a village without lanes is built, up to
-// kMostMainBuildingsWithoutLanes Main Buildings.
+// of a Phase. Only the first Phase is built: a village without lanes, up to
+// kMostMainBuildingsWithoutLanes Main Buildings, or one with lanes, `grown_lanes`, a village of the
+// form `crossing` above that or a grown town of the form `market` (Growth/LanesPhase.hpp).
 
 namespace CityGrammar::Detail {
 
-/// The most Main Buildings of a first Phase that Growth builds: a village without lanes.
+/// The most Main Buildings of a first Phase that Growth builds without lanes: a village.
 inline constexpr std::int64_t kMostMainBuildingsWithoutLanes = 45;
+
+/// The most Main Buildings of a first Phase that Growth builds with lanes: a village of 350.
+inline constexpr std::int64_t kMostMainBuildingsWithLanes = 350;
 
 /// How far the District's outline reaches beyond the edge of a built Main Street, in metres: the
 /// depth of a farm's Lot.
@@ -41,11 +46,6 @@ inline constexpr double kSizeStep = 0.08;
 inline constexpr double kChurchyardInGreenM = 2.0;
 inline constexpr double kPondInGreenM = 3.0;
 
-/// The steps, in metres, in which the place of a churchyard beside the streets is looked for
-/// outwards from the Centre, and how many are tried.
-inline constexpr double kChurchyardStepM = 3.0;
-inline constexpr std::size_t kChurchyardSteps = 40;
-
 /// What GrowFirstPhase chose.
 struct GrowthChoice {
     /// The form of the Centre.
@@ -56,6 +56,8 @@ struct GrowthChoice {
     double mStreetFrontM = 0.0;
     /// The street front that the Main Buildings asked for take, in metres.
     double mAskedFrontM = 0.0;
+    /// How many lanes grew, 0 for a Phase without lanes.
+    std::size_t mLanes = 0;
 };
 
 /// Grows the first Phase, `phase`, whose Era's Rule File is `file`, into `layout`, which is empty,
@@ -85,15 +87,26 @@ struct GrowthChoice {
 ///   be, in steps of kChurchyardStepM, against their land.
 /// - The District's outline follows the built Main Streets, kOutlineDepthM beyond their edges, and
 ///   the churchyard, closed by kOutlineClosingM, never Lots (ADR 0005).
+/// - With lanes: a Phase of the form `market`, or one that asks for more than
+///   kMostMainBuildingsWithoutLanes Main Buildings, is laid out by GrowWithLanes instead, with the
+///   `lane`, `junctions`, `follow_centre` and `dead_ends` of `streets`, the last two in percent and
+///   0 when the file lacks them. For the form `market`, the market square is a Block of the Amenity
+///   `market_square`, as large as the `area` of the `market_square` at the Centre, and shaped by
+///   its `length` and `width`, or kMarketSquareLengthM and kMarketSquareWidthM when it lacks them.
 ///
-/// Returns what it chose, or ErrorCode::OutOfRange, and changes nothing, when the Phase asks for
-/// more than kMostMainBuildingsWithoutLanes Main Buildings; when the District Kind lacks
-/// `main_buildings_per_100_m`, or its `streets` lack `centre` or `main_street`; when `centre` gives
-/// no form, or one other than `green`, `road` and `crossing`; when `main_street` gives no width
-/// above 0, or the `area` of the `church` no area above 0; and when no size has Main Streets that
-/// meet only at shared points. When Clipper2 fails, which on the grid is our bug, it logs an error
-/// under `LogSource::Settlement` to `logSink`, if there is one, and returns ErrorCode::OutOfRange.
-/// Preconditions: `layout` has no Phase yet, and `phase` was resolved with `file` as its Rule File.
+/// Returns what it chose, or ErrorCode::OutOfRange, and changes nothing: when the District Kind
+/// lacks `main_buildings_per_100_m`, or its `streets` lack `centre` or `main_street`; when `centre`
+/// gives no form, or one other than `green`, `road`, `crossing` and `market`; when `main_street`
+/// gives no width above 0, or the `area` of the `church` no area above 0; when no size has Main
+/// Streets that meet only at shared points. With lanes also: when the Phase asks for more than
+/// kMostMainBuildingsWithLanes; when the `technique` of `streets` isn't `grown_lanes`, or the form
+/// is `green` or `road`; when `streets` lack `lane` or `junctions`, or `lane`, `junctions`,
+/// `follow_centre` or `dead_ends` give no number in range, the first two above 0 and the last two
+/// from 0 to 100; when the form `market` has no `market_square` at the Centre with an `area` above
+/// 0; and when GrowWithLanes finds no size. When Clipper2 fails, which on the grid is our bug, it
+/// logs an error under `LogSource::Settlement` to `logSink`, if there is one, and returns
+/// ErrorCode::OutOfRange. Preconditions: `layout` has no Phase yet, and `phase` was resolved with
+/// `file` as its Rule File.
 [[nodiscard]] Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
                                                   const RuleFile& file, std::uint64_t seed,
                                                   LogSink* logSink = nullptr,

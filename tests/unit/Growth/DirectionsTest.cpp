@@ -15,6 +15,7 @@ using CityGrammar::Detail::Dot;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::kDirectionsRoundCircle;
 using CityGrammar::Detail::LeftOf;
+using CityGrammar::Detail::NearestOnSegment;
 using CityGrammar::Detail::Normalised;
 using CityGrammar::Detail::PickDirection;
 using CityGrammar::Detail::PointM;
@@ -107,4 +108,19 @@ TEST(Directions, PointsInMetresGoToTheGridAndBack) {
     EXPECT_EQ(ToGrid(point), (GridPoint{.mEast = 12'800, .mNorth = -3'328}));
     EXPECT_EQ(ToMetres(ToGrid(point)).mEastM, 12.5);
     EXPECT_EQ(ToMetres(ToGrid(point)).mNorthM, -3.25);
+}
+
+TEST(Directions, FindTheNearestPointOfASegmentWithinItsEnds) {
+    const PointM a{.mEastM = 0.0, .mNorthM = 0.0};
+    const PointM b{.mEastM = 10.0, .mNorthM = 0.0};
+    const PointM middle = NearestOnSegment({.mEastM = 4.0, .mNorthM = 3.0}, a, b);
+    EXPECT_EQ(middle.mEastM, 4.0);
+    EXPECT_EQ(middle.mNorthM, 0.0);
+    const PointM beyond = NearestOnSegment({.mEastM = 14.0, .mNorthM = -2.0}, a, b);
+    EXPECT_EQ(beyond.mEastM, 10.0);
+    EXPECT_EQ(beyond.mNorthM, 0.0);
+    const PointM before = NearestOnSegment({.mEastM = -1.0, .mNorthM = 5.0}, a, b);
+    EXPECT_EQ(before.mEastM, 0.0);
+    const PointM point = NearestOnSegment({.mEastM = 3.0, .mNorthM = 3.0}, b, b);
+    EXPECT_EQ(point.mEastM, 10.0);
 }

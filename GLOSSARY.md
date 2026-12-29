@@ -51,7 +51,7 @@ A street that leads outwards from the **Centre** and is there before the smaller
 _Avoid_: Main road, highway, arterial
 
 **Form of the Centre**:
-How the **Centre** of a village is laid out, as `centre` in the `streets` of its **District Kind** says: `green`, where the road forks round a long green with a pond and joins again; `road`, one road through the village; or `crossing`, where **Main Streets** meet. The church stands on the green, or beside the road or the crossing. An **Old town centre** has a market square instead.
+How the **Centre** of a village is laid out, as `centre` in the `streets` of its **District Kind** says: `green`, where the road forks round a long green with a pond and joins again; `road`, one road through the village; or `crossing`, where **Main Streets** meet. The church stands on the green, or beside the road or the crossing. An **Old town centre** has a market square instead, the form `market`, with **Main Streets** round it and leaving it.
 _Avoid_: Village type, layout
 
 **Block**:

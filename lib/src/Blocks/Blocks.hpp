@@ -23,9 +23,12 @@ inline constexpr double kThinPieceShrinkM = 1.0;
 /// that Growth lays out at the Centre: each connected piece is one Block, its outer ring first and
 /// then its holes, as BooleanAreas gives them, with no point where a ring runs straight on. Where
 /// no street runs along the District's edge, a Block reaches to the outline. A piece of which
-/// nothing is left after shrinking it by kThinPieceShrinkM is too thin to use, and is left out. The
-/// Blocks come in the order of their outer rings, from their geometry alone, so the order of the
-/// streets never shows.
+/// nothing is left after shrinking it by kThinPieceShrinkM is too thin to use, and is left out.
+/// Where a Block the District already has shares an edge with a street, rounding to the grid can
+/// leave a hair between them. When it joins two Blocks, or a Block's ring meets itself there, the
+/// land within kRoundingGu of both counts as taken, so the two are Blocks of their own. The Blocks
+/// come in the order of their outer rings, from their geometry alone, so the order of the streets
+/// never shows.
 ///
 /// When Clipper2 fails, which on the grid is our bug, it logs an error under
 /// `LogSource::Settlement` to `logSink`, if there is one, and the District gets no Blocks.

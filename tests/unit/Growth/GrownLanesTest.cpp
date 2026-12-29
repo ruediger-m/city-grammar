@@ -1,0 +1,174 @@
+#include "Growth/GrownLanes.hpp"
+
+#include "Geometry/Grid.hpp"
+#include "Growth/Directions.hpp"
+#include "Growth/StreetNet.hpp"
+#include "Layout/Layout.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <utility>
+#include <vector>
+
+using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::GrowLanes;
+using CityGrammar::Detail::kDeepestLane;
+using CityGrammar::Detail::kLaneWidthChange;
+using CityGrammar::Detail::LaneArea;
+using CityGrammar::Detail::LaneSettings;
+using CityGrammar::Detail::MetresToGu;
+using CityGrammar::Detail::PointM;
+using CityGrammar::Detail::StreetNet;
+using CityGrammar::Detail::Way;
+
+namespace {
+
+// How far the Main Streets reach from the Centre, and how far the lanes may grow, in metres.
+constexpr double kReachM = 260.0;
+constexpr double kAreaM = 220.0;
+constexpr std::uint64_t kSeeds = 6;
+
+GridPoint AtM(double eastM, double northM) {
+    return {.mEast = MetresToGu(eastM), .mNorth = MetresToGu(northM)};
+}
+
+// Four Main Streets, 15 m wide, from the Centre at the origin to the east, north, west and south,
+// built all along, from which lanes grow.
+StreetNet Crossing() {
+    StreetNet net;
+    constexpr std::array<std::pair<double, double>, 4> kArms = {
+        {{1.0, 0.0}, {0.0, 1.0}, {-1.0, 0.0}, {0.0, -1.0}}};
+    for (const auto& [east, north] : kArms) {
+        net.AddChecked({.mLine = {AtM(0, 0), AtM(east * kReachM, north * kReachM)},
+                        .mHalfWidthGuOfEachSegment = {MetresToGu(7.5)},
+                        .mBuiltSegments = 1,
+                        .mIsMainStreet = true,
+                        .mGrowsLanes = true});
+    }
+    return net;
+}
+
+// The lanes of a village: 9 m wide, 55 m apart, following the Centre by 90 %, with `deadEnds` and
+// `aboveFrontM` more street front than the Main Streets hold.
+LaneSettings Village(const StreetNet& net, double deadEnds, double aboveFrontM) {
+    return {.mWidthM = 9.0,
+            .mJunctionsM = 55.0,
+            .mFollowCentre = 0.9,
+            .mDeadEnds = deadEnds,
+            .mTargetFrontM = net.FrontM() + aboveFrontM};
+}
+
+// A square of kAreaM round the Centre; beyond it lie the fields.
+LaneArea Square() {
+    return {.mCentre = {}, .mInside = [](const PointM& point) {
+                return std::abs(point.mEastM) < kAreaM && std::abs(point.mNorthM) < kAreaM;
+            }};
+}
+
+// The Ways of `net` after the four Main Streets: the lanes.
+std::vector<Way> LanesOf(const StreetNet& net) {
+    return {net.Ways().begin() + 4, net.Ways().end()};
+}
+
+} // namespace
+
+TEST(GrownLanes, AddsNoLaneWhenTheStreetFrontIsReachedAlready) {
+    StreetNet net = Crossing();
+    EXPECT_EQ(GrowLanes(net, Village(net, 0.0, 0.0), Square(), 1, 0), 0U);
+    EXPECT_EQ(net.Ways().size(), 4U);
+}
+
+TEST(GrownLanes, GrowsLanesThatMeetOnlyAtSharedPointsWithinTheirWidthsAndDepth) {
+    const std::int64_t roundingGu = 1;
+    std::size_t lanes = 0;
+    for (std::uint64_t seed = 1; seed <= kSeeds; ++seed) {
+        StreetNet net = Crossing();
+        const LaneSettings settings = Village(net, 0.15, 3000.0);
+        const std::size_t added = GrowLanes(net, settings, Square(), seed, 0);
+        EXPECT_EQ(added, net.Ways().size() - 4);
+        EXPECT_TRUE(net.MeetOnlyAtSharedPoints());
+        for (const Way& lane : LanesOf(net)) {
+            EXPECT_FALSE(lane.mIsMainStreet);
+            EXPECT_GE(lane.mDepth, 1U);
+            EXPECT_LE(lane.mDepth, kDeepestLane);
+            for (const std::int64_t halfWidthGu : lane.mHalfWidthGuOfEachSegment) {
+                EXPECT_GE(halfWidthGu,
+                          MetresToGu(settings.mWidthM * (1.0 - kLaneWidthChange) / 2.0) -
+                              roundingGu);
+                EXPECT_LE(halfWidthGu,
+                          MetresToGu(settings.mWidthM * (1.0 + kLaneWidthChange) / 2.0) +
+                              roundingGu);
+            }
+            ++lanes;
+        }
+    }
+    EXPECT_GT(lanes, 5 * kSeeds);
+}
+
+TEST(GrownLanes, EndsALaneOnTheStreetItsStepCrosses) {
+    // With junctions 24 m apart, a lane looks 12 m around the end of a step of 13 to 20 m, so a
+    // step can cross a street that it had not come near before.
+    std::size_t lanes = 0;
+    for (std::uint64_t seed = 1; seed <= kSeeds; ++seed) {
+        StreetNet net = Crossing();
+        LaneSettings settings = Village(net, 0.0, 6000.0);
+        settings.mJunctionsM = 24.0;
+        lanes += GrowLanes(net, settings, Square(), seed, 0);
+        EXPECT_TRUE(net.MeetOnlyAtSharedPoints());
+        for (const Way& lane : LanesOf(net)) {
+            EXPECT_FALSE(lane.mOpenEnd);
+        }
+    }
+    EXPECT_GT(lanes, 5 * kSeeds);
+}
+
+TEST(GrownLanes, LeavesOpenEndsInTheFieldsOnlyByTheChanceDeadEnds) {
+    std::size_t openWithout = 0;
+    std::size_t openWithAll = 0;
+    for (std::uint64_t seed = 1; seed <= kSeeds; ++seed) {
+        for (const double deadEnds : {0.0, 1.0}) {
+            StreetNet net = Crossing();
+            GrowLanes(net, Village(net, deadEnds, 6000.0), Square(), seed, 0);
+            for (const Way& lane : LanesOf(net)) {
+                (deadEnds == 0.0 ? openWithout : openWithAll) += lane.mOpenEnd ? 1U : 0U;
+            }
+        }
+    }
+    EXPECT_EQ(openWithout, 0U);
+    EXPECT_GT(openWithAll, 0U);
+}
+
+TEST(GrownLanes, GrowsMoreStreetFrontForALargerTarget) {
+    for (std::uint64_t seed = 1; seed <= kSeeds; ++seed) {
+        StreetNet smaller = Crossing();
+        const double mainStreetsM = smaller.FrontM();
+        const std::size_t fewer =
+            GrowLanes(smaller, Village(smaller, 0.0, 400.0), Square(), seed, 0);
+        StreetNet larger = Crossing();
+        const std::size_t more = GrowLanes(larger, Village(larger, 0.0, 3000.0), Square(), seed, 0);
+        EXPECT_GT(fewer, 0U);
+        EXPECT_LE(fewer, more);
+        EXPECT_GT(smaller.FrontM(), mainStreetsM);
+        EXPECT_LT(smaller.FrontM(), larger.FrontM());
+    }
+}
+
+TEST(GrownLanes, GrowsTheSameLanesForTheSameSeed) {
+    StreetNet first = Crossing();
+    GrowLanes(first, Village(first, 0.15, 3000.0), Square(), 7, 0);
+    StreetNet again = Crossing();
+    GrowLanes(again, Village(again, 0.15, 3000.0), Square(), 7, 0);
+    StreetNet other = Crossing();
+    GrowLanes(other, Village(other, 0.15, 3000.0), Square(), 8, 0);
+    ASSERT_EQ(first.Ways().size(), again.Ways().size());
+    for (std::size_t way = 0; way < first.Ways().size(); ++way) {
+        EXPECT_EQ(first.Ways()[way].mLine, again.Ways()[way].mLine);
+        EXPECT_EQ(first.Ways()[way].mHalfWidthGuOfEachSegment,
+                  again.Ways()[way].mHalfWidthGuOfEachSegment);
+    }
+    EXPECT_NE(first.Ways().back().mLine, other.Ways().back().mLine);
+}

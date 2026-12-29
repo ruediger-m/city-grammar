@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -178,6 +179,9 @@ inline constexpr std::int64_t kMaxBuildingOnLandSquareM = 1;
 
 /// How large a Block may be, in square metres: 5 ha.
 inline constexpr std::int64_t kMaxBlockSquareM = 50'000;
+
+/// Whether a Block of `area`, less its holes, is larger than kMaxBlockSquareM, compared exactly.
+[[nodiscard]] bool IsBlockTooLarge(std::span<const Ring> area);
 
 /// Every mistake CheckLayout finds in `layout`, sorted by kind and then by the elements they name,
 /// each once; empty when there is none. The checks:

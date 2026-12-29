@@ -51,6 +51,18 @@ constexpr double kGreenSideSpread = 0.12;
 // The turns of the directions in which the churchyard is looked for, away from the middle of a gap
 // between Main Streets.
 constexpr std::array<double, 5> kChurchTurns = {0.0, 0.25, -0.25, 0.55, -0.55};
+// The market square: its corners from its middle, as shares of its length and width, before each
+// is moved by up to half of kMarketCornerSpreadM along each axis, as in the prototype.
+constexpr std::array<std::array<double, 2>, 4> kMarketCorners = {
+    {{-0.45, -0.5}, {0.55, -0.5}, {0.55, 0.5}, {-0.45, 0.5}}};
+constexpr double kMarketCornerSpreadM = 5.0;
+// How far a Main Street that leaves the market square turns from the direction of the middle of
+// its side, at most, as a part of its left-hand direction.
+constexpr double kMarketStreetTurn = 0.15;
+// The turns of the directions, across the market square, in which the churchyard is looked for,
+// and how far beyond the square's edge, in metres.
+constexpr std::array<double, 7> kMarketChurchTurns = {0.0, 0.2, -0.2, 0.35, -0.35, 0.7, -0.7};
+constexpr double kMarketChurchBeyondM = 30.0;
 
 // A Main Street's points in metres from `start` towards `direction`: `builtM` built, then
 // kFieldRoadM through the fields, each piece about kStreetStepM long.
@@ -178,22 +190,27 @@ std::vector<Direction> DirectionsBetween(std::vector<Direction> directions) {
 CentreSketch SketchCrossing(const SketchSize& size) {
     const Direction first =
         PickDirection(RollOf(size.mSeed, size.mPhase, GrowthRoll::FormDirection), 24);
-    const double reachM = kCrossingReachM * size.mFactor * kCrossingBuilt;
+    const double reachM = size.mCrossingReachM * size.mFactor * kCrossingBuilt;
+    const std::size_t streets = size.mCrossingStreets;
+    // The Main Street that the rolls are asked about: a later drawing counts on from the last.
+    const auto rolled = [&](std::size_t street) {
+        return (size.mCrossingDrawing * streets) + street;
+    };
     CentreSketch sketch{.mForm = CentreForm::Crossing};
     std::vector<Direction> directions;
-    for (std::size_t street = 0; street < kCrossingStreets; ++street) {
+    for (std::size_t street = 0; street < streets; ++street) {
         const double turn =
-            (RollOf(size.mSeed, size.mPhase, GrowthRoll::StreetDirection, street) - 0.5) * 2.0 *
-            kCrossingTurn;
+            (RollOf(size.mSeed, size.mPhase, GrowthRoll::StreetDirection, rolled(street)) - 0.5) *
+            2.0 * kCrossingTurn;
         directions.push_back(Turn(
-            Rotate(first, DirectionRoundCircle(street * kDirectionsRoundCircle / kCrossingStreets)),
-            turn));
+            Rotate(first, DirectionRoundCircle(street * kDirectionsRoundCircle / streets)), turn));
     }
-    for (std::size_t street = 0; street < kCrossingStreets; ++street) {
+    for (std::size_t street = 0; street < streets; ++street) {
         const Direction& direction = directions[street];
-        double builtM = reachM * (kCrossingBuiltLeast +
-                                  (kCrossingBuiltSpread * RollOf(size.mSeed, size.mPhase,
-                                                                 GrowthRoll::StreetBuilt, street)));
+        double builtM =
+            reachM * (kCrossingBuiltLeast +
+                      (kCrossingBuiltSpread *
+                       RollOf(size.mSeed, size.mPhase, GrowthRoll::StreetBuilt, rolled(street))));
         PointM start{};
         if (street < 2) {
             // The others branch off these two, on their built part.
@@ -204,9 +221,88 @@ CentreSketch SketchCrossing(const SketchSize& size) {
             start = ToMetres(HoldPointAlong(sketch.mStreets[from], kBranchOffM));
             builtM = std::max(kStreetStepM, builtM - (kBranchOffM * kBranchShorter));
         }
-        sketch.mStreets.push_back(StreetOf(Wander(size, street, start, direction, builtM, 1.0)));
+        sketch.mStreets.push_back(
+            StreetOf(Wander(size, rolled(street), start, direction, builtM, 1.0)));
     }
     sketch.mChurchDirections = DirectionsBetween(directions);
+    return sketch;
+}
+
+// Twice the signed area of a ring of points in metres.
+double TwiceAreaSquareM(std::span<const PointM> ring) {
+    double twice = 0.0;
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+        const PointM& a = ring[i];
+        const PointM& b = ring[(i + 1) % ring.size()];
+        twice += (a.mEastM * b.mNorthM) - (b.mEastM * a.mNorthM);
+    }
+    return twice;
+}
+
+CentreSketch SketchMarket(const SketchSize& size) {
+    const Direction along =
+        PickDirection(RollOf(size.mSeed, size.mPhase, GrowthRoll::FormDirection), 24);
+    const Direction across = LeftOf(along);
+    // The square in its own frame, along and across, crooked, then scaled to its area.
+    std::array<PointM, 4> square{};
+    for (std::size_t corner = 0; corner < square.size(); ++corner) {
+        const auto shift = [&](std::size_t axis) {
+            return (RollOf(size.mSeed, size.mPhase, GrowthRoll::MarketCorner, corner, axis) - 0.5) *
+                   kMarketCornerSpreadM;
+        };
+        square.at(corner) = {
+            .mEastM = (kMarketCorners.at(corner)[0] * size.mSquare.mLengthM) + shift(0),
+            .mNorthM = (kMarketCorners.at(corner)[1] * size.mSquare.mWidthM) + shift(1)};
+    }
+    const double scale = std::sqrt(2.0 * size.mSquare.mAreaSquareM / TwiceAreaSquareM(square));
+    const double halfWidthM = size.mStreetWidthM / 2.0;
+    PointM middle{};
+    std::array<PointM, 4> ring{};
+    for (std::size_t corner = 0; corner < square.size(); ++corner) {
+        const PointM& local = square.at(corner);
+        const double east = local.mEastM * scale;
+        const double north = local.mNorthM * scale;
+        middle = Moved(Moved(middle, along, east / 4.0), across, north / 4.0);
+        // The centre line runs half a street width beyond the square's edge.
+        const double outEast = kMarketCorners.at(corner)[0] < 0.0 ? -halfWidthM : halfWidthM;
+        const double outNorth = kMarketCorners.at(corner)[1] < 0.0 ? -halfWidthM : halfWidthM;
+        ring.at(corner) = Moved(Moved({}, along, east + outEast), across, north + outNorth);
+    }
+
+    CentreSketch sketch{.mForm = CentreForm::Market, .mCentre = ToGrid(middle)};
+    std::array<PointM, 4> starts{};
+    for (std::size_t side = 0; side < ring.size(); ++side) {
+        const PointM& from = ring.at(side);
+        const PointM& to = ring.at((side + 1) % ring.size());
+        const GridPoint start = ToGrid({.mEastM = (from.mEastM + to.mEastM) / 2.0,
+                                        .mNorthM = (from.mNorthM + to.mNorthM) / 2.0});
+        starts.at(side) = ToMetres(start);
+        SketchedStreet street{.mFrontSides = 1};
+        street.mCentreLine = {ToGrid(from), start, ToGrid(to)};
+        street.mBuiltPoints = street.mCentreLine.size();
+        sketch.mStreets.push_back(std::move(street));
+        sketch.mMarketRing.push_back(ToGrid(from));
+        sketch.mMarketRing.push_back(start);
+    }
+    const PointM centre = ToMetres(sketch.mCentre);
+    for (std::size_t street = 0; street < kMarketStreets; ++street) {
+        const double turn =
+            (RollOf(size.mSeed, size.mPhase, GrowthRoll::StreetDirection, street) - 0.5) * 2.0 *
+            kMarketStreetTurn;
+        const PointM& start = starts.at(street);
+        sketch.mStreets.push_back(
+            StreetOf(Wander(size, street, start, Turn(DirectionFrom(centre, start), turn),
+                            kMarketStreetBuiltM * size.mFactor, 1.0)));
+    }
+    // The churchyard is looked for across the square, on a side picked by chance first.
+    const Direction side =
+        RollOf(size.mSeed, size.mPhase, GrowthRoll::ChurchSide) < 0.5 ? across : Opposite(across);
+    for (const double turn : kMarketChurchTurns) {
+        sketch.mChurchDirections.push_back(Turn(side, turn));
+        sketch.mChurchDirections.push_back(Turn(Opposite(side), turn));
+    }
+    sketch.mMarketAlong = along;
+    sketch.mChurchFromM = (size.mSquare.mWidthM * scale / 2.0) + kMarketChurchBeyondM;
     return sketch;
 }
 
@@ -283,6 +379,9 @@ std::optional<CentreForm> FindCentreForm(std::string_view word) noexcept {
     if (word == "crossing") {
         return CentreForm::Crossing;
     }
+    if (word == "market") {
+        return CentreForm::Market;
+    }
     return std::nullopt;
 }
 
@@ -290,6 +389,12 @@ double RollOf(std::uint64_t seed, std::size_t phase, GrowthRoll roll, std::size_
               std::size_t second) noexcept {
     return ToUnitDouble(
         Hash(seed, StreamId::Growth, phase, static_cast<std::uint64_t>(roll), first, second));
+}
+
+double LaneRollOf(std::uint64_t seed, std::size_t phase, GrowthRoll roll,
+                  const LaneKey& key) noexcept {
+    return ToUnitDouble(Hash(seed, StreamId::Growth, phase, static_cast<std::uint64_t>(roll),
+                             key[0], key[1], key[2], key[3]));
 }
 
 CentreSketch SketchCentre(CentreForm form, const SketchSize& size) {
@@ -300,6 +405,8 @@ CentreSketch SketchCentre(CentreForm form, const SketchSize& size) {
         return SketchRoad(size);
     case CentreForm::Crossing:
         return SketchCrossing(size);
+    case CentreForm::Market:
+        return SketchMarket(size);
     }
     return SketchRoad(size);
 }

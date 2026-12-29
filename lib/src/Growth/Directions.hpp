@@ -74,6 +74,10 @@ inline constexpr std::size_t kDirectionsRoundCircle = 24;
 /// The distance between two points, in metres.
 [[nodiscard]] double DistanceBetweenM(const PointM& a, const PointM& b) noexcept;
 
+/// The point of the segment from `a` to `b` nearest `point`; `a` when the segment has no length.
+[[nodiscard]] PointM NearestOnSegment(const PointM& point, const PointM& a,
+                                      const PointM& b) noexcept;
+
 /// The grid point nearest `point`, by the grid's one rounding rule. Precondition: `point` lies
 /// within the grid limit.
 [[nodiscard]] GridPoint ToGrid(const PointM& point) noexcept;
