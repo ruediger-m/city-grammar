@@ -3,6 +3,7 @@
 #include "Layout/LayoutHash.hpp"
 #include "Rules/RuleFile.hpp"
 #include "Settlement/SettlementAccess.hpp"
+#include "fakes/FakeExecutors.hpp"
 #include "fakes/RecordingLogSink.hpp"
 
 #include <CityGrammar/Executor.hpp>
@@ -38,7 +39,6 @@
 
 using CityGrammar::BuiltInRuleFile;
 using CityGrammar::ErrorCode;
-using CityGrammar::Executor;
 using CityGrammar::LogLevel;
 using CityGrammar::LogSource;
 using CityGrammar::MakePlan;
@@ -51,7 +51,6 @@ using CityGrammar::Settlement;
 using CityGrammar::SettlementPhase;
 using CityGrammar::SettlementSettings;
 using CityGrammar::Step;
-using CityGrammar::TaskRef;
 using CityGrammar::ThreadPool;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CheckLayout;
@@ -62,6 +61,7 @@ using CityGrammar::Detail::LayoutDifferences;
 using CityGrammar::Detail::LayoutMistake;
 using CityGrammar::Detail::LayoutOf;
 using CityGrammar::Testing::RecordingLogSink;
+using CityGrammar::Testing::StoppingExecutor;
 
 namespace {
 
@@ -152,37 +152,6 @@ struct ProgressCall {
     std::thread::id mThread = {};
 
     friend bool operator==(const ProgressCall&, const ProgressCall&) = default;
-};
-
-// Runs each batch on the calling thread, in order, and sets `stop` when task `stopAt` of the whole
-// run starts, counting the tasks of every batch together. It keeps when it set the flag.
-class StoppingExecutor final : public Executor {
-public:
-    StoppingExecutor(std::atomic<bool>& stop, std::size_t stopAt) noexcept
-        : mStop(stop), mStopAt(stopAt) {}
-
-    void Run(std::size_t taskCount, TaskRef task) noexcept override {
-        for (std::size_t index = 0; index < taskCount; ++index) {
-            if (mTasks == mStopAt) {
-                mStoppedAt = Clock::now();
-                mStop.store(true);
-            }
-            ++mTasks;
-            task(index);
-        }
-    }
-
-    // How many tasks it has run.
-    [[nodiscard]] std::size_t Tasks() const noexcept { return mTasks; }
-
-    // When it set the flag, if it did.
-    [[nodiscard]] std::optional<Clock::time_point> StoppedAt() const noexcept { return mStoppedAt; }
-
-private:
-    std::atomic<bool>& mStop;
-    std::size_t mStopAt;
-    std::size_t mTasks = 0;
-    std::optional<Clock::time_point> mStoppedAt;
 };
 
 TEST(MakeSettlement, MakesEachOfTheFourSettlementsWithItsPhaseAndAPlan) {
