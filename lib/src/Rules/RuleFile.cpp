@@ -1766,6 +1766,18 @@ const Cases<Value>* CasesOf(const std::optional<Technique>& technique,
     return technique.has_value() ? CasesOf(*technique, key) : nullptr;
 }
 
+std::optional<std::string_view> PlainWord(const Cases<Value>* cases) noexcept {
+    if (cases == nullptr || cases->size() != 1) {
+        return std::nullopt;
+    }
+    const Case<Value>& only = cases->front();
+    if (only.mWhen.has_value() || only.mChance.has_value() ||
+        only.mDo.mValue.mKind != ValueKind::Word) {
+        return std::nullopt;
+    }
+    return only.mDo.mValue.mWord;
+}
+
 Result<RuleFile> ReadRuleFile(std::string_view text) noexcept {
     const TomlInput input = GuardToml(text);
     const toml::parse_result parsed = toml::parse(input.mText);

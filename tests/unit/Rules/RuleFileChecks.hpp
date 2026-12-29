@@ -32,6 +32,15 @@ inline std::string ReadTestRules(std::string_view name) {
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 }
 
+/// Replaces the first `from` in `text` by `to`. Fails the test when `from` doesn't stand in it.
+inline void ReplaceOnce(std::string& text, std::string_view from, std::string_view to) {
+    const std::size_t at = text.find(from);
+    EXPECT_NE(at, std::string::npos) << from;
+    if (at != std::string::npos) {
+        text.replace(at, from.size(), to);
+    }
+}
+
 /// `builtIn`, read. Fails the test, saying where, when it has a mistake.
 inline std::optional<CityGrammar::Detail::RuleFile>
 ReadBuiltIn(const CityGrammar::BuiltInRuleFile& builtIn) {

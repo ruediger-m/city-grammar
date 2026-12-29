@@ -14,6 +14,7 @@
 #include "Layout/StreetLand.hpp"
 #include "Placement/JoinLand.hpp"
 #include "Placement/LotFrame.hpp"
+#include "Placement/SharedCourtyards.hpp"
 #include "Rules/BuildingValues.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/Facts.hpp"
@@ -2005,7 +2006,17 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
             placer.Run(static_cast<std::size_t>(lotRule - kind->mPlacementRules.begin()))) {
         return Unexpected(std::move(*mistake));
     }
-    return placer.Finish();
+    LotPlacement placement = placer.Finish();
+    // The shared courtyard of the Contemporary Era, laid out once the buildings stand.
+    if (wholeBlock && !theLot.mAmenity.has_value() && !placement.mFootprints.empty() &&
+        CutsWholeBlocks(*kind)) {
+        AddSharedCourtyard(placement, SharedCourtyardSite{.mLot = lot,
+                                                          .mBlock = theLot.mBlock,
+                                                          .mArea = theLot.mArea,
+                                                          .mStreetEdges = streets,
+                                                          .mSeed = settings.mSeed});
+    }
+    return placement;
 }
 
 void AddLotPlacement(Layout& layout, LotPlacement placement) noexcept {
@@ -2022,6 +2033,8 @@ void AddLotPlacement(Layout& layout, LotPlacement placement) noexcept {
     for (WallLine& wall : placement.mWalls) {
         layout.mWalls.push_back(std::move(wall));
     }
+    std::ranges::move(placement.mTrees, std::back_inserter(layout.mTrees));
+    std::ranges::move(placement.mFootpaths, std::back_inserter(layout.mFootpaths));
 }
 
 } // namespace CityGrammar::Detail

@@ -100,7 +100,7 @@ const std::vector<EraCase>& EraCases() {
                      .mWholeWidthM = 100,
                      .mWholeDepthM = 76},
                     {.mDistrictKind = "village_edge", .mWidthM = 18, .mDepthM = 28, .mCount = 4}},
-         .mHash = 0x77D9A1DF834E1857ULL},
+         .mHash = 0xE72DBC61061963E2ULL},
         {.mFile = "example.toml",
          .mKinds = {{.mDistrictKind = "tenements", .mWidthM = 18, .mDepthM = 60, .mCount = 5},
                     {.mDistrictKind = "rows", .mWidthM = 8, .mDepthM = 35, .mCount = 6}},

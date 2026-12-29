@@ -20,11 +20,13 @@ using CityGrammar::Detail::Locate;
 using CityGrammar::Detail::LocateMiddle;
 using CityGrammar::Detail::LongestEdge;
 using CityGrammar::Detail::MetresToGu;
+using CityGrammar::Detail::PointNearerSegment;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::RingDefect;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RingSide;
 using CityGrammar::Detail::RingsNearer;
+using CityGrammar::Detail::SegmentsNearer;
 using CityGrammar::Detail::SquaredLength;
 using CityGrammar::Detail::TwiceSignedArea;
 
@@ -232,6 +234,33 @@ TEST(Polygon, CountsTouchingCrossingAndHeldRingsAsNoDistanceApart) {
     EXPECT_TRUE(RingsNearer(Square(0, 1000), Square(400, 600), 1));
     EXPECT_TRUE(RingsNearer(Square(400, 600), Square(0, 1000), 1));
     EXPECT_FALSE(RingsNearer(Square(400, 600), Square(0, 1000), 0));
+}
+
+TEST(Polygon, TellsWhetherAPointComesNearerToASegmentThanADistance) {
+    // Beside the middle, 30 north of a segment along east: the distance is no corner's.
+    EXPECT_FALSE(PointNearerSegment(At(50, 30), At(0, 0), At(100, 0), 30));
+    EXPECT_TRUE(PointNearerSegment(At(50, 30), At(0, 0), At(100, 0), 31));
+    // Beyond an end, 30 east and 40 north of it: 50 from that end.
+    EXPECT_FALSE(PointNearerSegment(At(130, 40), At(0, 0), At(100, 0), 50));
+    EXPECT_TRUE(PointNearerSegment(At(130, 40), At(0, 0), At(100, 0), 51));
+    // A segment that is a single point.
+    EXPECT_FALSE(PointNearerSegment(At(30, 40), At(0, 0), At(0, 0), 50));
+    EXPECT_TRUE(PointNearerSegment(At(30, 40), At(0, 0), At(0, 0), 51));
+    // On the segment, nothing is nearer than 0.
+    EXPECT_FALSE(PointNearerSegment(At(50, 0), At(0, 0), At(100, 0), 0));
+    EXPECT_TRUE(PointNearerSegment(At(50, 0), At(0, 0), At(100, 0), 1));
+}
+
+TEST(Polygon, TellsWhetherTwoSegmentsComeNearerThanADistance) {
+    // Side by side, 20 apart, along east.
+    EXPECT_FALSE(SegmentsNearer(At(0, 0), At(100, 0), At(50, 20), At(150, 20), 20));
+    EXPECT_TRUE(SegmentsNearer(At(0, 0), At(100, 0), At(50, 20), At(150, 20), 21));
+    // Nearest at an end of one, 30 east and 40 north beyond the other's end.
+    EXPECT_FALSE(SegmentsNearer(At(0, 0), At(100, 0), At(130, 40), At(130, 140), 50));
+    EXPECT_TRUE(SegmentsNearer(At(0, 0), At(100, 0), At(130, 40), At(130, 140), 51));
+    // Segments that cross, with no end near the other, are 0 apart.
+    EXPECT_TRUE(SegmentsNearer(At(0, 0), At(100, 100), At(0, 100), At(100, 0), 1));
+    EXPECT_FALSE(SegmentsNearer(At(0, 0), At(100, 100), At(0, 100), At(100, 0), 0));
 }
 
 TEST(Polygon, MeasuresDistancesAcrossTheWholeGrid) {

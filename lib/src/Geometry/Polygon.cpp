@@ -68,31 +68,6 @@ bool NeighboursFold(const GridPoint& a, const GridPoint& b, const GridPoint& c) 
     return dot.Sign() > 0;
 }
 
-// Whether `point` lies less than `distanceGu` from the segment from `from` to `to`, exactly. Each
-// difference is at most 2^31, so each square and dot product is at most 2^63, the cross product at
-// most 2^63 and its square at most 2^126, and the square of the distance, at most 2^62, times the
-// squared length, at most 2^63, at most 2^125: all within Int128.
-bool PointNearerSegment(const GridPoint& point, const GridPoint& from, const GridPoint& to,
-                        std::int64_t distanceGu) noexcept {
-    const std::int64_t alongEast = to.mEast - from.mEast;
-    const std::int64_t alongNorth = to.mNorth - from.mNorth;
-    const std::int64_t pointEast = point.mEast - from.mEast;
-    const std::int64_t pointNorth = point.mNorth - from.mNorth;
-    const Int128 squaredDistance = Multiply(distanceGu, distanceGu);
-    const Int128 dot = Multiply(pointEast, alongEast) + Multiply(pointNorth, alongNorth);
-    const Int128 squaredLength = Multiply(alongEast, alongEast) + Multiply(alongNorth, alongNorth);
-    if (dot.Sign() <= 0 || squaredLength.Sign() == 0) {
-        return Multiply(pointEast, pointEast) + Multiply(pointNorth, pointNorth) < squaredDistance;
-    }
-    if (dot >= squaredLength) {
-        const std::int64_t east = point.mEast - to.mEast;
-        const std::int64_t north = point.mNorth - to.mNorth;
-        return Multiply(east, east) + Multiply(north, north) < squaredDistance;
-    }
-    const Int128 cross = Multiply(alongEast, pointNorth) - Multiply(alongNorth, pointEast);
-    return cross * cross < squaredDistance * squaredLength;
-}
-
 } // namespace
 
 RingSide Locate(std::span<const GridPoint> ring, const GridPoint& point) noexcept {
@@ -222,17 +197,44 @@ bool RingsNearer(std::span<const GridPoint> a, std::span<const GridPoint> b,
         for (std::size_t j = 0; j < b.size(); ++j) {
             const GridPoint& r = b[j];
             const GridPoint& s = b[(j + 1) % b.size()];
-            // Two segments that don't meet are nearest at an end of one of them.
-            if ((SegmentsMeet(p, q, r, s) && distanceGu > 0) ||
-                PointNearerSegment(p, r, s, distanceGu) ||
-                PointNearerSegment(q, r, s, distanceGu) ||
-                PointNearerSegment(r, p, q, distanceGu) ||
-                PointNearerSegment(s, p, q, distanceGu)) {
+            if (SegmentsNearer(p, q, r, s, distanceGu)) {
                 return true;
             }
         }
     }
     return false;
+}
+
+bool PointNearerSegment(const GridPoint& point, const GridPoint& from, const GridPoint& to,
+                        std::int64_t distanceGu) noexcept {
+    // Each difference is at most 2^31, so each square and dot product is at most 2^63, the cross
+    // product at most 2^63 and its square at most 2^126, and the square of the distance, at most
+    // 2^62, times the squared length, at most 2^63, at most 2^125: all within Int128.
+    const std::int64_t alongEast = to.mEast - from.mEast;
+    const std::int64_t alongNorth = to.mNorth - from.mNorth;
+    const std::int64_t pointEast = point.mEast - from.mEast;
+    const std::int64_t pointNorth = point.mNorth - from.mNorth;
+    const Int128 squaredDistance = Multiply(distanceGu, distanceGu);
+    const Int128 dot = Multiply(pointEast, alongEast) + Multiply(pointNorth, alongNorth);
+    const Int128 squaredLength = Multiply(alongEast, alongEast) + Multiply(alongNorth, alongNorth);
+    if (dot.Sign() <= 0 || squaredLength.Sign() == 0) {
+        return Multiply(pointEast, pointEast) + Multiply(pointNorth, pointNorth) < squaredDistance;
+    }
+    if (dot >= squaredLength) {
+        const std::int64_t east = point.mEast - to.mEast;
+        const std::int64_t north = point.mNorth - to.mNorth;
+        return Multiply(east, east) + Multiply(north, north) < squaredDistance;
+    }
+    const Int128 cross = Multiply(alongEast, pointNorth) - Multiply(alongNorth, pointEast);
+    return cross * cross < squaredDistance * squaredLength;
+}
+
+bool SegmentsNearer(const GridPoint& p, const GridPoint& q, const GridPoint& r, const GridPoint& s,
+                    std::int64_t distanceGu) noexcept {
+    // Two segments that don't meet are nearest at an end of one of them.
+    return (SegmentsMeet(p, q, r, s) && distanceGu > 0) ||
+           PointNearerSegment(p, r, s, distanceGu) || PointNearerSegment(q, r, s, distanceGu) ||
+           PointNearerSegment(r, p, q, distanceGu) || PointNearerSegment(s, p, q, distanceGu);
 }
 
 std::uint64_t SquaredLength(const GridPoint& from, const GridPoint& to) noexcept {
