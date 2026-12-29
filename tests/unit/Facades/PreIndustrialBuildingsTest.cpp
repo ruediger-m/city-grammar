@@ -253,7 +253,8 @@ TEST(PreIndustrialBuildings, GivesTheSharesOfTheTicketOver2000HousesOfEachDistri
     const std::map<std::string, double> roofs = {{"red", 5}, {"red_brown", 4}, {"brown", 2}};
     constexpr std::size_t kHouses = 2000;
     for (const auto& [kind, timberShare, dormerShare] :
-         {std::tuple{"village", 50.0, 0.0}, std::tuple{"grown_town", 60.0, 40.0}}) {
+         {std::tuple{"village", 50.0, 0.0}, std::tuple{"green_village", 50.0, 0.0},
+          std::tuple{"grown_town", 60.0, 40.0}, std::tuple{"planned_town", 60.0, 40.0}}) {
         SCOPED_TRACE(kind);
         std::size_t timber = 0;
         std::size_t withoutTimber = 0;
