@@ -139,11 +139,11 @@ private:
 /// starts no threads of its own (ADR 0002).
 ///
 /// `progress` hears, on the calling thread, each step with the share 0 when it starts and 1 when it
-/// ends. Today it hears no share in between, but later versions may tell it some, which never fall
-/// within a step. When the host sets the flag `stop`, from any thread, every step stops soon,
-/// executor tasks skip their work, and MakeSettlement returns ErrorCode::Stopped and nothing else.
-/// It writes one info record for each Settlement made, and a debug record for each step with its
-/// time, under `LogSource::Settlement` to `logSink`, if there is one.
+/// ends. Today it hears no share in between, but later versions may tell it some. The share never
+/// goes down while a step runs. When the host sets the flag `stop`, from any thread, every step
+/// stops soon, executor tasks skip their work, and MakeSettlement returns ErrorCode::Stopped and
+/// nothing else. It writes one info record for each Settlement made, and a debug record for each
+/// step with its time, under `LogSource::Settlement` to `logSink`, if there is one.
 ///
 /// Returns ErrorCode::RuleFileInvalid for the first mistake in a Rule File, with its line, column
 /// and key path as ReadRuleFile gives them, and a message that names the Rule File by its place in
