@@ -29,6 +29,8 @@ struct ResolvedPhase {
     Rank mRank = Rank::Village;
     /// The number of Main Buildings it asks for.
     std::int64_t mMainBuildings = 0;
+    /// The number of Main Buildings that it and all Phases before it ask for.
+    std::int64_t mSettlementMainBuildings = 0;
     /// The Region of the Settlement.
     Region mRegion = Region::CentreAndSouth;
 
@@ -40,9 +42,11 @@ struct ResolvedPhase {
 [[nodiscard]] Rank RankOfMainBuildings(std::int64_t mainBuildings) noexcept;
 
 /// The facts for everywhere of a Phase with the Rank `rank`, in the Region `region`, that asks
-/// for `mainBuildings`: `rank`, `region`, `phase.main_buildings`, and `centre.distance`, which is
-/// 0, that of the Centre, since its District has no place yet.
-[[nodiscard]] FactValues EverywhereFacts(Rank rank, Region region, double mainBuildings);
+/// for `mainBuildings`, where it and all Phases before it ask for `settlementMainBuildings`:
+/// `rank`, `region`, `phase.main_buildings`, `settlement.main_buildings`, and `centre.distance`,
+/// which is 0, that of the Centre, since its District has no place yet.
+[[nodiscard]] FactValues EverywhereFacts(Rank rank, Region region, double mainBuildings,
+                                         double settlementMainBuildings);
 
 /// One entry for each Phase of `settings`, in their order, with `ruleFiles` the Rule Files read.
 ///

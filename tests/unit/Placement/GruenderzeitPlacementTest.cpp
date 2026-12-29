@@ -1,0 +1,562 @@
+#include "Geometry/Grid.hpp"
+#include "Geometry/Polygon.hpp"
+#include "HandMadeLots.hpp"
+#include "Layout/Layout.hpp"
+#include "Placement/Placement.hpp"
+#include "PlacementChecks.hpp"
+#include "Rules/RuleFile.hpp"
+#include "unit/Rules/RuleFileChecks.hpp"
+
+#include <CityGrammar/Result.hpp>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <iterator>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+// Placement with the Rule File of the Gründerzeit that ships, built into the library, on Lots made
+// by hand: the storeys and heights of its District Kinds, its Amenities, and the same outlines as
+// the Rule File in tests/rules on an ordinary Lot.
+
+using CityGrammar::Result;
+using CityGrammar::Detail::AmenityKind;
+using CityGrammar::Detail::BuildingPart;
+using CityGrammar::Detail::Footprint;
+using CityGrammar::Detail::GuToMetres;
+using CityGrammar::Detail::Layout;
+using CityGrammar::Detail::LotPlacement;
+using CityGrammar::Detail::OpenLand;
+using CityGrammar::Detail::OpenLandKind;
+using CityGrammar::Detail::PlacementSettings;
+using CityGrammar::Detail::ReadRuleFile;
+using CityGrammar::Detail::Ring;
+using CityGrammar::Detail::RoofType;
+using CityGrammar::Detail::RuleFile;
+using HandMadeLots::AtM;
+using HandMadeLots::MakeLots;
+using HandMadeLots::RectangleM;
+using PlacementChecks::DepthM;
+using PlacementChecks::Place;
+using PlacementChecks::WidthM;
+using RuleFileChecks::ReadBuiltInOfEra;
+using RuleFileChecks::ReadTestRules;
+
+namespace {
+
+const RuleFile& Gruenderzeit() {
+    static const RuleFile file = ReadBuiltInOfEra("Gründerzeit").value_or(RuleFile{});
+    return file;
+}
+
+PlacementSettings Settings(std::uint64_t seed, std::string rank) {
+    return PlacementSettings{.mSeed = seed,
+                             .mPhase = 0,
+                             .mPhaseFacts = {.mRank = std::move(rank),
+                                             .mRegion = "north",
+                                             .mMainBuildings = 600.0,
+                                             .mSettlementMainBuildings = 1'000.0},
+                             .mCentre = AtM(0.0, -500.0),
+                             .mParkBlocks = {}};
+}
+
+// `count` Lots of `widthM` x `depthM` of the District Kind `kind` in a row along the street, as
+// MakeLots makes them, but of any width.
+Layout RowOfLots(std::string kind, std::int64_t count, double widthM, double depthM,
+                 bool partners = true) {
+    Layout layout = MakeLots({.mDistrictKind = std::move(kind),
+                              .mCount = count,
+                              .mWidthM = static_cast<std::int64_t>(std::ceil(widthM)),
+                              .mDepthM = static_cast<std::int64_t>(std::ceil(depthM)),
+                              .mPartners = partners});
+    layout.mBlocks[0].mArea = {RectangleM(0.0, 0.0, static_cast<double>(count) * widthM, depthM)};
+    for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
+        const double westM = static_cast<double>(i) * widthM;
+        layout.mLots[i].mArea = {RectangleM(westM, 0.0, westM + widthM, depthM)};
+    }
+    return layout;
+}
+
+// A Lot of `widthM` x `depthM` of the District Kind `kind` for `amenity`, Lot 0 of two in its
+// Block, so that it is no whole Block.
+Layout AmenityLot(std::string kind, AmenityKind amenity, double widthM, double depthM) {
+    Layout layout = RowOfLots(std::move(kind), 2, widthM, depthM, false);
+    layout.mLots[0].mAmenity = amenity;
+    return layout;
+}
+
+// The kept buildings of `placed` that are `part`.
+std::vector<Footprint> OfPart(const LotPlacement& placed, BuildingPart part) {
+    std::vector<Footprint> found;
+    std::ranges::copy_if(placed.mFootprints, std::back_inserter(found),
+                         [part](const Footprint& footprint) { return footprint.mPart == part; });
+    return found;
+}
+
+// The heights of a building in metres, as the table of the ticket has them.
+struct Heights {
+    double mBaseM = 0.0;
+    double mGroundFloorM = 0.0;
+    double mStoreyM = 0.0;
+    double mAtticM = 0.0;
+};
+
+// Checks the heights of `footprint` against `heights`, its eaves from them and its storeys.
+void ExpectHeights(const Footprint& footprint, const Heights& heights) {
+    constexpr double kMillimetreM = 0.001;
+    EXPECT_NEAR(GuToMetres(footprint.mBaseHeightGu), heights.mBaseM, kMillimetreM);
+    EXPECT_NEAR(GuToMetres(footprint.mGroundFloorHeightGu), heights.mGroundFloorM, kMillimetreM);
+    if (footprint.mStoreys > 1) {
+        EXPECT_NEAR(GuToMetres(footprint.mStoreyHeightGu), heights.mStoreyM, kMillimetreM);
+    }
+    const double eavesM = heights.mBaseM + heights.mGroundFloorM +
+                          (heights.mStoreyM * static_cast<double>(footprint.mStoreys - 1)) +
+                          heights.mAtticM;
+    EXPECT_NEAR(GuToMetres(footprint.mEavesHeightGu), eavesM, kMillimetreM);
+}
+
+// The width and depth of a District Kind's ordinary Lots, as its `lots` and `streets` give them.
+struct LotSize {
+    std::string_view mKind;
+    double mWidthM;
+    double mDepthM;
+};
+
+constexpr std::array kLotSizes = {LotSize{"tenements", 18.0, 42.0}, LotSize{"rows", 8.0, 40.0},
+                                  LotSize{"villas", 20.0, 45.0}};
+
+constexpr std::array<std::string_view, 4> kRanks = {"village", "small_town", "middle_sized_town",
+                                                    "big_city"};
+
+} // namespace
+
+// ---- Storeys ------------------------------------------------------------------------------------
+
+namespace {
+
+// The storeys that the Main Buildings of `kind` have at `rank`, each with its share in percent.
+std::map<std::int32_t, double> StoreysOfTable(std::string_view kind, std::string_view rank) {
+    const std::map<std::string_view, std::array<std::map<std::int32_t, double>, 4>> table = {
+        {"tenements",
+         {{{{2, 100.0}}, {{2, 50.0}, {3, 50.0}}, {{3, 50.0}, {4, 50.0}}, {{4, 50.0}, {5, 50.0}}}}},
+        {"rows", {{{{2, 100.0}}, {{2, 100.0}}, {{2, 50.0}, {3, 50.0}}, {{3, 100.0}}}}},
+        {"villas", {{{{2, 100.0}}, {{2, 100.0}}, {{2, 100.0}}, {{2, 50.0}, {3, 50.0}}}}}};
+    const auto rankIndex =
+        static_cast<std::size_t>(std::ranges::find(kRanks, rank) - kRanks.begin());
+    return table.at(kind).at(rankIndex);
+}
+
+// Places 2,000 Lots of `kind` at `rank`, a Pair for each of 1,000 seeds, and checks that only the
+// storeys of the table appear, each within 4 percentage points of its share, and that the
+// buildings of each Lot agree: all have the storeys of its Main Building, but a side wing of rows
+// one fewer, and at least 1.
+void ExpectStoreysOfTable(std::string_view kind, std::string_view rank) {
+    SCOPED_TRACE(std::string(kind) + " " + std::string(rank));
+    const auto size = std::ranges::find(kLotSizes, kind, &LotSize::mKind);
+    ASSERT_NE(size, kLotSizes.end());
+    const Layout layout = RowOfLots(std::string(kind), 2, size->mWidthM, size->mDepthM);
+    std::map<std::int32_t, std::size_t> counts;
+    std::size_t lots = 0;
+    std::size_t otherParts = 0;
+    for (std::uint64_t seed = 0; seed < 1'000; ++seed) {
+        for (std::uint32_t lot = 0; lot < 2; ++lot) {
+            const Result<LotPlacement> placed = CityGrammar::Detail::PlaceLot(
+                layout, lot, Gruenderzeit(), Settings(seed, std::string(rank)));
+            ASSERT_TRUE(placed.has_value()) << placed.error().mMessage;
+            const std::vector<Footprint> mains = OfPart(*placed, BuildingPart::MainBuilding);
+            ASSERT_FALSE(mains.empty()) << seed;
+            const std::int32_t floors = mains.front().mStoreys;
+            ++counts[floors];
+            ++lots;
+            for (const Footprint& footprint : placed->mFootprints) {
+                const bool lower = kind == "rows" && footprint.mPart == BuildingPart::SideWing;
+                ASSERT_EQ(footprint.mStoreys, lower ? std::max(floors - 1, 1) : floors)
+                    << seed << " part " << static_cast<int>(footprint.mPart);
+                otherParts += footprint.mPart != BuildingPart::MainBuilding ? 1U : 0U;
+            }
+        }
+    }
+    ASSERT_EQ(lots, 2'000U);
+    const std::map<std::int32_t, double> table = StoreysOfTable(kind, rank);
+    for (const auto& [storeys, count] : counts) {
+        EXPECT_TRUE(table.contains(storeys)) << storeys << " storeys";
+    }
+    for (const auto& [storeys, share] : table) {
+        const double found =
+            100.0 * static_cast<double>(counts[storeys]) / static_cast<double>(lots);
+        EXPECT_NEAR(found, share, 4.0) << storeys << " storeys";
+    }
+    // Tenements and rows have side wings and rear buildings to agree.
+    if (kind != "villas") {
+        EXPECT_GT(otherParts, 500U);
+    }
+}
+
+} // namespace
+
+TEST(GruenderzeitPlacement, GivesTenementsTheStoreysOfTheirRankOnEveryBuildingOfALot) {
+    for (const std::string_view rank : kRanks) {
+        ExpectStoreysOfTable("tenements", rank);
+    }
+}
+
+TEST(GruenderzeitPlacement, GivesRowsTheStoreysOfTheirRankAndTheirSideWingsOneFewer) {
+    for (const std::string_view rank : kRanks) {
+        ExpectStoreysOfTable("rows", rank);
+    }
+}
+
+TEST(GruenderzeitPlacement, GivesVillasTheStoreysOfTheirRank) {
+    for (const std::string_view rank : kRanks) {
+        ExpectStoreysOfTable("villas", rank);
+    }
+}
+
+// ---- Heights ------------------------------------------------------------------------------------
+
+TEST(GruenderzeitPlacement, GivesEachPartOfEachDistrictKindTheHeightsOfTheTable) {
+    // District Kind, the heights of a Main Building, of a side wing and a rear building.
+    const std::vector<std::tuple<std::string_view, Heights, Heights>> table = {
+        {"tenements", {0.9, 3.9, 3.5, 0.6}, {0.5, 3.9, 3.5, 0.0}},
+        {"rows", {0.9, 3.6, 3.4, 0.0}, {0.5, 3.6, 3.4, 0.0}},
+        {"villas", {0.9, 3.7, 3.6, 0.0}, {0.5, 3.7, 3.6, 0.0}}};
+    for (const auto& [kind, main, other] : table) {
+        SCOPED_TRACE(kind);
+        const auto size = std::ranges::find(kLotSizes, kind, &LotSize::mKind);
+        ASSERT_NE(size, kLotSizes.end());
+        const Layout layout = RowOfLots(std::string(kind), 2, size->mWidthM, size->mDepthM);
+        std::map<BuildingPart, std::size_t> seen;
+        for (std::uint64_t seed = 0; seed < 40; ++seed) {
+            const LotPlacement placed =
+                Place(layout, 0, Gruenderzeit(), Settings(seed, "big_city"));
+            for (const Footprint& footprint : placed.mFootprints) {
+                SCOPED_TRACE(static_cast<int>(footprint.mPart));
+                ++seen[footprint.mPart];
+                ExpectHeights(footprint,
+                              footprint.mPart == BuildingPart::MainBuilding ? main : other);
+            }
+        }
+        EXPECT_GT(seen[BuildingPart::MainBuilding], 30U);
+        if (kind != "villas") {
+            EXPECT_GT(seen[BuildingPart::SideWing], 10U);
+        }
+        if (kind == "tenements") {
+            EXPECT_GT(seen[BuildingPart::RearBuilding], 5U);
+        }
+    }
+}
+
+// ---- The same as the Rule File in tests/rules on an ordinary Lot -------------------------------
+
+TEST(GruenderzeitPlacement, PlacesTheSameOutlinesAndPartsAsTheRuleFileOfTheTestsOnAnOrdinaryLot) {
+    const Result<RuleFile> test = ReadRuleFile(ReadTestRules("gruenderzeit.toml"));
+    ASSERT_TRUE(test.has_value()) << test.error().mMessage;
+    std::size_t buildings = 0;
+    for (const LotSize& size : kLotSizes) {
+        SCOPED_TRACE(size.mKind);
+        const Layout layout = RowOfLots(std::string(size.mKind), 4, size.mWidthM, size.mDepthM);
+        for (std::uint64_t seed = 0; seed < 100; ++seed) {
+            for (std::uint32_t lot = 0; lot < 4; ++lot) {
+                SCOPED_TRACE(seed * 10 + lot);
+                const LotPlacement shipped =
+                    Place(layout, lot, Gruenderzeit(), Settings(seed, "small_town"));
+                const LotPlacement before = Place(layout, lot, *test, Settings(seed, "small_town"));
+                ASSERT_EQ(shipped.mFootprints.size(), before.mFootprints.size());
+                for (std::size_t i = 0; i < shipped.mFootprints.size(); ++i) {
+                    EXPECT_EQ(shipped.mFootprints[i].mOutline, before.mFootprints[i].mOutline);
+                    EXPECT_EQ(shipped.mFootprints[i].mPart, before.mFootprints[i].mPart);
+                    EXPECT_EQ(shipped.mFootprints[i].mMainBuilding,
+                              before.mFootprints[i].mMainBuilding);
+                    EXPECT_EQ(shipped.mFootprints[i].mRoofType, before.mFootprints[i].mRoofType);
+                }
+                ASSERT_EQ(shipped.mOpenLand.size(), before.mOpenLand.size());
+                for (std::size_t i = 0; i < shipped.mOpenLand.size(); ++i) {
+                    EXPECT_EQ(shipped.mOpenLand[i].mKind, before.mOpenLand[i].mKind);
+                    EXPECT_EQ(shipped.mOpenLand[i].mArea, before.mOpenLand[i].mArea);
+                }
+                buildings += shipped.mFootprints.size();
+            }
+        }
+    }
+    EXPECT_GT(buildings, 1'500U);
+}
+
+// ---- Amenities ----------------------------------------------------------------------------------
+
+namespace {
+
+constexpr std::array<std::string_view, 3> kKinds = {"tenements", "rows", "villas"};
+
+constexpr Heights kAmenityHeights{.mBaseM = 1.0, .mGroundFloorM = 4.4, .mStoreyM = 4.2};
+
+// Checks that `footprint` has 3 storeys, the heights of a school, the court and the town hall, and
+// a hipped roof with a slope of 0.8.
+void ExpectThreeHighStoreysAndAHippedRoof(const Footprint& footprint) {
+    EXPECT_EQ(footprint.mStoreys, 3);
+    ExpectHeights(footprint, kAmenityHeights);
+    EXPECT_EQ(footprint.mRoofType, RoofType::Hipped);
+    EXPECT_DOUBLE_EQ(footprint.mRoofPitch, 0.8);
+}
+
+// The open land of `placed` of kind `kind`.
+std::vector<OpenLand> OfKind(const LotPlacement& placed, OpenLandKind kind) {
+    std::vector<OpenLand> found;
+    std::ranges::copy_if(placed.mOpenLand, std::back_inserter(found),
+                         [kind](const OpenLand& land) { return land.mKind == kind; });
+    return found;
+}
+
+// The area of `land` in square metres.
+double AreaSquareM(const OpenLand& land) {
+    return CityGrammar::Detail::TwiceAreaToSquareMetres(
+        CityGrammar::Detail::TwiceSignedArea(land.mArea));
+}
+
+} // namespace
+
+TEST(GruenderzeitPlacement, BuildsASchoolOf60By18MetresBehindAStripOfGreen) {
+    for (const std::string_view kind : kKinds) {
+        SCOPED_TRACE(kind);
+        const LotPlacement placed =
+            Place(AmenityLot(std::string(kind), AmenityKind::School, 60, 40), 0, Gruenderzeit(),
+                  Settings(1, "small_town"));
+        ASSERT_EQ(placed.mFootprints.size(), 1U);
+        const Footprint& school = placed.mFootprints[0];
+        EXPECT_EQ(school.mPart, BuildingPart::MainBuilding);
+        EXPECT_EQ(school.mOutline, RectangleM(0.0, 4.0, 60.0, 22.0));
+        ExpectThreeHighStoreysAndAHippedRoof(school);
+        const std::vector<OpenLand> yard = OfKind(placed, OpenLandKind::Courtyard);
+        ASSERT_EQ(yard.size(), 1U);
+        EXPECT_NEAR(AreaSquareM(yard[0]), 60.0 * 18.0, 0.01);
+    }
+}
+
+TEST(GruenderzeitPlacement, BuildsATownHallOverItsWholeLotOf40By30Metres) {
+    for (const std::string_view kind : kKinds) {
+        SCOPED_TRACE(kind);
+        const LotPlacement placed =
+            Place(AmenityLot(std::string(kind), AmenityKind::TownHall, 40, 30), 0, Gruenderzeit(),
+                  Settings(2, "middle_sized_town"));
+        ASSERT_EQ(placed.mFootprints.size(), 1U);
+        const Footprint& townHall = placed.mFootprints[0];
+        EXPECT_EQ(townHall.mPart, BuildingPart::MainBuilding);
+        EXPECT_EQ(townHall.mOutline, RectangleM(0.0, 0.0, 40.0, 30.0));
+        ExpectThreeHighStoreysAndAHippedRoof(townHall);
+    }
+}
+
+TEST(GruenderzeitPlacement, BuildsAMarketHallOfOneHighStoreyWithACourtyardAroundIt) {
+    for (const std::string_view kind : kKinds) {
+        SCOPED_TRACE(kind);
+        const LotPlacement placed =
+            Place(AmenityLot(std::string(kind), AmenityKind::MarketHall, 60, 40), 0, Gruenderzeit(),
+                  Settings(3, "big_city"));
+        ASSERT_EQ(placed.mFootprints.size(), 1U);
+        const Footprint& hall = placed.mFootprints[0];
+        EXPECT_EQ(hall.mPart, BuildingPart::MainBuilding);
+        EXPECT_EQ(hall.mOutline, RectangleM(4.0, 4.0, 56.0, 36.0));
+        EXPECT_EQ(hall.mStoreys, 1);
+        ExpectHeights(hall, {.mBaseM = 1.0, .mGroundFloorM = 8.5});
+        EXPECT_EQ(hall.mRoofType, RoofType::Hipped);
+        EXPECT_DOUBLE_EQ(hall.mRoofPitch, 0.8);
+        double courtyardSquareM = 0.0;
+        for (const OpenLand& land : OfKind(placed, OpenLandKind::Courtyard)) {
+            courtyardSquareM += AreaSquareM(land);
+        }
+        EXPECT_NEAR(courtyardSquareM, (60.0 * 40.0) - (52.0 * 32.0), 0.01);
+    }
+}
+
+TEST(GruenderzeitPlacement, BuildsTheCourtAsOneMainBuildingWithTwoSideWingsAndARearBuilding) {
+    // Width, depth, Rank.
+    for (const auto& [widthM, depthM, rank] :
+         {std::tuple{40.0, 35.0, "middle_sized_town"}, std::tuple{70.0, 55.0, "big_city"}}) {
+        for (const std::string_view kind : kKinds) {
+            SCOPED_TRACE(std::string(kind) + " " + rank);
+            const LotPlacement placed =
+                Place(AmenityLot(std::string(kind), AmenityKind::Court, widthM, depthM), 0,
+                      Gruenderzeit(), Settings(4, rank));
+            ASSERT_EQ(placed.mFootprints.size(), 4U);
+            const std::vector<Footprint> mains = OfPart(placed, BuildingPart::MainBuilding);
+            ASSERT_EQ(mains.size(), 1U);
+            EXPECT_EQ(mains[0].mOutline, RectangleM(0.0, 0.0, widthM, 14.0));
+            const auto front = static_cast<std::uint32_t>(
+                std::ranges::find(placed.mFootprints, BuildingPart::MainBuilding,
+                                  &Footprint::mPart) -
+                placed.mFootprints.begin());
+            const std::vector<Footprint> wings = OfPart(placed, BuildingPart::SideWing);
+            ASSERT_EQ(wings.size(), 2U);
+            EXPECT_EQ(wings[0].mOutline, RectangleM(0.0, 14.0, 14.0, depthM - 14.0));
+            EXPECT_EQ(wings[1].mOutline, RectangleM(widthM - 14.0, 14.0, widthM, depthM - 14.0));
+            const std::vector<Footprint> rear = OfPart(placed, BuildingPart::RearBuilding);
+            ASSERT_EQ(rear.size(), 1U);
+            EXPECT_EQ(rear[0].mOutline, RectangleM(0.0, depthM - 14.0, widthM, depthM));
+            for (const Footprint& footprint : placed.mFootprints) {
+                SCOPED_TRACE(static_cast<int>(footprint.mPart));
+                ExpectThreeHighStoreysAndAHippedRoof(footprint);
+                if (footprint.mPart != BuildingPart::MainBuilding) {
+                    EXPECT_EQ(footprint.mMainBuilding, front);
+                }
+            }
+            // The courtyard between them is open land.
+            const std::vector<OpenLand> courtyard = OfKind(placed, OpenLandKind::Courtyard);
+            ASSERT_EQ(courtyard.size(), 1U);
+            EXPECT_NEAR(AreaSquareM(courtyard[0]), (widthM - 28.0) * (depthM - 28.0), 0.01);
+            EXPECT_TRUE(OfKind(placed, OpenLandKind::Green).empty());
+        }
+    }
+}
+
+namespace {
+
+// `layout` from AmenityLot, `depthM` deep, with a second street along the west side of Lot 0, so
+// that it is a corner Lot. That side leans east by `leanM` over its depth.
+Layout WithWestStreet(Layout layout, double widthM, double depthM, double leanM) {
+    const double lengthM = std::sqrt((depthM * depthM) + (leanM * leanM));
+    const double east = leanM / lengthM;
+    const double north = depthM / lengthM;
+    // Both streets are 16 m wide. The centre line of the second is 8 m from the west side.
+    const auto onCentreLine = [&](double northM) {
+        return AtM(((northM * east) - 8.0) / north, northM);
+    };
+    layout.mStreets[0].mCentreLine[0] = onCentreLine(-8.0);
+    layout.mStreets.push_back(CityGrammar::Detail::Street{
+        .mCentreLine = {onCentreLine(-8.0), onCentreLine(depthM + 20.0)},
+        .mHalfWidthGu = layout.mStreets[0].mHalfWidthGu});
+    layout.mLots[0].mArea = {
+        {AtM(0.0, 0.0), AtM(widthM, 0.0), AtM(widthM, depthM), AtM(leanM, depthM)}};
+    layout.mBlocks[0].mArea = {
+        {AtM(0.0, 0.0), AtM(2.0 * widthM, 0.0), AtM(2.0 * widthM, depthM), AtM(leanM, depthM)}};
+    return layout;
+}
+
+} // namespace
+
+TEST(GruenderzeitPlacement, ClosesTheCourtRoundItsCourtyardOnACornerLot) {
+    // Width, depth, Rank.
+    for (const auto& [widthM, depthM, rank] :
+         {std::tuple{40.0, 35.0, "middle_sized_town"}, std::tuple{70.0, 55.0, "big_city"}}) {
+        for (const std::string_view kind : kKinds) {
+            for (const double leanM : {0.0, 7.0}) {
+                SCOPED_TRACE(std::string(kind) + " " + rank + " " + std::to_string(leanM));
+                const LotPlacement placed =
+                    Place(WithWestStreet(
+                              AmenityLot(std::string(kind), AmenityKind::Court, widthM, depthM),
+                              widthM, depthM, leanM),
+                          0, Gruenderzeit(), Settings(4, rank));
+                ASSERT_EQ(placed.mFootprints.size(), 4U);
+                const auto main = std::ranges::find(placed.mFootprints, BuildingPart::MainBuilding,
+                                                    &Footprint::mPart);
+                ASSERT_NE(main, placed.mFootprints.end());
+                const auto front = static_cast<std::uint32_t>(main - placed.mFootprints.begin());
+                EXPECT_EQ(OfPart(placed, BuildingPart::SideWing).size(), 2U);
+                EXPECT_EQ(OfPart(placed, BuildingPart::RearBuilding).size(), 1U);
+                for (const Footprint& footprint : placed.mFootprints) {
+                    SCOPED_TRACE(static_cast<int>(footprint.mPart));
+                    ExpectThreeHighStoreysAndAHippedRoof(footprint);
+                    if (footprint.mPart != BuildingPart::MainBuilding) {
+                        EXPECT_EQ(footprint.mMainBuilding, front);
+                    }
+                }
+                // The buildings take the whole Lot but the courtyard, so no gap leads out of it.
+                ASSERT_EQ(placed.mOpenLand.size(), 1U);
+                EXPECT_EQ(placed.mOpenLand[0].mKind, OpenLandKind::Courtyard);
+                if (leanM == 0.0) {
+                    EXPECT_EQ(placed.mOpenLand[0].mArea,
+                              CityGrammar::Detail::Rings{
+                                  RectangleM(14.0, 14.0, widthM - 14.0, depthM - 14.0)});
+                }
+            }
+        }
+    }
+}
+
+TEST(GruenderzeitPlacement, BuildsAChurchOf26By50MetresWithTheHeightsOfAMainBuilding) {
+    // District Kind, the eaves of the nave: the base, the ground floor and the attic of a Main
+    // Building.
+    for (const auto& [kind, naveEavesM] :
+         {std::pair{"tenements", 0.9 + 3.9 + 0.6}, std::pair{"rows", 0.9 + 3.6},
+          std::pair{"villas", 0.9 + 3.7}}) {
+        SCOPED_TRACE(kind);
+        const LotPlacement placed = Place(AmenityLot(kind, AmenityKind::Church, 26, 50), 0,
+                                          Gruenderzeit(), Settings(5, "small_town"));
+        ASSERT_GE(placed.mFootprints.size(), 2U);
+        const Footprint& nave = placed.mFootprints[0];
+        EXPECT_EQ(nave.mPart, BuildingPart::MainBuilding);
+        EXPECT_EQ(nave.mStoreys, 1);
+        EXPECT_NEAR(GuToMetres(nave.mEavesHeightGu), naveEavesM, 0.001);
+        EXPECT_NEAR(GuToMetres(nave.mBaseHeightGu), 0.9, 0.001);
+        // Its tower and its arms, as long as it is, 50 m.
+        Ring corners;
+        bool tower = false;
+        for (std::size_t i = 1; i < placed.mFootprints.size(); ++i) {
+            const Footprint& part = placed.mFootprints[i];
+            EXPECT_EQ(part.mPart, BuildingPart::SideWing);
+            EXPECT_EQ(part.mMainBuilding, 0U);
+            EXPECT_EQ(part.mStoreys, 1);
+            EXPECT_NEAR(GuToMetres(part.mBaseHeightGu), 0.9, 0.001);
+            EXPECT_EQ(part.mRoofType, nave.mRoofType);
+            tower = tower || std::abs(GuToMetres(part.mEavesHeightGu) - 37.0) < 0.001;
+        }
+        EXPECT_TRUE(tower);
+        for (const Footprint& footprint : placed.mFootprints) {
+            corners.insert(corners.end(), footprint.mOutline.begin(), footprint.mOutline.end());
+        }
+        ASSERT_FALSE(corners.empty());
+        EXPECT_NEAR(DepthM(corners), 50.0, 0.01);
+        EXPECT_NEAR(WidthM(corners), 26.0, 0.01);
+    }
+}
+
+TEST(GruenderzeitPlacement, LeavesTheLotOfASquareAParkAndACemeteryWithoutBuildings) {
+    for (const std::string_view kind : kKinds) {
+        for (const auto& [amenity, land] :
+             {std::pair{AmenityKind::Square, OpenLandKind::Courtyard},
+              std::pair{AmenityKind::Park, OpenLandKind::Green},
+              std::pair{AmenityKind::Cemetery, OpenLandKind::Green}}) {
+            SCOPED_TRACE(std::string(kind) + " " + std::to_string(static_cast<int>(amenity)));
+            const LotPlacement placed = Place(AmenityLot(std::string(kind), amenity, 40, 40), 0,
+                                              Gruenderzeit(), Settings(6, "small_town"));
+            EXPECT_TRUE(placed.mFootprints.empty());
+            ASSERT_EQ(placed.mOpenLand.size(), 1U);
+            EXPECT_EQ(placed.mOpenLand[0].mKind, land);
+        }
+    }
+}
+
+// ---- The ends of the Sliders --------------------------------------------------------------------
+
+TEST(GruenderzeitPlacement, PlacesLotsAsWideAsBothEndsOfEachSliderForAWidth) {
+    // District Kind, the Slider of its width, the depth of its Lots.
+    for (const auto& [kind, slider, depthM] :
+         {std::tuple{"tenements", "tenement_width", 42.0}, std::tuple{"rows", "row_width", 40.0},
+          std::tuple{"villas", "villa_width", 45.0}}) {
+        const auto found = std::ranges::find(Gruenderzeit().mSliders, std::string_view(slider),
+                                             &CityGrammar::Detail::SliderDefinition::mName);
+        ASSERT_NE(found, Gruenderzeit().mSliders.end()) << slider;
+        for (const double widthM : {found->mMin, found->mMax}) {
+            SCOPED_TRACE(std::string(kind) + " " + std::to_string(widthM));
+            const Layout layout = RowOfLots(kind, 4, widthM, depthM);
+            std::size_t buildings = 0;
+            for (std::uint64_t seed = 0; seed < 20; ++seed) {
+                for (std::uint32_t lot = 0; lot < 4; ++lot) {
+                    // Place fails the test for a mistake of PlaceLot or of CheckLayout.
+                    buildings += Place(layout, lot, Gruenderzeit(), Settings(seed, "big_city"))
+                                     .mFootprints.size();
+                }
+            }
+            EXPECT_GT(buildings, 40U);
+        }
+    }
+}

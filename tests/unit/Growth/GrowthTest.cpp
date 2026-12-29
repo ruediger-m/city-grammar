@@ -100,7 +100,8 @@ ResolvedPhase PhaseOf(const RuleFile& file, std::string_view kind, std::int64_t 
             .mRuleFile = 0,
             .mDistrictKind = static_cast<std::size_t>(found - file.mDistrictKinds.begin()),
             .mRank = Rank::Village,
-            .mMainBuildings = mainBuildings};
+            .mMainBuildings = mainBuildings,
+            .mSettlementMainBuildings = mainBuildings};
 }
 
 // A Layout grown and with its Blocks, and what Growth chose.

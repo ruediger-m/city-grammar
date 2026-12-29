@@ -1703,16 +1703,38 @@ TEST(Placement, GivesASchoolLotAMainBuildingByItsAmenity) {
     EXPECT_EQ(OfKind(placed, OpenLandKind::Playground).size(), 1U);
 }
 
-TEST(Placement, MakesEveryBuildingOnALotWithAnAmenityAMainBuilding) {
-    const std::optional<RuleFile> file =
-        WithPlacement("Lot = \"back { 10: Front | 7: Green | 10: RearBuilding | rest: Green }\"");
+TEST(Placement, KeepsARearBuildingOnALotWithAnAmenityAndMakesAGarageThereAMainBuilding) {
+    const std::optional<RuleFile> file = WithPlacement(
+        "Lot = \"back { 10: Front | 7: Green | 10: RearBuilding | 7: Green | 10: Garage | rest: "
+        "Green }\"");
     ASSERT_TRUE(file.has_value());
-    // The Lot is a whole Block, so its buildings keep 6 m apart.
+    // The Lot is a whole Block, so its buildings keep 6 m apart, and `back` runs from its longest
+    // side, at the street.
     const LotPlacement placed = Place(
-        AmenityLot(CityGrammar::Detail::AmenityKind::School, 40, 40, "test"), 0, *file, Settings());
-    ASSERT_EQ(placed.mFootprints.size(), 2U);
-    EXPECT_TRUE(OfPart(placed, BuildingPart::RearBuilding).empty());
-    EXPECT_EQ(OfPart(placed, BuildingPart::MainBuilding).size(), 2U);
+        AmenityLot(CityGrammar::Detail::AmenityKind::School, 60, 50, "test"), 0, *file, Settings());
+    ASSERT_EQ(placed.mFootprints.size(), 3U);
+    EXPECT_EQ(placed.mFootprints[0].mPart, BuildingPart::MainBuilding);
+    EXPECT_EQ(placed.mFootprints[1].mPart, BuildingPart::RearBuilding);
+    EXPECT_EQ(placed.mFootprints[1].mMainBuilding, 0U);
+    EXPECT_EQ(placed.mFootprints[2].mPart, BuildingPart::MainBuilding);
+}
+
+TEST(Placement, MakesSideWingsAndRearBuildingsMainBuildingsOnALotWithAnAmenityButNoFront) {
+    const std::optional<RuleFile> file =
+        WithPlacement("Lot = \"back { 10: RearBuilding | rest: Wings }\"\n"
+                      "Wings = \"across { 5: SideWing | rest: Green | 5: SideWing }\"");
+    ASSERT_TRUE(file.has_value());
+    const LotPlacement placed = Place(
+        AmenityLot(CityGrammar::Detail::AmenityKind::School, 40, 30, "test"), 0, *file, Settings());
+    ASSERT_EQ(placed.mFootprints.size(), 3U);
+    EXPECT_EQ(OfPart(placed, BuildingPart::MainBuilding).size(), 3U);
+    // Without an Amenity, they stay what they are.
+    const LotPlacement plain =
+        Place(MakeLots({.mDistrictKind = "test", .mCount = 1, .mWidthM = 40, .mDepthM = 30}), 0,
+              *file, Settings());
+    ASSERT_EQ(plain.mFootprints.size(), 3U);
+    EXPECT_EQ(OfPart(plain, BuildingPart::RearBuilding).size(), 1U);
+    EXPECT_EQ(OfPart(plain, BuildingPart::SideWing).size(), 2U);
 }
 
 namespace {

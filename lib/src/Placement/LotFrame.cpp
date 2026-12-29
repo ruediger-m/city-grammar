@@ -5,6 +5,7 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
@@ -234,22 +235,14 @@ std::vector<std::size_t> StreetEdges(const Ring& outline, std::span<const Ring> 
 
 std::optional<std::pair<std::size_t, std::size_t>>
 CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept {
-    // The test compares the edges as they are, not as unit vectors: both sides scale by the product
-    // of their lengths, so the answer is the same, and exact (ADR 0001). Each difference is at most
-    // 2^31, so each product fits in Int128.
     const auto direction = [&](std::size_t edge) {
         const GridPoint& from = outline[edge];
         const GridPoint& to = outline[(edge + 1) % outline.size()];
         return GridPoint{.mEast = to.mEast - from.mEast, .mNorth = to.mNorth - from.mNorth};
     };
     const auto turns = [&](std::size_t first, std::size_t second) {
-        const GridPoint a = direction(first);
-        const GridPoint b = direction(second);
-        Int128 cross = Multiply(a.mEast, b.mNorth) - Multiply(a.mNorth, b.mEast);
-        if (cross.Sign() < 0) {
-            cross = -cross;
-        }
-        return cross > Multiply(a.mEast, b.mEast) + Multiply(a.mNorth, b.mNorth);
+        // To either side, and straight back too.
+        return TurnsSharply(direction(first), direction(second)) != SharpTurn::None;
     };
     const auto longEnough = [&](std::size_t edge) {
         return DistanceM(outline[edge], outline[(edge + 1) % outline.size()]) >=

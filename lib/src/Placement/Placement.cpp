@@ -265,6 +265,12 @@ bool SameResult(const NumberOrWord& first, const NumberOrWord& second) noexcept 
     return firstNumber != nullptr && secondNumber != nullptr && *firstNumber == *secondNumber;
 }
 
+// Whether `part` is a side wing or a rear building. Such a building belongs to its Main Building,
+// on a Lot with an Amenity too, as long as that Lot has one (GLOSSARY.md).
+bool IsSideWingOrRearBuilding(BuildingPart part) noexcept {
+    return part == BuildingPart::SideWing || part == BuildingPart::RearBuilding;
+}
+
 // Whether `sizeM` fits into `roomM`, both in metres. The corners of a Lot are rounded to the grid,
 // so a Lot along a slanted street is up to about kRoundingGu narrower or wider than it was meant to
 // be, and so much missing doesn't count. Neither do the last digits of a sum of sizes.
@@ -449,6 +455,9 @@ public:
         const std::vector<std::optional<std::size_t>> bayOn = BuildingsUnderBays(kept);
         for (std::size_t i = 0; i < mBuildings.size(); ++i) {
             kept[i] = kept[i] && (mBuildings[i].mPart != BuildingPart::Bay || bayOn[i].has_value());
+        }
+        if (mLot.mAmenity.has_value()) {
+            MakeMainBuildingsWhereNoneIsKept(kept);
         }
         // The index in the Footprints of each building that is kept.
         std::vector<std::uint32_t> footprintOf(mBuildings.size(), 0);
@@ -1153,8 +1162,10 @@ private:
 
     void MakeBuilding(std::string_view partWord, BuildingPart part, const Piece& piece,
                       const RuleSource& source) {
-        // The building of an Amenity is a Main Building (GLOSSARY.md).
-        if (mLot.mAmenity.has_value() && part != BuildingPart::Bay) {
+        // The building of an Amenity is a Main Building (GLOSSARY.md). A side wing or a rear
+        // building stays what it is, unless the Lot has no Main Building (Finish).
+        if (mLot.mAmenity.has_value() && part != BuildingPart::Bay &&
+            !IsSideWingOrRearBuilding(part)) {
             partWord = "main_building";
             part = BuildingPart::MainBuilding;
         }
@@ -1781,6 +1792,23 @@ private:
         footprint.mBuildingKey = bay.mPlace.mBuilding;
         footprint.mPlacedBy = bay.mPlacedBy;
         return footprint;
+    }
+
+    // On a Lot with an Amenity where no building that is `kept` is a Main Building, makes each
+    // kept side wing and rear building one, as the building of an Amenity is (GLOSSARY.md).
+    void MakeMainBuildingsWhereNoneIsKept(const std::vector<bool>& kept) {
+        for (std::size_t i = 0; i < mBuildings.size(); ++i) {
+            if (kept[i] && mBuildings[i].mPart == BuildingPart::MainBuilding) {
+                return;
+            }
+        }
+        for (std::size_t i = 0; i < mBuildings.size(); ++i) {
+            PlacedBuilding& building = mBuildings[i];
+            if (kept[i] && IsSideWingOrRearBuilding(building.mPart)) {
+                building.mPartWord = "main_building";
+                building.mPart = BuildingPart::MainBuilding;
+            }
+        }
     }
 
     // Gives each building that isn't a Main Building, a Bay or one that already has its Main

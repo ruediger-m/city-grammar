@@ -157,11 +157,13 @@ Result<void> CheckFirstPhaseSize(const DistrictKind& kind, std::int64_t mainBuil
 // The District Kind of `file` that the Phase at `phase` builds, picked by the shares of
 // `belongs`. The kinds are taken in file order, and the roll belongs to the Phase (ADR 0001).
 Result<std::size_t> PickDistrictKind(const SettlementSettings& settings, std::size_t phase,
-                                     const RuleFile& file, Rank rank) {
+                                     const RuleFile& file, Rank rank,
+                                     std::int64_t settlementMainBuildings) {
     const std::optional<std::size_t> picked =
         PickBelongs(file,
                     EverywhereFacts(rank, settings.mRegion,
-                                    static_cast<double>(settings.mPhases[phase].mMainBuildings)),
+                                    static_cast<double>(settings.mPhases[phase].mMainBuildings),
+                                    static_cast<double>(settlementMainBuildings)),
                     Hash(settings.mSeed, StreamId::DistrictKind, phase));
     if (picked.has_value()) {
         return *picked;
@@ -197,12 +199,14 @@ Result<void> CheckMainBuildings(const SettlementSettings& settings) {
 
 } // namespace
 
-FactValues EverywhereFacts(Rank rank, Region region, double mainBuildings) {
+FactValues EverywhereFacts(Rank rank, Region region, double mainBuildings,
+                           double settlementMainBuildings) {
     FactValues facts;
     facts.Set("rank", std::string(RankWord(rank)));
     facts.Set("region", std::string(RegionWord(region)));
     facts.Set("centre.distance", 0.0);
     facts.Set("phase.main_buildings", mainBuildings);
+    facts.Set("settlement.main_buildings", settlementMainBuildings);
     return facts;
 }
 
@@ -264,7 +268,8 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
             }
             kind = static_cast<std::size_t>(named - file->mDistrictKinds.begin());
         } else {
-            Result<std::size_t> picked = PickDistrictKind(settings, phase, *file, rank);
+            Result<std::size_t> picked =
+                PickDistrictKind(settings, phase, *file, rank, mainBuildingsSoFar);
             if (!picked) {
                 return Unexpected(std::move(picked).error());
             }
@@ -296,6 +301,7 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
                             .mDistrictKind = kind,
                             .mRank = rank,
                             .mMainBuildings = asked.mMainBuildings,
+                            .mSettlementMainBuildings = mainBuildingsSoFar,
                             .mRegion = settings.mRegion});
     }
     return resolved;
