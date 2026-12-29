@@ -98,6 +98,7 @@ TEST(Hash, TheStreamsKeepTheirNumbers) {
     EXPECT_EQ(static_cast<std::uint32_t>(StreamId::Choice), 1U);
     EXPECT_EQ(static_cast<std::uint32_t>(StreamId::Chance), 2U);
     EXPECT_EQ(static_cast<std::uint32_t>(StreamId::Shares), 3U);
+    EXPECT_EQ(static_cast<std::uint32_t>(StreamId::DistrictKind), 4U);
 }
 
 // FNV-1a's published 64-bit values, so changing any of them changes every Settlement.

@@ -73,6 +73,8 @@ target_sources(
         src/Ground/GroundMesh.hpp
         src/Ground/Trees.cpp
         src/Ground/Trees.hpp
+        src/Growth/Phases.cpp
+        src/Growth/Phases.hpp
         src/Layout/Layout.hpp
         src/Layout/LayoutCheck.cpp
         src/Layout/LayoutCheck.hpp
@@ -94,6 +96,8 @@ target_sources(
         src/Plan/DrawLayout.hpp
         src/Plan/Legend.cpp
         src/Plan/Legend.hpp
+        src/Plan/OriginValues.cpp
+        src/Plan/OriginValues.hpp
         src/Plan/PlanBuilder.cpp
         src/Plan/PlanBuilder.hpp
         src/Plan/Png.cpp
@@ -145,6 +149,7 @@ target_sources(
             include/CityGrammar/Plan.hpp
             include/CityGrammar/Result.hpp
             include/CityGrammar/RuleFiles.hpp
+            include/CityGrammar/SettlementSettings.hpp
 )
 # The Rule Files in rules/, built into the library as text for BuiltInRuleFiles(). A new file is
 # found when CMake configures again, which the build does by itself, and a changed one rewrites the

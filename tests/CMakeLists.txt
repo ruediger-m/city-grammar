@@ -54,6 +54,7 @@ add_executable(
     unit/Ground/FlatAreaChecksTest.cpp
     unit/Ground/FlatAreaTest.cpp
     unit/Ground/TreesTest.cpp
+    unit/Growth/PhasesTest.cpp
     unit/HashTest.cpp
     unit/Layout/ExampleLayout.hpp
     unit/Layout/ExampleLayoutTest.cpp
@@ -64,6 +65,7 @@ add_executable(
     unit/Layout/StreetLandTest.cpp
     unit/LegendTest.cpp
     unit/LogTest.cpp
+    unit/OriginValuesTest.cpp
     unit/Placement/DistrictPlacementTest.cpp
     unit/Placement/HandMadeDistricts.hpp
     unit/Placement/HandMadeLots.hpp
@@ -134,6 +136,11 @@ add_test(
 add_test(
     NAME dependencies.self-test
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/check_dependencies.py" --self-test
+)
+# GitHub runs the check of GLB files itself, because it needs the official glTF checker.
+add_test(
+    NAME glb-check.self-test
+    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/check_glb.py" --self-test
 )
 
 # The command-line tool, run as a program.

@@ -1,5 +1,7 @@
 #include "Rules/Facts.hpp"
 
+#include <CityGrammar/SettlementSettings.hpp>
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -10,6 +12,8 @@
 #include <string_view>
 #include <vector>
 
+using CityGrammar::Rank;
+using CityGrammar::Region;
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::AmenityNames;
 using CityGrammar::Detail::Fact;
@@ -19,6 +23,8 @@ using CityGrammar::Detail::FactsIn;
 using CityGrammar::Detail::FindFact;
 using CityGrammar::Detail::FindRoof;
 using CityGrammar::Detail::FindShape;
+using CityGrammar::Detail::RankWord;
+using CityGrammar::Detail::RegionWord;
 using CityGrammar::Detail::RoofKind;
 using CityGrammar::Detail::RoofName;
 using CityGrammar::Detail::RoofNames;
@@ -214,4 +220,13 @@ TEST(Facts, NameTheRoofOfABuilding) {
     EXPECT_EQ(std::vector<std::string_view>(roof->mWords.begin(), roof->mWords.end()), names);
     EXPECT_TRUE(Contains(FactsIn(Section::Buildings), "building.roof"));
     EXPECT_FALSE(Contains(FactsIn(Section::Placement), "building.roof"));
+}
+
+TEST(Facts, EachRankAndRegionIsAWordOfItsFact) {
+    EXPECT_EQ(RankWord(Rank::Village), "village");
+    EXPECT_EQ(RankWord(Rank::SmallTown), "small_town");
+    EXPECT_EQ(RankWord(Rank::MiddleSizedTown), "middle_sized_town");
+    EXPECT_EQ(RankWord(Rank::BigCity), "big_city");
+    EXPECT_EQ(RegionWord(Region::North), "north");
+    EXPECT_EQ(RegionWord(Region::CentreAndSouth), "centre_and_south");
 }

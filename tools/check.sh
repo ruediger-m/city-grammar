@@ -3,8 +3,8 @@
 # and on Linux clang-tidy. The commit hook in tools/hooks/ runs it too. The Godot app has a check of
 # its own, `cmake --workflow --preset app`.
 #
-# GitHub also builds with the sanitizers and on Windows, for every pull request, and checks the
-# workflows and shell scripts when they change.
+# GitHub also builds with the sanitizers and on Windows and runs tools/check_glb.py, for every pull
+# request, and checks the workflows and shell scripts when they change.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
