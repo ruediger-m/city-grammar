@@ -418,6 +418,70 @@ TEST(GruenderzeitPlacement, BuildsTheCourtAsOneMainBuildingWithTwoSideWingsAndAR
     }
 }
 
+namespace {
+
+// `layout` from AmenityLot, `depthM` deep, with a second street along the west side of Lot 0, so
+// that it is a corner Lot. That side leans east by `leanM` over its depth.
+Layout WithWestStreet(Layout layout, double widthM, double depthM, double leanM) {
+    const double lengthM = std::sqrt((depthM * depthM) + (leanM * leanM));
+    const double east = leanM / lengthM;
+    const double north = depthM / lengthM;
+    // Both streets are 16 m wide. The centre line of the second is 8 m from the west side.
+    const auto onCentreLine = [&](double northM) {
+        return AtM(((northM * east) - 8.0) / north, northM);
+    };
+    layout.mStreets[0].mCentreLine[0] = onCentreLine(-8.0);
+    layout.mStreets.push_back(CityGrammar::Detail::Street{
+        .mCentreLine = {onCentreLine(-8.0), onCentreLine(depthM + 20.0)},
+        .mHalfWidthGu = layout.mStreets[0].mHalfWidthGu});
+    layout.mLots[0].mArea = {
+        {AtM(0.0, 0.0), AtM(widthM, 0.0), AtM(widthM, depthM), AtM(leanM, depthM)}};
+    layout.mBlocks[0].mArea = {
+        {AtM(0.0, 0.0), AtM(2.0 * widthM, 0.0), AtM(2.0 * widthM, depthM), AtM(leanM, depthM)}};
+    return layout;
+}
+
+} // namespace
+
+TEST(GruenderzeitPlacement, ClosesTheCourtRoundItsCourtyardOnACornerLot) {
+    // Width, depth, Rank.
+    for (const auto& [widthM, depthM, rank] :
+         {std::tuple{40.0, 35.0, "middle_sized_town"}, std::tuple{70.0, 55.0, "big_city"}}) {
+        for (const std::string_view kind : kKinds) {
+            for (const double leanM : {0.0, 7.0}) {
+                SCOPED_TRACE(std::string(kind) + " " + rank + " " + std::to_string(leanM));
+                const LotPlacement placed =
+                    Place(WithWestStreet(
+                              AmenityLot(std::string(kind), AmenityKind::Court, widthM, depthM),
+                              widthM, depthM, leanM),
+                          0, Gruenderzeit(), Settings(4, rank));
+                ASSERT_EQ(placed.mFootprints.size(), 4U);
+                const auto main = std::ranges::find(placed.mFootprints, BuildingPart::MainBuilding,
+                                                    &Footprint::mPart);
+                ASSERT_NE(main, placed.mFootprints.end());
+                const auto front = static_cast<std::uint32_t>(main - placed.mFootprints.begin());
+                EXPECT_EQ(OfPart(placed, BuildingPart::SideWing).size(), 2U);
+                EXPECT_EQ(OfPart(placed, BuildingPart::RearBuilding).size(), 1U);
+                for (const Footprint& footprint : placed.mFootprints) {
+                    SCOPED_TRACE(static_cast<int>(footprint.mPart));
+                    ExpectThreeHighStoreysAndAHippedRoof(footprint);
+                    if (footprint.mPart != BuildingPart::MainBuilding) {
+                        EXPECT_EQ(footprint.mMainBuilding, front);
+                    }
+                }
+                // The buildings take the whole Lot but the courtyard, so no gap leads out of it.
+                ASSERT_EQ(placed.mOpenLand.size(), 1U);
+                EXPECT_EQ(placed.mOpenLand[0].mKind, OpenLandKind::Courtyard);
+                if (leanM == 0.0) {
+                    EXPECT_EQ(placed.mOpenLand[0].mArea,
+                              CityGrammar::Detail::Rings{
+                                  RectangleM(14.0, 14.0, widthM - 14.0, depthM - 14.0)});
+                }
+            }
+        }
+    }
+}
+
 TEST(GruenderzeitPlacement, BuildsAChurchOf26By50MetresWithTheHeightsOfAMainBuilding) {
     // District Kind, the eaves of the nave: the base, the ground floor and the attic of a Main
     // Building.

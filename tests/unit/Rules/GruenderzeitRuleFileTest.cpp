@@ -185,7 +185,7 @@ TEST(GruenderzeitRuleFile, IsBuiltInWithItsThreeDistrictKindsSlidersAndCounts) {
         SCOPED_TRACE(kind);
         std::vector<std::string> expected = own;
         for (const std::string amenity :
-             {"School", "TownHall", "MarketHall", "Court", "CourtWings"}) {
+             {"School", "TownHall", "MarketHall", "Court", "CourtWings", "CourtSide"}) {
             expected.push_back(amenity);
         }
         EXPECT_EQ(RuleNames(Kind(kind).mPlacementRules), expected);

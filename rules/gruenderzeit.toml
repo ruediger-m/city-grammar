@@ -92,12 +92,21 @@ Yard = [
 ]
 Wing = "across from paired_side { 5.5: SideWing | rest: Courtyard }"
 # The Amenities. The court is one Main Building with two side wings and a rear building round its
-# courtyard.
+# courtyard. On a corner Lot, `back` measures from both streets and would leave a gap, so there they
+# stand in a ring.
 School     = "back { 4: Green | 18: Front | rest: Courtyard }"
 TownHall   = "back { rest: Front }"
 MarketHall = "around { 4: Courtyard | rest: Front }"
-Court      = "back { 14: Front | rest: CourtWings | 14: RearBuilding }"
+Court      = [
+  { when = "lot.corner", do = "around { 14: CourtSide | rest: Courtyard }" },
+  { do = "back { 14: Front | rest: CourtWings | 14: RearBuilding }" },
+]
 CourtWings = "across { 14: SideWing | rest: Courtyard | 14: SideWing }"
+CourtSide  = [
+  { when = "side.number is 1", do = "Front" },
+  { when = "side.number is 3", do = "RearBuilding" },
+  { do = "SideWing" },
+]
 
 # The larger number of a size is its width along the street, except for the church. A square and a
 # park take a whole Block.
@@ -180,8 +189,16 @@ Wing = "across from paired_side { 3.8: SideWing | rest: Green }"
 School     = "back { 4: Green | 18: Front | rest: Courtyard }"
 TownHall   = "back { rest: Front }"
 MarketHall = "around { 4: Courtyard | rest: Front }"
-Court      = "back { 14: Front | rest: CourtWings | 14: RearBuilding }"
+Court      = [
+  { when = "lot.corner", do = "around { 14: CourtSide | rest: Courtyard }" },
+  { do = "back { 14: Front | rest: CourtWings | 14: RearBuilding }" },
+]
 CourtWings = "across { 14: SideWing | rest: Courtyard | 14: SideWing }"
+CourtSide  = [
+  { when = "side.number is 1", do = "Front" },
+  { when = "side.number is 3", do = "RearBuilding" },
+  { do = "SideWing" },
+]
 
 [rows.amenities]
 square    = { one_per = 600, where = "main_street" }
@@ -252,8 +269,16 @@ House = [
 School     = "back { 4: Green | 18: Front | rest: Courtyard }"
 TownHall   = "back { rest: Front }"
 MarketHall = "around { 4: Courtyard | rest: Front }"
-Court      = "back { 14: Front | rest: CourtWings | 14: RearBuilding }"
+Court      = [
+  { when = "lot.corner", do = "around { 14: CourtSide | rest: Courtyard }" },
+  { do = "back { 14: Front | rest: CourtWings | 14: RearBuilding }" },
+]
 CourtWings = "across { 14: SideWing | rest: Courtyard | 14: SideWing }"
+CourtSide  = [
+  { when = "side.number is 1", do = "Front" },
+  { when = "side.number is 3", do = "RearBuilding" },
+  { do = "SideWing" },
+]
 
 [villas.amenities]
 square    = { one_per = 300, where = "main_street" }
