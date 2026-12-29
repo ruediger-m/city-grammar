@@ -2000,8 +2000,13 @@ void PickSidesForSmallApartmentBuildings(const Layout& layout, std::uint32_t dis
             older.insert(older.end(), each.mOutline.begin(), each.mOutline.end());
         }
     }
-    // Each side's distance, its Block's task and its number.
-    std::vector<std::tuple<double, std::size_t, std::size_t>> sides;
+    // A side that may have a small apartment building, and how near it lies.
+    struct Candidate {
+        double mDistanceM = 0.0;
+        std::size_t mTask = 0;
+        std::size_t mSide = 0;
+    };
+    std::vector<Candidate> sides;
     for (std::size_t task = 0; task < cutters.size(); ++task) {
         const std::optional<BlockCutter>& cutter = cutters[task];
         if (!cutter.has_value()) {
@@ -2010,15 +2015,17 @@ void PickSidesForSmallApartmentBuildings(const Layout& layout, std::uint32_t dis
         for (const auto& [number, middle] : cutter->SidesForSmallApartmentBuildings()) {
             const double distanceM =
                 older.empty() ? DistanceM(middle, layout.mCentre) : DistanceToRingsM(middle, older);
-            sides.emplace_back(distanceM, task, number);
+            sides.push_back({.mDistanceM = distanceM, .mTask = task, .mSide = number});
         }
     }
     // A total order: by distance, then by Block and side (ADR 0001).
-    std::ranges::sort(sides);
+    std::ranges::sort(sides, {}, [](const Candidate& side) {
+        return std::tuple{side.mDistanceM, side.mTask, side.mSide};
+    });
     for (std::size_t i = 0; i < std::min<std::size_t>(sides.size(), 2); ++i) {
         // Only a Block that was prepared has sides.
-        if (std::optional<BlockCutter>& cutter = cutters[std::get<1>(sides[i])]) {
-            cutter->PutSmallApartmentBuildingOn(std::get<2>(sides[i]));
+        if (std::optional<BlockCutter>& cutter = cutters[sides[i].mTask]) {
+            cutter->PutSmallApartmentBuildingOn(sides[i].mSide);
         }
     }
 }
