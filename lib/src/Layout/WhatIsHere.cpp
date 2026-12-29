@@ -175,18 +175,18 @@ std::optional<FilePosition> PositionOfRule(const RuleFile& file,
     if (kind == nullptr) {
         return std::nullopt;
     }
-    if (source.mSection == Section::Lots) {
-        // The Lots section has no rules that place a building.
+    if (source.mSection != Section::Placement) {
+        // Only the Placement section places a building and gives its storeys. Which rule of
+        // `buildings` made a window isn't kept (#223).
         return std::nullopt;
     }
     // `storeys` is a key, not a rule: the name of a rule starts with a capital letter.
-    if (source.mSection == Section::Placement && source.mName == "storeys") {
+    if (source.mName == "storeys") {
         return PositionOfCase(kind->mStoreys, source.mCase);
     }
-    const std::vector<RuleDefinition>& rules =
-        source.mSection == Section::Placement ? kind->mPlacementRules : kind->mBuildingsRules;
-    const auto rule = std::ranges::find(rules, source.mName, &RuleDefinition::mName);
-    if (rule == rules.end()) {
+    const auto rule =
+        std::ranges::find(kind->mPlacementRules, source.mName, &RuleDefinition::mName);
+    if (rule == kind->mPlacementRules.end()) {
         return std::nullopt;
     }
     return PositionOfCase(rule->mCases, source.mCase);
