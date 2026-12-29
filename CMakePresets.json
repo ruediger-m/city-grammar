@@ -151,8 +151,13 @@
     },
     {
       "name": "linux-sanitizers",
+      "description": "Not all tests at once, as 0 jobs mean: with the sanitizers each can take over half a gigabyte.",
       "inherits": "base",
-      "configurePreset": "linux-sanitizers"
+      "configurePreset": "linux-sanitizers",
+      "execution": {
+        "noTestsAction": "error",
+        "jobs": 8
+      }
     }
   ],
   "workflowPresets": [

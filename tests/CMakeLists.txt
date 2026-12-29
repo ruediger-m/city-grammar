@@ -145,7 +145,10 @@ target_link_libraries(
     city-grammar-tests PRIVATE city-grammar-internal GTest::gtest GTest::gtest_main lodepng
 )
 city_grammar_compiler_settings(city-grammar-tests)
-gtest_discover_tests(city-grammar-tests DISCOVERY_MODE PRE_TEST)
+# Each test runs in a process of its own, except those of LanesPhase: they share Layouts that take
+# most of their time to grow, so one process runs them all.
+gtest_discover_tests(city-grammar-tests DISCOVERY_MODE PRE_TEST TEST_FILTER "-LanesPhase.*")
+add_test(NAME LanesPhase COMMAND city-grammar-tests --gtest_filter=LanesPhase.*)
 
 # Dependencies inside the library go one way, and the tool and the app use only public headers
 # (ADR 0002).
