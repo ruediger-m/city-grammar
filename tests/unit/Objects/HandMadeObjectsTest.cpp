@@ -6,6 +6,7 @@
 #include "Rules/Evaluation.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
+#include "fakes/RecordingLogSink.hpp"
 #include "unit/Facades/FacadeChecks.hpp"
 #include "unit/Objects/ObjectChecks.hpp"
 #include "unit/Objects/WholeDistricts.hpp"
@@ -51,6 +52,7 @@ using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::TowerTop;
+using CityGrammar::Testing::RecordingLogSink;
 using HandMadeLots::LotsSpec;
 using ObjectChecks::HasColour;
 using ObjectChecks::HighestOf;
@@ -381,6 +383,29 @@ TEST(HandMadeObjects, MakesAHouseWithItsShedOrGarageAsOneObject) {
             EXPECT_EQ(ObjectChecks::WallsFaultOf(plainLayout, object, 0.01), "") << shape;
         }
     }
+}
+
+TEST(HandMadeObjects, LogsHowManyRoofsWereSimplerOnlyWhenSomeWere) {
+    const RuleFile file = SmallBuildings("back { 10: Front | rest: Green }", "");
+    std::optional<Layout> layout =
+        Placed(HandMadeLots::MakeLots(
+                   {.mDistrictKind = "test", .mCount = 2, .mWidthM = 18, .mDepthM = 30}),
+               file);
+    ASSERT_TRUE(layout.has_value());
+    ASSERT_EQ(layout->mFootprints.size(), 2U);
+    RecordingLogSink none;
+    ASSERT_TRUE(Objects(*layout, std::span(&file, 1), LevelOfDetail::WallsAndRoofs, nullptr, &none)
+                    .has_value());
+    EXPECT_TRUE(none.Records().empty());
+    // Shared walls all round leave the gabled roof of the first house no edge to slope, so it gets
+    // a flat one.
+    Footprint& first = layout->mFootprints[0];
+    first.mSharedWalls.assign(first.mOutline.size(), true);
+    RecordingLogSink one;
+    ASSERT_TRUE(Objects(*layout, std::span(&file, 1), LevelOfDetail::WallsAndRoofs, nullptr, &one)
+                    .has_value());
+    ASSERT_EQ(one.Records().size(), 1U);
+    EXPECT_EQ(one.Records()[0].mMessage.substr(0, 2), "1 ") << one.Records()[0].mMessage;
 }
 
 TEST(HandMadeObjects, ClosesABayOfPlacementFromBelowAtTheFloorOfTheSecondStorey) {
