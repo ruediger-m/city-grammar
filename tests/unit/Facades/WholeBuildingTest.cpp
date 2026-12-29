@@ -734,4 +734,31 @@ TEST(WholeBuilding, HasOnlyGoodTrianglesForEveryBuildingInEveryLevel) {
     EXPECT_EQ(checked, 30);
 }
 
+TEST(WholeBuilding, HasOnlyGoodTrianglesForTheBuildingsOfTheColourTests) {
+    const std::optional<RuleFile> file = FacadeChecks::ReadBuildings(ColourKeys());
+    ASSERT_TRUE(file.has_value());
+    std::vector<std::pair<std::string, Building>> buildings;
+    for (const RoofKind roof : ExampleBuildings::kRoofs) {
+        buildings.emplace_back(CityGrammar::Detail::RoofName(roof),
+                               WholeBuildings::TicketBuilding(1.05, roof));
+    }
+    buildings.emplace_back("hipped, 20 m deep",
+                           WholeBuildings::Make(Rectangle(0.0, 0.0, 30.0, 20.0),
+                                                ExampleBuildings::StreetFirst(4), RoofKind::Hipped,
+                                                0.9, 5.0));
+    buildings.emplace_back("L", ExampleAdditions::LHouse());
+    int checked = 0;
+    for (const auto& [name, building] : buildings) {
+        for (const LevelOfDetail detail : kLevels) {
+            const Result<WholeBuilding> made =
+                WholeOf(*file, building, HouseFacts(building.mRoof), detail);
+            ASSERT_TRUE(made.has_value()) << name;
+            EXPECT_EQ(FacadeChecks::FaultOf(made->mMesh), "")
+                << name << ", level " << static_cast<int>(detail);
+            ++checked;
+        }
+    }
+    EXPECT_EQ(checked, 21);
+}
+
 } // namespace
