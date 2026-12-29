@@ -243,13 +243,10 @@ CentreSketch SketchGreen(const SketchSize& size) {
         static_cast<std::size_t>(std::round(static_cast<double>(kGreenPoints) * widest));
 
     const std::vector<PointM>& middle = green.mMiddle;
-    const auto outwards = [](const PointM& from, const PointM& to) {
-        return Normalised(to.mEastM - from.mEastM, to.mNorthM - from.mNorthM);
-    };
     const Wandered first =
-        Wander(size, 0, middle.front(), outwards(middle[1], middle.front()), 0.0, 1.0);
-    const Wandered second =
-        Wander(size, 1, middle.back(), outwards(middle[kGreenPoints - 1], middle.back()), 0.0, 1.0);
+        Wander(size, 0, middle.front(), DirectionFrom(middle[1], middle.front()), 0.0, 1.0);
+    const Wandered second = Wander(
+        size, 1, middle.back(), DirectionFrom(middle[kGreenPoints - 1], middle.back()), 0.0, 1.0);
 
     CentreSketch sketch{.mForm = CentreForm::Green, .mCentre = ToGrid(middle[green.mCentre])};
     // One Main Street runs along the left side from the far end to the near one, and on into the

@@ -9,6 +9,7 @@
 
 using CityGrammar::Detail::Cross;
 using CityGrammar::Detail::Direction;
+using CityGrammar::Detail::DirectionFrom;
 using CityGrammar::Detail::DirectionRoundCircle;
 using CityGrammar::Detail::Dot;
 using CityGrammar::Detail::GridPoint;
@@ -88,6 +89,17 @@ TEST(Directions, ArePickedWithinTheStepsAsked) {
         southern += PickDirection(roll, kDirectionsRoundCircle).mNorth < 0.0 ? 1U : 0U;
     }
     EXPECT_NEAR(static_cast<double>(southern), 500.0, 10.0);
+}
+
+TEST(Directions, LeadFromOnePointToAnother) {
+    const Direction northEast =
+        DirectionFrom({.mEastM = 1.0, .mNorthM = 2.0}, {.mEastM = 4.0, .mNorthM = 6.0});
+    EXPECT_DOUBLE_EQ(northEast.mEast, 0.6);
+    EXPECT_DOUBLE_EQ(northEast.mNorth, 0.8);
+    const Direction same =
+        DirectionFrom({.mEastM = 1.0, .mNorthM = 2.0}, {.mEastM = 1.0, .mNorthM = 2.0});
+    EXPECT_EQ(same.mEast, 1.0);
+    EXPECT_EQ(same.mNorth, 0.0);
 }
 
 TEST(Directions, PointsInMetresGoToTheGridAndBack) {

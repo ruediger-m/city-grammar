@@ -101,6 +101,10 @@ PointM Moved(const PointM& point, const Direction& direction, double lengthM) no
             .mNorthM = point.mNorthM + (direction.mNorth * lengthM)};
 }
 
+Direction DirectionFrom(const PointM& from, const PointM& to) noexcept {
+    return Normalised(to.mEastM - from.mEastM, to.mNorthM - from.mNorthM);
+}
+
 double DistanceBetweenM(const PointM& a, const PointM& b) noexcept {
     const double east = b.mEastM - a.mEastM;
     const double north = b.mNorthM - a.mNorthM;

@@ -273,18 +273,19 @@ std::optional<Rings> Largest(std::optional<std::vector<Rings>> pieces) {
     return area;
 }
 
-// The ring of an oval with kOvalCorners corners round `centre`, `halfLengthM` along `along` and
-// `halfWidthM` across it, each corner moved out by its `scale`.
-Ring Oval(const PointM& centre, const Direction& along, double halfLengthM, double halfWidthM,
-          const std::function<double(std::size_t)>& scale) {
+// The ring of an oval with kOvalCorners corners round `centre`, each corner `halfLengthM(corner)`
+// along `along` and `halfWidthM(corner)` across it, in metres, as far as its direction round the
+// circle says.
+Ring Oval(const PointM& centre, const Direction& along,
+          const std::function<double(std::size_t)>& halfLengthM,
+          const std::function<double(std::size_t)>& halfWidthM) {
     const Direction across = LeftOf(along);
     Ring ring;
     for (std::size_t corner = 0; corner < kOvalCorners; ++corner) {
         const Direction round =
             DirectionRoundCircle(corner * kDirectionsRoundCircle / kOvalCorners);
-        const double factor = scale(corner);
-        ring.push_back(ToGrid(Moved(Moved(centre, along, round.mEast * halfLengthM * factor),
-                                    across, round.mNorth * halfWidthM * factor)));
+        ring.push_back(ToGrid(Moved(Moved(centre, along, round.mEast * halfLengthM(corner)), across,
+                                    round.mNorth * halfWidthM(corner))));
     }
     return ring;
 }
@@ -300,12 +301,17 @@ public:
 
     // The ring of the churchyard round `centre`, along `along`, `scale` times its first size.
     [[nodiscard]] Ring RingAt(const PointM& centre, const Direction& along, double scale) const {
-        return Oval(centre, along, mHalfWidthM * mLongForWide * scale, mHalfWidthM * scale,
-                    [this](std::size_t corner) {
-                        return kChurchyardCornerLeast +
-                               (kChurchyardCornerSpread *
-                                RollOf(mSeed, mPhase, GrowthRoll::ChurchyardCorner, corner));
-                    });
+        const auto factorOf = [this](std::size_t corner) {
+            return kChurchyardCornerLeast +
+                   (kChurchyardCornerSpread *
+                    RollOf(mSeed, mPhase, GrowthRoll::ChurchyardCorner, corner));
+        };
+        return Oval(
+            centre, along,
+            [&](std::size_t corner) {
+                return mHalfWidthM * mLongForWide * scale * factorOf(corner);
+            },
+            [&](std::size_t corner) { return mHalfWidthM * scale * factorOf(corner); });
     }
 
     // The churchyard round `centre` that `cut` leaves of its ring, as large as its area up to
@@ -414,9 +420,7 @@ bool LayOutGreen(const GreenSketch& green, const std::optional<Churchyard>& chur
             return false;
         }
         // Along the green, the way that faces east rather than west, as in the prototype.
-        Direction along =
-            Normalised(middle[green.mCentre + 1].mEastM - middle[green.mCentre - 1].mEastM,
-                       middle[green.mCentre + 1].mNorthM - middle[green.mCentre - 1].mNorthM);
+        Direction along = DirectionFrom(middle[green.mCentre - 1], middle[green.mCentre + 1]);
         if (along.mEast < 0.0) {
             along = Opposite(along);
         }
@@ -441,8 +445,7 @@ bool LayOutGreen(const GreenSketch& green, const std::optional<Churchyard>& chur
 
     // The pond lies along the green, a few points of its middle from the Centre.
     const std::size_t at = green.mCentre + kPondFromCentre;
-    const Direction along = Normalised(middle[at + 1].mEastM - middle[at].mEastM,
-                                       middle[at + 1].mNorthM - middle[at].mNorthM);
+    const Direction along = DirectionFrom(middle[at], middle[at + 1]);
     std::optional<Rings> room =
         OffsetRings(*greenLand, -MetresToGu(kPondInGreenM), OffsetJoin::Mitre);
     if (!room) {
@@ -459,22 +462,16 @@ bool LayOutGreen(const GreenSketch& green, const std::optional<Churchyard>& chur
             return false;
         }
     }
-    const auto lengthOf = [&](std::size_t corner) {
-        return kPondHalfLengthM +
-               (kPondHalfLengthSpreadM * RollOf(seed, phase, GrowthRoll::PondLength, corner));
-    };
-    const auto widthOf = [&](std::size_t corner) {
-        return kPondHalfWidthM +
-               (kPondHalfWidthSpreadM * RollOf(seed, phase, GrowthRoll::PondWidth, corner));
-    };
-    const Direction across = LeftOf(along);
-    Ring pond;
-    for (std::size_t corner = 0; corner < kOvalCorners; ++corner) {
-        const Direction round =
-            DirectionRoundCircle(corner * kDirectionsRoundCircle / kOvalCorners);
-        pond.push_back(ToGrid(Moved(Moved(middle[at], along, round.mEast * lengthOf(corner)),
-                                    across, round.mNorth * widthOf(corner))));
-    }
+    const Ring pond = Oval(
+        middle[at], along,
+        [&](std::size_t corner) {
+            return kPondHalfLengthM +
+                   (kPondHalfLengthSpreadM * RollOf(seed, phase, GrowthRoll::PondLength, corner));
+        },
+        [&](std::size_t corner) {
+            return kPondHalfWidthM +
+                   (kPondHalfWidthSpreadM * RollOf(seed, phase, GrowthRoll::PondWidth, corner));
+        });
     const std::optional<Rings> water = Largest(
         BooleanAreas(BooleanOperation::Intersection, std::span<const Ring>(&pond, 1), *room));
     if (!water) {

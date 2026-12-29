@@ -68,6 +68,9 @@ inline constexpr std::size_t kDirectionsRoundCircle = 24;
 [[nodiscard]] PointM Moved(const PointM& point, const Direction& direction,
                            double lengthM) noexcept;
 
+/// The direction from `from` to `to`, or east when they are the same point.
+[[nodiscard]] Direction DirectionFrom(const PointM& from, const PointM& to) noexcept;
+
 /// The distance between two points, in metres.
 [[nodiscard]] double DistanceBetweenM(const PointM& a, const PointM& b) noexcept;
 
