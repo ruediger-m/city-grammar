@@ -37,7 +37,7 @@ enum class CentreForm : std::uint8_t {
 /// ...). The list is append-only: a new question goes at the end, and none is reused or
 /// renumbered.
 enum class GrowthRoll : std::uint8_t {
-    /// Which way the form lies.
+    /// Which way the form lies, or the rows of a planned town.
     FormDirection = 0,
     /// How a Main Street's direction differs from an even spread, per Main Street.
     StreetDirection = 1,
