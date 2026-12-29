@@ -134,6 +134,12 @@ public:
     /// stays. For a result rolled before, such as that of a Choice per Lot before the Lot was cut.
     void Keep(std::size_t choice, const Place& place, NumberOrWord result);
 
+    /// The result kept for the Choice at `choice` in the District Kind's choices for the element
+    /// around `place` that it is picked once for, if ChoiceResult rolled it or Keep kept it there,
+    /// so that a step can hand on what it rolled; none when neither did, or when no case applied.
+    [[nodiscard]] std::optional<NumberOrWord> Kept(std::size_t choice,
+                                                   const Place& place) const noexcept;
+
     /// The number of the first case of `cases` that applies at `place`, counted from 0, or none.
     /// `when` is asked first, then `chance` is rolled: the case applies when the roll is below
     /// it. The roll belongs to the piece, the rule `ruleName` and the case. For the keys of

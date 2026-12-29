@@ -2,6 +2,7 @@
 
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/Rounding.hpp"
 #include "Rules/RuleFile.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -162,18 +163,6 @@ struct LotPlacement {
 [[nodiscard]] Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot,
                                             const RuleFile& file, const PlacementSettings& settings,
                                             std::span<const Ring> streetReach) noexcept;
-
-/// Cuts off the loops of `ring`, counter-clockwise, that rounding explains, where it meets itself:
-/// Clipper2 can leave such a loop, a grid unit or two across, where the land of a ring piece
-/// touches itself after rounding.
-/// - Where the ring passes the same point twice, the loop with the larger area stays, and the other
-///   is cut off when it has fewer than 3 points or is rounding.
-/// - Where two of its edges still cross or touch, a union takes the ring apart, and the largest
-///   part stays when each other one is rounding. The point where they meet is rounded to the grid.
-/// A loop is rounding when nothing of it is left once it is shrunk by kRoundingGu, as CheckLayout
-/// tells it. At a loop that is more, or when Clipper2 fails, which on the grid is our bug, the ring
-/// stays as it is then, not simple. Precondition: every point lies within the grid limit.
-void CutRoundingLoops(Ring& ring);
 
 /// Adds what PlaceLot made to the end of the Layout's lists, with each mMainBuilding turned into an
 /// index of Layout::mFootprints, and changes nothing that is already there (ADR 0005).

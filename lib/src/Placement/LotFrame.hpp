@@ -1,7 +1,9 @@
 #pragma once
 
 #include "Geometry/Grid.hpp"
+#include "Geometry/Polygon.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/StreetLand.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -53,24 +55,9 @@ struct LotFrame {
     [[nodiscard]] double BackOf(const GridPoint& point) const noexcept;
 };
 
-/// The land of `layout`'s streets (StreetLand) grown by kStreetReachGu, against which a Lot's edges
-/// are found at a street; std::nullopt when Clipper2 fails, which on the grid is our bug.
-[[nodiscard]] std::optional<Rings> StreetReach(const Layout& layout) noexcept;
-
 /// `outline` grown by kRoundingGu, with mitred corners, to find what lies on it within rounding;
 /// `outline` itself when Clipper2 fails, which on the grid is our bug.
 [[nodiscard]] Rings GrownByRounding(const Ring& outline);
-
-/// Whether the middle of the edge from `from` to `to` lies on the land `reach`, an area of outer
-/// rings and holes such as StreetReach gives: inside an outer ring or on its edge, and not inside a
-/// hole. Exact.
-[[nodiscard]] bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
-                                const GridPoint& to) noexcept;
-
-/// Whether the middle of the edge from `from` to `to` lies inside the land `land`, not on its
-/// edges: inside an outer ring and neither inside a hole nor on its edge. Exact.
-[[nodiscard]] bool MiddleInsideLand(std::span<const Ring> land, const GridPoint& from,
-                                    const GridPoint& to) noexcept;
 
 /// Whether the wall from `from` to `to`, an edge of a building's counter-clockwise outline, looks
 /// at a street across nothing but open land of its Lot: the line from the wall's middle, outwards
@@ -125,25 +112,5 @@ StreetFront(const Ring& outline, std::span<const std::size_t> edges, std::size_t
 /// `outline`.
 [[nodiscard]] std::optional<LotFrame> FrameOfLot(const Ring& outline,
                                                  std::span<const std::size_t> streetEdges) noexcept;
-
-/// The index of the street whose centre line lies nearest `point`, the first of them when two lie
-/// as near; std::nullopt when `streets` is empty.
-[[nodiscard]] std::optional<std::size_t> NearestStreet(std::span<const Street> streets,
-                                                       const GridPoint& point) noexcept;
-
-/// The squared length of the edge from `from` to `to`, in square grid units, exact. Precondition:
-/// both lie within the grid limit.
-[[nodiscard]] std::uint64_t SquaredLength(const GridPoint& from, const GridPoint& to) noexcept;
-
-/// The index of the longest edge of `ring`, the first of them when two are as long. 0 for an empty
-/// ring. Precondition: every point lies within the grid limit.
-[[nodiscard]] std::size_t LongestEdge(const Ring& ring) noexcept;
-
-/// `block.depth`: the extent of the outer ring `outline` at right angles to its longest side, the
-/// first of them when two are as long, in metres. 0 for fewer than two points.
-[[nodiscard]] double BlockDepthM(const Ring& outline) noexcept;
-
-/// The distance between two grid points, in metres.
-[[nodiscard]] double DistanceM(const GridPoint& a, const GridPoint& b) noexcept;
 
 } // namespace CityGrammar::Detail

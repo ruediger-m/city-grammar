@@ -7,6 +7,7 @@
 #include "Geometry/Rings.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -232,6 +233,53 @@ bool RingsNearer(std::span<const GridPoint> a, std::span<const GridPoint> b,
         }
     }
     return false;
+}
+
+std::uint64_t SquaredLength(const GridPoint& from, const GridPoint& to) noexcept {
+    // Each difference is at most 2^31 (kGridLimitGu), so each square is at most 2^62 and their sum
+    // fits in 64 bits without a sign.
+    const auto east = static_cast<std::uint64_t>(std::abs(to.mEast - from.mEast));
+    const auto north = static_cast<std::uint64_t>(std::abs(to.mNorth - from.mNorth));
+    return (east * east) + (north * north);
+}
+
+std::size_t LongestEdge(const Ring& ring) noexcept {
+    std::size_t longest = 0;
+    for (std::size_t i = 1; i < ring.size(); ++i) {
+        if (SquaredLength(ring[i], ring[(i + 1) % ring.size()]) >
+            SquaredLength(ring[longest], ring[(longest + 1) % ring.size()])) {
+            longest = i;
+        }
+    }
+    return longest;
+}
+
+double BlockDepthM(const Ring& outline) noexcept {
+    if (outline.size() < 2) {
+        return 0.0;
+    }
+    const std::size_t longest = LongestEdge(outline);
+    const GridPoint& from = outline[longest];
+    const GridPoint& to = outline[(longest + 1) % outline.size()];
+    const double east = GuToMetres(to.mEast - from.mEast);
+    const double north = GuToMetres(to.mNorth - from.mNorth);
+    const double length = std::sqrt((east * east) + (north * north));
+    double lowest = 0.0;
+    double highest = 0.0;
+    for (const GridPoint& point : outline) {
+        const double pointEast = GuToMetres(point.mEast - from.mEast);
+        const double pointNorth = GuToMetres(point.mNorth - from.mNorth);
+        const double across = ((east * pointNorth) - (north * pointEast)) / length;
+        lowest = std::min(lowest, across);
+        highest = std::max(highest, across);
+    }
+    return highest - lowest;
+}
+
+double DistanceM(const GridPoint& a, const GridPoint& b) noexcept {
+    const double east = GuToMetres(b.mEast - a.mEast);
+    const double north = GuToMetres(b.mNorth - a.mNorth);
+    return std::sqrt((east * east) + (north * north));
 }
 
 } // namespace CityGrammar::Detail

@@ -18,6 +18,8 @@ enum class StreamId : std::uint32_t {
     Chance = 2,
     /// Shares without a name, such as those of `storeys`.
     Shares = 3,
+    /// How much the width of a Lot varies, by `vary` of `lots`.
+    LotWidth = 4,
 };
 
 /// The odd 64-bit constant nearest 2^64 divided by the golden ratio. Adding it is SplitMix64's

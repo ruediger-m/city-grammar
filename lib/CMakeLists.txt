@@ -18,6 +18,8 @@ target_sources(
         src/Basics/ThreadPool.cpp
         src/Blocks/Blocks.cpp
         src/Blocks/Blocks.hpp
+        src/Lots/Lots.cpp
+        src/Lots/Lots.hpp
         src/Buildings/BuildingMesh.cpp
         src/Buildings/BuildingMesh.hpp
         src/Buildings/Gables.cpp
@@ -78,6 +80,8 @@ target_sources(
         src/Layout/LayoutHash.hpp
         src/Layout/LayoutMeasures.cpp
         src/Layout/LayoutMeasures.hpp
+        src/Layout/Rounding.cpp
+        src/Layout/Rounding.hpp
         src/Layout/StreetLand.cpp
         src/Layout/StreetLand.hpp
         src/Placement/DistrictPlacement.cpp
