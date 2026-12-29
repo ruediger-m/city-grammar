@@ -95,9 +95,7 @@ struct ParallelLand {
 ///   kCrossStreetsApartM. Each is the land between the centre lines without that of the streets,
 ///   and is as large as its area, up to 0.2 % after a few tries.
 /// - The District's outline lies kPlannedOutlineDepthM beyond the edges of the built streets and
-/// the
-///   ends of the rows, closed
-///   by kOutlineClosingM.
+///   the ends of the rows, closed by kOutlineClosingM.
 /// - The size: the size factors from kSmallestSize to kLargestSize are tried, and the one whose
 ///   street front comes closest to ParallelValues::mTargetFrontM is taken, the first of them when
 ///   two are as close. A size is left out when the market square and the churchyard don't fit, when
