@@ -25,6 +25,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 // Buildings as a Rule File that ships says they look, with the heights, storeys and roofs of its
@@ -107,6 +108,20 @@ struct Shown {
     /// For a building behind another, where it stands; none for one that takes room in its row.
     std::optional<Behind> mBehind = std::nullopt;
 };
+
+/// Gives `shown` `storeys`, a ground floor `groundFloorM` high, the others `storeyM`, and eaves
+/// as high as they then reach, with `atticM` more above the top storey.
+inline void SetStoreys(Shown& shown, int storeys, double groundFloorM, double storeyM,
+                       double atticM = 0.0) {
+    const double baseM = std::get<double>(shown.mFacts.Get("building.base_height"));
+    const double eavesM =
+        baseM + groundFloorM + (storeyM * static_cast<double>(storeys - 1)) + atticM;
+    shown.mFacts.Set("building.storeys", static_cast<double>(storeys));
+    shown.mFacts.Set("building.ground_floor_height", groundFloorM);
+    shown.mFacts.Set("building.storey_height", storeyM);
+    shown.mFacts.Set("building.eaves_height", eavesM);
+    shown.mBuilding.mEavesM = eavesM;
+}
 
 /// How a building to show is placed: its District Kind, the Rank, its part and Amenity, its
 /// outline of `widthM` along the street, to the south, and `depthM`, where its edges stand, and

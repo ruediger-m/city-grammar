@@ -1,16 +1,12 @@
 #include "unit/Facades/GruenderzeitBuildings.hpp"
 
-#include "Buildings/BuildingMesh.hpp"
 #include "Facades/Church.hpp"
 #include "Facades/Facade.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Rules/BuildingLook.hpp"
 #include "Rules/RuleFile.hpp"
-#include "unit/Buildings/MeshChecks.hpp"
-#include "unit/Facades/ChurchChecks.hpp"
 #include "unit/Facades/EraBuildingChecks.hpp"
 #include "unit/Facades/EraBuildings.hpp"
-#include "unit/Facades/FacadeChecks.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
 #include <gtest/gtest.h>
@@ -23,7 +19,6 @@
 #include <format>
 #include <map>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -35,8 +30,6 @@
 namespace {
 
 using CityGrammar::Detail::BuildingLook;
-using CityGrammar::Detail::BuildingMesh;
-using CityGrammar::Detail::ChurchBody;
 using CityGrammar::Detail::EdgeSide;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
@@ -45,20 +38,19 @@ using CityGrammar::Detail::RoofKind;
 using CityGrammar::Detail::RuleFile;
 using EraBuildingChecks::Colour;
 using EraBuildingChecks::DoorWidthsM;
+using EraBuildingChecks::ExpectClosed;
 using EraBuildingChecks::ExpectColours;
 using EraBuildingChecks::ExpectShare;
 using EraBuildingChecks::Fact;
 using EraBuildingChecks::Find;
+using EraBuildingChecks::kLevels;
 using EraBuildingChecks::Made;
 using EraBuildingChecks::NameOf;
-using EraBuildingChecks::Seen;
+using EraBuildingChecks::RowsOfWindows;
 using EraBuildingChecks::SouthFacesOf;
 using EraBuildingChecks::WindowsPerStorey;
 using EraBuildings::Asked;
 using EraBuildings::Shown;
-
-constexpr std::array kLevels{LevelOfDetail::Full, LevelOfDetail::Simpler,
-                             LevelOfDetail::WallsAndRoofs};
 
 // The shipped Rule File, or none after a mistake that the test reports.
 std::optional<RuleFile> Shipped() {
@@ -101,19 +93,13 @@ Shown Front(const RuleFile& file, const std::string& kind, std::size_t number, i
                       .mRank = "big_city"};
     Shown house = GruenderzeitBuildings::MakeOnLot(file, asked, number);
     house.mPlace = EraBuildings::BuildingPlace(number);
-    const double baseM = Fact(house, "building.base_height");
     const double atticM =
-        house.mBuilding.mEavesM - baseM - Fact(house, "building.ground_floor_height") -
+        house.mBuilding.mEavesM - Fact(house, "building.base_height") -
+        Fact(house, "building.ground_floor_height") -
         (Fact(house, "building.storey_height") * (Fact(house, "building.storeys") - 1.0));
     const auto [groundFloorM, storeyM] = heightsM.value_or(std::pair{
         Fact(house, "building.ground_floor_height"), Fact(house, "building.storey_height")});
-    const double eavesM =
-        baseM + groundFloorM + (storeyM * static_cast<double>(storeys - 1)) + atticM;
-    house.mFacts.Set("building.storeys", static_cast<double>(storeys));
-    house.mFacts.Set("building.ground_floor_height", groundFloorM);
-    house.mFacts.Set("building.storey_height", storeyM);
-    house.mFacts.Set("building.eaves_height", eavesM);
-    house.mBuilding.mEavesM = eavesM;
+    EraBuildings::SetStoreys(house, storeys, groundFloorM, storeyM, atticM);
     return house;
 }
 
@@ -554,14 +540,8 @@ TEST(GruenderzeitBuildings, GivesAFrontAsManyRowsOfWindowsAsStoreysWhateverItsHe
                         Made(*file, front, LevelOfDetail::Simpler);
                     ASSERT_TRUE(mesh.has_value());
                     const double windowM = EraBuildings::LookOf(*file, front).mWindowHeightM;
-                    std::set<long> rows;
-                    for (const Seen& pane : SouthFacesOf(*mesh, Colour("glass"))) {
-                        const bool tall = pane.mTopM - pane.mBottomM > windowM;
-                        if (pane.mTopM < front.mBuilding.mEavesM && !tall) {
-                            rows.insert(std::lround(pane.mBottomM * 100.0));
-                        }
-                    }
-                    EXPECT_EQ(static_cast<int>(rows.size()), storeys);
+                    EXPECT_EQ(static_cast<int>(RowsOfWindows(*mesh, front, windowM).size()),
+                              storeys);
                     const std::vector<int> perStorey = WindowsPerStorey(*mesh, front);
                     EXPECT_EQ(std::ranges::count(perStorey, 0), 0);
                     ++checked;
@@ -579,38 +559,16 @@ TEST(GruenderzeitBuildings, MakesEveryBuildingOfTheToolClosedWithOnlyGoodTriangl
     ASSERT_TRUE(file.has_value());
     const std::vector<Shown> all = GruenderzeitBuildings::All(*file);
     ASSERT_EQ(all.size(), 47U);
-    std::size_t closed = 0;
+    std::size_t made = 0;
     for (const Shown& shown : all) {
         for (const LevelOfDetail detail : kLevels) {
             const std::optional<FacadeMesh> mesh = Made(*file, shown, detail);
             ASSERT_TRUE(mesh.has_value());
-            EXPECT_EQ(FacadeChecks::FaultOf(*mesh), "")
-                << shown.mName << ", level " << static_cast<int>(detail);
-            if (detail != LevelOfDetail::WallsAndRoofs) {
-                continue;
-            }
-            if (shown.mChurch.has_value()) {
-                // Only the bodies that MakeChurchBodies calls closed have to be.
-                int closedBodies = 0;
-                for (const ChurchBody& body : CityGrammar::Detail::MakeChurchBodies(
-                         EraBuildings::ChurchOf(*file, shown), detail)) {
-                    if (body.mClosed) {
-                        EXPECT_EQ(ChurchChecks::ClosedFaultOf(body), "") << shown.mName;
-                        ++closedBodies;
-                    }
-                }
-                EXPECT_GT(closedBodies, 0) << shown.mName;
-            } else {
-                // The walls and roof, closed but at the bottom of the walls.
-                BuildingMesh asBuilding;
-                asBuilding.mPoints = mesh->mPoints;
-                asBuilding.mTriangles = mesh->mTriangles;
-                EXPECT_EQ(MeshChecks::FaultOf(asBuilding, shown.mBuilding), "") << shown.mName;
-            }
-            ++closed;
+            ExpectClosed(*file, shown, detail, *mesh, *mesh);
+            ++made;
         }
     }
-    EXPECT_EQ(closed, all.size());
+    EXPECT_EQ(made, all.size() * kLevels.size());
 }
 
 } // namespace

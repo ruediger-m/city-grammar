@@ -1,21 +1,29 @@
 #pragma once
 
+#include "Buildings/BuildingMesh.hpp"
+#include "Facades/Church.hpp"
 #include "Facades/Facade.hpp"
 #include "Rules/Colours.hpp"
 #include "Rules/RuleFile.hpp"
+#include "unit/Buildings/MeshChecks.hpp"
+#include "unit/Facades/ChurchChecks.hpp"
 #include "unit/Facades/EraBuildings.hpp"
+#include "unit/Facades/FacadeChecks.hpp"
 
 #include <CityGrammar/Result.hpp>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <limits>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -27,11 +35,17 @@
 namespace EraBuildingChecks {
 
 using CityGrammar::Result;
+using CityGrammar::Detail::BuildingMesh;
+using CityGrammar::Detail::ChurchBody;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::RuleFile;
 using EraBuildings::Shown;
+
+/// Every level of detail, in which each building of a tool is made.
+inline constexpr std::array kLevels{LevelOfDetail::Full, LevelOfDetail::Simpler,
+                                    LevelOfDetail::WallsAndRoofs};
 
 /// The index in Colours() of the colour `name`, or 0 when there is none.
 inline std::size_t Colour(std::string_view name) {
@@ -127,6 +141,49 @@ inline std::vector<int> WindowsPerStorey(const FacadeMesh& simpler, const Shown&
         ++counts.at(std::min(storey, storeys - 1));
     }
     return counts;
+}
+
+/// The rows of windows of the wall that looks south, below the eaves, as the level `simpler`
+/// shows them: the bottom of each pane, in centimetres. A pane taller than `tallestM`, such as the
+/// window of a balcony's door, makes no row.
+inline std::set<long> RowsOfWindows(const FacadeMesh& simpler, const Shown& shown,
+                                    double tallestM = std::numeric_limits<double>::infinity()) {
+    std::set<long> rows;
+    for (const Seen& pane : SouthFacesOf(simpler, Colour("glass"))) {
+        if (pane.mTopM < shown.mBuilding.mEavesM && pane.mTopM - pane.mBottomM <= tallestM) {
+            rows.insert(std::lround(pane.mBottomM * 100.0));
+        }
+    }
+    return rows;
+}
+
+/// Expects `mesh`, `shown` in `detail`, to have only good triangles, and in the level
+/// `WallsAndRoofs` to be closed: for a church, each body that MakeChurchBodies calls closed, of
+/// which it has some; for any other building `walls`, its walls and roof without what stands
+/// apart from them, closed but at the bottom of the walls.
+inline void ExpectClosed(const RuleFile& file, const Shown& shown, LevelOfDetail detail,
+                         const FacadeMesh& mesh, const FacadeMesh& walls) {
+    EXPECT_EQ(FacadeChecks::FaultOf(mesh), "")
+        << shown.mName << ", level " << static_cast<int>(detail);
+    if (detail != LevelOfDetail::WallsAndRoofs) {
+        return;
+    }
+    if (shown.mChurch.has_value()) {
+        int closedBodies = 0;
+        for (const ChurchBody& body :
+             CityGrammar::Detail::MakeChurchBodies(EraBuildings::ChurchOf(file, shown), detail)) {
+            if (body.mClosed) {
+                EXPECT_EQ(ChurchChecks::ClosedFaultOf(body), "") << shown.mName;
+                ++closedBodies;
+            }
+        }
+        EXPECT_GT(closedBodies, 0) << shown.mName;
+        return;
+    }
+    BuildingMesh asBuilding;
+    asBuilding.mPoints = walls.mPoints;
+    asBuilding.mTriangles = walls.mTriangles;
+    EXPECT_EQ(MeshChecks::FaultOf(asBuilding, shown.mBuilding), "") << shown.mName;
 }
 
 /// The doors and gateways of the wall that looks south: the width of each, in metres, as the
