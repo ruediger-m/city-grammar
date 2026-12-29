@@ -31,7 +31,7 @@
 // The buildings of villages and old town centres as the Rule File of the Pre-industrial Era that
 // ships says they look, with the heights and slopes of its `placement`, which the tests of that
 // look check and the GLB tool writes side by side.
-namespace OldHouses {
+namespace PreIndustrialBuildings {
 
 using CityGrammar::Result;
 using CityGrammar::Detail::Building;
@@ -229,13 +229,13 @@ inline Shown MakeChurch(const std::string& name, const std::string& kind, Church
 /// - 12 houses of a grown town, six with two storeys and six with three: three alone, 8.7 x 11 m,
 ///   14 x 11 m and 8.7 x 13 m, and three in a row between neighbours, 8.7 x 11 m, for each;
 /// - three barns, three stables and three sheds, of the sizes Placement gives them, all their
-///   walls towards the yard;
+///   walls towards the courtyard;
 /// - the old town hall of 12 x 12 m with its turret, a village church and a church of an old town
 ///   centre.
 inline std::vector<Shown> All(const RuleFile& file) {
     using Sides = std::vector<EdgeSide>;
     const Sides street = ExampleBuildings::StreetFirst(4);
-    const Sides yard(4, EdgeSide::Other);
+    const Sides courtyard(4, EdgeSide::Other);
     const Sides row = ExampleBuildings::kRowHouse;
     // A row's first house has a neighbour to the east only, and its last to the west only.
     const Sides rowStart{EdgeSide::Street, EdgeSide::SharedWall, EdgeSide::Other, EdgeSide::Other};
@@ -290,7 +290,7 @@ inline std::vector<Shown> All(const RuleFile& file) {
          {std::tuple{"barn of a farm", "village", "rear_building", 32.0, 10.0},
           std::tuple{"loose barn", "village", "rear_building", 16.0, 10.0},
           std::tuple{"barn of a town house", "grown_town", "rear_building", 14.0, 7.5},
-          std::tuple{"stable along the yard", "village", "side_wing", 17.0, 7.0},
+          std::tuple{"stable along the courtyard", "village", "side_wing", 17.0, 7.0},
           std::tuple{"stable over the gateway", "village", "side_wing", 16.5, 6.0},
           std::tuple{"stable of a town house", "grown_town", "side_wing", 7.0, 4.0},
           std::tuple{"shed in a garden", "village", "shed", 7.0, 5.5},
@@ -302,7 +302,7 @@ inline std::vector<Shown> All(const RuleFile& file) {
                          .mPart = part,
                          .mWidthM = widthM,
                          .mDepthM = depthM,
-                         .mSides = yard});
+                         .mSides = courtyard});
     }
     asked.push_back({.mName = "old town hall",
                      .mGroup = Group::Public,
@@ -358,4 +358,4 @@ inline Result<FacadeMesh> MeshOf(const RuleFile& file, const Shown& shown, Level
     return std::move(made).value().mMesh;
 }
 
-} // namespace OldHouses
+} // namespace PreIndustrialBuildings

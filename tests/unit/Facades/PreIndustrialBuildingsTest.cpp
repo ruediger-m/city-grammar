@@ -1,4 +1,4 @@
-#include "unit/Facades/OldHouses.hpp"
+#include "unit/Facades/PreIndustrialBuildings.hpp"
 
 #include "Buildings/BuildingMesh.hpp"
 #include "Facades/Church.hpp"
@@ -48,8 +48,8 @@ using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::RuleFile;
-using OldHouses::Asked;
-using OldHouses::Shown;
+using PreIndustrialBuildings::Asked;
+using PreIndustrialBuildings::Shown;
 
 constexpr std::array kLevels{LevelOfDetail::Full, LevelOfDetail::Simpler,
                              LevelOfDetail::WallsAndRoofs};
@@ -64,7 +64,7 @@ std::string_view NameOf(std::size_t colour) {
 
 // The shipped Rule File, or none after a mistake that the test reports.
 std::optional<RuleFile> Shipped() {
-    Result<RuleFile> file = OldHouses::ReadShipped();
+    Result<RuleFile> file = PreIndustrialBuildings::ReadShipped();
     if (!file.has_value()) {
         ADD_FAILURE() << file.error().mMessage << " at " << file.error().mKeyPath;
         return std::nullopt;
@@ -74,7 +74,7 @@ std::optional<RuleFile> Shipped() {
 
 // The mesh of `shown` in `detail`, or none after a failure that the test reports.
 std::optional<FacadeMesh> Made(const RuleFile& file, const Shown& shown, LevelOfDetail detail) {
-    Result<FacadeMesh> mesh = OldHouses::MeshOf(file, shown, detail);
+    Result<FacadeMesh> mesh = PreIndustrialBuildings::MeshOf(file, shown, detail);
     if (!mesh.has_value()) {
         ADD_FAILURE() << shown.mName << ": " << mesh.error().mMessage;
         return std::nullopt;
@@ -166,20 +166,20 @@ std::vector<double> DoorWidths(const FacadeMesh& simpler) {
     return widths;
 }
 
-// The building of OldHouses::All called `name`.
+// The building of PreIndustrialBuildings::All called `name`.
 const Shown* Find(const std::vector<Shown>& all, std::string_view name) {
     const auto found = std::ranges::find(all, name, &Shown::mName);
     return found != all.end() ? &*found : nullptr;
 }
 
-// A house of `kind`, numbered `number`, of `storeys`, 10 m along the street and 8 m deep, with its
-// eaves to the street and the heights `groundFloorM` and `storeyM`.
-Shown House(const RuleFile& file, const std::string& kind, std::size_t number, int storeys = 2,
-            double groundFloorM = 2.6, double storeyM = 2.5) {
+// A Main Building of `kind` that is no Amenity, numbered `number`, of `storeys`, 10 m along the
+// street and 8 m deep, with its eaves to the street and the heights `groundFloorM` and `storeyM`.
+Shown MainBuilding(const RuleFile& file, const std::string& kind, std::size_t number,
+                   int storeys = 2, double groundFloorM = 2.6, double storeyM = 2.5) {
     const Asked asked{.mName = "house", .mKind = kind, .mWidthM = 10.0, .mDepthM = 8.0};
     std::size_t next = 0;
-    Shown house = OldHouses::Make(file, asked, next);
-    house.mPlace = OldHouses::BuildingPlace(number);
+    Shown house = PreIndustrialBuildings::Make(file, asked, next);
+    house.mPlace = PreIndustrialBuildings::BuildingPlace(number);
     const double baseM = Fact(house, "building.base_height");
     const double eavesM = baseM + groundFloorM + (storeyM * static_cast<double>(storeys - 1));
     house.mFacts.Set("building.storeys", static_cast<double>(storeys));
@@ -217,23 +217,25 @@ void ExpectColours(const std::map<std::size_t, std::size_t>& counts, std::size_t
 
 // ---- Reading
 
-TEST(OldHouses, PlannedTownsAndGreenVillagesLookAsTheTownsAndVillagesTheyAreBasedOn) {
+TEST(PreIndustrialBuildings, PlannedTownsAndGreenVillagesLookAsTheTownsAndVillagesTheyAreBasedOn) {
     const std::optional<RuleFile> file = Shipped();
     ASSERT_TRUE(file.has_value());
     for (const auto& [kind, basedOn] :
          {std::pair{"planned_town", "grown_town"}, std::pair{"green_village", "village"}}) {
-        const DistrictKind& one = file->mDistrictKinds.at(OldHouses::KindIndex(*file, kind));
-        const DistrictKind& other = file->mDistrictKinds.at(OldHouses::KindIndex(*file, basedOn));
+        const DistrictKind& one =
+            file->mDistrictKinds.at(PreIndustrialBuildings::KindIndex(*file, kind));
+        const DistrictKind& other =
+            file->mDistrictKinds.at(PreIndustrialBuildings::KindIndex(*file, basedOn));
         EXPECT_FALSE(other.mBuildingsRules.empty()) << basedOn;
         EXPECT_EQ(one.mBuildingsRules.size(), other.mBuildingsRules.size()) << kind;
         EXPECT_EQ(one.mWallColour.size(), other.mWallColour.size()) << kind;
         EXPECT_EQ(one.mRoofColour.size(), other.mRoofColour.size()) << kind;
         // The same building looks the same in both.
         for (std::size_t number = 0; number < 50; ++number) {
-            Shown house = House(*file, basedOn, number);
-            const BuildingLook look = OldHouses::LookOf(*file, house);
+            Shown house = MainBuilding(*file, basedOn, number);
+            const BuildingLook look = PreIndustrialBuildings::LookOf(*file, house);
             house.mKind = kind;
-            const BuildingLook taken = OldHouses::LookOf(*file, house);
+            const BuildingLook taken = PreIndustrialBuildings::LookOf(*file, house);
             EXPECT_EQ(taken.mWallColour, look.mWallColour) << kind << " " << number;
             EXPECT_EQ(taken.mGroundFloorColour, look.mGroundFloorColour) << kind << " " << number;
             EXPECT_EQ(taken.mRoofColour, look.mRoofColour) << kind << " " << number;
@@ -243,7 +245,7 @@ TEST(OldHouses, PlannedTownsAndGreenVillagesLookAsTheTownsAndVillagesTheyAreBase
 
 // ---- Shares
 
-TEST(OldHouses, GivesTheSharesOfTheTicketOver2000HousesOfEachDistrictKind) {
+TEST(PreIndustrialBuildings, GivesTheSharesOfTheTicketOver2000HousesOfEachDistrictKind) {
     const std::optional<RuleFile> file = Shipped();
     ASSERT_TRUE(file.has_value());
     const std::map<std::string, double> houses = {
@@ -262,14 +264,14 @@ TEST(OldHouses, GivesTheSharesOfTheTicketOver2000HousesOfEachDistrictKind) {
         std::map<std::size_t, std::size_t> timberFields;
         std::map<std::size_t, std::size_t> roofColours;
         for (std::size_t number = 0; number < kHouses; ++number) {
-            const Shown house = House(*file, kind, number);
+            const Shown house = MainBuilding(*file, kind, number);
             const std::optional<FacadeMesh> mesh = Made(*file, house, LevelOfDetail::Simpler);
             ASSERT_TRUE(mesh.has_value());
             std::set<std::size_t> colours;
             for (const FacadePart& part : mesh->mParts) {
                 colours.insert(part.mColour);
             }
-            const BuildingLook look = OldHouses::LookOf(*file, house);
+            const BuildingLook look = PreIndustrialBuildings::LookOf(*file, house);
             ++groundFloors[look.mGroundFloorColour];
             ++roofColours[look.mRoofColour];
             if (colours.contains(Colour("timber"))) {
@@ -302,15 +304,15 @@ TEST(OldHouses, GivesTheSharesOfTheTicketOver2000HousesOfEachDistrictKind) {
 
 // ---- One building of each row of the table
 
-TEST(OldHouses, GivesAHouseItsColoursWindowsInEachStoreyAndItsDoor) {
+TEST(PreIndustrialBuildings, GivesAHouseItsColoursWindowsInEachStoreyAndItsDoor) {
     const std::optional<RuleFile> file = Shipped();
     ASSERT_TRUE(file.has_value());
-    const std::vector<Shown> all = OldHouses::All(*file);
+    const std::vector<Shown> all = PreIndustrialBuildings::All(*file);
     // 17 m at the street: the door in the middle with three windows about 1.9 m apart on each
     // side, and above it as many as fit between the two braces of its timber framing.
     const Shown* house = Find(all, "village farmhouse, eaves to the street, 2 storeys");
     ASSERT_NE(house, nullptr);
-    const BuildingLook look = OldHouses::LookOf(*file, *house);
+    const BuildingLook look = PreIndustrialBuildings::LookOf(*file, *house);
     EXPECT_EQ(NameOf(look.mGroundFloorColour), "ochre");
     EXPECT_EQ(NameOf(look.mWallColour), "ochre");
     EXPECT_EQ(NameOf(look.mRoofColour), "red_brown");
@@ -327,19 +329,19 @@ TEST(OldHouses, GivesAHouseItsColoursWindowsInEachStoreyAndItsDoor) {
     EXPECT_EQ(DoorWidths(*mesh), (std::vector<double>{1.55}));
 }
 
-TEST(OldHouses, GivesABarnAndAStableTheirColoursWindowsAndAGatewayOrADoor) {
+TEST(PreIndustrialBuildings, GivesABarnAndAStableTheirColoursWindowsAndAGatewayOrADoor) {
     const std::optional<RuleFile> file = Shipped();
     ASSERT_TRUE(file.has_value());
-    const std::vector<Shown> all = OldHouses::All(*file);
+    const std::vector<Shown> all = PreIndustrialBuildings::All(*file);
     // A barn 32 m long: three windows about 4 m apart on each side of the gateway in its middle.
     // A stable 17 m long: one window on each side of the door in its middle.
     for (const auto& [name, walls, windows, door] :
          {std::tuple{"barn of a farm", "sand", 6, 3.2},
-          std::tuple{"stable along the yard", "brown_wood", 2, 1.6}}) {
+          std::tuple{"stable along the courtyard", "brown_wood", 2, 1.6}}) {
         SCOPED_TRACE(name);
         const Shown* building = Find(all, name);
         ASSERT_NE(building, nullptr);
-        const BuildingLook look = OldHouses::LookOf(*file, *building);
+        const BuildingLook look = PreIndustrialBuildings::LookOf(*file, *building);
         EXPECT_EQ(NameOf(look.mWallColour), walls);
         EXPECT_EQ(look.mGroundFloorColour, look.mWallColour);
         EXPECT_EQ(look.mWindowWidthM, 0.7);
@@ -354,13 +356,14 @@ TEST(OldHouses, GivesABarnAndAStableTheirColoursWindowsAndAGatewayOrADoor) {
 
 // A shed has no door: Placement makes its walls 2.3 m high, and a door 0.75 of that is lower than
 // the lowest door that MakeWholeBuilding makes, 1.8 m.
-TEST(OldHouses, GivesAShedWoodenWallsNoWindowsNoPlinthNoEavesAndNoDoorAt2Point3Metres) {
+TEST(PreIndustrialBuildings,
+     GivesAShedWoodenWallsNoWindowsNoPlinthNoEavesAndNoDoorAt2Point3Metres) {
     const std::optional<RuleFile> file = Shipped();
     ASSERT_TRUE(file.has_value());
-    const std::vector<Shown> all = OldHouses::All(*file);
+    const std::vector<Shown> all = PreIndustrialBuildings::All(*file);
     const Shown* shed = Find(all, "shed in a garden");
     ASSERT_NE(shed, nullptr);
-    const BuildingLook look = OldHouses::LookOf(*file, *shed);
+    const BuildingLook look = PreIndustrialBuildings::LookOf(*file, *shed);
     EXPECT_EQ(NameOf(look.mWallColour), "brown_wood");
     EXPECT_EQ(NameOf(look.mRoofColour), "brown");
     EXPECT_EQ(look.mEavesOverhangM, 0.0);
@@ -372,13 +375,13 @@ TEST(OldHouses, GivesAShedWoodenWallsNoWindowsNoPlinthNoEavesAndNoDoorAt2Point3M
     EXPECT_EQ(DoorWidths(*mesh), (std::vector<double>{}));
 }
 
-TEST(OldHouses, GivesTheTownHallRoseWallsLargerWindowsAndADoorButNoTimberOrShutters) {
+TEST(PreIndustrialBuildings, GivesTheTownHallRoseWallsLargerWindowsAndADoorButNoTimberOrShutters) {
     const std::optional<RuleFile> file = Shipped();
     ASSERT_TRUE(file.has_value());
-    const std::vector<Shown> all = OldHouses::All(*file);
+    const std::vector<Shown> all = PreIndustrialBuildings::All(*file);
     const Shown* hall = Find(all, "old town hall");
     ASSERT_NE(hall, nullptr);
-    const BuildingLook look = OldHouses::LookOf(*file, *hall);
+    const BuildingLook look = PreIndustrialBuildings::LookOf(*file, *hall);
     EXPECT_EQ(NameOf(look.mWallColour), "rose");
     EXPECT_EQ(NameOf(look.mGroundFloorColour), "rose");
     EXPECT_EQ(look.mWindowWidthM, 1.1);
@@ -396,7 +399,7 @@ TEST(OldHouses, GivesTheTownHallRoseWallsLargerWindowsAndADoorButNoTimberOrShutt
     // Neither with other rolls, as another number gives them.
     for (std::size_t number = 0; number < 40; ++number) {
         Shown other = *hall;
-        other.mPlace = OldHouses::BuildingPlace(1000 + number);
+        other.mPlace = PreIndustrialBuildings::BuildingPlace(1000 + number);
         const std::optional<FacadeMesh> made = Made(*file, other, LevelOfDetail::Simpler);
         ASSERT_TRUE(made.has_value());
         for (const FacadePart& part : made->mParts) {
@@ -406,16 +409,16 @@ TEST(OldHouses, GivesTheTownHallRoseWallsLargerWindowsAndADoorButNoTimberOrShutt
     }
 }
 
-TEST(OldHouses, GivesTheChurchesOfVillagesAndTownCentresTheirColours) {
+TEST(PreIndustrialBuildings, GivesTheChurchesOfVillagesAndTownCentresTheirColours) {
     const std::optional<RuleFile> file = Shipped();
     ASSERT_TRUE(file.has_value());
-    const std::vector<Shown> all = OldHouses::All(*file);
+    const std::vector<Shown> all = PreIndustrialBuildings::All(*file);
     for (const auto& [name, walls, roof, top] :
          {std::tuple{"church of a village", "white", "red", "red"},
           std::tuple{"church of an old town centre", "cream", "red_brown", "slate"}}) {
         const Shown* church = Find(all, name);
         ASSERT_NE(church, nullptr);
-        const BuildingLook look = OldHouses::LookOf(*file, *church);
+        const BuildingLook look = PreIndustrialBuildings::LookOf(*file, *church);
         EXPECT_EQ(NameOf(look.mWallColour), walls) << name;
         EXPECT_EQ(NameOf(look.mRoofColour), roof) << name;
         EXPECT_EQ(NameOf(look.mUpperRoofColour), top) << name;
@@ -424,7 +427,7 @@ TEST(OldHouses, GivesTheChurchesOfVillagesAndTownCentresTheirColours) {
 
 // ---- Storeys
 
-TEST(OldHouses, GivesAHouseAsManyRowsOfWindowsAsStoreysWhateverItsHeights) {
+TEST(PreIndustrialBuildings, GivesAHouseAsManyRowsOfWindowsAsStoreysWhateverItsHeights) {
     const std::optional<RuleFile> file = Shipped();
     ASSERT_TRUE(file.has_value());
     int checked = 0;
@@ -435,7 +438,8 @@ TEST(OldHouses, GivesAHouseAsManyRowsOfWindowsAsStoreysWhateverItsHeights) {
                   std::pair{2.2, 2.2}, std::pair{4.0, 3.6}}) {
                 // Several numbers, so that houses with and without timber framing are among them.
                 for (std::size_t number = 0; number < 6; ++number) {
-                    const Shown house = House(*file, kind, number, storeys, groundFloorM, storeyM);
+                    const Shown house =
+                        MainBuilding(*file, kind, number, storeys, groundFloorM, storeyM);
                     const std::optional<FacadeMesh> mesh =
                         Made(*file, house, LevelOfDetail::Simpler);
                     ASSERT_TRUE(mesh.has_value());
@@ -460,10 +464,10 @@ TEST(OldHouses, GivesAHouseAsManyRowsOfWindowsAsStoreysWhateverItsHeights) {
 
 // ---- Meshes
 
-TEST(OldHouses, MakesEveryBuildingOfTheToolClosedWithOnlyGoodTrianglesInEveryLevel) {
+TEST(PreIndustrialBuildings, MakesEveryBuildingOfTheToolClosedWithOnlyGoodTrianglesInEveryLevel) {
     const std::optional<RuleFile> file = Shipped();
     ASSERT_TRUE(file.has_value());
-    const std::vector<Shown> all = OldHouses::All(*file);
+    const std::vector<Shown> all = PreIndustrialBuildings::All(*file);
     ASSERT_EQ(all.size(), 36U);
     int closed = 0;
     for (const Shown& shown : all) {
@@ -477,7 +481,7 @@ TEST(OldHouses, MakesEveryBuildingOfTheToolClosedWithOnlyGoodTrianglesInEveryLev
             }
             if (shown.mChurch.has_value()) {
                 CityGrammar::Detail::Church church = *shown.mChurch;
-                church.mLook = OldHouses::LookOf(*file, shown);
+                church.mLook = PreIndustrialBuildings::LookOf(*file, shown);
                 for (const ChurchBody& body :
                      CityGrammar::Detail::MakeChurchBodies(church, detail)) {
                     if (body.mClosed) {
