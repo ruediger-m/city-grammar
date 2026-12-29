@@ -99,10 +99,10 @@ public:
 
     Result<SettlementFile> Read() {
         SettlementFile file;
-        // `format` and `made_with` come before everything else: a file from a later version may
-        // mean anything.
-        if (std::optional<Error> error = ReadTop(file)) {
-            return Unexpected(std::move(*error));
+        // A file that this version is too old to open is refused before any other mistake: a file
+        // from a later version may mean anything.
+        if (std::optional<Error> refusal = ReadTop(file)) {
+            return Unexpected(std::move(*refusal));
         }
         CheckKeys(mRoot, "", kTopKeys);
         ReadSettings(file.mSettings);
@@ -151,45 +151,41 @@ private:
 
     // ---- The top of the file
 
-    // Reads `made_with` into the file and checks `format`. An error when either is missing or
-    // broken, or when this version is too old for the file.
+    // Reads `made_with` into the file and checks `format`, reporting a missing or broken one
+    // among the other mistakes. The error when this version is too old for the file, which only a
+    // readable `made_with` can say.
     std::optional<Error> ReadTop(SettlementFile& file) {
-        FirstMistake mistakes;
         const toml::node* format = mRoot.get("format");
         std::optional<std::int64_t> formatNumber;
         if (format == nullptr) {
-            mistakes.Add(kStart, "format", "the file needs `format = 1` at its top");
+            Report(kStart, "format", "the file needs `format = 1` at its top");
         } else if (const toml::value<std::int64_t>* number = format->as_integer()) {
             formatNumber = number->get();
             if (*formatNumber < kSettlementFileFormat) {
-                mistakes.Add(PositionOf(*format), "format",
-                             std::format("there is no format {}. This version reads format {}.",
-                                         *formatNumber, kSettlementFileFormat));
+                Report(PositionOf(*format), "format",
+                       std::format("there is no format {}. This version reads format {}.",
+                                   *formatNumber, kSettlementFileFormat));
             }
         } else {
-            mistakes.Add(PositionOf(*format), "format",
-                         "`format` must be a whole number, such as 1");
+            Report(PositionOf(*format), "format", "`format` must be a whole number, such as 1");
         }
         const toml::node* madeWith = mRoot.get("made_with");
         if (madeWith == nullptr) {
-            mistakes.Add(kStart, "made_with",
-                         "the file needs `made_with`, the version of City Grammar that made it");
-        } else {
-            const toml::value<std::string>* text = madeWith->as_string();
-            const std::optional<Version> version =
-                text != nullptr ? ParseVersion(text->get()) : std::nullopt;
-            if (version.has_value()) {
-                mMadeWith = *version;
-                file.mMadeWith = text->get();
-            } else {
-                mistakes.Add(PositionOf(*madeWith), "made_with",
-                             "`made_with` must be a version of City Grammar, three whole numbers "
-                             "with dots in quotes, such as \"1.2.0\"");
-            }
+            Report(kStart, "made_with",
+                   "the file needs `made_with`, the version of City Grammar that made it");
+            return std::nullopt;
         }
-        if (mistakes.First().has_value()) {
-            return mistakes.First();
+        const toml::value<std::string>* text = madeWith->as_string();
+        const std::optional<Version> version =
+            text != nullptr ? ParseVersion(text->get()) : std::nullopt;
+        if (!version.has_value()) {
+            Report(PositionOf(*madeWith), "made_with",
+                   "`made_with` must be a version of City Grammar, three whole numbers with dots "
+                   "in quotes, such as \"1.2.0\"");
+            return std::nullopt;
         }
+        mMadeWith = *version;
+        file.mMadeWith = text->get();
         if (mMadeWith.mMajor > mThisVersion.mMajor) {
             return Mistake(PositionOf(*madeWith), "made_with",
                            std::format("This version can't open the file. {}", TooOld()));

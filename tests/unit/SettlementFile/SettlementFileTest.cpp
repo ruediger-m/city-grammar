@@ -502,6 +502,16 @@ TEST(SettlementFile, ReportsTheFirstMistakeInTheFile) {
                   "phases[0].rank", "no Rank");
 }
 
+TEST(SettlementFile, ReportsAMistakeBeforeABrokenFormatOrMadeWith) {
+    ExpectMistake("seed = \"4\"\nformat = 1\nmade_with = \"1.2\"\n" + std::string(kPhase), 1, 8,
+                  "seed", "`seed` must be a whole number");
+    ExpectMistake("seed = \"4\"\nformat = \"1\"\nmade_with = \"1.2.0\"\n" + std::string(kPhase), 1,
+                  8, "seed", "`seed` must be a whole number");
+    // A broken `made_with` still comes before a mistake behind it.
+    ExpectMistake("format = 1\nmade_with = \"1.2\"\nseed = \"4\"\n" + std::string(kPhase), 2, 13,
+                  "made_with", "three whole numbers");
+}
+
 TEST(SettlementFile, ReportsAFormatThatDoesNotExist) {
     ExpectMistake(File("format = 0\nmade_with = \"1.2.0\"\nseed = 4\n"), 1, 10, "format",
                   "there is no format 0");

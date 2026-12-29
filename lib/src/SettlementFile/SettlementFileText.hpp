@@ -51,15 +51,16 @@ inline constexpr std::int64_t kSettlementFileFormat = 1;
 /// characters, and the key path with indexes from 0, such as "phases[1].rank":
 ///
 /// - for a file that isn't TOML, or has a key with too many parts;
-/// - for a `format` or `made_with` that is missing or broken;
 /// - when the file comes from a version that this one is too old to open: one with a higher first
 ///   number, or a `format` above kSettlementFileFormat, whatever else it holds, or one with the
 ///   same first number and later, which has a key or a word this version doesn't know. The message
 ///   names both versions. In a file from this version or an older one, an unknown key or word is
 ///   an ordinary mistake;
 /// - for the first other mistake in the file, by line and then column: a missing key, a value of
-///   the wrong type, an unknown key or word, with a suggestion for a misspelt one, a negative seed,
-///   no Phase, or two Rule Files for one Era.
+///   the wrong type, a broken `made_with`, a `format` below kSettlementFileFormat, an unknown key
+///   or word, with a suggestion for a misspelt one, a negative seed, no Phase, or two Rule Files
+///   for one Era. With a broken `made_with` the reader can't tell which version made the file, so
+///   it reports that mistake or an earlier one, never that this version is too old.
 [[nodiscard]] Result<SettlementFile> ReadSettlementFile(std::string_view text,
                                                         Version thisVersion) noexcept;
 
