@@ -44,6 +44,7 @@ using CityGrammar::Detail::Technique;
 using CityGrammar::Detail::Value;
 using CityGrammar::Detail::ValueKind;
 using RuleFileChecks::DescribeCases;
+using RuleFileChecks::FindKind;
 using RuleFileChecks::FindRule;
 using RuleFileChecks::Keys;
 using RuleFileChecks::ReadTestRules;
@@ -97,16 +98,6 @@ void ExpectWord(const Technique& technique, std::string_view key, std::string_vi
     ASSERT_NE(value, nullptr);
     EXPECT_EQ(value->mKind, ValueKind::Word) << key;
     EXPECT_EQ(value->mWord, word) << key;
-}
-
-const DistrictKind* FindKind(const RuleFile& file, std::string_view name) {
-    for (const DistrictKind& kind : file.mDistrictKinds) {
-        if (kind.mName == name) {
-            return &kind;
-        }
-    }
-    ADD_FAILURE() << "no District Kind " << name;
-    return nullptr;
 }
 
 // Checks that `kind` has none of what the ticket leaves out: no `belongs`, no Buildings rules
