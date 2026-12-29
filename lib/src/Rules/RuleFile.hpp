@@ -383,6 +383,15 @@ struct RuleFile {
     std::vector<DistrictKind> mDistrictKinds = {};
 };
 
+/// The cases of the value `key` of `technique`, or null when it has none.
+[[nodiscard]] const Cases<Value>* CasesOf(const Technique& technique,
+                                          std::string_view key) noexcept;
+
+/// The cases of the value `key` of `technique`, or null when it has none or there is no
+/// `technique`, as the `streets` or the `lots` that a District Kind may lack.
+[[nodiscard]] const Cases<Value>* CasesOf(const std::optional<Technique>& technique,
+                                          std::string_view key) noexcept;
+
 /// Reads the text of a Rule File, which the host has read from its file. Returns
 /// ErrorCode::RuleFileInvalid for the first mistake, as the top of this file says.
 [[nodiscard]] Result<RuleFile> ReadRuleFile(std::string_view text) noexcept;

@@ -167,11 +167,25 @@ TEST(Phases, ResolveEachPhaseToItsRuleFileDistrictKindAndRank) {
     EXPECT_EQ((*resolved)[0], (ResolvedPhase{.mEra = "Pre-industrial",
                                              .mRuleFile = 0,
                                              .mDistrictKind = 1,
-                                             .mRank = Rank::SmallTown}));
-    EXPECT_EQ(
-        (*resolved)[1],
-        (ResolvedPhase{
-            .mEra = "Gründerzeit", .mRuleFile = 1, .mDistrictKind = 0, .mRank = Rank::SmallTown}));
+                                             .mRank = Rank::SmallTown,
+                                             .mMainBuildings = 100}));
+    EXPECT_EQ((*resolved)[1], (ResolvedPhase{.mEra = "Gründerzeit",
+                                             .mRuleFile = 1,
+                                             .mDistrictKind = 0,
+                                             .mRank = Rank::SmallTown,
+                                             .mMainBuildings = 900}));
+}
+
+TEST(Phases, CarryTheMainBuildingsAskedAndTheRegionOfTheSettlement) {
+    SettlementSettings settings = Settings({PreIndustrial(30, "village"), Gruenderzeit(500)});
+    settings.mRegion = Region::North;
+    const Result<std::vector<ResolvedPhase>> resolved = Resolve(settings);
+    ASSERT_TRUE(resolved.has_value()) << resolved.error().mMessage;
+    ASSERT_EQ(resolved->size(), 2U);
+    EXPECT_EQ((*resolved)[0].mMainBuildings, 30);
+    EXPECT_EQ((*resolved)[1].mMainBuildings, 500);
+    EXPECT_EQ((*resolved)[0].mRegion, Region::North);
+    EXPECT_EQ((*resolved)[1].mRegion, Region::North);
 }
 
 TEST(Phases, AllPhasesTogetherHave20To10000MainBuildings) {

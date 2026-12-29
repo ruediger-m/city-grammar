@@ -1854,6 +1854,16 @@ std::span<const std::string_view> TowerTopNames() noexcept {
     return kTowerTops;
 }
 
+const Cases<Value>* CasesOf(const Technique& technique, std::string_view key) noexcept {
+    const auto found = std::ranges::find(technique.mValues, key, &TechniqueValue::mKey);
+    return found == technique.mValues.end() ? nullptr : &found->mValue;
+}
+
+const Cases<Value>* CasesOf(const std::optional<Technique>& technique,
+                            std::string_view key) noexcept {
+    return technique.has_value() ? CasesOf(*technique, key) : nullptr;
+}
+
 Result<RuleFile> ReadRuleFile(std::string_view text) noexcept {
     // toml++ sees nothing of a key with too many parts behind the ones it may have.
     const std::optional<LongKey> longKey = FindLongKey(text);
