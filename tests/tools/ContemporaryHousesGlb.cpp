@@ -20,66 +20,28 @@
 #include "tools/FacadeTools.hpp"
 #include "unit/Facades/ContemporaryBuildings.hpp"
 
-#include <CityGrammar/Result.hpp>
-
-#include <cstddef>
-#include <iostream>
-#include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace {
 
-using CityGrammar::Detail::FacadeMesh;
-using CityGrammar::Detail::GlbScene;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::RuleFile;
 using ContemporaryBuildings::Shown;
 
-// The names of the rows and their pictures, in the order of ContemporaryBuildings::Group.
-const std::vector<std::string> kRowNames = {"apartments", "inner-city", "village-edge", "public"};
-
-RuleFile Shipped() {
-    CityGrammar::Result<RuleFile> file = ContemporaryBuildings::ReadShipped();
-    if (!file) {
-        throw std::runtime_error("rules/contemporary.toml: " + file.error().mMessage);
-    }
-    return std::move(file).value();
-}
-
-std::vector<BuildingRows::Made> MakeAll(const RuleFile& file, const std::vector<Shown>& shown) {
-    std::vector<BuildingRows::Made> made;
-    for (const Shown& one : shown) {
-        CityGrammar::Result<FacadeMesh> mesh =
-            ContemporaryBuildings::MeshOf(file, one, LevelOfDetail::Full);
-        if (!mesh) {
-            throw std::runtime_error(one.mName + ": " + mesh.error().mMessage);
-        }
-        made.push_back(BuildingRows::MadeOf(one.mName, static_cast<std::size_t>(one.mGroup),
-                                            one.mGapAfterM, std::move(mesh).value()));
-    }
-    return made;
-}
-
 int Run(const std::vector<std::string>& arguments) {
-    const RuleFile file = Shipped();
-    const std::vector<Shown> shown = ContemporaryBuildings::All(file);
-    const std::vector<BuildingRows::Made> made = MakeAll(file, shown);
-    const GlbScene scene =
-        BuildingRows::SceneOf(made, "contemporary houses", "city-grammar-contemporary-houses-glb");
-    const std::size_t triangles = FacadeTools::WriteGlb(scene, arguments[1]);
-    std::cout << "Wrote " << scene.mMeshes.size() << " buildings, " << triangles
-              << " triangles, to " << arguments[1] << "\n";
-    for (std::size_t i = 2; i < arguments.size(); ++i) {
-        if (arguments[i] == "pictures" && i + 1 < arguments.size()) {
-            BuildingRows::WritePictures(made, kRowNames, arguments[++i]);
-        } else {
-            std::cerr << "Unknown argument: " << arguments[i] << "\n";
-            return 2;
-        }
-    }
-    return 0;
+    const RuleFile file = BuildingRows::ShippedOrThrow(ContemporaryBuildings::ReadShipped(),
+                                                       "rules/contemporary.toml");
+    const auto meshOf = [&](const Shown& shown, LevelOfDetail detail) {
+        return ContemporaryBuildings::MeshOf(file, shown, detail);
+    };
+    // The names of the rows and their pictures, in the order of ContemporaryBuildings::Group.
+    const BuildingRows::Tool tool{
+        .mProgram = "city-grammar-contemporary-houses-glb",
+        .mObject = "contemporary houses",
+        .mRowNames = {"apartments", "inner-city", "village-edge", "public"}};
+    return BuildingRows::WriteAll(BuildingRows::MakeAll(ContemporaryBuildings::All(file), meshOf),
+                                  tool, arguments);
 }
 
 } // namespace

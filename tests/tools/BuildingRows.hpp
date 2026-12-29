@@ -5,21 +5,27 @@
 #include "tools/FacadeTools.hpp"
 
 #include <CityGrammar/Plan.hpp>
+#include <CityGrammar/Result.hpp>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iostream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 // What the GLB tools of the buildings of a Rule File that ships share: buildings made whole stand
 // side by side in rows, which go into one GLB file and are drawn from the street and from the
-// courtyard. The tools beside the tests use it, never the library.
+// courtyard. The tools beside the tests use it, never the library. A failure throws, and
+// FacadeTools::RunTool ends the program with it.
 namespace BuildingRows {
 
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::GlbScene;
+using CityGrammar::Detail::LevelOfDetail;
+using CityGrammar::Detail::RuleFile;
 using FacadeTools::View;
 
 /// How far the rows stand apart in the GLB file, north to south, in metres.
@@ -128,6 +134,59 @@ inline void WritePictures(const std::vector<Made>& made, const std::vector<std::
         FacadeTools::WritePng(PictureOf(made, row, View::Back),
                               beginning + "-" + names[row] + "-courtyard.png");
     }
+}
+
+/// `file`, the Rule File `path` that ships, read. Throws its mistake, with `path`.
+inline RuleFile ShippedOrThrow(CityGrammar::Result<RuleFile> file, const std::string& path) {
+    if (!file) {
+        throw std::runtime_error(path + ": " + file.error().mMessage);
+    }
+    return std::move(file).value();
+}
+
+/// Each of `shown`, buildings to show with a name, a group and a gap after them, made whole in
+/// LevelOfDetail::Full by `meshOf`, in the row of its group. Throws the mistake of the first that
+/// can't be made, with its name.
+template <typename Shown, typename MeshOf>
+std::vector<Made> MakeAll(const std::vector<Shown>& shown, const MeshOf& meshOf) {
+    std::vector<Made> made;
+    for (const Shown& one : shown) {
+        CityGrammar::Result<FacadeMesh> mesh = meshOf(one, LevelOfDetail::Full);
+        if (!mesh) {
+            throw std::runtime_error(one.mName + ": " + mesh.error().mMessage);
+        }
+        made.push_back(MadeOf(one.mName, static_cast<std::size_t>(one.mGroup), one.mGapAfterM,
+                              std::move(mesh).value()));
+    }
+    return made;
+}
+
+/// What a GLB tool of buildings in rows calls itself, the object of its file, and its rows, in
+/// their order.
+struct Tool {
+    std::string mProgram;
+    std::string mObject;
+    std::vector<std::string> mRowNames;
+};
+
+/// Writes `made` as the GLB file `arguments[1]` of `tool`, and, with `pictures` and a beginning of
+/// a path after it, the pictures of WritePictures. Returns the exit code: 2 for an unknown
+/// argument.
+inline int WriteAll(const std::vector<Made>& made, const Tool& tool,
+                    const std::vector<std::string>& arguments) {
+    const GlbScene scene = SceneOf(made, tool.mObject, tool.mProgram);
+    const std::size_t triangles = FacadeTools::WriteGlb(scene, arguments[1]);
+    std::cout << "Wrote " << scene.mMeshes.size() << " buildings, " << triangles
+              << " triangles, to " << arguments[1] << "\n";
+    for (std::size_t i = 2; i < arguments.size(); ++i) {
+        if (arguments[i] == "pictures" && i + 1 < arguments.size()) {
+            WritePictures(made, tool.mRowNames, arguments[++i]);
+        } else {
+            std::cerr << "Unknown argument: " << arguments[i] << "\n";
+            return 2;
+        }
+    }
+    return 0;
 }
 
 } // namespace BuildingRows
