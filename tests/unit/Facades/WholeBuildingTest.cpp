@@ -596,6 +596,50 @@ TEST(WholeBuilding, PutsTheDoorOfAShedOnItsLongestFreeWallWhenNoneIsAtTheStreet)
     EXPECT_NEAR((static_cast<double>(low[0]) + static_cast<double>(high[0])) / 2.0, 3.0, 1e-5);
 }
 
+TEST(WholeBuilding, PutsTheDoorAtTheStreetAlthoughAFreeWallIsLonger) {
+    const std::optional<RuleFile> file = FacadeChecks::ReadBuildings(kRulesForAll);
+    ASSERT_TRUE(file.has_value());
+    // 4 m at the street, to the south, and 6 m deep: the east and west walls are longer.
+    const Building building = WholeBuildings::Make(
+        Rectangle(0.0, 0.0, 4.0, 6.0), ExampleBuildings::StreetFirst(4), RoofKind::Flat, 1.0, 2.6);
+    for (const std::string part : {"shed", "garage"}) {
+        SCOPED_TRACE(part);
+        const std::map<TriangleKey, int> extra =
+            DoorTriangles(*file, building, part, LevelOfDetail::Full);
+        ASSERT_FALSE(extra.empty());
+        for (const auto& [key, count] : extra) {
+            EXPECT_GT(std::get<4>(key)[2], 0.99F);
+        }
+        const auto [low, high] = BoxOf(extra);
+        EXPECT_GT(low[2], 0.0F);
+        EXPECT_LT(high[2], 0.1F);
+        EXPECT_NEAR((static_cast<double>(low[0]) + static_cast<double>(high[0])) / 2.0, 2.0, 1e-5);
+    }
+}
+
+// The direction that the door of a shed faces, on a building without a wall at the street whose
+// south wall is 6 m long and whose east wall is `eastWallM` long.
+std::array<float, 3> DoorFacing(const RuleFile& file, double eastWallM) {
+    const Building building =
+        WholeBuildings::Make(Rectangle(0.0, 0.0, 6.0, eastWallM),
+                             {EdgeSide::Other, EdgeSide::Other, EdgeSide::Other, EdgeSide::Other},
+                             RoofKind::Flat, 1.0, 2.6);
+    const std::map<TriangleKey, int> extra =
+        DoorTriangles(file, building, "shed", LevelOfDetail::Full);
+    EXPECT_FALSE(extra.empty());
+    return extra.empty() ? std::array<float, 3>{} : std::get<4>(extra.begin()->first);
+}
+
+TEST(WholeBuilding, CountsWallsAsLongToACentimetreAsTheSameForTheDoor) {
+    const std::optional<RuleFile> file = FacadeChecks::ReadBuildings(kRulesForAll);
+    ASSERT_TRUE(file.has_value());
+    // The east wall, after the south one, is 8 grid units longer, less than 1 cm: the south one,
+    // the first, keeps the door.
+    EXPECT_GT(DoorFacing(*file, 6.0 + (8.0 / 1024.0))[2], 0.99F);
+    // 12 grid units longer, more than 1 cm: the east one has it.
+    EXPECT_GT(DoorFacing(*file, 6.0 + (12.0 / 1024.0))[0], 0.99F);
+}
+
 TEST(WholeBuilding, GivesAShedTooSmallForADoorNone) {
     const std::optional<RuleFile> file = FacadeChecks::ReadBuildings(kRulesForAll);
     ASSERT_TRUE(file.has_value());
