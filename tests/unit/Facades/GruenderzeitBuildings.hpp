@@ -31,12 +31,12 @@ using EraBuildings::Asked;
 using EraBuildings::Behind;
 using EraBuildings::Shown;
 
-/// The rows of buildings to show, which name their pictures.
-inline constexpr std::string_view kTenements = "tenements";
-inline constexpr std::string_view kRows = "rows";
-inline constexpr std::string_view kVillas = "villas";
+/// The rows of buildings to show, from south to north.
+inline constexpr std::size_t kTenements = 0;
+inline constexpr std::size_t kRows = 1;
+inline constexpr std::size_t kVillas = 2;
 /// The school, the town hall, the court, the market hall and the church.
-inline constexpr std::string_view kPublic = "public";
+inline constexpr std::size_t kPublic = 3;
 
 /// The edges of a rectangle of SkeletonOutlines: south, at the street, east, north and west.
 using Sides = std::vector<EdgeSide>;

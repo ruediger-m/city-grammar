@@ -8,6 +8,7 @@
 
 #include <CityGrammar/Result.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -32,13 +33,13 @@ using EraBuildings::Make;
 using EraBuildings::MeshOf;
 using EraBuildings::Shown;
 
-/// The rows of buildings to show, which name their pictures.
-inline constexpr std::string_view kVillageHouses = "village";
-inline constexpr std::string_view kTownHouses = "town";
+/// The rows of buildings to show, from south to north.
+inline constexpr std::size_t kVillageHouses = 0;
+inline constexpr std::size_t kTownHouses = 1;
 /// Barns, stables and sheds.
-inline constexpr std::string_view kOutbuildings = "outbuildings";
+inline constexpr std::size_t kOutbuildings = 2;
 /// The old town hall and the churches.
-inline constexpr std::string_view kPublic = "public";
+inline constexpr std::size_t kPublic = 3;
 
 /// The Rule File of the Pre-industrial Era that ships, read, or its mistake.
 inline Result<RuleFile> ReadShipped() {

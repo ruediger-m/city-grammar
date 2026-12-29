@@ -14,40 +14,34 @@
 //
 //     out/build/linux/tests/city-grammar-old-houses-glb old-houses.glb pictures /tmp/old-houses
 
+#include "Facades/Facade.hpp"
 #include "Rules/RuleFile.hpp"
 #include "tools/BuildingRows.hpp"
 #include "tools/FacadeTools.hpp"
+#include "unit/Facades/EraBuildings.hpp"
 #include "unit/Facades/PreIndustrialBuildings.hpp"
 
-#include <CityGrammar/Result.hpp>
-
-#include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace {
 
+using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::RuleFile;
-
-RuleFile Shipped() {
-    CityGrammar::Result<RuleFile> file = PreIndustrialBuildings::ReadShipped();
-    if (!file) {
-        throw std::runtime_error("rules/pre_industrial.toml: " + file.error().mMessage);
-    }
-    return std::move(file).value();
-}
+using EraBuildings::Shown;
 
 int Run(const std::vector<std::string>& arguments) {
-    const RuleFile file = Shipped();
-    return BuildingRows::Run(
-        arguments, file, PreIndustrialBuildings::All(file),
-        {.mProgram = "city-grammar-old-houses-glb",
-         .mObject = "old houses",
-         .mRows = {PreIndustrialBuildings::kVillageHouses, PreIndustrialBuildings::kTownHouses,
-                   PreIndustrialBuildings::kOutbuildings, PreIndustrialBuildings::kPublic},
-         .mRowsApartM = 50.0,
-         .mPicturePx = 3600});
+    const RuleFile file = BuildingRows::ShippedOrThrow(PreIndustrialBuildings::ReadShipped(),
+                                                       "rules/pre_industrial.toml");
+    const auto meshOf = [&](const Shown& shown, LevelOfDetail detail) {
+        return EraBuildings::MeshOf(file, shown, detail);
+    };
+    // The names of the rows and their pictures, in the order of PreIndustrialBuildings' rows.
+    const BuildingRows::Tool tool{.mProgram = "city-grammar-old-houses-glb",
+                                  .mObject = "old houses",
+                                  .mRowNames = {"village", "town", "outbuildings", "public"}};
+    return BuildingRows::WriteAll(BuildingRows::MakeAll(PreIndustrialBuildings::All(file), meshOf),
+                                  tool, arguments);
 }
 
 } // namespace

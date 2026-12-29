@@ -20,10 +20,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <array>
-#include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <format>
 #include <map>
 #include <optional>
@@ -40,7 +37,6 @@
 namespace {
 
 using CityGrammar::Result;
-using CityGrammar::Detail::Building;
 using CityGrammar::Detail::BuildingLook;
 using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::EdgeSide;

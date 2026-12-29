@@ -5,18 +5,17 @@
 #include "Facades/Facade.hpp"
 #include "Facades/WholeBuilding.hpp"
 #include "Geometry/Grid.hpp"
-#include "Roofs/RoofProfiles.hpp"
 #include "Rules/BuildingLook.hpp"
 #include "Rules/BuildingValues.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Buildings/ExampleBuildings.hpp"
+#include "unit/Facades/ShippedBuildings.hpp"
 #include "unit/Facades/WholeBuildings.hpp"
 #include "unit/Roofs/SkeletonOutlines.hpp"
 
 #include <CityGrammar/Result.hpp>
-#include <CityGrammar/RuleFiles.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -39,57 +38,25 @@ using CityGrammar::Detail::Building;
 using CityGrammar::Detail::BuildingLook;
 using CityGrammar::Detail::BuildingValues;
 using CityGrammar::Detail::Church;
-using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::EdgeSide;
-using CityGrammar::Detail::Evaluator;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FactValues;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::Place;
 using CityGrammar::Detail::RoofKind;
 using CityGrammar::Detail::RuleFile;
-using CityGrammar::Detail::WholeBuilding;
+using ShippedBuildings::Behind;
+using ShippedBuildings::CasePlace;
+using ShippedBuildings::KindIndex;
+using ShippedBuildings::kSeed;
+using ShippedBuildings::ReadShipped;
 using WholeBuildings::BuildingPlace;
-
-/// The seed of every building.
-inline constexpr std::uint64_t kSeed = 7;
-
-/// The text of the Rule File of `era` that ships, built into the library, or nothing when there is
-/// none.
-inline std::string_view ShippedText(std::string_view era) {
-    for (const CityGrammar::BuiltInRuleFile& file : CityGrammar::BuiltInRuleFiles()) {
-        if (file.mEra == era) {
-            return file.mText;
-        }
-    }
-    return {};
-}
-
-/// The Rule File of `era` that ships, read, or its mistake.
-inline Result<RuleFile> ReadShipped(std::string_view era) {
-    return CityGrammar::Detail::ReadRuleFile(ShippedText(era));
-}
-
-/// The index of the District Kind called `name` in `file`, which has it.
-inline std::size_t KindIndex(const RuleFile& file, std::string_view name) {
-    const auto found = std::ranges::find(file.mDistrictKinds, name, &DistrictKind::mName);
-    return static_cast<std::size_t>(found - file.mDistrictKinds.begin());
-}
-
-/// Where a building stands that takes no room in its row, such as a side wing behind its Main
-/// Building: east and north of the zero point of the last building before it that takes room, in
-/// metres.
-struct Behind {
-    double mEastM = 0.0;
-    double mNorthM = 0.0;
-};
 
 /// A building to show and to check.
 struct Shown {
     std::string mName;
-    /// The row it is shown in, which names its pictures, such as "village": a constant, which
-    /// outlives it.
-    std::string_view mGroup = {};
+    /// The row it is shown in, counted from 0, the southernmost.
+    std::size_t mGroup = 0;
     /// Its District Kind, as the Rule File spells it.
     std::string mKind;
     /// Its outline, heights and roof, from the origin. For a church, empty.
@@ -127,7 +94,7 @@ inline void SetStoreys(Shown& shown, int storeys, double groundFloorM, double st
 /// the storeys and roof it should have, or none for any.
 struct Asked {
     std::string mName;
-    std::string_view mGroup = {};
+    std::size_t mGroup = 0;
     std::string mKind;
     std::string mPart = "main_building";
     std::string mAmenity = "none";
@@ -168,26 +135,12 @@ inline FactValues PlacementFacts(const Asked& asked) {
 
 /// The facts of Buildings for a whole building with `values`, as `asked`.
 inline FactValues BuildingFacts(const Asked& asked, const BuildingValues& values) {
-    FactValues facts = SettlementFacts(asked.mRank);
-    facts.Set("building.storeys", static_cast<double>(values.mStoreys));
-    facts.Set("building.eaves_height", values.mEavesHeightM);
-    facts.Set("building.corner", asked.mCorner);
-    facts.Set("building.roof", std::string(CityGrammar::Detail::RoofName(values.mRoof)));
-    facts.Set("building.part", asked.mPart);
-    facts.Set("building.amenity", asked.mAmenity);
-    facts.Set("building.base_height", values.mBaseHeightM);
-    facts.Set("building.ground_floor_height", values.mGroundFloorHeightM);
-    facts.Set("building.storey_height", values.mStoreyHeightM);
-    facts.Set("building.depth", std::min(asked.mWidthM, asked.mDepthM));
-    return facts;
-}
-
-/// The place of attempt `attempt` at the building to show numbered `index`. Each building and each
-/// attempt at it has a key of its own, so that adding a building to show changes no other, and none
-/// is that of a BuildingPlace.
-inline Place CasePlace(std::size_t index, std::size_t attempt) {
-    const std::uint64_t key = CityGrammar::Detail::KeyOfRepeatedPart(0, index + 1, attempt);
-    return Place{.mBuilding = key, .mPiece = key};
+    return ShippedBuildings::BuildingFacts(SettlementFacts(asked.mRank),
+                                           {.mPart = asked.mPart,
+                                            .mAmenity = asked.mAmenity,
+                                            .mDepthM = std::min(asked.mWidthM, asked.mDepthM),
+                                            .mCorner = asked.mCorner},
+                                           values);
 }
 
 /// CasePlace, on a Block and a Lot of its own too, so that a Choice per Lot, such as the storeys of
@@ -239,7 +192,7 @@ inline Shown Make(const RuleFile& file, const Asked& asked, std::size_t index,
 }
 
 /// The church of `kind`, `church`, as the building to show numbered `index` in the row `group`.
-inline Shown ShownChurch(const std::string& name, std::string_view group, const std::string& kind,
+inline Shown ShownChurch(const std::string& name, std::size_t group, const std::string& kind,
                          Church church, std::size_t index) {
     const Asked asked{.mName = name, .mGroup = group, .mKind = kind, .mAmenity = "church"};
     const BuildingValues values{.mStoreys = 1,
@@ -263,10 +216,7 @@ inline Shown ShownChurch(const std::string& name, std::string_view group, const 
 
 /// What `shown` looks like by the rules of its District Kind in `file`, with a new Evaluator.
 inline BuildingLook LookOf(const RuleFile& file, const Shown& shown) {
-    const std::size_t kind = KindIndex(file, shown.mKind);
-    Evaluator evaluator(file, kind, kSeed);
-    return CityGrammar::Detail::WorkOutBuildingLook(evaluator, file.mDistrictKinds.at(kind),
-                                                    shown.mFacts, shown.mPlace);
+    return ShippedBuildings::LookOf(file, shown.mKind, shown.mFacts, shown.mPlace);
 }
 
 /// The church of `shown`, which is one, with the look of its rules in `file`.
@@ -283,19 +233,12 @@ inline Result<FacadeMesh> MeshOf(const RuleFile& file, const Shown& shown, Level
     if (shown.mChurch.has_value()) {
         return CityGrammar::Detail::MakeChurch(ChurchOf(file, shown), detail);
     }
-    const std::size_t kind = KindIndex(file, shown.mKind);
-    Evaluator evaluator(file, kind, kSeed);
-    Result<WholeBuilding> made =
-        CityGrammar::Detail::MakeWholeBuilding({.mBuilding = shown.mBuilding,
-                                                .mFacts = shown.mFacts,
-                                                .mPlace = shown.mPlace,
-                                                .mTownHallTurret = shown.mTurret,
-                                                .mDetail = detail},
-                                               evaluator, file.mDistrictKinds.at(kind));
-    if (!made.has_value()) {
-        return CityGrammar::Unexpected(std::move(made).error());
-    }
-    return std::move(made).value().mMesh;
+    return ShippedBuildings::WholeMeshOf(file, shown.mKind,
+                                         {.mBuilding = shown.mBuilding,
+                                          .mFacts = shown.mFacts,
+                                          .mPlace = shown.mPlace,
+                                          .mTownHallTurret = shown.mTurret,
+                                          .mDetail = detail});
 }
 
 } // namespace EraBuildings

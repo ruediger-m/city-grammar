@@ -24,6 +24,7 @@
 #include <string_view>
 #include <tuple>
 #include <utility>
+#include <variant>
 #include <vector>
 
 // The look of the buildings of the Gründerzeit, as the Rule File that ships says it.
@@ -44,6 +45,7 @@ using EraBuildingChecks::ExpectColours;
 using EraBuildingChecks::ExpectShare;
 using EraBuildingChecks::Fact;
 using EraBuildingChecks::Find;
+using EraBuildingChecks::HasColour;
 using EraBuildingChecks::kLevels;
 using EraBuildingChecks::Made;
 using EraBuildingChecks::NameOf;
@@ -102,11 +104,6 @@ Shown Front(const RuleFile& file, const std::string& kind, std::size_t number, i
         Fact(house, "building.ground_floor_height"), Fact(house, "building.storey_height")});
     EraBuildings::SetStoreys(house, storeys, groundFloorM, storeyM, atticM);
     return house;
-}
-
-bool Has(const FacadeMesh& mesh, std::string_view colour) {
-    return std::ranges::any_of(
-        mesh.mParts, [&](const FacadePart& part) { return part.mColour == Colour(colour); });
 }
 
 // The number of bays on the wall of `mesh` that looks south. Only the windows of a bay stand in
@@ -229,17 +226,17 @@ TEST(GruenderzeitBuildings, GivesTheSharesOfTheTicketOver2000FrontsOfEachDistric
             bays += bay ? 1U : 0U;
             if (!bay) {
                 ++withoutBay;
-                balconies += Has(*mesh, "railing") ? 1U : 0U;
+                balconies += HasColour(*mesh, "railing") ? 1U : 0U;
             } else {
-                EXPECT_FALSE(Has(*mesh, "railing")) << number;
+                EXPECT_FALSE(HasColour(*mesh, "railing")) << number;
             }
             // Tin on top exactly of a mansard in slate, and tar exactly of a roof steep to the
             // street.
             const RoofKind roof = front.mBuilding.mRoof;
             const bool slateMansard =
                 roof == RoofKind::Mansard && NameOf(look.mRoofColour) == "slate";
-            EXPECT_EQ(Has(*mesh, "tin"), slateMansard) << number;
-            EXPECT_EQ(Has(*mesh, "tar"), roof == RoofKind::SteepToStreet) << number;
+            EXPECT_EQ(HasColour(*mesh, "tin"), slateMansard) << number;
+            EXPECT_EQ(HasColour(*mesh, "tar"), roof == RoofKind::SteepToStreet) << number;
             tin += slateMansard ? 1U : 0U;
             tar += roof == RoofKind::SteepToStreet ? 1U : 0U;
         }
@@ -274,9 +271,9 @@ TEST(GruenderzeitBuildings, GivesNoBalconiesToLowHousesOrShortWallsAndNoBayToHou
             const std::optional<FacadeMesh> mesh = Made(*file, front, LevelOfDetail::Simpler);
             ASSERT_TRUE(mesh.has_value());
             if (storeys < 3) {
-                EXPECT_FALSE(Has(*mesh, "railing")) << number << ", " << storeys;
+                EXPECT_FALSE(HasColour(*mesh, "railing")) << number << ", " << storeys;
             } else {
-                withBalconies += Has(*mesh, "railing") ? 1U : 0U;
+                withBalconies += HasColour(*mesh, "railing") ? 1U : 0U;
             }
             if (storeys == 1) {
                 EXPECT_FALSE(HasBay(*mesh)) << number;
@@ -294,7 +291,7 @@ TEST(GruenderzeitBuildings, GivesNoBalconiesToLowHousesOrShortWallsAndNoBayToHou
         front.mPlace = EraBuildings::BuildingPlace(number);
         const std::optional<FacadeMesh> mesh = Made(*file, front, LevelOfDetail::Simpler);
         ASSERT_TRUE(mesh.has_value());
-        EXPECT_FALSE(Has(*mesh, "railing")) << number;
+        EXPECT_FALSE(HasColour(*mesh, "railing")) << number;
         // 6.8 m: too short for a bay.
         narrow.mWidthM = 6.8;
         front = GruenderzeitBuildings::MakeOnLot(*file, narrow, number);
