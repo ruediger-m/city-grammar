@@ -33,6 +33,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -1172,7 +1173,10 @@ private:
                                   .mToM = std::min(corner.mToM, lengthM),
                                   .mDepthM = corner.mDepthM});
         }
-        std::ranges::sort(lots, {}, &CutLot::mFromM);
+        // A Lot or stretch can be empty, so ties are broken by their end and number (a total
+        // order, as the same Layout on every system needs).
+        std::ranges::sort(
+            lots, {}, [](const CutLot& lot) { return std::tuple{lot.mFromM, lot.mToM, lot.mLot}; });
         return lots;
     }
 
