@@ -558,12 +558,18 @@ TEST(VillageEdge, PutsSmallApartmentBuildingsNearestTheOlderDistrictOrTheCentre)
             const std::optional<Rings> reach = StreetReach(layout);
             ASSERT_TRUE(reach.has_value());
             std::vector<GridPoint> wide;
+            std::size_t onSouthSide = 0;
             for (const Lot& lot : layout.mLots) {
                 if (FrontM(layout, lot, *reach) > 24.0) {
                     wide.push_back(*CityGrammar::Detail::Centroid(lot.mArea));
+                    const LongSides sides = LongSidesOf(layout, lot.mBlock);
+                    onSouthSide +=
+                        2 * wide.back().mNorth < sides.mSouthGu + sides.mNorthGu ? 1U : 0U;
                 }
             }
             ASSERT_EQ(wide.size(), 2U);
+            // Both long sides of the nearest Block are nearer than any side of another.
+            EXPECT_EQ(onSouthSide, 1U);
             for (const GridPoint& middle : wide) {
                 // On the Block at the bottom left, or the one at the top right. The south side runs
                 // east and the north side west, so each starts at another end.
@@ -578,6 +584,43 @@ TEST(VillageEdge, PutsSmallApartmentBuildingsNearestTheOlderDistrictOrTheCentre)
                 }
             }
         }
+    }
+}
+
+// Of two sides as near, the first in Block order gets the small apartment building: three Blocks
+// in a row, the Centre far south of the middle one, whose south side is nearest, and the south
+// sides of the two others as near as each other.
+TEST(VillageEdge, PutsASmallApartmentBuildingOnTheFirstOfTwoSidesAsNear) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    const double stepEastM = kBlockLengthM + (2.0 * kHalfWidthM);
+    for (std::uint64_t seed = 1; seed <= 5; ++seed) {
+        SCOPED_TRACE(seed);
+        Layout layout = Rows(3, 1);
+        ASSERT_EQ(layout.mBlocks.size(), 3U);
+        layout.mCentre = AtM(1.5 * stepEastM, -1000.0);
+        // The Blocks by their place from west to east.
+        std::array<std::uint32_t, 3> fromWest = {0, 1, 2};
+        std::ranges::sort(fromWest, {}, [&layout](std::uint32_t block) {
+            return std::ranges::min(layout.mBlocks[block].mArea.front(), {}, &GridPoint::mEast)
+                .mEast;
+        });
+        const std::uint32_t firstOfTwo = std::min(fromWest[0], fromWest[2]);
+        ASSERT_TRUE(Cut(layout, *file, nullptr, seed));
+        const std::optional<Rings> reach = StreetReach(layout);
+        ASSERT_TRUE(reach.has_value());
+        std::vector<std::uint32_t> blocks;
+        for (const Lot& lot : layout.mLots) {
+            if (FrontM(layout, lot, *reach) > 24.0) {
+                blocks.push_back(lot.mBlock);
+                const LongSides sides = LongSidesOf(layout, lot.mBlock);
+                // On the south side.
+                EXPECT_GT(FrontAlongM(lot, *reach, sides.mSouthGu), 24.0);
+            }
+        }
+        std::ranges::sort(blocks);
+        EXPECT_EQ(blocks, (std::vector<std::uint32_t>{std::min(fromWest[1], firstOfTwo),
+                                                      std::max(fromWest[1], firstOfTwo)}));
     }
 }
 
