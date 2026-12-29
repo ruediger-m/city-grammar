@@ -49,7 +49,7 @@ constexpr Version kProjectVersion = {.mMajor = CITY_GRAMMAR_TEST_VERSION_MAJOR,
                                      .mMinor = CITY_GRAMMAR_TEST_VERSION_MINOR,
                                      .mPatch = CITY_GRAMMAR_TEST_VERSION_PATCH};
 
-constexpr std::uint64_t kLargestSeed = std::numeric_limits<std::int64_t>::max();
+constexpr auto kLargestSeed = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
 
 PhaseSettings Phase(std::string era, std::int64_t mainBuildings) {
     return {.mEra = std::move(era), .mMainBuildings = mainBuildings};
@@ -474,6 +474,27 @@ TEST(SettlementFile, ReportsAnUnknownKeyWithASuggestion) {
                   10, 1, "rule_files[0].txet", "Did you mean `text`?");
 }
 
+TEST(SettlementFile, ReportsAMisspeltKeyRatherThanTheMissingOne) {
+    const std::string phase(kPhase);
+    ExpectMistake("vormat = 1\nmade_with = \"1.2.0\"\nseed = 4\n" + phase, 1, 1, "vormat",
+                  "Did you mean `format`?");
+    ExpectMistake("format = 1\nmade_width = \"1.2.0\"\nseed = 4\n" + phase, 2, 1, "made_width",
+                  "Did you mean `made_with`?");
+    ExpectMistake("format = 1\nmade_with = \"1.2.0\"\nsead = 4\n" + phase, 3, 1, "sead",
+                  "Did you mean `seed`?");
+    ExpectMistake(File(kTop, "[[phase]]\nera = \"Test\"\nmain_buildings = 30\n"), 4, 3, "phase",
+                  "Did you mean `phases`?");
+    ExpectMistake(File(kTop, "[[phases]]\nera = \"Test\"\nmain_building = 30\n"), 6, 1,
+                  "phases[0].main_building", "Did you mean `main_buildings`?");
+    ExpectMistake(File(kTop, phase + "[[rule_files]]\nera = \"Test\"\ntxet = \"\"\n"), 9, 1,
+                  "rule_files[0].txet", "Did you mean `text`?");
+    // An unknown key that misspells nothing, or another key, doesn't hide the missing one.
+    ExpectMistake("format = 1\nmade_with = \"1.2.0\"\nriver = 4\n" + phase, 1, 1, "seed",
+                  "needs `seed`");
+    ExpectMistake("format = 1\nmade_with = \"1.2.0\"\nboroguh = true\n" + phase, 1, 1, "seed",
+                  "needs `seed`");
+}
+
 TEST(SettlementFile, ReportsAnUnknownWordWithASuggestion) {
     ExpectMistake(File(std::string(kTop) + "region = \"nord\"\n"), 4, 10, "region",
                   "no Region called `nord`. Did you mean `north`?");
@@ -551,6 +572,16 @@ TEST(SettlementFile, RefusesAFileWithAHigherFirstNumber) {
 TEST(SettlementFile, RefusesAHigherFormat) {
     ExpectMistake("format = 2\nmade_with = \"1.3.0\"\nseed = 4\n" + std::string(kPhase), 1, 10,
                   "format", "made with City Grammar 1.3.0, and this version, 1.2.0, is too old");
+    // A file that claims to be from this version or an older one isn't told that this one is too
+    // old.
+    for (const std::string_view version : {"1.2.0", "1.1.0"}) {
+        const Result<SettlementFile> read = ReadSettlementFile(
+            std::format("format = 2\nmade_with = \"{}\"\nseed = 4\n{}", version, kPhase), kVersion);
+        ASSERT_FALSE(read.has_value());
+        EXPECT_EQ(read.error().mKeyPath, "format");
+        EXPECT_EQ(read.error().mMessage,
+                  "format 2 is newer than format 1, which this version reads");
+    }
 }
 
 TEST(SettlementFile, OpensAFileOfALaterVersionWithTheSameFirstNumber) {

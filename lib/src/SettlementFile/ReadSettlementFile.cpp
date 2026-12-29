@@ -142,6 +142,24 @@ private:
         }
     }
 
+    // Whether the table has an unknown key that most likely misspells the missing `key`. CheckKeys
+    // reports that one with the suggestion, which helps more than that `key` is missing.
+    static bool IsMisspelt(const toml::table& table, std::string_view key,
+                           std::span<const std::string_view> names) {
+        return std::ranges::any_of(table, [key, names](const auto& entry) {
+            const std::string_view found = entry.first.str();
+            return std::ranges::find(names, found) == names.end() &&
+                   SuggestName(found, names) == key;
+        });
+    }
+
+    // Reports that the top of the file has no `key`, unless it is misspelt.
+    void ReportMissingAtTop(const std::string& key, std::string message) {
+        if (!IsMisspelt(mRoot, key, kTopKeys)) {
+            Report(kStart, key, std::move(message));
+        }
+    }
+
     // The sentence that says that this version is too old for the file.
     [[nodiscard]] std::string TooOld() const {
         return std::format("The file was made with City Grammar {}, and this version, {}, is too "
@@ -158,7 +176,7 @@ private:
         const toml::node* format = mRoot.get("format");
         std::optional<std::int64_t> formatNumber;
         if (format == nullptr) {
-            Report(kStart, "format", "the file needs `format = 1` at its top");
+            ReportMissingAtTop("format", "the file needs `format = 1` at its top");
         } else if (const toml::value<std::int64_t>* number = format->as_integer()) {
             formatNumber = number->get();
             if (*formatNumber < kSettlementFileFormat) {
@@ -171,8 +189,9 @@ private:
         }
         const toml::node* madeWith = mRoot.get("made_with");
         if (madeWith == nullptr) {
-            Report(kStart, "made_with",
-                   "the file needs `made_with`, the version of City Grammar that made it");
+            ReportMissingAtTop(
+                "made_with",
+                "the file needs `made_with`, the version of City Grammar that made it");
             return std::nullopt;
         }
         const toml::value<std::string>* text = madeWith->as_string();
@@ -191,21 +210,28 @@ private:
                            std::format("This version can't open the file. {}", TooOld()));
         }
         if (formatNumber.has_value() && *formatNumber > kSettlementFileFormat) {
-            return Mistake(
-                PositionOf(*format), "format",
-                std::format("format {} is newer than format {}, which this version reads. {}",
-                            *formatNumber, kSettlementFileFormat, TooOld()));
+            std::string message =
+                std::format("format {} is newer than format {}, which this version reads",
+                            *formatNumber, kSettlementFileFormat);
+            // No version up to this one writes such a format, so a `made_with` that isn't later is
+            // wrong, and can't say that this version is too old.
+            if (mMadeWith > mThisVersion) {
+                message += std::format(". {}", TooOld());
+            }
+            return Mistake(PositionOf(*format), "format", std::move(message));
         }
         return std::nullopt;
     }
 
     // ---- Values
 
-    // The node of a key that the table must have, or null after reporting that it is missing.
+    // The node of a key that the table, whose keys are `names`, must have, or null after reporting
+    // that it is missing or, in CheckKeys, misspelt.
     const toml::node* Required(const toml::table& table, std::string_view key,
-                               const std::string& path, FilePosition where, std::string_view what) {
+                               std::span<const std::string_view> names, const std::string& path,
+                               FilePosition where, std::string_view what) {
         const toml::node* node = table.get(key);
-        if (node == nullptr) {
+        if (node == nullptr && !IsMisspelt(table, key, names)) {
             Report(where, Join(path, key), std::format("{} needs `{}`", what, key));
         }
         return node;
@@ -254,7 +280,7 @@ private:
     // ---- The settings
 
     void ReadSettings(SettlementSettings& settings) {
-        if (const toml::node* seed = Required(mRoot, "seed", "", kStart, "the file")) {
+        if (const toml::node* seed = Required(mRoot, "seed", kTopKeys, "", kStart, "the file")) {
             const toml::value<std::int64_t>* number = seed->as_integer();
             if (number == nullptr || number->get() < 0) {
                 Report(PositionOf(*seed), "seed",
@@ -278,7 +304,7 @@ private:
         }
         const toml::node* phases = mRoot.get("phases");
         if (phases == nullptr) {
-            Report(kStart, "phases", "the file needs at least one Phase, each `[[phases]]`");
+            ReportMissingAtTop("phases", "the file needs at least one Phase, each `[[phases]]`");
             return;
         }
         const toml::array* list = TablesOf(*phases, "phases");
@@ -303,10 +329,11 @@ private:
         PhaseSettings phase;
         CheckKeys(table, path, kPhaseKeys);
         const FilePosition where = PositionOf(table);
-        if (const toml::node* era = Required(table, "era", path, where, "a Phase")) {
+        if (const toml::node* era = Required(table, "era", kPhaseKeys, path, where, "a Phase")) {
             phase.mEra = ReadText(*era, Join(path, "era"), "era").value_or("");
         }
-        if (const toml::node* count = Required(table, "main_buildings", path, where, "a Phase")) {
+        if (const toml::node* count =
+                Required(table, "main_buildings", kPhaseKeys, path, where, "a Phase")) {
             if (const toml::value<std::int64_t>* number = count->as_integer()) {
                 phase.mMainBuildings = number->get();
             } else {
@@ -349,8 +376,10 @@ private:
             const std::string path = Indexed("rule_files", i);
             CheckKeys(table, path, kRuleFileKeys);
             const FilePosition where = PositionOf(table);
-            const toml::node* era = Required(table, "era", path, where, "a Rule File");
-            const toml::node* text = Required(table, "text", path, where, "a Rule File");
+            const toml::node* era =
+                Required(table, "era", kRuleFileKeys, path, where, "a Rule File");
+            const toml::node* text =
+                Required(table, "text", kRuleFileKeys, path, where, "a Rule File");
             std::optional<std::string> eraText =
                 era != nullptr ? ReadText(*era, Join(path, "era"), "era") : std::nullopt;
             std::optional<std::string> ruleFileText =
