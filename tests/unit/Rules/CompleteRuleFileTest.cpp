@@ -650,6 +650,19 @@ TEST(CompleteRuleFile, CountsWhatABasedOnTakesOverAsItsOwn) {
                  "[terraces]\nbased_on = \"housing\"\nbelongs = []\n\n[housing]");
     ExpectIncomplete(before, Find(before, "street = 0", 9), "housing.streets.street",
                      "`street` is a number above 0, not 0");
+    // A missing technique or key of streets it takes over is the base's, at the base's name.
+    const std::string noTechnique =
+        Replaced(Replaced(Fifties(), "technique = \"plain_rows\"\n", ""), "[housing]",
+                 "[terraces]\nbased_on = \"housing\"\nbelongs = []\n\n[housing]");
+    ExpectIncomplete(noTechnique, Find(noTechnique, "housing]"), "housing.streets.technique",
+                     "the `streets` of `housing` name no `technique`");
+    const std::string noStreet =
+        Replaced(Replaced(Fifties(), "street = 9\n", ""), "[housing]",
+                 "[terraces]\nbased_on = \"housing\"\nbelongs = []\n\n[housing]");
+    ExpectIncomplete(noStreet, Find(noStreet, "technique = \"plain_rows\""),
+                     "housing.streets.street",
+                     "the `streets` of `housing` lack `street`, which the technique `plain_rows` "
+                     "needs");
     // Streets it takes over need what its own count of Main Buildings can't give.
     const std::string lanes = WithTerraces(Replaced(FiftiesWithLanes(), kPer100M, kFiftiesFit), "");
     ExpectIncomplete(lanes, Find(lanes, "housing]"), "housing.main_buildings_per_100_m",

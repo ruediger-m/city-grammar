@@ -25,6 +25,11 @@ namespace {
 
 constexpr double kHundred = 100.0;
 
+// Whether `a` and `b` are the same place in the file.
+bool SamePlace(FilePosition a, FilePosition b) {
+    return !Before(a, b) && !Before(b, a);
+}
+
 std::string Join(std::string_view path, std::string_view key) {
     return std::format("{}.{}", path, key);
 }
@@ -150,17 +155,15 @@ private:
                                        : "how its Blocks are cut into Lots"));
                 return;
             }
-            // Taken over from the base when its first key stands where the base's does: then it
-            // is reported where it stands, under the base's name.
+            // Taken over from the base when its first key stands where the base's does. Then a
+            // mistake in it is the base's: reported where it stands, under the base's name, and
+            // so only once.
             const bool takenOver = baseTechnique != nullptr && baseTechnique->has_value() &&
                                    !technique->mValues.empty() &&
                                    !(*baseTechnique)->mValues.empty() &&
-                                   !Before(technique->mValues.front().mPosition,
-                                           (*baseTechnique)->mValues.front().mPosition) &&
-                                   !Before((*baseTechnique)->mValues.front().mPosition,
-                                           technique->mValues.front().mPosition);
-            const std::string_view owner = takenOver ? base->mName : kind.mName;
-            CheckTechnique(kind, *technique, which, Join(owner, name));
+                                   SamePlace(technique->mValues.front().mPosition,
+                                             (*baseTechnique)->mValues.front().mPosition);
+            CheckTechnique(kind, takenOver ? *base : kind, *technique, which);
         };
         section(kind.mStreets, base != nullptr ? &base->mStreets : nullptr,
                 TechniqueSection::Streets);
@@ -199,15 +202,18 @@ private:
         }
     }
 
-    void CheckTechnique(const DistrictKind& kind, const Technique& technique,
-                        TechniqueSection section, const std::string& path) {
+    // Checks `technique`, the `section` of `kind`, which `owner` writes: `kind` itself, or the
+    // District Kind it is based on when it takes the section over.
+    void CheckTechnique(const DistrictKind& kind, const DistrictKind& owner,
+                        const Technique& technique, TechniqueSection section) {
         const std::string_view sectionName = SectionName(section);
+        const std::string path = Join(owner.mName, sectionName);
         const TechniqueValue* named = TechniqueWord(technique);
         if (named == nullptr) {
-            Report(kind.mPosition, Join(path, "technique"),
+            Report(owner.mPosition, Join(path, "technique"),
                    std::format("the `{}` of `{}` name no `technique`, such as `technique = "
                                "\"{}\"`",
-                               sectionName, kind.mName, TechniqueNames(section).front()));
+                               sectionName, owner.mName, TechniqueNames(section).front()));
             return;
         }
         const std::optional<std::string_view> word = PlainWord(&named->mValue);
@@ -258,7 +264,7 @@ private:
             if (!key->mWith.empty() && CasesOf(technique, key->mWith) == nullptr) {
                 Report(value.mPosition, valuePath,
                        std::format("`{}` goes together with `{}`, which the `{}` of `{}` lack",
-                                   key->mKey, key->mWith, sectionName, kind.mName));
+                                   key->mKey, key->mWith, sectionName, owner.mName));
             }
         }
         for (const TechniqueKey& key : definition->mKeys) {
@@ -266,7 +272,7 @@ private:
                 Report(named->mPosition, Join(path, key.mKey),
                        std::format("the `{}` of `{}` lack `{}`, which the technique `{}` needs: "
                                    "{}",
-                                   sectionName, kind.mName, key.mKey, definition->mName,
+                                   sectionName, owner.mName, key.mKey, definition->mName,
                                    WhatItIs(key)));
             }
         }
