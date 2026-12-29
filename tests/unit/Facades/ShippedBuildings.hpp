@@ -1,6 +1,12 @@
 #pragma once
 
+#include "Facades/Facade.hpp"
+#include "Facades/WholeBuilding.hpp"
+#include "Roofs/RoofProfiles.hpp"
+#include "Rules/BuildingLook.hpp"
+#include "Rules/BuildingValues.hpp"
 #include "Rules/Evaluation.hpp"
+#include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -9,17 +15,27 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
+#include <utility>
 
 // What the buildings of the Rule Files that ship share, which the tests of their look check and
-// the GLB tools write side by side: reading a Rule File, finding a District Kind in it, and the
-// places of the buildings to show.
+// the GLB tools write side by side: reading a Rule File, finding a District Kind in it, the places
+// of the buildings to show, their facts, and their look and mesh by the rules of their District
+// Kind.
 namespace ShippedBuildings {
 
 using CityGrammar::Result;
+using CityGrammar::Detail::BuildingLook;
+using CityGrammar::Detail::BuildingValues;
 using CityGrammar::Detail::DistrictKind;
+using CityGrammar::Detail::Evaluator;
+using CityGrammar::Detail::FacadeMesh;
+using CityGrammar::Detail::FactValues;
 using CityGrammar::Detail::Place;
 using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::WholeBuilding;
+using CityGrammar::Detail::WholeBuildingInput;
 
 /// The seed of every building.
 inline constexpr std::uint64_t kSeed = 7;
@@ -52,6 +68,56 @@ inline std::size_t KindIndex(const RuleFile& file, std::string_view name) {
 inline Place CasePlace(std::size_t index, std::size_t attempt) {
     const std::uint64_t key = CityGrammar::Detail::KeyOfRepeatedPart(0, index + 1, attempt);
     return Place{.mBuilding = key, .mPiece = key};
+}
+
+/// What a building to show, of the part `part` and the Amenity `amenity`, `depthM` deep and at a
+/// corner when `corner` holds, is.
+struct BuildingKind {
+    std::string mPart;
+    std::string mAmenity;
+    double mDepthM = 0.0;
+    bool mCorner = false;
+};
+
+/// The facts of Buildings for a whole building of `kind` with `values`: the facts of its Settlement
+/// and street, `settlement`, and those of the building.
+inline FactValues BuildingFacts(FactValues settlement, const BuildingKind& kind,
+                                const BuildingValues& values) {
+    settlement.Set("building.storeys", static_cast<double>(values.mStoreys));
+    settlement.Set("building.eaves_height", values.mEavesHeightM);
+    settlement.Set("building.corner", kind.mCorner);
+    settlement.Set("building.roof", std::string(CityGrammar::Detail::RoofName(values.mRoof)));
+    settlement.Set("building.part", kind.mPart);
+    settlement.Set("building.amenity", kind.mAmenity);
+    settlement.Set("building.base_height", values.mBaseHeightM);
+    settlement.Set("building.ground_floor_height", values.mGroundFloorHeightM);
+    settlement.Set("building.storey_height", values.mStoreyHeightM);
+    settlement.Set("building.depth", kind.mDepthM);
+    return settlement;
+}
+
+/// What a building with `facts` at `place` looks like by the rules of the District Kind called
+/// `kind` in `file`, with a new Evaluator.
+inline BuildingLook LookOf(const RuleFile& file, std::string_view kind, const FactValues& facts,
+                           const Place& place) {
+    const std::size_t index = KindIndex(file, kind);
+    Evaluator evaluator(file, index, kSeed);
+    return CityGrammar::Detail::WorkOutBuildingLook(evaluator, file.mDistrictKinds.at(index), facts,
+                                                    place);
+}
+
+/// The mesh of the whole building `input`, MakeWholeBuilding's by the rules of the District Kind
+/// called `kind` in `file`, with a new Evaluator, or its mistake.
+inline Result<FacadeMesh> WholeMeshOf(const RuleFile& file, std::string_view kind,
+                                      const WholeBuildingInput& input) {
+    const std::size_t index = KindIndex(file, kind);
+    Evaluator evaluator(file, index, kSeed);
+    Result<WholeBuilding> made =
+        CityGrammar::Detail::MakeWholeBuilding(input, evaluator, file.mDistrictKinds.at(index));
+    if (!made.has_value()) {
+        return CityGrammar::Unexpected(std::move(made).error());
+    }
+    return std::move(made).value().mMesh;
 }
 
 } // namespace ShippedBuildings
