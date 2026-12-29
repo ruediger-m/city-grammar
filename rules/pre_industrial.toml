@@ -395,8 +395,10 @@ use  = { per = "lot", from = "3%: wide | 97%: narrow" }
 gap  = { per = "lot", from = "100%: 1.7" }
 wing = { per = "lot", from = "30%: yes | 70%: no" }
 
+# The market square takes the place of 48 m of Lots along the Main Street: 48 m of the 29.9 m of land
+# between the Main Street and the lane beside it.
 [planned_town.amenities]
-market_square = { at_most = 1, where = "centre", area = 1800 }
+market_square = { at_most = 1, where = "centre", area = 1435 }
 
 # ---------- Villages round a green ----------
 [green_village]

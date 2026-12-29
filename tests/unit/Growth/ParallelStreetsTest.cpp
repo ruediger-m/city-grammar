@@ -79,11 +79,12 @@ constexpr std::uint64_t kSeeds = 12;
 constexpr std::size_t kLayouts = kSizes.size() * kSeeds;
 
 // What `planned_town` says: 3 rows 37 m apart, cross streets every 84 m, a Main Street of 8 m and
-// lanes of 6.2 m, a market square and a churchyard of 1,800 m² each.
+// lanes of 6.2 m, a market square of 1,435 m² and a churchyard of 1,800 m².
 constexpr std::size_t kRows = 3;
 constexpr double kRowDistanceM = 37.0;
 constexpr double kCrossStreetsM = 84.0;
-constexpr double kAreaSquareM = 1800.0;
+constexpr double kMarketSquareM = 1435.0;
+constexpr double kChurchyardSquareM = 1800.0;
 
 // How far apart the rows may lie, in metres: they bow by up to 7 % of their length, which brings
 // them nearer each other by up to 4 %, and each lies up to 0.75 m off its place.
@@ -102,13 +103,12 @@ constexpr double kCrossStreetsMeanOffM = 12.0;
 constexpr double kAreaShare = 0.005;
 
 // How close the street front comes to the one asked for, as a share of it. Below the asked front
-// at most kFrontBelowShare. Above it, a town of 200 at most kFrontShare. A smaller one, where the
-// market square, the churchyard and the cross streets round them already need rows longer than
-// the street front asks for, at most kSmallTownFrontShare: the worst of the seeds tried is about
-// 90 %, a town of 80. Tuning is for later.
+// at most kFrontBelowShare. Above it, at most what kFrontAboveShares says for each of kSizes: in a
+// town of up to 130, the market square, the churchyard and the cross streets round them already
+// need rows longer than the street front asks for. The worst of 1,000 seeds of each size are 91,
+// 53, 17, 1 and 6 % above it. Tuning is for later.
 constexpr double kFrontBelowShare = 0.08;
-constexpr double kFrontShare = 0.08;
-constexpr double kSmallTownFrontShare = 1.0;
+constexpr std::array<double, kSizes.size()> kFrontAboveShares = {0.95, 0.55, 0.20, 0.08, 0.08};
 
 const RuleFile& PreIndustrial() {
     static const RuleFile file = ReadBuiltInOfEra("Pre-industrial").value_or(RuleFile{});
@@ -372,13 +372,13 @@ TEST(ParallelStreets, LaysOutCrossStreetsAbout84MApart) {
     EXPECT_NEAR(sumM / static_cast<double>(gaps), kCrossStreetsM, kCrossStreetsMeanOffM);
 }
 
-TEST(ParallelStreets, MakesAMarketSquareOfAbout1800SquareMetresBetweenTheMainStreetAndARow) {
+TEST(ParallelStreets, MakesAMarketSquareOfAbout1435SquareMetresBetweenTheMainStreetAndARow) {
     ForEachGrown([](const Grown& grown, std::int64_t) {
         const std::vector<const Block*> markets =
             BlocksOf(grown.mLayout, AmenityKind::MarketSquare);
         ASSERT_EQ(markets.size(), 1U);
         const Rings& square = markets[0]->mArea;
-        EXPECT_NEAR(AreaSquareM(square), kAreaSquareM, kAreaSquareM * kAreaShare);
+        EXPECT_NEAR(AreaSquareM(square), kMarketSquareM, kMarketSquareM * kAreaShare);
         // It reaches to the land of the Main Street and to that of one other row.
         std::size_t besideRows = 0;
         for (const Street* row : RowsOf(grown.mLayout)) {
@@ -403,7 +403,8 @@ TEST(ParallelStreets, MakesAChurchyardOfAbout1800SquareMetresNextToTheMarketSqua
         const std::vector<const Block*> churchyards = BlocksOf(grown.mLayout, AmenityKind::Church);
         ASSERT_EQ(markets.size(), 1U);
         ASSERT_EQ(churchyards.size(), 1U);
-        EXPECT_NEAR(AreaSquareM(churchyards[0]->mArea), kAreaSquareM, kAreaSquareM * kAreaShare);
+        EXPECT_NEAR(AreaSquareM(churchyards[0]->mArea), kChurchyardSquareM,
+                    kChurchyardSquareM * kAreaShare);
         // They share an edge across the land between the rows: the market square grown by 1 m
         // overlaps the churchyard by about as many square metres as that land is deep.
         const std::optional<Rings> grownSquare =
@@ -443,7 +444,9 @@ TEST(ParallelStreets, LaysOutAStreetFrontCloseToTheOneAsked) {
         EXPECT_NEAR(grown.mChoice.mStreetFrontM, 2.0 * builtM, 1e-6);
         const double share = grown.mChoice.mStreetFrontM / grown.mChoice.mAskedFrontM - 1.0;
         EXPECT_GE(share, -kFrontBelowShare);
-        EXPECT_LE(share, mainBuildings == 200 ? kFrontShare : kSmallTownFrontShare);
+        const auto size = std::ranges::find(kSizes, mainBuildings);
+        ASSERT_NE(size, kSizes.end());
+        EXPECT_LE(share, kFrontAboveShares[static_cast<std::size_t>(size - kSizes.begin())]);
         if (mainBuildings == 200) {
             worst200 = std::max(worst200, std::abs(share));
         }
@@ -541,8 +544,8 @@ TEST(ParallelStreets, RefusesStreetsWithoutTheirValuesAndATownWithoutItsMarketSq
     EXPECT_EQ(refused("row_distance = 37\n", "row_distance = 7\n"),
               "The row_distance of the streets of the District Kind planned_town leaves no land "
               "between the rows: it is at most half of main_street and lane together");
-    EXPECT_EQ(refused("market_square = { at_most = 1, where = \"centre\", area = 1800 }\n",
-                      "market_square = { at_most = 1, where = \"square\", area = 1800 }\n"),
+    EXPECT_EQ(refused("market_square = { at_most = 1, where = \"centre\", area = 1435 }\n",
+                      "market_square = { at_most = 1, where = \"square\", area = 1435 }\n"),
               "The District Kind planned_town has the streets parallel_streets, but no "
               "market_square at the Centre");
 }

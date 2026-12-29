@@ -52,7 +52,7 @@ struct ParallelValues {
     /// The street front that the Main Buildings asked for take, in metres.
     double mTargetFrontM = 0.0;
     /// The area of the market square, in square metres.
-    double mMarketSquareM = 1800.0;
+    double mMarketSquareM = 1435.0;
     /// The area of the churchyard in square metres, none when there is no church at the Centre.
     std::optional<double> mChurchyardSquareM = std::nullopt;
 };
