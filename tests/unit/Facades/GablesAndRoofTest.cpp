@@ -346,21 +346,32 @@ TEST(GablesAndRoof, StandsDormersOnBothSidesOfARoofSteepToTheStreet) {
     EXPECT_EQ(street.size(), 6U);
     EXPECT_EQ(yard.size(), 6U);
     for (const Box& front : street) {
-        // 0.6 m from the wall on the slope of 1.7.
-        EXPECT_NEAR(front.mMinNorth, 0.6, kNear);
-        EXPECT_NEAR(front.mMinUp, 15.0 + (0.6 * 1.7) - 0.1, kNear);
+        // 0.35 m from the wall on the slope of 1.7.
+        EXPECT_NEAR(front.mMinNorth, 0.35, kNear);
+        EXPECT_NEAR(front.mMinUp, 15.0 + (0.35 * 1.7) - 0.1, kNear);
     }
     for (const Box& front : yard) {
         // 1.2 m from the wall, above the upright 0.9 m, on the slope of 0.16.
         EXPECT_NEAR(20.0 - front.mMaxNorth, 1.2, kNear);
         EXPECT_NEAR(front.mMinUp, 15.0 + 0.9 + (1.2 * 0.16) - 0.1, kNear);
     }
-    // At 12.5 m deep, the street side has none.
+}
+
+TEST(GablesAndRoof, StandsDormersAtTheStreetOfARoofSteepToTheStreetOnAFront12Point5MDeep) {
+    // The ridge lies 2.65 m above the eaves, 1.56 m from the wall. A dormer 0.35 m from the wall
+    // stands on the slope of 1.7 at 0.595 m, and its ridge lies 1.5 m + 0.45 m higher, at 2.545 m.
     const Building shallow =
         WholeBuildings::Make(Rectangle(0.0, 0.0, 18.0, 12.5), WholeBuildings::kRowHouse,
                              RoofKind::SteepToStreet, 1.0, 15.0);
-    EXPECT_TRUE(
-        DormerFronts(Made("StreetRoof = \"across { repeat 3: Dormer }\"", shallow)).empty());
+    for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
+        const std::vector<Box> fronts =
+            DormerFronts(Made("StreetRoof = \"across { repeat 3: Dormer }\"", shallow, detail));
+        ASSERT_EQ(fronts.size(), 6U);
+        for (const Box& front : fronts) {
+            EXPECT_NEAR(front.mMinNorth, 0.35, kNear);
+            EXPECT_NEAR(front.mMaxUp, 15.0 + (0.35 * 1.7) + 1.5 + 0.45, kNear);
+        }
+    }
 }
 
 TEST(GablesAndRoof, StandsDormersOnAHippedRoofWithoutReachingOverTheHip) {

@@ -90,6 +90,10 @@ _Avoid_: House (on its own), structure
 A name with two meanings, by the section of the Rule File it stands in. In `placement`, a small building that stands against the wall of another one and copies its storeys, heights and roof. It belongs to the **Main Building** it touches, or to the one that the side wing or rear building it touches belongs to. In `buildings`, a part of the facade in front of its piece of wall, from the second storey up, with slanted sides, windows and a small roof. It may stick out over the street, isn't part of the **Footprint**, and changes nothing in the **Layout**.
 _Avoid_: Oriel, extension
 
+**FlatBay**:
+A **Bay** of `buildings` whose walls reach up to the top of its piece, under a flat roof of its own, so that a cornice can run on above it while the top storey keeps its window in the bay. The roof of a **Bay** rises to the top of its piece, and its walls end 0.5 m lower.
+_Avoid_: Bay with a flat top
+
 **Amenity**:
 Something a **Settlement** has for everyone, not for one household, such as a square, a park, a church or a school. It takes a **Lot**, a **Block** or more, and its building, if it has one, is a **Main Building**. Its side wings and rear buildings, such as those of a court, belong to that **Main Building**, as on any other **Lot**, and become **Main Buildings** themselves only on a **Lot** that has none. On the **Plan**, its building has a colour of its own.
 _Avoid_: Special building, public place, facility

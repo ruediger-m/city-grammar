@@ -16,9 +16,9 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// The sizes of the parts of a bay, in metres: how far its walls end below the top of its piece,
-// how far below them its foot meets, what its windows leave free beside them, their widest, and how
-// far below the end of the walls they end at least.
+// The sizes of the parts of a bay, in metres: how far its walls end below the top of its piece
+// under a pointed roof, how far below them its foot meets, what its windows leave free beside them,
+// their widest, and how far below the end of the walls they end at least.
 constexpr double kWallsBelowTopM = 0.5;
 constexpr double kFootBelowM = 0.4;
 constexpr double kWindowFreeM = 0.12;
@@ -119,8 +119,8 @@ struct BayWindow {
 // The bay in one piece: its outline and heights, and the faces it makes.
 class BayMaker {
 public:
-    BayMaker(const ShapeSettings& settings, std::vector<FrameFace>& faces) noexcept
-        : mSettings(settings), mFaces(faces) {}
+    BayMaker(const ShapeSettings& settings, BayRoof roof, std::vector<FrameFace>& faces) noexcept
+        : mSettings(settings), mRoof(roof), mFaces(faces) {}
 
     void Make(const ShapePiece& piece, std::span<const double> upperFloorsM) {
         if (upperFloorsM.empty()) {
@@ -134,7 +134,8 @@ public:
         const double leftM = middleM - (widthM / 2.0);
         const double rightM = middleM + (widthM / 2.0);
         mBottomM = std::max(upperFloorsM.front(), piece.mBottomM);
-        mTopM = piece.mTopM - kWallsBelowTopM;
+        const bool flat = mRoof == BayRoof::Flat;
+        mTopM = flat ? piece.mTopM : piece.mTopM - kWallsBelowTopM;
         if (mTopM - mBottomM < kLeastFaceSideM) {
             return;
         }
@@ -168,7 +169,14 @@ public:
             AddStrip(trim, footFrom, mBottomM, mBottomM + kStripHeightM, true);
         }
         const AlongOutPoint tip{.mAlongM = middleM, .mOutM = 0.0};
-        AddPointed(mSettings.mLook.mRoofColour, roofFrom, mTopM, At(tip, piece.mTopM), true);
+        if (flat) {
+            AddFace(mSettings.mLook.mRoofColour,
+                    {At(roofFrom[0], mTopM), At(roofFrom[1], mTopM), At(roofFrom[2], mTopM),
+                     At(roofFrom[3], mTopM)},
+                    WallPoint{.mAlongM = 0.0, .mUpM = 1.0, .mOutM = 0.0});
+        } else {
+            AddPointed(mSettings.mLook.mRoofColour, roofFrom, mTopM, At(tip, piece.mTopM), true);
+        }
         AddPointed(trim, footFrom, mBottomM, At(tip, mBottomM - kFootBelowM), false);
         for (const BayWall& wall : mWalls) {
             for (const BayWindow& window : WindowsOf(wall, upperFloorsM)) {
@@ -286,6 +294,7 @@ private:
     }
 
     const ShapeSettings& mSettings;
+    BayRoof mRoof;
     std::vector<FrameFace>& mFaces;
     // From its left corner on the wall round to its right one, seen from above.
     std::array<AlongOutPoint, 4> mCorners{};
@@ -298,8 +307,8 @@ private:
 } // namespace
 
 void AddBay(const ShapePiece& piece, std::span<const double> upperFloorsM,
-            const ShapeSettings& settings, std::vector<FrameFace>& faces) {
-    BayMaker(settings, faces).Make(piece, upperFloorsM);
+            const ShapeSettings& settings, BayRoof roof, std::vector<FrameFace>& faces) {
+    BayMaker(settings, roof, faces).Make(piece, upperFloorsM);
 }
 
 } // namespace CityGrammar::Detail
