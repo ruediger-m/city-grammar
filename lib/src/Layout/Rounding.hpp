@@ -20,6 +20,9 @@ namespace CityGrammar::Detail {
 ///   is cut off when it has fewer than 3 points or is rounding.
 /// - Where two of its edges still cross or touch, a union takes the ring apart, and the largest
 ///   part stays when each other one is rounding. The point where they meet is rounded to the grid.
+///   Where the ring still meets itself then, because a corner only touches an edge or the rounded
+///   point crosses one again, corners there are dropped, as long as each spans a triangle with its
+///   neighbours that is rounding.
 /// A loop is rounding when nothing of it is left once it is shrunk by kRoundingGu, as CheckLayout
 /// tells it. At a loop that is more, or when Clipper2 fails, which on the grid is our bug, the ring
 /// stays as it is then, not simple. Precondition: every point lies within the grid limit.

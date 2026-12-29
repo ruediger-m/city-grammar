@@ -112,6 +112,41 @@ TEST(Rounding, KeepsABuildingWhoseEdgesCrossByLessThanAGridUnit) {
     EXPECT_NEAR(TwiceAreaToSquareMetres(TwiceSignedArea(ring)), 316.5, 0.1);
 }
 
+// The outline of a Lot of 110 m2 with a corner that only touches another edge, half a square grid
+// unit off it. A union of the ring leaves it as it is.
+TEST(Rounding, CutsOffARoundingLoopThatAUnionLeaves) {
+    Ring ring = {
+        GridPoint{328'999, 247'468}, GridPoint{330'157, 265'837}, GridPoint{323'820, 259'586},
+        GridPoint{323'818, 259'586}, GridPoint{323'817, 259'585}, GridPoint{323'819, 259'586},
+        GridPoint{321'132, 256'936}, GridPoint{321'130, 256'934}, GridPoint{320'568, 248'000}};
+    ASSERT_TRUE(FindDefect(ring).has_value());
+    CutRoundingLoops(ring);
+    EXPECT_FALSE(FindDefect(ring).has_value());
+    EXPECT_NEAR(TwiceAreaToSquareMetres(TwiceSignedArea(ring)), 110.2, 0.1);
+}
+
+// The triangle's side has a tip a grid unit across, where the edges still cross once a union has
+// rounded their crossing to the grid.
+TEST(Rounding, CutsOffARoundingLoopWhereTheRoundedCrossingCrossesAgain) {
+    Ring ring = {GridPoint{9'636, -15},   GridPoint{4'799, 2'862}, GridPoint{4'800, 2'861},
+                 GridPoint{4'801, 2'860}, GridPoint{103, 8'476},   GridPoint{0, 0}};
+    ASSERT_TRUE(FindDefect(ring).has_value());
+    CutRoundingLoops(ring);
+    EXPECT_FALSE(FindDefect(ring).has_value());
+    EXPECT_NEAR(TwiceAreaToSquareMetres(TwiceSignedArea(ring)), 32.44, 0.01);
+}
+
+// A loop 5 grid units across is more than rounding, so its corners stay.
+TEST(Rounding, DropsNoCornerOfALoopThatIsMoreThanRounding) {
+    const Ring looped = {GridPoint{0, 0},         GridPoint{9'426, 460},   GridPoint{4'946, 2'755},
+                         GridPoint{4'947, 2'758}, GridPoint{4'952, 2'758}, GridPoint{4'952, 2'754},
+                         GridPoint{4'947, 2'753}, GridPoint{276, 8'703}};
+    Ring ring = looped;
+    CutRoundingLoops(ring);
+    EXPECT_TRUE(FindDefect(ring).has_value());
+    EXPECT_EQ(ring, looped);
+}
+
 // Two triangles whose edges cross: each is more than rounding, so the ring stays as it is.
 TEST(Rounding, KeepsEdgesThatCrossByMoreThanRounding) {
     const std::int64_t sideGu = MetresToGu(10.0);

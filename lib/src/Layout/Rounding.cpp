@@ -4,10 +4,13 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
 #include "Layout/LayoutCheck.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -56,6 +59,40 @@ void CutLoopsAtRepeatedPoints(Ring& ring) {
     }
 }
 
+// Drops corners of `ring` until it is simple, each time one at an end of the two edges that
+// FindDefect names: the one that spans the smallest triangle with its neighbours, the first of them
+// when two are as small. Returns false when a triangle would be more than rounding, or when fewer
+// than kLeastCorners corners would stay.
+bool DropCornersAtDefects(Ring& ring) {
+    while (const std::optional<RingDefect> defect = FindDefect(ring)) {
+        const std::size_t count = ring.size();
+        if (count <= kLeastCorners) {
+            return false;
+        }
+        const auto triangle = [&ring, count](std::size_t corner) {
+            return Ring{ring[(corner + count - 1) % count], ring[corner],
+                        ring[(corner + 1) % count]};
+        };
+        const auto twiceArea = [&triangle](std::size_t corner) {
+            const Ring corners = triangle(corner);
+            return std::abs(TwiceSignedArea(corners[0], corners[1], corners[2]));
+        };
+        std::array<std::size_t, 4> corners = {defect->mFirst, (defect->mFirst + 1) % count,
+                                              defect->mSecond, (defect->mSecond + 1) % count};
+        std::ranges::sort(corners);
+        const std::size_t corner = *std::ranges::min_element(corners, {}, twiceArea);
+        Ring dropped = triangle(corner);
+        if (TwiceSignedArea(dropped).Sign() < 0) {
+            std::ranges::reverse(dropped);
+        }
+        if (twiceArea(corner) != 0 && !IsRounding(Rings{dropped})) {
+            return false;
+        }
+        ring.erase(ring.begin() + static_cast<std::ptrdiff_t>(corner));
+    }
+    return true;
+}
+
 } // namespace
 
 bool IsRounding(const Rings& area) noexcept {
@@ -96,6 +133,12 @@ void CutRoundingLoops(Ring& ring) {
     }
     // The points where the union took the ring apart are rounded too, and can repeat one.
     CutLoopsAtRepeatedPoints(kept);
+    // The union leaves a corner that only touches another edge as it is, and a point it rounds can
+    // land beyond an edge again.
+    Ring simple = kept;
+    if (DropCornersAtDefects(simple)) {
+        kept = std::move(simple);
+    }
     ring = std::move(kept);
 }
 
