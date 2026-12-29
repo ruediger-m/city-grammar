@@ -420,12 +420,27 @@ std::map<TriangleKey, int> StepsOf(const Example& example, const RuleFile& file,
     }
     AddTriangles(CityGrammar::Detail::MakeBuildingAdditions(building, mesh, look, detail),
                  triangles);
+    if (example.mTownHallTurret) {
+        AddTriangles(CityGrammar::Detail::MakeTownHallTurret(building, mesh), triangles);
+    }
     return triangles;
+}
+
+// The examples of WholeBuildings.hpp whose rules are carried out: all but the shed and the garage,
+// which the tests of sheds and garages check.
+std::vector<Example> ExamplesWithRules() {
+    std::vector<Example> examples = WholeBuildings::All();
+    for (Example& example : WholeBuildings::More()) {
+        if (example.mPart != "shed" && example.mPart != "garage") {
+            examples.push_back(std::move(example));
+        }
+    }
+    return examples;
 }
 
 TEST(WholeBuilding, HasEveryTriangleOfTheStepsAndNoOthers) {
     int checked = 0;
-    for (const Example& example : WholeBuildings::All()) {
+    for (const Example& example : ExamplesWithRules()) {
         const std::optional<RuleFile> file =
             FacadeChecks::ReadBuildings(WholeBuildings::RulesOf(example));
         ASSERT_TRUE(file.has_value());
@@ -443,7 +458,7 @@ TEST(WholeBuilding, HasEveryTriangleOfTheStepsAndNoOthers) {
             ++checked;
         }
     }
-    EXPECT_EQ(checked, 8);
+    EXPECT_EQ(checked, 16);
 }
 
 TEST(WholeBuilding, IsTheSameMadeTwiceAndAfterOtherBuildings) {
