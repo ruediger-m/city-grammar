@@ -15,6 +15,8 @@ std::string_view ToString(ErrorCode code) noexcept {
         return "FileWriteFailed";
     case ErrorCode::RuleFileInvalid:
         return "RuleFileInvalid";
+    case ErrorCode::SettlementFileInvalid:
+        return "SettlementFileInvalid";
     }
     return "Unknown";
 }
