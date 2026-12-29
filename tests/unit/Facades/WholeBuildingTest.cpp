@@ -6,6 +6,7 @@
 #include "Facades/Facade.hpp"
 #include "Facades/FacadeShapes.hpp"
 #include "Facades/GablesAndRoof.hpp"
+#include "Facades/SurfaceRules.hpp"
 #include "Facades/Turret.hpp"
 #include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
@@ -53,6 +54,7 @@ using CityGrammar::Detail::FacadeWall;
 using CityGrammar::Detail::FactValues;
 using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::KeyOfPart;
+using CityGrammar::Detail::kFacadeRoundingGu;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::MeshPiece;
 using CityGrammar::Detail::MetresToGu;
@@ -310,19 +312,28 @@ TEST(WholeBuilding, CutsNothingWhenRoundingLiftsTheEavesAboveTheGroundFloor) {
     EXPECT_EQ(made->mMesh.mTriangles.size(), 14U);
 }
 
-TEST(WholeBuilding, CutsTheWallsFromThreeGridUnitsBelowTheEavesOn) {
+TEST(WholeBuilding, CutsTheWallsOnlyFromMoreThanTheRoundingBelowTheEaves) {
     const Building building = WholeBuildings::TicketBuilding(1.05);
     const BuildingMesh mesh = CityGrammar::Detail::MakeBuildingMesh(building);
     BuildingLook look = ExampleWalls::Look();
     look.mGroundFloorColour = ColourIndex("stone");
-    const auto trianglesWith = [&](std::int64_t belowEavesGu) {
+    const auto coloured = [&](std::int64_t belowEavesGu) {
         const double topM = building.mEavesM - GuToMetres(belowEavesGu);
-        return CityGrammar::Detail::ColourWallsAndRoof(building, mesh, look, topM)
-            .mTriangles.size();
+        return CityGrammar::Detail::ColourWallsAndRoof(building, mesh, look, topM);
     };
-    EXPECT_EQ(trianglesWith(0), mesh.mTriangles.size());
-    EXPECT_EQ(trianglesWith(2), mesh.mTriangles.size());
-    EXPECT_GT(trianglesWith(3), mesh.mTriangles.size());
+    // Up to the rounding below the eaves, every wall below them is ground floor, whole.
+    const double groundFloorM2 = 36.0 * (building.mEavesM - building.mWallBottomM);
+    for (const std::int64_t belowEavesGu : {std::int64_t{0}, kFacadeRoundingGu}) {
+        const FacadeMesh reaching = coloured(belowEavesGu);
+        EXPECT_EQ(reaching.mTriangles.size(), mesh.mTriangles.size()) << belowEavesGu;
+        EXPECT_NEAR(AreaByColour(reaching)[ColourIndex("stone")], groundFloorM2, 0.01)
+            << belowEavesGu;
+    }
+    // One grid unit further down, the walls are cut there.
+    const FacadeMesh cut = coloured(kFacadeRoundingGu + 1);
+    EXPECT_GT(cut.mTriangles.size(), mesh.mTriangles.size());
+    EXPECT_NEAR(AreaByColour(cut)[ColourIndex("stone")],
+                groundFloorM2 - (36.0 * GuToMetres(kFacadeRoundingGu + 1)), 0.01);
 }
 
 TEST(WholeBuilding, StaysClosedButAtTheBottomOfItsWalls) {
