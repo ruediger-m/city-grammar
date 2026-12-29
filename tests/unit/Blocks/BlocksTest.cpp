@@ -5,6 +5,7 @@
 #include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Rules/Facts.hpp"
 #include "unit/Blocks/BentNet.hpp"
@@ -26,16 +27,20 @@ using CityGrammar::Detail::Block;
 using CityGrammar::Detail::Boolean;
 using CityGrammar::Detail::BooleanAreas;
 using CityGrammar::Detail::BooleanOperation;
+using CityGrammar::Detail::FindDefect;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::Int128;
+using CityGrammar::Detail::kRoundingGu;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::OffsetJoin;
 using CityGrammar::Detail::OffsetRings;
+using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::Street;
 using CityGrammar::Detail::StreetLand;
 using CityGrammar::Detail::ToDouble;
+using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
 using ExampleLayout::AtM;
 using ExampleLayout::RectangleHoleM;
@@ -71,6 +76,11 @@ std::vector<Rings> BlockAreas(const Layout& layout) {
 std::vector<Rings> BlocksOfDistrictZero(Layout layout) {
     AddBlocks(layout, 0);
     return BlockAreas(layout);
+}
+
+// The area of `area`, in square metres.
+double AreaSquareM(const Rings& area) {
+    return TwiceAreaToSquareMetres(TwiceSignedArea(area));
 }
 
 // Twice an area of whole square metres in square grid units, as TwiceSignedArea gives it.
@@ -145,6 +155,56 @@ TEST(Blocks, LeaveOutTheLandThatBlocksOfTheDistrictAlreadyTake) {
         {RectangleM(90, 70, 110, 90)},
     };
     EXPECT_EQ(std::vector<Rings>(blocks.begin() + 2, blocks.end()), expected);
+}
+
+TEST(Blocks, AHairBetweenAStreetAndAnAmenityJoinsNoBlocks) {
+    // The churchyard reaches from the street to the edge of the District and parts the land north
+    // of the street. Rounding moved the points of its south side a grid unit, as where Growth cuts
+    // it along a slanted street: up, which leaves a hair, or some up and some down, which crosses.
+    const std::int64_t southGu = MetresToGu(55.0);
+    const std::vector<std::vector<std::int64_t>> sides = {
+        {1, 1, 1, 1}, {1, -1, -1, 1}, {1, -1, 1, 1}};
+    for (const std::vector<std::int64_t>& offGu : sides) {
+        Layout layout =
+            OneDistrict({RectangleM(0, 0, 200, 100)}, {StreetM({AtM(0, 50), AtM(200, 50)}, 10.0)});
+        Ring churchyard;
+        for (std::size_t i = 0; i < offGu.size(); ++i) {
+            churchyard.push_back({.mEast = MetresToGu(80.0 + (static_cast<double>(i) * 10.0)),
+                                  .mNorth = southGu + offGu[i]});
+        }
+        churchyard.push_back(AtM(110, 100));
+        churchyard.push_back(AtM(80, 100));
+        layout.mBlocks.push_back(
+            {.mDistrict = 0, .mArea = {churchyard}, .mAmenity = AmenityKind::Church});
+        AddBlocks(layout, 0);
+        // The churchyard, then the land south of the street, west and east of the churchyard.
+        ASSERT_EQ(layout.mBlocks.size(), 4U);
+        EXPECT_EQ(layout.mBlocks[0].mArea, Rings{churchyard});
+        for (const Block& block : layout.mBlocks) {
+            for (const Ring& ring : block.mArea) {
+                EXPECT_FALSE(FindDefect(ring).has_value());
+            }
+        }
+        // A hair that joins nothing may stay: a grid unit along the 30 m of the south side.
+        EXPECT_NEAR(AreaSquareM(layout.mBlocks[1].mArea), 200.0 * 45.0, 0.03);
+        EXPECT_NEAR(AreaSquareM(layout.mBlocks[2].mArea), 80.0 * 45.0, 0.03);
+        EXPECT_NEAR(AreaSquareM(layout.mBlocks[3].mArea), 90.0 * 45.0, 0.03);
+    }
+}
+
+TEST(Blocks, AGapWiderThanRoundingStillJoinsABlock) {
+    // The churchyard lies 5 grid units off the street, more than kRoundingGu from both sides fills.
+    Layout layout =
+        OneDistrict({RectangleM(0, 0, 200, 100)}, {StreetM({AtM(0, 50), AtM(200, 50)}, 10.0)});
+    const std::int64_t southGu = MetresToGu(55.0) + (2 * kRoundingGu) + 1;
+    layout.mBlocks.push_back({.mDistrict = 0,
+                              .mArea = {{{.mEast = MetresToGu(80.0), .mNorth = southGu},
+                                         {.mEast = MetresToGu(110.0), .mNorth = southGu},
+                                         AtM(110, 100),
+                                         AtM(80, 100)}},
+                              .mAmenity = AmenityKind::Church});
+    AddBlocks(layout, 0);
+    EXPECT_EQ(layout.mBlocks.size(), 3U);
 }
 
 TEST(Blocks, ADistrictAroundAnotherGetsNoBlockInsideItAndLeavesItsBlocksAsTheyWere) {
