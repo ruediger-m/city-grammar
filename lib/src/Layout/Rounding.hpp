@@ -2,6 +2,8 @@
 
 #include "Geometry/Grid.hpp"
 
+#include <vector>
+
 // What rounding to the grid leaves where rings should meet exactly, as CheckLayout tells it, and
 // how to cut it off a ring.
 
@@ -27,5 +29,14 @@ namespace CityGrammar::Detail {
 /// tells it. At a loop that is more, or when Clipper2 fails, which on the grid is our bug, the ring
 /// stays as it is then, not simple. Precondition: every point lies within the grid limit.
 void CutRoundingLoops(Ring& ring);
+
+/// The parts into which land falls apart where its outline `ring`, counter-clockwise, meets itself,
+/// such as a tongue that hangs on it by a single point, which a union takes for one area: each a
+/// simple ring, counter-clockwise, in no order to rely on. A point where two edges cross is rounded
+/// to the grid. Loops with fewer than 3 points, or that run clockwise because rounding twists them,
+/// are left out. A simple ring is its only part. Where taking it apart never ends, which rounding
+/// could only bring about on a ring of loops a few grid units across, the ring that is left stays
+/// as it is, not simple. Precondition: every point lies within the grid limit.
+[[nodiscard]] std::vector<Ring> PartsWhereItMeetsItself(const Ring& ring);
 
 } // namespace CityGrammar::Detail
