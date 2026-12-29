@@ -5,6 +5,7 @@
 #include "Rules/Colours.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Facades/ExampleWalls.hpp"
+#include "unit/SpaceVectors.hpp"
 
 #include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Plan.hpp>
@@ -26,15 +27,20 @@
 #include <utility>
 #include <vector>
 
-// What the GLB tools of facades and churches share: reading the rules of an example, the materials
-// of the colours, areas of a picture, pictures of meshes from the front and the side, writing
-// files, and the frame of `main`. The tools beside the
-// tests use it, never the library. A failure throws, and RunTool ends the program with it.
+// What the GLB tools of facades, churches and whole Districts share: reading the rules of an
+// example, the materials of the colours, areas of a picture, pictures of meshes from the front, the
+// side or a camera, writing files, and the frame of `main`. The tools beside the tests use it,
+// never the library. A failure throws, and RunTool ends the program with it.
 namespace FacadeTools {
 
 using CityGrammar::Detail::GlbMaterial;
 using CityGrammar::Detail::GlbScene;
 using CityGrammar::Detail::RuleFile;
+using SpaceVectors::CrossOf;
+using SpaceVectors::DotOf;
+using SpaceVectors::Minus;
+using SpaceVectors::Space;
+using SpaceVectors::Unit;
 
 /// The Rule File with the rules `buildings` of the example called `name`. Throws on a mistake.
 inline RuleFile ReadExample(const std::string& name, std::string_view buildings) {
@@ -260,9 +266,6 @@ inline CityGrammar::PlanImage DrawSeen(const std::vector<Seen>& seen, double wes
     return image;
 }
 
-/// A point or a direction in space, in metres: x to the east, y up and z to the south.
-using Space = std::array<double, 3>;
-
 /// A camera that looks at a scene: from `mEye` along `mForward`, with `mRight` and `mUp`, all
 /// three of unit length and at right angles to each other. With `mPerspective`, what lies twice as
 /// far looks half as large, as to an eye, and a picture of it is in units of the distance ahead;
@@ -278,27 +281,11 @@ struct Camera {
 /// How near the eye of a camera with perspective a point may come and still be seen, in metres.
 inline constexpr double kNearestSeenM = 0.5;
 
-inline double DotOf(const Space& a, const Space& b) {
-    return (a[0] * b[0]) + (a[1] * b[1]) + (a[2] * b[2]);
-}
-
-inline Space Minus(const Space& a, const Space& b) {
-    return {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
-}
-
-/// The unit vector of `vector`.
-inline Space Unit(const Space& vector) {
-    const double length = std::sqrt(DotOf(vector, vector));
-    return {vector[0] / length, vector[1] / length, vector[2] / length};
-}
-
 /// A camera at `eye` that looks at `target`, level from side to side, with or without perspective.
 inline Camera LookingAt(const Space& eye, const Space& target, bool perspective) {
     const Space forward = Unit(Minus(target, eye));
     const Space right = Unit({-forward[2], 0.0, forward[0]});
-    const Space up{(right[1] * forward[2]) - (right[2] * forward[1]),
-                   (right[2] * forward[0]) - (right[0] * forward[2]),
-                   (right[0] * forward[1]) - (right[1] * forward[0])};
+    const Space up = CrossOf(right, forward);
     return {
         .mEye = eye, .mForward = forward, .mRight = right, .mUp = up, .mPerspective = perspective};
 }

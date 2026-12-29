@@ -129,7 +129,7 @@ bool FacesSouth(const BuildingObject& object) {
 double FrontArea(const FacadeMesh& mesh, std::string_view colour) {
     double area = 0.0;
     for (const CityGrammar::Detail::FacadePart& part : mesh.mParts) {
-        if (part.mColour != ObjectChecks::ColourOf(colour)) {
+        if (part.mColour != ObjectChecks::Colour(colour)) {
             continue;
         }
         for (std::size_t t = part.mFirstTriangle; t < part.mFirstTriangle + part.mTriangleCount;
@@ -498,7 +498,7 @@ TEST(HandMadeObjects, MakesTheWallAboveALowerNeighbourABareFireWall) {
                         for (const std::uint32_t index : object.mMesh.mTriangles[t]) {
                             const WholeDistricts::Space at = WholeDistricts::InPlace(
                                 object, object.mMesh.mPoints[index].mPosition);
-                            on = on && ObjectChecks::DistanceToSegment(at[0], at[2], a, b) < 0.005;
+                            on = on && ObjectChecks::DistanceOnGround(at, a, b) < 0.005;
                             between = between || (at[1] > neighbourM + 0.1 && at[1] < eavesM - 0.3);
                             highestM = std::max(highestM, at[1]);
                         }
@@ -510,7 +510,7 @@ TEST(HandMadeObjects, MakesTheWallAboveALowerNeighbourABareFireWall) {
                         if (!on || !out) {
                             continue;
                         }
-                        const bool fireWall = part.mColour == ObjectChecks::ColourOf("fire_wall");
+                        const bool fireWall = part.mColour == ObjectChecks::Colour("fire_wall");
                         if (between) {
                             EXPECT_TRUE(fireWall)
                                 << "net " << net << ", building " << object.mFootprints.front();

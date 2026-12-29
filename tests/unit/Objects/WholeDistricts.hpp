@@ -9,6 +9,7 @@
 #include "Placement/Placement.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Blocks/BentNet.hpp"
+#include "unit/SpaceVectors.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Result.hpp>
@@ -136,8 +137,7 @@ inline std::optional<Layout> Built(std::string_view kind, std::uint64_t net, con
     return layout;
 }
 
-/// A point or a direction in space, in metres: x to the east, y up and z to the south.
-using Space = std::array<double, 3>;
+using SpaceVectors::Space;
 
 /// A position of `object`'s mesh, or with `direction` a direction such as a normal, turned back
 /// from the object's front and, unless it is a direction, moved to its zero point: in metres from

@@ -6,7 +6,10 @@
 #include "Objects/BuildingObjects.hpp"
 #include "Rules/Colours.hpp"
 #include "Rules/RuleFile.hpp"
+#include "unit/Buildings/MeshChecks.hpp"
+#include "unit/Facades/LookChecks.hpp"
 #include "unit/Objects/WholeDistricts.hpp"
+#include "unit/SpaceVectors.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Result.hpp>
@@ -36,7 +39,13 @@ using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::RuleFile;
-using WholeDistricts::Space;
+using LookChecks::Colour;
+using LookChecks::HasColour;
+using SpaceVectors::CrossOf;
+using SpaceVectors::DotOf;
+using SpaceVectors::Minus;
+using SpaceVectors::Space;
+using SpaceVectors::SpaceOf;
 
 /// MakeBuildingObjects of `layout` with `files`, in `detail`.
 inline CityGrammar::Result<std::vector<BuildingObject>>
@@ -49,29 +58,11 @@ Objects(const Layout& layout, std::span<const RuleFile> files, LevelOfDetail det
         executor, sink);
 }
 
-/// The index in Colours() of the colour `name`.
-inline std::size_t ColourOf(std::string_view name) {
-    const auto colours = CityGrammar::Detail::Colours();
-    for (std::size_t i = 0; i < colours.size(); ++i) {
-        if (colours[i].mName == name) {
-            return i;
-        }
-    }
-    return colours.size();
-}
-
-/// Whether `mesh` has a part of the colour `name`.
-inline bool HasColour(const FacadeMesh& mesh, std::string_view name) {
-    return std::ranges::any_of(mesh.mParts, [&](const CityGrammar::Detail::FacadePart& part) {
-        return part.mColour == ColourOf(name);
-    });
-}
-
 /// The highest point of the parts of `mesh` of the colour `name`, in metres up, or none.
 inline std::optional<double> HighestOf(const FacadeMesh& mesh, std::string_view name) {
     std::optional<double> highest;
     for (const CityGrammar::Detail::FacadePart& part : mesh.mParts) {
-        if (part.mColour != ColourOf(name)) {
+        if (part.mColour != Colour(name)) {
             continue;
         }
         for (std::size_t i = part.mFirstPoint; i < part.mFirstPoint + part.mPointCount; ++i) {
@@ -96,33 +87,21 @@ inline bool OnTriangle(const FacadeMesh& mesh, const std::array<std::uint32_t, 3
                        const Space& point, double toleranceM) {
     std::array<Space, 3> corners{};
     for (std::size_t k = 0; k < 3; ++k) {
-        const auto& position = mesh.mPoints[triangle.at(k)].mPosition;
-        corners.at(k) = {static_cast<double>(position[0]), static_cast<double>(position[1]),
-                         static_cast<double>(position[2])};
+        corners.at(k) = SpaceOf(mesh.mPoints[triangle.at(k)].mPosition);
     }
-    const auto minus = [](const Space& a, const Space& b) {
-        return Space{a[0] - b[0], a[1] - b[1], a[2] - b[2]};
-    };
-    const auto cross = [](const Space& a, const Space& b) {
-        return Space{(a[1] * b[2]) - (a[2] * b[1]), (a[2] * b[0]) - (a[0] * b[2]),
-                     (a[0] * b[1]) - (a[1] * b[0])};
-    };
-    const auto dot = [](const Space& a, const Space& b) {
-        return (a[0] * b[0]) + (a[1] * b[1]) + (a[2] * b[2]);
-    };
-    const Space normal = cross(minus(corners[1], corners[0]), minus(corners[2], corners[0]));
-    const double length = std::sqrt(dot(normal, normal));
+    const Space normal = CrossOf(Minus(corners[1], corners[0]), Minus(corners[2], corners[0]));
+    const double length = std::sqrt(DotOf(normal, normal));
     if (!(length > 0.0)) {
         return false;
     }
-    if (std::abs(dot(normal, minus(point, corners[0]))) / length > toleranceM) {
+    if (std::abs(DotOf(normal, Minus(point, corners[0]))) / length > toleranceM) {
         return false;
     }
     // On the inner side of each edge, or within the tolerance of it.
     for (std::size_t k = 0; k < 3; ++k) {
-        const Space edge = minus(corners.at((k + 1) % 3), corners.at(k));
-        const double edgeLength = std::sqrt(dot(edge, edge));
-        const double side = dot(cross(edge, minus(point, corners.at(k))), normal) / length;
+        const Space edge = Minus(corners.at((k + 1) % 3), corners.at(k));
+        const double edgeLength = std::sqrt(DotOf(edge, edge));
+        const double side = DotOf(CrossOf(edge, Minus(point, corners.at(k))), normal) / length;
         if (edgeLength > 0.0 && side / edgeLength < -toleranceM) {
             return false;
         }
@@ -202,12 +181,8 @@ inline std::string ClosedFaultOf(const FacadeMesh& mesh) {
                 static_cast<double>(other[1]) > bottom) {
                 continue;
             }
-            const auto spaceOf = [](const std::array<float, 3>& position) {
-                return Space{static_cast<double>(position[0]), static_cast<double>(position[1]),
-                             static_cast<double>(position[2])};
-            };
-            const Space start = spaceOf(from);
-            const Space end = spaceOf(to);
+            const Space start = SpaceOf(from);
+            const Space end = SpaceOf(to);
             // Points along the side, each on some other triangle.
             bool covered = true;
             for (int step = 0; step <= 4 && covered; ++step) {
@@ -236,18 +211,12 @@ inline std::string ClosedFaultOf(const FacadeMesh& mesh) {
     return "";
 }
 
-// The distance from (east, south) to the segment from a to b, on the ground, in metres.
-inline double DistanceToSegment(double east, double south, const Space& a, const Space& b) {
-    const double alongEast = b[0] - a[0];
-    const double alongSouth = b[2] - a[2];
-    const double squared = (alongEast * alongEast) + (alongSouth * alongSouth);
-    double share = squared > 0.0
-                       ? (((east - a[0]) * alongEast) + ((south - a[2]) * alongSouth)) / squared
-                       : 0.0;
-    share = std::clamp(share, 0.0, 1.0);
-    const double dEast = east - (a[0] + (share * alongEast));
-    const double dSouth = south - (a[2] + (share * alongSouth));
-    return std::sqrt((dEast * dEast) + (dSouth * dSouth));
+/// The distance from `point` to the segment from `a` to `b`, seen from above, in metres.
+inline double DistanceOnGround(const Space& point, const Space& a, const Space& b) {
+    const auto ground = [](const Space& at) {
+        return MeshChecks::GroundPoint{.mEast = at[0], .mNorth = -at[2]};
+    };
+    return MeshChecks::DistanceToSegment(ground(point), ground(a), ground(b));
 }
 
 /// What is wrong with where the walls of `object`, made in the level WallsAndRoofs, stand, once
@@ -287,8 +256,7 @@ inline std::string WallsFaultOf(const Layout& layout, const BuildingObject& obje
             edges.emplace_back(corner, Space{CityGrammar::Detail::GuToMetres(next.mEast), bottomM,
                                              -CityGrammar::Detail::GuToMetres(next.mNorth)});
             const bool near = std::ranges::any_of(bottoms, [&](const auto& bottom) {
-                return DistanceToSegment(corner[0], corner[2], bottom.first, bottom.second) <=
-                       toleranceM;
+                return DistanceOnGround(corner, bottom.first, bottom.second) <= toleranceM;
             });
             if (!near) {
                 return "no wall stands on corner " + std::to_string(i) + " of Footprint " +
@@ -301,7 +269,7 @@ inline std::string WallsFaultOf(const Layout& layout, const BuildingObject& obje
             continue;
         }
         const bool onEdge = std::ranges::any_of(edges, [&](const auto& edge) {
-            return DistanceToSegment(point[0], point[2], edge.first, edge.second) <= toleranceM;
+            return DistanceOnGround(point, edge.first, edge.second) <= toleranceM;
         });
         if (!onEdge) {
             return "a point on the ground at " + std::to_string(point[0]) + ", " +
