@@ -536,6 +536,20 @@ TEST(ContemporaryBuildings, GivesEveryBuildingOfTheToolTheStoreysAndTheFloorThat
     EXPECT_EQ(setBack, 9U);
 }
 
+// MakeBuildingMesh asserts a slope above 0 for a flat roof too, which only builds with the asserts
+// on notice. This notices in every build.
+TEST(ContemporaryBuildings, GivesEveryBuildingOfTheToolASlopeAlsoUnderAFlatRoof) {
+    const std::optional<RuleFile> file = Shipped();
+    ASSERT_TRUE(file.has_value());
+    std::size_t flat = 0;
+    for (const Shown& shown : ContemporaryBuildings::All(*file)) {
+        EXPECT_GT(shown.mBuilding.mSlope, 0.0) << shown.mName;
+        flat += shown.mBuilding.mRoof == CityGrammar::Detail::RoofKind::Flat ? 1U : 0U;
+    }
+    // The apartments, the inner city, the garages, the school and the kindergarten.
+    EXPECT_EQ(flat, 23U);
+}
+
 // ---- Meshes
 
 TEST(ContemporaryBuildings, MakesEveryBuildingOfTheToolClosedWithOnlyGoodTrianglesInEveryLevel) {

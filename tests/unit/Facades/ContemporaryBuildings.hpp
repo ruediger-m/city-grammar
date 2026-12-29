@@ -163,8 +163,9 @@ inline Shown Make(const RuleFile& file, const Asked& asked, std::size_t index) {
         const Place place = AttemptPlace(index, attempt);
         const BuildingValues values = CityGrammar::Detail::WorkOutBuildingValues(
             file, kind, kSeed, placement, asked.mPart, place);
-        Building building =
-            ExampleBuildings::Make(outline, asked.mSides, values.mRoof, values.mRoofPitch);
+        // A flat roof has the pitch 0, but a Building always has a slope above 0.
+        const double slope = values.mRoofPitch > 0.0 ? values.mRoofPitch : 1.0;
+        Building building = ExampleBuildings::Make(outline, asked.mSides, values.mRoof, slope);
         building.mEavesM = values.mEavesHeightM;
         shown = Shown{.mName = asked.mName,
                       .mGroup = asked.mGroup,
