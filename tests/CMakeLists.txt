@@ -30,6 +30,7 @@ add_executable(
     unit/Facades/FaceMeshTest.cpp
     unit/Facades/GablesAndRoofTest.cpp
     unit/Facades/RoofSideTest.cpp
+    unit/Facades/WholeBuildingTest.cpp
     unit/Facades/WholeBuildings.hpp
     unit/Export/GlbChecks.hpp
     unit/Export/GlbChecksTest.cpp
@@ -203,9 +204,9 @@ target_include_directories(city-grammar-map PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(city-grammar-map PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-map)
 
-# Writes the buildings of the tests of gables and roofs into one GLB file, whole, to look at by
-# hand, and with `pictures` draws them from the front and the side as PNG files. With `time`, it
-# says how long the gables and roofs of 10,000 buildings take. Not a test:
+# Writes the buildings of the tests of whole buildings into one GLB file, each made whole, to look
+# at by hand, and with `pictures` draws them from the front and the side as PNG files. With `time`,
+# it says how long 10,000 tenements take, each made whole. Not a test:
 # city-grammar-whole-buildings-glb <file.glb> [pictures <beginning>] [time].
 add_executable(
     city-grammar-whole-buildings-glb tools/WholeBuildingsGlb.cpp tools/FacadeTools.hpp

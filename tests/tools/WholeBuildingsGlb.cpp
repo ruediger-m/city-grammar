@@ -1,17 +1,15 @@
-// Writes the buildings of tests/unit/Facades/WholeBuildings.hpp into one GLB file, whole, in their
-// colours: walls, roof, what stands on the walls, and what stands on the gables and the roof. The
-// level `full` stands in a row, and `simpler` in a row 30 m behind it. Not a test: run it by hand,
-// with the file to write as its argument.
+// Writes the buildings of tests/unit/Facades/WholeBuildings.hpp into one GLB file, each made whole
+// by MakeWholeBuilding: walls, roof, what stands on them, eaves, plinth and the turret of a town
+// hall, in their colours. The level `full` stands in a row, and `simpler` in a row 30 m behind it.
+// Not a test: run it by hand, with the file to write as its first argument.
 //
 //     out/build/linux/tests/city-grammar-whole-buildings-glb buildings.glb
 //
 // With `pictures` and a beginning of a path after the file, it also draws the buildings side by
 // side, with metres to the right and metres up, into PNG files: <beginning>-front-full.png and
-// <beginning>-front-simpler.png from the south, <beginning>-side-full.png and
-// <beginning>-side-simpler.png from the east, and <beginning>-front-before.png and
-// <beginning>-side-before.png in `full` without the gables and the roof's Shapes. With `time`, it
-// says how long the gables and roofs of 10,000 buildings of the ticket with 4 dormers and a chimney
-// take on one thread.
+// <beginning>-front-simpler.png from the south, and <beginning>-side-full.png and
+// <beginning>-side-simpler.png from the east. With `time`, it says how long 10,000 tenements with a
+// mansard take on one thread, each made whole, and how many triangles one has in each level.
 //
 //     out/build/linux/tests/city-grammar-whole-buildings-glb buildings.glb pictures /tmp/buildings
 //     time
@@ -19,7 +17,7 @@
 #include "Buildings/BuildingMesh.hpp"
 #include "Export/Glb.hpp"
 #include "Facades/Facade.hpp"
-#include "Facades/GablesAndRoof.hpp"
+#include "Facades/WholeBuilding.hpp"
 #include "Rules/Colours.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/RuleFile.hpp"
@@ -34,11 +32,8 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <exception>
-#include <fstream>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
@@ -49,19 +44,17 @@
 namespace {
 
 using CityGrammar::Detail::Building;
-using CityGrammar::Detail::BuildingMesh;
 using CityGrammar::Detail::Colours;
+using CityGrammar::Detail::Evaluator;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
-using CityGrammar::Detail::FacadeWall;
 using CityGrammar::Detail::GlbMesh;
 using CityGrammar::Detail::GlbPiece;
 using CityGrammar::Detail::GlbScene;
 using CityGrammar::Detail::LevelOfDetail;
-using CityGrammar::Detail::MeshPiece;
-using CityGrammar::Detail::MeshPoint;
-using CityGrammar::Detail::PieceKind;
 using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::WholeBuilding;
+using CityGrammar::Detail::WholeBuildingInput;
 using FacadeTools::View;
 using WholeBuildings::Example;
 
@@ -72,117 +65,49 @@ constexpr double kRowsApartM = 30.0;
 constexpr std::size_t kTimedBuildings = 10'000;
 constexpr std::int32_t kPicturePx = 2400;
 
-// One flat piece of a building, in one colour.
-struct Piece {
-    std::size_t mColour = 0;
-    std::vector<MeshPoint> mPoints;
-    std::vector<std::array<std::uint32_t, 3>> mTriangles;
-};
-
-// A building made of its example: its pieces in each level, and without what this tool shows new.
+// A building made of its example, in each level.
 struct MadeBuilding {
     Example mExample;
-    std::vector<Piece> mFull;
-    std::vector<Piece> mSimpler;
-    std::vector<Piece> mBefore;
+    FacadeMesh mFull;
+    FacadeMesh mSimpler;
 };
 
-RuleFile FileOf(const Example& example) {
-    return FacadeTools::ReadExample(example.mName, example.mBuildings);
-}
-
-// The colour of a piece of the building's mesh.
-std::size_t ColourOf(const Example& example, PieceKind kind) {
-    switch (kind) {
-    case PieceKind::FirstSlope:
-    case PieceKind::FlatRoof:
-        return example.mLook.mRoofColour;
-    case PieceKind::SecondSlope:
-    case PieceKind::Upright:
-        return example.mLook.mUpperRoofColour;
-    case PieceKind::WallBelowEaves:
-    case PieceKind::WallAboveEaves:
-    case PieceKind::Parapet:
-        break;
-    }
-    return example.mLook.mWallColour;
-}
-
-// Adds `part` of `mesh` as a piece of `colour`: a MeshPiece of a BuildingMesh, or a FacadePart of
-// a FacadeMesh, which both say where their points and triangles are.
-template <class Mesh, class Part>
-void AddPiece(std::size_t colour, const Mesh& mesh, const Part& part, std::vector<Piece>& pieces) {
-    Piece made{.mColour = colour, .mPoints = {}, .mTriangles = {}};
-    made.mPoints.assign(mesh.mPoints.begin() + static_cast<std::ptrdiff_t>(part.mFirstPoint),
-                        mesh.mPoints.begin() +
-                            static_cast<std::ptrdiff_t>(part.mFirstPoint + part.mPointCount));
-    for (std::size_t t = part.mFirstTriangle; t < part.mFirstTriangle + part.mTriangleCount; ++t) {
-        std::array<std::uint32_t, 3> triangle = mesh.mTriangles[t];
-        for (std::uint32_t& index : triangle) {
-            index -= static_cast<std::uint32_t>(part.mFirstPoint);
-        }
-        made.mTriangles.push_back(triangle);
-    }
-    pieces.push_back(std::move(made));
-}
-
-void AddBuilding(const Example& example, const BuildingMesh& mesh, std::vector<Piece>& pieces) {
-    for (const MeshPiece& piece : mesh.mPieces) {
-        AddPiece(ColourOf(example, piece.mKind), mesh, piece, pieces);
-    }
-}
-
-void AddFacade(const FacadeMesh& mesh, std::vector<Piece>& pieces) {
-    for (const FacadePart& part : mesh.mParts) {
-        AddPiece(part.mColour, mesh, part, pieces);
-    }
-}
-
-template <class T>
-T Checked(CityGrammar::Result<T> made, const std::string& name) {
+// What MakeWholeBuilding makes of `example` in `detail`, as the building numbered `number`, with
+// `evaluator`, which is one for the only District Kind of `file`.
+WholeBuilding Whole(const Example& example, const RuleFile& file, Evaluator& evaluator,
+                    LevelOfDetail detail, std::size_t number = 0) {
+    const WholeBuildingInput input{.mBuilding = example.mBuilding,
+                                   .mFacts = WholeBuildings::FactsOf(example),
+                                   .mPlace = WholeBuildings::BuildingPlace(number),
+                                   .mTownHallTurret = example.mTownHallTurret,
+                                   .mDetail = detail};
+    CityGrammar::Result<WholeBuilding> made =
+        CityGrammar::Detail::MakeWholeBuilding(input, evaluator, file.mDistrictKinds.at(0));
     if (!made) {
-        throw std::runtime_error(name + ": " + made.error().mMessage);
+        throw std::runtime_error(example.mName + ": " + made.error().mMessage);
     }
     return std::move(made).value();
 }
 
-// The pieces of `example` in `detail`: its walls and roof, what stands on its walls, and with
-// `withRoof` what stands on its gables and roof.
-std::vector<Piece> PiecesOf(const Example& example, const RuleFile& file, LevelOfDetail detail,
-                            bool withRoof) {
-    const Building& building = example.mBuilding;
-    const BuildingMesh mesh = CityGrammar::Detail::MakeBuildingMesh(building);
-    const auto facts = ExampleWalls::BuildingFacts(example.mHeights);
-    std::vector<Piece> pieces;
-    AddBuilding(example, mesh, pieces);
-    for (std::size_t edge = 0; edge < building.mOutline.size(); ++edge) {
-        const FacadeWall wall{.mStart = building.mOutline[edge],
-                              .mEnd = building.mOutline[(edge + 1) % building.mOutline.size()],
-                              .mZero = building.mZero,
-                              .mEavesM = building.mEavesM,
-                              .mSide = building.mSides[edge]};
-        AddFacade(Checked(ExampleWalls::FacadeOf(file, wall, facts, example.mLook, detail,
-                                                 ExampleWalls::WallPlace(edge)),
-                          example.mName),
-                  pieces);
+std::vector<Example> Examples() {
+    std::vector<Example> examples = WholeBuildings::All();
+    for (Example& example : WholeBuildings::More()) {
+        examples.push_back(std::move(example));
     }
-    if (withRoof) {
-        AddFacade(Checked(WholeBuildings::GablesAndRoofOf(file, building, mesh, facts,
-                                                          example.mLook, detail),
-                          example.mName),
-                  pieces);
-    }
-    return pieces;
+    return examples;
 }
 
 std::vector<MadeBuilding> MakeBuildings() {
     std::vector<MadeBuilding> buildings;
-    for (const Example& example : WholeBuildings::All()) {
-        const RuleFile file = FileOf(example);
-        buildings.push_back({.mExample = example,
-                             .mFull = PiecesOf(example, file, LevelOfDetail::Full, true),
-                             .mSimpler = PiecesOf(example, file, LevelOfDetail::Simpler, true),
-                             .mBefore = PiecesOf(example, file, LevelOfDetail::Full, false)});
+    for (const Example& example : Examples()) {
+        const RuleFile file =
+            FacadeTools::ReadExample(example.mName, WholeBuildings::RulesOf(example));
+        Evaluator full(file, 0, ExampleWalls::kSeed);
+        Evaluator simpler(file, 0, ExampleWalls::kSeed);
+        buildings.push_back(
+            {.mExample = example,
+             .mFull = Whole(example, file, full, LevelOfDetail::Full).mMesh,
+             .mSimpler = Whole(example, file, simpler, LevelOfDetail::Simpler).mMesh});
     }
     return buildings;
 }
@@ -198,24 +123,18 @@ std::pair<double, double> SizeOf(const Building& building) {
     return {east, north};
 }
 
-GlbMesh MeshOf(const std::string& name, const std::vector<Piece>& pieces) {
-    GlbMesh mesh{.mName = name};
-    for (const Piece& piece : pieces) {
-        const auto first = static_cast<std::uint32_t>(mesh.mPoints.size());
-        mesh.mPieces.push_back(GlbPiece{.mFirstPoint = mesh.mPoints.size(),
-                                        .mPointCount = piece.mPoints.size(),
-                                        .mFirstTriangle = mesh.mTriangles.size(),
-                                        .mTriangleCount = piece.mTriangles.size(),
-                                        .mMaterial = piece.mColour});
-        mesh.mPoints.insert(mesh.mPoints.end(), piece.mPoints.begin(), piece.mPoints.end());
-        for (std::array<std::uint32_t, 3> triangle : piece.mTriangles) {
-            for (std::uint32_t& index : triangle) {
-                index += first;
-            }
-            mesh.mTriangles.push_back(triangle);
-        }
+GlbMesh MeshOf(const std::string& name, const FacadeMesh& mesh) {
+    GlbMesh glb{.mName = name};
+    glb.mPoints = mesh.mPoints;
+    glb.mTriangles = mesh.mTriangles;
+    for (const FacadePart& part : mesh.mParts) {
+        glb.mPieces.push_back(GlbPiece{.mFirstPoint = part.mFirstPoint,
+                                       .mPointCount = part.mPointCount,
+                                       .mFirstTriangle = part.mFirstTriangle,
+                                       .mTriangleCount = part.mTriangleCount,
+                                       .mMaterial = part.mColour});
     }
-    return mesh;
+    return glb;
 }
 
 GlbScene SceneOf(const std::vector<MadeBuilding>& buildings) {
@@ -243,19 +162,22 @@ GlbScene SceneOf(const std::vector<MadeBuilding>& buildings) {
 // The buildings side by side, as `view` sees them, with metres to the right and up, drawn as
 // FacadeTools::DrawSeen draws.
 CityGrammar::PlanImage PictureOf(const std::vector<MadeBuilding>& buildings, View view,
-                                 const std::vector<Piece> MadeBuilding::* pieces) {
+                                 FacadeMesh MadeBuilding::* level) {
     std::vector<FacadeTools::Seen> seen;
     double offsetM = 0.0;
     double highestM = 0.0;
     for (const MadeBuilding& building : buildings) {
         const auto [widthM, depthM] = SizeOf(building.mExample.mBuilding);
-        for (const Piece& piece : building.*pieces) {
-            for (const auto& triangle : piece.mTriangles) {
+        const FacadeMesh& mesh = building.*level;
+        for (const FacadePart& part : mesh.mParts) {
+            for (std::size_t t = part.mFirstTriangle; t < part.mFirstTriangle + part.mTriangleCount;
+                 ++t) {
+                const auto& triangle = mesh.mTriangles[t];
                 const std::optional<double> highM = FacadeTools::See(
                     view, offsetM,
-                    {piece.mPoints[triangle[0]].mPosition, piece.mPoints[triangle[1]].mPosition,
-                     piece.mPoints[triangle[2]].mPosition},
-                    piece.mPoints[triangle[0]].mNormal, Colours()[piece.mColour].mRgb, seen);
+                    {mesh.mPoints[triangle[0]].mPosition, mesh.mPoints[triangle[1]].mPosition,
+                     mesh.mPoints[triangle[2]].mPosition},
+                    mesh.mPoints[triangle[0]].mNormal, Colours()[part.mColour].mRgb, seen);
                 highestM = std::max(highestM, highM.value_or(highestM));
             }
         }
@@ -264,32 +186,31 @@ CityGrammar::PlanImage PictureOf(const std::vector<MadeBuilding>& buildings, Vie
     return FacadeTools::DrawSeen(seen, -kGapM / 2.0, -1.0, offsetM, highestM + 2.0, kPicturePx);
 }
 
-// Makes the gables and roofs of 10,000 buildings of the ticket with 4 dormers at the street and a
-// chimney behind, each with an Evaluator of its own as each building would have, and says how long
-// that took. The mesh of the walls and the roof is made once, before the clock starts.
+// Makes 10,000 tenements with a mansard whole in the level `full`, each as a building of its own
+// with an Evaluator of its own, as each building of a Settlement would have, and says how long that
+// took and how many triangles one has in each level.
 void TimeBuildings() {
-    const Example example{.mName = "building of the ticket",
-                          .mBuilding = WholeBuildings::TicketBuilding(1.05),
-                          .mBuildings = WholeBuildings::DormersAndChimney(),
-                          .mHeights = WholeBuildings::TicketHeights(),
-                          .mLook = ExampleWalls::Look()};
-    const RuleFile file = FileOf(example);
-    const BuildingMesh mesh = CityGrammar::Detail::MakeBuildingMesh(example.mBuilding);
-    const auto facts = ExampleWalls::BuildingFacts(example.mHeights);
+    const Example example = WholeBuildings::All().front();
+    const RuleFile file = FacadeTools::ReadExample(example.mName, WholeBuildings::RulesOf(example));
     std::size_t triangles = 0;
     const auto start = std::chrono::steady_clock::now();
     for (std::size_t i = 0; i < kTimedBuildings; ++i) {
-        CityGrammar::Detail::Evaluator evaluator(file, 0, ExampleWalls::kSeed);
-        const CityGrammar::Result<FacadeMesh> made = CityGrammar::Detail::MakeGablesAndRoof(
-            example.mBuilding, mesh, evaluator, file.mDistrictKinds.at(0), facts, example.mLook,
-            WholeBuildings::BuildingPlace(i), LevelOfDetail::Full);
-        triangles += made ? made->mTriangles.size() : 0;
+        Evaluator evaluator(file, 0, ExampleWalls::kSeed);
+        triangles +=
+            Whole(example, file, evaluator, LevelOfDetail::Full, i).mMesh.mTriangles.size();
     }
     const auto end = std::chrono::steady_clock::now();
     const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
-    std::cout << "Made the gables and roofs of " << kTimedBuildings
-              << " buildings of the ticket with 4 dormers and a chimney, with " << triangles
+    std::cout << "Made " << kTimedBuildings << " tenements with a mansard whole, with " << triangles
               << " triangles, in " << milliseconds.count() << " ms on one thread\n";
+    for (const auto& [detail, name] :
+         {std::pair{LevelOfDetail::Full, "full"}, std::pair{LevelOfDetail::Simpler, "simpler"},
+          std::pair{LevelOfDetail::WallsAndRoofs, "walls_and_roofs"}}) {
+        Evaluator evaluator(file, 0, ExampleWalls::kSeed);
+        std::cout << "One tenement in " << name << ": "
+                  << Whole(example, file, evaluator, detail).mMesh.mTriangles.size()
+                  << " triangles\n";
+    }
 }
 
 int Run(const std::vector<std::string>& arguments) {
@@ -303,8 +224,6 @@ int Run(const std::vector<std::string>& arguments) {
             const std::string& beginning = arguments[++i];
             for (const auto& [view, name] :
                  {std::pair{View::Front, "-front"}, std::pair{View::Side, "-side"}}) {
-                FacadeTools::WritePng(PictureOf(buildings, view, &MadeBuilding::mBefore),
-                                      beginning + name + "-before.png");
                 FacadeTools::WritePng(PictureOf(buildings, view, &MadeBuilding::mFull),
                                       beginning + name + "-full.png");
                 FacadeTools::WritePng(PictureOf(buildings, view, &MadeBuilding::mSimpler),

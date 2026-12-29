@@ -52,6 +52,8 @@ target_sources(
         src/Facades/Turret.hpp
         src/Facades/WallFrame.cpp
         src/Facades/WallFrame.hpp
+        src/Facades/WholeBuilding.cpp
+        src/Facades/WholeBuilding.hpp
         src/Geometry/Bounds.cpp
         src/Geometry/Bounds.hpp
         src/Geometry/Clipper.cpp
