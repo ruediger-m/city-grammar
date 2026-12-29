@@ -27,8 +27,8 @@ from pathlib import Path
 
 PROGRAMS = "city-grammar-*-glb"
 
-# What the checker may find without failing: its code, the beginning of its place in the file's JSON,
-# and why that is all right for us. An error is never all right. The codes are in
+# What the checker may find without failing: its code, how its place in the file's JSON begins, and
+# why that is all right for us. An error is never all right. The codes are in
 # https://github.com/KhronosGroup/glTF-Validator/blob/main/ISSUES.md.
 ACCEPTED: dict[tuple[str, str], str] = {
     # Only for materials: an unused mesh, accessor or part of the buffer is a mistake of the writer.
