@@ -151,6 +151,21 @@ std::pair<std::size_t, std::size_t> DormersOf(const FacadeMesh& mesh, const Show
     return {street, courtyard};
 }
 
+// The length of the cornice of `heightM` whose top lies at `topM`, over its pieces on the wall
+// that looks south. A face no longer than the cornice is deep is the end of a piece on a side wall.
+double CorniceLengthM(const FacadeMesh& mesh, double heightM, double topM) {
+    constexpr double kToleranceM = 0.01;
+    double lengthM = 0.0;
+    for (const EraBuildingChecks::Seen& face : SouthFacesOf(mesh, Colour("light_trim"))) {
+        const double faceM = face.mRightM - face.mLeftM;
+        if (faceM > heightM + kToleranceM && std::abs(face.mTopM - topM) < kToleranceM &&
+            std::abs(face.mTopM - face.mBottomM - heightM) < kToleranceM) {
+            lengthM += faceM;
+        }
+    }
+    return lengthM;
+}
+
 // The colours of the tables of the ticket, each with its weight.
 using Table = std::map<std::string, double>;
 const Table kTenementWalls = {{"ochre", 4}, {"sand", 4}, {"cream", 3}, {"brick", 3},
@@ -514,6 +529,72 @@ TEST(GruenderzeitBuildings, GivesTheWingsOfACourtTwoChimneysInEachDistrictKind) 
         const std::optional<FacadeMesh> mesh = Made(*file, shown, LevelOfDetail::Simpler);
         ASSERT_TRUE(mesh.has_value());
         EXPECT_EQ(ChimneysOf(*mesh), 2U) << kind;
+    }
+}
+
+// A villa has two chimneys whatever its width and its depth, also where they differ by only 0.5 m
+// and its ridge is as short.
+TEST(GruenderzeitBuildings, GivesAFreeVillaOfEveryWidthAndDepthTwoChimneys) {
+    const std::optional<RuleFile> file = Shipped();
+    ASSERT_TRUE(file.has_value());
+    for (const double widthM : {12.0, 13.5, 15.0, 17.0}) {
+        for (const double depthM : {11.0, 12.5, 14.0, 16.0}) {
+            for (const RoofKind roof : {RoofKind::Hipped, RoofKind::Mansard}) {
+                const Shown villa =
+                    GruenderzeitBuildings::MakeOnLot(*file,
+                                                     {.mName = "villa",
+                                                      .mKind = "villas",
+                                                      .mWidthM = widthM,
+                                                      .mDepthM = depthM,
+                                                      .mSides = ExampleBuildings::StreetFirst(4),
+                                                      .mRoof = roof,
+                                                      .mRank = "small_town"},
+                                                     0);
+                const std::optional<FacadeMesh> mesh = Made(*file, villa, LevelOfDetail::Simpler);
+                ASSERT_TRUE(mesh.has_value());
+                EXPECT_EQ(ChimneysOf(*mesh), 2U)
+                    << widthM << " x " << depthM << " m, "
+                    << (roof == RoofKind::Hipped ? "hipped" : "mansard");
+            }
+        }
+    }
+}
+
+// ---- Cornices
+
+// The cornice of a tenement runs along the whole wall at the street, also above its bays.
+TEST(GruenderzeitBuildings, RunsTheCorniceOfATenementAlongTheWholeFrontAboveItsBays) {
+    const std::optional<RuleFile> file = Shipped();
+    ASSERT_TRUE(file.has_value());
+    std::size_t withBays = 0;
+    for (std::size_t number = 0; number < 40; ++number) {
+        const Shown front = Front(*file, "tenements", number, 4);
+        const std::optional<FacadeMesh> mesh = Made(*file, front, LevelOfDetail::Simpler);
+        ASSERT_TRUE(mesh.has_value());
+        withBays += HasBay(*mesh) ? 1U : 0U;
+        EXPECT_NEAR(CorniceLengthM(*mesh, 0.45, front.mBuilding.mEavesM), WidthOf("tenements"),
+                    0.01)
+            << number;
+    }
+    EXPECT_GT(withBays, 5U);
+}
+
+// The cornice of a villa lies right under the eaves of a mansard, and under the hipped roof, which
+// hangs down past the wall, rather than in it. The bay takes its place.
+TEST(GruenderzeitBuildings, KeepsTheCorniceOfAVillaBelowItsHippedRoof) {
+    const std::optional<RuleFile> file = Shipped();
+    ASSERT_TRUE(file.has_value());
+    constexpr double kBayM = 2.9;
+    for (std::size_t number = 0; number < 4; ++number) {
+        SCOPED_TRACE(number);
+        const Shown villa = Front(*file, "villas", number, 2);
+        const std::optional<FacadeMesh> mesh = Made(*file, villa, LevelOfDetail::Simpler);
+        ASSERT_TRUE(mesh.has_value());
+        const double eavesM = villa.mBuilding.mEavesM;
+        const bool hipped = villa.mBuilding.mRoof == RoofKind::Hipped;
+        const double lengthM = WidthOf("villas") - kBayM;
+        EXPECT_NEAR(CorniceLengthM(*mesh, 0.3, eavesM), hipped ? 0.0 : lengthM, 0.01);
+        EXPECT_NEAR(CorniceLengthM(*mesh, 0.3, eavesM - 0.3), hipped ? lengthM : 0.0, 0.01);
     }
 }
 

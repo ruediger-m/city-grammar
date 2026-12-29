@@ -144,8 +144,8 @@ StreetGroundFloor = [
 # Above the ground floor the wall is cut into upright columns, one for each window, so that the bays
 # and balconies stand in line with the windows. A wall of 15 m or more has two bays, near its ends.
 UpperFront = [
-  { when = "bays is yes", do = "across { 2.7: Column | 2.9: Bay | at least 3.8: Columns | 2.9: Bay | 2.7: Column }" },
-  { when = "bays is yes", do = "across { at least 2: Columns | 2.9: Bay | at least 2: Columns }" },
+  { when = "bays is yes", do = "across { 2.7: Column | 2.9: BayColumn | at least 3.8: Columns | 2.9: BayColumn | 2.7: Column }" },
+  { when = "bays is yes", do = "across { at least 2: Columns | 2.9: BayColumn | at least 2: Columns }" },
   # Balconies in the second and the third storey, at the second window from each end of a wall
   # longer than 14 m.
   { when = "bays is no and balconies is yes and building.storeys >= 3", do = "across { 2.7: Column | 2.7: BalconyColumn | at least 3.3: Columns | 2.7: BalconyColumn | 2.7: Column }" },
@@ -153,6 +153,8 @@ UpperFront = [
 ]
 Columns = [ { do = "across { repeat 2.7: Column }" }, { do = "Column" } ]
 Column = "up { rest: Floors | 0.45: Cornice }"
+# The wall above the top storey leaves room for the cornice to run on above a bay.
+BayColumn = "up { rest: Bay | 0.45: Cornice }"
 BalconyColumn = "up { rest: BalconyFloors | 0.45: Cornice }"
 BalconyFloors = [
   { do = "up { repeat building.storey_height: BalconyFloor | rest: BalconyFloor }" },
@@ -638,12 +640,14 @@ CourtSide  = [
 StreetWall = [
   { when = "not building.amenity is none", do = "PublicFront" },
   { when = "building.part is side_wing or building.part is rear_building", do = "PlainWall" },
+  { when = "building.storeys < 2 and building.roof is hipped", do = "up { rest: StreetGroundFloor | 0.3: Cornice | 0.3: Plain }" },
   { when = "building.storeys < 2", do = "up { rest: StreetGroundFloor | 0.3: Cornice }" },
   { do = "up { building.base_height + building.ground_floor_height: BandedGroundFloor | rest: UpperFront }" },
 ]
 CourtyardWall = [
   { when = "not building.amenity is none", do = "up { building.base_height + building.ground_floor_height: PublicWindows | rest: PublicFloors }" },
   { when = "building.part is side_wing or building.part is rear_building", do = "PlainWall" },
+  { when = "building.storeys < 2 and building.roof is hipped", do = "up { rest: Windows | 0.3: Cornice | 0.3: Plain }" },
   { when = "building.storeys < 2", do = "up { rest: Windows | 0.3: Cornice }" },
   { do = "up { building.base_height + building.ground_floor_height: BandedWindows | rest: Columns }" },
 ]
@@ -665,7 +669,13 @@ UpperFront = [
   { do = "Columns" },
 ]
 Columns = [ { do = "across { repeat 2.7: Column }" }, { do = "Column" } ]
-Column = "up { rest: Floors | 0.3: Cornice }"
+# A hipped roof hangs down 0.45 m past the wall, so the cornice lies lower there: right under the
+# eaves it would stick out through the roof. A storey lower than that of a villa has no room for it
+# there above its window.
+Column = [
+  { when = "building.roof is hipped and building.storey_height > 3.55", do = "up { rest: Floors | 0.3: Cornice | 0.3: Plain }" },
+  { do = "up { rest: Floors | 0.3: Cornice }" },
+]
 
 # The storeys above the ground floor. The last, shorter piece is the top storey under a cornice, or
 # the wall above the top storey.
@@ -727,9 +737,11 @@ Dormers = [
 ]
 # A villa stands free, so its roof has four sides: only the two longest get a chimney. The wings of
 # a court stand between its Main Building and its rear building, so only their short sides are free.
+# The width and the depth of a villa differ by 0.5 m or more, so its long sides are at least 0.4 m
+# longer than its depth.
 ChimneyRow = [
   { when = "building.part is side_wing", do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
-  { do = "across { at least building.depth / 2 - 0.2: Plain | 1: Chimney | at least building.depth / 2 - 0.2: Plain }" },
+  { do = "across { at least building.depth / 2 - 0.3: Plain | 1: Chimney | at least building.depth / 2 - 0.3: Plain }" },
 ]
 
 wall_colour = [
