@@ -73,6 +73,7 @@ add_executable(
     unit/Growth/PhasesTest.cpp
     unit/Growth/StreetNetTest.cpp
     unit/HashTest.cpp
+    unit/Layout/EraNets.hpp
     unit/Layout/ExampleLayout.hpp
     unit/Layout/ExampleLayoutTest.cpp
     unit/Layout/LayoutCheckTest.cpp
@@ -82,6 +83,7 @@ add_executable(
     unit/Layout/RoundingTest.cpp
     unit/Layout/StoreysCheckTest.cpp
     unit/Layout/StreetLandTest.cpp
+    unit/Layout/WhatIsHereTest.cpp
     unit/LegendTest.cpp
     unit/LogTest.cpp
     unit/Lots/LotChecks.hpp
@@ -280,6 +282,16 @@ target_compile_definitions(
 )
 target_link_libraries(city-grammar-placement-speed PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-placement-speed)
+
+# Says how long one call of FindWhatIsHere takes on a Layout of 5,000 Main Buildings. Not a test:
+# city-grammar-what-is-here-speed.
+add_executable(
+    city-grammar-what-is-here-speed speed/WhatIsHereSpeed.cpp unit/Blocks/BentNet.hpp
+        unit/Layout/EraNets.hpp
+)
+target_include_directories(city-grammar-what-is-here-speed PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-what-is-here-speed PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-what-is-here-speed)
 
 # Writes the buildings of the tests of eaves, plinths and floors that are set back into one GLB
 # file, whole, to look at by hand, and with `pictures` draws them from the front and the side as PNG
