@@ -7,6 +7,7 @@
 #include "Geometry/Rings.hpp"
 #include "Growth/CentreForms.hpp"
 #include "Growth/Directions.hpp"
+#include "Growth/Growth.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 #include "Layout/StreetLand.hpp"
@@ -135,6 +136,19 @@ std::optional<bool> BlocksFit(std::span<const Street> streets, const Rings& outl
         return std::nullopt;
     }
     return std::ranges::none_of(*blocks, [](const Rings& block) { return IsBlockTooLarge(block); });
+}
+
+std::optional<Rings> CloseOutline(const Rings& covered) {
+    const std::int64_t closingGu = MetresToGu(kOutlineClosingM);
+    const std::optional<Rings> grown = OffsetRings(covered, closingGu, OffsetJoin::Mitre);
+    if (!grown) {
+        return std::nullopt;
+    }
+    const std::optional<Rings> closed = OffsetRings(*grown, -closingGu, OffsetJoin::Mitre);
+    if (!closed) {
+        return std::nullopt;
+    }
+    return Largest(BooleanAreas(BooleanOperation::Union, *closed, {}));
 }
 
 std::optional<bool> KeepsClear(const Ring& ring, const Rings& streetLand) {

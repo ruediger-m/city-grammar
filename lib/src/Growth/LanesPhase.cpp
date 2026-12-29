@@ -678,16 +678,7 @@ private:
                 return std::nullopt;
             }
         }
-        const std::int64_t closingGu = MetresToGu(kOutlineClosingM);
-        const std::optional<Rings> grown = OffsetRings(*covered, closingGu, OffsetJoin::Mitre);
-        if (!grown) {
-            return std::nullopt;
-        }
-        const std::optional<Rings> closed = OffsetRings(*grown, -closingGu, OffsetJoin::Mitre);
-        if (!closed) {
-            return std::nullopt;
-        }
-        return Largest(BooleanAreas(BooleanOperation::Union, *closed, {}));
+        return CloseOutline(*covered);
     }
 
     const LanesValues& mValues;

@@ -77,6 +77,11 @@ private:
 [[nodiscard]] std::optional<bool> BlocksFit(std::span<const Street> streets, const Rings& outline,
                                             std::span<const Rings* const> amenities);
 
+/// A District's outline from `covered`, the land its streets and Amenities cover: grown by
+/// kOutlineClosingM and shrunk back by as much, which fills the gaps up to twice that wide, and of
+/// what is left the largest area; std::nullopt when Clipper2 failed.
+[[nodiscard]] std::optional<Rings> CloseOutline(const Rings& covered);
+
 /// Where `ring` lies against the land of the streets: whether it keeps clear of it; std::nullopt
 /// when Clipper2 failed.
 [[nodiscard]] std::optional<bool> KeepsClear(const Ring& ring, const Rings& streetLand);
