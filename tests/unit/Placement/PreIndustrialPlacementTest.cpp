@@ -12,12 +12,15 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <format>
 #include <map>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -47,6 +50,7 @@ using PlacementChecks::DepthM;
 using PlacementChecks::ExpectSamePlacement;
 using PlacementChecks::Place;
 using PlacementChecks::WidthM;
+using RuleFileChecks::ReadBuiltIn;
 using RuleFileChecks::ReadBuiltInOfEra;
 using RuleFileChecks::ReadBuiltInWithAndWithoutBuildings;
 using RuleFileChecks::ReadTestRules;
@@ -81,6 +85,27 @@ double DepthOfAllM(const std::vector<Footprint>& footprints) {
         corners.insert(corners.end(), footprint.mOutline.begin(), footprint.mOutline.end());
     }
     return corners.empty() ? 0.0 : DepthM(corners);
+}
+
+// `text`, a Rule File, with `tower_height` and `tower_top` taken out of each line that has them,
+// each key with what it gives and the comma before it.
+std::string WithoutTowerKeys(std::string_view text) {
+    std::istringstream lines{std::string(text)};
+    std::string kept;
+    for (std::string line; std::getline(lines, line);) {
+        for (const std::string_view key : {", tower_top = \"", ", tower_height = "}) {
+            const std::size_t from = line.find(key);
+            if (from == std::string::npos) {
+                continue;
+            }
+            // A share list ends at its closing quote, a number at the next comma or brace.
+            const std::size_t to = key.ends_with('"') ? line.find('"', from + key.size()) + 1
+                                                      : line.find_first_of(",}", from + key.size());
+            line.erase(from, to - from);
+        }
+        kept += line + "\n";
+    }
+    return kept;
 }
 
 } // namespace
@@ -268,4 +293,36 @@ TEST(PreIndustrialPlacement, PlacesTheSameWithAndWithoutTheSectionsOfBuildings) 
         }
     }
     EXPECT_GE(ExpectSamePlacement(files->mWith, files->mWithout, layouts, settings), 500U);
+}
+
+TEST(PreIndustrialPlacement, RaisesTheTowerOfAChurchToTheTowerHeightOfItsDistrictKind) {
+    const auto builtIn = std::ranges::find(CityGrammar::BuiltInRuleFiles(), "Pre-industrial",
+                                           &CityGrammar::BuiltInRuleFile::mEra);
+    ASSERT_NE(builtIn, CityGrammar::BuiltInRuleFiles().end());
+    const std::optional<RuleFile> file = ReadBuiltIn(*builtIn);
+    ASSERT_TRUE(file.has_value());
+    const std::string withoutText = WithoutTowerKeys(builtIn->mText);
+    ASSERT_EQ(withoutText.find("tower_height ="), std::string::npos);
+    ASSERT_EQ(withoutText.find("tower_top ="), std::string::npos);
+    const CityGrammar::Result<RuleFile> without = ReadRuleFile(withoutText);
+    ASSERT_TRUE(without.has_value()) << without.error().mMessage << " at " << without.error().mLine;
+    for (const auto& [kind, rank, towerM] :
+         {std::tuple{"village", "village", 14.5}, std::tuple{"grown_town", "small_town", 30.0}}) {
+        SCOPED_TRACE(kind);
+        const Layout layout = AmenityLot(kind, AmenityKind::Church, 40, 60);
+        const LotPlacement with = Place(layout, 0, *file, Settings(3, rank));
+        const LotPlacement plain = Place(layout, 0, *without, Settings(3, rank));
+        ASSERT_GE(with.mFootprints.size(), 2U);
+        ASSERT_EQ(with.mFootprints.size(), plain.mFootprints.size());
+        // The tower, the second Footprint, has its walls as high as `tower_height` says, where
+        // without it they are twice as high as the nave's.
+        EXPECT_LE(std::abs(with.mFootprints[1].mEavesHeightGu - MetresToGu(towerM)), 1);
+        EXPECT_EQ(plain.mFootprints[1].mEavesHeightGu, 2 * plain.mFootprints[0].mEavesHeightGu);
+        // Everything else stays as it is.
+        std::vector<Footprint> expected = plain.mFootprints;
+        expected[1].mEavesHeightGu = with.mFootprints[1].mEavesHeightGu;
+        EXPECT_EQ(with.mFootprints, expected);
+        EXPECT_EQ(with.mOpenLand, plain.mOpenLand);
+        EXPECT_EQ(with.mWalls, plain.mWalls);
+    }
 }
