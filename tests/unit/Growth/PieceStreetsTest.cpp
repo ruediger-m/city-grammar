@@ -515,6 +515,29 @@ TEST(CutInTwo, MakesTheGreenAxisAsWideAsGreenAxisAndLeansItByAxisLean) {
     }
 }
 
+TEST(CutInTwo, LetsChanceDecideWhichSideOfTheGreenAxisGetsOneBlockMore) {
+    // A rectangle of 600 by 400 m is 5 Blocks long for both District Kinds: the axis lies about
+    // two Blocks from one end and three from the other.
+    const StreetPiece piece = Rectangle(600.0, 400.0, 12.0);
+    for (const std::size_t kind : {3U, 4U}) {
+        const Kind& of = kKinds[kind];
+        SCOPED_TRACE(of.mName);
+        std::size_t west = 0;
+        std::size_t east = 0;
+        for (std::uint64_t seed = 0; seed < 100; ++seed) {
+            const PieceStreets laidOut = LayOut(of, piece, kEast, seed, true);
+            ASSERT_TRUE(laidOut.mGreenAxis.has_value());
+            const Street& axis = laidOut.mStreets[*laidOut.mGreenAxis];
+            const double middleM = (ToMetres(axis.mCentreLine.front()).mEastM +
+                                    ToMetres(axis.mCentreLine.back()).mEastM) /
+                                   2.0;
+            (middleM < 300.0 ? west : east) += 1;
+        }
+        EXPECT_GE(west, 30U);
+        EXPECT_GE(east, 30U);
+    }
+}
+
 // ---- Older streets
 
 namespace {

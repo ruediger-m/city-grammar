@@ -99,10 +99,9 @@ private:
         const Direction normal = cutsLength ? mLong : across;
         const std::uint64_t number = part.mNumber;
 
+        // Blocks is at least 2 here, so each side gets at least one, the green axis's too.
         std::size_t before = blocks / 2;
-        if (axis) {
-            before = std::max<std::size_t>(1, (blocks + 1) / 2);
-        } else if (blocks % 2 == 1 && PieceRandom(mKey, PieceRoll::CutOdd, number) >= 0.5) {
+        if (blocks % 2 == 1 && PieceRandom(mKey, PieceRoll::CutOdd, number) >= 0.5) {
             before = (blocks + 1) / 2;
         }
         const double stepM = (extent.mLargestM - extent.mLeastM) / static_cast<double>(blocks);
