@@ -258,8 +258,9 @@ struct PlanImage {
 ///
 /// Returns `ErrorCode::FileWriteFailed` when the picture is smaller than 1 × 1 pixels or doesn't
 /// hold `mWidth × mHeight` of them, and `ErrorCode::OutOfRange` when the name of an origin value
-/// breaks the rules of OriginValue or its value isn't valid UTF-8, with a sentence that says which
-/// one.
+/// isn't 1 to 79 characters of printable ASCII, has a space at either end or two spaces in a row,
+/// or its value isn't valid UTF-8, with a sentence that says which one. A value may hold line
+/// breaks and may be empty.
 [[nodiscard]] Result<std::vector<std::uint8_t>>
 EncodePng(const PlanImage& image, std::span<const OriginValue> originValues = {}) noexcept;
 
@@ -288,8 +289,10 @@ EncodePng(const PlanImage& image, std::span<const OriginValue> originValues = {}
 ///
 /// Returns `ErrorCode::FileWriteFailed` when the Plan or `sizePx` breaks RasterisePlan's
 /// preconditions, or when the shapes of a layer stand in two separate runs, since two groups can't
-/// have the same `id`; `ErrorCode::OutOfRange` when the name of an origin value breaks the rules of
-/// OriginValue or its value isn't valid UTF-8, with a sentence that says which one.
+/// have the same `id`; `ErrorCode::OutOfRange` when the name of an origin value isn't 1 to 79
+/// characters of printable ASCII, has a space at either end or two spaces in a row, as in the PNG,
+/// or its value isn't valid UTF-8, with a sentence that says which one. A value may hold line
+/// breaks and may be empty.
 [[nodiscard]] Result<std::vector<std::uint8_t>>
 EncodeSvg(const Plan& plan, std::int32_t sizePx,
           std::span<const OriginValue> originValues = {}) noexcept;
