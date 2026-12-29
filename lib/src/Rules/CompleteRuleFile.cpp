@@ -260,6 +260,11 @@ private:
                 Report(value.mPosition, valuePath, std::move(message));
                 continue;
             }
+            if (key->mPlainWord && !PlainWord(&value.mValue).has_value()) {
+                Report(value.mPosition, valuePath,
+                       std::format("`{}` is one plain word, {}, not a choice or a list of cases",
+                                   key->mKey, OneOf(key->mWords)));
+            }
             CheckValue(kind, *key, value.mValue, valuePath);
             if (!key->mWith.empty() && CasesOf(technique, key->mWith) == nullptr) {
                 Report(value.mPosition, valuePath,

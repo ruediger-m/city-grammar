@@ -54,6 +54,13 @@ constexpr std::array<std::string_view, 4> kCentreForms = {"green", "road", "cros
 // What happens to land that no Lot takes (ADR 0004).
 constexpr std::array<std::string_view, 3> kLeftovers = {"green", "join", "cut"};
 
+// `leftover`, one plain word, as Lots/Lots.cpp reads it.
+constexpr TechniqueKey Leftover() {
+    TechniqueKey value = OneOf("leftover", kNeeded, kLeftovers);
+    value.mPlainWord = true;
+    return value;
+}
+
 // Growth/Growth.cpp: `centre` and `main_street` always; `lane` and `junctions` for every Phase
 // with lanes, and `follow_centre` and `dead_ends` there, in percent, 0 when they are missing.
 constexpr std::array<TechniqueKey, 6> kGrownLanes = {{
@@ -109,7 +116,7 @@ constexpr std::array<TechniqueKey, 5> kNearestFront = {{
     Length("depth", kNeeded),
     Percentage("vary", kOptional),
     Length("corner_width", kOptional),
-    OneOf("leftover", kNeeded, kLeftovers),
+    Leftover(),
 }};
 
 // Lots/Lots.cpp, ReadLotsValues, with `run` from 1. The three values of the village edge aren't
@@ -124,7 +131,7 @@ constexpr std::array<TechniqueKey, 10> kStrips = {{
     With(Length("semi_detached", kOptional), "semi_detached_share"),
     With(Percentage("semi_detached_share", kOptional), "semi_detached"),
     Length("small_apartment_building", kOptional),
-    OneOf("leftover", kNeeded, kLeftovers),
+    Leftover(),
 }};
 
 constexpr std::array<TechniqueDefinition, 8> kTechniques = {{

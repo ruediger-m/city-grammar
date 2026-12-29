@@ -274,6 +274,12 @@ TEST(CompleteRuleFile, FindsEachKindOfMistake) {
          "`semi_detached` goes together with `semi_detached_share`, which the `lots` of `housing` "
          "lack"},
         // 4. Values of the right kind.
+        {Replaced(fifties, "leftover = \"green\"",
+                  "leftover = [ { when = \"rank is village\", do = \"green\" }, "
+                  "{ do = \"cut\" } ]"),
+         "leftover = [", 0, "housing.lots.leftover",
+         "`leftover` is one plain word, `green`, `join` or `cut`, not a choice or a list of "
+         "cases"},
         {Replaced(fifties, "width = 14", "width = \"row_lenght\""), "row_lenght", 0,
          "housing.lots.width",
          "`width` is a number above 0, and `row_lenght` is no Slider or choice. Did you mean "
@@ -562,6 +568,17 @@ TEST(CompleteRuleFile, AgreesWithAddLotsOnWhatTheBuiltTechniquesNeed) {
         }
     }
     EXPECT_EQ(taken, 6U);
+    // AddLots reads `leftover` as one plain word only.
+    const std::optional<RuleFile> listedLeftover =
+        Read(TenementsWith("technique = \"strips\"\nwidth = 18\ndepth = 60\nleftover = [ { when = "
+                           "\"rank is village\", do = \"green\" }, { do = \"green\" } ]\n"));
+    ASSERT_TRUE(listedLeftover.has_value());
+    const Result<void> listed = CheckComplete(*listedLeftover);
+    ASSERT_FALSE(listed.has_value());
+    EXPECT_EQ(listed.error().mKeyPath, "tenements.lots.leftover");
+    const std::optional<Error> mistake = AddLotsMistake(*listedLeftover);
+    ASSERT_TRUE(mistake.has_value());
+    EXPECT_NE(mistake->mMessage.find("leftover"), std::string::npos) << mistake->mMessage;
 }
 
 // The phase of `kind` of the shipped Pre-industrial file, with `mainBuildings`.

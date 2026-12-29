@@ -46,6 +46,9 @@ struct TechniqueKey {
     std::span<const std::string_view> mWords = {};
     /// The key that has to stand beside it, or empty.
     std::string_view mWith = {};
+    /// Whether it has to be one plain word, for TechniqueValueKind::Word, because the code that
+    /// reads it takes no choice and no list of cases.
+    bool mPlainWord = false;
 };
 
 /// A technique of `streets` or `lots`, such as `strips`.
