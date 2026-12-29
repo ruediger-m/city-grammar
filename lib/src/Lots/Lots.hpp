@@ -38,7 +38,7 @@ inline constexpr std::size_t kMostLotsInBlock = 10'000;
 /// - Each street front is cut into Lots, one after the other from its start. Before a Lot is cut,
 ///   `width`, `depth` and `vary` are worked out with the facts of Section::Lots (LotsFacts) at the
 ///   point of the front kLotFactsAlongM after the Lot's start, or at the front's end, with
-///   `centre.distance` from Layout::mCentre. The Choices per Lot
+///   `centre.distance` from Layout::mCentre. The Choices per Lot and per Pair
 ///   that they roll are kept in Lot::mKeptChoices, in the order of the District Kind's Choices, so
 ///   that Placement gets the same results (#102). They are rolled for the Lot's number among the
 ///   Lots cut from the fronts of its Block, which follows from the geometry alone. A Lot that is
@@ -48,7 +48,8 @@ inline constexpr std::size_t kMostLotsInBlock = 10'000;
 ///   front's end. Then either all of them, shrunk, or all but the last, stretched, fill the front
 ///   exactly, whichever changes the widths less, each within `vary` of its `width`. When neither
 ///   can, all but the last are as wide as `vary` lets them be, and the rest of the front gets no
-///   Lot. A front shorter than its first Lot can be gets none.
+///   Lot. A front shorter than its first Lot can be gets none. `vary` is strict, so `leftover`
+///   takes the land along such a rest, although it lies at a street.
 /// - Every piece of the Block goes to the Lot whose street front is nearest, measured from the
 ///   line of each edge of the front, down to the Lot's `depth`. Between two Lots on one edge, the
 ///   side runs at right angles to the edge. Where a front turns, it halves the angle. At the end of
@@ -57,6 +58,8 @@ inline constexpr std::size_t kMostLotsInBlock = 10'000;
 ///   meet, starting 0.5 m outside the Block so that it covers the Block's edge. Where Lots of
 ///   different edges reach the same land, it goes to the one whose edge's line is nearer, unless
 ///   they lie side by side on the front, where their common side parts them.
+///   What the other Lots take of a Lot's land is joined first, grown and shrunk back by
+///   kRoundingGu, so that no hair that rounding leaves between two of them stays with the Lot.
 /// - A Lot is grown and shrunk back by kRoundingGu, which joins what rounding parted, cut to the
 ///   Block, and loses what an earlier Lot of the Block already holds, so that no two overlap. It
 ///   loses the loops that rounding leaves where its ring meets itself (CutRoundingLoops). A Lot

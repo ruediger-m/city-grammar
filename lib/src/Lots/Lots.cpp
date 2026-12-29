@@ -503,6 +503,18 @@ Ring NearerPart(const Piece& nearer, const Piece& farther) {
     return part.size() < 3 ? Ring{} : part;
 }
 
+// The union of `rings`, grown and shrunk back by kRoundingGu, which joins what rounding parted;
+// std::nullopt when Clipper2 fails.
+std::optional<Rings> Joined(std::span<const Ring> rings) {
+    std::optional<Rings> joined = Boolean(BooleanOperation::Union, rings, {});
+    for (const std::int64_t byGu : {kRoundingGu, -kRoundingGu}) {
+        if (joined.has_value()) {
+            joined = OffsetRings(*joined, byGu, OffsetJoin::Mitre);
+        }
+    }
+    return joined;
+}
+
 // The connected pieces of `area`, each with the loops cut off that rounding to the grid leaves
 // where a ring meets itself (CutRoundingLoops), and without those pieces that are only such
 // slivers (IsRounding). Each tidied, in the order of their outer rings; std::nullopt when Clipper2
@@ -662,7 +674,9 @@ private:
                          .mHighestM = width.value() * (1.0 + share),
                          .mDepthM = depth.value()};
         for (std::size_t choice = 0; choice < mKind.mChoices.size(); ++choice) {
-            if (mKind.mChoices[choice].mPer != ChoicePer::Lot) {
+            // Every Lot is a Pair by itself, so a Choice per Pair is the Lot's own too.
+            const ChoicePer per = mKind.mChoices[choice].mPer;
+            if (per != ChoicePer::Lot && per != ChoicePer::Pair) {
                 continue;
             }
             if (std::optional<NumberOrWord> result = mEvaluator.Kept(choice, place)) {
@@ -764,6 +778,16 @@ private:
                     claimed.push_back(std::move(part));
                 }
             }
+            // Two claims whose pieces share a side are cut off at points of it that are rounded
+            // apart. The hair between them would stay with this Lot, as a needle into the others'
+            // land.
+            if (claimed.size() > 1) {
+                std::optional<Rings> joined = Joined(claimed);
+                if (!joined.has_value()) {
+                    return std::nullopt;
+                }
+                claimed = std::move(*joined);
+            }
             std::optional<Rings> keptLand =
                 Boolean(BooleanOperation::Difference, std::span(&piece.mArea, 1), claimed);
             if (!keptLand.has_value()) {
@@ -775,14 +799,9 @@ private:
         BlockLots result;
         Rings allLots;
         for (std::size_t lot = 0; lot < landOfLot.size(); ++lot) {
-            // Grown and shrunk back by kRoundingGu, which joins the parts of a Lot where rounding
-            // the points at which other Lots claim its land parted them.
-            std::optional<Rings> joined = Boolean(BooleanOperation::Union, landOfLot[lot], {});
-            for (const std::int64_t byGu : {kRoundingGu, -kRoundingGu}) {
-                if (joined.has_value()) {
-                    joined = OffsetRings(*joined, byGu, OffsetJoin::Mitre);
-                }
-            }
+            // Joins the parts of a Lot where rounding the points at which other Lots claim its land
+            // parted them.
+            const std::optional<Rings> joined = Joined(landOfLot[lot]);
             if (!joined.has_value()) {
                 return std::nullopt;
             }

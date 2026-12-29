@@ -34,6 +34,7 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -68,11 +69,13 @@ using CityGrammar::Detail::kRoundingGu;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::Locate;
 using CityGrammar::Detail::Lot;
+using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::MiddleOnLand;
 using CityGrammar::Detail::OffsetJoin;
 using CityGrammar::Detail::OffsetRings;
 using CityGrammar::Detail::OpenLand;
 using CityGrammar::Detail::OpenLandKind;
+using CityGrammar::Detail::Path;
 using CityGrammar::Detail::PhaseFacts;
 using CityGrammar::Detail::PlaceDistrict;
 using CityGrammar::Detail::PlacementSettings;
@@ -81,6 +84,7 @@ using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RingSide;
 using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::Street;
 using CityGrammar::Detail::StreetReach;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
@@ -105,16 +109,22 @@ constexpr std::string_view kGrownTownLots =
 // grid, and where its street front cut across a short edge of the Block, which a front drops.
 constexpr double kMeasureSlackM = 0.1;
 
-// tests/rules/pre_industrial.toml, with `replace` replaced by `with` once when given.
-std::optional<RuleFile> ReadRules(std::string_view replace = {}, std::string_view with = {}) {
+// tests/rules/pre_industrial.toml, with `replace` replaced by `with` once when given, and then
+// `alsoReplace` by `alsoWith`.
+std::optional<RuleFile> ReadRules(std::string_view replace = {}, std::string_view with = {},
+                                  std::string_view alsoReplace = {},
+                                  std::string_view alsoWith = {}) {
     std::string text = ReadTestRules("pre_industrial.toml");
-    if (!replace.empty()) {
-        const std::size_t at = text.find(replace);
-        EXPECT_NE(at, std::string::npos) << replace;
+    for (const auto& [from, to] : {std::pair{replace, with}, {alsoReplace, alsoWith}}) {
+        if (from.empty()) {
+            continue;
+        }
+        const std::size_t at = text.find(from);
+        EXPECT_NE(at, std::string::npos) << from;
         if (at == std::string::npos) {
             return std::nullopt;
         }
-        text.replace(at, replace.size(), with);
+        text.replace(at, from.size(), to);
     }
     const Result<RuleFile> read = ReadRuleFile(text);
     if (!read.has_value()) {
@@ -154,15 +164,54 @@ Layout HandMade() {
     return layout;
 }
 
-// The bent net of BentNet, its Blocks found, as a District of `kind`.
-Layout Bent(std::string_view kind) {
-    Layout layout = BentNet::Make(5);
+// The bent net of BentNet for `net`, its Blocks found, as a District of `kind`.
+Layout Bent(std::string_view kind, std::uint64_t net = 5) {
+    Layout layout = BentNet::Make(net);
     layout.mPhases[0].mEra = std::string(kEra);
     layout.mDistricts[0].mEra = std::string(kEra);
     layout.mDistricts[0].mDistrictKind = std::string(kind);
     AddBlocks(layout, 0);
     layout.mCentre = AtM(180.0, 180.0);
     return layout;
+}
+
+// Half the width of the streets of the hand-made Blocks below, in metres.
+constexpr double kHalfWidthM = 4.0;
+
+// A District of the grown town inside `outline`, with `streets` and its Blocks found.
+Layout GrownTown(Ring outline, std::vector<Street> streets) {
+    Layout layout;
+    layout.mPhases.push_back({.mEra = std::string(kEra)});
+    layout.mDistricts.push_back({.mOutline = {std::move(outline)},
+                                 .mEra = std::string(kEra),
+                                 .mDistrictKind = "grown_town"});
+    layout.mStreets = std::move(streets);
+    AddBlocks(layout, 0);
+    return layout;
+}
+
+// One Block, `widthM` along a Main Street at its south and `depthM` deep. The street front runs
+// from west to east, from AtM(0, kHalfWidthM). With `northToo`, a street that isn't a Main Street
+// runs along its north.
+Layout OnOneStreet(double widthM, double depthM, bool northToo = false) {
+    const double northM = kHalfWidthM + depthM + (northToo ? kHalfWidthM : 0.0);
+    std::vector<Street> streets = {Street{.mCentreLine = {AtM(0.0, 0.0), AtM(widthM, 0.0)},
+                                          .mHalfWidthGu = MetresToGu(kHalfWidthM),
+                                          .mIsMainStreet = true}};
+    if (northToo) {
+        streets.push_back(Street{.mCentreLine = {AtM(0.0, northM), AtM(widthM, northM)},
+                                 .mHalfWidthGu = MetresToGu(kHalfWidthM)});
+    }
+    return GrownTown({AtM(0.0, 0.0), AtM(widthM, 0.0), AtM(widthM, northM), AtM(0.0, northM)},
+                     std::move(streets));
+}
+
+// The rules with `values` in the `lots` of the grown town, between its technique and leftover.
+std::optional<RuleFile> GrownTownWith(std::string_view values) {
+    return ReadRules(kGrownTownLots,
+                     std::format("[grown_town.lots]\ntechnique = \"nearest_front\"\n{}\n"
+                                 "leftover = \"green\"\n",
+                                 values));
 }
 
 // Cuts every District of `layout` into Lots on `executor`, failing the test on a mistake.
@@ -253,6 +302,62 @@ double DistanceToEdgeM(const GridPoint& point, const GridPoint& from, const Grid
     return std::hypot(pointEast - (along * east), pointNorth - (along * north));
 }
 
+// How long the edges of `area` at a street are together, in metres.
+double FrontM(const Rings& area, const Rings& reach) {
+    double frontM = 0.0;
+    for (const Ring& ring : area) {
+        for (const auto& [from, to] : EdgesAtStreet(ring, reach)) {
+            frontM += LengthM(from, to);
+        }
+    }
+    return frontM;
+}
+
+// The widths and depths of the Lots of a Block of OnOneStreet, from west to east: those of their
+// bounds, since each is a rectangle.
+struct SizeM {
+    double mWidthM = 0.0;
+    double mDepthM = 0.0;
+};
+
+std::vector<SizeM> SizesOf(const Layout& layout) {
+    std::vector<std::pair<std::int64_t, SizeM>> sizes;
+    for (const Lot& lot : layout.mLots) {
+        const auto [west, east] =
+            std::ranges::minmax(lot.mArea.front() | std::views::transform(&GridPoint::mEast));
+        const auto [south, north] =
+            std::ranges::minmax(lot.mArea.front() | std::views::transform(&GridPoint::mNorth));
+        sizes.emplace_back(
+            west, SizeM{.mWidthM = GuToMetres(east - west), .mDepthM = GuToMetres(north - south)});
+    }
+    std::ranges::sort(sizes, {}, &std::pair<std::int64_t, SizeM>::first);
+    std::vector<SizeM> inOrder;
+    for (const auto& [west, size] : sizes) {
+        inOrder.push_back(size);
+    }
+    return inOrder;
+}
+
+// The length of the longest needle of `ring`, or slit into it, in metres: where it turns back on
+// itself by less than about 1 degree, the shorter of the two edges there.
+double LongestNeedleM(const Ring& ring) {
+    double longestM = 0.0;
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+        const GridPoint& before = ring[i];
+        const GridPoint& tip = ring[(i + 1) % ring.size()];
+        const GridPoint& after = ring[(i + 2) % ring.size()];
+        const double inM = LengthM(before, tip);
+        const double outM = LengthM(tip, after);
+        const double dot =
+            (GuToMetres(tip.mEast - before.mEast) * GuToMetres(after.mEast - tip.mEast)) +
+            (GuToMetres(tip.mNorth - before.mNorth) * GuToMetres(after.mNorth - tip.mNorth));
+        if (dot < -0.9999 * inM * outM) {
+            longestM = std::max(longestM, std::min(inM, outM));
+        }
+    }
+    return longestM;
+}
+
 // Whether nothing of any piece of `area`, the result of a Boolean operation, is left once it is
 // shrunk by kRoundingGu, as CheckLayout tells rounding.
 bool IsOnlyRounding(const Rings& area) {
@@ -319,6 +424,58 @@ TEST(Lots, CutsHandMadeDistrictsAndBlocksWithoutAMistake) {
     }
 }
 
+// A Block whose south side bends by 1 m, so that two edges of one street front, and the Lots on
+// them, claim land from the same Lot at its east.
+TEST(Lots, LeavesNoNeedleBetweenTwoLotsThatTakeLandFromAThird) {
+    const std::optional<RuleFile> file = GrownTownWith("width = 10\ndepth = 32");
+    ASSERT_TRUE(file.has_value());
+    const Ring outline = {AtM(0.0, 0.0), AtM(30.0, -1.0), AtM(60.0, 0.0), AtM(63.0, 60.0),
+                          AtM(0.0, 60.0)};
+    Path around = outline;
+    around.push_back(outline.front());
+    Layout layout = GrownTown(outline, {Street{.mCentreLine = std::move(around),
+                                               .mHalfWidthGu = MetresToGu(kHalfWidthM)}});
+    ASSERT_TRUE(CutAll(layout, *file));
+    EXPECT_GT(layout.mLots.size(), 15U);
+    for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
+        for (const Ring& ring : layout.mLots[i].mArea) {
+            EXPECT_LT(LongestNeedleM(ring), kMeasureSlackM) << "Lot " << i;
+        }
+    }
+    // The measure finds a needle of 7 m on a square of 10 m.
+    EXPECT_NEAR(LongestNeedleM({AtM(0.0, 0.0), AtM(10.0, 0.0), AtM(10.0, 5.0), AtM(17.0, 5.0),
+                                AtM(10.0, 5.004), AtM(10.0, 10.0), AtM(0.0, 10.0)}),
+                7.0, 0.01);
+}
+
+// On nets where rounding once left Lots whose rings met themselves: RoundingTest has two of them.
+TEST(Lots, CutsManyBentNetsIntoLotsWithSimpleRings) {
+    const std::optional<RuleFile> file = ReadRules();
+    ASSERT_TRUE(file.has_value());
+    std::size_t lots = 0;
+    for (const auto& [kind, net] :
+         std::array<std::pair<std::string_view, std::uint64_t>, 6>{{{"village", 10},
+                                                                    {"village", 19},
+                                                                    {"village", 33},
+                                                                    {"grown_town", 2},
+                                                                    {"grown_town", 117},
+                                                                    {"planned_town", 127}}}) {
+        SCOPED_TRACE(std::format("net {} of {}", net, kind));
+        Layout layout = Bent(kind, net);
+        ASSERT_TRUE(CutAll(layout, *file));
+        for (const auto& mistake : CheckLayout(layout)) {
+            ADD_FAILURE() << Describe(mistake);
+        }
+        for (const Lot& lot : layout.mLots) {
+            for (const Ring& ring : lot.mArea) {
+                EXPECT_LT(LongestNeedleM(ring), 0.5);
+            }
+        }
+        lots += layout.mLots.size();
+    }
+    EXPECT_GT(lots, 3'000U);
+}
+
 TEST(Lots, LotsDontOverlapAndCoverTheirBlockWithTheGreenLeftover) {
     const std::optional<RuleFile> file = ReadRules();
     ASSERT_TRUE(file.has_value());
@@ -361,6 +518,13 @@ TEST(Lots, LotsDontOverlapAndCoverTheirBlockWithTheGreenLeftover) {
             EXPECT_GE(landSquareM, blockSquareM - (GuToMetres(kRoundingGu) * edgesM))
                 << "Block " << block;
             ++blocks;
+        }
+        // Every street front here is long enough for its Lots to fill it, so no green lies along
+        // a street.
+        const std::optional<Rings> reach = StreetReach(layout);
+        ASSERT_TRUE(reach.has_value());
+        for (const OpenLand& open : layout.mOpenLand) {
+            EXPECT_LE(FrontM(open.mArea, *reach), kMeasureSlackM) << "Block " << open.mBlock;
         }
     }
     EXPECT_GT(blocks, 100U);
@@ -407,6 +571,93 @@ TEST(Lots, KeepsWidthsWithinVaryAndDepthsWithinDepth) {
         }
     }
     EXPECT_GT(checked, 200U);
+}
+
+// `vary` is strict: 32 m wide Lots that vary by 20 % are 25.6 m to 38.4 m wide. One fills a front
+// of up to 38.4 m, and two fill one from 51.2 m. In between, and below 25.6 m, `leftover` takes the
+// land along the rest of the front.
+TEST(Lots, LeavesTheFrontThatNoWidthWithinVaryFillsToTheLeftover) {
+    const std::optional<RuleFile> file = GrownTownWith("width = 32\ndepth = 32\nvary = 20");
+    ASSERT_TRUE(file.has_value());
+    struct FrontCase {
+        double mFrontM = 0.0;
+        std::vector<double> mWidthsM = {};
+        double mGreenM = 0.0;
+    };
+    const std::array<FrontCase, 6> cases = {
+        {{.mFrontM = 25.5, .mGreenM = 25.5},
+         {.mFrontM = 25.7, .mWidthsM = {25.7}},
+         {.mFrontM = 38.3, .mWidthsM = {38.3}},
+         {.mFrontM = 38.5, .mWidthsM = {38.4}, .mGreenM = 0.1},
+         {.mFrontM = 45.0, .mWidthsM = {38.4}, .mGreenM = 6.6},
+         {.mFrontM = 51.0, .mWidthsM = {38.4}, .mGreenM = 12.6}}};
+    for (const FrontCase& each : cases) {
+        SCOPED_TRACE(each.mFrontM);
+        Layout layout = OnOneStreet(each.mFrontM, 32.0);
+        ASSERT_TRUE(CutAll(layout, *file));
+        const std::vector<SizeM> sizes = SizesOf(layout);
+        ASSERT_EQ(sizes.size(), each.mWidthsM.size());
+        for (std::size_t i = 0; i < sizes.size(); ++i) {
+            EXPECT_NEAR(sizes[i].mWidthM, each.mWidthsM[i], 0.01);
+        }
+        const std::optional<Rings> reach = StreetReach(layout);
+        ASSERT_TRUE(reach.has_value());
+        double greenM = 0.0;
+        for (const OpenLand& open : layout.mOpenLand) {
+            greenM += FrontM(open.mArea, *reach);
+        }
+        EXPECT_NEAR(greenM, each.mGreenM, 0.01);
+    }
+    Layout two = OnOneStreet(51.3, 32.0);
+    ASSERT_TRUE(CutAll(two, *file));
+    EXPECT_EQ(two.mLots.size(), 2U);
+    EXPECT_TRUE(two.mOpenLand.empty());
+}
+
+TEST(Lots, RollsAWidthOfItsOwnForEachLotAndReachesItsDepth) {
+    const std::optional<RuleFile> file = GrownTownWith("width = 10\ndepth = 32\nvary = 20");
+    ASSERT_TRUE(file.has_value());
+    Layout layout = OnOneStreet(200.0, 50.0);
+    ASSERT_TRUE(CutAll(layout, *file));
+    const std::vector<SizeM> sizes = SizesOf(layout);
+    ASSERT_GE(sizes.size(), 17U);
+    double lowestM = sizes.front().mWidthM;
+    double highestM = lowestM;
+    for (std::size_t i = 0; i < sizes.size(); ++i) {
+        EXPECT_NEAR(sizes[i].mDepthM, 32.0, 0.01) << "Lot " << i;
+        lowestM = std::min(lowestM, sizes[i].mWidthM);
+        highestM = std::max(highestM, sizes[i].mWidthM);
+    }
+    // They use most of the range from 8 m to 12 m.
+    EXPECT_GE(lowestM, 7.99);
+    EXPECT_LE(highestM, 12.01);
+    EXPECT_GT(highestM - lowestM, 2.0);
+}
+
+// Lots of 10 m whose facts are taken 32 m from the Centre or nearer, and of 20 m beyond. The Centre
+// is where the front starts, so the facts of the first four Lots are taken at 4, 14, 24 and 34 m.
+TEST(Lots, TakesTheFactsOfALotFourMetresAfterItsStart) {
+    const std::optional<RuleFile> file = GrownTownWith(
+        "width = [ { when = \"centre.distance <= 32\", do = 10 }, { do = 20 } ]\ndepth = 32");
+    ASSERT_TRUE(file.has_value());
+    Layout layout = OnOneStreet(110.0, 40.0);
+    // Away from (0, 0), so that a distance from there would show.
+    for (Ring& ring : layout.mBlocks[0].mArea) {
+        for (GridPoint& point : ring) {
+            point.mEast += MetresToGu(500.0);
+        }
+    }
+    for (GridPoint& point : layout.mStreets[0].mCentreLine) {
+        point.mEast += MetresToGu(500.0);
+    }
+    layout.mCentre = AtM(500.0, kHalfWidthM);
+    ASSERT_TRUE(CutAll(layout, *file));
+    const std::vector<SizeM> sizes = SizesOf(layout);
+    const std::array<double, 7> expectedM = {10.0, 10.0, 10.0, 20.0, 20.0, 20.0, 20.0};
+    ASSERT_EQ(sizes.size(), expectedM.size());
+    for (std::size_t i = 0; i < sizes.size(); ++i) {
+        EXPECT_NEAR(sizes[i].mWidthM, expectedM[i], 0.01) << "Lot " << i;
+    }
 }
 
 TEST(Lots, LeavesTheLandBeyondEveryDepthGreenForTheBlock) {
@@ -484,6 +735,47 @@ TEST(Lots, KeepsTheChoicesItRolledAndPlaceDistrictUsesThem) {
     for (const auto& mistake : CheckLayout(layout)) {
         ADD_FAILURE() << Describe(mistake);
     }
+}
+
+// Two streets, only the south one a Main Street, where every Lot is wide, and narrow at the north.
+// Two Lots of 20 m fill the 43.9 m of the south front, stretched, so the third one that was rolled
+// there is left out. Its number goes to the first Lot at the north, which rolls afresh.
+TEST(Lots, RollsAgainForTheLotThatGetsTheNumberOfOneLeftOut) {
+    const std::optional<RuleFile> file = ReadRules(
+        "use        = { per = \"lot\", from = [ { when = \"street.main\", do = \"24%: wide | 76%: "
+        "narrow\" }, { do = \"10%: wide | 90%: narrow\" } ] }",
+        "use        = { per = \"lot\", from = [ { when = \"street.main\", do = \"100%: wide | 0%: "
+        "narrow\" }, { do = \"0%: wide | 100%: narrow\" } ] }",
+        kGrownTownLots,
+        "[grown_town.lots]\ntechnique = \"nearest_front\"\nwidth = [ { when = \"use is wide\", do "
+        "= 20 }, { do = 20 } ]\ndepth = 32\nvary = 10\nleftover = \"green\"\n");
+    ASSERT_TRUE(file.has_value());
+    Layout layout = OnOneStreet(43.9, 80.0, true);
+    ASSERT_TRUE(CutAll(layout, *file));
+    ASSERT_EQ(layout.mLots.size(), 4U);
+    for (const Lot& lot : layout.mLots) {
+        const bool atSouth =
+            std::ranges::min(lot.mArea.front(), {}, &GridPoint::mNorth).mNorth < MetresToGu(20.0);
+        EXPECT_EQ(KeptWord(lot, "use"), atSouth ? "wide" : "narrow");
+    }
+}
+
+// Every Lot is a Pair by itself, so Placement gets the result of a Choice per Pair as well.
+TEST(Lots, KeepsTheChoicesPerPairThatItRolled) {
+    const std::optional<RuleFile> file =
+        ReadRules("use        = { per = \"lot\", from = [ { when = \"street.main\"",
+                  "use        = { per = \"pair\", from = [ { when = \"street.main\"");
+    ASSERT_TRUE(file.has_value());
+    Layout layout = Bent("grown_town");
+    ASSERT_TRUE(CutAll(layout, *file));
+    std::size_t wide = 0;
+    for (const Lot& lot : layout.mLots) {
+        const std::string use = KeptWord(lot, "use");
+        ASSERT_TRUE(use == "wide" || use == "narrow") << use;
+        wide += use == "wide" ? 1U : 0U;
+    }
+    EXPECT_GT(wide, 0U);
+    EXPECT_LT(wide, layout.mLots.size());
 }
 
 TEST(Lots, LeavesABlockWithAnAmenityUncut) {
