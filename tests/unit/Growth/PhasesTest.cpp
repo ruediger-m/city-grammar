@@ -164,6 +164,10 @@ TEST(Phases, APhaseAfterTheFirstHasAtLeast20MainBuildings) {
 }
 
 TEST(Phases, AVillageHas20To350MainBuildings) {
+    // A later Phase brings the Settlement to at least 20, so only the village's limit is broken.
+    EXPECT_EQ(MistakeOf(Settings({PreIndustrial(19, "village"), Gruenderzeit(20)})).mKeyPath,
+              "phases[0].main_buildings");
+    EXPECT_TRUE(Resolve(Settings({PreIndustrial(20, "village"), Gruenderzeit(20)})).has_value());
     EXPECT_TRUE(Resolve(Settings({PreIndustrial(350, "village")})).has_value());
     EXPECT_EQ(MistakeOf(Settings({PreIndustrial(351, "village")})).mKeyPath,
               "phases[0].main_buildings");
@@ -173,6 +177,10 @@ TEST(Phases, AVillageHas20To350MainBuildings) {
 }
 
 TEST(Phases, AVillageWhoseCentreIsNeverACrossingHas20To45MainBuildings) {
+    EXPECT_EQ(MistakeOf(Settings({PreIndustrial(19, "green_village"), Gruenderzeit(20)})).mKeyPath,
+              "phases[0].main_buildings");
+    EXPECT_TRUE(
+        Resolve(Settings({PreIndustrial(20, "green_village"), Gruenderzeit(20)})).has_value());
     EXPECT_TRUE(Resolve(Settings({PreIndustrial(45, "green_village")})).has_value());
     EXPECT_EQ(MistakeOf(Settings({PreIndustrial(46, "green_village")})).mKeyPath,
               "phases[0].main_buildings");

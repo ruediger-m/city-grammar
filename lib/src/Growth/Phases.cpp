@@ -136,7 +136,8 @@ Result<void> CheckFirstPhaseSize(const DistrictKind& kind, std::int64_t mainBuil
         return {};
     }
     if (!CanBeWord(ValueOf(kind.mStreets, "centre"), kind, "crossing")) {
-        if (mainBuildings > kMostVillageWithoutCrossingMainBuildings) {
+        if (mainBuildings < kFewestMainBuildings ||
+            mainBuildings > kMostVillageWithoutCrossingMainBuildings) {
             return Mistake(std::format("The first Phase asks for {} Main Buildings, but the "
                                        "village {}, whose Centre is never a crossing, has {} to "
                                        "{}.",
@@ -146,7 +147,7 @@ Result<void> CheckFirstPhaseSize(const DistrictKind& kind, std::int64_t mainBuil
         }
         return {};
     }
-    if (mainBuildings > kMostVillageMainBuildings) {
+    if (mainBuildings < kFewestMainBuildings || mainBuildings > kMostVillageMainBuildings) {
         return Mistake(std::format("The first Phase asks for {} Main Buildings, but the village {} "
                                    "has {} to {}.",
                                    mainBuildings, kind.mName, kFewestMainBuildings,
