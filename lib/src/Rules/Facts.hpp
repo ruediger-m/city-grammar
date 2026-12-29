@@ -1,5 +1,7 @@
 #pragma once
 
+#include <CityGrammar/SettlementSettings.hpp>
+
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -121,6 +123,12 @@ enum class RoofKind : std::uint8_t {
 
 /// The name of the roof `kind` in a Rule File, such as "gabled".
 [[nodiscard]] std::string_view RoofName(RoofKind kind) noexcept;
+
+/// The word of the fact `rank` for `rank`, such as "small_town".
+[[nodiscard]] std::string_view RankWord(Rank rank) noexcept;
+
+/// The word of the fact `region` for `region`, such as "north".
+[[nodiscard]] std::string_view RegionWord(Region region) noexcept;
 
 /// The roof called `name` in a Rule File, or none when no roof is called so.
 [[nodiscard]] std::optional<RoofKind> FindRoof(std::string_view name) noexcept;

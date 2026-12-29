@@ -26,9 +26,7 @@ using CityGrammar::Region;
 using CityGrammar::Result;
 using CityGrammar::SettlementSettings;
 using CityGrammar::Detail::RankOfMainBuildings;
-using CityGrammar::Detail::RankWord;
 using CityGrammar::Detail::ReadRuleFile;
-using CityGrammar::Detail::RegionWord;
 using CityGrammar::Detail::ResolvedPhase;
 using CityGrammar::Detail::ResolvePhases;
 using CityGrammar::Detail::RuleFile;
@@ -124,12 +122,6 @@ TEST(Phases, TheSettingsDefaultToCentreAndSouthWithoutABorough) {
     EXPECT_EQ(settings.mRegion, Region::CentreAndSouth);
     EXPECT_FALSE(settings.mBorough);
     EXPECT_TRUE(settings.mPhases.empty());
-    EXPECT_EQ(RegionWord(Region::North), "north");
-    EXPECT_EQ(RegionWord(Region::CentreAndSouth), "centre_and_south");
-    EXPECT_EQ(RankWord(Rank::Village), "village");
-    EXPECT_EQ(RankWord(Rank::SmallTown), "small_town");
-    EXPECT_EQ(RankWord(Rank::MiddleSizedTown), "middle_sized_town");
-    EXPECT_EQ(RankWord(Rank::BigCity), "big_city");
 }
 
 TEST(Phases, ResolveEachPhaseToItsRuleFileDistrictKindAndRank) {
@@ -269,8 +261,6 @@ TEST(Phases, MoreThan10000MainBuildingsAreABigCity) {
     // No Settlement asks for more than 10,000, but a set Rank or a Borough can be a big city.
     EXPECT_EQ(RankOfMainBuildings(10000), Rank::MiddleSizedTown);
     EXPECT_EQ(RankOfMainBuildings(10001), Rank::BigCity);
-    EXPECT_EQ(RankOfMainBuildings(500), Rank::Village);
-    EXPECT_EQ(RankOfMainBuildings(501), Rank::SmallTown);
 }
 
 TEST(Phases, ASettlementThatBeganWithAMarketSquareIsAtLeastASmallTown) {

@@ -50,12 +50,6 @@ std::string PhaseKey(std::size_t phase, std::string_view setting) {
     return std::format("phases[{}].{}", phase, setting);
 }
 
-std::string_view WordOfFact(std::string_view fact, std::size_t index) noexcept {
-    const Fact* found = FindFact(fact);
-    return found != nullptr && index < found->mWords.size() ? found->mWords[index]
-                                                            : std::string_view();
-}
-
 // `a + b`, or the nearest limit of std::int64_t when that overflows, so that a number of Main
 // Buildings that is far too large stays too large.
 std::int64_t AddSaturated(std::int64_t a, std::int64_t b) noexcept {
@@ -220,14 +214,6 @@ Rank RankOfMainBuildings(std::int64_t mainBuildings) noexcept {
         return Rank::MiddleSizedTown;
     }
     return Rank::BigCity;
-}
-
-std::string_view RankWord(Rank rank) noexcept {
-    return WordOfFact("rank", static_cast<std::size_t>(rank));
-}
-
-std::string_view RegionWord(Region region) noexcept {
-    return WordOfFact("region", static_cast<std::size_t>(region));
 }
 
 Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& settings,

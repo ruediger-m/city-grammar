@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <span>
 #include <string>
-#include <string_view>
 #include <vector>
 
 // Turns the settings of a Settlement into what Growth needs for each Phase: the Rule File of its
@@ -30,12 +29,6 @@ struct ResolvedPhase {
 
     friend bool operator==(const ResolvedPhase&, const ResolvedPhase&) = default;
 };
-
-/// The word of the fact `rank` for `rank`, such as "small_town".
-[[nodiscard]] std::string_view RankWord(Rank rank) noexcept;
-
-/// The word of the fact `region` for `region`, such as "north".
-[[nodiscard]] std::string_view RegionWord(Region region) noexcept;
 
 /// The Rank that `mainBuildings`, counted over a Phase and all before it, give: a village up to
 /// 500, a small town up to 2,000, a middle-sized town up to 10,000 and a big city above.
