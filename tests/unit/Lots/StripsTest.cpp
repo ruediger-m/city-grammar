@@ -10,6 +10,7 @@
 #include "Placement/DistrictPlacement.hpp"
 #include "Placement/Placement.hpp"
 #include "Rules/RuleFile.hpp"
+#include "unit/Blocks/BentNet.hpp"
 #include "unit/Lots/LotChecks.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
@@ -166,7 +167,7 @@ Layout RectangleBlock(std::string_view kind, double widthM, double depthM, doubl
 
 // The bent net of BentNet for `net`, its Blocks found, as a District of `kind` of `era`.
 Layout Bent(std::string_view era, std::string_view kind, std::uint64_t net = 5) {
-    return LotChecks::BentDistrict(era, kind, net);
+    return BentNet::District(era, kind, net);
 }
 
 // Cuts District 0 of `layout` into Lots, failing the test on a mistake.

@@ -1,7 +1,5 @@
 #pragma once
 
-#include "Blocks/Blocks.hpp"
-#include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LotsFacts.hpp"
 #include "Lots/Lots.hpp"
@@ -67,13 +65,7 @@ inline std::optional<CityGrammar::Detail::Layout> Make(const EraKind& eraKind,
                                                        const CityGrammar::Detail::RuleFile& file,
                                                        std::uint64_t net,
                                                        CityGrammar::Executor* executor) {
-    CityGrammar::Detail::Layout layout = BentNet::Make(net);
-    layout.mPhases[0].mEra = std::string(eraKind.mEra);
-    layout.mDistricts[0].mEra = std::string(eraKind.mEra);
-    layout.mDistricts[0].mDistrictKind = std::string(eraKind.mKind);
-    layout.mCentre = {.mEast = CityGrammar::Detail::MetresToGu(180.0),
-                      .mNorth = CityGrammar::Detail::MetresToGu(180.0)};
-    CityGrammar::Detail::AddBlocks(layout, 0);
+    CityGrammar::Detail::Layout layout = BentNet::District(eraKind.mEra, eraKind.mKind, net);
     const CityGrammar::Detail::PhaseFacts facts{
         .mRank = "big_city", .mRegion = "north", .mMainBuildings = 2000.0};
     if (!CityGrammar::Detail::AddLots(layout, 0, file, kSeed, facts, executor).has_value()) {
