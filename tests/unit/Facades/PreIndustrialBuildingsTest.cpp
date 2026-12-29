@@ -177,8 +177,7 @@ const Shown* Find(const std::vector<Shown>& all, std::string_view name) {
 Shown MainBuilding(const RuleFile& file, const std::string& kind, std::size_t number,
                    int storeys = 2, double groundFloorM = 2.6, double storeyM = 2.5) {
     const Asked asked{.mName = "house", .mKind = kind, .mWidthM = 10.0, .mDepthM = 8.0};
-    std::size_t next = 0;
-    Shown house = PreIndustrialBuildings::Make(file, asked, next);
+    Shown house = PreIndustrialBuildings::Make(file, asked, 0);
     house.mPlace = PreIndustrialBuildings::BuildingPlace(number);
     const double baseM = Fact(house, "building.base_height");
     const double eavesM = baseM + groundFloorM + (storeyM * static_cast<double>(storeys - 1));
@@ -313,9 +312,9 @@ TEST(PreIndustrialBuildings, GivesAHouseItsColoursWindowsInEachStoreyAndItsDoor)
     const Shown* house = Find(all, "village farmhouse, eaves to the street, 2 storeys");
     ASSERT_NE(house, nullptr);
     const BuildingLook look = PreIndustrialBuildings::LookOf(*file, *house);
-    EXPECT_EQ(NameOf(look.mGroundFloorColour), "ochre");
-    EXPECT_EQ(NameOf(look.mWallColour), "ochre");
-    EXPECT_EQ(NameOf(look.mRoofColour), "red_brown");
+    EXPECT_EQ(NameOf(look.mGroundFloorColour), "cream");
+    EXPECT_EQ(NameOf(look.mWallColour), "cream");
+    EXPECT_EQ(NameOf(look.mRoofColour), "red");
     EXPECT_EQ(look.mWindowWidthM, 0.9);
     EXPECT_EQ(look.mWindowHeightM, 1.25);
     EXPECT_EQ(look.mWindowSillM, 0.75);
@@ -336,8 +335,8 @@ TEST(PreIndustrialBuildings, GivesABarnAndAStableTheirColoursWindowsAndAGatewayO
     // A barn 32 m long: three windows about 4 m apart on each side of the gateway in its middle.
     // A stable 17 m long: one window on each side of the door in its middle.
     for (const auto& [name, walls, windows, doorM] :
-         {std::tuple{"barn of a farm", "sand", 6, 3.2},
-          std::tuple{"stable along the courtyard", "brown_wood", 2, 1.6}}) {
+         {std::tuple{"barn of a farm", "stone", 6, 3.2},
+          std::tuple{"stable along the courtyard", "sand", 2, 1.6}}) {
         SCOPED_TRACE(name);
         const Shown* building = Find(all, name);
         ASSERT_NE(building, nullptr);
@@ -364,7 +363,7 @@ TEST(PreIndustrialBuildings,
     const Shown* shed = Find(all, "shed in a garden");
     ASSERT_NE(shed, nullptr);
     const BuildingLook look = PreIndustrialBuildings::LookOf(*file, *shed);
-    EXPECT_EQ(NameOf(look.mWallColour), "brown_wood");
+    EXPECT_EQ(NameOf(look.mWallColour), "grey_wood");
     EXPECT_EQ(NameOf(look.mRoofColour), "brown");
     EXPECT_EQ(look.mEavesOverhangM, 0.0);
     EXPECT_EQ(look.mPlinthHeightM, 0.0);

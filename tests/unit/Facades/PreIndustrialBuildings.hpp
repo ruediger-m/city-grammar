@@ -163,24 +163,30 @@ inline FactValues BuildingFacts(const Asked& asked, const BuildingValues& values
     return facts;
 }
 
-/// The building of `asked`, with the heights, storeys and roof that `placement` of `file` gives
-/// it, numbered `number` or, when it should have other storeys, the first number after it that
-/// gives them. `number` becomes the one after the building's.
-inline Shown Make(const RuleFile& file, const Asked& asked, std::size_t& number) {
+/// The place of attempt `attempt` at the building to show numbered `index`. Each building and each
+/// attempt at it has a key of its own, so that adding a building to show changes no other, and none
+/// is that of a BuildingPlace.
+inline Place CasePlace(std::size_t index, std::size_t attempt) {
+    const std::uint64_t key = CityGrammar::Detail::KeyOfRepeatedPart(0, index + 1, attempt);
+    return Place{.mBuilding = key, .mPiece = key};
+}
+
+/// The building of `asked`, numbered `index`, with the heights, storeys and roof that `placement`
+/// of `file` gives it at the first CasePlace of `index` that gives it the storeys it should have.
+inline Shown Make(const RuleFile& file, const Asked& asked, std::size_t index) {
     const std::size_t kind = KindIndex(file, asked.mKind);
     const FactValues placement = PlacementFacts(asked);
     BuildingValues values;
     Place place;
-    // Half of all numbers give each of two numbers of storeys, so 200 is far more than enough.
-    for (std::size_t tries = 0; tries < 200; ++tries, ++number) {
-        place = BuildingPlace(number);
+    // Half of all attempts give each of two numbers of storeys, so 200 is far more than enough.
+    for (std::size_t attempt = 0; attempt < 200; ++attempt) {
+        place = CasePlace(index, attempt);
         values = CityGrammar::Detail::WorkOutBuildingValues(file, kind, kSeed, placement,
                                                             asked.mPart, place);
         if (!asked.mStoreys.has_value() || values.mStoreys == *asked.mStoreys) {
             break;
         }
     }
-    ++number;
     Building building =
         ExampleBuildings::Make(SkeletonOutlines::Rectangle(0.0, 0.0, asked.mWidthM, asked.mDepthM),
                                asked.mSides, values.mRoof, values.mRoofPitch);
@@ -196,9 +202,9 @@ inline Shown Make(const RuleFile& file, const Asked& asked, std::size_t& number)
                  .mGapAfterM = asked.mGapAfterM};
 }
 
-/// The church of `kind`, `church`, as a building to show.
+/// The church of `kind`, `church`, as the building to show numbered `index`.
 inline Shown MakeChurch(const std::string& name, const std::string& kind, Church church,
-                        std::size_t& number) {
+                        std::size_t index) {
     const Asked asked{.mName = name, .mGroup = Group::Public, .mKind = kind, .mAmenity = "church"};
     const BuildingValues values{.mStoreys = 1,
                                 .mRoof = CityGrammar::Detail::RoofKind::Gabled,
@@ -213,7 +219,7 @@ inline Shown MakeChurch(const std::string& name, const std::string& kind, Church
                 .mKind = kind,
                 .mBuilding = {},
                 .mFacts = BuildingFacts(asked, values),
-                .mPlace = BuildingPlace(number++),
+                .mPlace = CasePlace(index, 0),
                 .mTurret = false,
                 .mChurch = std::move(church),
                 .mGapAfterM = 8.0};
@@ -313,15 +319,15 @@ inline std::vector<Shown> All(const RuleFile& file) {
                      .mGapAfterM = 8.0});
 
     std::vector<Shown> shown;
-    std::size_t number = 0;
     for (const Asked& one : asked) {
-        shown.push_back(Make(file, one, number));
+        shown.push_back(Make(file, one, shown.size()));
     }
-    shown.push_back(MakeChurch(
-        "church of a village", "village",
-        ExampleChurches::PlacementChurch(23.0, 12.0, 14.5, TowerTop::Pyramid, {}, 5.8), number));
+    shown.push_back(
+        MakeChurch("church of a village", "village",
+                   ExampleChurches::PlacementChurch(23.0, 12.0, 14.5, TowerTop::Pyramid, {}, 5.8),
+                   shown.size()));
     shown.push_back(MakeChurch("church of an old town centre", "grown_town",
-                               ExampleChurches::TownChurch(TowerTop::Spire), number));
+                               ExampleChurches::TownChurch(TowerTop::Spire), shown.size()));
     return shown;
 }
 
