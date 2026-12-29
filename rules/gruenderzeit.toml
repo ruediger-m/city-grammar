@@ -58,9 +58,13 @@ storeys    = [
   { when = "lot.amenity is market_hall or lot.amenity is church", do = 1 },
   { do = "floors" },
 ]
-# The church keeps the roof of a Main Building.
+# The church keeps the roof of a Main Building. On a corner Lot a Main Building stands along both
+# streets, as an L, and a gabled roof over its whole depth would rise almost as high as the house:
+# it gets a mansard or a roof steep to the street, in the shares that the two have elsewhere. Its
+# case comes second, so that every other building keeps the roll of the first case.
 roof       = [
-  { when = "building.part is main_building and (lot.amenity is none or lot.amenity is church)", do = "50%: mansard | 25%: steep_to_street | 25%: gabled" },
+  { when = "building.part is main_building and (lot.amenity is church or (lot.amenity is none and not lot.corner))", do = "50%: mansard | 25%: steep_to_street | 25%: gabled" },
+  { when = "building.part is main_building and lot.amenity is none", do = "67%: mansard | 33%: steep_to_street" },
   { when = "not lot.amenity is none and not lot.amenity is church", do = "hipped" },
   { do = "gabled" },
 ]
