@@ -15,7 +15,7 @@
 // The Growth step, the first of the six (ADR 0004): the Centre, the Main Streets and the District
 // of a Phase. Only the first Phase is built: a village without lanes, up to
 // kMostMainBuildingsWithoutLanes Main Buildings, or one with lanes, `grown_lanes`, a village of the
-// form `crossing` above that or a grown town of the form `market` (Growth/GrownLanes.hpp).
+// form `crossing` above that or a grown town of the form `market` (Growth/LanesPhase.hpp).
 
 namespace CityGrammar::Detail {
 

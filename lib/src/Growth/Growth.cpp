@@ -11,7 +11,7 @@
 #include "Growth/CentreLand.hpp"
 #include "Growth/Directions.hpp"
 #include "Growth/GrownLanes.hpp"
-#include "Growth/Lanes.hpp"
+#include "Growth/LanesPhase.hpp"
 #include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"

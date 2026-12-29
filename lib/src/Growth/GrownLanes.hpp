@@ -1,106 +1,83 @@
 #pragma once
 
-#include "Geometry/Grid.hpp"
-#include "Growth/CentreForms.hpp"
-#include "Growth/Lanes.hpp"
-#include "Layout/Layout.hpp"
+#include "Growth/Directions.hpp"
+#include "Growth/StreetNet.hpp"
 
-#include <CityGrammar/Log.hpp>
-#include <CityGrammar/Result.hpp>
-
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
+#include <functional>
 #include <vector>
 
-// The first Phase of a District Kind whose streets are `grown_lanes`, with lanes: a village of
-// the form `crossing` above 45 Main Buildings, or a grown town of the form `market`. It lays out
-// the Main Streets, the lanes, the Centre's Amenities and the District's outline, before Growth
-// adds them to the Layout.
+// The street technique `grown_lanes`: lanes that grow from the Main Streets, from the Centre
+// outwards, until there is enough street front. The method follows the prototype's `growth` and
+// `linkEnds`. The lanes are sketched in metres, with directions as vectors of doubles, and only
+// + - * / and square roots (ADR 0001); each is added to the StreetNet only when its centre line,
+// rounded to the grid, meets the other streets exactly at points that both hold. Every random
+// value comes from LaneRollOf with a GrowthRoll of its own.
 
 namespace CityGrammar::Detail {
 
-/// The size factors that Growth tries for a Phase with lanes, from kLanesSmallestSize up in steps
-/// of kLanesSizeStep, up to kLanesLargestSize.
-inline constexpr double kLanesSmallestSize = 0.4;
-inline constexpr double kLanesLargestSize = 2.2;
-inline constexpr double kLanesSizeStep = 0.08;
+/// How far an open end looks for a street or another open end to be linked to, in metres.
+inline constexpr double kLinkReachM = 150.0;
 
-/// How far the District's outline of a village with lanes reaches beyond the edge of a built
-/// street, in metres, as in the prototype.
-inline constexpr double kLanesOutlineDepthM = 55.0;
+/// How far a lane's width changes along the way, at most, as a share of its width: a little less
+/// than a third.
+inline constexpr double kLaneWidthChange = 0.3;
 
-/// The width of the narrow lanes round a town and round its churchyard, in metres.
-inline constexpr double kNarrowLaneM = 4.0;
+/// How many segments of a lane keep one width.
+inline constexpr std::size_t kSegmentsPerWidth = 3;
 
-/// How far the lane round a town lies from its middle at the size factor 1, in metres, about; and
-/// how much longer the town is than wide, as in the prototype.
-inline constexpr double kTownLaneM = 80.0;
-inline constexpr double kTownLongForWide = 1.25;
+/// The deepest a lane can lie: a lane from a Main Street has depth 1, one from that lane 2.
+inline constexpr std::uint32_t kDeepestLane = 4;
 
-/// How far the lane round a town keeps from the streets round the market square and the
-/// churchyard, in metres: room for a row of Lots.
-inline constexpr double kTownLaneClearM = 30.0;
-
-/// What a Phase with lanes is laid out from, read from its Rule File.
-struct LanesValues {
-    /// The form of the Centre: `crossing` or `market`.
-    CentreForm mForm = CentreForm::Crossing;
-    /// The width of a Main Street, with its pavements, in metres.
-    double mStreetWidthM = 15.0;
-    /// What the lanes are like. Their target is the street front the Main Buildings asked for take.
-    LaneSettings mLanes = {};
-    /// The area of the churchyard in square metres, none when there is no church at the Centre.
-    std::optional<double> mChurchyardSquareM = std::nullopt;
-    /// For the form `market`: the size of the market square.
-    MarketSquareSize mSquare = {};
+/// What the lanes of a District Kind are like, from its `streets` in the Rule File.
+struct LaneSettings {
+    /// `lane`: the width of a lane with its pavements, in metres, above 0.
+    double mWidthM = 9.0;
+    /// `junctions`: how far apart lanes leave a street, in metres, above 0.
+    double mJunctionsM = 55.0;
+    /// `follow_centre` as a share: how strongly each step of a lane is pulled towards the direction
+    /// round the Centre or away from it, from 0 to 1.
+    double mFollowCentre = 0.0;
+    /// `dead_ends` as a share: how many of the lanes that reach the fields may end there, from 0
+    /// to 1.
+    double mDeadEnds = 0.0;
+    /// The street front at which the lanes stop, in metres.
+    double mTargetFrontM = 0.0;
 };
 
-/// What GrowWithLanes laid out.
-struct LanesLand {
-    /// The Centre.
-    GridPoint mCentre = {};
-    /// The streets: the Main Streets first, then the lanes.
-    std::vector<Street> mStreets = {};
-    /// The District's outline.
-    Rings mOutline = {};
-    /// The market square, for the form `market`; else empty.
-    Rings mMarketSquare = {};
-    /// The churchyard; empty when there is none.
-    Rings mChurchyard = {};
-    /// The size factor taken.
-    double mFactor = 1.0;
-    /// The street front laid out, in metres (StreetNet::FrontM).
-    double mStreetFrontM = 0.0;
-    /// How many lanes grew (GrowLanes).
-    std::size_t mLanes = 0;
+/// Where the lanes may grow.
+struct LaneArea {
+    /// The Centre, in metres.
+    PointM mCentre = {};
+    /// Whether a point in metres lies where lanes may go: beyond it lie the fields.
+    std::function<bool(const PointM&)> mInside = {};
+    /// The rings, in metres, that lanes keep out of by mKeepOutM, such as a churchyard.
+    std::vector<std::vector<PointM>> mKeepOut = {};
+    /// How far lanes keep out of mKeepOut, in metres.
+    double mKeepOutM = 0.0;
 };
 
-/// Lays out the first Phase of `values`, Phase `phase`, with every random value from `seed`:
-/// - The size: the size factors from kLanesSmallestSize up are tried, and the first whose street
-///   front reaches the target of the lanes, less 2 %, is taken, or else the one that comes
-///   closest. A size is left out when its Main Streets meet other than at shared points, or, in a
-///   town, when its lane round the town doesn't fit. When `stop` is set, no more sizes are tried
-///   after the first that fits.
-/// - `crossing`: kLanesCrossingStreets Main Streets as SketchCentre lays them out, reaching
-///   kLanesCrossingReachM times the factor; the churchyard beside them (ChurchyardBeside); and
-///   lanes (GrowLanes) up to about as far from the Centre as the Main Streets reach. The outline
-///   lies kLanesOutlineDepthM beyond the edges of the built streets and the churchyard, closed by
-///   kOutlineClosingM.
-/// - `market`: the market square and its Main Streets as SketchCentre lays them out. The
-///   churchyard, with a kChurchyardLongInTown oval, lies across the square from it, as near as it
-///   finds room, inside a narrow lane round it, kNarrowLaneM wide, which a lane as wide as the
-///   lanes links to the nearest street. A narrow lane runs round the town about kTownLaneM times
-///   the factor from its middle, kTownLongForWide times as long as wide, at least kTownLaneClearM
-///   from the streets round the square and the churchyard, and crosses each Main Street that
-///   leaves the square once, where its built part ends. It is the District's outline. The lanes
-///   grow inside it.
-/// Returns what it laid out, or ErrorCode::OutOfRange when no size fits. When Clipper2 fails,
-/// which on the grid is our bug, it logs an error under `LogSource::Settlement` to `logSink`, if
-/// there is one, and returns ErrorCode::OutOfRange.
-[[nodiscard]] Result<LanesLand> GrowWithLanes(const LanesValues& values, std::uint64_t seed,
-                                              std::size_t phase, LogSink* logSink,
-                                              const std::atomic<bool>* stop);
+/// Grows lanes into `net`, from the built part of every Way that grows lanes, with every random
+/// value from `seed` and Phase `phase`:
+/// - Junctions lie along each street about `junctions` apart, on both sides, and are tried from
+///   the Centre outwards, with a little chance mixed in. A junction near the start or the end of
+///   another lane is left out, and so is one outside the area or kDeepestLane deep.
+/// - A lane leaves its street at about a right angle, in steps of 13 to 20 m, each of which bends
+///   a little and is pulled by `follow_centre` towards the direction round the Centre or away
+///   from it, whichever lies nearest. It joins a street that it crosses or comes near ahead of it,
+///   unless that is a road through the fields. It is dropped when it runs too close beside another
+///   street, joins its own street too soon, stays short, or leaves too little room for Lots beside
+///   it. Five directions are tried for each junction.
+/// - A lane that reaches the fields ends there, by the chance `dead_ends`, as an open end. Every
+///   other one is linked within kLinkReachM to the nearest open end or point on a street that it
+///   can reach without crossing another street, or else dropped.
+/// - Each lane's width changes by up to kLaneWidthChange every kSegmentsPerWidth segments.
+/// - The lanes stop when the street front (StreetNet::FrontM) reaches `mTargetFrontM`: the last
+///   lane is added only when it brings the front closer to it.
+/// Returns how many lanes it added. Preconditions: `settings` has values in their ranges, and
+/// `area` has mInside.
+std::size_t GrowLanes(StreetNet& net, const LaneSettings& settings, const LaneArea& area,
+                      std::uint64_t seed, std::size_t phase);
 
 } // namespace CityGrammar::Detail

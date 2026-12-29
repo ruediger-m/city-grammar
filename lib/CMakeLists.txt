@@ -79,12 +79,12 @@ target_sources(
         src/Growth/CentreLand.hpp
         src/Growth/Directions.cpp
         src/Growth/Directions.hpp
-        src/Growth/GrownLanes.cpp
-        src/Growth/GrownLanes.hpp
         src/Growth/Growth.cpp
         src/Growth/Growth.hpp
-        src/Growth/Lanes.cpp
-        src/Growth/Lanes.hpp
+        src/Growth/GrownLanes.cpp
+        src/Growth/GrownLanes.hpp
+        src/Growth/LanesPhase.cpp
+        src/Growth/LanesPhase.hpp
         src/Growth/Phases.cpp
         src/Growth/Phases.hpp
         src/Growth/StreetNet.cpp

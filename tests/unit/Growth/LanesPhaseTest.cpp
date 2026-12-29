@@ -1,4 +1,4 @@
-#include "Growth/Lanes.hpp"
+#include "Growth/LanesPhase.hpp"
 
 #include "Blocks/Blocks.hpp"
 #include "Geometry/Clipper.hpp"
@@ -258,7 +258,7 @@ constexpr std::size_t kLayouts = (kCases.size() + kJunctionsM.size()) * kSeeds;
 
 } // namespace
 
-TEST(Lanes, LaysOutLayoutsWithoutAMistakeWhoseStreetsConnect) {
+TEST(LanesPhase, LaysOutLayoutsWithoutAMistakeWhoseStreetsConnect) {
     const std::size_t checked = ForEachGrown([](const Grown& grown, const Case&) {
         // CheckLayout also finds streets that don't connect, or meet other than at shared points.
         for (const LayoutMistake& mistake : CheckLayout(grown.mLayout)) {
@@ -270,7 +270,7 @@ TEST(Lanes, LaysOutLayoutsWithoutAMistakeWhoseStreetsConnect) {
     EXPECT_EQ(checked, kLayouts);
 }
 
-TEST(Lanes, MakesMainStreetsAsWideAsMainStreetSays) {
+TEST(LanesPhase, MakesMainStreetsAsWideAsMainStreetSays) {
     ForEachGrown([](const Grown& grown, const Case& grownCase) {
         // 15 m for a village above 45, 8 m for a grown town.
         const std::int64_t halfWidthGu = MetresToGu(IsTown(grownCase) ? 4.0 : 7.5);
@@ -282,7 +282,7 @@ TEST(Lanes, MakesMainStreetsAsWideAsMainStreetSays) {
     });
 }
 
-TEST(Lanes, GivesLanesTheirWidthsWithinAThird) {
+TEST(LanesPhase, GivesLanesTheirWidthsWithinAThird) {
     std::size_t lanes = 0;
     std::size_t changed = 0;
     ForEachGrown([&](const Grown& grown, const Case& grownCase) {
@@ -308,7 +308,7 @@ TEST(Lanes, GivesLanesTheirWidthsWithinAThird) {
     EXPECT_GT(changed, lanes / 3);
 }
 
-TEST(Lanes, GrowsMoreLanesForMoreMainBuildingsAndCloserJunctions) {
+TEST(LanesPhase, GrowsMoreLanesForMoreMainBuildingsAndCloserJunctions) {
     const auto lanesOf = [](std::string_view kind, std::int64_t mainBuildings,
                             const RuleFile& file) {
         std::size_t lanes = 0;
@@ -323,7 +323,7 @@ TEST(Lanes, GrowsMoreLanesForMoreMainBuildingsAndCloserJunctions) {
               lanesOf("village", 150, WithJunctions(90.0)));
 }
 
-TEST(Lanes, LetsSomeLanesOfAVillageEndInTheFieldsButNoneOfATown) {
+TEST(LanesPhase, LetsSomeLanesOfAVillageEndInTheFieldsButNoneOfATown) {
     std::size_t villageEnds = 0;
     std::size_t villageLanes = 0;
     ForEachGrown([&](const Grown& grown, const Case& grownCase) {
@@ -343,7 +343,7 @@ TEST(Lanes, LetsSomeLanesOfAVillageEndInTheFieldsButNoneOfATown) {
     EXPECT_LT(villageEnds, villageLanes / 4);
 }
 
-TEST(Lanes, GivesAGrownTownItsNarrowLaneRoundItAndRoundTheChurchyard) {
+TEST(LanesPhase, GivesAGrownTownItsNarrowLaneRoundItAndRoundTheChurchyard) {
     std::size_t towns = 0;
     ForEachGrown([&](const Grown& grown, const Case& grownCase) {
         if (!IsTown(grownCase)) {
@@ -382,7 +382,7 @@ TEST(Lanes, GivesAGrownTownItsNarrowLaneRoundItAndRoundTheChurchyard) {
     EXPECT_EQ(towns, 3 * kSeeds);
 }
 
-TEST(Lanes, MakesAMarketSquareOfAbout1400SquareMetresInEveryTown) {
+TEST(LanesPhase, MakesAMarketSquareOfAbout1400SquareMetresInEveryTown) {
     std::size_t squares = 0;
     ForEachGrown([&](const Grown& grown, const Case& grownCase) {
         const std::vector<const Block*> markets =
@@ -398,7 +398,7 @@ TEST(Lanes, MakesAMarketSquareOfAbout1400SquareMetresInEveryTown) {
     EXPECT_EQ(squares, 3 * kSeeds);
 }
 
-TEST(Lanes, KeepsEveryBlockAtMost5Hectares) {
+TEST(LanesPhase, KeepsEveryBlockAtMost5Hectares) {
     ForEachGrown([](const Grown& grown, const Case&) {
         for (const Block& block : grown.mLayout.mBlocks) {
             EXPECT_LE(AreaSquareM(block.mArea), static_cast<double>(kMaxBlockSquareM));
@@ -406,7 +406,7 @@ TEST(Lanes, KeepsEveryBlockAtMost5Hectares) {
     });
 }
 
-TEST(Lanes, LaysOutAStreetFrontCloseToTheOneAsked) {
+TEST(LanesPhase, LaysOutAStreetFrontCloseToTheOneAsked) {
     double worstVillage = 0.0;
     double worstTown = 0.0;
     ForEachGrown([&](const Grown& grown, const Case& grownCase) {
@@ -428,7 +428,7 @@ TEST(Lanes, LaysOutAStreetFrontCloseToTheOneAsked) {
                 worstVillage * 100.0, worstTown * 100.0);
 }
 
-TEST(Lanes, GivesTheSameLayoutForTheSameSeed) {
+TEST(LanesPhase, GivesTheSameLayoutForTheSameSeed) {
     std::size_t checked = 0;
     for (const Case& grownCase : kCases) {
         for (std::uint64_t seed = 0; seed < 3; ++seed) {
@@ -444,7 +444,7 @@ TEST(Lanes, GivesTheSameLayoutForTheSameSeed) {
     EXPECT_EQ(checked, kCases.size() * 3);
 }
 
-TEST(Lanes, StopsTryingSizesWhenItsFlagIsSet) {
+TEST(LanesPhase, StopsTryingSizesWhenItsFlagIsSet) {
     const std::atomic<bool> stop = true;
     for (std::uint64_t seed = 0; seed < 3; ++seed) {
         Layout layout;
@@ -458,7 +458,7 @@ TEST(Lanes, StopsTryingSizesWhenItsFlagIsSet) {
     }
 }
 
-TEST(Lanes, RefusesMoreThan350MainBuildings) {
+TEST(LanesPhase, RefusesMoreThan350MainBuildings) {
     Layout layout;
     const Result<GrowthChoice> grown =
         GrowFirstPhase(layout, PhaseOf(PreIndustrial(), "village", 351), PreIndustrial(), 1);
@@ -470,7 +470,7 @@ TEST(Lanes, RefusesMoreThan350MainBuildings) {
     EXPECT_EQ(layout, Layout{});
 }
 
-TEST(Lanes, RefusesLanesWithoutGrownLanesOrTheirValuesAndAMarketWithoutItsSquare) {
+TEST(LanesPhase, RefusesLanesWithoutGrownLanesOrTheirValuesAndAMarketWithoutItsSquare) {
     const auto builtIn = std::ranges::find(CityGrammar::BuiltInRuleFiles(), "Pre-industrial",
                                            &CityGrammar::BuiltInRuleFile::mEra);
     ASSERT_NE(builtIn, CityGrammar::BuiltInRuleFiles().end());
@@ -513,7 +513,7 @@ TEST(Lanes, RefusesLanesWithoutGrownLanesOrTheirValuesAndAMarketWithoutItsSquare
               "Centre");
 }
 
-TEST(Lanes, DrawsPlansOfVillagesOf150AndGrownTownsOf130) {
+TEST(LanesPhase, DrawsPlansOfVillagesOf150AndGrownTownsOf130) {
     for (std::uint64_t seed = 1; seed <= 3; ++seed) {
         const Grown village = Grow("village", 150, seed);
         ASSERT_NO_FATAL_FAILURE(

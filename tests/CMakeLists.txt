@@ -57,7 +57,7 @@ add_executable(
     unit/Growth/CentreFormsTest.cpp
     unit/Growth/DirectionsTest.cpp
     unit/Growth/GrowthTest.cpp
-    unit/Growth/LanesTest.cpp
+    unit/Growth/LanesPhaseTest.cpp
     unit/Growth/PhasesTest.cpp
     unit/Growth/StreetNetTest.cpp
     unit/HashTest.cpp
