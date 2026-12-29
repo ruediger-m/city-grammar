@@ -49,6 +49,7 @@ using CityGrammar::Detail::Place;
 using CityGrammar::Detail::RoofKind;
 using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::WholeBuilding;
+using WholeBuildings::BuildingPlace;
 
 /// The seed of every building.
 inline constexpr std::uint64_t kSeed = 7;
@@ -74,8 +75,6 @@ inline std::size_t KindIndex(const RuleFile& file, std::string_view name) {
     const auto found = std::ranges::find(file.mDistrictKinds, name, &DistrictKind::mName);
     return static_cast<std::size_t>(found - file.mDistrictKinds.begin());
 }
-
-using WholeBuildings::BuildingPlace;
 
 /// Where a building stands that takes no room in its row, such as a side wing behind its Main
 /// Building: east and north of the zero point of the last building before it that takes room, in
@@ -240,8 +239,8 @@ inline Shown Make(const RuleFile& file, const Asked& asked, std::size_t index,
 }
 
 /// The church of `kind`, `church`, as the building to show numbered `index` in the row `group`.
-inline Shown MakeChurch(const std::string& name, std::string_view group, const std::string& kind,
-                        Church church, std::size_t index) {
+inline Shown ShownChurch(const std::string& name, std::string_view group, const std::string& kind,
+                         Church church, std::size_t index) {
     const Asked asked{.mName = name, .mGroup = group, .mKind = kind, .mAmenity = "church"};
     const BuildingValues values{.mStoreys = 1,
                                 .mRoof = RoofKind::Gabled,

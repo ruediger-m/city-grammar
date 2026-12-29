@@ -47,7 +47,7 @@ struct Settings {
 };
 
 /// A building made whole, in the level `full`, and where it stands in its row.
-struct Made {
+struct MadeBuilding {
     const Shown* mShown = nullptr;
     FacadeMesh mMesh;
     /// How far its mesh reaches west and east of its zero point, in metres.
@@ -62,14 +62,14 @@ struct Made {
 /// A row of buildings in their order, how far it reaches east with the gap after its last
 /// building, and that gap, in metres.
 struct Row {
-    std::vector<const Made*> mBuildings;
+    std::vector<const MadeBuilding*> mBuildings;
     double mEastM = 0.0;
     double mLastGapM = 0.0;
 };
 
 /// The buildings of `shown` made whole by the rules of `file`. Throws on a mistake.
-inline std::vector<Made> MakeAll(const RuleFile& file, const std::vector<Shown>& shown) {
-    std::vector<Made> made;
+inline std::vector<MadeBuilding> MakeAll(const RuleFile& file, const std::vector<Shown>& shown) {
+    std::vector<MadeBuilding> made;
     for (const Shown& one : shown) {
         CityGrammar::Result<FacadeMesh> mesh = EraBuildings::MeshOf(file, one, LevelOfDetail::Full);
         if (!mesh) {
@@ -89,10 +89,10 @@ inline std::vector<Made> MakeAll(const RuleFile& file, const std::vector<Shown>&
 
 /// The buildings of `made` in the group `group`, placed side by side: each that takes room in the
 /// row after the one before it and its gap, and each behind another where it says.
-inline Row PlaceRow(std::vector<Made>& made, std::string_view group) {
+inline Row PlaceRow(std::vector<MadeBuilding>& made, std::string_view group) {
     Row row;
     double zeroM = 0.0;
-    for (Made& one : made) {
+    for (MadeBuilding& one : made) {
         if (one.mShown->mGroup != group) {
             continue;
         }
@@ -111,7 +111,7 @@ inline Row PlaceRow(std::vector<Made>& made, std::string_view group) {
 }
 
 /// The rows of `settings`, with the buildings of `made` placed in them.
-inline std::vector<Row> PlaceRows(std::vector<Made>& made, const Settings& settings) {
+inline std::vector<Row> PlaceRows(std::vector<MadeBuilding>& made, const Settings& settings) {
     std::vector<Row> rows;
     for (const std::string_view group : settings.mRows) {
         rows.push_back(PlaceRow(made, group));
@@ -127,7 +127,7 @@ inline GlbScene SceneOf(const std::vector<Row>& rows, const Settings& settings) 
     scene.mExtras = {{.mName = "generator", .mValue = std::string(settings.mProgram)}};
     for (std::size_t r = 0; r < rows.size(); ++r) {
         const double rowNorthM = static_cast<double>(r) * settings.mRowsApartM;
-        for (const Made* one : rows[r].mBuildings) {
+        for (const MadeBuilding* one : rows[r].mBuildings) {
             scene.mObjects.push_back(
                 {.mName = one->mShown->mName,
                  .mMesh = scene.mMeshes.size(),
@@ -146,7 +146,7 @@ inline CityGrammar::PlanImage PictureOf(const Row& row, View view, std::int32_t 
     std::vector<FacadeTools::Seen> seen;
     double highestM = 0.0;
     const double widthM = view == View::Back ? row.mEastM - row.mLastGapM : row.mEastM;
-    for (const Made* one : row.mBuildings) {
+    for (const MadeBuilding* one : row.mBuildings) {
         const double offsetM = view == View::Back ? widthM - one->mAtEastM : one->mAtEastM;
         highestM = FacadeTools::SeeMesh(view, offsetM, one->mMesh, seen, highestM, -one->mAtNorthM);
     }
@@ -160,7 +160,7 @@ inline CityGrammar::PlanImage PictureOf(const Row& row, View view, std::int32_t 
 /// on a mistake.
 inline int Run(const std::vector<std::string>& arguments, const RuleFile& file,
                const std::vector<Shown>& shown, const Settings& settings) {
-    std::vector<Made> made = MakeAll(file, shown);
+    std::vector<MadeBuilding> made = MakeAll(file, shown);
     const std::vector<Row> rows = PlaceRows(made, settings);
     const GlbScene scene = SceneOf(rows, settings);
     const std::size_t triangles = FacadeTools::WriteGlb(scene, arguments[1]);

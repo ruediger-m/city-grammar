@@ -55,6 +55,12 @@ inline std::string TenementRank(std::int32_t storeys) {
     return storeys <= 3 ? "small_town" : (storeys == 4 ? "middle_sized_town" : "big_city");
 }
 
+/// The Rank whose `floors` give rows and villas `storeys`: 2 in a small town, and 3 in a big city,
+/// to every row house and half the villas.
+inline std::string RowAndVillaRank(std::int32_t storeys) {
+    return storeys == 2 ? "small_town" : "big_city";
+}
+
 /// The building of `asked`, numbered `index`, as EraBuildings::Make makes it on a Lot of its own
 /// for each attempt, so that the storeys of a Lot are rolled again.
 inline Shown MakeOnLot(const RuleFile& file, const Asked& asked, std::size_t index) {
@@ -129,7 +135,7 @@ inline std::vector<Shown> All(const RuleFile& file) {
     // Rows: six of two storeys in a row, then six of three. A Main Building stands 3 m behind the
     // street, its side wing behind it on the west.
     for (const std::int32_t storeys : {2, 3}) {
-        const std::string rank = storeys == 2 ? "small_town" : "big_city";
+        const std::string rank = RowAndVillaRank(storeys);
         for (std::size_t i = 0; i < 6; ++i) {
             const bool first = i == 0;
             const bool last = i == 5;
@@ -185,7 +191,7 @@ inline std::vector<Shown> All(const RuleFile& file) {
                          .mSides = Sides{kStreet, kFree, kFree, kFree},
                          .mStoreys = storeys,
                          .mRoof = roof,
-                         .mRank = storeys == 2 ? "small_town" : "big_city",
+                         .mRank = RowAndVillaRank(storeys),
                          .mGapAfterM = 8.0});
     }
 
@@ -250,9 +256,9 @@ inline std::vector<Shown> All(const RuleFile& file) {
     for (const Asked& one : asked) {
         shown.push_back(MakeOnLot(file, one, shown.size()));
     }
-    shown.push_back(EraBuildings::MakeChurch("church", kPublic, "tenements",
-                                             ExampleChurches::LargeChurch(TowerTop::Spire),
-                                             shown.size()));
+    shown.push_back(EraBuildings::ShownChurch("church", kPublic, "tenements",
+                                              ExampleChurches::LargeChurch(TowerTop::Spire),
+                                              shown.size()));
     return shown;
 }
 

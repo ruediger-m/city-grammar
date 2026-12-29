@@ -142,13 +142,13 @@ inline std::vector<Shown> All(const RuleFile& file) {
     for (const Asked& one : asked) {
         shown.push_back(Make(file, one, shown.size()));
     }
-    shown.push_back(EraBuildings::MakeChurch(
+    shown.push_back(EraBuildings::ShownChurch(
         "church of a village", kPublic, "village",
         ExampleChurches::PlacementChurch(23.0, 12.0, 14.5, TowerTop::Pyramid, {}, 5.8),
         shown.size()));
-    shown.push_back(EraBuildings::MakeChurch("church of an old town centre", kPublic, "grown_town",
-                                             ExampleChurches::TownChurch(TowerTop::Spire),
-                                             shown.size()));
+    shown.push_back(EraBuildings::ShownChurch("church of an old town centre", kPublic, "grown_town",
+                                              ExampleChurches::TownChurch(TowerTop::Spire),
+                                              shown.size()));
     return shown;
 }
 
