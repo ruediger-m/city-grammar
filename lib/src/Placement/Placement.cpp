@@ -48,6 +48,13 @@ constexpr double kLeastBuildingSideM = 2.0;
 // The fewest and the most corners of a building's outline.
 constexpr std::size_t kLeastCorners = 3;
 constexpr std::size_t kMostCorners = 12;
+// How far a building that has to be a rectangle may reach beyond its Lot, in grid units: half the
+// strip by which CheckLayout lets two buildings overlap, because the neighbour may reach as far
+// over the same side.
+constexpr std::int64_t kMostBeyondLotGu = kRoundingGu;
+// How far a building that reached further still does once it is pulled back, in grid units. Less
+// than it may, because its corners are rounded to the grid once more.
+constexpr std::int64_t kLeftBeyondLotGu = 1;
 // The gap of the gate in the middle of a wall, and how long a wall has to be to get one, in metres.
 constexpr double kGateM = 3.0;
 constexpr double kLeastWallForGateM = 5.0;
@@ -421,8 +428,11 @@ public:
 
     // Carries out the rule at `rule` on the whole Lot. Returns the mistake in the file, if any.
     std::optional<Error> Run(std::size_t rule) {
+        // Back to the Lot's deepest point, not only over `lot.depth`: on a slanted Lot, a front row
+        // that is deeper than one corner still fits over the rest of the width, and its buildings
+        // are cut to the Lot.
         const LotFrame& frame = mFramedLands.front().mFrame;
-        ApplyRule(rule, WholePiece(frame, 0.0, frame.mDepthM), 1, nullptr);
+        ApplyRule(rule, WholePiece(frame, 0.0, frame.mBackM), 1, nullptr);
         return mError;
     }
 
@@ -1221,6 +1231,49 @@ private:
         return outside.has_value() && IsRounding(*outside);
     }
 
+    // The rectangle of `piece` as a building that lies on its framed land, up to rounding, or none
+    // when it doesn't. A side that reaches more than kMostBeyondLotGu beyond that land is pulled
+    // back: two neighbours that each reach over the side they share by all that rounding explains
+    // would overlap by twice as much.
+    [[nodiscard]] std::optional<Ring> RectangleOnLand(const Piece& piece) const {
+        const Ring rectangle = RectangleOf(piece, false);
+        const std::optional<Rings> outside = Boolean(BooleanOperation::Difference, One(rectangle),
+                                                     mFramedLands[piece.mFramedLand].mLand);
+        if (!outside.has_value() || !IsRounding(*outside)) {
+            return std::nullopt;
+        }
+        // How far the land's edges lie inside the left, right, front and back side. Each edge of
+        // what lies outside counts for the side it runs along, the nearest to both its ends.
+        const LotFrame& frame = mFramedLands[piece.mFramedLand].mFrame;
+        const auto inside = [&](const GridPoint& point) {
+            const double acrossM = frame.AcrossOf(point);
+            const double backM = frame.BackOf(point);
+            return std::array{acrossM - piece.mLeftM, piece.mRightM - acrossM,
+                              backM - piece.mFrontM, piece.mBackM - backM};
+        };
+        std::array<double, 4> beyondM = {};
+        for (const Ring& ring : *outside) {
+            for (std::size_t i = 0; i < ring.size(); ++i) {
+                std::array<double, 4> edgeM = inside(ring[i]);
+                std::ranges::transform(edgeM, inside(ring[(i + 1) % ring.size()]), edgeM.begin(),
+                                       [](double from, double to) { return std::max(from, to); });
+                const auto side = std::ranges::min_element(edgeM) - edgeM.begin();
+                double& sideM = beyondM.at(static_cast<std::size_t>(side));
+                sideM = std::max(sideM, edgeM.at(static_cast<std::size_t>(side)));
+            }
+        }
+        const auto pullM = [](double sideM) {
+            return sideM > GuToMetres(kMostBeyondLotGu) ? sideM - GuToMetres(kLeftBeyondLotGu)
+                                                        : 0.0;
+        };
+        Piece pulled = piece;
+        pulled.mLeftM += pullM(beyondM[0]);
+        pulled.mRightM -= pullM(beyondM[1]);
+        pulled.mFrontM += pullM(beyondM[2]);
+        pulled.mBackM -= pullM(beyondM[3]);
+        return RectangleOf(pulled, false);
+    }
+
     // The outline of a building on `piece` where the piece puts it, or none when it fails the
     // basic checks: a piece that reaches across its framed land, or lies in a ring piece of
     // `around`, takes the shape of its land, and any other has to be a rectangle that lies on its
@@ -1235,11 +1288,8 @@ private:
             }
             return OneOutline(areas->front());
         }
-        const Ring rectangle = RectangleOf(piece, false);
-        if (!OnLand(rectangle, piece.mFramedLand)) {
-            return std::nullopt;
-        }
-        return OneOutline(Rings{rectangle});
+        const std::optional<Ring> rectangle = RectangleOnLand(piece);
+        return rectangle.has_value() ? OneOutline(Rings{*rectangle}) : std::nullopt;
     }
 
     // The building of `piece` as a rectangle that lies on the Lot and overlaps no other building,
@@ -1265,9 +1315,9 @@ private:
                                   .mFrontM = piece.mFrontM + shiftM,
                                   .mBackM = piece.mFrontM + shiftM + depthM,
                                   .mFramedLand = piece.mFramedLand};
-                const Ring rectangle = RectangleOf(tried, false);
-                if (OnLand(rectangle, piece.mFramedLand) && !Overlaps(rectangle)) {
-                    return OneOutline(Rings{rectangle});
+                const std::optional<Ring> rectangle = RectangleOnLand(tried);
+                if (rectangle.has_value() && !Overlaps(*rectangle)) {
+                    return OneOutline(Rings{*rectangle});
                 }
             }
         }
