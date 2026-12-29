@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -241,13 +242,15 @@ double LengthM(const GridPoint& from, const GridPoint& to) {
     return std::hypot(GuToMetres(to.mEast - from.mEast), GuToMetres(to.mNorth - from.mNorth));
 }
 
-// How far `point` lies from the line through `from` and `to`, in metres.
-double DistanceToLineM(const GridPoint& point, const GridPoint& from, const GridPoint& to) {
+// How far `point` lies from the edge from `from` to `to`, in metres: from its nearest point.
+double DistanceToEdgeM(const GridPoint& point, const GridPoint& from, const GridPoint& to) {
     const double east = GuToMetres(to.mEast - from.mEast);
     const double north = GuToMetres(to.mNorth - from.mNorth);
     const double pointEast = GuToMetres(point.mEast - from.mEast);
     const double pointNorth = GuToMetres(point.mNorth - from.mNorth);
-    return std::abs((east * pointNorth) - (north * pointEast)) / std::hypot(east, north);
+    const double along = std::clamp(
+        ((pointEast * east) + (pointNorth * north)) / ((east * east) + (north * north)), 0.0, 1.0);
+    return std::hypot(pointEast - (along * east), pointNorth - (along * north));
 }
 
 // Whether nothing of any piece of `area`, the result of a Boolean operation, is left once it is
@@ -385,15 +388,20 @@ TEST(Lots, KeepsWidthsWithinVaryAndDepthsWithinDepth) {
                 << "Lot " << i;
             EXPECT_LE(frontM, (values.mWidthM * (1.0 + values.mVary)) + kMeasureSlackM)
                 << "Lot " << i;
-            // Each corner lies within its depth of the line of one of its Block's edges at a
-            // street.
-            const auto fronts = EdgesAtStreet(layout.mBlocks[lot.mBlock].mArea.front(), *reach);
-            for (const GridPoint& point : lot.mArea.front()) {
-                double nearestM = 1e9;
-                for (const auto& [from, to] : fronts) {
-                    nearestM = std::min(nearestM, DistanceToLineM(point, from, to));
+            // Each corner of each ring lies within its depth of one of its Block's edges at a
+            // street, of any of the Block's rings.
+            std::vector<std::pair<GridPoint, GridPoint>> fronts;
+            for (const Ring& ring : layout.mBlocks[lot.mBlock].mArea) {
+                std::ranges::copy(EdgesAtStreet(ring, *reach), std::back_inserter(fronts));
+            }
+            for (const Ring& ring : lot.mArea) {
+                for (const GridPoint& point : ring) {
+                    double nearestM = 1e9;
+                    for (const auto& [from, to] : fronts) {
+                        nearestM = std::min(nearestM, DistanceToEdgeM(point, from, to));
+                    }
+                    EXPECT_LE(nearestM, values.mDepthM + kMeasureSlackM) << "Lot " << i;
                 }
-                EXPECT_LE(nearestM, values.mDepthM + kMeasureSlackM) << "Lot " << i;
             }
             ++checked;
         }
