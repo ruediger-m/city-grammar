@@ -558,7 +558,7 @@ void ExpectSteepRoofDormers(const FacadeMesh& simpler, const Shown& shown) {
 // Two chimneys on every front and public building, none on a side wing or rear building; dormers
 // at the street on a mansard and a gabled or hipped roof, and at the courtyard but on a villa or a
 // roof steep to the street. A tenement with a roof steep to the street has them also when it is
-// 12 m to 30 m wide, the widths of its Slider, between neighbours, or at a corner from 14.5 m, as
+// 12 m to 30 m wide, the widths of its Slider, between neighbours, or at a corner from 13.8 m, as
 // a corner Lot is 1.15 times as wide, and with and without bays.
 TEST(GruenderzeitBuildings, GivesFrontsTwoChimneysAndRowsOfDormersAndSideWingsNeither) {
     const std::optional<RuleFile> file = Shipped();
@@ -597,9 +597,9 @@ TEST(GruenderzeitBuildings, GivesFrontsTwoChimneysAndRowsOfDormersAndSideWingsNe
 
     std::size_t steep = 0;
     std::size_t withBays = 0;
-    for (const double widthM : {12.0, 13.0, 14.5, 16.2, 18.0, 21.0, 24.0, 27.5, 30.0}) {
+    for (const double widthM : {12.0, 13.0, 13.8, 14.5, 16.2, 18.0, 21.0, 24.0, 27.5, 30.0}) {
         for (const bool corner : {false, true}) {
-            if (corner && widthM < 14.5) {
+            if (corner && widthM < 13.8) {
                 continue;
             }
             for (std::size_t number = 0; number < 6; ++number) {
@@ -628,7 +628,7 @@ TEST(GruenderzeitBuildings, GivesFrontsTwoChimneysAndRowsOfDormersAndSideWingsNe
             }
         }
     }
-    EXPECT_EQ(steep, (9U + 7U) * 6U);
+    EXPECT_EQ(steep, (10U + 8U) * 6U);
     EXPECT_GT(withBays, 10U);
 }
 
