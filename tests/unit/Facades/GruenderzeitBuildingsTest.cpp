@@ -64,10 +64,11 @@ std::optional<RuleFile> Shipped() {
     return EraBuildingChecks::Shipped("Gründerzeit");
 }
 
-// The width of the fronts of each District Kind that the tests make: a tenement and a villa wide
-// enough for two bays and the balconies, a row house as wide as its Lot.
+// The width of the fronts of each District Kind that the tests make: a tenement, and a row house
+// at a corner, with a wall at the street long enough for two bays or the balconies, and a villa
+// long enough for one bay.
 double WidthOf(std::string_view kind) {
-    return kind == "tenements" ? 18.0 : (kind == "rows" ? 8.0 : 13.5);
+    return kind == "tenements" ? 18.0 : (kind == "rows" ? 15.0 : 13.5);
 }
 
 // The roofs that the fronts numbered 0, 1, 2 and 3 of `kind` get, in turn.
@@ -181,7 +182,7 @@ TEST(GruenderzeitBuildings, GivesTheSharesOfTheTicketOver2000FrontsOfEachDistric
     constexpr std::size_t kFronts = 2000;
     for (const auto& [kind, walls, bayShare, stoneShare, balconyShare] :
          {std::tuple{"tenements", kTenementWalls, 35.0, 50.0, 45.0},
-          std::tuple{"rows", kRowWalls, 30.0, 0.0, 0.0},
+          std::tuple{"rows", kRowWalls, 30.0, 0.0, 45.0},
           std::tuple{"villas", kTenementWalls, 100.0, 0.0, 0.0}}) {
         SCOPED_TRACE(kind);
         std::size_t bays = 0;
@@ -246,9 +247,13 @@ TEST(GruenderzeitBuildings, GivesNoBalconiesToLowHousesOrShortWallsAndNoBayToHou
     const std::optional<RuleFile> file = Shipped();
     ASSERT_TRUE(file.has_value());
     std::size_t withBalconies = 0;
-    for (std::size_t number = 0; number < 200; ++number) {
+    for (std::size_t index = 0; index < 400; ++index) {
+        // Tenements and rows take turns, each with numbers of its own.
+        const std::string kind = index % 2 == 0 ? "tenements" : "rows";
+        const std::size_t number = index / 2;
+        SCOPED_TRACE(kind);
         for (const int storeys : {1, 2, 3}) {
-            Shown front = Front(*file, "tenements", number, storeys);
+            Shown front = Front(*file, kind, number, storeys);
             const std::optional<FacadeMesh> mesh = Made(*file, front, LevelOfDetail::Simpler);
             ASSERT_TRUE(mesh.has_value());
             if (storeys < 3) {
@@ -262,7 +267,7 @@ TEST(GruenderzeitBuildings, GivesNoBalconiesToLowHousesOrShortWallsAndNoBayToHou
         }
         // 14 m at the street: too short for balconies, long enough for one bay.
         Asked narrow{.mName = "narrow",
-                     .mKind = "tenements",
+                     .mKind = kind,
                      .mWidthM = 14.0,
                      .mDepthM = 12.5,
                      .mSides = ExampleBuildings::kRowHouse,
@@ -281,7 +286,7 @@ TEST(GruenderzeitBuildings, GivesNoBalconiesToLowHousesOrShortWallsAndNoBayToHou
         ASSERT_TRUE(tooShort.has_value());
         EXPECT_FALSE(HasBay(*tooShort)) << number;
     }
-    EXPECT_GT(withBalconies, 20U);
+    EXPECT_GT(withBalconies, 40U);
 }
 
 // ---- One building of each row of the table

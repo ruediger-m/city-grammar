@@ -325,6 +325,7 @@ floors      = { per = "lot", from = [
 # How a front looks, rolled once for each building. Only the rules of [rows.buildings] ask them.
 roofing     = { per = "building", from = "34%: slate | 33%: red_brown | 22%: red | 11%: brown" }
 bays        = { per = "building", from = "30%: yes | 70%: no" }
+balconies   = { per = "building", from = "45%: yes | 55%: no" }
 
 [rows.placement]
 storeys    = [
@@ -411,15 +412,24 @@ StreetGroundFloor = [
   { do = "across { at least 2.5: Windows | 2: Door | at least 2.5: Windows }" },
   { do = "across { rest: Plain | 2: Door | rest: Plain }" },
 ]
-# Above the ground floor the wall is cut into upright columns, one for each window, so that a bay
-# stands in line with the windows. A wall of 15 m or more has two bays, near its ends.
+# Above the ground floor the wall is cut into upright columns, one for each window, so that the bays
+# and balconies stand in line with the windows. A wall of 15 m or more has two bays, near its ends.
 UpperFront = [
   { when = "bays is yes", do = "across { 2.5: Column | 2.9: Bay | at least 4.2: Columns | 2.9: Bay | 2.5: Column }" },
   { when = "bays is yes", do = "across { at least 2: Columns | 2.9: Bay | at least 2: Columns }" },
+  # Balconies in the second and the third storey, at the second window from each end of a wall
+  # longer than 14 m, which only a house at a corner has.
+  { when = "bays is no and balconies is yes and building.storeys >= 3", do = "across { 2.5: Column | 2.5: BalconyColumn | at least 4.1: Columns | 2.5: BalconyColumn | 2.5: Column }" },
   { do = "Columns" },
 ]
 Columns = [ { do = "across { repeat 2.5: Column }" }, { do = "Column" } ]
 Column = "up { rest: Floors | 0.45: Cornice }"
+BalconyColumn = "up { rest: BalconyFloors | 0.45: Cornice }"
+BalconyFloors = [
+  { do = "up { repeat building.storey_height: BalconyFloor | rest: BalconyFloor }" },
+  { do = "BalconyFloor" },
+]
+BalconyFloor = [ { when = "storey.number <= 3", do = "Balcony" }, { do = "Window" } ]
 
 # The storeys above the ground floor. The last, shorter piece is the top storey under a cornice, or
 # the wall above the top storey.

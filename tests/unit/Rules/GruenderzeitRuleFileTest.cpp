@@ -171,7 +171,7 @@ TEST(GruenderzeitRuleFile, IsBuiltInWithItsThreeDistrictKindsSlidersAndCounts) {
                      std::vector<std::string>{"brick_walls", "stone_ground_floor", "roofing",
                                               "bays", "balconies"}},
           std::tuple{"rows", std::vector<std::string>{"wing_length", "floors"},
-                     std::vector<std::string>{"roofing", "bays"}},
+                     std::vector<std::string>{"roofing", "bays", "balconies"}},
           std::tuple{"villas", std::vector<std::string>{"double", "width", "depth", "floors"},
                      std::vector<std::string>{"roofing"}}}) {
         SCOPED_TRACE(kind);
