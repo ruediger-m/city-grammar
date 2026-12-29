@@ -185,23 +185,33 @@ bool PlaygroundFits(const Ring& ring, const GridPoint& middle, std::span<const R
         })) {
         return false;
     }
-    // The distance from the middle to an edge settles most edges at once. The playground holds
-    // the circle of half its short side around its middle and lies within half its diagonal of
-    // it, each up to the rounding of its corners and middle to the grid, a few grid units, far
-    // within kSureM. Only an edge in between is asked exactly.
+    // The distance from the middle to an edge settles most edges at once, decided exactly. The
+    // playground holds the circle of half its short side around its middle and lies within half
+    // its diagonal of it, each up to the rounding of its corners and middle to the grid, a few grid
+    // units, far within kSureM, so neither shortcut can change the answer. Only an edge in between
+    // is asked about every side of the playground.
     constexpr double kSureM = 0.01;
-    constexpr double kNearerM = kPlaygroundFromEdgeM + (kPlaygroundShortM / 2.0) - kSureM;
-    constexpr double kFartherM = kPlaygroundFromEdgeM + kPlaygroundHalfDiagonalM + kSureM;
+    const auto middleNearer = [&middle](const Ring& edges, std::int64_t distanceGu) {
+        for (std::size_t e = 0; e < edges.size(); ++e) {
+            if (PointNearerSegment(middle, edges[e], edges[(e + 1) % edges.size()], distanceGu)) {
+                return true;
+            }
+        }
+        return false;
+    };
     const std::int64_t edgeGu = MetresToGu(kPlaygroundFromEdgeM);
+    const std::int64_t nearerEdgeGu =
+        MetresToGu(kPlaygroundFromEdgeM + (kPlaygroundShortM / 2.0) - kSureM);
+    const std::int64_t fartherEdgeGu =
+        MetresToGu(kPlaygroundFromEdgeM + kPlaygroundHalfDiagonalM + kSureM);
     for (const Ring& edges : area) {
         for (std::size_t e = 0; e < edges.size(); ++e) {
             const GridPoint& from = edges[e];
             const GridPoint& to = edges[(e + 1) % edges.size()];
-            const double distanceM = PointToSegmentM(middle, from, to);
-            if (distanceM < kNearerM) {
+            if (PointNearerSegment(middle, from, to, nearerEdgeGu)) {
                 return false;
             }
-            if (distanceM > kFartherM) {
+            if (!PointNearerSegment(middle, from, to, fartherEdgeGu)) {
                 continue;
             }
             for (std::size_t i = 0; i < ring.size(); ++i) {
@@ -212,31 +222,24 @@ bool PlaygroundFits(const Ring& ring, const GridPoint& middle, std::span<const R
         }
     }
     const std::int64_t buildingGu = MetresToGu(kPlaygroundFromBuildingM);
+    const std::int64_t nearerBuildingGu =
+        MetresToGu(kPlaygroundFromBuildingM + (kPlaygroundShortM / 2.0) - kSureM);
+    const std::int64_t fartherBuildingGu =
+        MetresToGu(kPlaygroundFromBuildingM + kPlaygroundHalfDiagonalM + kSureM);
     const Bounds bounds = BoundsOf(ring);
     const Bounds grown = Grown(bounds, buildingGu);
     // As for the edges, the distance from the middle settles most buildings at once, unless the
     // middle lies inside one.
-    constexpr double kNearerBuildingM =
-        kPlaygroundFromBuildingM + (kPlaygroundShortM / 2.0) - kSureM;
-    constexpr double kFartherBuildingM =
-        kPlaygroundFromBuildingM + kPlaygroundHalfDiagonalM + kSureM;
     for (const BoundedBuilding& building : buildings) {
         if (!Touch(grown, building.mBounds)) {
             continue;
         }
         const Ring& outline = *building.mOutline;
-        if (Locate(outline, middle) != RingSide::Outside) {
+        if (Locate(outline, middle) != RingSide::Outside ||
+            middleNearer(outline, nearerBuildingGu)) {
             return false;
         }
-        double distanceM = kFartherBuildingM + 1.0;
-        for (std::size_t e = 0; e < outline.size(); ++e) {
-            distanceM = std::min(
-                distanceM, PointToSegmentM(middle, outline[e], outline[(e + 1) % outline.size()]));
-        }
-        if (distanceM < kNearerBuildingM) {
-            return false;
-        }
-        if (distanceM <= kFartherBuildingM && RingsNearer(ring, outline, buildingGu)) {
+        if (middleNearer(outline, fartherBuildingGu) && RingsNearer(ring, outline, buildingGu)) {
             return false;
         }
     }
