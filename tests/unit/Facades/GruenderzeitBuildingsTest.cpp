@@ -132,6 +132,34 @@ std::size_t BaysOf(const FacadeMesh& mesh) {
     return leftCm.size();
 }
 
+// The windows in the fronts of the bays on the wall of `mesh` that looks south: for the left edge
+// of each bay's front window, in centimetres, the bottoms of its panes, one for each storey that
+// has a window there.
+std::map<long, std::set<long>> BayWindowsOf(const FacadeMesh& mesh) {
+    std::map<long, std::set<long>> windows;
+    for (const FacadePart& part : mesh.mParts) {
+        if (part.mColour != Colour("glass")) {
+            continue;
+        }
+        for (std::size_t t = part.mFirstTriangle; t < part.mFirstTriangle + part.mTriangleCount;
+             ++t) {
+            const auto& triangle = mesh.mTriangles[t];
+            const auto& first = mesh.mPoints[triangle[0]];
+            if (first.mNormal[2] < 0.99F || first.mPosition[2] <= 0.5F) {
+                continue;
+            }
+            float leftM = first.mPosition[0];
+            float bottomM = first.mPosition[1];
+            for (const std::uint32_t index : triangle) {
+                leftM = std::min(leftM, mesh.mPoints[index].mPosition[0]);
+                bottomM = std::min(bottomM, mesh.mPoints[index].mPosition[1]);
+            }
+            windows[std::lround(leftM * 100.0F)].insert(std::lround(bottomM * 100.0F));
+        }
+    }
+    return windows;
+}
+
 bool HasBay(const FacadeMesh& mesh) {
     return BaysOf(mesh) > 0;
 }
@@ -512,8 +540,26 @@ TEST(GruenderzeitBuildings, GivesTheChurchBrickWallsASlateRoofAndACopperSpire) {
 
 // ---- Roofs
 
+// Expects the front `shown`, whose roof is steep to the street, to have a row of dormers at the
+// street, `simpler` its mesh: one above each window of its top storey or every second one, and
+// none at the courtyard. The dormers are as far apart as the windows of a front without a bay, so
+// on a front with one, whose bay takes 2.9 m for one window, they may be one more.
+void ExpectSteepRoofDormers(const FacadeMesh& simpler, const Shown& shown) {
+    const auto [street, courtyard] = DormersOf(simpler, shown);
+    const std::vector<int> perStorey = WindowsPerStorey(simpler, shown);
+    ASSERT_FALSE(perStorey.empty());
+    const auto windows = static_cast<std::size_t>(perStorey.back());
+    EXPECT_GE(street, windows / 2) << windows << " windows";
+    EXPECT_LE(street, windows + (HasBay(simpler) ? 1U : 0U)) << windows << " windows";
+    EXPECT_GT(street, 0U);
+    EXPECT_EQ(courtyard, 0U);
+}
+
 // Two chimneys on every front and public building, none on a side wing or rear building; dormers
-// at the street on a mansard and a gabled or hipped roof, and at the courtyard but on a villa.
+// at the street on a mansard and a gabled or hipped roof, and at the courtyard but on a villa or a
+// roof steep to the street. A tenement with a roof steep to the street has them also when it is
+// 12 m to 30 m wide, the widths of its Slider, between neighbours, or at a corner from 14.5 m, as
+// a corner Lot is 1.15 times as wide, and with and without bays.
 TEST(GruenderzeitBuildings, GivesFrontsTwoChimneysAndRowsOfDormersAndSideWingsNeither) {
     const std::optional<RuleFile> file = Shipped();
     ASSERT_TRUE(file.has_value());
@@ -540,9 +586,7 @@ TEST(GruenderzeitBuildings, GivesFrontsTwoChimneysAndRowsOfDormersAndSideWingsNe
         if (amenity != "none") {
             EXPECT_EQ(street + courtyard, 0U);
         } else if (roof == RoofKind::SteepToStreet) {
-            // The ridge of a roof steep to the street on a front 12.5 m deep lies lower than the
-            // ridge of a dormer would, so it has none; see the pull request.
-            EXPECT_EQ(courtyard, 0U);
+            ExpectSteepRoofDormers(*mesh, shown);
         } else {
             EXPECT_GT(street, 0U);
             EXPECT_EQ(courtyard > 0, shown.mKind != "villas");
@@ -550,6 +594,42 @@ TEST(GruenderzeitBuildings, GivesFrontsTwoChimneysAndRowsOfDormersAndSideWingsNe
         ++checked;
     }
     EXPECT_EQ(checked, all.size() - 1);
+
+    std::size_t steep = 0;
+    std::size_t withBays = 0;
+    for (const double widthM : {12.0, 13.0, 14.5, 16.2, 18.0, 21.0, 24.0, 27.5, 30.0}) {
+        for (const bool corner : {false, true}) {
+            if (corner && widthM < 14.5) {
+                continue;
+            }
+            for (std::size_t number = 0; number < 6; ++number) {
+                const Asked asked{
+                    .mName = std::format("tenement {} m{}, {}", widthM, corner ? ", corner" : "",
+                                         number),
+                    .mKind = "tenements",
+                    .mWidthM = widthM,
+                    .mDepthM = 12.5,
+                    .mSides = corner ? std::vector<EdgeSide>{EdgeSide::Street, EdgeSide::SharedWall,
+                                                             EdgeSide::Other, EdgeSide::Street}
+                                     : ExampleBuildings::kRowHouse,
+                    .mStoreys = 4,
+                    .mRoof = RoofKind::SteepToStreet,
+                    .mRank = "middle_sized_town",
+                    .mCorner = corner};
+                const Shown shown = GruenderzeitBuildings::MakeOnLot(*file, asked, number);
+                SCOPED_TRACE(shown.mName);
+                ASSERT_EQ(shown.mBuilding.mRoof, RoofKind::SteepToStreet);
+                const std::optional<FacadeMesh> mesh = Made(*file, shown, LevelOfDetail::Simpler);
+                ASSERT_TRUE(mesh.has_value());
+                ExpectSteepRoofDormers(*mesh, shown);
+                EXPECT_EQ(ChimneysOf(*mesh), 2U);
+                withBays += HasBay(*mesh) ? 1U : 0U;
+                ++steep;
+            }
+        }
+    }
+    EXPECT_EQ(steep, (9U + 7U) * 6U);
+    EXPECT_GT(withBays, 10U);
 }
 
 // The wings of a court stand between its Main Building and its rear building, so only the two
@@ -622,8 +702,41 @@ TEST(GruenderzeitBuildings, RunsTheCorniceOfATenementAlongTheWholeFrontAboveItsB
     EXPECT_GT(withBays, 5U);
 }
 
+// The cornice of a row house, and of a villa with a mansard, runs along the whole wall at the
+// street, also above its bays, which end flat under it and keep the window of each storey above
+// the ground floor.
+TEST(GruenderzeitBuildings, RunsTheCorniceOfRowsAndOfAVillaWithAMansardOnAboveTheirBays) {
+    const std::optional<RuleFile> file = Shipped();
+    ASSERT_TRUE(file.has_value());
+    std::size_t bays = 0;
+    std::size_t checked = 0;
+    for (const auto& [kind, corniceM] : {std::pair{"rows", 0.45}, std::pair{"villas", 0.3}}) {
+        for (const int storeys : {2, 3}) {
+            for (std::size_t number = 0; number < 40; ++number) {
+                if (RoofOf(kind, number) != RoofKind::Mansard && kind == std::string("villas")) {
+                    continue;
+                }
+                SCOPED_TRACE(std::format("{}, {} storeys, {}", kind, storeys, number));
+                const Shown front = Front(*file, kind, number, storeys);
+                const std::optional<FacadeMesh> mesh = Made(*file, front, LevelOfDetail::Simpler);
+                ASSERT_TRUE(mesh.has_value());
+                EXPECT_NEAR(CorniceLengthM(*mesh, corniceM, front.mBuilding.mEavesM), WidthOf(kind),
+                            0.01);
+                for (const auto& [leftCm, rows] : BayWindowsOf(*mesh)) {
+                    EXPECT_EQ(rows.size(), static_cast<std::size_t>(storeys - 1)) << leftCm;
+                    ++bays;
+                }
+                ++checked;
+            }
+        }
+    }
+    EXPECT_EQ(checked, 2U * 40U + (2U * 20U));
+    EXPECT_GT(bays, 40U);
+}
+
 // The cornice of a villa lies right under the eaves of a mansard, and under the hipped roof, which
-// hangs down past the wall, rather than in it. The bay takes its place.
+// hangs down past the wall, rather than in it. Under a hipped roof the bay takes its place, and
+// under a mansard the cornice runs on above it.
 TEST(GruenderzeitBuildings, KeepsTheCorniceOfAVillaBelowItsHippedRoof) {
     const std::optional<RuleFile> file = Shipped();
     ASSERT_TRUE(file.has_value());
@@ -636,7 +749,7 @@ TEST(GruenderzeitBuildings, KeepsTheCorniceOfAVillaBelowItsHippedRoof) {
         const double eavesM = villa.mBuilding.mEavesM;
         const bool hipped = villa.mBuilding.mRoof == RoofKind::Hipped;
         const double lengthM = WidthOf("villas") - kBayM;
-        EXPECT_NEAR(CorniceLengthM(*mesh, 0.3, eavesM), hipped ? 0.0 : lengthM, 0.01);
+        EXPECT_NEAR(CorniceLengthM(*mesh, 0.3, eavesM), hipped ? 0.0 : WidthOf("villas"), 0.01);
         EXPECT_NEAR(CorniceLengthM(*mesh, 0.3, eavesM - 0.3), hipped ? lengthM : 0.0, 0.01);
     }
 }
