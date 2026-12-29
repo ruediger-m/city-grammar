@@ -436,11 +436,10 @@ TEST(Strips, PairsTheLotsOfASideWithAnEvenAndAnOddNumberOfThem) {
                 std::ranges::min(layout.mLots[i - 1].mArea.front(), {}, &GridPoint::mEast).mEast,
                 std::ranges::min(layout.mLots[i].mArea.front(), {}, &GridPoint::mEast).mEast);
         }
-        for (std::size_t i = 0; i < count; ++i) {
-            const std::optional<std::uint32_t> expected =
-                i % 2 == 1      ? std::optional<std::uint32_t>(i - 1)
-                : i + 1 < count ? std::optional<std::uint32_t>(i + 1)
-                                : std::nullopt;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const std::optional<std::uint32_t> expected = i % 2 == 1      ? std::optional(i - 1)
+                                                          : i + 1 < count ? std::optional(i + 1)
+                                                                          : std::nullopt;
             EXPECT_EQ(layout.mLots[i].mPartner, expected) << i;
         }
     }
