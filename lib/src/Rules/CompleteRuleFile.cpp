@@ -149,10 +149,7 @@ private:
             if (!technique.has_value()) {
                 Report(kind.mPosition, Join(kind.mName, name),
                        std::format("the District Kind `{}` has no `{}`, which says {}", kind.mName,
-                                   name,
-                                   which == TechniqueSection::Streets
-                                       ? "how its streets are laid out"
-                                       : "how its Blocks are cut into Lots"));
+                                   name, SectionPurpose(which)));
                 return;
             }
             // Taken over from the base when its first key stands where the base's does. Then a
@@ -208,12 +205,13 @@ private:
                         const Technique& technique, TechniqueSection section) {
         const std::string_view sectionName = SectionName(section);
         const std::string path = Join(owner.mName, sectionName);
+        const std::vector<std::string_view> names = TechniqueNames(section);
         const TechniqueValue* named = TechniqueWord(technique);
         if (named == nullptr) {
             Report(owner.mPosition, Join(path, "technique"),
                    std::format("the `{}` of `{}` name no `technique`, such as `technique = "
                                "\"{}\"`",
-                               sectionName, owner.mName, TechniqueNames(section).front()));
+                               sectionName, owner.mName, names.front()));
             return;
         }
         const std::optional<std::string_view> word = PlainWord(&named->mValue);
@@ -222,11 +220,10 @@ private:
                    std::format("`technique` is one plain word, such as `{}`, not a choice or a "
                                "list of cases: which values the `{}` need has to be clear "
                                "without a roll",
-                               TechniqueNames(section).front(), sectionName));
+                               names.front(), sectionName));
             return;
         }
         const FilePosition wordPosition = named->mValue.front().mDo.mPosition;
-        const std::vector<std::string_view> names = TechniqueNames(section);
         const TechniqueDefinition* definition = FindTechnique(*word);
         if (definition == nullptr) {
             Report(wordPosition, Join(path, "technique"),
@@ -250,10 +247,12 @@ private:
             const std::string valuePath = Join(path, value.mKey);
             const TechniqueKey* key = FindTechniqueKey(*definition, value.mKey);
             if (key == nullptr) {
-                std::string message = WithSuggestion(
-                    std::format("the technique `{}` takes no `{}`", definition->mName, value.mKey),
-                    SuggestName(value.mKey, keys));
-                if (message.find("Did you mean") == std::string::npos) {
+                std::string message =
+                    std::format("the technique `{}` takes no `{}`", definition->mName, value.mKey);
+                const std::optional<std::string_view> suggestion = SuggestName(value.mKey, keys);
+                if (suggestion.has_value()) {
+                    message = WithSuggestion(std::move(message), suggestion);
+                } else {
                     message += keys.empty() ? std::string(": it takes no value besides `technique`")
                                             : std::format(": it takes {}", OneOf(keys));
                 }
@@ -298,6 +297,22 @@ private:
         return std::nullopt;
     }
 
+    // The mistake in the word `word` of `key`, if any. `what` says where it comes from, such as
+    // "the choice `size` can give `wide`, but ", and is empty for a word that stands there.
+    [[nodiscard]] static std::optional<std::string>
+    WordMistake(const TechniqueKey& key, std::string_view word, const std::string& what) {
+        if (key.mKind != TechniqueValueKind::Word) {
+            return std::format("{}`{}` is {}", what, key.mKey, WhatItIs(key));
+        }
+        if (std::ranges::find(key.mWords, word) != key.mWords.end()) {
+            return std::nullopt;
+        }
+        const std::string mistake =
+            what.empty() ? std::format("`{}` is {}, not `{}`", key.mKey, WhatItIs(key), word)
+                         : std::format("{}`{}` is {}", what, key.mKey, WhatItIs(key));
+        return WithSuggestion(mistake, SuggestName(word, key.mWords));
+    }
+
     void CheckValue(const DistrictKind& kind, const TechniqueKey& key, const Cases<Value>& cases,
                     const std::string& path) {
         // A list of cases has an index in its path. One case without `when` and `chance` was
@@ -335,12 +350,7 @@ private:
             break;
         }
         if (word) {
-            if (std::ranges::find(key.mWords, value.mWord) != key.mWords.end()) {
-                return std::nullopt;
-            }
-            return WithSuggestion(
-                std::format("`{}` is {}, not `{}`", key.mKey, WhatItIs(key), value.mWord),
-                SuggestName(value.mWord, key.mWords));
+            return WordMistake(key, value.mWord, "");
         }
         std::vector<std::string_view> names;
         for (const SliderDefinition& slider : mFile.mSliders) {
@@ -391,14 +401,10 @@ private:
             if (text == nullptr) {
                 continue;
             }
-            if (key.mKind != TechniqueValueKind::Word) {
-                return std::format("the choice `{}` can give `{}`, but `{}` is {}", choice.mName,
-                                   *text, key.mKey, WhatItIs(key));
-            }
-            if (std::ranges::find(key.mWords, *text) == key.mWords.end()) {
-                return WithSuggestion(std::format("the choice `{}` can give `{}`, but `{}` is {}",
-                                                  choice.mName, *text, key.mKey, WhatItIs(key)),
-                                      SuggestName(*text, key.mWords));
+            if (std::optional<std::string> message = WordMistake(
+                    key, *text,
+                    std::format("the choice `{}` can give `{}`, but ", choice.mName, *text))) {
+                return message;
             }
         }
         return std::nullopt;

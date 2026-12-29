@@ -77,4 +77,8 @@ struct TechniqueDefinition {
 /// The name of `section` in a Rule File: "streets" or "lots".
 [[nodiscard]] std::string_view SectionName(TechniqueSection section) noexcept;
 
+/// What `section` says, for a message: "how its streets are laid out" or "how its Blocks are cut
+/// into Lots".
+[[nodiscard]] std::string_view SectionPurpose(TechniqueSection section) noexcept;
+
 } // namespace CityGrammar::Detail

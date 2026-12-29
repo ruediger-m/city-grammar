@@ -190,4 +190,9 @@ std::string_view SectionName(TechniqueSection section) noexcept {
     return section == TechniqueSection::Streets ? "streets" : "lots";
 }
 
+std::string_view SectionPurpose(TechniqueSection section) noexcept {
+    return section == TechniqueSection::Streets ? "how its streets are laid out"
+                                                : "how its Blocks are cut into Lots";
+}
+
 } // namespace CityGrammar::Detail
