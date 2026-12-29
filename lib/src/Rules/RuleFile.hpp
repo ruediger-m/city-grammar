@@ -2,6 +2,7 @@
 
 #include "Rules/Facts.hpp"
 #include "Rules/Notation.hpp"
+#include "Rules/TomlInput.hpp"
 
 #include <CityGrammar/Result.hpp>
 
@@ -29,14 +30,6 @@
 // to DistrictKind::mChoices, and a rule to the rules of its section in the same DistrictKind.
 
 namespace CityGrammar::Detail {
-
-/// Where something stands in a Rule File.
-struct FilePosition {
-    /// The line, counted from 1.
-    std::int32_t mLine = 0;
-    /// The column, counted from 1 in characters.
-    std::int32_t mColumn = 0;
-};
 
 /// A value of the file, read into T, with where it stands.
 template <class T>

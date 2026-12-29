@@ -26,13 +26,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# From the bottom up. Rules reads the notation of a Rule File and needs only Basics. The generation
+# From the bottom up. Rules reads the notation of a Rule File and needs only Basics. SettlementFile
+# writes and reads the text of a Settlement File, and needs Rules for its TOML and suggestions. The generation
 # steps follow Layout in their order (ADR 0004), then Plan, and export at the end. Ground meshes the
 # flat areas and trees beside the buildings, and Facades what stands on their walls. They are also
 # the private folders of the library, in lib/src/.
 LAYERS = [
     "Basics",
     "Rules",
+    "SettlementFile",
     "Geometry",
     "Roofs",
     "Buildings",
@@ -55,6 +57,7 @@ PUBLIC_HEADERS = {
     "Plan.hpp": "Plan",
     "Result.hpp": "Basics",
     "RuleFiles.hpp": "Basics",
+    "SettlementFile.hpp": "SettlementFile",
     "SettlementSettings.hpp": "Basics",
 }
 

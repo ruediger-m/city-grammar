@@ -143,8 +143,17 @@ target_sources(
         src/Rules/Suggestion.hpp
         src/Rules/Tokens.cpp
         src/Rules/Tokens.hpp
+        src/Rules/TomlInput.cpp
+        src/Rules/TomlInput.hpp
+        src/Rules/TomlLibrary.cpp
         src/Rules/Utf8.cpp
         src/Rules/Utf8.hpp
+        src/SettlementFile/ReadSettlementFile.cpp
+        src/SettlementFile/SettlementFile.cpp
+        src/SettlementFile/SettlementFileText.hpp
+        src/SettlementFile/Version.cpp
+        src/SettlementFile/Version.hpp
+        src/SettlementFile/WriteSettlementFile.cpp
     PUBLIC
         FILE_SET HEADERS
         BASE_DIRS include
@@ -155,6 +164,7 @@ target_sources(
             include/CityGrammar/Plan.hpp
             include/CityGrammar/Result.hpp
             include/CityGrammar/RuleFiles.hpp
+            include/CityGrammar/SettlementFile.hpp
             include/CityGrammar/SettlementSettings.hpp
 )
 # The Rule Files in rules/, built into the library as text for BuiltInRuleFiles(). A new file is
@@ -190,17 +200,30 @@ find_package(Clipper2 CONFIG REQUIRED)
 find_package(earcut_hpp CONFIG REQUIRED)
 # lodepng writes PNGs. Only src/Plan/Png.cpp includes it.
 find_package(lodepng CONFIG REQUIRED)
-# toml++ reads Rule Files. Only src/Rules/RuleFile.cpp includes it. Errors come back as values, never
-# as exceptions (ADR 0002). The port's library is built with exceptions, so that file compiles
-# toml++'s implementation itself, without them. The port's target sets TOML_HEADER_ONLY already.
-# TOML_MAX_NESTED_VALUES keeps tables in braces and lists from nesting so deep that they overflow the
-# stack. RuleFile.cpp does the same for keys with many parts.
+# toml++ reads Rule Files and Settlement Files. Only the files in toml_sources and
+# src/Rules/TomlLibrary.cpp include it, all with the same settings. Errors come back as values,
+# never as exceptions (ADR 0002). The port's library is built with exceptions, so TomlLibrary.cpp
+# compiles toml++'s implementation itself, without them, once: the port's target sets
+# TOML_HEADER_ONLY=0, so TOML_IMPLEMENTATION may stand in one file only. TOML_MAX_NESTED_VALUES
+# keeps tables in braces and lists from nesting so deep that they overflow the stack.
+# src/Rules/TomlInput.hpp does the same for keys with many parts.
 find_package(tomlplusplus CONFIG REQUIRED)
+set(toml_definitions TOML_EXCEPTIONS=0 TOML_ENABLE_FORMATTERS=0 TOML_MAX_NESTED_VALUES=32)
+set(toml_sources src/Rules/RuleFile.cpp src/SettlementFile/ReadSettlementFile.cpp)
+set_source_files_properties(${toml_sources} PROPERTIES COMPILE_DEFINITIONS "${toml_definitions}")
 set_source_files_properties(
-    src/Rules/RuleFile.cpp
-    PROPERTIES
-        COMPILE_DEFINITIONS
-        "TOML_EXCEPTIONS=0;TOML_IMPLEMENTATION;TOML_ENABLE_FORMATTERS=0;TOML_MAX_NESTED_VALUES=32"
+    src/Rules/TomlLibrary.cpp
+    PROPERTIES COMPILE_DEFINITIONS "${toml_definitions};TOML_IMPLEMENTATION"
+)
+# The version of City Grammar, from project() at the top, which a Settlement File keeps as
+# `made_with`.
+set(version_definitions
+    CITY_GRAMMAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+    CITY_GRAMMAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+    CITY_GRAMMAR_VERSION_PATCH=${PROJECT_VERSION_PATCH}
+)
+set_source_files_properties(
+    src/SettlementFile/SettlementFile.cpp PROPERTIES COMPILE_DEFINITIONS "${version_definitions}"
 )
 target_link_libraries(
     city-grammar PRIVATE Threads::Threads Clipper2::Clipper2 earcut_hpp::earcut_hpp lodepng

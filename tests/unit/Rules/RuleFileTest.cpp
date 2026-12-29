@@ -887,6 +887,22 @@ TEST(RuleFile, LimitsThePartsOfAKeyAlone) {
     ExpectMistake(both, Find(both, "= = 2", 2), "not valid TOML");
 }
 
+TEST(RuleFile, ReportsACharacterBeyondAsciiOutsideTextsAndComments) {
+    // toml++ 3.4.0 reaches undefined behaviour on these, so it never sees them.
+    const std::string small(kSmall);
+    for (const std::string_view line : {"a = 1 ü\n", "aü = 1\n", "[a ü]\n", "a = ü\n"}) {
+        const std::string text = small + std::string(line);
+        ExpectMistake(text, Find(text, "ü"), "a character beyond ASCII may only stand");
+    }
+    // A mistake of TOML before it comes back first.
+    const std::string both = small + "a = = 1 ü\n";
+    ExpectMistake(both, Find(both, "= 1 ü"), "not valid TOML");
+    // In texts and comments, and as a byte order mark at the start, it is fine.
+    ExpectAccepted(small + "# ü 🏠\n");
+    ExpectAccepted(Replace(kSmall, "\"Share\"", "\"Grünfläche 🏠\""));
+    ExpectAccepted("\xEF\xBB\xBF" + small);
+}
+
 // Reads `example` cut off after every byte, and checks that each one is read or has a mistake with
 // a place in the file.
 void ExpectNoCrashWhenCutShort(const std::string& example) {
