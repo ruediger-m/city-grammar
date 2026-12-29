@@ -37,11 +37,17 @@ using CityGrammar::Detail::ParseVersion;
 using CityGrammar::Detail::ReadSettlementFile;
 using CityGrammar::Detail::StreamId;
 using CityGrammar::Detail::Version;
+using CityGrammar::Detail::VersionText;
 using CityGrammar::Detail::WriteSettlementFile;
 
 namespace {
 
 constexpr Version kVersion = {.mMajor = 1, .mMinor = 2, .mPatch = 0};
+
+// This version of City Grammar, from the project's version in CMake.
+constexpr Version kProjectVersion = {.mMajor = CITY_GRAMMAR_TEST_VERSION_MAJOR,
+                                     .mMinor = CITY_GRAMMAR_TEST_VERSION_MINOR,
+                                     .mPatch = CITY_GRAMMAR_TEST_VERSION_PATCH};
 
 constexpr std::uint64_t kLargestSeed = std::numeric_limits<std::int64_t>::max();
 
@@ -179,10 +185,11 @@ TEST(SettlementFile, WritesTheKeysInTheirOrder) {
 TEST(SettlementFile, WritesTheVersionOfCityGrammar) {
     const Result<std::string> text = CityGrammar::WriteSettlementFile(OnePhase());
     ASSERT_TRUE(text.has_value());
-    EXPECT_NE(text->find("made_with = \"0.1.0\"\n"), std::string::npos) << *text;
+    const std::string version = VersionText(kProjectVersion);
+    EXPECT_NE(text->find(std::format("made_with = \"{}\"\n", version)), std::string::npos) << *text;
     const Result<SettlementFile> read = CityGrammar::ReadSettlementFile(*text);
     ASSERT_TRUE(read.has_value()) << read.error().mMessage;
-    EXPECT_EQ(read->mMadeWith, "0.1.0");
+    EXPECT_EQ(read->mMadeWith, version);
 }
 
 TEST(SettlementFile, LeavesOutAnUnchangedBuiltInRuleFile) {
@@ -530,9 +537,13 @@ TEST(SettlementFile, RefusesAFileWithAHigherFirstNumber) {
     // Whatever else the file holds.
     ExpectMistake(FileMadeWith("2.0.0", "river = 3\n"), 2, 13, "made_with",
                   "The file was made with City Grammar 2.0.0, and this version, 1.2.0, is too old");
-    const Result<SettlementFile> read = CityGrammar::ReadSettlementFile(FileMadeWith("1.0.0"));
+    // The public reader is this version.
+    const std::string next =
+        VersionText({.mMajor = kProjectVersion.mMajor + 1, .mMinor = 0, .mPatch = 0});
+    const Result<SettlementFile> read = CityGrammar::ReadSettlementFile(FileMadeWith(next));
     ASSERT_FALSE(read.has_value());
-    EXPECT_NE(read.error().mMessage.find("1.0.0, and this version, 0.1.0, is too old"),
+    EXPECT_NE(read.error().mMessage.find(std::format("{}, and this version, {}, is too old", next,
+                                                     VersionText(kProjectVersion))),
               std::string::npos)
         << read.error().mMessage;
 }

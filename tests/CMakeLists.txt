@@ -116,6 +116,14 @@ target_compile_definitions(
 target_compile_definitions(
     city-grammar-tests PRIVATE CITY_GRAMMAR_RULES="${PROJECT_SOURCE_DIR}/rules"
 )
+# The version of City Grammar, which the library writes into a Settlement File.
+target_compile_definitions(
+    city-grammar-tests
+    PRIVATE
+        CITY_GRAMMAR_TEST_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+        CITY_GRAMMAR_TEST_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+        CITY_GRAMMAR_TEST_VERSION_PATCH=${PROJECT_VERSION_PATCH}
+)
 # The tables of values that tests check Layouts against.
 target_compile_definitions(
     city-grammar-tests PRIVATE CITY_GRAMMAR_TEST_TABLES="${CMAKE_CURRENT_SOURCE_DIR}/tables"
