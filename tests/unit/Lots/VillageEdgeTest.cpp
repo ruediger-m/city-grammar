@@ -750,6 +750,29 @@ TEST(VillageEdge, LeavesAPieceThatTouchesNoLotGreen) {
     }
 }
 
+// A piece joins a Lot from an edge of kLeastSharedEdgeM, 0.5 m, and stays green below it.
+TEST(VillageEdge, JoinsAPieceFromAnEdgeOfHalfAMetre) {
+    ASSERT_EQ(CityGrammar::Detail::kLeastSharedEdgeM, 0.5);
+    const Rings block = {RectangleM(0.0, 0.0, 20.0, 20.0)};
+    for (const double sharedM : {0.45, 0.55}) {
+        SCOPED_TRACE(sharedM);
+        std::vector<Rings> lots = {{RectangleM(0.0, 0.0, 10.0, 10.0)}};
+        // East of the Lot and north of its middle, sharing `sharedM` of its east edge.
+        const Ring piece = Apart(10.0, 10.0 - sharedM, 20.0, 20.0);
+        std::vector<Rings> leftover = {{piece}};
+        ASSERT_TRUE(JoinLeftover(lots, leftover, block));
+        if (sharedM < 0.5) {
+            EXPECT_EQ(leftover, (std::vector<Rings>{{piece}}));
+            EXPECT_EQ(lots, (std::vector<Rings>{{RectangleM(0.0, 0.0, 10.0, 10.0)}}));
+        } else {
+            EXPECT_TRUE(leftover.empty());
+            EXPECT_TRUE(IsOneSimpleArea(lots[0]));
+            // The Lot takes the piece grown by kJoinReachGu, 8 mm, into land that no Lot holds.
+            EXPECT_NEAR(AreaSquareM(lots[0]), 100.0 + (10.0 * (10.0 + sharedM)), 0.2);
+        }
+    }
+}
+
 // A piece that shares an edge with an L-shaped Lot and touches it at its other end: the plain
 // union would meet itself there, around the land between them. The Lot stays one area whose
 // rings don't meet themselves, and holds both the L of 500 m² and the piece of 300 m².
