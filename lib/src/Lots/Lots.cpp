@@ -2162,7 +2162,7 @@ std::vector<SideDraw> RollDraws(const HashPrefix& side, double lengthM, const Dr
         if (number == 0 && values.mSmallApartmentBuildingM.has_value()) {
             draw = {.mKind = DrawKind::SmallApartmentBuilding,
                     .mWidthM = *values.mSmallApartmentBuildingM};
-        } else if (ToUnitDouble(side.Hash(number, static_cast<std::uint8_t>(StripRoll::DrawKind))) *
+        } else if (ToUnitDouble(side.Hash(number, static_cast<std::uint8_t>(StripRoll::IsPair))) *
                        100.0 <
                    values.mSemiDetachedShare) {
             draw = {.mKind = DrawKind::SemiDetached, .mWidthM = 2.0 * values.mSemiDetachedM};

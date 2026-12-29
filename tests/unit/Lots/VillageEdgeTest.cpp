@@ -283,7 +283,7 @@ TEST(VillageEdge, DrawsUntilTheSideLessSevenMetresIsReached) {
             }
             const bool pair =
                 CityGrammar::Detail::ToUnitDouble(prefix.Hash(
-                    d, static_cast<std::uint8_t>(CityGrammar::Detail::StripRoll::DrawKind))) < 0.22;
+                    d, static_cast<std::uint8_t>(CityGrammar::Detail::StripRoll::IsPair))) < 0.22;
             EXPECT_EQ(draw.mKind, pair ? DrawKind::SemiDetached : DrawKind::SingleHouse);
             if (pair) {
                 EXPECT_EQ(draw.mWidthM, 20.0);

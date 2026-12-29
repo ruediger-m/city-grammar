@@ -42,7 +42,7 @@ enum class StripRoll : std::uint8_t {
     /// The factor of the widths of its Lots.
     Factor = 1,
     /// Whether a draw of the village edge gives a pair of semi-detached houses (RollDraws).
-    DrawKind = 2,
+    IsPair = 2,
     /// The factor of the width of a draw that gives a single house.
     DrawWidth = 3,
 };
@@ -98,7 +98,7 @@ struct DrawValues {
 
 /// Step 1 of dividing a side of `lengthM`: draws until they reach `lengthM` less 7 m. Draw d gives
 /// a pair of semi-detached houses, of twice `semi_detached`, when ToUnitDouble of
-/// `side.Hash(d, StripRoll::DrawKind)` is below `semi_detached_share` / 100, and otherwise a single
+/// `side.Hash(d, StripRoll::IsPair)` is below `semi_detached_share` / 100, and otherwise a single
 /// house of `width` times 1 + v, v from -`vary` to +`vary` percent by
 /// `side.Hash(d, StripRoll::DrawWidth)`. With mSmallApartmentBuildingM, draw 0 gives a small
 /// apartment building of that width instead. `side` is HashPrefix(seed, StreamId::LotRun, Phase,
