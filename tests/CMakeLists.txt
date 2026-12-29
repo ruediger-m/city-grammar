@@ -116,6 +116,7 @@ add_executable(
     unit/Rules/BuildingValuesTest.cpp
     unit/Rules/BuiltInRuleFilesTest.cpp
     unit/Rules/ColoursTest.cpp
+    unit/Rules/CompleteRuleFileTest.cpp
     unit/Rules/ContemporaryRuleFileTest.cpp
     unit/Rules/CutSizesTest.cpp
     unit/Rules/EraRuleFilesTest.cpp
