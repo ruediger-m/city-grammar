@@ -1,0 +1,155 @@
+#include "Growth/CentreLand.hpp"
+
+#include "Geometry/Clipper.hpp"
+#include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
+#include "Geometry/Polygon.hpp"
+#include "Geometry/Rings.hpp"
+#include "Growth/CentreForms.hpp"
+#include "Growth/Directions.hpp"
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace CityGrammar::Detail {
+
+namespace {
+
+// How much the corners of a churchyard lie nearer or further than its oval, at most.
+constexpr double kChurchyardCornerLeast = 0.9;
+constexpr double kChurchyardCornerSpread = 0.2;
+// How far a churchyard beside the streets turns from east, at most, as a part of its left-hand
+// direction.
+constexpr double kChurchyardTurn = 0.125;
+// How close the churchyard's area comes to the `area` of the `church`, and how often its size is
+// worked out again to come so close.
+constexpr double kChurchyardAreaShare = 0.002;
+constexpr std::size_t kChurchyardFits = 8;
+
+} // namespace
+
+Int128 TwiceAreaSquareGu(const Rings& area) {
+    return TwiceSignedArea(std::span<const Ring>(area));
+}
+
+std::optional<Rings> Largest(std::optional<std::vector<Rings>> pieces) {
+    if (!pieces) {
+        return std::nullopt;
+    }
+    Rings* largest = nullptr;
+    for (Rings& piece : *pieces) {
+        if (largest == nullptr || TwiceAreaSquareGu(*largest) < TwiceAreaSquareGu(piece)) {
+            largest = &piece;
+        }
+    }
+    if (largest == nullptr) {
+        return Rings{};
+    }
+    Rings area = std::move(*largest);
+    TidyArea(area);
+    return area;
+}
+
+Ring Oval(const PointM& centre, const Direction& along,
+          const std::function<double(std::size_t)>& halfLengthM,
+          const std::function<double(std::size_t)>& halfWidthM) {
+    const Direction across = LeftOf(along);
+    Ring ring;
+    for (std::size_t corner = 0; corner < kOvalCorners; ++corner) {
+        const Direction round =
+            DirectionRoundCircle(corner * kDirectionsRoundCircle / kOvalCorners);
+        ring.push_back(ToGrid(Moved(Moved(centre, along, round.mEast * halfLengthM(corner)), across,
+                                    round.mNorth * halfWidthM(corner))));
+    }
+    return ring;
+}
+
+Churchyard::Churchyard(std::uint64_t seed, std::size_t phase, double areaSquareM,
+                       double longForWide)
+    : mSeed(seed), mPhase(phase), mAreaSquareM(areaSquareM), mLongForWide(longForWide),
+      // An oval of 12 corners round an ellipse has 3 times the product of its half axes as its
+      // area.
+      mHalfWidthM(std::sqrt(areaSquareM / (3.0 * longForWide))) {}
+
+Ring Churchyard::RingAt(const PointM& centre, const Direction& along, double scale) const {
+    const auto factorOf = [this](std::size_t corner) {
+        return kChurchyardCornerLeast +
+               (kChurchyardCornerSpread *
+                RollOf(mSeed, mPhase, GrowthRoll::ChurchyardCorner, corner));
+    };
+    return Oval(
+        centre, along,
+        [&](std::size_t corner) { return mHalfWidthM * mLongForWide * scale * factorOf(corner); },
+        [&](std::size_t corner) { return mHalfWidthM * scale * factorOf(corner); });
+}
+
+std::optional<Rings> Churchyard::Fit(const PointM& centre, const Direction& along,
+                                     const std::function<std::optional<Rings>(const Ring&)>& cut,
+                                     double* scale) const {
+    double tried = 1.0;
+    std::optional<Rings> fitted;
+    for (std::size_t attempt = 0; attempt < kChurchyardFits; ++attempt) {
+        if (scale != nullptr) {
+            *scale = tried;
+        }
+        fitted = cut(RingAt(centre, along, tried));
+        if (!fitted || fitted->empty()) {
+            return fitted;
+        }
+        const double areaSquareM = TwiceAreaToSquareMetres(TwiceAreaSquareGu(*fitted));
+        const double share = mAreaSquareM / areaSquareM;
+        if (std::abs(share - 1.0) < kChurchyardAreaShare) {
+            break;
+        }
+        tried *= std::sqrt(share);
+    }
+    return fitted;
+}
+
+std::optional<bool> KeepsClear(const Ring& ring, const Rings& streetLand) {
+    const std::optional<Rings> common =
+        Boolean(BooleanOperation::Intersection, std::span<const Ring>(&ring, 1), streetLand);
+    if (!common) {
+        return std::nullopt;
+    }
+    return common->empty();
+}
+
+std::optional<Rings> ChurchyardBeside(const CentreSketch& sketch, const Churchyard& churchyard,
+                                      const Rings& streetLand, std::uint64_t seed,
+                                      std::size_t phase) {
+    const Direction along =
+        Turn(Direction{},
+             (RollOf(seed, phase, GrowthRoll::ChurchyardDirection) - 0.5) * 2.0 * kChurchyardTurn);
+    const PointM from = ToMetres(sketch.mCentre);
+    for (std::size_t step = 0; step < kChurchyardSteps; ++step) {
+        for (const Direction& direction : sketch.mChurchDirections) {
+            const PointM centre =
+                Moved(from, direction, static_cast<double>(step) * kChurchyardStepM);
+            const std::optional<bool> clear =
+                KeepsClear(churchyard.RingAt(centre, along, 1.0), streetLand);
+            if (!clear) {
+                return std::nullopt;
+            }
+            if (!*clear) {
+                continue;
+            }
+            const PointM placed =
+                step == 0
+                    ? centre
+                    : Moved(from, direction, static_cast<double>(step - 1) * kChurchyardStepM);
+            return churchyard.Fit(placed, along, [&](const Ring& ring) {
+                return Largest(BooleanAreas(BooleanOperation::Difference,
+                                            std::span<const Ring>(&ring, 1), streetLand));
+            });
+        }
+    }
+    return Rings{};
+}
+
+} // namespace CityGrammar::Detail

@@ -1,6 +1,7 @@
 #include "Growth/CentreForms.hpp"
 
 #include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
 
 #include <gtest/gtest.h>
@@ -8,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 using CityGrammar::Detail::CentreForm;
@@ -18,6 +20,9 @@ using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::kBranchOffM;
 using CityGrammar::Detail::kCrossingStreets;
 using CityGrammar::Detail::kFieldRoadM;
+using CityGrammar::Detail::kLanesCrossingReachM;
+using CityGrammar::Detail::kLanesCrossingStreets;
+using CityGrammar::Detail::kMarketStreets;
 using CityGrammar::Detail::kRoadLengthM;
 using CityGrammar::Detail::MeetOnlyAtSharedPoints;
 using CityGrammar::Detail::MetresToGu;
@@ -50,7 +55,8 @@ TEST(CentreForms, AreFoundByTheirWords) {
     EXPECT_EQ(FindCentreForm("green"), CentreForm::Green);
     EXPECT_EQ(FindCentreForm("road"), CentreForm::Road);
     EXPECT_EQ(FindCentreForm("crossing"), CentreForm::Crossing);
-    EXPECT_FALSE(FindCentreForm("market").has_value());
+    EXPECT_EQ(FindCentreForm("market"), CentreForm::Market);
+    EXPECT_FALSE(FindCentreForm("ring").has_value());
 }
 
 TEST(CentreForms, LetStreetsMeetOnlyWhereBothHoldThePoint) {
@@ -112,4 +118,58 @@ TEST(CentreForms, BuildTheRoadAsLongAsItsSizeAndRunEachMainStreetOnIntoTheFields
                     kFieldRoadM, 0.05);
     }
     EXPECT_NEAR(StreetFrontM(sketch), 2.0 * kRoadLengthM * 1.2, 0.1);
+}
+
+TEST(CentreForms, LetFiveMainStreetsOfALargeCrossingMeetOnlyWhereBothHoldThePoint) {
+    std::size_t met = 0;
+    for (std::uint64_t seed = 0; seed < 50; ++seed) {
+        const CentreSketch sketch =
+            SketchCentre(CentreForm::Crossing, {.mSeed = seed,
+                                                .mFactor = 1.0,
+                                                .mCrossingStreets = kLanesCrossingStreets,
+                                                .mCrossingReachM = kLanesCrossingReachM});
+        ASSERT_EQ(sketch.mStreets.size(), kLanesCrossingStreets);
+        EXPECT_EQ(sketch.mStreets[0].mCentreLine.front(), sketch.mCentre);
+        EXPECT_EQ(sketch.mStreets[1].mCentreLine.front(), sketch.mCentre);
+        for (std::size_t street = 2; street < sketch.mStreets.size(); ++street) {
+            EXPECT_NEAR(DistanceM(sketch.mCentre, sketch.mStreets[street].mCentreLine.front()),
+                        kBranchOffM, 3.0);
+        }
+        met += MeetOnlyAtSharedPoints(sketch.mStreets) ? 1U : 0U;
+    }
+    // Growth leaves out a size where they meet otherwise; most don't.
+    EXPECT_GT(met, 40U);
+}
+
+TEST(CentreForms, RunMainStreetsRoundTheMarketSquareAndOutFromTheMiddleOfEachSide) {
+    for (std::uint64_t seed = 0; seed < 50; ++seed) {
+        SCOPED_TRACE(seed);
+        const CentreSketch sketch =
+            SketchCentre(CentreForm::Market, {.mSeed = seed, .mFactor = 1.0, .mStreetWidthM = 8.0});
+        ASSERT_EQ(sketch.mStreets.size(), 4 + kMarketStreets);
+        ASSERT_EQ(sketch.mMarketRing.size(), 8U);
+        for (std::size_t side = 0; side < 4; ++side) {
+            const SketchedStreet& round = sketch.mStreets[side];
+            ASSERT_EQ(round.mCentreLine.size(), 3U);
+            EXPECT_EQ(round.mFrontSides, 1U);
+            // From one corner of the ring to the next, through the middle of the side.
+            EXPECT_EQ(round.mCentreLine[0], sketch.mMarketRing[2 * side]);
+            EXPECT_EQ(round.mCentreLine[1], sketch.mMarketRing[(2 * side) + 1]);
+            EXPECT_EQ(round.mCentreLine[2], sketch.mMarketRing[((2 * side) + 2) % 8]);
+            const SketchedStreet& out = sketch.mStreets[4 + side];
+            EXPECT_EQ(out.mCentreLine.front(), round.mCentreLine[1]);
+            EXPECT_EQ(out.mFrontSides, 2U);
+            EXPECT_GT(DistanceM(sketch.mCentre, out.mCentreLine[out.mBuiltPoints - 1]),
+                      DistanceM(sketch.mCentre, out.mCentreLine.front()) + 100.0);
+        }
+        // The ring runs counter-clockwise round the Centre, and holds a square of about
+        // 48 + 8 by 29 + 8 m.
+        EXPECT_GT(CityGrammar::Detail::TwiceSignedArea(
+                      std::span<const CityGrammar::Detail::Ring>(&sketch.mMarketRing, 1)),
+                  CityGrammar::Detail::Int128(0));
+        EXPECT_EQ(CityGrammar::Detail::Locate(sketch.mMarketRing, sketch.mCentre),
+                  CityGrammar::Detail::RingSide::Inside);
+        EXPECT_TRUE(MeetOnlyAtSharedPoints(sketch.mStreets));
+        EXPECT_FALSE(sketch.mChurchDirections.empty());
+    }
 }

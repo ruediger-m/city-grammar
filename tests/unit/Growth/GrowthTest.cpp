@@ -394,10 +394,14 @@ TEST(Growth, StopsTryingSizesWhenItsFlagIsSet) {
     EXPECT_GT(Grow("village", 45, 3).mChoice.mFactor, 1.0);
 }
 
-TEST(Growth, BuildsOnlyVillagesUpTo45) {
+TEST(Growth, BuildsVillagesUpTo45WithoutLanes) {
+    for (std::uint64_t seed = 0; seed < 5; ++seed) {
+        EXPECT_EQ(Grow("village", 45, seed).mChoice.mLanes, 0U);
+        EXPECT_GT(Grow("village", 100, seed).mChoice.mLanes, 0U);
+    }
     Layout empty;
     const Result<GrowthChoice> large =
-        GrowFirstPhase(empty, PhaseOf(PreIndustrial(), "village", 46), PreIndustrial(), 1);
+        GrowFirstPhase(empty, PhaseOf(PreIndustrial(), "village", 351), PreIndustrial(), 1);
     ASSERT_FALSE(large.has_value());
     EXPECT_EQ(large.error().mCode, ErrorCode::OutOfRange);
     EXPECT_EQ(empty, Layout{});
@@ -436,9 +440,9 @@ TEST(Growth, RefusesAFormItDoesNotBuildAndStreetsWithoutWidthOrCentre) {
         return grown.has_value() ? std::string() : grown.error().mMessage;
     };
     EXPECT_EQ(refused(R"(form = { per = "district", from = "100%: green" })",
-                      R"(form = { per = "district", from = "100%: market" })", "green_village"),
-              "The centre of the streets of the District Kind green_village gives market, but "
-              "Growth builds only the forms green, road and crossing");
+                      R"(form = { per = "district", from = "100%: ring" })", "green_village"),
+              "The centre of the streets of the District Kind green_village gives ring, but "
+              "Growth builds only the forms green, road, crossing and market");
     EXPECT_EQ(
         refused("main_street = [ { when = \"phase.main_buildings > 45\", do = 15 }, { do = 13 "
                 "} ]",

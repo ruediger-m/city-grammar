@@ -8,7 +8,10 @@
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
 #include "Growth/CentreForms.hpp"
+#include "Growth/CentreLand.hpp"
 #include "Growth/Directions.hpp"
+#include "Growth/GrownLanes.hpp"
+#include "Growth/Lanes.hpp"
 #include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
@@ -39,22 +42,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// The corners of a churchyard or a pond: every second direction of the table round the circle.
-constexpr std::size_t kOvalCorners = 12;
-// How much the corners of a churchyard lie nearer or further than its oval, at most.
-constexpr double kChurchyardCornerLeast = 0.9;
-constexpr double kChurchyardCornerSpread = 0.2;
-// How long a churchyard is for its width: beside the streets, and on the green, where it lies
-// along the green.
-constexpr double kChurchyardLongBeside = 1.25;
-constexpr double kChurchyardLongOnGreen = 21.0 / 13.0;
-// How far a churchyard beside the streets turns from east, at most, as a part of its left-hand
-// direction.
-constexpr double kChurchyardTurn = 0.125;
-// How close the churchyard's area comes to the `area` of the `church`, and how often its size is
-// worked out again to come so close.
-constexpr double kChurchyardAreaShare = 0.002;
-constexpr std::size_t kChurchyardFits = 8;
 // The pond: how many points of the green's middle it lies from the Centre, and its half length
 // and half width, each the least and how much more it can be, in metres.
 constexpr std::size_t kPondFromCentre = 3;
@@ -73,6 +60,8 @@ struct GrowthValues {
     double mStreetWidthM = 0.0;
     double mAskedFrontM = 0.0;
     std::optional<double> mChurchyardSquareM = std::nullopt;
+    // What lanes need, for a Phase with lanes.
+    std::optional<LanesValues> mLanes = std::nullopt;
 };
 
 // Works out the values of one District Kind with the facts for everywhere of a Phase.
@@ -132,6 +121,130 @@ Result<std::optional<double>> ChurchyardArea(const DistrictKind& kind, ValueRead
     return std::optional<double>();
 }
 
+// The number that `key` of the streets of `kind` gives, none when it lacks the key, or the mistake
+// GrowFirstPhase returns when it gives no number from `lowest` to `highest`, or one of 0 when
+// `aboveLowest` is set.
+Result<std::optional<double>> StreetsNumber(const DistrictKind& kind, ValueReader& reader,
+                                            std::string_view key, double lowest, double highest,
+                                            bool aboveLowest) {
+    const Cases<Value>* cases = CasesOf(kind.mStreets, key);
+    if (cases == nullptr) {
+        return std::optional<double>();
+    }
+    const std::optional<NumberOrWord> result = reader.ResultOf(*cases, key);
+    const double* number = result.has_value() ? std::get_if<double>(&*result) : nullptr;
+    if (number == nullptr || *number < lowest || *number > highest ||
+        (aboveLowest && !(*number > lowest))) {
+        return Mistake(std::format("The {} of the streets of the District Kind {} gives no number "
+                                   "{} {} up to {}",
+                                   key, kind.mName, aboveLowest ? "above" : "from", lowest,
+                                   highest));
+    }
+    return std::optional<double>(*number);
+}
+
+// The market square at the Centre of `kind`: its area, then its length and width, the longer
+// first, or the mistake GrowFirstPhase returns.
+Result<std::array<double, 3>> MarketSquare(const DistrictKind& kind, ValueReader& reader) {
+    for (const AmenityDefinition& amenity : kind.mAmenities) {
+        if (amenity.mKind != AmenityKind::MarketSquare ||
+            amenity.mWhere.mValue != AmenityWhere::Centre) {
+            continue;
+        }
+        const std::optional<double> areaSquareM = reader.Calculate(amenity.mAreaSquareM, "area");
+        if (!areaSquareM.has_value() || !(*areaSquareM > 0.0) ||
+            !MetresFitGrid(std::sqrt(*areaSquareM))) {
+            return Mistake(std::format("The {} of the District Kind {} gives no area above 0",
+                                       amenity.mName, kind.mName));
+        }
+        const std::optional<double> lengthM = amenity.mLengthM.empty()
+                                                  ? std::optional<double>(kMarketSquareLengthM)
+                                                  : reader.Calculate(amenity.mLengthM, "length");
+        const std::optional<double> widthM = amenity.mWidthM.empty()
+                                                 ? std::optional<double>(kMarketSquareWidthM)
+                                                 : reader.Calculate(amenity.mWidthM, "width");
+        if (!lengthM.has_value() || !widthM.has_value() || !(*lengthM > 0.0) || !(*widthM > 0.0)) {
+            return Mistake(std::format("The {} of the District Kind {} gives no length and width "
+                                       "above 0",
+                                       amenity.mName, kind.mName));
+        }
+        return std::array<double, 3>{*areaSquareM, std::max(*lengthM, *widthM),
+                                     std::min(*lengthM, *widthM)};
+    }
+    return Mistake(std::format("The District Kind {} has the form market, but no market_square "
+                               "at the Centre",
+                               kind.mName));
+}
+
+// What a Phase with lanes reads from the streets and Amenities of `kind`, or the mistake
+// GrowFirstPhase returns.
+Result<LanesValues> ReadLanesValues(const DistrictKind& kind, ValueReader& reader,
+                                    const GrowthValues& values, std::int64_t mainBuildings) {
+    const Cases<Value>* technique = CasesOf(kind.mStreets, "technique");
+    const std::optional<NumberOrWord> word = technique != nullptr
+                                                 ? reader.ResultOf(*technique, "technique")
+                                                 : std::optional<NumberOrWord>();
+    const std::string* text = word.has_value() ? std::get_if<std::string>(&*word) : nullptr;
+    if (text == nullptr || *text != "grown_lanes") {
+        return Mistake(std::format("The first Phase asks for {} Main Buildings of the form {}, but "
+                                   "Growth lays out more than {}, and the form market, only with "
+                                   "the streets grown_lanes, which the District Kind {} lacks",
+                                   mainBuildings,
+                                   values.mForm == CentreForm::Market ? "market" : "crossing",
+                                   kMostMainBuildingsWithoutLanes, kind.mName));
+    }
+    if (values.mForm != CentreForm::Crossing && values.mForm != CentreForm::Market) {
+        return Mistake(std::format("The first Phase asks for {} Main Buildings, but Growth lays "
+                                   "out lanes only round the forms crossing and market",
+                                   mainBuildings));
+    }
+    if (mainBuildings > kMostMainBuildingsWithLanes) {
+        return Mistake(std::format("The first Phase asks for {} Main Buildings, but Growth lays "
+                                   "out lanes for up to {}",
+                                   mainBuildings, kMostMainBuildingsWithLanes));
+    }
+    LanesValues lanes{.mForm = values.mForm,
+                      .mStreetWidthM = values.mStreetWidthM,
+                      .mChurchyardSquareM = values.mChurchyardSquareM};
+    lanes.mLanes.mTargetFrontM = values.mAskedFrontM;
+    struct Read {
+        std::string_view mKey;
+        double mHighest;
+        bool mRequired;
+        double* mInto;
+        double mScale;
+    };
+    const double widest = 2.0 * GuToMetres(kGridLimitGu) / 1024.0;
+    const std::array<Read, 4> reads = {{
+        {"lane", widest, true, &lanes.mLanes.mWidthM, 1.0},
+        {"junctions", widest, true, &lanes.mLanes.mJunctionsM, 1.0},
+        {"follow_centre", 100.0, false, &lanes.mLanes.mFollowCentre, 0.01},
+        {"dead_ends", 100.0, false, &lanes.mLanes.mDeadEnds, 0.01},
+    }};
+    for (const Read& read : reads) {
+        const Result<std::optional<double>> number =
+            StreetsNumber(kind, reader, read.mKey, 0.0, read.mHighest, read.mRequired);
+        if (!number.has_value()) {
+            return Unexpected(number.error());
+        }
+        if (!number.value().has_value() && read.mRequired) {
+            return Mistake(
+                std::format("The streets of the District Kind {} lack {}", kind.mName, read.mKey));
+        }
+        *read.mInto = number.value().value_or(0.0) * read.mScale;
+    }
+    if (values.mForm == CentreForm::Market) {
+        const Result<std::array<double, 3>> square = MarketSquare(kind, reader);
+        if (!square.has_value()) {
+            return Unexpected(square.error());
+        }
+        lanes.mSquareSquareM = square.value()[0];
+        lanes.mSquareLengthM = square.value()[1];
+        lanes.mSquareWidthM = square.value()[2];
+    }
+    return lanes;
+}
+
 // The values that Growth reads for `phase` from `file`, or the mistake GrowFirstPhase returns.
 Result<GrowthValues> ReadValues(const ResolvedPhase& phase, const RuleFile& file,
                                 std::uint64_t seed, const Place& place) {
@@ -161,7 +274,7 @@ Result<GrowthValues> ReadValues(const ResolvedPhase& phase, const RuleFile& file
     if (!found.has_value()) {
         return Mistake(std::format(
             "The centre of the streets of the District Kind {} gives {}, but Growth builds only "
-            "the forms green, road and crossing",
+            "the forms green, road, crossing and market",
             kind.mName, word != nullptr ? *word : std::string("no word")));
     }
     values.mForm = *found;
@@ -180,6 +293,14 @@ Result<GrowthValues> ReadValues(const ResolvedPhase& phase, const RuleFile& file
         return Unexpected(std::move(churchyard).error());
     }
     values.mChurchyardSquareM = churchyard.value();
+    if (values.mForm == CentreForm::Market ||
+        phase.mMainBuildings > kMostMainBuildingsWithoutLanes) {
+        Result<LanesValues> lanes = ReadLanesValues(kind, reader, values, phase.mMainBuildings);
+        if (!lanes.has_value()) {
+            return Unexpected(std::move(lanes).error());
+        }
+        values.mLanes = std::move(lanes).value();
+    }
     return values;
 }
 
@@ -218,103 +339,6 @@ std::optional<SizedSketch> PickSize(const GrowthValues& values, std::uint64_t se
     return best;
 }
 
-// Twice the area of `area`, in square grid units.
-Int128 TwiceAreaSquareGu(const Rings& area) {
-    return TwiceSignedArea(std::span<const Ring>(area));
-}
-
-// The largest of `pieces`, the first of them when two are as large, tidied (TidyArea); empty when
-// there is none; std::nullopt when Clipper2 failed.
-std::optional<Rings> Largest(std::optional<std::vector<Rings>> pieces) {
-    if (!pieces) {
-        return std::nullopt;
-    }
-    Rings* largest = nullptr;
-    for (Rings& piece : *pieces) {
-        if (largest == nullptr || TwiceAreaSquareGu(*largest) < TwiceAreaSquareGu(piece)) {
-            largest = &piece;
-        }
-    }
-    if (largest == nullptr) {
-        return Rings{};
-    }
-    Rings area = std::move(*largest);
-    TidyArea(area);
-    return area;
-}
-
-// The ring of an oval with kOvalCorners corners round `centre`, each corner `halfLengthM(corner)`
-// along `along` and `halfWidthM(corner)` across it, in metres, as far as its direction round the
-// circle says.
-Ring Oval(const PointM& centre, const Direction& along,
-          const std::function<double(std::size_t)>& halfLengthM,
-          const std::function<double(std::size_t)>& halfWidthM) {
-    const Direction across = LeftOf(along);
-    Ring ring;
-    for (std::size_t corner = 0; corner < kOvalCorners; ++corner) {
-        const Direction round =
-            DirectionRoundCircle(corner * kDirectionsRoundCircle / kOvalCorners);
-        ring.push_back(ToGrid(Moved(Moved(centre, along, round.mEast * halfLengthM(corner)), across,
-                                    round.mNorth * halfWidthM(corner))));
-    }
-    return ring;
-}
-
-// Lays out the churchyard and fits it to its area.
-class Churchyard {
-public:
-    Churchyard(std::uint64_t seed, std::size_t phase, double areaSquareM, double longForWide)
-        : mSeed(seed), mPhase(phase), mAreaSquareM(areaSquareM), mLongForWide(longForWide),
-          // An oval of 12 corners round an ellipse has 3 times the product of its half axes as
-          // its area.
-          mHalfWidthM(std::sqrt(areaSquareM / (3.0 * longForWide))) {}
-
-    // The ring of the churchyard round `centre`, along `along`, `scale` times its first size.
-    [[nodiscard]] Ring RingAt(const PointM& centre, const Direction& along, double scale) const {
-        const auto factorOf = [this](std::size_t corner) {
-            return kChurchyardCornerLeast +
-                   (kChurchyardCornerSpread *
-                    RollOf(mSeed, mPhase, GrowthRoll::ChurchyardCorner, corner));
-        };
-        return Oval(
-            centre, along,
-            [&](std::size_t corner) {
-                return mHalfWidthM * mLongForWide * scale * factorOf(corner);
-            },
-            [&](std::size_t corner) { return mHalfWidthM * scale * factorOf(corner); });
-    }
-
-    // The churchyard round `centre` that `cut` leaves of its ring, as large as its area up to
-    // kChurchyardAreaShare, or as near as kChurchyardFits tries come; empty when nothing is left,
-    // std::nullopt when Clipper2 failed.
-    [[nodiscard]] std::optional<Rings>
-    Fit(const PointM& centre, const Direction& along,
-        const std::function<std::optional<Rings>(const Ring&)>& cut) const {
-        double scale = 1.0;
-        std::optional<Rings> fitted;
-        for (std::size_t attempt = 0; attempt < kChurchyardFits; ++attempt) {
-            fitted = cut(RingAt(centre, along, scale));
-            if (!fitted || fitted->empty()) {
-                return fitted;
-            }
-            const double areaSquareM = TwiceAreaToSquareMetres(TwiceAreaSquareGu(*fitted));
-            const double share = mAreaSquareM / areaSquareM;
-            if (std::abs(share - 1.0) < kChurchyardAreaShare) {
-                break;
-            }
-            scale *= std::sqrt(share);
-        }
-        return fitted;
-    }
-
-private:
-    std::uint64_t mSeed;
-    std::size_t mPhase;
-    double mAreaSquareM;
-    double mLongForWide;
-    double mHalfWidthM;
-};
-
 // What Growth lays out besides the streets.
 struct CentreLand {
     Rings mGreen = {};
@@ -322,52 +346,6 @@ struct CentreLand {
     Rings mPond = {};
     Rings mOutline = {};
 };
-
-// Where `ring` lies against the land of the streets: whether it keeps clear of it.
-std::optional<bool> KeepsClear(const Ring& ring, const Rings& streetLand) {
-    const std::optional<Rings> common =
-        Boolean(BooleanOperation::Intersection, std::span<const Ring>(&ring, 1), streetLand);
-    if (!common) {
-        return std::nullopt;
-    }
-    return common->empty();
-}
-
-// The churchyard beside the Main Streets of `sketch`: the first place, outwards from the Centre,
-// where its ring keeps clear of the streets, moved one step back towards them and cut along their
-// land, so that it reaches to them. Empty when no place keeps clear; std::nullopt when Clipper2
-// failed.
-std::optional<Rings> ChurchyardBeside(const CentreSketch& sketch, const Churchyard& churchyard,
-                                      const Rings& streetLand, std::uint64_t seed,
-                                      std::size_t phase) {
-    const Direction along =
-        Turn(Direction{},
-             (RollOf(seed, phase, GrowthRoll::ChurchyardDirection) - 0.5) * 2.0 * kChurchyardTurn);
-    const PointM from = ToMetres(sketch.mCentre);
-    for (std::size_t step = 0; step < kChurchyardSteps; ++step) {
-        for (const Direction& direction : sketch.mChurchDirections) {
-            const PointM centre =
-                Moved(from, direction, static_cast<double>(step) * kChurchyardStepM);
-            const std::optional<bool> clear =
-                KeepsClear(churchyard.RingAt(centre, along, 1.0), streetLand);
-            if (!clear) {
-                return std::nullopt;
-            }
-            if (!*clear) {
-                continue;
-            }
-            const PointM placed =
-                step == 0
-                    ? centre
-                    : Moved(from, direction, static_cast<double>(step - 1) * kChurchyardStepM);
-            return churchyard.Fit(placed, along, [&](const Ring& ring) {
-                return Largest(BooleanAreas(BooleanOperation::Difference,
-                                            std::span<const Ring>(&ring, 1), streetLand));
-            });
-        }
-    }
-    return Rings{};
-}
 
 // Lays out the green, its churchyard and its pond. False when Clipper2 failed.
 bool LayOutGreen(const GreenSketch& green, const std::optional<Churchyard>& churchyard,
@@ -536,11 +514,6 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
                                     const RuleFile& file, std::uint64_t seed, LogSink* logSink,
                                     const std::atomic<bool>* stop) noexcept {
     CITY_GRAMMAR_ASSERT(layout.mPhases.empty(), "Growth builds only the first Phase");
-    if (phase.mMainBuildings > kMostMainBuildingsWithoutLanes) {
-        return Mistake(std::format("The first Phase asks for {} Main Buildings, but Growth builds "
-                                   "only villages without lanes, up to {}",
-                                   phase.mMainBuildings, kMostMainBuildingsWithoutLanes));
-    }
     const std::size_t phaseIndex = 0;
     const auto districtIndex = static_cast<std::uint32_t>(layout.mDistricts.size());
     const Result<GrowthValues> values =
@@ -548,34 +521,58 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
     if (!values.has_value()) {
         return Unexpected(values.error());
     }
-    const std::optional<SizedSketch> sized = PickSize(values.value(), seed, phaseIndex, stop);
-    if (!sized.has_value()) {
-        return Mistake(
-            "Growth found no size whose Main Streets meet only where they share a point");
+    GrowthChoice choice{.mForm = values.value().mForm, .mAskedFrontM = values.value().mAskedFrontM};
+    GridPoint centre;
+    std::vector<Street> streets;
+    CentreLand land;
+    Rings marketSquare;
+    if (values.value().mLanes.has_value()) {
+        Result<LanesLand> grown =
+            GrowWithLanes(*values.value().mLanes, seed, phaseIndex, logSink, stop);
+        if (!grown.has_value()) {
+            return Unexpected(std::move(grown).error());
+        }
+        LanesLand& lanes = grown.value();
+        choice.mFactor = lanes.mFactor;
+        choice.mStreetFrontM = lanes.mStreetFrontM;
+        choice.mLanes = lanes.mLanes;
+        centre = lanes.mCentre;
+        streets = std::move(lanes.mStreets);
+        land.mChurchyard = std::move(lanes.mChurchyard);
+        land.mOutline = std::move(lanes.mOutline);
+        marketSquare = std::move(lanes.mMarketSquare);
+        if (values.value().mChurchyardSquareM.has_value() && land.mChurchyard.empty()) {
+            Log(logSink, LogLevel::Warning, LogSource::Settlement,
+                "Growth found no place for the churchyard at the Centre, so it has none.");
+        }
+    } else {
+        const std::optional<SizedSketch> sized = PickSize(values.value(), seed, phaseIndex, stop);
+        if (!sized.has_value()) {
+            return Mistake(
+                "Growth found no size whose Main Streets meet only where they share a point");
+        }
+        const CentreSketch& sketch = sized->mSketch;
+        choice.mFactor = sized->mFactor;
+        choice.mStreetFrontM = StreetFrontM(sketch);
+        centre = sketch.mCentre;
+        const std::int64_t halfWidthGu = MetresToGu(values.value().mStreetWidthM / 2.0);
+        for (const SketchedStreet& street : sketch.mStreets) {
+            streets.push_back({.mCentreLine = street.mCentreLine,
+                               .mHalfWidthGu = halfWidthGu,
+                               .mIsMainStreet = true});
+        }
+        std::optional<CentreLand> laidOut =
+            LayOut(sketch, values.value(), streets, seed, phaseIndex, logSink);
+        if (!laidOut || laidOut->mOutline.empty()) {
+            Log(logSink, LogLevel::Error, LogSource::Settlement,
+                "The land of the first Phase could not be worked out, so Growth made nothing.");
+            return Mistake("Growth could not work out the land of the first Phase");
+        }
+        land = std::move(*laidOut);
     }
-    const CentreSketch* sketch = &sized->mSketch;
-    const GrowthChoice choice{.mForm = values.value().mForm,
-                              .mFactor = sized->mFactor,
-                              .mStreetFrontM = StreetFrontM(*sketch),
-                              .mAskedFrontM = values.value().mAskedFrontM};
     Log(logSink, LogLevel::Debug, LogSource::Settlement,
         "Growth laid out a street front of {:.0f} m for {:.0f} m, at the size {:.2f}.",
         choice.mStreetFrontM, choice.mAskedFrontM, choice.mFactor);
-
-    std::vector<Street> streets;
-    const std::int64_t halfWidthGu = MetresToGu(values.value().mStreetWidthM / 2.0);
-    for (const SketchedStreet& street : sketch->mStreets) {
-        streets.push_back({.mCentreLine = street.mCentreLine,
-                           .mHalfWidthGu = halfWidthGu,
-                           .mIsMainStreet = true});
-    }
-    std::optional<CentreLand> land =
-        LayOut(*sketch, values.value(), streets, seed, phaseIndex, logSink);
-    if (!land || land->mOutline.empty()) {
-        Log(logSink, LogLevel::Error, LogSource::Settlement,
-            "The land of the first Phase could not be worked out, so Growth made nothing.");
-        return Mistake("Growth could not work out the land of the first Phase");
-    }
 
     const DistrictKind& kind = file.mDistrictKinds[phase.mDistrictKind];
     layout.mPhases.push_back(
@@ -583,24 +580,29 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
          .mRank = std::string(RankWord(phase.mRank)),
          .mMainBuildingsAsked = static_cast<std::uint32_t>(phase.mMainBuildings),
          .mMainBuildingsMade = 0});
-    layout.mCentre = sketch->mCentre;
+    layout.mCentre = centre;
     layout.mStreets.insert(layout.mStreets.end(), streets.begin(), streets.end());
-    layout.mDistricts.push_back({.mOutline = std::move(land->mOutline),
+    layout.mDistricts.push_back({.mOutline = std::move(land.mOutline),
                                  .mEra = phase.mEra,
                                  .mDistrictKind = kind.mName,
                                  .mPhase = static_cast<std::uint32_t>(phaseIndex)});
-    if (!land->mGreen.empty()) {
+    if (!land.mGreen.empty()) {
         layout.mBlocks.push_back({.mDistrict = districtIndex,
-                                  .mArea = std::move(land->mGreen),
+                                  .mArea = std::move(land.mGreen),
                                   .mAmenity = AmenityKind::Green});
     }
-    if (!land->mChurchyard.empty()) {
+    if (!marketSquare.empty()) {
         layout.mBlocks.push_back({.mDistrict = districtIndex,
-                                  .mArea = std::move(land->mChurchyard),
+                                  .mArea = std::move(marketSquare),
+                                  .mAmenity = AmenityKind::MarketSquare});
+    }
+    if (!land.mChurchyard.empty()) {
+        layout.mBlocks.push_back({.mDistrict = districtIndex,
+                                  .mArea = std::move(land.mChurchyard),
                                   .mAmenity = AmenityKind::Church});
     }
-    if (!land->mPond.empty()) {
-        layout.mWater.push_back(std::move(land->mPond));
+    if (!land.mPond.empty()) {
+        layout.mWater.push_back(std::move(land.mPond));
     }
     return choice;
 }
