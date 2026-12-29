@@ -19,6 +19,7 @@
 #include <format>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -58,8 +59,8 @@ std::optional<RuleFile> Shipped() {
 }
 
 // The width of the fronts of each District Kind that the tests make: a tenement, and a row house
-// at a corner, with a wall at the street long enough for two bays or the balconies, and a villa
-// long enough for one bay.
+// at a corner, with a wall at the street long enough for the balconies and for two bays or one, and
+// a villa long enough for one bay.
 double WidthOf(std::string_view kind) {
     return kind == "tenements" ? 18.0 : (kind == "rows" ? 15.0 : 13.5);
 }
@@ -108,20 +109,34 @@ bool Has(const FacadeMesh& mesh, std::string_view colour) {
         mesh.mParts, [&](const FacadePart& part) { return part.mColour == Colour(colour); });
 }
 
-// Whether a window of `mesh` stands in front of the wall that looks south, as only those of a bay
-// do: a balcony's window lies on the wall.
-bool HasBay(const FacadeMesh& mesh) {
+// The number of bays on the wall of `mesh` that looks south. Only the windows of a bay stand in
+// front of the wall, as a balcony's window lies on it, and those of one bay stand above each other.
+std::size_t BaysOf(const FacadeMesh& mesh) {
+    std::set<long> leftCm;
     for (const FacadePart& part : mesh.mParts) {
         if (part.mColour != Colour("glass")) {
             continue;
         }
-        for (std::size_t p = part.mFirstPoint; p < part.mFirstPoint + part.mPointCount; ++p) {
-            if (mesh.mPoints[p].mPosition[2] > 0.5F) {
-                return true;
+        for (std::size_t t = part.mFirstTriangle; t < part.mFirstTriangle + part.mTriangleCount;
+             ++t) {
+            const auto& triangle = mesh.mTriangles[t];
+            const auto& first = mesh.mPoints[triangle[0]];
+            if (first.mNormal[2] < 0.99F || first.mPosition[2] <= 0.5F) {
+                continue;
             }
+            // Each half of a pane has a corner at its left edge.
+            float leftM = first.mPosition[0];
+            for (const std::uint32_t index : triangle) {
+                leftM = std::min(leftM, mesh.mPoints[index].mPosition[0]);
+            }
+            leftCm.insert(std::lround(leftM * 100.0F));
         }
     }
-    return false;
+    return leftCm.size();
+}
+
+bool HasBay(const FacadeMesh& mesh) {
+    return BaysOf(mesh) > 0;
 }
 
 // The number of chimneys of `mesh`: each has one face of `chimney` that looks south.
@@ -289,6 +304,37 @@ TEST(GruenderzeitBuildings, GivesNoBalconiesToLowHousesOrShortWallsAndNoBayToHou
         EXPECT_FALSE(HasBay(*tooShort)) << number;
     }
     EXPECT_GT(withBalconies, 40U);
+}
+
+// A wall longer than 15 m has two bays, and one of exactly 15 m, as every fourth villa has, one.
+TEST(GruenderzeitBuildings, GivesTwoBaysOnlyToAWallLongerThan15M) {
+    const std::optional<RuleFile> file = Shipped();
+    ASSERT_TRUE(file.has_value());
+    for (const std::string kind : {"tenements", "rows", "villas"}) {
+        for (const auto& [widthM, bays] : {std::pair{15.0, 1U}, std::pair{15.1, 2U}}) {
+            std::size_t withBays = 0;
+            for (std::size_t number = 0; number < 40; ++number) {
+                Shown front =
+                    GruenderzeitBuildings::MakeOnLot(*file,
+                                                     {.mName = "front",
+                                                      .mKind = kind,
+                                                      .mWidthM = widthM,
+                                                      .mDepthM = 12.5,
+                                                      .mSides = ExampleBuildings::kRowHouse,
+                                                      .mStoreys = 3,
+                                                      .mRank = "middle_sized_town"},
+                                                     number);
+                front.mPlace = EraBuildings::BuildingPlace(number);
+                const std::optional<FacadeMesh> mesh = Made(*file, front, LevelOfDetail::Simpler);
+                ASSERT_TRUE(mesh.has_value());
+                if (HasBay(*mesh)) {
+                    EXPECT_EQ(BaysOf(*mesh), bays) << kind << ", " << widthM << " m, " << number;
+                    ++withBays;
+                }
+            }
+            EXPECT_GT(withBays, 5U) << kind;
+        }
+    }
 }
 
 // ---- One building of each row of the table

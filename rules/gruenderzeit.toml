@@ -142,9 +142,10 @@ StreetGroundFloor = [
   { do = "across { rest: Plain | 2: Door | rest: Plain }" },
 ]
 # Above the ground floor the wall is cut into upright columns, one for each window, so that the bays
-# and balconies stand in line with the windows. A wall of 15 m or more has two bays, near its ends.
+# and balconies stand in line with the windows. A wall longer than 15 m has two bays, near its
+# ends: the 0.01 m in the first cut keep them off a wall of exactly 15 m.
 UpperFront = [
-  { when = "bays is yes", do = "across { 2.7: Column | 2.9: BayColumn | at least 3.8: Columns | 2.9: BayColumn | 2.7: Column }" },
+  { when = "bays is yes", do = "across { 2.7: Column | 2.9: BayColumn | at least 3.81: Columns | 2.9: BayColumn | 2.7: Column }" },
   { when = "bays is yes", do = "across { at least 2: Columns | 2.9: BayColumn | at least 2: Columns }" },
   # Balconies in the second and the third storey, at the second window from each end of a wall
   # longer than 14 m.
@@ -413,9 +414,10 @@ StreetGroundFloor = [
   { do = "across { rest: Plain | 2: Door | rest: Plain }" },
 ]
 # Above the ground floor the wall is cut into upright columns, one for each window, so that the bays
-# and balconies stand in line with the windows. A wall of 15 m or more has two bays, near its ends.
+# and balconies stand in line with the windows. A wall longer than 15 m has two bays, near its
+# ends: the 0.01 m in the first cut keep them off a wall of exactly 15 m.
 UpperFront = [
-  { when = "bays is yes", do = "across { 2.5: Column | 2.9: Bay | at least 4.2: Columns | 2.9: Bay | 2.5: Column }" },
+  { when = "bays is yes", do = "across { 2.5: Column | 2.9: Bay | at least 4.21: Columns | 2.9: Bay | 2.5: Column }" },
   { when = "bays is yes", do = "across { at least 2: Columns | 2.9: Bay | at least 2: Columns }" },
   # Balconies in the second and the third storey, at the second window from each end of a wall
   # longer than 14 m, which only a house at a corner has.
@@ -662,9 +664,10 @@ StreetGroundFloor = [
 ]
 # Above the ground floor the wall is cut into upright columns, one for each window, so that a bay
 # stands in line with the windows. Every villa has a bay at the street where one fits, two on a wall
-# of 15 m or more, near its ends.
+# longer than 15 m, near its ends: the 0.01 m in the first cut keep them off a wall of exactly 15 m,
+# as wide as every fourth villa.
 UpperFront = [
-  { do = "across { 2.7: Column | 2.9: Bay | at least 3.8: Columns | 2.9: Bay | 2.7: Column }" },
+  { do = "across { 2.7: Column | 2.9: Bay | at least 3.81: Columns | 2.9: Bay | 2.7: Column }" },
   { do = "across { at least 2: Columns | 2.9: Bay | at least 2: Columns }" },
   { do = "Columns" },
 ]
