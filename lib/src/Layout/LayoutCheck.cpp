@@ -430,30 +430,59 @@ bool DistrictsTouch(const District& a, const District& b) {
     return !common.has_value() || !common->empty();
 }
 
-void CheckPhasesTouch(const Layout& layout, Mistakes& mistakes) {
+// Each District of a Phase after the first has to be connected to one of an earlier Phase: it
+// touches one, or touches a connected District of its own Phase. A chain runs only through its own
+// Phase, because a District that only a later Phase connects lay apart when its Phase was made.
+void CheckPhasesConnected(const Layout& layout, Mistakes& mistakes) {
     std::vector<Bounds> bounds;
     bounds.reserve(layout.mDistricts.size());
     for (const District& district : layout.mDistricts) {
         bounds.push_back(Grown(BoundsOf(district.mOutline.front()), kRoundingGu + 1));
     }
+    const auto touch = [&](std::size_t a, std::size_t b) {
+        return Touch(bounds[a], bounds[b]) &&
+               DistrictsTouch(layout.mDistricts[a], layout.mDistricts[b]);
+    };
     for (std::size_t phase = 0; phase < layout.mPhases.size(); ++phase) {
-        bool made = false;
-        bool touches = phase == 0;
+        std::vector<std::size_t> ofPhase;
         for (std::size_t d = 0; d < layout.mDistricts.size(); ++d) {
-            if (layout.mDistricts[d].mPhase != phase) {
-                continue;
-            }
-            made = true;
-            for (std::size_t older = 0; older < layout.mDistricts.size() && !touches; ++older) {
-                touches = layout.mDistricts[older].mPhase < phase &&
-                          Touch(bounds[d], bounds[older]) &&
-                          DistrictsTouch(layout.mDistricts[d], layout.mDistricts[older]);
+            if (layout.mDistricts[d].mPhase == phase) {
+                ofPhase.push_back(d);
             }
         }
-        if (!made) {
+        if (ofPhase.empty()) {
             Report(mistakes, Kind::PhaseWithoutDistrict, At(LayoutElement::Phase, phase));
-        } else if (!touches) {
-            Report(mistakes, Kind::PhaseApart, At(LayoutElement::Phase, phase));
+            continue;
+        }
+        if (phase == 0) {
+            continue;
+        }
+        // Positions in ofPhase: whether each is connected, and those found so, in that order.
+        std::vector<bool> connected(ofPhase.size(), false);
+        std::vector<std::size_t> found;
+        for (std::size_t i = 0; i < ofPhase.size(); ++i) {
+            for (std::size_t older = 0; older < layout.mDistricts.size() && !connected[i];
+                 ++older) {
+                connected[i] = layout.mDistricts[older].mPhase < phase && touch(ofPhase[i], older);
+            }
+            if (connected[i]) {
+                found.push_back(i);
+            }
+        }
+        // `found` grows while it is walked, so a chain may run in any order of the list.
+        for (std::size_t next = 0; next < found.size(); ++next) {
+            const std::size_t from = ofPhase[found[next]];
+            for (std::size_t i = 0; i < ofPhase.size(); ++i) {
+                if (!connected[i] && touch(from, ofPhase[i])) {
+                    connected[i] = true;
+                    found.push_back(i);
+                }
+            }
+        }
+        for (std::size_t i = 0; i < ofPhase.size(); ++i) {
+            if (!connected[i]) {
+                Report(mistakes, Kind::DistrictApart, At(LayoutElement::District, ofPhase[i]));
+            }
         }
     }
 }
@@ -619,7 +648,7 @@ constexpr std::array<Check, 9> kDataChecks{&CheckIndices,       &CheckAreas,    
 constexpr std::array<Check, 9> kGeometryChecks{
     &CheckOverlaps,         &CheckLotsReachStreets,      &CheckNetwork,
     &CheckFootprintsInLots, &CheckBuildingsOnOthersLand, &CheckLotOverlaps,
-    &CheckBlockOverlaps,    &CheckPhasesTouch,           &CheckBlockSizes};
+    &CheckBlockOverlaps,    &CheckPhasesConnected,       &CheckBlockSizes};
 
 Mistakes Run(std::span<const Check> checks, const Layout& layout) {
     Mistakes mistakes;
@@ -819,8 +848,8 @@ std::string Describe(const LayoutMistake& mistake) {
         return std::format("{} and {} overlap", first, second);
     case Kind::PhaseWithoutDistrict:
         return std::format("{} has no District", first);
-    case Kind::PhaseApart:
-        return std::format("{} doesn't touch the Districts of the earlier Phases", first);
+    case Kind::DistrictApart:
+        return std::format("{} isn't connected to the Districts of the earlier Phases", first);
     case Kind::BlockTooLarge:
         return std::format("{} is larger than {} m²", first, kMaxBlockSquareM);
     case Kind::ElementChanged:
