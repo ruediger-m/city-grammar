@@ -7,6 +7,7 @@
 #include "Rules/RuleFile.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
+#include <CityGrammar/Result.hpp>
 #include <CityGrammar/RuleFiles.hpp>
 
 #include <gtest/gtest.h>
@@ -27,6 +28,7 @@
 // Placement with the Rule File of the Pre-industrial Era that ships, built into the library, on
 // Lots made by hand.
 
+using CityGrammar::Result;
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::Footprint;
@@ -35,6 +37,7 @@ using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LotPlacement;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::PlacementSettings;
+using CityGrammar::Detail::ReadRuleFile;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::RoofType;
 using CityGrammar::Detail::RuleFile;
@@ -45,6 +48,7 @@ using PlacementChecks::DepthM;
 using PlacementChecks::Place;
 using PlacementChecks::WidthM;
 using RuleFileChecks::ReadBuiltInOfEra;
+using RuleFileChecks::ReadTestRules;
 
 namespace {
 
@@ -137,6 +141,38 @@ TEST(PreIndustrialPlacement, BuildsATownHallOf12By12MetresWithTwoStoreysAndItsOw
             EXPECT_EQ(hall.mGroundFloorHeightGu, MetresToGu(4.0));
             EXPECT_EQ(hall.mStoreyHeightGu, MetresToGu(3.6));
             EXPECT_EQ(hall.mEavesHeightGu, MetresToGu(0.35 + 4.0 + 3.6));
+        }
+    }
+}
+
+TEST(PreIndustrialPlacement, CoversATownLotThatIsTooShallowForTheFrontRowWithAHouse) {
+    const std::optional<RuleFile> shipped = ReadBuiltInOfEra("Pre-industrial");
+    const Result<RuleFile> tested = ReadRuleFile(ReadTestRules("pre_industrial.toml"));
+    ASSERT_TRUE(shipped.has_value());
+    ASSERT_TRUE(tested.has_value());
+    for (const RuleFile* file : {&*shipped, &tested.value()}) {
+        for (const std::string kind : {"grown_town", "planned_town"}) {
+            SCOPED_TRACE(std::format("{}, {} file", kind, file == &*shipped ? "shipped" : "test"));
+            // The front row is at least 9 m deep. Two Lots, so that the Block isn't one Lot.
+            const Layout layout = MakeLots({.mDistrictKind = kind,
+                                            .mCount = 2,
+                                            .mWidthM = 8,
+                                            .mDepthM = 7,
+                                            .mPartners = false});
+            std::size_t houses = 0;
+            for (std::uint64_t seed = 0; seed < 40; ++seed) {
+                const LotPlacement placed = Place(layout, 0, *file, Settings(seed));
+                if (placed.mFootprints.empty()) {
+                    // One of the few Lots left open behind a wall, as deeper ones are.
+                    EXPECT_FALSE(placed.mWalls.empty()) << seed;
+                    continue;
+                }
+                ++houses;
+                ASSERT_EQ(placed.mFootprints.size(), 1U) << seed;
+                EXPECT_EQ(placed.mFootprints[0].mPart, BuildingPart::MainBuilding);
+                EXPECT_EQ(placed.mFootprints[0].mOutline, RectangleM(0, 0, 8, 7));
+            }
+            EXPECT_GE(houses, 30U);
         }
     }
 }
