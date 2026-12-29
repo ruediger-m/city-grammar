@@ -2,7 +2,6 @@
 
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
-#include "Layout/Rounding.hpp"
 #include "Rules/RuleFile.hpp"
 
 #include <CityGrammar/Result.hpp>

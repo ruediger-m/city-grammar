@@ -3,6 +3,7 @@
 #include "Geometry/Grid.hpp"
 #include "HandMadeLots.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/StreetLand.hpp"
 
 #include <gtest/gtest.h>
 

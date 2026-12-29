@@ -7,6 +7,7 @@
 #include "HandMadeLots.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
+#include "Layout/Rounding.hpp"
 #include "PlacementChecks.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"

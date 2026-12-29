@@ -10,6 +10,7 @@
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 #include "Layout/Rounding.hpp"
+#include "Layout/StreetLand.hpp"
 #include "Placement/JoinLand.hpp"
 #include "Placement/LotFrame.hpp"
 #include "Rules/BuildingValues.hpp"
