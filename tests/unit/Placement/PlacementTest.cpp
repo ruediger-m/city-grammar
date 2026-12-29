@@ -103,13 +103,12 @@ std::optional<RuleFile> WithPlacement(std::string_view placement, std::string_vi
 }
 
 PlacementSettings Settings(std::uint64_t seed = 7) {
-    return PlacementSettings{.mSeed = seed,
-                             .mPhase = 0,
-                             .mRank = "big_city",
-                             .mRegion = "north",
-                             .mCentre = AtM(0.0, -500.0),
-                             .mPhaseMainBuildings = 400.0,
-                             .mParkBlocks = {}};
+    return PlacementSettings{
+        .mSeed = seed,
+        .mPhase = 0,
+        .mPhaseFacts = {.mRank = "big_city", .mRegion = "north", .mMainBuildings = 400.0},
+        .mCentre = AtM(0.0, -500.0),
+        .mParkBlocks = {}};
 }
 
 // The Footprints of `placement` that are `part`.
@@ -296,7 +295,7 @@ TEST(Placement, BuildsAVillageLotAsTheUseItKeepsWhateverItsDistanceFromTheCentre
         PlacementSettings settings = Settings(seed);
         // More than 45 Main Buildings, so that `use` would ask `centre.distance`, which lies on one
         // side of 170 m or the other.
-        settings.mPhaseMainBuildings = 100.0;
+        settings.mPhaseFacts.mMainBuildings = 100.0;
         settings.mCentre = AtM(16.0, seed % 2 == 0 ? 131.0 : 331.0);
         cottages += BuiltAsCottage(Place(layout, 0, *file, settings)) ? 1U : 0U;
         farms += BuiltAsCottage(Place(layout, 1, *file, settings)) ? 0U : 1U;

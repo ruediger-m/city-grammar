@@ -11,6 +11,7 @@
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
+#include "Layout/LotsFacts.hpp"
 #include "Layout/Rounding.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Rules/Evaluation.hpp"
@@ -555,9 +556,7 @@ public:
         : mLayout(layout), mBlockIndex(block), mBlock(layout.mBlocks[block]), mFile(file),
           mKind(file.mDistrictKinds[kindIndex]), mValues(values), mSeed(seed), mPhase(phase),
           mPhaseIndex(layout.mDistricts[mBlock.mDistrict].mPhase),
-          mEvaluator(file, kindIndex, seed),
-          mBlockAreaSquareM(TwiceAreaToSquareMetres(TwiceSignedArea(mBlock.mArea))),
-          mBlockDepthM(BlockDepthM(mBlock.mArea.front())) {}
+          mEvaluator(file, kindIndex, seed) {}
 
     // The Lots and green land of the Block, the mistake AddLots returns, or std::nullopt as the
     // value when Clipper2 fails.
@@ -581,19 +580,8 @@ public:
 private:
     // The facts of Section::Lots at `at`.
     [[nodiscard]] FactValues FactsAt(const GridPoint& at) const {
-        FactValues facts;
-        facts.Set("rank", mPhase.mRank);
-        facts.Set("region", mPhase.mRegion);
-        facts.Set("centre.distance", DistanceM(at, mLayout.mCentre));
-        facts.Set("phase.main_buildings", mPhase.mMainBuildings);
-        const std::optional<std::size_t> street = NearestStreet(mLayout.mStreets, at);
-        facts.Set("street.main", street.has_value() && mLayout.mStreets[*street].mIsMainStreet);
-        facts.Set("street.width", street.has_value()
-                                      ? GuToMetres(2 * mLayout.mStreets[*street].mHalfWidthGu)
-                                      : 0.0);
-        facts.Set("block.area", mBlockAreaSquareM);
-        facts.Set("block.depth", mBlockDepthM);
-        return facts;
+        return LotsFacts(mLayout, mBlockIndex, mPhase,
+                         {.mCentre = mLayout.mCentre, .mInLot = at, .mAtStreet = at});
     }
 
     // The number that `cases`, the value `key` of `lots`, give with `facts` at `place`, or none.
@@ -858,8 +846,6 @@ private:
     const PhaseFacts& mPhase;
     std::size_t mPhaseIndex;
     Evaluator mEvaluator;
-    double mBlockAreaSquareM;
-    double mBlockDepthM;
 };
 
 } // namespace

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Layout/Layout.hpp"
+#include "Layout/LotsFacts.hpp"
 #include "Rules/RuleFile.hpp"
 
 #include <CityGrammar/Executor.hpp>
@@ -9,7 +10,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <string>
 
 // The Lots step, the fourth of the six (ADR 0004): it cuts the Blocks of a District into Lots, by
 // the technique that the `lots` of its District Kind names. Only `nearest_front` is built.
@@ -25,17 +25,6 @@ inline constexpr double kLotFactsAlongM = 4.0;
 /// How many Lots one Block may get. A Rule File whose `width` makes more has a mistake.
 inline constexpr std::size_t kMostLotsInBlock = 10'000;
 
-/// The facts of the Phase that cuts the Lots, those that are the same everywhere in it.
-/// `centre.distance` comes from Layout::mCentre.
-struct PhaseFacts {
-    /// The Rank, one of the words of the fact `rank`.
-    std::string mRank = "village";
-    /// The Region, one of the words of the fact `region`.
-    std::string mRegion = "north";
-    /// The number of Main Buildings the Phase asks for, the fact `phase.main_buildings`.
-    double mMainBuildings = 0.0;
-};
-
 /// Cuts the Blocks of District `district` into Lots by the `lots` of its District Kind in `file`,
 /// adds the Lots to the end of `layout.mLots` and the land left over to the end of
 /// `layout.mOpenLand`, and changes nothing that is already in the Layout (ADR 0005).
@@ -47,8 +36,9 @@ struct PhaseFacts {
 ///   then of their first edges. A front leaves out the points that make an edge shorter than
 ///   0.25 m, such as the jogs of a grid unit that rounding leaves in a Block's rings.
 /// - Each street front is cut into Lots, one after the other from its start. Before a Lot is cut,
-///   `width`, `depth` and `vary` are worked out with the facts of Section::Lots at the point of
-///   the front kLotFactsAlongM after the Lot's start, or at the front's end. The Choices per Lot
+///   `width`, `depth` and `vary` are worked out with the facts of Section::Lots (LotsFacts) at the
+///   point of the front kLotFactsAlongM after the Lot's start, or at the front's end, with
+///   `centre.distance` from Layout::mCentre. The Choices per Lot
 ///   that they roll are kept in Lot::mKeptChoices, in the order of the District Kind's Choices, so
 ///   that Placement gets the same results (#102). They are rolled for the Lot's number among the
 ///   Lots of its Block, which follows from the geometry alone.

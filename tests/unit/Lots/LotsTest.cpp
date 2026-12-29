@@ -463,12 +463,11 @@ TEST(Lots, KeepsTheChoicesItRolledAndPlaceDistrictUsesThem) {
             }
         }
     }
-    const PlacementSettings settings{.mSeed = kSeed,
-                                     .mPhase = 0,
-                                     .mRank = "small_town",
-                                     .mRegion = "north",
-                                     .mCentre = layout.mCentre,
-                                     .mPhaseMainBuildings = 400.0};
+    const PlacementSettings settings{
+        .mSeed = kSeed,
+        .mPhase = 0,
+        .mPhaseFacts = {.mRank = "small_town", .mRegion = "north", .mMainBuildings = 400.0},
+        .mCentre = layout.mCentre};
     const std::span<const RuleFile> files(&*file, 1);
     ASSERT_TRUE(PlaceDistrict(layout, 0, files, settings, nullptr).has_value());
     ASSERT_TRUE(PlaceDistrict(turned, 0, files, settings, nullptr).has_value());

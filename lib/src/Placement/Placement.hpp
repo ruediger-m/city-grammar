@@ -2,6 +2,7 @@
 
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LotsFacts.hpp"
 #include "Rules/RuleFile.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -34,14 +35,10 @@ struct PlacementSettings {
     std::uint64_t mSeed = 0;
     /// The number of the Phase that places the Lot.
     std::size_t mPhase = 0;
-    /// The Rank, one of the words of the fact `rank`.
-    std::string mRank = "village";
-    /// The Region, one of the words of the fact `region`.
-    std::string mRegion = "north";
+    /// The facts of the Phase: its Rank, Region and the Main Buildings it asks for.
+    PhaseFacts mPhaseFacts = {};
     /// The Centre.
     GridPoint mCentre = {};
-    /// The number of Main Buildings the Phase asks for, the fact `phase.main_buildings`.
-    double mPhaseMainBuildings = 0.0;
     /// The indices in Layout::mBlocks of the Blocks that are parks, for the fact `block.park`.
     std::vector<std::uint32_t> mParkBlocks = {};
 };

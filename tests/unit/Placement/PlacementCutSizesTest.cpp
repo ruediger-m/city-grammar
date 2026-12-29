@@ -97,13 +97,12 @@ std::string RandomCut(Draws& draws) {
 }
 
 PlacementSettings Settings() {
-    return PlacementSettings{.mSeed = 7,
-                             .mPhase = 0,
-                             .mRank = "big_city",
-                             .mRegion = "north",
-                             .mCentre = AtM(0.0, -500.0),
-                             .mPhaseMainBuildings = 400.0,
-                             .mParkBlocks = {}};
+    return PlacementSettings{
+        .mSeed = 7,
+        .mPhase = 0,
+        .mPhaseFacts = {.mRank = "big_city", .mRegion = "north", .mMainBuildings = 400.0},
+        .mCentre = AtM(0.0, -500.0),
+        .mParkBlocks = {}};
 }
 
 // From west to east.

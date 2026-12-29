@@ -9,6 +9,7 @@
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
+#include "Layout/LotsFacts.hpp"
 #include "Layout/Rounding.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Placement/JoinLand.hpp"
@@ -1891,23 +1892,15 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
                               ? std::optional<std::size_t>(NumberInBlock(layout, *theLot.mPartner))
                               : std::nullopt};
 
-    FactValues facts;
-    facts.Set("rank", settings.mRank);
-    facts.Set("region", settings.mRegion);
-    const GridPoint centroid = Centroid(theLot.mArea).value_or(frame->mOrigin);
-    facts.Set("centre.distance", DistanceM(centroid, settings.mCentre));
-    facts.Set("phase.main_buildings", settings.mPhaseMainBuildings);
     const GridPoint& frontFrom = outline[frame->mFrontEdge];
     const GridPoint& frontTo = outline[(frame->mFrontEdge + 1) % outline.size()];
     const GridPoint frontMiddle{.mEast = frontFrom.mEast + ((frontTo.mEast - frontFrom.mEast) / 2),
                                 .mNorth =
                                     frontFrom.mNorth + ((frontTo.mNorth - frontFrom.mNorth) / 2)};
-    const std::optional<std::size_t> street = NearestStreet(layout.mStreets, frontMiddle);
-    facts.Set("street.main", street.has_value() && layout.mStreets[*street].mIsMainStreet);
-    facts.Set("street.width",
-              street.has_value() ? GuToMetres(2 * layout.mStreets[*street].mHalfWidthGu) : 0.0);
-    facts.Set("block.area", TwiceAreaToSquareMetres(TwiceSignedArea(block.mArea)));
-    facts.Set("block.depth", block.mArea.empty() ? 0.0 : BlockDepthM(block.mArea.front()));
+    FactValues facts = LotsFacts(layout, theLot.mBlock, settings.mPhaseFacts,
+                                 {.mCentre = settings.mCentre,
+                                  .mInLot = Centroid(theLot.mArea).value_or(frame->mOrigin),
+                                  .mAtStreet = frontMiddle});
     facts.Set("lot.width", frame->WidthM());
     facts.Set("lot.depth", frame->mDepthM);
     facts.Set("lot.area", TwiceAreaToSquareMetres(TwiceSignedArea(theLot.mArea)));
