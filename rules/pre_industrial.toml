@@ -182,9 +182,10 @@ window_width  = [ { when = "building.part is side_wing or building.part is rear_
 window_height = [ { when = "building.part is side_wing or building.part is rear_building", do = 0.6 }, { do = 1.25 } ]
 window_sill   = [ { when = "building.part is side_wing or building.part is rear_building", do = 1.2 }, { do = 0.75 } ]
 
-# The church's area is that of its churchyard.
+# The church's area is that of its churchyard. `tower_height` is the height of the tower's walls,
+# without its top.
 [village.amenities]
-church = { where = "centre", width = [ { when = "phase.main_buildings >= 100", do = 13 }, { do = 12 } ], length = [ { when = "phase.main_buildings >= 100", do = 32 }, { do = 23 } ], area = 1350 }
+church = { where = "centre", width = [ { when = "phase.main_buildings >= 100", do = 13 }, { do = 12 } ], length = [ { when = "phase.main_buildings >= 100", do = 32 }, { do = 23 } ], area = 1350, tower_height = 14.5, tower_top = "34%: saddle_roof | 33%: pyramid | 33%: onion" }
 
 # ---------- Old town centres ----------
 [grown_town]
@@ -362,10 +363,11 @@ window_height = [ { when = "building.amenity is town_hall", do = 1.9 }, { when =
 window_sill   = [ { when = "building.part is side_wing or building.part is rear_building", do = 1.2 }, { do = 0.75 } ]
 
 # The market square makes it an old town centre, with its corner buildings cut back to 12 m. The
-# church's area is that of its churchyard.
+# church's area is that of its churchyard. `tower_height` is the height of the tower's walls,
+# without its top.
 [grown_town.amenities]
 market_square = { at_most = 1, where = "centre", area = 1400, width = 29, length = 48 }
-church        = { where = "centre", width = 20, length = 45, area = 1800 }
+church        = { where = "centre", width = 20, length = 45, area = 1800, tower_height = 30, tower_top = "50%: pyramid | 50%: spire" }
 town_hall     = { where = "square", width = 12, length = 12 }
 
 [planned_town]
