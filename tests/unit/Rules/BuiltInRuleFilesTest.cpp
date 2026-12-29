@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -23,6 +24,8 @@
 
 using CityGrammar::BuiltInRuleFile;
 using CityGrammar::BuiltInRuleFiles;
+using CityGrammar::Detail::AmenityDefinition;
+using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::BelongsShares;
 using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::FactValues;
@@ -31,7 +34,10 @@ using CityGrammar::Detail::NumberOrWord;
 using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::SliderDefinition;
 using CityGrammar::Detail::SliderUnit;
+using CityGrammar::Detail::TowerTop;
+using CityGrammar::Detail::TowerTopNames;
 using CityGrammar::Detail::ValueKind;
+using RuleFileChecks::DescribeCases;
 using RuleFileChecks::FindKind;
 using RuleFileChecks::ReadBuiltIn;
 using RuleFileChecks::ReadBuiltInOfEra;
@@ -194,4 +200,24 @@ TEST(BuiltInRuleFiles, PreIndustrialGreenVillageIsAVillageAlwaysRoundAGreenThatB
     ASSERT_NE(village, nullptr);
     EXPECT_EQ(green->mPlacementRules.size(), village->mPlacementRules.size());
     EXPECT_EQ(green->mAmenities.size(), village->mAmenities.size());
+}
+
+TEST(BuiltInRuleFiles, PreIndustrialGivesTheChurchTowersOfVillagesAndTownsTheirHeightAndTop) {
+    const std::optional<RuleFile> file = ReadBuiltInOfEra("Pre-industrial");
+    ASSERT_TRUE(file.has_value());
+    // green_village takes them over from village, and planned_town from grown_town.
+    for (const auto& [kind, height, top] :
+         {std::tuple{"village", "14.5", "34%: saddle_roof | 33%: pyramid | 33%: onion"},
+          std::tuple{"green_village", "14.5", "34%: saddle_roof | 33%: pyramid | 33%: onion"},
+          std::tuple{"grown_town", "30", "50%: pyramid | 50%: spire"},
+          std::tuple{"planned_town", "30", "50%: pyramid | 50%: spire"}}) {
+        SCOPED_TRACE(kind);
+        const DistrictKind* read = FindKind(*file, kind);
+        ASSERT_NE(read, nullptr);
+        const auto church =
+            std::ranges::find(read->mAmenities, AmenityKind::Church, &AmenityDefinition::mKind);
+        ASSERT_NE(church, read->mAmenities.end());
+        EXPECT_EQ(DescribeCases(church->mTowerHeightM), height);
+        EXPECT_EQ(DescribeCases<TowerTop>(church->mTowerTop, TowerTopNames()), top);
+    }
 }
