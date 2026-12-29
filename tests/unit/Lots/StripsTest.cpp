@@ -4,14 +4,12 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Layout/Layout.hpp"
-#include "Layout/LayoutCheck.hpp"
 #include "Layout/LayoutHash.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Lots/Lots.hpp"
 #include "Placement/DistrictPlacement.hpp"
 #include "Placement/Placement.hpp"
 #include "Rules/RuleFile.hpp"
-#include "unit/Blocks/BentNet.hpp"
 #include "unit/Lots/LotChecks.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
@@ -47,7 +45,6 @@ using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Boolean;
 using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::BuildingPart;
-using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GuToMetres;
@@ -72,6 +69,7 @@ using CityGrammar::Detail::Street;
 using CityGrammar::Detail::StreetReach;
 using CityGrammar::Detail::StripRun;
 using LotChecks::EdgesAtStreet;
+using LotChecks::ExpectNoMistake;
 using LotChecks::LengthM;
 using LotChecks::LotsTileTheirBlocks;
 using LotChecks::WritePlan;
@@ -176,13 +174,7 @@ Layout RectangleBlock(std::string_view kind, double widthM, double depthM, doubl
 
 // The bent net of BentNet for `net`, its Blocks found, as a District of `kind` of `era`.
 Layout Bent(std::string_view era, std::string_view kind, std::uint64_t net = 5) {
-    Layout layout = BentNet::Make(net);
-    layout.mPhases[0].mEra = std::string(era);
-    layout.mDistricts[0].mEra = std::string(era);
-    layout.mDistricts[0].mDistrictKind = std::string(kind);
-    AddBlocks(layout, 0);
-    layout.mCentre = AtM(180.0, 180.0);
-    return layout;
+    return LotChecks::BentDistrict(era, kind, net);
 }
 
 // Cuts District 0 of `layout` into Lots, failing the test on a mistake.
@@ -194,13 +186,6 @@ bool Cut(Layout& layout, const RuleFile& file, CityGrammar::Executor* executor =
         return false;
     }
     return true;
-}
-
-// Fails the test for each mistake that CheckLayout finds in `layout`.
-void ExpectNoMistake(const Layout& layout) {
-    for (const auto& mistake : CheckLayout(layout)) {
-        ADD_FAILURE() << Describe(mistake);
-    }
 }
 
 // The four sides of a RectangleBlock.

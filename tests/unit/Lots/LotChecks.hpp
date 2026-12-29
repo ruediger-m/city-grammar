@@ -1,13 +1,16 @@
 #pragma once
 
+#include "Blocks/Blocks.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
 #include "Layout/Rounding.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Plan/DrawLayout.hpp"
+#include "unit/Blocks/BentNet.hpp"
 
 #include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
@@ -22,27 +25,51 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
-// What the tests of the Lots step share: the edges of a Lot at a street, whether a Block's Lots
-// and open land tile it, and a Plan written to the tests' output folder.
+// What the tests of the Lots step share: a bent net to cut, the edges of a Lot at a street, whether
+// a Block's Lots and open land tile it, whether CheckLayout accepts a Layout, and a Plan written to
+// the tests' output folder.
 namespace LotChecks {
 
+using CityGrammar::Detail::AddBlocks;
 using CityGrammar::Detail::Boolean;
 using CityGrammar::Detail::BooleanAreas;
 using CityGrammar::Detail::BooleanOperation;
+using CityGrammar::Detail::CheckLayout;
+using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::kRoundingGu;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::Lot;
+using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::MiddleOnLand;
 using CityGrammar::Detail::OpenLand;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
+
+// The bent net of BentNet for `net`, its Blocks found, as a District of `kind` of `era`.
+inline Layout BentDistrict(std::string_view era, std::string_view kind, std::uint64_t net) {
+    Layout layout = BentNet::Make(net);
+    layout.mPhases[0].mEra = std::string(era);
+    layout.mDistricts[0].mEra = std::string(era);
+    layout.mDistricts[0].mDistrictKind = std::string(kind);
+    AddBlocks(layout, 0);
+    layout.mCentre = {.mEast = MetresToGu(180.0), .mNorth = MetresToGu(180.0)};
+    return layout;
+}
+
+// Fails the test for each mistake that CheckLayout finds in `layout`.
+inline void ExpectNoMistake(const Layout& layout) {
+    for (const auto& mistake : CheckLayout(layout)) {
+        ADD_FAILURE() << Describe(mistake);
+    }
+}
 
 // The edges of `ring` whose middle lies on `reach`, each as its two ends.
 inline std::vector<std::pair<GridPoint, GridPoint>> EdgesAtStreet(const Ring& ring,

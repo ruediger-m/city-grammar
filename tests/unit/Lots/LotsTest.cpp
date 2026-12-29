@@ -6,7 +6,6 @@
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
-#include "Layout/LayoutCheck.hpp"
 #include "Layout/LayoutHash.hpp"
 #include "Layout/Rounding.hpp"
 #include "Layout/StreetLand.hpp"
@@ -15,7 +14,6 @@
 #include "Plan/DrawLayout.hpp"
 #include "Rules/RuleFile.hpp"
 #include "fakes/FakeExecutors.hpp"
-#include "unit/Blocks/BentNet.hpp"
 #include "unit/Lots/LotChecks.hpp"
 #include "unit/Placement/HandMadeDistricts.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
@@ -59,7 +57,6 @@ using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Boolean;
 using CityGrammar::Detail::BooleanAreas;
 using CityGrammar::Detail::BooleanOperation;
-using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::DrawLayout;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
@@ -95,6 +92,7 @@ using HandMadeDistricts::KindSpec;
 using HandMadeDistricts::MakeDistricts;
 using HandMadeLots::AtM;
 using LotChecks::EdgesAtStreet;
+using LotChecks::ExpectNoMistake;
 using LotChecks::IsOnlyRounding;
 using LotChecks::LengthM;
 using LotChecks::LotsTileTheirBlocks;
@@ -193,13 +191,7 @@ Layout HandMade() {
 
 // The bent net of BentNet for `net`, its Blocks found, as a District of `kind`.
 Layout Bent(std::string_view kind, std::uint64_t net = 5) {
-    Layout layout = BentNet::Make(net);
-    layout.mPhases[0].mEra = std::string(kEra);
-    layout.mDistricts[0].mEra = std::string(kEra);
-    layout.mDistricts[0].mDistrictKind = std::string(kind);
-    AddBlocks(layout, 0);
-    layout.mCentre = AtM(180.0, 180.0);
-    return layout;
+    return LotChecks::BentDistrict(kEra, kind, net);
 }
 
 // Half the width of the streets of the hand-made Blocks below, in metres.
@@ -452,9 +444,7 @@ TEST(Lots, CutsHandMadeDistrictsAndBlocksWithoutAMistake) {
     for (const CutCase& each : CutCases(*file)) {
         SCOPED_TRACE(each.mName);
         EXPECT_FALSE(each.mLayout.mLots.empty());
-        for (const auto& mistake : CheckLayout(each.mLayout)) {
-            ADD_FAILURE() << Describe(mistake);
-        }
+        ExpectNoMistake(each.mLayout);
     }
 }
 
@@ -502,9 +492,7 @@ TEST(Lots, CutsManyBentNetsIntoLotsWithSimpleRings) {
             SCOPED_TRACE(std::format("net {} of {}, at least {} Lots", net, kind, least));
             Layout layout = Bent(kind, net);
             ASSERT_TRUE(CutAll(layout, *file));
-            for (const auto& mistake : CheckLayout(layout)) {
-                ADD_FAILURE() << Describe(mistake);
-            }
+            ExpectNoMistake(layout);
             for (const Lot& lot : layout.mLots) {
                 for (const Ring& ring : lot.mArea) {
                     EXPECT_LT(LongestNeedleM(ring), 0.5);
@@ -757,9 +745,7 @@ TEST(Lots, KeepsTheChoicesItRolledAndPlaceDistrictUsesThem) {
     ASSERT_TRUE(PlaceDistrict(turned, 0, files, settings, nullptr).has_value());
     EXPECT_FALSE(layout.mFootprints.empty());
     EXPECT_NE(layout.mFootprints, turned.mFootprints);
-    for (const auto& mistake : CheckLayout(layout)) {
-        ADD_FAILURE() << Describe(mistake);
-    }
+    ExpectNoMistake(layout);
 }
 
 // Two streets, only the south one a Main Street, where every Lot is wide, and narrow at the north.
@@ -1042,9 +1028,7 @@ TEST(Lots, GivesASquareBlockFourCornerLotsOfTheirWidthAlongBothStreets) {
             EXPECT_NEAR(southOrNorthM, each.mWidthM, kMeasureSlackM);
             EXPECT_NEAR(westOrEastM, each.mWidthM, kMeasureSlackM);
         }
-        for (const auto& mistake : CheckLayout(layout)) {
-            ADD_FAILURE() << Describe(mistake);
-        }
+        ExpectNoMistake(layout);
     }
 }
 
@@ -1096,9 +1080,7 @@ TEST(Lots, CountsACutOffCornerAsOneAndAnInwardOneAsNone) {
             EXPECT_EQ(Locate(lot->mArea.front(), inward), RingSide::Outside);
             EXPECT_EQ(Locate(lot->mArea.front(), inside), RingSide::Outside);
         }
-        for (const auto& mistake : CheckLayout(bent)) {
-            ADD_FAILURE() << Describe(mistake);
-        }
+        ExpectNoMistake(bent);
     }
 }
 
@@ -1281,9 +1263,7 @@ TEST(Lots, GivesTheRestBeforeTheEndOfAFrontToTheCornerLotWhenNoLotFits) {
             EXPECT_NEAR(south[i].second, each.mFrontsM[i], kMeasureSlackM) << i;
         }
         EXPECT_EQ(CornerLots(layout).size(), 1U);
-        for (const auto& mistake : CheckLayout(layout)) {
-            ADD_FAILURE() << Describe(mistake);
-        }
+        ExpectNoMistake(layout);
     }
 }
 
@@ -1393,9 +1373,7 @@ TEST(Lots, CutsNetsOneToTenWithCornerLotsWithoutAMistake) {
             SCOPED_TRACE(std::format("net {} of {}", net, kind));
             Layout layout = Bent(kind, net);
             ASSERT_TRUE(CutAll(layout, *file));
-            for (const auto& mistake : CheckLayout(layout)) {
-                ADD_FAILURE() << Describe(mistake);
-            }
+            ExpectNoMistake(layout);
             blocks += LotsTileTheirBlocks(layout);
             corners += CornerLots(layout).size();
         }
