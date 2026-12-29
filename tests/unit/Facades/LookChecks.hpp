@@ -4,9 +4,12 @@
 #include "Rules/Colours.hpp"
 #include "Rules/Facts.hpp"
 
+#include <CityGrammar/Result.hpp>
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +18,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -25,6 +29,22 @@ namespace LookChecks {
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
 using CityGrammar::Detail::FactValues;
+using CityGrammar::Detail::LevelOfDetail;
+
+/// Every level of detail, the most detailed first.
+inline constexpr std::array kLevels{LevelOfDetail::Full, LevelOfDetail::Simpler,
+                                    LevelOfDetail::WallsAndRoofs};
+
+/// The mesh in `mesh` of the building called `name`, or none after its mistake, which fails the
+/// test.
+inline std::optional<FacadeMesh> MeshOrFailure(CityGrammar::Result<FacadeMesh> mesh,
+                                               std::string_view name) {
+    if (!mesh.has_value()) {
+        ADD_FAILURE() << name << ": " << mesh.error().mMessage;
+        return std::nullopt;
+    }
+    return std::move(mesh).value();
+}
 
 /// The index in Colours() of the colour `name`, or 0 when there is none.
 inline std::size_t Colour(std::string_view name) {

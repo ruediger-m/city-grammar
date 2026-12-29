@@ -55,13 +55,22 @@ ReadBuiltIn(const CityGrammar::BuiltInRuleFile& builtIn) {
     return read.value();
 }
 
-/// The built-in Rule File of the Era `era`, read. Fails the test when there is none or it has a
-/// mistake.
-inline std::optional<CityGrammar::Detail::RuleFile> ReadBuiltInOfEra(std::string_view era) {
+/// The built-in Rule File of the Era `era`, or none, which fails the test.
+inline const CityGrammar::BuiltInRuleFile* BuiltInOfEra(std::string_view era) {
     const auto builtIn = std::ranges::find(CityGrammar::BuiltInRuleFiles(), era,
                                            &CityGrammar::BuiltInRuleFile::mEra);
     if (builtIn == CityGrammar::BuiltInRuleFiles().end()) {
         ADD_FAILURE() << "no built-in Rule File of the Era " << era;
+        return nullptr;
+    }
+    return &*builtIn;
+}
+
+/// The built-in Rule File of the Era `era`, read. Fails the test when there is none or it has a
+/// mistake.
+inline std::optional<CityGrammar::Detail::RuleFile> ReadBuiltInOfEra(std::string_view era) {
+    const CityGrammar::BuiltInRuleFile* builtIn = BuiltInOfEra(era);
+    if (builtIn == nullptr) {
         return std::nullopt;
     }
     return ReadBuiltIn(*builtIn);

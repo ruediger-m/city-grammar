@@ -56,6 +56,7 @@ using PlacementChecks::OfPart;
 using PlacementChecks::Place;
 using PlacementChecks::WidthM;
 using PlacementChecks::WritePlan;
+using RuleFileChecks::BuiltInOfEra;
 using RuleFileChecks::ReadBuiltInOfEra;
 using RuleFileChecks::ReadTestRules;
 
@@ -422,9 +423,8 @@ TEST(ContemporaryPlacement, PlacesWholeBlocksWithoutAnAmenityAsTheTestFileDoes) 
 }
 
 TEST(ContemporaryPlacement, PlacesTheSameWithAndWithoutTheSectionsOfBuildings) {
-    const auto builtIn = std::ranges::find(CityGrammar::BuiltInRuleFiles(), "Contemporary",
-                                           &CityGrammar::BuiltInRuleFile::mEra);
-    ASSERT_NE(builtIn, CityGrammar::BuiltInRuleFiles().end());
+    const CityGrammar::BuiltInRuleFile* builtIn = BuiltInOfEra("Contemporary");
+    ASSERT_NE(builtIn, nullptr);
     const std::optional<RuleFile> file = ReadBuiltInOfEra("Contemporary");
     ASSERT_TRUE(file.has_value());
     constexpr std::array<std::string_view, 2> kLookChoices = {"set_back", "solar"};

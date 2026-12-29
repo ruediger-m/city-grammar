@@ -8,6 +8,7 @@
 #include "unit/Facades/FacadeChecks.hpp"
 #include "unit/Facades/LookChecks.hpp"
 #include "unit/Facades/WholeBuildings.hpp"
+#include "unit/Rules/RuleFileChecks.hpp"
 
 #include <CityGrammar/Result.hpp>
 
@@ -47,32 +48,21 @@ using LookChecks::DoorWidthsM;
 using LookChecks::ExpectColours;
 using LookChecks::ExpectShare;
 using LookChecks::HasColour;
+using LookChecks::kLevels;
 using LookChecks::NameOf;
 using LookChecks::Seen;
 using LookChecks::SouthFacesOf;
 
-constexpr std::array kLevels{LevelOfDetail::Full, LevelOfDetail::Simpler,
-                             LevelOfDetail::WallsAndRoofs};
-
 // The shipped Rule File, or none after a mistake that the test reports.
 std::optional<RuleFile> Shipped() {
-    Result<RuleFile> file = ContemporaryBuildings::ReadShipped();
-    if (!file.has_value()) {
-        ADD_FAILURE() << file.error().mMessage << " at " << file.error().mKeyPath;
-        return std::nullopt;
-    }
-    return std::move(file).value();
+    return RuleFileChecks::ReadBuiltInOfEra("Contemporary");
 }
 
 // The mesh of `shown` in `detail`, or none after a failure that the test reports.
-std::optional<FacadeMesh> Made(const RuleFile& file, const Shown& shown,
-                               LevelOfDetail detail = LevelOfDetail::Simpler) {
-    Result<FacadeMesh> mesh = ContemporaryBuildings::MeshOf(file, shown, detail);
-    if (!mesh.has_value()) {
-        ADD_FAILURE() << shown.mName << ": " << mesh.error().mMessage;
-        return std::nullopt;
-    }
-    return std::move(mesh).value();
+std::optional<FacadeMesh> MeshOrFailure(const RuleFile& file, const Shown& shown,
+                                        LevelOfDetail detail = LevelOfDetail::Simpler) {
+    return LookChecks::MeshOrFailure(ContemporaryBuildings::MeshOf(file, shown, detail),
+                                     shown.mName);
 }
 
 double Fact(const Shown& shown, std::string_view name) {
@@ -171,7 +161,7 @@ TEST(ContemporaryBuildings, GivesTheSharesOfTheTicketOver2000BuildingsOfApartmen
         for (std::size_t number = 0; number < kBuildings; ++number) {
             Shown shown = number % 2 == 0 ? four : five;
             shown.mPlace = WholeBuildings::BuildingPlace(number);
-            const std::optional<FacadeMesh> mesh = Made(*file, shown);
+            const std::optional<FacadeMesh> mesh = MeshOrFailure(*file, shown);
             ASSERT_TRUE(mesh.has_value());
             const BuildingLook look = ContemporaryBuildings::LookOf(*file, shown);
             ++walls[look.mWallColour];
@@ -197,7 +187,7 @@ TEST(ContemporaryBuildings, GivesTheSharesOfTheTicketOver2000BuildingsOfApartmen
         for (std::size_t number = 0; number < 200; ++number) {
             Shown shown = three;
             shown.mPlace = WholeBuildings::BuildingPlace(number);
-            const std::optional<FacadeMesh> mesh = Made(*file, shown);
+            const std::optional<FacadeMesh> mesh = MeshOrFailure(*file, shown);
             ASSERT_TRUE(mesh.has_value());
             EXPECT_FALSE(HasSetBackFloor(*mesh, shown)) << number;
         }
@@ -219,7 +209,7 @@ TEST(ContemporaryBuildings, GivesTheSharesOfTheTicketOver2000HousesOfTheVillageE
     for (std::size_t number = 0; number < kHouses; ++number) {
         Shown shown = house;
         shown.mPlace = WholeBuildings::BuildingPlace(number);
-        const std::optional<FacadeMesh> mesh = Made(*file, shown);
+        const std::optional<FacadeMesh> mesh = MeshOrFailure(*file, shown);
         ASSERT_TRUE(mesh.has_value());
         const BuildingLook look = ContemporaryBuildings::LookOf(*file, shown);
         ++walls[look.mWallColour];
@@ -262,7 +252,7 @@ TEST(ContemporaryBuildings, NeverGivesASchoolOrAKindergartenBalconiesShopsOrAFlo
             for (std::size_t number = 0; number < 50; ++number) {
                 for (Shown shown : {building, taller}) {
                     shown.mPlace = WholeBuildings::BuildingPlace(number);
-                    const std::optional<FacadeMesh> mesh = Made(*file, shown);
+                    const std::optional<FacadeMesh> mesh = MeshOrFailure(*file, shown);
                     ASSERT_TRUE(mesh.has_value());
                     EXPECT_EQ(Balconies(*mesh), 0U) << number;
                     EXPECT_FALSE(HasSetBackFloor(*mesh, shown)) << number;
@@ -381,7 +371,7 @@ TEST(ContemporaryBuildings, GivesOneBuildingOfEachRowItsColoursWindowsInEachStor
             EXPECT_EQ(look.mWindowHeightM, row.mWindowHeightM);
             EXPECT_EQ(look.mWindowSillM, row.mWindowSillM);
         }
-        const std::optional<FacadeMesh> mesh = Made(*file, *shown);
+        const std::optional<FacadeMesh> mesh = MeshOrFailure(*file, *shown);
         ASSERT_TRUE(mesh.has_value());
         EXPECT_EQ(WindowsPerStorey(*mesh, *shown), row.mWindows);
         EXPECT_EQ(DoorWidthsM(*mesh), row.mDoorsM);
@@ -429,7 +419,7 @@ TEST(ContemporaryBuildings, GivesEachDistrictKindItsBalconies) {
           std::tuple{"village edge, semi-detached house, west, 2 storeys", 0}}) {
         const Shown* shown = Find(all, name);
         ASSERT_NE(shown, nullptr) << name;
-        const std::optional<FacadeMesh> mesh = Made(*file, *shown);
+        const std::optional<FacadeMesh> mesh = MeshOrFailure(*file, *shown);
         ASSERT_TRUE(mesh.has_value());
         EXPECT_EQ(Balconies(*mesh), static_cast<std::size_t>(balconies)) << name;
     }
@@ -452,14 +442,14 @@ TEST(ContemporaryBuildings, GivesTheSmallApartmentBuildingBalconiesButNotTheWide
         flats.mRank = rank;
         for (std::size_t number = 0; number < 20; ++number) {
             const Shown house = WithStoreys(*file, widest, number, std::min(storeys, 2));
-            const std::optional<FacadeMesh> houseMesh = Made(*file, house);
+            const std::optional<FacadeMesh> houseMesh = MeshOrFailure(*file, house);
             ASSERT_TRUE(houseMesh.has_value());
             EXPECT_EQ(Balconies(*houseMesh), 0U) << storeys << " " << number;
             if (storeys == 1) {
                 continue;
             }
             const Shown small = WithStoreys(*file, flats, number, storeys);
-            const std::optional<FacadeMesh> smallMesh = Made(*file, small);
+            const std::optional<FacadeMesh> smallMesh = MeshOrFailure(*file, small);
             ASSERT_TRUE(smallMesh.has_value());
             EXPECT_GT(Balconies(*smallMesh), 0U) << storeys << " " << number;
         }
@@ -493,7 +483,7 @@ TEST(ContemporaryBuildings, GivesEveryBuildingAsManyRowsOfWindowsAsStoreysWhatev
                     building.mFacts.Set("building.storeys", static_cast<double>(storeys));
                     building.mFacts.Set("building.eaves_height", eavesM);
                     building.mBuilding.mEavesM = eavesM;
-                    const std::optional<FacadeMesh> mesh = Made(*file, building);
+                    const std::optional<FacadeMesh> mesh = MeshOrFailure(*file, building);
                     ASSERT_TRUE(mesh.has_value());
                     std::set<long> rows;
                     for (const Seen& pane : SouthFacesOf(*mesh, Colour("glass"))) {
@@ -525,7 +515,7 @@ TEST(ContemporaryBuildings, MakesEveryBuildingOfTheToolClosedWithOnlyGoodTriangl
     int setBack = 0;
     for (const Shown& shown : all) {
         for (const LevelOfDetail detail : kLevels) {
-            const std::optional<FacadeMesh> mesh = Made(*file, shown, detail);
+            const std::optional<FacadeMesh> mesh = MeshOrFailure(*file, shown, detail);
             ASSERT_TRUE(mesh.has_value());
             EXPECT_EQ(FacadeChecks::FaultOf(*mesh), "")
                 << shown.mName << ", level " << static_cast<int>(detail);
@@ -534,7 +524,8 @@ TEST(ContemporaryBuildings, MakesEveryBuildingOfTheToolClosedWithOnlyGoodTriangl
         // floor that is set back, which no building of fewer than 4 storeys has.
         Shown alone = shown;
         alone.mFacts.Set("building.storeys", 3.0);
-        const std::optional<FacadeMesh> walls = Made(*file, alone, LevelOfDetail::WallsAndRoofs);
+        const std::optional<FacadeMesh> walls =
+            MeshOrFailure(*file, alone, LevelOfDetail::WallsAndRoofs);
         ASSERT_TRUE(walls.has_value());
         BuildingMesh asBuilding;
         asBuilding.mPoints = walls->mPoints;
@@ -543,7 +534,8 @@ TEST(ContemporaryBuildings, MakesEveryBuildingOfTheToolClosedWithOnlyGoodTriangl
         // The floor that is set back stands on the roof, in every level, where the look asks
         // for one and the outline has no corner that turns inwards.
         const BuildingLook look = ContemporaryBuildings::LookOf(*file, shown);
-        const std::optional<FacadeMesh> whole = Made(*file, shown, LevelOfDetail::WallsAndRoofs);
+        const std::optional<FacadeMesh> whole =
+            MeshOrFailure(*file, shown, LevelOfDetail::WallsAndRoofs);
         ASSERT_TRUE(whole.has_value());
         const bool raised = HasSetBackFloor(*whole, shown) &&
                             shown.mBuilding.mRoof == CityGrammar::Detail::RoofKind::Flat;
