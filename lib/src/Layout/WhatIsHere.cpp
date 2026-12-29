@@ -93,34 +93,6 @@ std::optional<std::uint32_t> FirstHolding(const std::vector<Element>& elements,
     return std::nullopt;
 }
 
-// The quotient and remainder of a numerator, at least 0, by a denominator above 0. A long division
-// bit by bit, because Int128 has none.
-struct Division {
-    Int128 mQuotient;
-    Int128 mRemainder;
-};
-
-Division Divide(const Int128& numerator, const Int128& denominator) noexcept {
-    CITY_GRAMMAR_ASSERT(numerator.Sign() >= 0 && denominator.Sign() > 0,
-                        "a numerator at least 0 and a denominator above 0");
-    constexpr int kWordBits = 64;
-    Int128 quotient;
-    Int128 remainder;
-    for (int bit = (2 * kWordBits) - 1; bit >= 0; --bit) {
-        const std::uint64_t word =
-            bit >= kWordBits ? static_cast<std::uint64_t>(numerator.High()) : numerator.Low();
-        // The remainder stays below the denominator, so doubling it can't overflow.
-        const bool set = ((word >> (bit % kWordBits)) & 1U) != 0;
-        remainder = remainder + remainder + Int128(set ? 1 : 0);
-        quotient = quotient + quotient;
-        if (remainder >= denominator) {
-            remainder = remainder - denominator;
-            quotient = quotient + Int128(1);
-        }
-    }
-    return {.mQuotient = quotient, .mRemainder = remainder};
-}
-
 // The square of a distance as a fraction, exactly: mNumerator / mDenominator, with a numerator of
 // at most 2^126 and a denominator from 1 to 2^63.
 struct SquaredDistance {
