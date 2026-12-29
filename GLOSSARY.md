@@ -67,7 +67,7 @@ A piece of a **Block** that is built on as one property. A Block can also stay w
 _Avoid_: Plot, parcel, site
 
 **Corner Lot**:
-A **Lot** at a corner of a **Block**, where its street front turns by more than 45° towards the Block within 9 m. It takes a stretch of the front on both sides of the corner, so that a house fits there rather than slivers. A cut-off or rounded corner is one corner; an inward turn is none.
+A **Lot** at a corner of a **Block**, where its street front turns by more than 45° towards the Block within 9 m. It takes a stretch of the front on both sides of the corner, so that a house fits there rather than slivers. A cut-off or rounded corner is one corner; an inward turn is none. The fact `lot.corner` of Placement is wider: it holds for every Lot whose own street front turns by more than 45°, also inwards and over more than 9 m.
 _Avoid_: End lot, corner plot
 
 **Pair**:
