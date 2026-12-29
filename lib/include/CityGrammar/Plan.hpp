@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -171,6 +172,22 @@ struct Plan {
     friend bool operator==(const Plan&, const Plan&) = default;
 };
 
+/// A name and its value that say how a Settlement was made, such as `Seed` and `4`: one of its
+/// origin values. The PNG and SVG of a Plan, a Map and a GLB file can hold them.
+///
+/// The name is ours, never a person's. In the PNG and the SVG it has 1 to 79 characters of
+/// printable ASCII, no space at either end and no two spaces in a row, as a keyword of PNG must.
+/// The value is any valid UTF-8, also with line breaks, and may be empty. A caller never puts a
+/// path or the name of a person into one, because the file may be passed on.
+struct OriginValue {
+    /// The name, such as `Seed`.
+    std::string mName = {};
+    /// The value as text, such as `4`.
+    std::string mValue = {};
+
+    friend bool operator==(const OriginValue&, const OriginValue&) = default;
+};
+
 /// The pixels a picture of an area has, and the rectangle they cover.
 struct PlanGrid {
     /// The number of pixels along each row, from west to east.
@@ -230,9 +247,21 @@ struct PlanImage {
                                       LogSink* logSink = nullptr) noexcept;
 
 /// The picture as the bytes of a PNG file: 8-bit RGB, with no alpha channel and no physical size.
-/// It writes no file. Returns `ErrorCode::FileWriteFailed` when the picture is smaller than 1 × 1
-/// pixels or doesn't hold `mWidth × mHeight` of them.
-[[nodiscard]] Result<std::vector<std::uint8_t>> EncodePng(const PlanImage& image) noexcept;
+/// It writes no file.
+///
+/// Each of `originValues`, in the order of the list, becomes one `iTXt` chunk that isn't
+/// compressed, with the name as its keyword, and no language and no translated keyword. The chunks
+/// stand where lodepng puts them, before the pixels. A zero byte can't stand in such a chunk, so it
+/// is left out of the value. Nothing else is added: no name of a program, no time and no physical
+/// size, so without origin values the file is what it was before they existed. A caller never puts
+/// a path or the name of a person into a value.
+///
+/// Returns `ErrorCode::FileWriteFailed` when the picture is smaller than 1 × 1 pixels or doesn't
+/// hold `mWidth × mHeight` of them, and `ErrorCode::OutOfRange` when the name of an origin value
+/// breaks the rules of OriginValue or its value isn't valid UTF-8, with a sentence that says which
+/// one.
+[[nodiscard]] Result<std::vector<std::uint8_t>>
+EncodePng(const PlanImage& image, std::span<const OriginValue> originValues = {}) noexcept;
 
 /// The Plan as the bytes of an SVG file that looks like the PNG of RasterisePlan(plan, sizePx). It
 /// writes no file.
@@ -248,10 +277,21 @@ struct PlanImage {
 /// name, LayerName, so Inkscape shows it as a layer. A shape without a layer stands outside every
 /// group. A Plan without layers gives the same SVG as before layers existed.
 ///
+/// When there are `originValues`, a line stands right after the opening `<svg>`: a `metadata`
+/// element around `<origin xmlns="https://github.com/ruediger-m/city-grammar">`, which holds one
+/// element such as `<value name="Seed">4</value>` for each, in the order of the list. The address
+/// is only a name for the format, and nothing loads it. Names and values are escaped as a Map
+/// escapes the texts of a person, `&`, `<`, `>` and both quotes, and characters that XML 1.0
+/// doesn't allow are left out. A line feed and a tab stay, and a carriage return is written as
+/// `&#13;`, so a reader doesn't turn it into a line feed. Without origin values the SVG is what it
+/// was before they existed. A caller never puts a path or the name of a person into a value.
+///
 /// Returns `ErrorCode::FileWriteFailed` when the Plan or `sizePx` breaks RasterisePlan's
 /// preconditions, or when the shapes of a layer stand in two separate runs, since two groups can't
-/// have the same `id`.
-[[nodiscard]] Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan,
-                                                          std::int32_t sizePx) noexcept;
+/// have the same `id`; `ErrorCode::OutOfRange` when the name of an origin value breaks the rules of
+/// OriginValue or its value isn't valid UTF-8, with a sentence that says which one.
+[[nodiscard]] Result<std::vector<std::uint8_t>>
+EncodeSvg(const Plan& plan, std::int32_t sizePx,
+          std::span<const OriginValue> originValues = {}) noexcept;
 
 } // namespace CityGrammar

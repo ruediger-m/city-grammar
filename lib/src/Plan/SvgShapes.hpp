@@ -8,7 +8,7 @@
 #include <string_view>
 
 // The parts of EncodeSvg that a file with a Plan inside it shares: the check of the Plan, the
-// numbers, and the shapes in their groups.
+// numbers, the escaping of text, and the shapes in their groups.
 
 namespace CityGrammar::Detail {
 
@@ -27,6 +27,12 @@ inline constexpr std::string_view kInkscapeNamespace =
 
 /// The colour as SVG writes it, such as `#dfe5c3`.
 [[nodiscard]] std::string SvgColour(Rgb8 colour);
+
+/// Appends `text` to `xml`, escaped for the text and the attributes of XML and HTML alike, so it
+/// can't end an element, open one or add an attribute: `&`, `<`, `>`, `"` and `'` become
+/// references, and so does a carriage return, `&#13;`, which a reader would otherwise turn into a
+/// line feed. Every other character stays, so a caller leaves out first what XML doesn't allow.
+void AppendXmlEscaped(std::string& xml, std::string_view text);
 
 /// Appends the Plan's shapes to `svg` as EncodeSvg writes them: each area a path filled even-odd,
 /// each stroke a path with round ends and joins, in metres, with SVG's y as minus north, and the
