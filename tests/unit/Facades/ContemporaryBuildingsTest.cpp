@@ -111,8 +111,8 @@ const Shown* Find(const std::vector<Shown>& all, std::string_view name) {
 
 // The building of `asked`, at the place of the building numbered `number`, of `storeys`, with the
 // heights `groundFloorM` and `storeyM` when they are above 0, and else those of its `placement`.
-Shown Building(const RuleFile& file, Asked asked, std::size_t number, int storeys,
-               double groundFloorM = 0.0, double storeyM = 0.0) {
+Shown WithStoreys(const RuleFile& file, Asked asked, std::size_t number, int storeys,
+                  double groundFloorM = 0.0, double storeyM = 0.0) {
     asked.mStoreys = storeys;
     Shown shown = ContemporaryBuildings::Make(file, asked, 0);
     EXPECT_EQ(Fact(shown, "building.storeys"), storeys) << asked.mName;
@@ -130,7 +130,7 @@ Shown Building(const RuleFile& file, Asked asked, std::size_t number, int storey
 
 // A building of apartments or of the inner city, `kind`, 22 m along the street and 14 m deep,
 // free on all sides.
-Asked Block(const std::string& kind, int storeys) {
+Asked FreeBuilding(const std::string& kind, int storeys) {
     return {.mName = kind,
             .mKind = kind,
             .mRank = ContemporaryBuildings::RankFor(kind, storeys),
@@ -139,7 +139,7 @@ Asked Block(const std::string& kind, int storeys) {
 }
 
 // A house of the village edge, 12 m along the street and 10 m deep, in a village.
-Asked House() {
+Asked VillageEdgeHouse() {
     return {.mName = "house",
             .mKind = "village_edge",
             .mRank = "village",
@@ -147,9 +147,11 @@ Asked House() {
             .mDepthM = 10.0};
 }
 
-const std::map<std::string, double> kBlockWalls = {{"white", 6}, {"cream", 2}, {"sand", 2},
-                                                   {"brick", 2}, {"grey", 2},  {"ochre", 1}};
-const std::map<std::string, double> kBlockRoofs = {{"planted", 4}, {"gravel", 1}};
+// The weights of the ticket for the walls and roofs of apartments and the inner city, and of every
+// school and kindergarten.
+const std::map<std::string, double> kApartmentWalls = {{"white", 6}, {"cream", 2}, {"sand", 2},
+                                                       {"brick", 2}, {"grey", 2},  {"ochre", 1}};
+const std::map<std::string, double> kApartmentRoofs = {{"planted", 4}, {"gravel", 1}};
 
 // ---- Shares
 
@@ -164,8 +166,8 @@ TEST(ContemporaryBuildings, GivesTheSharesOfTheTicketOver2000BuildingsOfApartmen
         std::size_t setBack = 0;
         std::map<std::size_t, std::size_t> walls;
         std::map<std::size_t, std::size_t> roofs;
-        const Shown four = Building(*file, Block(kind, 4), 0, 4);
-        const Shown five = Building(*file, Block(kind, 5), 0, 5);
+        const Shown four = WithStoreys(*file, FreeBuilding(kind, 4), 0, 4);
+        const Shown five = WithStoreys(*file, FreeBuilding(kind, 5), 0, 5);
         for (std::size_t number = 0; number < kBuildings; ++number) {
             Shown shown = number % 2 == 0 ? four : five;
             shown.mPlace = WholeBuildings::BuildingPlace(number);
@@ -188,10 +190,10 @@ TEST(ContemporaryBuildings, GivesTheSharesOfTheTicketOver2000BuildingsOfApartmen
         }
         ExpectShare(dark, kBuildings, 75.0, "dark frames");
         ExpectShare(setBack, kBuildings, 55.0, "floors that are set back");
-        ExpectColours(walls, kBuildings, kBlockWalls, "walls");
-        ExpectColours(roofs, kBuildings, kBlockRoofs, "roofs");
+        ExpectColours(walls, kBuildings, kApartmentWalls, "walls");
+        ExpectColours(roofs, kBuildings, kApartmentRoofs, "roofs");
         // A building of 3 storeys never has one.
-        const Shown three = Building(*file, Block(kind, 3), 0, 3);
+        const Shown three = WithStoreys(*file, FreeBuilding(kind, 3), 0, 3);
         for (std::size_t number = 0; number < 200; ++number) {
             Shown shown = three;
             shown.mPlace = WholeBuildings::BuildingPlace(number);
@@ -213,7 +215,7 @@ TEST(ContemporaryBuildings, GivesTheSharesOfTheTicketOver2000HousesOfTheVillageE
     std::size_t solar = 0;
     std::map<std::size_t, std::size_t> walls;
     std::map<std::size_t, std::size_t> roofs;
-    const Shown house = Building(*file, House(), 0, 2);
+    const Shown house = WithStoreys(*file, VillageEdgeHouse(), 0, 2);
     for (std::size_t number = 0; number < kHouses; ++number) {
         Shown shown = house;
         shown.mPlace = WholeBuildings::BuildingPlace(number);
@@ -254,7 +256,7 @@ TEST(ContemporaryBuildings, NeverGivesASchoolOrAKindergartenBalconiesShopsOrAFlo
                                          CityGrammar::Detail::EdgeSide::Other},
                               .mLotWidthM = 54.0};
             // Even with more storeys than Placement gives, so that a floor could be set back.
-            const Shown building = Building(*file, asked, 0, storeys);
+            const Shown building = WithStoreys(*file, asked, 0, storeys);
             Shown taller = building;
             taller.mFacts.Set("building.storeys", 4.0);
             for (std::size_t number = 0; number < 50; ++number) {
@@ -272,8 +274,8 @@ TEST(ContemporaryBuildings, NeverGivesASchoolOrAKindergartenBalconiesShopsOrAFlo
                     EXPECT_EQ(look.mWindowWidthM, 1.3) << number;
                     EXPECT_EQ(look.mWindowHeightM, 2.25) << number;
                     EXPECT_EQ(look.mWindowSillM, 0.15) << number;
-                    EXPECT_TRUE(kBlockWalls.contains(std::string(NameOf(look.mWallColour))));
-                    EXPECT_TRUE(kBlockRoofs.contains(std::string(NameOf(look.mRoofColour))));
+                    EXPECT_TRUE(kApartmentWalls.contains(std::string(NameOf(look.mWallColour))));
+                    EXPECT_TRUE(kApartmentRoofs.contains(std::string(NameOf(look.mRoofColour))));
                     // No shops: every pane at the street is as wide as a window's.
                     for (const Seen& pane : SouthFacesOf(*mesh, Colour("glass"))) {
                         EXPECT_LT(pane.mRightM - pane.mLeftM, 1.3) << number;
@@ -438,10 +440,10 @@ TEST(ContemporaryBuildings, GivesEachDistrictKindItsBalconies) {
 TEST(ContemporaryBuildings, GivesTheSmallApartmentBuildingBalconiesButNotTheWidestHouse) {
     const std::optional<RuleFile> file = Shipped();
     ASSERT_TRUE(file.has_value());
-    Asked widest = House();
+    Asked widest = VillageEdgeHouse();
     widest.mWidthM = 14.0;
     widest.mDepthM = 12.0;
-    Asked flats = House();
+    Asked flats = VillageEdgeHouse();
     flats.mWidthM = 21.0;
     flats.mDepthM = 13.0;
     flats.mLotWidthM = 27.0;
@@ -449,14 +451,14 @@ TEST(ContemporaryBuildings, GivesTheSmallApartmentBuildingBalconiesButNotTheWide
          {std::pair{1, "village"}, std::pair{2, "village"}, std::pair{3, "small_town"}}) {
         flats.mRank = rank;
         for (std::size_t number = 0; number < 20; ++number) {
-            const Shown house = Building(*file, widest, number, std::min(storeys, 2));
+            const Shown house = WithStoreys(*file, widest, number, std::min(storeys, 2));
             const std::optional<FacadeMesh> houseMesh = Made(*file, house);
             ASSERT_TRUE(houseMesh.has_value());
             EXPECT_EQ(Balconies(*houseMesh), 0U) << storeys << " " << number;
             if (storeys == 1) {
                 continue;
             }
-            const Shown small = Building(*file, flats, number, storeys);
+            const Shown small = WithStoreys(*file, flats, number, storeys);
             const std::optional<FacadeMesh> smallMesh = Made(*file, small);
             ASSERT_TRUE(smallMesh.has_value());
             EXPECT_GT(Balconies(*smallMesh), 0U) << storeys << " " << number;
@@ -474,7 +476,7 @@ TEST(ContemporaryBuildings, GivesEveryBuildingAsManyRowsOfWindowsAsStoreysWhatev
          {std::pair{std::string("apartments"), std::vector<int>{2, 3, 4, 5, 6}},
           std::pair{std::string("inner_city"), std::vector<int>{2, 3, 4, 5, 6}},
           std::pair{std::string("village_edge"), std::vector<int>{1, 2, 3}}}) {
-        const Asked asked = kind == "village_edge" ? House() : Block(kind, 4);
+        const Asked asked = kind == "village_edge" ? VillageEdgeHouse() : FreeBuilding(kind, 4);
         for (const int storeys : storeyCounts) {
             for (const auto& [groundFloorM, storeyM] :
                  {std::pair{3.1, 3.0}, std::pair{2.9, 2.8}, std::pair{4.2, 3.0},
@@ -482,9 +484,9 @@ TEST(ContemporaryBuildings, GivesEveryBuildingAsManyRowsOfWindowsAsStoreysWhatev
                 // Several numbers, so that buildings with and without a floor that is set back,
                 // and houses with and without solar panels, are among them.
                 for (std::size_t number = 0; number < 4; ++number) {
-                    const Shown shown = Building(*file, asked, number,
-                                                 kind == "village_edge" ? std::min(storeys, 2) : 4,
-                                                 groundFloorM, storeyM);
+                    const Shown shown = WithStoreys(
+                        *file, asked, number, kind == "village_edge" ? std::min(storeys, 2) : 4,
+                        groundFloorM, storeyM);
                     Shown building = shown;
                     const double eavesM = Fact(shown, "building.base_height") + groundFloorM +
                                           (storeyM * static_cast<double>(storeys - 1));
