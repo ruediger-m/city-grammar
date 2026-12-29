@@ -21,6 +21,8 @@ add_executable(
     unit/Facades/BuildingAdditionsTest.cpp
     unit/Facades/ChurchChecks.hpp
     unit/Facades/ChurchTest.cpp
+    unit/Facades/ContemporaryBuildings.hpp
+    unit/Facades/ContemporaryBuildingsTest.cpp
     unit/Facades/ExampleAdditions.hpp
     unit/Facades/ExampleChurches.hpp
     unit/Facades/ExampleWalls.hpp
@@ -29,9 +31,11 @@ add_executable(
     unit/Facades/FacadeTest.cpp
     unit/Facades/FaceMeshTest.cpp
     unit/Facades/GablesAndRoofTest.cpp
+    unit/Facades/LookChecks.hpp
     unit/Facades/PreIndustrialBuildings.hpp
     unit/Facades/PreIndustrialBuildingsTest.cpp
     unit/Facades/RoofSideTest.cpp
+    unit/Facades/ShippedBuildings.hpp
     unit/Facades/WholeBuildingTest.cpp
     unit/Facades/WholeBuildings.hpp
     unit/Export/GlbChecks.hpp
@@ -288,10 +292,24 @@ city_grammar_compiler_settings(city-grammar-additions-glb)
 # from the street and from the courtyard as PNG files. Not a test:
 # city-grammar-old-houses-glb <file.glb> [pictures <beginning>].
 add_executable(
-    city-grammar-old-houses-glb tools/OldHousesGlb.cpp tools/FacadeTools.hpp
-        unit/Facades/PreIndustrialBuildings.hpp unit/Facades/WholeBuildings.hpp
+    city-grammar-old-houses-glb tools/OldHousesGlb.cpp tools/FacadeTools.hpp tools/BuildingRows.hpp
+        unit/Facades/PreIndustrialBuildings.hpp unit/Facades/ShippedBuildings.hpp
+        unit/Facades/WholeBuildings.hpp
         unit/Facades/ExampleChurches.hpp unit/Buildings/ExampleBuildings.hpp
 )
 target_include_directories(city-grammar-old-houses-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-old-houses-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-old-houses-glb)
+
+# Writes the buildings of apartment estates, the inner city and the village edge, as the Rule File
+# of the Contemporary Era that ships says they look, into one GLB file, to look at by hand, and with
+# `pictures` draws them from the street and from the courtyard as PNG files. Not a test:
+# city-grammar-contemporary-houses-glb <file.glb> [pictures <beginning>].
+add_executable(
+    city-grammar-contemporary-houses-glb tools/ContemporaryHousesGlb.cpp tools/FacadeTools.hpp
+        tools/BuildingRows.hpp unit/Facades/ContemporaryBuildings.hpp
+        unit/Facades/ShippedBuildings.hpp unit/Buildings/ExampleBuildings.hpp
+)
+target_include_directories(city-grammar-contemporary-houses-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-contemporary-houses-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-contemporary-houses-glb)
