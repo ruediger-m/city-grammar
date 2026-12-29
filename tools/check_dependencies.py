@@ -39,6 +39,7 @@ LAYERS = [
     "Facades",
     "Ground",
     "Layout",
+    "Growth",
     "Blocks",
     "Placement",
     "Plan",
@@ -53,6 +54,7 @@ PUBLIC_HEADERS = {
     "Plan.hpp": "Plan",
     "Result.hpp": "Basics",
     "RuleFiles.hpp": "Basics",
+    "SettlementSettings.hpp": "Basics",
 }
 
 # The folders of the programs on top of the library.
