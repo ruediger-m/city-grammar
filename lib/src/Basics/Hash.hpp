@@ -18,6 +18,8 @@ enum class StreamId : std::uint32_t {
     Chance = 2,
     /// Shares without a name, such as those of `storeys`.
     Shares = 3,
+    /// Which District Kind a Phase builds when its settings name none, by the shares of `belongs`.
+    DistrictKind = 4,
 };
 
 /// The odd 64-bit constant nearest 2^64 divided by the golden ratio. Adding it is SplitMix64's

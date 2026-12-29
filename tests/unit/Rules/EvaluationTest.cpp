@@ -29,6 +29,7 @@ using CityGrammar::Detail::FactValues;
 using CityGrammar::Detail::KeyOfPart;
 using CityGrammar::Detail::KeyOfRepeatedPart;
 using CityGrammar::Detail::NumberOrWord;
+using CityGrammar::Detail::PickBelongs;
 using CityGrammar::Detail::PickShare;
 using CityGrammar::Detail::Place;
 using CityGrammar::Detail::ReadRuleFile;
@@ -760,4 +761,22 @@ TEST(Evaluation, WithoutABelongsThatAppliesEveryShareIsZero) {
     FactValues village = PlacementFacts();
     village.Set("rank", std::string("village"));
     EXPECT_EQ(BelongsShares(*file, village), std::vector<double>({0.0, 0.0}));
+}
+
+TEST(Evaluation, BelongsPicksTheKindsInFileOrderByTheirShares) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("example.toml"));
+    ASSERT_TRUE(file.has_value());
+    FactValues town = PlacementFacts();
+    town.Set("rank", std::string("middle_sized_town"));
+    // The shares are 44.4 and 55.6: a roll of 44 picks tenements, one of 45 rows.
+    const auto hashOfRoll = [](double roll) {
+        return static_cast<std::uint64_t>(roll / 100.0 * 0x1.0p64);
+    };
+    EXPECT_EQ(PickBelongs(*file, town, 0), std::optional<std::size_t>(0));
+    EXPECT_EQ(PickBelongs(*file, town, hashOfRoll(44.0)), std::optional<std::size_t>(0));
+    EXPECT_EQ(PickBelongs(*file, town, hashOfRoll(45.0)), std::optional<std::size_t>(1));
+    EXPECT_EQ(PickBelongs(*file, town, UINT64_MAX), std::optional<std::size_t>(1));
+    FactValues village = PlacementFacts();
+    village.Set("rank", std::string("village"));
+    EXPECT_EQ(PickBelongs(*file, village, 0), std::nullopt);
 }
