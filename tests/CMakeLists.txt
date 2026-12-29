@@ -90,6 +90,7 @@ add_executable(
     unit/Objects/DistrictObjectsTest.cpp
     unit/Objects/HandMadeObjectsTest.cpp
     unit/Objects/ObjectChecks.hpp
+    unit/Objects/ObjectChecksTest.cpp
     unit/Objects/WholeDistricts.hpp
     unit/OriginValuesTest.cpp
     unit/Placement/BentNetPlacementTest.cpp
