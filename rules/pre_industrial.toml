@@ -304,7 +304,11 @@ StableWall = [
   { do = "across { at least 2: SmallWindows | 2: Door | at least 2: SmallWindows }" },
   { do = "SmallWindows" },
 ]
-SmallWindows = "across { repeat 4: Window }"
+# Beside a gateway or a door there is often less than 4 m: one window in the middle.
+SmallWindows = [
+  { do = "across { repeat 4: Window }" },
+  { do = "across { rest: Plain | 1.5: Window | rest: Plain }" },
+]
 # Small windows in the gables: a row as high as a storey, and one more above where there is room.
 Gable = [
   { when = "building.part is side_wing or building.part is rear_building", do = "across { rest: Plain | 1.5: Window | rest: Plain }" },

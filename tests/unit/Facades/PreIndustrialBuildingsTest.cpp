@@ -30,6 +30,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -44,6 +45,7 @@ using CityGrammar::Detail::BuildingLook;
 using CityGrammar::Detail::BuildingMesh;
 using CityGrammar::Detail::ChurchBody;
 using CityGrammar::Detail::DistrictKind;
+using CityGrammar::Detail::EdgeSide;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
 using CityGrammar::Detail::LevelOfDetail;
@@ -351,6 +353,33 @@ TEST(PreIndustrialBuildings, GivesABarnAndAStableTheirColoursWindowsAndAGatewayO
         ASSERT_TRUE(mesh.has_value());
         EXPECT_EQ(WindowsPerStorey(*mesh, *building), (std::vector<int>{windows}));
         EXPECT_EQ(DoorWidthsM(*mesh), (std::vector<double>{doorM}));
+    }
+}
+
+// On the narrow Lots of old town centres, the parts beside a gateway or a door are too short for
+// windows 4 m apart. Each has one window in its middle, and only a barn under 8 m has no gateway.
+TEST(PreIndustrialBuildings, GivesTheBarnsAndStablesOfNarrowTownLotsAWindowOnEachSideOfTheirDoor) {
+    const std::optional<RuleFile> file = Shipped();
+    ASSERT_TRUE(file.has_value());
+    for (const auto& [part, widthM, depthM, windows, doorsM] :
+         {std::tuple{"rear_building", 7.9, 7.5, 1, std::vector<double>{}},
+          std::tuple{"rear_building", 8.0, 7.5, 2, std::vector<double>{3.2}},
+          std::tuple{"rear_building", 8.7, 7.5, 2, std::vector<double>{3.2}},
+          std::tuple{"rear_building", 11.9, 7.5, 2, std::vector<double>{3.2}},
+          std::tuple{"rear_building", 12.0, 7.5, 2, std::vector<double>{3.2}},
+          std::tuple{"side_wing", 7.0, 4.0, 2, std::vector<double>{1.6}}}) {
+        SCOPED_TRACE(std::format("{} {} x {} m", part, widthM, depthM));
+        const Asked asked{.mName = part,
+                          .mKind = "grown_town",
+                          .mPart = part,
+                          .mWidthM = widthM,
+                          .mDepthM = depthM,
+                          .mSides = std::vector<EdgeSide>(4, EdgeSide::Other)};
+        const Shown building = PreIndustrialBuildings::Make(*file, asked, 0);
+        const std::optional<FacadeMesh> mesh = Made(*file, building, LevelOfDetail::Simpler);
+        ASSERT_TRUE(mesh.has_value());
+        EXPECT_EQ(WindowsPerStorey(*mesh, building), (std::vector<int>{windows}));
+        EXPECT_EQ(DoorWidthsM(*mesh), doorsM);
     }
 }
 
