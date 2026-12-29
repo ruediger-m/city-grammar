@@ -49,16 +49,12 @@ using CityGrammar::Detail::Technique;
 using CityGrammar::Detail::Value;
 using CityGrammar::Detail::ValueKind;
 using RuleFileChecks::ExpectMainBuildingsFit;
+using RuleFileChecks::FindKind;
 using RuleFileChecks::ReadBuiltInOfEra;
 
 namespace {
 
 using Words = std::vector<std::string>;
-
-const DistrictKind* FindKind(const RuleFile& file, std::string_view name) {
-    const auto found = std::ranges::find(file.mDistrictKinds, name, &DistrictKind::mName);
-    return found != file.mDistrictKinds.end() ? &*found : nullptr;
-}
 
 // The facts for everywhere, in a Settlement of Rank `rank` whose Phase asks for `mainBuildings`.
 FactValues Everywhere(const std::string& rank, double mainBuildings) {
@@ -277,8 +273,9 @@ TEST(ContemporaryRuleFile, HasTheAmenitiesOfEachDistrictKind) {
     for (const auto& [name, amenity, from] :
          {std::tuple{"apartments", 3U, 100.0}, std::tuple{"inner_city", 3U, 100.0},
           std::tuple{"village_edge", 0U, 12.0}}) {
-        const auto index =
-            static_cast<std::size_t>(FindKind(*file, name) - file->mDistrictKinds.data());
+        const DistrictKind* kind = FindKind(*file, name);
+        ASSERT_NE(kind, nullptr) << name;
+        const auto index = static_cast<std::size_t>(kind - file->mDistrictKinds.data());
         const AmenityDefinition& definition = file->mDistrictKinds[index].mAmenities.at(amenity);
         ASSERT_TRUE(definition.mWhen.has_value());
         Evaluator evaluator(*file, index, 1);
