@@ -24,7 +24,7 @@ inline constexpr std::int64_t kMostMainBuildingsWithoutLanes = 45;
 /// depth of a farm's Lot.
 inline constexpr double kOutlineDepthM = 62.0;
 
-/// How far the outline is grown and shrunk back again, in metres, so that it closes the bays
+/// How far the outline is grown and shrunk back again, in metres, so that it closes the gaps
 /// between Main Streets.
 inline constexpr double kOutlineClosingM = 25.0;
 
