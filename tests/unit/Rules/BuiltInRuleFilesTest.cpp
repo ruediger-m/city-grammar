@@ -32,6 +32,7 @@ using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::SliderDefinition;
 using CityGrammar::Detail::SliderUnit;
 using CityGrammar::Detail::ValueKind;
+using RuleFileChecks::FindKind;
 using RuleFileChecks::ReadBuiltIn;
 using RuleFileChecks::ReadBuiltInOfEra;
 
@@ -54,11 +55,6 @@ std::string BytesOf(const std::filesystem::path& path) {
     std::ifstream file(path, std::ios::binary);
     EXPECT_TRUE(file.good()) << path;
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-}
-
-const DistrictKind* FindKind(const RuleFile& file, std::string_view name) {
-    const auto found = std::ranges::find(file.mDistrictKinds, name, &DistrictKind::mName);
-    return found != file.mDistrictKinds.end() ? &*found : nullptr;
 }
 
 const SliderDefinition* FindSlider(const RuleFile& file, std::string_view name) {

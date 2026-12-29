@@ -736,6 +736,9 @@ TEST(RuleFile, LetsStoreysAskTheChoicesOfALotButNotThoseOfABuilding) {
         Replace(kSmall, "storeys = \"2\"",
                 "storeys = [{ when = \"colour is brick\", do = 3 }, { do = 2 }]");
     ExpectMistake(changed, Find(changed, "colour is"), "`colour` can't be used here");
+    const std::string most =
+        Replace(kSmall, "storeys_at_most = \"4\"", "storeys_at_most = \"height + 1\"");
+    ExpectMistake(most, Find(most, "height + 1"), "`height` can't be used here");
     // A rule may use it.
     ExpectAccepted(
         Replace(kSmall, "Lot = \"back { 12: Front | rest: Green }\"",

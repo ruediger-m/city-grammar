@@ -9,13 +9,12 @@
 #include "Layout/LayoutCheck.hpp"
 #include "Layout/LayoutHash.hpp"
 #include "Placement/Placement.hpp"
-#include "Plan/DrawLayout.hpp"
+#include "PlacementChecks.hpp"
 #include "Rules/RuleFile.hpp"
 #include "fakes/FakeExecutors.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
 #include <CityGrammar/Executor.hpp>
-#include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
 
 #include <gtest/gtest.h>
@@ -25,24 +24,19 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-using CityGrammar::EncodePng;
 using CityGrammar::ErrorCode;
 using CityGrammar::Executor;
-using CityGrammar::PlanImage;
-using CityGrammar::RasterisePlan;
 using CityGrammar::Result;
 using CityGrammar::ThreadPool;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::Describe;
-using CityGrammar::Detail::DrawLayout;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::HashLayout;
@@ -67,6 +61,7 @@ using CityGrammar::Testing::ShuffledExecutor;
 using HandMadeDistricts::KindSpec;
 using HandMadeDistricts::MakeDistricts;
 using HandMadeLots::AtM;
+using PlacementChecks::WritePlan;
 using RuleFileChecks::ReadTestRules;
 
 namespace {
@@ -565,16 +560,9 @@ TEST(DistrictPlacement, DrawsAPlanOfEachOfTheFourRuleFiles) {
         SCOPED_TRACE(each.mFile);
         const std::optional<Layout> layout = PlacedEra(each, nullptr);
         ASSERT_TRUE(layout.has_value());
-        const PlanImage image = RasterisePlan(DrawLayout(*layout), 1600);
-        const Result<std::vector<std::uint8_t>> png = EncodePng(image);
-        ASSERT_TRUE(png.has_value());
         std::string name(each.mFile);
         name.replace(name.find(".toml"), 5, ".png");
-        std::ofstream out(std::string(CITY_GRAMMAR_TEST_OUTPUT "/placement-") + name,
-                          std::ios::binary);
-        out.write(reinterpret_cast<const char*>(png->data()),
-                  static_cast<std::streamsize>(png->size()));
-        EXPECT_TRUE(out.good());
+        WritePlan(*layout, std::string(CITY_GRAMMAR_TEST_OUTPUT "/placement-") + name);
         ++written;
     }
     EXPECT_EQ(written, 4U);
