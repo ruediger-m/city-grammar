@@ -3,6 +3,7 @@
 #include "Geometry/Grid.hpp"
 #include "Growth/Directions.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -25,6 +26,8 @@ enum class CentreForm : std::uint8_t {
     Road,
     /// `crossing`: Main Streets that meet at the church.
     Crossing,
+    /// `market`: a crooked market square at the Centre, with Main Streets round it and leaving it.
+    Market,
 };
 
 /// The form called `word` in a Rule File, or none when no form that Growth builds is called so.
@@ -58,12 +61,50 @@ enum class GrowthRoll : std::uint8_t {
     PondLength = 10,
     /// How wide the pond is at each corner, per corner.
     PondWidth = 11,
+    /// Where along a street the first junction of its lanes lies, per street.
+    FirstJunction = 12,
+    /// How far each next junction of a street's lanes lies, per street and junction.
+    NextJunction = 13,
+    /// How far a junction is shifted along its street, per street, junction and side.
+    JunctionShift = 14,
+    /// How soon a junction's lane is tried, per street, junction and side.
+    JunctionPriority = 15,
+    /// Which way a lane leaves its street, per street, junction and side, and attempt.
+    LaneDirection = 16,
+    /// How long each step of a lane is, per street, junction and side, attempt and step.
+    LaneStep = 17,
+    /// How a lane bends at each step, per street, junction and side, attempt and step.
+    LaneBend = 18,
+    /// Whether a lane that reaches the fields ends there, per street, junction and side, and
+    /// attempt.
+    LaneDeadEnd = 19,
+    /// How wide a lane is, per lane and piece of it.
+    LaneWidth = 20,
+    /// How far a link between open ends bows outwards, per lane.
+    LinkBow = 21,
+    /// How far the lanes reach from the Centre, per direction round the circle.
+    LaneReach = 22,
+    /// Where each corner of the market square lies, per corner and axis.
+    MarketCorner = 23,
+    /// Which way the lane round the town lies, and how far its middle lies from the Centre, per
+    /// axis.
+    TownLaneShape = 24,
+    /// How far each point of the lane round the town lies from its middle, per point.
+    TownLanePoint = 25,
 };
 
 /// A number in [0, 1) for the question `roll` of Phase `phase`, about the element `first`, and
 /// within it `second`.
 [[nodiscard]] double RollOf(std::uint64_t seed, std::size_t phase, GrowthRoll roll,
                             std::size_t first = 0, std::size_t second = 0) noexcept;
+
+/// The four words that name the element a lane's question is asked about: the street, its
+/// junction and side, the attempt and the step.
+using LaneKey = std::array<std::size_t, 4>;
+
+/// A number in [0, 1) for the question `roll` of Phase `phase`, about the element `key` of a lane.
+[[nodiscard]] double LaneRollOf(std::uint64_t seed, std::size_t phase, GrowthRoll roll,
+                                const LaneKey& key) noexcept;
 
 /// The length of the green at the size factor 1, along its middle, in metres. The size factors
 /// that Growth tries run from 0.7 to 1.5, so this is about 190 m at 20 Main Buildings, the
@@ -79,8 +120,20 @@ inline constexpr double kRoadLengthM = 280.0;
 /// How far the Main Streets of the form `crossing` reach at the size factor 1, in metres.
 inline constexpr double kCrossingReachM = 125.0;
 
-/// The number of Main Streets of the form `crossing`.
+/// The number of Main Streets of the form `crossing` in a village without lanes.
 inline constexpr std::size_t kCrossingStreets = 3;
+
+/// How far the Main Streets of the form `crossing` reach at the size factor 1 in a village with
+/// lanes, and how many there are, as in the prototype.
+inline constexpr double kLanesCrossingReachM = 190.0;
+inline constexpr std::size_t kLanesCrossingStreets = 5;
+
+/// The number of Main Streets that leave the market square, one from the middle of each side.
+inline constexpr std::size_t kMarketStreets = 4;
+
+/// How far the Main Streets that leave the market square are built at the size factor 1, in
+/// metres: beyond the lane round the town, where the built part then ends.
+inline constexpr double kMarketStreetBuiltM = 150.0;
 
 /// How far out from the Centre the Main Streets after the first two branch off one of them, in
 /// metres, so that at most two cross at the Centre.
@@ -127,6 +180,26 @@ struct CentreSketch {
     /// The directions in which to look for a place for the churchyard from the Centre, the best
     /// first; none for the form `green`, whose churchyard lies on the green.
     std::vector<Direction> mChurchDirections = {};
+    /// For the form `market`, the centre line of the Main Streets round the market square, one ring
+    /// on the grid, counter-clockwise; empty for the other forms.
+    Ring mMarketRing = {};
+    /// For the form `market`, the direction along the market square.
+    Direction mMarketAlong = {};
+    /// For the form `market`, how far from the Centre the place of the churchyard is looked for
+    /// first, in metres.
+    double mChurchFromM = 0.0;
+};
+
+/// The length and width of the market square, in metres, when its `market_square` doesn't say.
+inline constexpr double kMarketSquareLengthM = 48.0;
+inline constexpr double kMarketSquareWidthM = 29.0;
+
+/// The size of a market square: its area in square metres, which gives its size, and its length
+/// and width in metres, the longer first, which give its shape.
+struct MarketSquareSize {
+    double mAreaSquareM = 1400.0;
+    double mLengthM = kMarketSquareLengthM;
+    double mWidthM = kMarketSquareWidthM;
 };
 
 /// What a sketch depends on besides its form.
@@ -139,6 +212,15 @@ struct SketchSize {
     double mFactor = 1.0;
     /// The width of a Main Street, with its pavements, in metres.
     double mStreetWidthM = 13.0;
+    /// For the form `crossing`, how many Main Streets there are, and how far they reach at the size
+    /// factor 1, in metres.
+    std::size_t mCrossingStreets = kCrossingStreets;
+    double mCrossingReachM = kCrossingReachM;
+    /// For the form `crossing`, how often its Main Streets were drawn before: each number draws
+    /// them with rolls of their own.
+    std::size_t mCrossingDrawing = 0;
+    /// For the form `market`, the size of the market square.
+    MarketSquareSize mSquare = {};
 };
 
 /// The Centre and Main Streets of `form` at `size`, as the prototype lays them out:
@@ -147,9 +229,15 @@ struct SketchSize {
 ///   from one of its ends to the other, then on into the fields.
 /// - `road`: two Main Streets from the Centre in opposite directions, each half of kRoadLengthM
 ///   times the factor long.
-/// - `crossing`: kCrossingStreets Main Streets spread round the Centre, about kCrossingReachM times
-///   the factor long. The first two meet at the Centre, and each other one branches off the one of
-///   them nearest its direction, kBranchOffM out.
+/// - `crossing`: SketchSize::mCrossingStreets Main Streets spread round the Centre, about
+///   SketchSize::mCrossingReachM times the factor long. The first two meet at the Centre, and each
+///   other one branches off the one of them nearest its direction, kBranchOffM out. Five or more
+///   can cross each other elsewhere, at every size, so SketchSize::mCrossingDrawing draws others.
+/// - `market`: a crooked market square at the Centre, of the length, width and area of
+///   SketchSize, the length along a direction picked by chance. Four Main Streets run round it,
+///   their centre lines half a street width beyond its edges, each from one corner to the next and
+///   holding the middle point between them. From each middle point a Main Street leaves outwards,
+///   built kMarketStreetBuiltM times the factor. These four come after the four round the square.
 /// Each Main Street bends a little at each step, and runs on kFieldRoadM beyond its built part.
 [[nodiscard]] CentreSketch SketchCentre(CentreForm form, const SketchSize& size);
 

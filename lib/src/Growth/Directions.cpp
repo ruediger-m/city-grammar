@@ -3,6 +3,7 @@
 #include "Basics/Assert.hpp"
 #include "Geometry/Grid.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -109,6 +110,20 @@ double DistanceBetweenM(const PointM& a, const PointM& b) noexcept {
     const double east = b.mEastM - a.mEastM;
     const double north = b.mNorthM - a.mNorthM;
     return std::sqrt((east * east) + (north * north));
+}
+
+PointM NearestOnSegment(const PointM& point, const PointM& a, const PointM& b) noexcept {
+    const double alongEast = b.mEastM - a.mEastM;
+    const double alongNorth = b.mNorthM - a.mNorthM;
+    const double squared = (alongEast * alongEast) + (alongNorth * alongNorth);
+    if (!(squared > 0.0)) {
+        return a;
+    }
+    const double share = std::clamp(
+        (((point.mEastM - a.mEastM) * alongEast) + ((point.mNorthM - a.mNorthM) * alongNorth)) /
+            squared,
+        0.0, 1.0);
+    return {.mEastM = a.mEastM + (alongEast * share), .mNorthM = a.mNorthM + (alongNorth * share)};
 }
 
 GridPoint ToGrid(const PointM& point) noexcept {

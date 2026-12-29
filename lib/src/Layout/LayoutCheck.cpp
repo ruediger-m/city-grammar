@@ -487,11 +487,18 @@ void CheckPhasesConnected(const Layout& layout, Mistakes& mistakes) {
     }
 }
 
+} // namespace
+
+bool IsBlockTooLarge(std::span<const Ring> area) {
+    // The holes run clockwise, so they count against the outer ring.
+    return TwiceSignedArea(area) > TwiceSquareGu(kMaxBlockSquareM);
+}
+
+namespace {
+
 void CheckBlockSizes(const Layout& layout, Mistakes& mistakes) {
-    const Int128 limit = TwiceSquareGu(kMaxBlockSquareM);
     for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
-        // The holes run clockwise, so they count against the outer ring.
-        if (TwiceSignedArea(layout.mBlocks[i].mArea) > limit) {
+        if (IsBlockTooLarge(layout.mBlocks[i].mArea)) {
             Report(mistakes, Kind::BlockTooLarge, At(LayoutElement::Block, i));
         }
     }
