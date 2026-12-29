@@ -35,8 +35,54 @@ std::int64_t SquaredLength(const GridVector& v) noexcept {
     return Dot(v, v);
 }
 
-// Whether the edge goes on along the line of the edge before it, as SidesAlongLines says.
-bool GoesOn(const Ring& outline, std::size_t edge) {
+// The sides of the building: runs of edges along one line, as the first edge and the count.
+struct Run {
+    std::size_t mFirst = 0;
+    std::size_t mCount = 0;
+};
+
+bool SpansAtMost(const Ring& outline, std::int64_t spanGu) {
+    const auto [lowEast, highEast] = std::minmax_element(
+        outline.begin(), outline.end(),
+        [](const GridPoint& a, const GridPoint& b) { return a.mEast < b.mEast; });
+    const auto [lowNorth, highNorth] = std::minmax_element(
+        outline.begin(), outline.end(),
+        [](const GridPoint& a, const GridPoint& b) { return a.mNorth < b.mNorth; });
+    return highEast->mEast - lowEast->mEast <= spanGu &&
+           highNorth->mNorth - lowNorth->mNorth <= spanGu;
+}
+
+std::vector<Run> RunsOf(const Ring& outline) {
+    const std::size_t count = outline.size();
+    std::size_t start = 0;
+    while (start < count && GoesOnAlongLine(outline, start)) {
+        ++start;
+    }
+    CITY_GRAMMAR_ASSERT(start < count, "an outline isn't one straight line");
+    std::vector<Run> runs;
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::size_t edge = (start + i) % count;
+        if (runs.empty() || !GoesOnAlongLine(outline, edge)) {
+            runs.push_back({.mFirst = edge, .mCount = 0});
+        }
+        ++runs.back().mCount;
+    }
+    return runs;
+}
+
+GridVector RunVector(const Ring& outline, const Run& run) {
+    GridVector sum;
+    for (std::size_t i = 0; i < run.mCount; ++i) {
+        const GridVector edge = EdgeOf(outline, (run.mFirst + i) % outline.size());
+        sum.mEast += edge.mEast;
+        sum.mNorth += edge.mNorth;
+    }
+    return sum;
+}
+
+} // namespace
+
+bool GoesOnAlongLine(const Ring& outline, std::size_t edge) {
     const std::size_t count = outline.size();
     const GridVector before = EdgeOf(outline, (edge + count - 1) % count);
     const GridVector after = EdgeOf(outline, edge);
@@ -59,53 +105,6 @@ bool GoesOn(const Ring& outline, std::size_t edge) {
                            .mNorth = before.mNorth + after.mNorth};
     return Multiply(cross, cross) <= Multiply(2, SquaredLength(chord));
 }
-
-// The sides of the building: runs of edges along one line, as the first edge and the count.
-struct Run {
-    std::size_t mFirst = 0;
-    std::size_t mCount = 0;
-};
-
-bool SpansAtMost(const Ring& outline, std::int64_t spanGu) {
-    const auto [lowEast, highEast] = std::minmax_element(
-        outline.begin(), outline.end(),
-        [](const GridPoint& a, const GridPoint& b) { return a.mEast < b.mEast; });
-    const auto [lowNorth, highNorth] = std::minmax_element(
-        outline.begin(), outline.end(),
-        [](const GridPoint& a, const GridPoint& b) { return a.mNorth < b.mNorth; });
-    return highEast->mEast - lowEast->mEast <= spanGu &&
-           highNorth->mNorth - lowNorth->mNorth <= spanGu;
-}
-
-std::vector<Run> RunsOf(const Ring& outline) {
-    const std::size_t count = outline.size();
-    std::size_t start = 0;
-    while (start < count && GoesOn(outline, start)) {
-        ++start;
-    }
-    CITY_GRAMMAR_ASSERT(start < count, "an outline isn't one straight line");
-    std::vector<Run> runs;
-    for (std::size_t i = 0; i < count; ++i) {
-        const std::size_t edge = (start + i) % count;
-        if (runs.empty() || !GoesOn(outline, edge)) {
-            runs.push_back({.mFirst = edge, .mCount = 0});
-        }
-        ++runs.back().mCount;
-    }
-    return runs;
-}
-
-GridVector RunVector(const Ring& outline, const Run& run) {
-    GridVector sum;
-    for (std::size_t i = 0; i < run.mCount; ++i) {
-        const GridVector edge = EdgeOf(outline, (run.mFirst + i) % outline.size());
-        sum.mEast += edge.mEast;
-        sum.mNorth += edge.mNorth;
-    }
-    return sum;
-}
-
-} // namespace
 
 GridVector EdgeOf(const Ring& outline, std::size_t edge) {
     const GridPoint& from = outline[edge];

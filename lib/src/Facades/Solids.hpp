@@ -27,6 +27,12 @@ struct GroundPoint {
     double mNorth = 0.0;
 };
 
+/// The dot product of two directions on the ground, in square metres for two in metres.
+[[nodiscard]] double Dot(const GroundPoint& a, const GroundPoint& b) noexcept;
+
+/// The direction from `b` to `a`.
+[[nodiscard]] GroundPoint Minus(const GroundPoint& a, const GroundPoint& b) noexcept;
+
 /// One flat face of a body, in one colour.
 struct SolidFace {
     /// Its colour, an index in Colours().
@@ -101,5 +107,8 @@ void AddLathe(std::size_t colour, const GroundPoint& middle, const GroundPoint& 
 /// x to the east, y up and z to the south. A face whose triangles have no area as `float`s gives
 /// nothing.
 [[nodiscard]] FacadeMesh MeshOfFaces(std::span<const SolidFace* const> faces);
+
+/// The faces as one mesh, as MeshOfFaces of pointers to each of them makes it.
+[[nodiscard]] FacadeMesh MeshOfFaces(std::span<const SolidFace> faces);
 
 } // namespace CityGrammar::Detail
