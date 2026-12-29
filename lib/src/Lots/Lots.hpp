@@ -41,7 +41,8 @@ inline constexpr std::size_t kMostLotsInBlock = 10'000;
 ///   `centre.distance` from Layout::mCentre. The Choices per Lot
 ///   that they roll are kept in Lot::mKeptChoices, in the order of the District Kind's Choices, so
 ///   that Placement gets the same results (#102). They are rolled for the Lot's number among the
-///   Lots of its Block, which follows from the geometry alone.
+///   Lots cut from the fronts of its Block, which follows from the geometry alone. A Lot that is
+///   left out later, because it has no land left, leaves its number unused.
 /// - A Lot's width along the front is `width` times 1 + v, where v is rolled per Lot
 ///   (StreamId::LotWidth) from -`vary` to +`vary` percent. Lots are rolled until they reach the
 ///   front's end. Then either all of them, shrunk, or all but the last, stretched, fill the front
