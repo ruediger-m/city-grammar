@@ -24,6 +24,10 @@ namespace CityGrammar::Detail {
 
 namespace {
 
+// How long an edge of a Lot has to be to say which way its street runs, in metres, as in the
+// fronts of `nearest_front` (Lots/Lots.hpp). Rounding leaves jogs of a grid unit.
+constexpr double kShortestCornerEdgeM = 0.25;
+
 // The extent along `back` of the outer ring at the `across` position `acrossM`: from the lowest to
 // the highest point where the line there meets the ring.
 double ExtentAt(const LotFrame& frame, const Ring& outline, double acrossM) noexcept {
@@ -247,6 +251,10 @@ CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept {
         }
         return cross > Multiply(a.mEast, b.mEast) + Multiply(a.mNorth, b.mNorth);
     };
+    const auto longEnough = [&](std::size_t edge) {
+        return DistanceM(outline[edge], outline[(edge + 1) % outline.size()]) >=
+               kShortestCornerEdgeM;
+    };
     // The nearest edges first, so that the two found are those where the front turns, and never the
     // opposite sides of a front that goes round three sides of the Lot.
     for (std::size_t steps = 1; steps < edges.size(); ++steps) {
@@ -255,7 +263,7 @@ CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept {
             const std::size_t second = edges[(i + steps) % edges.size()];
             // As many steps apart round the ring as in `edges`: every edge between is at a street.
             const bool oneFront = (second + outline.size() - first) % outline.size() == steps;
-            if (oneFront && turns(first, second)) {
+            if (oneFront && longEnough(first) && longEnough(second) && turns(first, second)) {
                 return std::pair{first, second};
             }
         }

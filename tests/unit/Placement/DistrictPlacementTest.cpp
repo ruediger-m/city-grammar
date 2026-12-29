@@ -85,7 +85,7 @@ const std::vector<EraCase>& EraCases() {
          .mKinds = {{.mDistrictKind = "village", .mWidthM = 32, .mDepthM = 62, .mCount = 3},
                     {.mDistrictKind = "grown_town", .mWidthM = 14, .mDepthM = 32, .mCount = 5},
                     {.mDistrictKind = "planned_town", .mWidthM = 9, .mDepthM = 32, .mCount = 6}},
-         .mHash = 0xD057CBEEB628C629ULL},
+         .mHash = 0x5A83146A97137334ULL},
         {.mFile = "gruenderzeit.toml",
          .mKinds = {{.mDistrictKind = "tenements", .mWidthM = 18, .mDepthM = 40, .mCount = 5},
                     {.mDistrictKind = "rows", .mWidthM = 8, .mDepthM = 35, .mCount = 6},
