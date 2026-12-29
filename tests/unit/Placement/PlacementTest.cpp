@@ -36,8 +36,10 @@ using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::KeptChoice;
 using CityGrammar::Detail::Layout;
+using CityGrammar::Detail::LayoutMistake;
 using CityGrammar::Detail::LotPlacement;
 using CityGrammar::Detail::MakeCanonical;
 using CityGrammar::Detail::MetresToGu;
@@ -766,6 +768,75 @@ TEST(Placement, MeasuresTheDepthOfALotWithALeaningSide) {
                       "}, { do = \"Green\" }]");
     ASSERT_TRUE(file.has_value());
     EXPECT_EQ(Place(layout, 0, *file, Settings()).mFootprints.size(), 1U);
+}
+
+TEST(Placement, CutsASlantedLotBackToItsDeepestPointWhileLotDepthIsItsSmallestDepth) {
+    // A Lot 8 m wide, 9 m deep at its west side and 17 m at its east side. `lot.depth` says 9 m,
+    // but a front row of 11 m fits, cut to the Lot.
+    const std::optional<RuleFile> file = WithPlacement(
+        "Lot = [ { when = \"lot.depth > 9.01 or lot.depth < 8.99\", do = \"Green\" }, "
+        "{ do = \"back { 11: Front | rest: Courtyard }\" } ]");
+    ASSERT_TRUE(file.has_value());
+    Layout layout = MakeLots({.mDistrictKind = "test", .mWidthM = 8, .mDepthM = 17});
+    layout.mLots[0].mArea = {{AtM(0, 0), AtM(8, 0), AtM(8, 17), AtM(0, 9)}};
+    const LotPlacement placed = Place(layout, 0, *file, Settings());
+    ASSERT_EQ(placed.mFootprints.size(), 1U);
+    EXPECT_EQ(placed.mFootprints[0].mOutline,
+              (Ring{AtM(0, 0), AtM(8, 0), AtM(8, 11), AtM(2, 11), AtM(0, 9)}));
+    const std::vector<OpenLand> courtyards = OfKind(placed, OpenLandKind::Courtyard);
+    ASSERT_EQ(courtyards.size(), 1U);
+    // The triangle behind the row, up to rounding along its slanted side.
+    EXPECT_NEAR(AreaSquareM(courtyards[0].mArea), 18.0, 0.05);
+}
+
+TEST(Placement, KeepsNeighboursApartThatBothReachOverTheirSideByRounding) {
+    // The side that the two Lots share leans by 5 grid units over its 20 m, as rounding makes the
+    // sides of slanted Lots lean. Each building is a rectangle that starts at its Lot's outermost
+    // point there: the west one would reach 5 units over the side at its back, and the east one at
+    // its front, so that they would overlap by 5 units all along.
+    const std::optional<RuleFile> file =
+        WithPlacement("Lot = \"across from paired_side { rest: Front | 2: Green }\"");
+    ASSERT_TRUE(file.has_value());
+    Layout layout = MakeLots({.mDistrictKind = "test", .mWidthM = 8, .mDepthM = 20});
+    const GridPoint back{.mEast = MetresToGu(8.0) - 5, .mNorth = MetresToGu(20.0)};
+    layout.mLots[0].mArea = {{AtM(0, 0), AtM(8, 0), back, AtM(0, 20)}};
+    layout.mLots[1].mArea = {{AtM(8, 0), AtM(16, 0), AtM(16, 20), back}};
+    for (const std::uint32_t lot : {0U, 1U}) {
+        AddLotPlacement(layout, Place(layout, lot, *file, Settings()));
+    }
+    for (const LayoutMistake& mistake : CheckLayout(layout)) {
+        ADD_FAILURE() << Describe(mistake);
+    }
+    ASSERT_EQ(layout.mFootprints.size(), 2U);
+    for (const Footprint& footprint : layout.mFootprints) {
+        // Pulled back by no more than those few grid units, not made smaller by a tenth.
+        EXPECT_NEAR(WidthM(footprint.mOutline), 6.0, GuToMetres(5));
+        EXPECT_NEAR(DepthM(footprint.mOutline), 20.0, GuToMetres(5));
+    }
+}
+
+TEST(Placement, PullsARectangleBackOnlyWhenItReachesMoreThan2GridUnitsBeyondItsLot) {
+    const std::optional<RuleFile> file =
+        WithPlacement("Lot = \"across from right { rest: Front | 2: Green }\"");
+    ASSERT_TRUE(file.has_value());
+    // How far the building's east side lies from its Lot's, in grid units, when the Lot's side
+    // leans in by `leanGu` towards the back.
+    const auto pulledGu = [&](std::int64_t leanGu) -> std::int64_t {
+        Layout layout = MakeLots({.mDistrictKind = "test", .mWidthM = 8, .mDepthM = 20});
+        const GridPoint back{.mEast = MetresToGu(8.0) - leanGu, .mNorth = MetresToGu(20.0)};
+        layout.mLots[0].mArea = {{AtM(0, 0), AtM(8, 0), back, AtM(0, 20)}};
+        const LotPlacement placed = Place(layout, 0, *file, Settings());
+        if (placed.mFootprints.size() != 1) {
+            return -1;
+        }
+        const Ring& outline = placed.mFootprints[0].mOutline;
+        return MetresToGu(8.0) - std::ranges::max(outline, {}, &GridPoint::mEast).mEast;
+    };
+    EXPECT_EQ(pulledGu(0), 0);
+    EXPECT_EQ(pulledGu(2), 0);
+    // Pulled back until 1 grid unit is left.
+    EXPECT_EQ(pulledGu(3), 2);
+    EXPECT_EQ(pulledGu(4), 3);
 }
 
 TEST(Placement, FitsACutThatIsTooLongByNoMoreThanRounding) {

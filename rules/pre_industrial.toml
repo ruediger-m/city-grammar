@@ -148,6 +148,7 @@ Lot = [
   { when = "not lot.corner", chance = 9, do = "back { 0.4: Wall | rest: Courtyard }" },
   { when = "gap > 0", do = "back { depth: GapRow | rest: Yard }" },
   { do = "back { depth: Front | rest: Yard }" },
+  { do = "Front" },   # too shallow for that row
 ]
 GapRow = "across from house_side { rest: Front | gap: Courtyard }"
 Yard = [
