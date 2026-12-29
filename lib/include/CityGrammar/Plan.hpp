@@ -251,7 +251,7 @@ struct PlanImage {
 ///
 /// Each of `originValues`, in the order of the list, becomes one `iTXt` chunk that isn't
 /// compressed, with the name as its keyword, and no language and no translated keyword. The chunks
-/// stand where lodepng puts them, before the pixels. A zero byte can't stand in such a chunk, so it
+/// stand where lodepng puts them, after the pixels. A zero byte can't stand in such a chunk, so it
 /// is left out of the value. Nothing else is added: no name of a program, no time and no physical
 /// size, so without origin values the file is what it was before they existed. A caller never puts
 /// a path or the name of a person into a value.
