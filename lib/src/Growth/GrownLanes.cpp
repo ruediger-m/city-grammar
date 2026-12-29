@@ -2,6 +2,7 @@
 
 #include "Basics/Assert.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Predicates.hpp"
 #include "Growth/CentreForms.hpp"
 #include "Growth/Directions.hpp"
 #include "Growth/StreetNet.hpp"
@@ -415,8 +416,9 @@ private:
         return false;
     }
 
-    // The street the step from `from` to `to` crosses first, or comes nearest ahead within the
-    // snap; none when there is none. The first step ignores the street it leaves.
+    // The street the step from `from` to `to` crosses first, decided exactly on the grid, or comes
+    // nearest ahead within the snap; none when there is none. The first step ignores the street it
+    // leaves.
     [[nodiscard]] std::optional<std::pair<PointM, std::size_t>>
     StreetAhead(const PointM& from, const PointM& to, const Direction& heading,
                 std::optional<std::size_t> ignore) const {
@@ -425,22 +427,29 @@ private:
         std::optional<std::pair<PointM, std::size_t>> join;
         double nearestShare = 0.0;
         const PointM step = Minus(to, from);
+        const GridPoint start = ToGrid(from);
+        const GridPoint ahead = ToGrid(Mix(from, to, kCrossingAhead));
         for (const std::size_t index : near) {
             const SegmentM& segment = mSegments.All()[index];
             if (ignore.has_value() && segment.mWay == *ignore) {
                 continue;
             }
+            const SegmentIntersection meet =
+                IntersectSegments(start, ahead, ToGrid(segment.mFrom), ToGrid(segment.mTo));
+            if (meet.mContact == SegmentContact::None || meet.mPoint == start) {
+                continue;
+            }
+            // How far along the step and the segment they cross, only to place the point. Parallel:
+            // a crossing ahead needs an angle, and the snap below finds a street beside.
             const PointM along = Minus(segment.mTo, segment.mFrom);
             const double denominator = CrossOf(step, along);
-            // Parallel: a crossing ahead needs an angle, and the snap below finds a street beside.
             if (denominator == 0.0) {
                 continue;
             }
             const PointM offset = Minus(segment.mFrom, from);
             const double share = CrossOf(offset, along) / denominator;
-            const double onSegment = CrossOf(offset, step) / denominator;
-            if (share > 0.0 && share <= kCrossingAhead && onSegment >= 0.0 && onSegment <= 1.0 &&
-                (!join.has_value() || share < nearestShare)) {
+            const double onSegment = std::clamp(CrossOf(offset, step) / denominator, 0.0, 1.0);
+            if (!join.has_value() || share < nearestShare) {
                 join = std::pair{Mix(segment.mFrom, segment.mTo, onSegment), index};
                 nearestShare = share;
             }
@@ -456,9 +465,9 @@ private:
             }
             const PointM nearest = NearestOnSegment(to, segment.mFrom, segment.mTo);
             const double distanceM = DistanceBetweenM(nearest, to);
-            const PointM ahead = Minus(nearest, from);
+            const PointM towards = Minus(nearest, from);
             if (distanceM < nearestM &&
-                (ahead.mEastM * heading.mEast) + (ahead.mNorthM * heading.mNorth) > 0.0) {
+                (towards.mEastM * heading.mEast) + (towards.mNorthM * heading.mNorth) > 0.0) {
                 nearestM = distanceM;
                 join = std::pair{nearest, index};
             }

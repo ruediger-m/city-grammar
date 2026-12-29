@@ -109,6 +109,23 @@ TEST(GrownLanes, GrowsLanesThatMeetOnlyAtSharedPointsWithinTheirWidthsAndDepth) 
     EXPECT_GT(lanes, 5 * kSeeds);
 }
 
+TEST(GrownLanes, EndsALaneOnTheStreetItsStepCrosses) {
+    // With junctions 24 m apart, a lane looks 12 m around the end of a step of 13 to 20 m, so a
+    // step can cross a street that it had not come near before.
+    std::size_t lanes = 0;
+    for (std::uint64_t seed = 1; seed <= kSeeds; ++seed) {
+        StreetNet net = Crossing();
+        LaneSettings settings = Village(net, 0.0, 6000.0);
+        settings.mJunctionsM = 24.0;
+        lanes += GrowLanes(net, settings, Square(), seed, 0);
+        EXPECT_TRUE(net.MeetOnlyAtSharedPoints());
+        for (const Way& lane : LanesOf(net)) {
+            EXPECT_FALSE(lane.mOpenEnd);
+        }
+    }
+    EXPECT_GT(lanes, 5 * kSeeds);
+}
+
 TEST(GrownLanes, LeavesOpenEndsInTheFieldsOnlyByTheChanceDeadEnds) {
     std::size_t openWithout = 0;
     std::size_t openWithAll = 0;
