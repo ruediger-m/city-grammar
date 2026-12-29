@@ -143,10 +143,11 @@ Result<GrowthValues> ReadValues(const ResolvedPhase& phase, const RuleFile& file
                         "100 m of street front: it has no main_buildings_per_100_m",
                         kind.mName));
     }
-    ValueReader reader(
-        file, phase.mDistrictKind, seed,
-        EverywhereFacts(phase.mRank, phase.mRegion, static_cast<double>(phase.mMainBuildings)),
-        place);
+    ValueReader reader(file, phase.mDistrictKind, seed,
+                       EverywhereFacts(phase.mRank, phase.mRegion,
+                                       static_cast<double>(phase.mMainBuildings),
+                                       static_cast<double>(phase.mSettlementMainBuildings)),
+                       place);
     const Cases<Value>* centre = CasesOf(kind.mStreets, "centre");
     const Cases<Value>* mainStreet = CasesOf(kind.mStreets, "main_street");
     if (centre == nullptr || mainStreet == nullptr) {

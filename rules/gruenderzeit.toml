@@ -1,0 +1,265 @@
+format = 1
+era = "Gründerzeit"
+
+[sliders]
+rear_share     = { value = 50, min = 0, max = 100, step = 5, unit = "%", label = "Rear buildings" }
+tenement_width = { value = 18, min = 12, max = 30, step = 0.5, unit = "m", label = "Lot width" }
+tenement_block = { value = 140, min = 80, max = 220, step = 10, unit = "m", label = "Block length" }
+row_width      = { value = 8, min = 5.5, max = 12, step = 0.5, unit = "m", label = "Lot width" }
+villa_width    = { value = 20, min = 16, max = 34, step = 1, unit = "m", label = "Lot width" }
+
+# Each District Kind takes a share of the Main Buildings of a Phase. A Borough has the Rank
+# big_city, so it is built of tenements and rows. A small Phase has no villas yet.
+
+# ---------- Dense tenements ----------
+[tenements]
+belongs = [
+  { when = "rank is big_city", share = 80 },
+  { when = "phase.main_buildings < 500", share = 60 },
+  { when = "phase.main_buildings >= 500", share = 45 },
+]
+main_buildings_per_100_m = 4.3
+streets = { technique = "grids_between_main_streets", main_street = 24, block_length = "tenement_block", block_depth = 84, side_street = 15, wide_street = 20 }
+lots = { technique = "strips", width = "tenement_width" }   # tenement_width is a Slider, 18 m
+
+[tenements.choices]
+fullness      = { per = "block", from = "25%: nearly_empty | 50%: normal | 25%: packed" }
+rear_building = { per = "pair", from = "rear_share: yes | rest: no" }   # rear_share is a Slider, 50 %
+# The storeys of all buildings of a Lot.
+floors        = { per = "lot", from = [
+  { when = "rank is big_city", do = "50%: 4 | 50%: 5" },
+  { when = "rank is middle_sized_town", do = "50%: 3 | 50%: 4" },
+  { when = "rank is small_town", do = "50%: 2 | 50%: 3" },
+  { do = "100%: 2" },
+] }
+
+[tenements.placement]
+# A school, the court and the town hall have three high storeys, a market hall one hall as high as
+# a church.
+storeys    = [
+  { when = "lot.amenity is school or lot.amenity is court or lot.amenity is town_hall", do = 3 },
+  { when = "lot.amenity is market_hall or lot.amenity is church", do = 1 },
+  { do = "floors" },
+]
+# The church keeps the roof of a Main Building.
+roof       = [
+  { when = "building.part is main_building and (lot.amenity is none or lot.amenity is church)", do = "50%: mansard | 25%: steep_to_street | 25%: gabled" },
+  { when = "not lot.amenity is none and not lot.amenity is church", do = "hipped" },
+  { do = "gabled" },
+]
+roof_pitch = [
+  { when = "not lot.amenity is none and not lot.amenity is church", do = 0.8 },
+  { when = "building.part is main_building", do = 0.75 },
+  { do = 0.32 },
+]
+# Heights in metres. A church takes those of a Main Building.
+base_height = [
+  { when = "not lot.amenity is none and not lot.amenity is church", do = 1.0 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 0.5 },
+  { do = 0.9 },
+]
+ground_floor_height = [
+  { when = "lot.amenity is market_hall", do = 8.5 },
+  { when = "not lot.amenity is none and not lot.amenity is church", do = 4.4 },
+  { do = 3.9 },
+]
+storey_height = [
+  { when = "not lot.amenity is none and not lot.amenity is church", do = 4.2 },
+  { do = 3.5 },
+]
+# The wall above the top storey, below the eaves, of a Main Building only.
+attic_height = [
+  { when = "building.part is main_building and (lot.amenity is none or lot.amenity is church)", do = 0.6 },
+  { do = 0 },
+]
+Lot  = [
+  { when = "lot.amenity is church", do = "Church" },
+  { when = "lot.amenity is school", do = "School" },
+  { when = "lot.amenity is town_hall", do = "TownHall" },
+  { when = "lot.amenity is market_hall", do = "MarketHall" },
+  { when = "lot.amenity is court", do = "Court" },
+  { when = "lot.amenity is square", do = "Courtyard" },
+  { when = "not lot.amenity is none", do = "Green" },   # a park or a cemetery
+  { do = "back { 12.5: Front | rest: Yard }" },
+]
+Yard = [
+  { when = "lot.corner", do = "Courtyard" },
+  { when = "fullness is nearly_empty", chance = 35, do = "back { 6: Wing | rest: Courtyard }" },
+  { when = "fullness is nearly_empty", do = "Courtyard" },
+  { when = "lot.depth > 32.5 and (fullness is packed or rear_building is yes)", do = "back { min(20, lot.depth - 23): Wing | 10.5: RearBuilding | rest: Courtyard }" },
+  { chance = 92, do = "back { 12: Wing | rest: Courtyard }" },
+  { do = "Courtyard" },
+]
+Wing = "across from paired_side { 5.5: SideWing | rest: Courtyard }"
+# The Amenities. The court is one Main Building with two side wings and a rear building round its
+# courtyard.
+School     = "back { 4: Green | 18: Front | rest: Courtyard }"
+TownHall   = "back { rest: Front }"
+MarketHall = "around { 4: Courtyard | rest: Front }"
+Court      = "back { 14: Front | rest: CourtWings | 14: RearBuilding }"
+CourtWings = "across { 14: SideWing | rest: Courtyard | 14: SideWing }"
+
+# The larger number of a size is its width along the street, except for the church. A square and a
+# park take a whole Block.
+[tenements.amenities]
+square      = { one_per = 250, where = "main_street" }
+church      = { one_per = 600, where = "square", width = 26, length = 50, tower_height = 37, tower_top = "spire" }
+school      = { one_per = 300, where = "side_street", width = 60 }
+park        = { one_per = 1000, where = "outer_edge" }
+market_hall = { one_per = 1000, when = "rank is big_city", where = "main_street", width = 60 }
+court       = { at_most = 1, when = "not rank is village", where = "corner", width = [ { when = "rank is big_city", do = 70 }, { do = 40 } ], length = [ { when = "rank is big_city", do = 55 }, { do = 35 } ] }
+town_hall   = { at_most = 1, when = "not rank is village", where = "square", width = 40, length = 30 }
+cemetery    = { at_most = 1, when = "not rank is village", where = "outer_edge", area = "20 * settlement.main_buildings" }
+
+# ---------- Middle-class rows ----------
+[rows]
+belongs = [
+  { when = "rank is big_city", share = 20 },
+  { when = "not rank is big_city", share = 40 },
+]
+main_buildings_per_100_m = 10.1
+streets = { technique = "grids_between_main_streets", main_street = 24, block_length = 165, block_depth = 80, side_street = 15, wide_street = 20 }
+lots = { technique = "strips", width = "row_width" }   # row_width is a Slider, 8 m
+
+[rows.choices]
+wing_length = { per = "pair", from = "25%: 6 | 25%: 9 | 25%: 11 | 25%: 14" }
+# The storeys of all buildings of a Lot, one fewer for a side wing.
+floors      = { per = "lot", from = [
+  { when = "rank is big_city", do = "100%: 3" },
+  { when = "rank is middle_sized_town", do = "50%: 2 | 50%: 3" },
+  { do = "100%: 2" },
+] }
+
+[rows.placement]
+storeys    = [
+  { when = "lot.amenity is school or lot.amenity is court or lot.amenity is town_hall", do = 3 },
+  { when = "lot.amenity is market_hall or lot.amenity is church", do = 1 },
+  { when = "building.part is side_wing", do = "max(floors - 1, 1)" },
+  { do = "floors" },
+]
+roof       = [
+  { when = "building.part is main_building and (lot.amenity is none or lot.amenity is church)", do = "50%: mansard | 50%: gabled" },
+  { when = "not lot.amenity is none and not lot.amenity is church", do = "hipped" },
+  { do = "gabled" },
+]
+roof_pitch = [
+  { when = "not lot.amenity is none and not lot.amenity is church", do = 0.8 },
+  { when = "building.part is main_building", do = 0.75 },
+  { do = 0.32 },
+]
+base_height = [
+  { when = "not lot.amenity is none and not lot.amenity is church", do = 1.0 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 0.5 },
+  { do = 0.9 },
+]
+ground_floor_height = [
+  { when = "lot.amenity is market_hall", do = 8.5 },
+  { when = "not lot.amenity is none and not lot.amenity is church", do = 4.4 },
+  { do = 3.6 },
+]
+storey_height = [
+  { when = "not lot.amenity is none and not lot.amenity is church", do = 4.2 },
+  { do = 3.4 },
+]
+attic_height = 0
+Lot  = [
+  { when = "lot.amenity is church", do = "Church" },
+  { when = "lot.amenity is school", do = "School" },
+  { when = "lot.amenity is town_hall", do = "TownHall" },
+  { when = "lot.amenity is market_hall", do = "MarketHall" },
+  { when = "lot.amenity is court", do = "Court" },
+  { when = "lot.amenity is square", do = "Courtyard" },
+  { when = "not lot.amenity is none", do = "Green" },   # a park or a cemetery
+  { do = "back { 3: Green | 12.5: Front | rest: Yard }" },
+]
+Yard = [
+  { when = "not lot.corner", chance = 92, do = "back { min(wing_length, lot.depth - 18.5): Wing | rest: Green }" },
+  { do = "Green" },
+]
+Wing = "across from paired_side { 3.8: SideWing | rest: Green }"
+School     = "back { 4: Green | 18: Front | rest: Courtyard }"
+TownHall   = "back { rest: Front }"
+MarketHall = "around { 4: Courtyard | rest: Front }"
+Court      = "back { 14: Front | rest: CourtWings | 14: RearBuilding }"
+CourtWings = "across { 14: SideWing | rest: Courtyard | 14: SideWing }"
+
+[rows.amenities]
+square    = { one_per = 600, where = "main_street" }
+church    = { one_per = 1000, where = "square", width = 26, length = 50, tower_height = 37, tower_top = "spire" }
+school    = { one_per = 700, where = "side_street", width = 60 }
+park      = { one_per = 1000, where = "outer_edge" }
+court     = { at_most = 1, when = "not rank is village", where = "corner", width = [ { when = "rank is big_city", do = 70 }, { do = 40 } ], length = [ { when = "rank is big_city", do = 55 }, { do = 35 } ] }
+town_hall = { at_most = 1, when = "not rank is village", where = "square", width = 40, length = 30 }
+cemetery  = { at_most = 1, when = "not rank is village", where = "outer_edge", area = "20 * settlement.main_buildings" }
+
+# ---------- Villas ----------
+[villas]
+belongs = [ { when = "not rank is big_city and phase.main_buildings >= 500", share = 15 } ]
+main_buildings_per_hectare = 11.9
+streets = { technique = "grids_between_main_streets", main_street = 24, block_length = 200, block_depth = 90, side_street = 13, wide_street = 20 }
+lots = { technique = "strips", width = "villa_width" }   # villa_width is a Slider, 20 m
+
+[villas.choices]
+double = { per = "pair", from = "30%: yes | 70%: no" }
+width  = { per = "building", from = "25%: 12 | 25%: 13.5 | 25%: 15 | 25%: 17" }
+depth  = { per = "building", from = "25%: 11 | 25%: 12.5 | 25%: 14 | 25%: 16" }
+floors = { per = "lot", from = [ { when = "rank is big_city", do = "50%: 2 | 50%: 3" }, { do = "100%: 2" } ] }
+
+[villas.placement]
+storeys    = [
+  { when = "lot.amenity is school or lot.amenity is court or lot.amenity is town_hall", do = 3 },
+  { when = "lot.amenity is market_hall or lot.amenity is church", do = 1 },
+  { do = "floors" },
+]
+# The roof of a villa is picked by its first case, as before there were Amenities.
+roof       = [
+  { when = "lot.amenity is none or lot.amenity is church", do = "50%: hipped | 50%: mansard" },
+  { do = "hipped" },
+]
+roof_pitch = [
+  { when = "not lot.amenity is none and not lot.amenity is church", do = 0.8 },
+  { do = 0.9 },
+]
+base_height = [
+  { when = "not lot.amenity is none and not lot.amenity is church", do = 1.0 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 0.5 },
+  { do = 0.9 },
+]
+ground_floor_height = [
+  { when = "lot.amenity is market_hall", do = 8.5 },
+  { when = "not lot.amenity is none and not lot.amenity is church", do = 4.4 },
+  { do = 3.7 },
+]
+storey_height = [
+  { when = "not lot.amenity is none and not lot.amenity is church", do = 4.2 },
+  { do = 3.6 },
+]
+attic_height = 0
+Lot   = [
+  { when = "lot.amenity is church", do = "Church" },
+  { when = "lot.amenity is school", do = "School" },
+  { when = "lot.amenity is town_hall", do = "TownHall" },
+  { when = "lot.amenity is market_hall", do = "MarketHall" },
+  { when = "lot.amenity is court", do = "Court" },
+  { when = "lot.amenity is square", do = "Courtyard" },
+  { when = "not lot.amenity is none", do = "Green" },   # a park or a cemetery
+  { do = "back { 7.5: Green | depth: House | at least 3: Green }" },
+]
+House = [
+  { when = "double is yes", do = "across from paired_side { width: Front | at least 5: Green }" },
+  { do = "across { rest: Green | width: Front | rest: Green }" },
+]
+School     = "back { 4: Green | 18: Front | rest: Courtyard }"
+TownHall   = "back { rest: Front }"
+MarketHall = "around { 4: Courtyard | rest: Front }"
+Court      = "back { 14: Front | rest: CourtWings | 14: RearBuilding }"
+CourtWings = "across { 14: SideWing | rest: Courtyard | 14: SideWing }"
+
+[villas.amenities]
+square    = { one_per = 300, where = "main_street" }
+church    = { one_per = 800, where = "square", width = 26, length = 50, tower_height = 37, tower_top = "spire" }
+school    = { one_per = 600, where = "side_street", width = 60 }
+park      = { one_per = 1000, where = "outer_edge" }
+court     = { at_most = 1, when = "not rank is village", where = "corner", width = [ { when = "rank is big_city", do = 70 }, { do = 40 } ], length = [ { when = "rank is big_city", do = 55 }, { do = 35 } ] }
+town_hall = { at_most = 1, when = "not rank is village", where = "square", width = 40, length = 30 }
+cemetery  = { at_most = 1, when = "not rank is village", where = "outer_edge", area = "20 * settlement.main_buildings" }

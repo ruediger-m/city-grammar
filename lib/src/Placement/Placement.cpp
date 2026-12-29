@@ -450,6 +450,9 @@ public:
         for (std::size_t i = 0; i < mBuildings.size(); ++i) {
             kept[i] = kept[i] && (mBuildings[i].mPart != BuildingPart::Bay || bayOn[i].has_value());
         }
+        if (mLot.mAmenity.has_value()) {
+            MakeMainBuildingsWhereNoneIsKept(kept);
+        }
         // The index in the Footprints of each building that is kept.
         std::vector<std::uint32_t> footprintOf(mBuildings.size(), 0);
         std::vector<Ring> outlinesOffPiece;
@@ -1153,8 +1156,10 @@ private:
 
     void MakeBuilding(std::string_view partWord, BuildingPart part, const Piece& piece,
                       const RuleSource& source) {
-        // The building of an Amenity is a Main Building (GLOSSARY.md).
-        if (mLot.mAmenity.has_value() && part != BuildingPart::Bay) {
+        // The building of an Amenity is a Main Building (GLOSSARY.md). A side wing or a rear
+        // building stays what it is, unless the Lot has no Main Building (Finish).
+        if (mLot.mAmenity.has_value() && part != BuildingPart::Bay &&
+            part != BuildingPart::SideWing && part != BuildingPart::RearBuilding) {
             partWord = "main_building";
             part = BuildingPart::MainBuilding;
         }
@@ -1781,6 +1786,24 @@ private:
         footprint.mBuildingKey = bay.mPlace.mBuilding;
         footprint.mPlacedBy = bay.mPlacedBy;
         return footprint;
+    }
+
+    // On a Lot with an Amenity where no building that is `kept` is a Main Building, makes each
+    // kept side wing and rear building one, as the building of an Amenity is (GLOSSARY.md).
+    void MakeMainBuildingsWhereNoneIsKept(const std::vector<bool>& kept) {
+        for (std::size_t i = 0; i < mBuildings.size(); ++i) {
+            if (kept[i] && mBuildings[i].mPart == BuildingPart::MainBuilding) {
+                return;
+            }
+        }
+        for (std::size_t i = 0; i < mBuildings.size(); ++i) {
+            PlacedBuilding& building = mBuildings[i];
+            if (kept[i] && (building.mPart == BuildingPart::SideWing ||
+                            building.mPart == BuildingPart::RearBuilding)) {
+                building.mPartWord = "main_building";
+                building.mPart = BuildingPart::MainBuilding;
+            }
+        }
     }
 
     // Gives each building that isn't a Main Building, a Bay or one that already has its Main
