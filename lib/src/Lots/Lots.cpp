@@ -2167,8 +2167,8 @@ std::vector<SideDraw> RollDraws(const HashPrefix& side, double lengthM, const Dr
                    values.mSemiDetachedShare) {
             draw = {.mKind = DrawKind::SemiDetached, .mWidthM = 2.0 * values.mSemiDetachedM};
         } else {
-            // Rolled whatever the kind, so that `semi_detached_share` never rolls the widths of
-            // the single houses again.
+            // A question of its own, by the draw's number, so that `semi_detached_share` never
+            // rolls the widths of the single houses again.
             const double roll =
                 ToUnitDouble(side.Hash(number, static_cast<std::uint8_t>(StripRoll::DrawWidth)));
             draw = {.mKind = DrawKind::SingleHouse,
