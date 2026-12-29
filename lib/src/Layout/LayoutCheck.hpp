@@ -126,8 +126,9 @@ struct LayoutMistake {
         BlocksOverlap,
         /// Phase mFirst made no District.
         PhaseWithoutDistrict,
-        /// No District of Phase mFirst touches a District of an earlier Phase.
-        PhaseApart,
+        /// District mFirst, made by a Phase after the first, isn't connected to a District of an
+        /// earlier Phase, neither directly nor through Districts of its own Phase.
+        DistrictApart,
         /// Block mFirst is larger than kMaxBlockSquareM.
         BlockTooLarge,
 
@@ -208,10 +209,12 @@ inline constexpr std::int64_t kMaxBlockSquareM = 50'000;
 ///   District's, is above kMaxBuildingOnLandSquareM. Older means a smaller index in
 ///   Layout::mPhases. The areas are compared exactly, as twice square grid units (ADR 0001).
 /// - Lots overlap, or Blocks overlap: as for buildings that overlap.
-/// - A Phase doesn't touch the Settlement: a Phase made no District, or none of the Districts of a
-///   Phase after the first touches one of an earlier Phase. Two Districts touch when they share an
-///   edge or a point, up to kRoundingGu: along an edge that runs along a grid axis, a gap of 2 grid
-///   units passes and one of 3 is a mistake.
+/// - A Phase doesn't join the Settlement: a Phase made no District, or a District of a Phase after
+///   the first isn't connected to one of an earlier Phase. It is connected when it touches one, or
+///   touches a connected District of its own Phase. The chain runs only through its own Phase, so
+///   a District that only a later Phase connects is a mistake. Each District apart is reported.
+///   Two Districts touch when they share an edge or a point, up to kRoundingGu: along an edge that
+///   runs along a grid axis, a gap of 2 grid units passes and one of 3 is a mistake.
 /// - A Block is too large: its area, less its holes, is above kMaxBlockSquareM, compared exactly.
 ///   That holds for a Block with an Amenity too.
 /// When Clipper2 fails, which on the grid is our bug (Geometry/Clipper.hpp), the check couldn't

@@ -107,12 +107,6 @@ inline constexpr double kMapSmallestTextMm = 2.0;
 /// `text` is valid UTF-8.
 [[nodiscard]] double MapTextWidthMm(std::string_view text, double sizeMm, bool bold);
 
-/// A name and its value among a Map's origin values, such as `Seed` and `4`.
-struct OriginValue {
-    std::string mName = {};
-    std::string mValue = {};
-};
-
 /// What a Map shows beside its Plan. Every text is UTF-8.
 struct MapContent {
     std::string mTitle = {};

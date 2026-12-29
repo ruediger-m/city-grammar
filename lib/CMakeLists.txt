@@ -98,6 +98,8 @@ target_sources(
         src/Plan/DrawLayout.hpp
         src/Plan/Legend.cpp
         src/Plan/Legend.hpp
+        src/Plan/OriginValues.cpp
+        src/Plan/OriginValues.hpp
         src/Plan/PlanBuilder.cpp
         src/Plan/PlanBuilder.hpp
         src/Plan/Png.cpp
