@@ -93,49 +93,6 @@ std::optional<std::uint32_t> FirstHolding(const std::vector<Element>& elements,
     return std::nullopt;
 }
 
-// The square of a distance as a fraction, exactly: mNumerator / mDenominator, with a numerator of
-// at most 2^126 and a denominator from 1 to 2^63.
-struct SquaredDistance {
-    Int128 mNumerator;
-    Int128 mDenominator;
-};
-
-// Whether `a` is less than `b`. Their whole parts are compared first, then the remainders, whose
-// cross products are each below the product of the denominators, at most 2^126.
-bool Less(const SquaredDistance& a, const SquaredDistance& b) noexcept {
-    const Division first = Divide(a.mNumerator, a.mDenominator);
-    const Division second = Divide(b.mNumerator, b.mDenominator);
-    if (first.mQuotient != second.mQuotient) {
-        return first.mQuotient < second.mQuotient;
-    }
-    return first.mRemainder * b.mDenominator < second.mRemainder * a.mDenominator;
-}
-
-// The square of the distance from `point` to the segment from `from` to `to`, its ends included.
-// Each difference is at most 2^31, so each square, the dot product and the squared length are at
-// most 2^63, and the cross product is at most 2^63, with a square of at most 2^126.
-SquaredDistance ToSegment(const GridPoint& point, const GridPoint& from,
-                          const GridPoint& to) noexcept {
-    const std::int64_t alongEast = to.mEast - from.mEast;
-    const std::int64_t alongNorth = to.mNorth - from.mNorth;
-    const std::int64_t pointEast = point.mEast - from.mEast;
-    const std::int64_t pointNorth = point.mNorth - from.mNorth;
-    const Int128 dot = Multiply(pointEast, alongEast) + Multiply(pointNorth, alongNorth);
-    const Int128 squaredLength = Multiply(alongEast, alongEast) + Multiply(alongNorth, alongNorth);
-    if (dot.Sign() <= 0 || squaredLength.Sign() == 0) {
-        return {.mNumerator = Multiply(pointEast, pointEast) + Multiply(pointNorth, pointNorth),
-                .mDenominator = Int128(1)};
-    }
-    if (dot >= squaredLength) {
-        const std::int64_t east = point.mEast - to.mEast;
-        const std::int64_t north = point.mNorth - to.mNorth;
-        return {.mNumerator = Multiply(east, east) + Multiply(north, north),
-                .mDenominator = Int128(1)};
-    }
-    const Int128 cross = Multiply(alongEast, pointNorth) - Multiply(alongNorth, pointEast);
-    return {.mNumerator = cross * cross, .mDenominator = squaredLength};
-}
-
 // The square of the distance from `point` to the centre line of `street`, when that is at most half
 // its width; std::nullopt when it is farther.
 std::optional<SquaredDistance> NearStreet(const Street& street, const GridPoint& point) noexcept {
@@ -158,11 +115,11 @@ std::optional<SquaredDistance> NearStreet(const Street& street, const GridPoint&
         if (!InBounds(Grown(BoundsOf(std::array{from, to}), halfGu), point)) {
             continue;
         }
-        const SquaredDistance distance = ToSegment(point, from, to);
+        const SquaredDistance distance = SquaredDistanceToSegment(point, from, to);
         if (distance.mNumerator > squaredHalf * distance.mDenominator) {
             continue;
         }
-        if (!nearest.has_value() || Less(distance, *nearest)) {
+        if (!nearest.has_value() || distance < *nearest) {
             nearest = distance;
         }
     }
@@ -177,7 +134,7 @@ std::optional<std::uint32_t> NearestStreet(const Layout& layout, const GridPoint
     for (std::size_t i = 0; i < layout.mStreets.size(); ++i) {
         const std::optional<SquaredDistance> distance = NearStreet(layout.mStreets[i], point);
         if (distance.has_value() &&
-            (!nearestDistance.has_value() || Less(*distance, *nearestDistance))) {
+            (!nearestDistance.has_value() || *distance < *nearestDistance)) {
             nearest = static_cast<std::uint32_t>(i);
             nearestDistance = distance;
         }

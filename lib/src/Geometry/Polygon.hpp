@@ -55,6 +55,25 @@ enum class RingSide : std::uint8_t {
 [[nodiscard]] bool RingsNearer(std::span<const GridPoint> a, std::span<const GridPoint> b,
                                std::int64_t distanceGu) noexcept;
 
+/// The square of a distance, exactly, as the fraction mNumerator / mDenominator.
+struct SquaredDistance {
+    /// The numerator, from 0 to 2^126.
+    Int128 mNumerator = {};
+    /// The denominator, from 1 to 2^63.
+    Int128 mDenominator = Int128(1);
+
+    /// Whether `a` is less than `b`, exactly: the whole parts first, then the remainders, whose
+    /// cross products are each below the product of the denominators, at most 2^126.
+    friend bool operator<(const SquaredDistance& a, const SquaredDistance& b) noexcept;
+};
+
+/// The square of the distance from `point` to the segment from `from` to `to`, its ends included,
+/// exactly, in Int128. `from` and `to` may be the same point. Precondition: every point lies within
+/// the grid limit.
+[[nodiscard]] SquaredDistance SquaredDistanceToSegment(const GridPoint& point,
+                                                       const GridPoint& from,
+                                                       const GridPoint& to) noexcept;
+
 /// Whether `point` lies less than `distanceGu` from the segment from `from` to `to`, its ends
 /// included, exactly, in Int128. `from` and `to` may be the same point. Preconditions: every point
 /// lies within the grid limit, and 0 <= `distanceGu` <= 2^31.
