@@ -115,13 +115,14 @@ struct CourtyardSite {
 /// kMostFootpaths. Each is kFootpathWidthM wide.
 ///
 /// Then a tree is tried for each kSquareMPerTree of the Lot's area, rounded, and each up to
-/// kTriesPerTree times, at a place drawn over the extent of the frame. It stands when it lies
-/// inside the green land, at least kTreeFromEdgeM from every edge of the Lot, kTreeFromBuildingM
-/// from every building, kTreeFromPlaygroundM from the playground, kTreeFromFootpathM from the
-/// centre line of every footpath and kTreeFromTreeM from every tree before it, all exactly. Its
-/// crown radius lies from kCourtyardCrownMinM to kCourtyardCrownMaxM, and it has either model, half
-/// each. Every random value comes from Hash with the seed, StreamId::Courtyard, the Block, the
-/// number of the try and a CourtyardRoll.
+/// kTriesPerTree times, until it stands, at a place drawn over the extent of the frame. It stands
+/// when it lies inside the green land, at least kTreeFromEdgeM from every edge of the Lot,
+/// kTreeFromBuildingM from every building, kTreeFromPlaygroundM from the playground,
+/// kTreeFromFootpathM from the centre line of every footpath and kTreeFromTreeM from every tree
+/// before it, all exactly. Its crown radius lies from kCourtyardCrownMinM to kCourtyardCrownMaxM,
+/// and it has either model, half each. Every random value comes from Hash with the seed,
+/// StreamId::Courtyard, the Block, the number of the tree, the number of its try and a
+/// CourtyardRoll.
 ///
 /// Changes nothing else of `placement`. Preconditions: `site.mArea` is the area of the Lot that
 /// `placement` was made for, and every point lies within the grid limit.

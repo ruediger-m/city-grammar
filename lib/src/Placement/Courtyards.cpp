@@ -424,41 +424,47 @@ std::vector<Tree> FindTrees(const LotFrame& frame, const CourtyardSite& site,
     const std::int64_t treeGu = MetresToGu(kTreeFromTreeM);
     const auto squaredTreeGu = static_cast<std::uint64_t>(treeGu * treeGu);
     const HashPrefix hash(site.mSeed, StreamId::Courtyard, site.mBlock);
-    const auto draw = [&hash](std::size_t tree, CourtyardRoll roll) {
-        return ToUnitDouble(hash.Hash(tree, static_cast<std::uint32_t>(roll)));
+    const auto draw = [&hash](std::size_t tree, std::size_t attempt, CourtyardRoll roll) {
+        return ToUnitDouble(hash.Hash(tree, attempt, static_cast<std::uint32_t>(roll)));
     };
     std::vector<Tree> trees;
-    for (std::size_t tree = 0; tree < wanted * kTriesPerTree && trees.size() < wanted; ++tree) {
-        const GridPoint place = frame.ToGrid(
-            frame.mLeftM + (draw(tree, CourtyardRoll::Across) * frame.WidthM()),
-            frame.mFrontM + (draw(tree, CourtyardRoll::Back) * (frame.mBackM - frame.mFrontM)));
-        // The cheapest questions first.
-        const bool stands =
-            std::ranges::all_of(trees,
-                                [&](const Tree& other) {
-                                    return SquaredLength(other.mPlace, place) >= squaredTreeGu;
-                                }) &&
-            std::ranges::none_of(placement.mFootpaths,
-                                 [&](const Footpath& footpath) {
-                                     return PointNearerSegment(place, footpath.mCentreLine.front(),
-                                                               footpath.mCentreLine.back(),
-                                                               footpathGu);
-                                 }) &&
-            !(playground.has_value() &&
-              PointNearerRegion(place, playground->mRing, playgroundGu)) &&
-            !SegmentNearerBuildings(place, place, buildings, buildingGu) &&
-            !SegmentNearerEdges(place, place, site.mArea, edgeGu) &&
-            std::ranges::any_of(green,
-                                [&place](const Rings* land) { return InsideArea(*land, place); });
-        if (!stands) {
-            continue;
+    for (std::size_t tree = 0; tree < wanted; ++tree) {
+        for (std::size_t attempt = 0; attempt < kTriesPerTree; ++attempt) {
+            const GridPoint place = frame.ToGrid(
+                frame.mLeftM + (draw(tree, attempt, CourtyardRoll::Across) * frame.WidthM()),
+                frame.mFrontM +
+                    (draw(tree, attempt, CourtyardRoll::Back) * (frame.mBackM - frame.mFrontM)));
+            // The cheapest questions first.
+            const bool stands =
+                std::ranges::all_of(trees,
+                                    [&](const Tree& other) {
+                                        return SquaredLength(other.mPlace, place) >= squaredTreeGu;
+                                    }) &&
+                std::ranges::none_of(placement.mFootpaths,
+                                     [&](const Footpath& footpath) {
+                                         return PointNearerSegment(
+                                             place, footpath.mCentreLine.front(),
+                                             footpath.mCentreLine.back(), footpathGu);
+                                     }) &&
+                !(playground.has_value() &&
+                  PointNearerRegion(place, playground->mRing, playgroundGu)) &&
+                !SegmentNearerBuildings(place, place, buildings, buildingGu) &&
+                !SegmentNearerEdges(place, place, site.mArea, edgeGu) &&
+                std::ranges::any_of(
+                    green, [&place](const Rings* land) { return InsideArea(*land, place); });
+            if (!stands) {
+                continue;
+            }
+            const double radiusM =
+                kCourtyardCrownMinM + (draw(tree, attempt, CourtyardRoll::CrownRadius) *
+                                       (kCourtyardCrownMaxM - kCourtyardCrownMinM));
+            trees.push_back(Tree{.mPlace = place,
+                                 .mCrownRadiusGu = MetresToGu(radiusM),
+                                 .mModel = draw(tree, attempt, CourtyardRoll::Model) < 0.5
+                                               ? TreeModel::Light
+                                               : TreeModel::Dark});
+            break;
         }
-        const double radiusM = kCourtyardCrownMinM + (draw(tree, CourtyardRoll::CrownRadius) *
-                                                      (kCourtyardCrownMaxM - kCourtyardCrownMinM));
-        trees.push_back(Tree{.mPlace = place,
-                             .mCrownRadiusGu = MetresToGu(radiusM),
-                             .mModel = draw(tree, CourtyardRoll::Model) < 0.5 ? TreeModel::Light
-                                                                              : TreeModel::Dark});
     }
     return trees;
 }

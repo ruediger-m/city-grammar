@@ -26,7 +26,7 @@ enum class StreamId : std::uint32_t {
     /// question, then by the element it is asked for.
     Growth = 6,
     /// The trees of a shared courtyard of the Contemporary Era in Placement, keyed by the Block,
-    /// the number of the tree and a CourtyardRoll that names the question.
+    /// the number of the tree, the number of its try and a CourtyardRoll that names the question.
     Courtyard = 7,
 };
 
