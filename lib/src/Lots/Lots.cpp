@@ -2041,6 +2041,15 @@ void AddWholeBlocks(Layout& layout, std::span<const std::uint32_t> blocks) {
     }
 }
 
+// How much of a side `draws` take together, in metres.
+double SumOfDrawsM(std::span<const SideDraw> draws) noexcept {
+    double sumM = 0.0;
+    for (const SideDraw& draw : draws) {
+        sumM += draw.mWidthM;
+    }
+    return sumM;
+}
+
 } // namespace
 
 bool JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const Rings& block) {
@@ -2172,14 +2181,7 @@ std::vector<SideDraw> RollDraws(const HashPrefix& side, double lengthM, const Dr
 }
 
 void ShortenDraws(std::vector<SideDraw>& draws, double lengthM, const DrawValues& values) {
-    const auto sumM = [&draws] {
-        double sum = 0.0;
-        for (const SideDraw& draw : draws) {
-            sum += draw.mWidthM;
-        }
-        return sum;
-    };
-    while (draws.size() > 1 && lengthM / sumM() < kLeastFill) {
+    while (draws.size() > 1 && lengthM / SumOfDrawsM(draws) < kLeastFill) {
         if (draws.back().mKind != DrawKind::SingleHouse) {
             draws.back() = {.mKind = DrawKind::SingleHouse, .mWidthM = values.mWidthM};
         } else {
@@ -2189,10 +2191,7 @@ void ShortenDraws(std::vector<SideDraw>& draws, double lengthM, const DrawValues
 }
 
 void ScaleDraws(std::vector<SideDraw>& draws, double lengthM) {
-    double sumM = 0.0;
-    for (const SideDraw& draw : draws) {
-        sumM += draw.mWidthM;
-    }
+    const double sumM = SumOfDrawsM(draws);
     CITY_GRAMMAR_ASSERT(sumM > 0.0, "ScaleDraws takes draws whose sum is above 0");
     for (SideDraw& draw : draws) {
         draw.mWidthM = draw.mWidthM * lengthM / sumM;
