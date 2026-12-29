@@ -485,13 +485,7 @@ TEST(GruenderzeitBuildings, GivesFrontsTwoChimneysAndRowsOfDormersAndSideWingsNe
             ++checked;
             continue;
         }
-        if (part == "main_building") {
-            EXPECT_EQ(ChimneysOf(*mesh), 2U);
-        } else {
-            // The wings of the court stand between its Main Building and its rear building, so
-            // their hipped roof has only its two short sides, which get no chimney.
-            EXPECT_EQ(ChimneysOf(*mesh), part == "side_wing" ? 0U : 2U);
-        }
+        EXPECT_EQ(ChimneysOf(*mesh), 2U);
         const RoofKind roof = shown.mBuilding.mRoof;
         if (amenity != "none") {
             EXPECT_EQ(street + yard, 0U);
@@ -506,6 +500,29 @@ TEST(GruenderzeitBuildings, GivesFrontsTwoChimneysAndRowsOfDormersAndSideWingsNe
         ++checked;
     }
     EXPECT_EQ(checked, all.size() - 1);
+}
+
+// The wings of a court stand between its Main Building and its rear building, so only the two
+// short sides of their roof are free, and each gets a chimney, in each District Kind.
+TEST(GruenderzeitBuildings, GivesTheWingsOfACourtTwoChimneysInEachDistrictKind) {
+    const std::optional<RuleFile> file = Shipped();
+    ASSERT_TRUE(file.has_value());
+    for (const std::string kind : {"tenements", "rows", "villas"}) {
+        const Asked wing{.mName = kind + " court wing",
+                         .mKind = kind,
+                         .mPart = "side_wing",
+                         .mAmenity = "court",
+                         .mWidthM = 14.0,
+                         .mDepthM = 7.0,
+                         .mSides = {EdgeSide::SharedWall, EdgeSide::Other, EdgeSide::SharedWall,
+                                    EdgeSide::Other},
+                         .mRank = "big_city"};
+        Shown shown = GruenderzeitBuildings::MakeOnLot(*file, wing, 0);
+        shown.mPlace = EraBuildings::BuildingPlace(0);
+        const std::optional<FacadeMesh> mesh = Made(*file, shown, LevelOfDetail::Simpler);
+        ASSERT_TRUE(mesh.has_value());
+        EXPECT_EQ(ChimneysOf(*mesh), 2U) << kind;
+    }
 }
 
 // ---- Storeys

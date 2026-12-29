@@ -226,8 +226,10 @@ Dormers = [
   { do = "across { repeat 5.4: Dormer }" },
 ]
 # A hipped roof and the roof of a corner house have more sides than two: only the two longest get a
-# chimney, and a shorter side stays plain.
+# chimney, and a shorter side stays plain. The wings of a court stand between its Main Building and
+# its rear building, so only their two short sides are free, and each gets one.
 ChimneyRow = [
+  { when = "building.part is side_wing", do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
   { when = "building.roof is hipped or building.corner", do = "LongSideChimney" },
   { do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
 ]
@@ -490,8 +492,10 @@ Dormers = [
   { do = "across { repeat 5: Dormer }" },
 ]
 # A hipped roof and the roof of a corner house have more sides than two: only the two longest get a
-# chimney, and a shorter side stays plain.
+# chimney, and a shorter side stays plain. The wings of a court stand between its Main Building and
+# its rear building, so only their two short sides are free, and each gets one.
 ChimneyRow = [
+  { when = "building.part is side_wing", do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
   { when = "building.roof is hipped or building.corner", do = "LongSideChimney" },
   { do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
 ]
@@ -729,8 +733,12 @@ Dormers = [
   { when = "building.roof is mansard", do = "across { repeat 2.7: Dormer }" },
   { do = "across { 3: Plain | rest: Plain | repeat 5.4: Dormer | rest: Plain | 3: Plain }" },
 ]
-# A villa stands free, so its roof has four sides: only the two longest get a chimney.
-ChimneyRow = "across { at least building.depth / 2 - 0.2: Plain | 1: Chimney | at least building.depth / 2 - 0.2: Plain }"
+# A villa stands free, so its roof has four sides: only the two longest get a chimney. The wings of
+# a court stand between its Main Building and its rear building, so only their short sides are free.
+ChimneyRow = [
+  { when = "building.part is side_wing", do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
+  { do = "across { at least building.depth / 2 - 0.2: Plain | 1: Chimney | at least building.depth / 2 - 0.2: Plain }" },
+]
 
 wall_colour = [
   { when = "building.amenity is church", do = "brick" },
