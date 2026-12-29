@@ -37,7 +37,7 @@ enum class CentreForm : std::uint8_t {
 /// ...). The list is append-only: a new question goes at the end, and none is reused or
 /// renumbered.
 enum class GrowthRoll : std::uint8_t {
-    /// Which way the form lies.
+    /// Which way the form lies, or the rows of a planned town.
     FormDirection = 0,
     /// How a Main Street's direction differs from an even spread, per Main Street.
     StreetDirection = 1,
@@ -91,6 +91,15 @@ enum class GrowthRoll : std::uint8_t {
     TownLaneShape = 24,
     /// How far each point of the lane round the town lies from its middle, per point.
     TownLanePoint = 25,
+    /// How far and to which side the parallel rows of a planned town bow.
+    RowsBow = 26,
+    /// How far a row of a planned town lies off its place, per row.
+    RowShift = 27,
+    /// How far a cross street of a planned town lies off its place, per cross street.
+    CrossStreetShift = 28,
+    /// Where the market square of a planned town lies: beside which side of the Main Street, and
+    /// towards which end of the rows the churchyard follows it, per question.
+    MarketSquarePlace = 29,
 };
 
 /// A number in [0, 1) for the question `roll` of Phase `phase`, about the element `first`, and

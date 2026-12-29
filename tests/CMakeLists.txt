@@ -69,6 +69,7 @@ add_executable(
     unit/Growth/GrowthTest.cpp
     unit/Growth/GrownLanesTest.cpp
     unit/Growth/LanesPhaseTest.cpp
+    unit/Growth/ParallelStreetsTest.cpp
     unit/Growth/PhasesTest.cpp
     unit/Growth/StreetNetTest.cpp
     unit/HashTest.cpp
@@ -161,10 +162,13 @@ target_link_libraries(
     city-grammar-tests PRIVATE city-grammar-internal GTest::gtest GTest::gtest_main lodepng
 )
 city_grammar_compiler_settings(city-grammar-tests)
-# Each test runs in a process of its own, except those of LanesPhase: they share Layouts that take
-# most of their time to grow, so one process runs them all.
-gtest_discover_tests(city-grammar-tests DISCOVERY_MODE PRE_TEST TEST_FILTER "-LanesPhase.*")
+# Each test runs in a process of its own, except those of LanesPhase and of ParallelStreets: each
+# of the two shares Layouts that take most of their time to grow, so one process runs its tests.
+gtest_discover_tests(
+    city-grammar-tests DISCOVERY_MODE PRE_TEST TEST_FILTER "-LanesPhase.*:ParallelStreets.*"
+)
 add_test(NAME LanesPhase COMMAND city-grammar-tests --gtest_filter=LanesPhase.*)
+add_test(NAME ParallelStreets COMMAND city-grammar-tests --gtest_filter=ParallelStreets.*)
 
 # Dependencies inside the library go one way, and the tool and the app use only public headers
 # (ADR 0002).

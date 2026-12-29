@@ -40,6 +40,11 @@ struct Way {
     bool mOpenEnd = false;
 };
 
+/// A Way along `line`, at least two points, of the half width `halfWidthGu` all along and built all
+/// along, with Main Buildings on `frontSides` sides.
+[[nodiscard]] Way PlainWay(Path line, std::int64_t halfWidthGu, std::uint32_t frontSides,
+                           bool isMainStreet);
+
 /// A point where a new street meets a Way of a StreetNet: `mPoint` on segment `mSegment` of Way
 /// `mWay`, which then holds it.
 struct Joint {

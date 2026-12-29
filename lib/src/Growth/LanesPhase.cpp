@@ -85,16 +85,6 @@ double SegmentsApartM(const PointM& a, const PointM& b, const PointM& c, const P
                      DistanceBetweenM(NearestOnSegment(d, a, b), d)});
 }
 
-// A Way of the half width `halfWidthGu` all along, built all along.
-Way PlainWay(Path line, std::int64_t halfWidthGu, std::uint32_t frontSides, bool isMainStreet) {
-    const std::size_t segments = line.size() - 1;
-    return {.mLine = std::move(line),
-            .mHalfWidthGuOfEachSegment = std::vector<std::int64_t>(segments, halfWidthGu),
-            .mBuiltSegments = segments,
-            .mFrontSides = frontSides,
-            .mIsMainStreet = isMainStreet};
-}
-
 // The net of the Main Streets of `sketch`, each `halfWidthGu` wide.
 StreetNet NetOf(const CentreSketch& sketch, std::int64_t halfWidthGu) {
     StreetNet net;
@@ -168,29 +158,6 @@ std::vector<double> TooNear(const Ring& ring, const StreetNet& net) {
         }
     }
     return shortM;
-}
-
-// Whether every Block that AddBlocks will make of `land` is at most kMaxBlockSquareM; std::nullopt
-// when Clipper2 failed.
-std::optional<bool> BlocksFit(const LanesLand& land) {
-    std::optional<Rings> taken = StreetLand(land.mStreets);
-    if (!taken) {
-        return std::nullopt;
-    }
-    for (const Rings* amenity : {&land.mMarketSquare, &land.mChurchyard}) {
-        if (!amenity->empty()) {
-            taken = Boolean(BooleanOperation::Union, *taken, *amenity);
-            if (!taken) {
-                return std::nullopt;
-            }
-        }
-    }
-    const std::optional<std::vector<Rings>> blocks =
-        BooleanAreas(BooleanOperation::Difference, land.mOutline, *taken);
-    if (!blocks) {
-        return std::nullopt;
-    }
-    return std::ranges::none_of(*blocks, [](const Rings& block) { return IsBlockTooLarge(block); });
 }
 
 // One size laid out: the net and what lies besides it.
@@ -701,16 +668,7 @@ private:
                 return std::nullopt;
             }
         }
-        const std::int64_t closingGu = MetresToGu(kOutlineClosingM);
-        const std::optional<Rings> grown = OffsetRings(*covered, closingGu, OffsetJoin::Mitre);
-        if (!grown) {
-            return std::nullopt;
-        }
-        const std::optional<Rings> closed = OffsetRings(*grown, -closingGu, OffsetJoin::Mitre);
-        if (!closed) {
-            return std::nullopt;
-        }
-        return Largest(BooleanAreas(BooleanOperation::Union, *closed, {}));
+        return CloseOutline(*covered);
     }
 
     const LanesValues& mValues;
@@ -764,7 +722,8 @@ Result<LanesLand> GrowWithLanes(const LanesValues& values, std::uint64_t seed, s
             clipperFailed = true;
             break;
         }
-        const std::optional<bool> blocksFit = BlocksFit(*land);
+        const std::array<const Rings*, 2> amenities = {&land->mMarketSquare, &land->mChurchyard};
+        const std::optional<bool> blocksFit = BlocksFit(land->mStreets, land->mOutline, amenities);
         if (!blocksFit.has_value()) {
             clipperFailed = true;
             break;

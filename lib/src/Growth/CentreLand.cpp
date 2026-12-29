@@ -7,7 +7,12 @@
 #include "Geometry/Rings.hpp"
 #include "Growth/CentreForms.hpp"
 #include "Growth/Directions.hpp"
+#include "Growth/Growth.hpp"
+#include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
+#include "Layout/StreetLand.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -109,6 +114,41 @@ std::optional<Rings> Churchyard::Fit(const PointM& centre, const Direction& alon
         tried *= std::sqrt(share);
     }
     return fitted;
+}
+
+std::optional<bool> BlocksFit(std::span<const Street> streets, const Rings& outline,
+                              std::span<const Rings* const> amenities) {
+    std::optional<Rings> taken = StreetLand(streets);
+    if (!taken) {
+        return std::nullopt;
+    }
+    for (const Rings* amenity : amenities) {
+        if (!amenity->empty()) {
+            taken = Boolean(BooleanOperation::Union, *taken, *amenity);
+            if (!taken) {
+                return std::nullopt;
+            }
+        }
+    }
+    const std::optional<std::vector<Rings>> blocks =
+        BooleanAreas(BooleanOperation::Difference, outline, *taken);
+    if (!blocks) {
+        return std::nullopt;
+    }
+    return std::ranges::none_of(*blocks, [](const Rings& block) { return IsBlockTooLarge(block); });
+}
+
+std::optional<Rings> CloseOutline(const Rings& covered) {
+    const std::int64_t closingGu = MetresToGu(kOutlineClosingM);
+    const std::optional<Rings> grown = OffsetRings(covered, closingGu, OffsetJoin::Mitre);
+    if (!grown) {
+        return std::nullopt;
+    }
+    const std::optional<Rings> closed = OffsetRings(*grown, -closingGu, OffsetJoin::Mitre);
+    if (!closed) {
+        return std::nullopt;
+    }
+    return Largest(BooleanAreas(BooleanOperation::Union, *closed, {}));
 }
 
 std::optional<bool> KeepsClear(const Ring& ring, const Rings& streetLand) {

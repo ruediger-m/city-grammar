@@ -511,7 +511,7 @@ TEST(LanesPhase, RefusesLanesWithoutGrownLanesOrTheirValuesAndAMarketWithoutItsS
         return grown.has_value() ? std::string() : grown.error().mMessage;
     };
     EXPECT_EQ(refused("technique = \"grown_lanes\"\ncentre = \"form\"",
-                      "technique = \"parallel_streets\"\ncentre = \"form\"", "village", 46),
+                      "technique = \"street_grid\"\ncentre = \"form\"", "village", 46),
               "The first Phase asks for 46 Main Buildings of the form crossing, but Growth lays "
               "out more than 45, and the form market, only with the streets grown_lanes, which "
               "the District Kind village lacks");

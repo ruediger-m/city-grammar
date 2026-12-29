@@ -11,11 +11,13 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 // The Growth step, the first of the six (ADR 0004): the Centre, the Main Streets and the District
 // of a Phase. Only the first Phase is built: a village without lanes, up to
-// kMostMainBuildingsWithoutLanes Main Buildings, or one with lanes, `grown_lanes`, a village of the
-// form `crossing` above that or a grown town of the form `market` (Growth/LanesPhase.hpp).
+// kMostMainBuildingsWithoutLanes Main Buildings; one with lanes, `grown_lanes`, a village of the
+// form `crossing` above that or a grown town of the form `market` (Growth/LanesPhase.hpp); or a
+// planned town, `parallel_streets` (Growth/ParallelStreets.hpp).
 
 namespace CityGrammar::Detail {
 
@@ -48,8 +50,9 @@ inline constexpr double kPondInGreenM = 3.0;
 
 /// What GrowFirstPhase chose.
 struct GrowthChoice {
-    /// The form of the Centre.
-    CentreForm mForm = CentreForm::Road;
+    /// The form of the Centre; none for a Phase with `parallel_streets`, whose streets have no
+    /// `centre`.
+    std::optional<CentreForm> mForm = std::nullopt;
     /// The size factor taken.
     double mFactor = 1.0;
     /// The street front laid out, in metres (StreetFrontM).
@@ -58,6 +61,8 @@ struct GrowthChoice {
     double mAskedFrontM = 0.0;
     /// How many lanes grew, 0 for a Phase without lanes.
     std::size_t mLanes = 0;
+    /// How many rows there are, `rows`, for a Phase with `parallel_streets`; else 0.
+    std::size_t mRows = 0;
 };
 
 /// Grows the first Phase, `phase`, whose Era's Rule File is `file`, into `layout`, which is empty,
@@ -93,6 +98,11 @@ struct GrowthChoice {
 ///   0 when the file lacks them. For the form `market`, the market square is a Block of the Amenity
 ///   `market_square`, as large as the `area` of the `market_square` at the Centre, and shaped by
 ///   its `length` and `width`, or kMarketSquareLengthM and kMarketSquareWidthM when it lacks them.
+/// - With parallel streets: a Phase whose `technique` of `streets` is `parallel_streets` is laid
+///   out by GrowParallelStreets instead, with the `rows`, `row_distance`, `cross_streets`,
+///   `main_street` and `lane` of `streets`, without a `centre`. The market square is a Block of the
+///   Amenity `market_square`, as large as the `area` of the `market_square` at the Centre, and the
+///   churchyard one of the Amenity `church`, as large as its `area`, each up to 0.2 %.
 ///
 /// Returns what it chose, or ErrorCode::OutOfRange, and changes nothing: when the District Kind
 /// lacks `main_buildings_per_100_m`, or its `streets` lack `centre` or `main_street`; when `centre`
@@ -103,10 +113,14 @@ struct GrowthChoice {
 /// is `green` or `road`; when `streets` lack `lane` or `junctions`, or `lane`, `junctions`,
 /// `follow_centre` or `dead_ends` give no number in range, the first two above 0 and the last two
 /// from 0 to 100; when the form `market` has no `market_square` at the Centre with an `area` above
-/// 0; and when GrowWithLanes finds no size. When Clipper2 fails, which on the grid is our bug, it
-/// logs an error under `LogSource::Settlement` to `logSink`, if there is one, and returns
-/// ErrorCode::OutOfRange. Preconditions: `layout` has no Phase yet, and `phase` was resolved with
-/// `file` as its Rule File.
+/// 0; and when GrowWithLanes finds no size. With parallel streets also: when `streets` lack
+/// `rows`, `row_distance`, `cross_streets` or `lane`, or `rows` gives no whole number from 2 to
+/// 12, the other three no number above 0 up to 2048 m, or `row_distance` one of at most half of
+/// `main_street` and `lane` together; when there is no `market_square` at the Centre with an
+/// `area` above 0; and when GrowParallelStreets finds no size. When Clipper2 fails, which on the
+/// grid is our bug, it logs an error under `LogSource::Settlement` to `logSink`, if there is one,
+/// and returns ErrorCode::OutOfRange. Preconditions: `layout` has no Phase yet, and `phase` was
+/// resolved with `file` as its Rule File.
 [[nodiscard]] Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
                                                   const RuleFile& file, std::uint64_t seed,
                                                   LogSink* logSink = nullptr,

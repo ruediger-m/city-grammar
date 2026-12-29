@@ -4,11 +4,13 @@
 #include "Geometry/Int128.hpp"
 #include "Growth/CentreForms.hpp"
 #include "Growth/Directions.hpp"
+#include "Layout/Layout.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <vector>
 
 // The land that Growth lays out at the Centre besides the streets: churchyards, and the ovals and
@@ -69,6 +71,16 @@ private:
     double mLongForWide;
     double mHalfWidthM;
 };
+
+/// Whether every Block that AddBlocks will make of `outline`, without the land of `streets` and the
+/// areas `amenities`, is at most kMaxBlockSquareM; std::nullopt when Clipper2 failed.
+[[nodiscard]] std::optional<bool> BlocksFit(std::span<const Street> streets, const Rings& outline,
+                                            std::span<const Rings* const> amenities);
+
+/// A District's outline from `covered`, the land its streets and Amenities cover: grown by
+/// kOutlineClosingM and shrunk back by as much, which fills the gaps up to twice that wide, and of
+/// what is left the largest area; std::nullopt when Clipper2 failed.
+[[nodiscard]] std::optional<Rings> CloseOutline(const Rings& covered);
 
 /// Where `ring` lies against the land of the streets: whether it keeps clear of it; std::nullopt
 /// when Clipper2 failed.
