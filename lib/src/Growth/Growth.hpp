@@ -86,15 +86,14 @@ struct GrowthChoice {
 /// - The District's outline follows the built Main Streets, kOutlineDepthM beyond their edges, and
 ///   the churchyard, closed by kOutlineClosingM, never Lots (ADR 0005).
 ///
-/// Returns what it chose, or ErrorCode::OutOfRange, and changes nothing, when `layout` already has
-/// a Phase; when the Phase asks for more than kMostMainBuildingsWithoutLanes Main Buildings; when
-/// the District Kind lacks `main_buildings_per_100_m`, or its `streets` lack `centre` or
-/// `main_street`; when `centre` gives no form, or one other than `green`, `road` and `crossing`;
-/// when `main_street` gives no width above 0, or the `area` of the `church` no area above 0; and
-/// when no size has Main Streets that meet only at shared points. When Clipper2 fails, which on the
-/// grid is our bug, it logs an error under `LogSource::Settlement` to `logSink`, if there is one,
-/// and returns ErrorCode::OutOfRange. Preconditions: `phase` was resolved with `file` as its Rule
-/// File.
+/// Returns what it chose, or ErrorCode::OutOfRange, and changes nothing, when the Phase asks for
+/// more than kMostMainBuildingsWithoutLanes Main Buildings; when the District Kind lacks
+/// `main_buildings_per_100_m`, or its `streets` lack `centre` or `main_street`; when `centre` gives
+/// no form, or one other than `green`, `road` and `crossing`; when `main_street` gives no width
+/// above 0, or the `area` of the `church` no area above 0; and when no size has Main Streets that
+/// meet only at shared points. When Clipper2 fails, which on the grid is our bug, it logs an error
+/// under `LogSource::Settlement` to `logSink`, if there is one, and returns ErrorCode::OutOfRange.
+/// Preconditions: `layout` has no Phase yet, and `phase` was resolved with `file` as its Rule File.
 [[nodiscard]] Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
                                                   const RuleFile& file, std::uint64_t seed,
                                                   LogSink* logSink = nullptr,

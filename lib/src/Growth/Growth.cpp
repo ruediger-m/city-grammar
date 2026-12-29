@@ -1,5 +1,6 @@
 #include "Growth/Growth.hpp"
 
+#include "Basics/Assert.hpp"
 #include "Basics/Logging.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
@@ -567,9 +568,7 @@ std::optional<CentreLand> LayOut(const CentreSketch& sketch, const GrowthValues&
 Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
                                     const RuleFile& file, std::uint64_t seed, LogSink* logSink,
                                     const std::atomic<bool>* stop) noexcept {
-    if (!layout.mPhases.empty()) {
-        return Mistake("Growth builds only the first Phase, but the Layout already has one");
-    }
+    CITY_GRAMMAR_ASSERT(layout.mPhases.empty(), "Growth builds only the first Phase");
     if (phase.mMainBuildings > kMostMainBuildingsWithoutLanes) {
         return Mistake(std::format("The first Phase asks for {} Main Buildings, but Growth builds "
                                    "only villages without lanes, up to {}",

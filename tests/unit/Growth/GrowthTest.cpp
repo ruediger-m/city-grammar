@@ -1,5 +1,6 @@
 #include "Growth/Growth.hpp"
 
+#include "Basics/Assert.hpp"
 #include "Blocks/Blocks.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
@@ -379,15 +380,7 @@ TEST(Growth, StopsTryingSizesWhenItsFlagIsSet) {
     EXPECT_GT(Grow("village", 45, 3).mChoice.mFactor, 1.0);
 }
 
-TEST(Growth, BuildsOnlyTheFirstPhaseOfAVillageUpTo45) {
-    Layout layout = Grow("village", 20, 1).mLayout;
-    const Layout before = layout;
-    const Result<GrowthChoice> second =
-        GrowFirstPhase(layout, PhaseOf(PreIndustrial(), "village", 20), PreIndustrial(), 1);
-    ASSERT_FALSE(second.has_value());
-    EXPECT_EQ(second.error().mCode, ErrorCode::OutOfRange);
-    EXPECT_EQ(layout, before);
-
+TEST(Growth, BuildsOnlyVillagesUpTo45) {
     Layout empty;
     const Result<GrowthChoice> large =
         GrowFirstPhase(empty, PhaseOf(PreIndustrial(), "village", 46), PreIndustrial(), 1);
@@ -395,6 +388,16 @@ TEST(Growth, BuildsOnlyTheFirstPhaseOfAVillageUpTo45) {
     EXPECT_EQ(large.error().mCode, ErrorCode::OutOfRange);
     EXPECT_EQ(empty, Layout{});
 }
+
+#if CITY_GRAMMAR_ASSERTIONS
+TEST(GrowthDeathTest, BuildsOnlyTheFirstPhase) {
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    Layout layout = Grow("village", 20, 1).mLayout;
+    EXPECT_DEATH(static_cast<void>(GrowFirstPhase(layout, PhaseOf(PreIndustrial(), "village", 20),
+                                                  PreIndustrial(), 1)),
+                 "Growth builds only the first Phase");
+}
+#endif
 
 TEST(Growth, RefusesAFormItDoesNotBuildAndStreetsWithoutWidthOrCentre) {
     const auto builtIn = std::ranges::find(CityGrammar::BuiltInRuleFiles(), "Pre-industrial",
