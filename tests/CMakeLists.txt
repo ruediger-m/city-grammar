@@ -18,8 +18,10 @@ add_executable(
     unit/DrawLayoutTest.cpp
     unit/ExecutorTest.cpp
     unit/Facades/BayTest.cpp
+    unit/Facades/BuildingAdditionsTest.cpp
     unit/Facades/ChurchChecks.hpp
     unit/Facades/ChurchTest.cpp
+    unit/Facades/ExampleAdditions.hpp
     unit/Facades/ExampleChurches.hpp
     unit/Facades/ExampleWalls.hpp
     unit/Facades/FacadeChecks.hpp
@@ -226,3 +228,15 @@ target_compile_definitions(
 )
 target_link_libraries(city-grammar-placement-speed PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-placement-speed)
+
+# Writes the buildings of the tests of eaves, plinths and floors that are set back into one GLB
+# file, whole, to look at by hand, and with `pictures` draws them from the front and the side as PNG
+# files. With `time`, it says how long the additions of 10,000 houses take. Not a test:
+# city-grammar-additions-glb <file.glb> [pictures <beginning>] [time].
+add_executable(
+    city-grammar-additions-glb tools/AdditionsGlb.cpp tools/FacadeTools.hpp
+        unit/Facades/ExampleAdditions.hpp unit/Facades/ExampleWalls.hpp
+)
+target_include_directories(city-grammar-additions-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-additions-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-additions-glb)

@@ -225,12 +225,7 @@ FacadeMesh MakeTownHallTurret(const Building& building, const BuildingMesh& mesh
     AddWalls(ColourIndex("white"), square, bottomM, topM, faces);
     AddPyramid(ColourIndex("slate"), square, topM,
                {middle.mEast, middle.mNorth, topM + (kPyramidSlope * half)}, faces);
-    std::vector<const SolidFace*> pointers;
-    pointers.reserve(faces.size());
-    for (const SolidFace& face : faces) {
-        pointers.push_back(&face);
-    }
-    return MeshOfFaces(pointers);
+    return MeshOfFaces(faces);
 }
 
 } // namespace CityGrammar::Detail

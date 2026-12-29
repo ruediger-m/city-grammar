@@ -43,6 +43,14 @@ std::array<double, 3> FloatsOf(const std::array<float, 3>& position) noexcept {
 
 } // namespace
 
+double Dot(const GroundPoint& a, const GroundPoint& b) noexcept {
+    return (a.mEast * b.mEast) + (a.mNorth * b.mNorth);
+}
+
+GroundPoint Minus(const GroundPoint& a, const GroundPoint& b) noexcept {
+    return {.mEast = a.mEast - b.mEast, .mNorth = a.mNorth - b.mNorth};
+}
+
 SpacePoint BodyWall::At(double alongM, double upM, double outM) const noexcept {
     // Out is the right of the direction along the wall.
     return {.mEast = mStart.mEast + (alongM * mAlong.mEast) + (outM * mAlong.mNorth),
@@ -244,6 +252,15 @@ FacadeMesh MeshOfFaces(std::span<const SolidFace* const> faces) {
         }
     }
     return mesh;
+}
+
+FacadeMesh MeshOfFaces(std::span<const SolidFace> faces) {
+    std::vector<const SolidFace*> pointers;
+    pointers.reserve(faces.size());
+    for (const SolidFace& face : faces) {
+        pointers.push_back(&face);
+    }
+    return MeshOfFaces(pointers);
 }
 
 } // namespace CityGrammar::Detail
