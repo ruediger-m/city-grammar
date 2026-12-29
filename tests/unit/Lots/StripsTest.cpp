@@ -531,6 +531,67 @@ TEST(Strips, CutsABlockWithAStreetOnOneSideOnlyThere) {
     EXPECT_EQ(LotsTileTheirBlocks(layout), 1U);
 }
 
+// A new width of one side never changes another side: a south street wider than the others gives
+// its side Lots of 12 m, and the other sides keep their Lots, front for front.
+TEST(Strips, ChangesNoOtherSideWithTheWidthOfOne) {
+    const std::optional<RuleFile> same = Gruenderzeit();
+    const std::optional<RuleFile> southNarrower = TenementsWith(
+        "technique = \"strips\"\n"
+        "width = [ { when = \"street.width > 17\", do = 12 }, { do = \"tenement_width\" } ]\n"
+        "corner_width = \"1.15 * tenement_width\"\nvary = 14\nrun = 4\ndepth = 60\n"
+        "short_side_depth = 30\nleftover = \"green\"");
+    ASSERT_TRUE(same.has_value());
+    ASSERT_TRUE(southNarrower.has_value());
+    // The Block of RectangleBlock(140, 84), but its south street is 18 m wide, the others 16 m.
+    const double widthM = 140.0;
+    const double depthM = 84.0;
+    const double eastM = widthM + (2.0 * kHalfWidthM);
+    const double northM = depthM + (2.0 * kHalfWidthM);
+    const double southM = kHalfWidthM - 9.0;
+    const auto street = [](GridPoint from, GridPoint to, double halfWidthM) {
+        return Street{.mCentreLine = {from, to}, .mHalfWidthGu = MetresToGu(halfWidthM)};
+    };
+    const Layout uncut =
+        OneDistrict(kGruenderzeit, "tenements",
+                    {AtM(0.0, southM), AtM(eastM, southM), AtM(eastM, northM), AtM(0.0, northM)},
+                    {street(AtM(0.0, southM), AtM(eastM, southM), 9.0),
+                     street(AtM(eastM, southM), AtM(eastM, northM), kHalfWidthM),
+                     street(AtM(eastM, northM), AtM(0.0, northM), kHalfWidthM),
+                     street(AtM(0.0, northM), AtM(0.0, southM), kHalfWidthM)});
+    ASSERT_EQ(uncut.mBlocks.size(), 1U);
+    std::array<Layout, 2> cut = {uncut, uncut};
+    ASSERT_TRUE(Cut(cut[0], *same));
+    ASSERT_TRUE(Cut(cut[1], *southNarrower));
+    ExpectNoMistake(cut[1]);
+    const std::optional<Rings> reach = StreetReach(uncut);
+    ASSERT_TRUE(reach.has_value());
+    std::array<OnSides, 2> sorted = {SortBySide(cut[0], widthM, depthM),
+                                     SortBySide(cut[1], widthM, depthM)};
+    EXPECT_EQ(sorted[0].mCorners.size(), 4U);
+    EXPECT_EQ(sorted[1].mCorners.size(), 4U);
+    const auto south = static_cast<std::size_t>(Side::South);
+    EXPECT_EQ(sorted[0].mAlong[south].size(), 5U);
+    EXPECT_EQ(sorted[1].mAlong[south].size(), 8U);
+    for (const Side side : {Side::East, Side::North, Side::West}) {
+        SCOPED_TRACE(static_cast<int>(side));
+        const auto fronts = [&](const OnSides& lots) {
+            std::vector<double> frontsM;
+            for (const Lot* lot : lots.mAlong[static_cast<std::size_t>(side)]) {
+                frontsM.push_back(FrontOnM(*lot, *reach, side, widthM, depthM));
+            }
+            std::ranges::sort(frontsM);
+            return frontsM;
+        };
+        const std::vector<double> before = fronts(sorted[0]);
+        const std::vector<double> after = fronts(sorted[1]);
+        EXPECT_FALSE(before.empty());
+        ASSERT_EQ(before.size(), after.size());
+        for (std::size_t i = 0; i < before.size(); ++i) {
+            EXPECT_NEAR(before[i], after[i], kSlackM);
+        }
+    }
+}
+
 // On nets 1 to 10, every District Kind of the Gründerzeit gets Lots that CheckLayout finds no
 // mistake in, whose rings are simple, which don't overlap, and which cover their Blocks with the
 // leftover; also with the Slider of its width at both ends.
