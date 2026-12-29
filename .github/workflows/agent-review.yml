@@ -186,6 +186,17 @@ jobs:
           OUTPUT_DIR: ${{ runner.temp }}
         run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/review/review.ts
 
+      - name: Return to the branch
+        # The agent may have gone back to an older commit and stayed there, so that HEAD no
+        # longer has its fixes. They are still on the branch: return to it. Commits it made
+        # beside the branch are not on it, so then HEAD stays where it is. This is a step of its
+        # own because the next one holds the token, and a checkout can run a hook.
+        run: |
+          set -euo pipefail
+          if git merge-base --is-ancestor HEAD "$BRANCH"; then
+            git checkout "$BRANCH"
+          fi
+
       - name: Push the review's fixes
         id: push
         env:
