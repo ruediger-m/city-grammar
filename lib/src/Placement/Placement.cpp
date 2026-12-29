@@ -12,9 +12,9 @@
 #include "Layout/LotsFacts.hpp"
 #include "Layout/Rounding.hpp"
 #include "Layout/StreetLand.hpp"
-#include "Placement/Courtyards.hpp"
 #include "Placement/JoinLand.hpp"
 #include "Placement/LotFrame.hpp"
+#include "Placement/SharedCourtyards.hpp"
 #include "Rules/BuildingValues.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/Facts.hpp"
@@ -1982,11 +1982,11 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     // The shared courtyard of the Contemporary Era, laid out once the buildings stand.
     if (wholeBlock && !theLot.mAmenity.has_value() && !placement.mFootprints.empty() &&
         CutsWholeBlocks(*kind)) {
-        AddCourtyard(placement, CourtyardSite{.mLot = lot,
-                                              .mBlock = theLot.mBlock,
-                                              .mArea = theLot.mArea,
-                                              .mStreetEdges = streets,
-                                              .mSeed = settings.mSeed});
+        AddSharedCourtyard(placement, SharedCourtyardSite{.mLot = lot,
+                                                          .mBlock = theLot.mBlock,
+                                                          .mArea = theLot.mArea,
+                                                          .mStreetEdges = streets,
+                                                          .mSeed = settings.mSeed});
     }
     return placement;
 }

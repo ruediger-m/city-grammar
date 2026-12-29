@@ -90,6 +90,10 @@ _Avoid_: Special building, public place, facility
 The land of a **Lot** or **Block** that no building stands on: green, courtyard, playground, garden or square, and the lines of walls.
 _Avoid_: Free space, yard, unbuilt area
 
+**Shared courtyard**:
+The land inside a **Contemporary** **Block** that stays whole as one **Lot**, which all its buildings share: a lawn with trees, footpaths from the gaps in the edge, and a playground where one fits. On its own, "courtyard" means the kind of **Open land** behind or between the buildings of a Lot, as the **Shape** `Courtyard` makes it. A Shared courtyard has none of that kind: its land is green and playground.
+_Avoid_: Courtyard (on its own), court, inner yard
+
 **Footprint**:
 The outline of a building on the ground, together with its storeys, eaves height, roof type and shared walls.
 _Avoid_: Base, building outline

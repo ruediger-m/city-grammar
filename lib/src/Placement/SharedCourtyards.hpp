@@ -34,7 +34,7 @@ inline constexpr double kFootpathFromCornerM = 6.0;
 inline constexpr double kFootpathFromBuildingM = 2.5;
 /// How far the start of a footpath keeps from the start of every other, in metres.
 inline constexpr double kFootpathApartM = 32.0;
-/// The most footpaths a courtyard has.
+/// The most footpaths a shared courtyard has.
 inline constexpr std::size_t kMostFootpaths = 4;
 
 /// The area of a Block for each tree that is tried, in square metres, and how many times each is.
@@ -47,12 +47,13 @@ inline constexpr double kTreeFromBuildingM = 4.0;
 inline constexpr double kTreeFromPlaygroundM = 2.0;
 inline constexpr double kTreeFromFootpathM = 2.6;
 inline constexpr double kTreeFromTreeM = 6.0;
-/// The smallest and the largest crown radius of a tree of a courtyard, in metres.
-inline constexpr double kCourtyardCrownMinM = 2.2;
-inline constexpr double kCourtyardCrownMaxM = 3.4;
+/// The smallest and the largest crown radius of a tree of a shared courtyard, in metres.
+inline constexpr double kSharedCourtyardCrownMinM = 2.2;
+inline constexpr double kSharedCourtyardCrownMaxM = 3.4;
 
-/// The questions whose answers are drawn for each tree of a courtyard (StreamId::Courtyard).
-enum class CourtyardRoll : std::uint8_t {
+/// The questions whose answers are drawn for each tree of a shared courtyard
+/// (StreamId::SharedCourtyard).
+enum class SharedCourtyardRoll : std::uint8_t {
     /// Where it is tried along `across` of the Block's frame.
     Across,
     /// Where it is tried along `back`.
@@ -66,10 +67,10 @@ enum class CourtyardRoll : std::uint8_t {
 /// Whether District Kind `kind` has `whole_block` as the technique of its `lots`, a plain word.
 [[nodiscard]] bool CutsWholeBlocks(const DistrictKind& kind) noexcept;
 
-/// The frame a courtyard is laid out in: that of the outer ring `outline` of its Block, canonical
-/// and counter-clockwise, whose front is its longest side, the first of them when two are as long
-/// (FrameOfEdge). Precondition: `outline` has at least three points.
-[[nodiscard]] LotFrame CourtyardFrame(const Ring& outline) noexcept;
+/// The frame a shared courtyard is laid out in: that of the outer ring `outline` of its Block,
+/// canonical and counter-clockwise, whose front is its longest side, the first of them when two are
+/// as long (FrameOfEdge). Precondition: `outline` has at least three points.
+[[nodiscard]] LotFrame SharedCourtyardFrame(const Ring& outline) noexcept;
 
 /// The playground at the place (`across`, `back`) of the grid of `frame`: the rectangle whose
 /// middle lies kPlaygroundGridM times `across` along `across` and times `back` along `back`, with
@@ -78,8 +79,8 @@ enum class CourtyardRoll : std::uint8_t {
 [[nodiscard]] Ring PlaygroundAt(const LotFrame& frame, std::int64_t across, std::int64_t back,
                                 bool along);
 
-/// Where a courtyard is laid out.
-struct CourtyardSite {
+/// Where a shared courtyard is laid out.
+struct SharedCourtyardSite {
     /// The Lot, a whole Block, by its index in Layout::mLots.
     std::uint32_t mLot = 0;
     /// Its Block, by its index in Layout::mBlocks.
@@ -96,9 +97,9 @@ struct CourtyardSite {
 /// playground out of its green land, and adds the footpaths and the trees.
 ///
 /// The playground, open land of the kind OpenLandKind::Playground and no Amenity, is the first that
-/// fits of the places of the grid of CourtyardFrame (PlaygroundAt), both ways round, the place
-/// whose middle lies nearest the centroid of the Lot first, then the one along `across`, then the
-/// smaller `back`, then the smaller `across`. It fits when it lies wholly on the green land of
+/// fits of the places of the grid of SharedCourtyardFrame (PlaygroundAt), both ways round, the
+/// place whose middle lies nearest the centroid of the Lot first, then the one along `across`, then
+/// the smaller `back`, then the smaller `across`. It fits when it lies wholly on the green land of
 /// `placement`, at least kPlaygroundFromEdgeM from every edge of the Lot and
 /// kPlaygroundFromBuildingM from every building, all decided exactly. It is cut out of the green
 /// piece it lies in, and stands after the green land and the courtyards in the open land. When none
@@ -121,13 +122,13 @@ struct CourtyardSite {
 /// when it lies inside the green land, at least kTreeFromEdgeM from every edge of the Lot,
 /// kTreeFromBuildingM from every building, kTreeFromPlaygroundM from the playground,
 /// kTreeFromFootpathM from the centre line of every footpath and kTreeFromTreeM from every tree
-/// before it, all exactly. Its crown radius lies from kCourtyardCrownMinM to kCourtyardCrownMaxM,
-/// and it has either model, half each. Every random value comes from Hash with the seed,
-/// StreamId::Courtyard, the Block, the number of the tree, the number of its try and a
-/// CourtyardRoll.
+/// before it, all exactly. Its crown radius lies from kSharedCourtyardCrownMinM to
+/// kSharedCourtyardCrownMaxM, and it has either model, half each. Every random value comes from
+/// Hash with the seed, StreamId::SharedCourtyard, the Block, the number of the tree, the number of
+/// its try and a SharedCourtyardRoll.
 ///
 /// Changes nothing else of `placement`. Preconditions: `site.mArea` is the area of the Lot that
 /// `placement` was made for, and every point lies within the grid limit.
-void AddCourtyard(LotPlacement& placement, const CourtyardSite& site);
+void AddSharedCourtyard(LotPlacement& placement, const SharedCourtyardSite& site);
 
 } // namespace CityGrammar::Detail

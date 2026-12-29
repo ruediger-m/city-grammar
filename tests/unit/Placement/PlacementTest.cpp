@@ -1269,7 +1269,7 @@ TEST(Placement, BuildsARingAroundAWholeBlockWithoutGapsAtTheCornersOrOverlaps) {
             EXPECT_EQ(holding, 1U) << seed;
         }
         // The rest, 72 x 48 m, stays green, but for the playground of its shared courtyard, which
-        // is cut out of it (Placement/Courtyards.hpp).
+        // is cut out of it (Placement/SharedCourtyards.hpp).
         const std::vector<OpenLand> green = OfKind(placed, OpenLandKind::Green);
         ASSERT_EQ(green.size(), 1U) << seed;
         const std::vector<OpenLand> playground = OfKind(placed, OpenLandKind::Playground);

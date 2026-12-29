@@ -96,8 +96,6 @@ target_sources(
         src/Layout/StreetLand.hpp
         src/Lots/Lots.cpp
         src/Lots/Lots.hpp
-        src/Placement/Courtyards.cpp
-        src/Placement/Courtyards.hpp
         src/Placement/DistrictPlacement.cpp
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
@@ -106,6 +104,8 @@ target_sources(
         src/Placement/LotFrame.hpp
         src/Placement/Placement.cpp
         src/Placement/Placement.hpp
+        src/Placement/SharedCourtyards.cpp
+        src/Placement/SharedCourtyards.hpp
         src/Plan/DrawLayout.cpp
         src/Plan/DrawLayout.hpp
         src/Plan/Legend.cpp

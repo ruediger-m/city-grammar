@@ -17,7 +17,7 @@
 
 // A Layout made by hand for the tests of the shared courtyards of the Contemporary Era, in metres:
 // one District with one Block that stays whole as one Lot, and the streets around it.
-namespace CourtyardBlocks {
+namespace SharedCourtyardBlocks {
 
 using CityGrammar::Detail::Block;
 using CityGrammar::Detail::District;
@@ -147,4 +147,4 @@ inline std::pair<std::string_view, std::string> InnerCityPattern(std::string_vie
                 "%: one_side_open | " + share("two_angles") + "%: two_angles\""};
 }
 
-} // namespace CourtyardBlocks
+} // namespace SharedCourtyardBlocks

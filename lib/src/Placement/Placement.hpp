@@ -52,9 +52,9 @@ struct LotPlacement {
     std::vector<OpenLand> mOpenLand = {};
     /// The lines of the walls.
     std::vector<WallLine> mWalls = {};
-    /// The trees of a shared courtyard (AddCourtyard).
+    /// The trees of a shared courtyard (AddSharedCourtyard).
     std::vector<Tree> mTrees = {};
-    /// The footpaths of a shared courtyard (AddCourtyard).
+    /// The footpaths of a shared courtyard (AddSharedCourtyard).
     std::vector<Footpath> mFootpaths = {};
 };
 
@@ -152,8 +152,9 @@ struct LotPlacement {
 /// whose District Kind has `whole_block` as the technique of its `lots` (CutsWholeBlocks), gets a
 /// shared courtyard once its buildings stand, as in the Contemporary Era: a playground cut out of
 /// its green land, footpaths from its edges at a street to the playground, and trees, in
-/// LotPlacement::mTrees and LotPlacement::mFootpaths (AddCourtyard in Placement/Courtyards.hpp). No
-/// rule of the Rule File says anything about it, and no other Lot gets one.
+/// LotPlacement::mTrees and LotPlacement::mFootpaths (AddSharedCourtyard in
+/// Placement/SharedCourtyards.hpp). No rule of the Rule File says anything about it, and no other
+/// Lot gets one.
 ///
 /// A Lot with no edge at a street, or whose District Kind has no rule `Lot`, stays green as a
 /// whole. When Clipper2 fails, which on the grid is our bug, the piece it worked on is left out,

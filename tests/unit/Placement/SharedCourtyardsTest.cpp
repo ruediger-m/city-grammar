@@ -1,6 +1,5 @@
-#include "Placement/Courtyards.hpp"
+#include "Placement/SharedCourtyards.hpp"
 
-#include "CourtyardBlocks.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Int128.hpp"
@@ -14,6 +13,7 @@
 #include "Placement/Placement.hpp"
 #include "Plan/DrawLayout.hpp"
 #include "Rules/RuleFile.hpp"
+#include "SharedCourtyardBlocks.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Plan.hpp>
@@ -43,14 +43,12 @@ using CityGrammar::RasterisePlan;
 using CityGrammar::Result;
 using CityGrammar::Rgba8;
 using CityGrammar::ThreadPool;
-using CityGrammar::Detail::AddCourtyard;
+using CityGrammar::Detail::AddSharedCourtyard;
 using CityGrammar::Detail::Boolean;
 using CityGrammar::Detail::BooleanAreas;
 using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::Centroid;
 using CityGrammar::Detail::CheckLayout;
-using CityGrammar::Detail::CourtyardFrame;
-using CityGrammar::Detail::CourtyardSite;
 using CityGrammar::Detail::CutsWholeBlocks;
 using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::DrawLayout;
@@ -77,23 +75,25 @@ using CityGrammar::Detail::RingSide;
 using CityGrammar::Detail::RingsNearer;
 using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::SegmentsNearer;
+using CityGrammar::Detail::SharedCourtyardFrame;
+using CityGrammar::Detail::SharedCourtyardSite;
 using CityGrammar::Detail::SquaredLength;
 using CityGrammar::Detail::StreetEdges;
 using CityGrammar::Detail::StreetReach;
 using CityGrammar::Detail::Tree;
 using CityGrammar::Detail::TwiceSignedArea;
-using CourtyardBlocks::ApartmentsPattern;
-using CourtyardBlocks::BlockSpec;
-using CourtyardBlocks::ChangedRules;
-using CourtyardBlocks::InnerCityPattern;
-using CourtyardBlocks::MakeBlock;
 using HandMadeLots::AtM;
 using HandMadeLots::RectangleM;
+using SharedCourtyardBlocks::ApartmentsPattern;
+using SharedCourtyardBlocks::BlockSpec;
+using SharedCourtyardBlocks::ChangedRules;
+using SharedCourtyardBlocks::InnerCityPattern;
+using SharedCourtyardBlocks::MakeBlock;
 
 namespace {
 
-// The numbers of the ticket, written out here rather than taken from Placement/Courtyards.hpp, so
-// that a wrong one there shows.
+// The numbers of the ticket, written out here rather than taken from
+// Placement/SharedCourtyards.hpp, so that a wrong one there shows.
 constexpr double kPlaygroundFromBuildingM = 3.0;
 constexpr double kPlaygroundFromEdgeM = 8.0;
 constexpr double kPlaygroundGridM = 4.0;
@@ -107,8 +107,8 @@ constexpr double kTreeFromBuildingM = 4.0;
 constexpr double kTreeFromPlaygroundM = 2.0;
 constexpr double kTreeFromFootpathM = 2.6;
 constexpr double kTreeFromTreeM = 6.0;
-constexpr double kCourtyardCrownMinM = 2.2;
-constexpr double kCourtyardCrownMaxM = 3.4;
+constexpr double kSharedCourtyardCrownMinM = 2.2;
+constexpr double kSharedCourtyardCrownMaxM = 3.4;
 
 PlacementSettings Settings(std::uint64_t seed) {
     return PlacementSettings{
@@ -172,7 +172,7 @@ PlanImage SideBySide(std::span<const PlanImage> images) {
 
 } // namespace
 
-TEST(Courtyards, DrawsAPlanOfEachPatternOfTheApartmentsAndTheInnerCity) {
+TEST(SharedCourtyards, DrawsAPlanOfEachPatternOfTheApartmentsAndTheInnerCity) {
     struct Kind {
         std::string_view mName;
         double mWidthM;
@@ -210,7 +210,7 @@ TEST(Courtyards, DrawsAPlanOfEachPatternOfTheApartmentsAndTheInnerCity) {
         }
         const Result<std::vector<std::uint8_t>> png = EncodePng(SideBySide(images));
         ASSERT_TRUE(png.has_value());
-        std::ofstream out(std::string(CITY_GRAMMAR_TEST_OUTPUT "/courtyards-") +
+        std::ofstream out(std::string(CITY_GRAMMAR_TEST_OUTPUT "/shared-courtyards-") +
                               std::string(kind.mName) + ".png",
                           std::ios::binary);
         out.write(reinterpret_cast<const char*>(png->data()),
@@ -290,7 +290,7 @@ Rings RingsOfKind(const Layout& layout, OpenLandKind kind) {
     return rings;
 }
 
-// InsideArea, NearerEdges and NearerRegion answer the questions of Placement/Courtyards.cpp
+// InsideArea, NearerEdges and NearerRegion answer the questions of Placement/SharedCourtyards.cpp
 // again, written here rather than taken from there, so that a mistake there shows.
 
 // Whether `point` lies inside the area `area`, an outer ring and its holes, on no edge.
@@ -355,7 +355,7 @@ Int128 TwiceOpenLand(const Layout& layout) {
     return sum;
 }
 
-// What CheckCourtyard found, to show that its checks ran.
+// What CheckSharedCourtyard found, to show that its checks ran.
 struct Seen {
     std::size_t mBlocks = 0;
     std::size_t mPlaygrounds = 0;
@@ -364,8 +364,8 @@ struct Seen {
 };
 
 // Checks the shared courtyard of Block 0 of `after` against `before`, the same Layout placed
-// without shared courtyards, as Placement/Courtyards.hpp says.
-void CheckCourtyard(const Layout& before, const Layout& after, Seen& seen) {
+// without shared courtyards, as Placement/SharedCourtyards.hpp says.
+void CheckSharedCourtyard(const Layout& before, const Layout& after, Seen& seen) {
     ++seen.mBlocks;
     EXPECT_TRUE(CheckLayout(after).empty());
     // No Footprint changes, nor anything else that was there.
@@ -460,8 +460,8 @@ void CheckCourtyard(const Layout& before, const Layout& after, Seen& seen) {
         ++seen.mTrees;
         const Tree& tree = after.mTrees[i];
         const GridPoint& place = tree.mPlace;
-        EXPECT_GE(tree.mCrownRadiusGu, MetresToGu(kCourtyardCrownMinM)) << i;
-        EXPECT_LE(tree.mCrownRadiusGu, MetresToGu(kCourtyardCrownMaxM)) << i;
+        EXPECT_GE(tree.mCrownRadiusGu, MetresToGu(kSharedCourtyardCrownMinM)) << i;
+        EXPECT_LE(tree.mCrownRadiusGu, MetresToGu(kSharedCourtyardCrownMaxM)) << i;
         EXPECT_TRUE(std::ranges::any_of(green, [&](const OpenLand* land) {
             return InsideArea(land->mArea, place);
         })) << i;
@@ -492,7 +492,7 @@ void CheckCourtyard(const Layout& before, const Layout& after, Seen& seen) {
 
 } // namespace
 
-TEST(Courtyards, KeepsEveryDistanceOnBlocksOfBothDistrictKindsAndThreeSizes) {
+TEST(SharedCourtyards, KeepsEveryDistanceOnBlocksOfBothDistrictKindsAndThreeSizes) {
     const std::optional<Files> files = ReadFiles();
     ASSERT_TRUE(files.has_value());
     Seen seen;
@@ -503,7 +503,7 @@ TEST(Courtyards, KeepsEveryDistanceOnBlocksOfBothDistrictKindsAndThreeSizes) {
             const std::optional<Layout> before = Placed(spec, files->mWithout, seed);
             const std::optional<Layout> after = Placed(spec, files->mWith, seed);
             ASSERT_TRUE(before.has_value() && after.has_value());
-            ASSERT_NO_FATAL_FAILURE(CheckCourtyard(*before, *after, seen));
+            ASSERT_NO_FATAL_FAILURE(CheckSharedCourtyard(*before, *after, seen));
         }
     }
     EXPECT_EQ(seen.mBlocks, Blocks().size() * kSeeds);
@@ -513,7 +513,7 @@ TEST(Courtyards, KeepsEveryDistanceOnBlocksOfBothDistrictKindsAndThreeSizes) {
     EXPECT_GT(seen.mTrees, 10 * seen.mBlocks);
 }
 
-TEST(Courtyards, PutsAPlaygroundOnEveryBlockOf100By76MetresWhereOneFitsOnTheGrid) {
+TEST(SharedCourtyards, PutsAPlaygroundOnEveryBlockOf100By76MetresWhereOneFitsOnTheGrid) {
     const std::optional<Files> files = ReadFiles();
     ASSERT_TRUE(files.has_value());
     std::size_t fitting = 0;
@@ -530,9 +530,9 @@ TEST(Courtyards, PutsAPlaygroundOnEveryBlockOf100By76MetresWhereOneFitsOnTheGrid
             ASSERT_TRUE(before.has_value() && after.has_value());
             ++tried;
             // Every place of the grid over the whole frame and beyond, both ways round, in the
-            // order Placement/Courtyards.hpp gives: nearest the centroid first.
+            // order Placement/SharedCourtyards.hpp gives: nearest the centroid first.
             const Rings& block = before->mBlocks[0].mArea;
-            const LotFrame frame = CourtyardFrame(block.front());
+            const LotFrame frame = SharedCourtyardFrame(block.front());
             const std::optional<GridPoint> centroid = Centroid(block);
             ASSERT_TRUE(centroid.has_value());
             std::vector<std::tuple<std::uint64_t, int, std::int64_t, std::int64_t>> places;
@@ -575,7 +575,7 @@ TEST(Courtyards, PutsAPlaygroundOnEveryBlockOf100By76MetresWhereOneFitsOnTheGrid
     EXPECT_GT(fitting, tried / 2);
 }
 
-TEST(Courtyards, GivesTheSameLayoutWithOneAndWithEightThreads) {
+TEST(SharedCourtyards, GivesTheSameLayoutWithOneAndWithEightThreads) {
     const std::optional<Files> files = ReadFiles();
     ASSERT_TRUE(files.has_value());
     ThreadPool one(1);
@@ -595,7 +595,7 @@ TEST(Courtyards, GivesTheSameLayoutWithOneAndWithEightThreads) {
     EXPECT_GT(trees, 0U);
 }
 
-TEST(Courtyards, GivesABlockWhereNothingFitsNothingAndNoMistake) {
+TEST(SharedCourtyards, GivesABlockWhereNothingFitsNothingAndNoMistake) {
     // The inner city with a ring of buildings 14 m deep, each taking the shape of its land, which
     // leaves 6 x 6 or 8 x 4 m in the middle: too small for a playground, and everywhere nearer
     // than 4 m to a building, so there is no room for a tree either.
@@ -621,7 +621,7 @@ TEST(Courtyards, GivesABlockWhereNothingFitsNothingAndNoMistake) {
     }
 }
 
-TEST(Courtyards, LaysOutCourtyardsOnlyWhereTheLotsOfADistrictKindAreWholeBlocks) {
+TEST(SharedCourtyards, LaysOutSharedCourtyardsOnlyWhereTheLotsOfADistrictKindAreWholeBlocks) {
     const std::optional<Files> files = ReadFiles();
     ASSERT_TRUE(files.has_value());
     std::vector<std::string> cutting;
@@ -638,10 +638,10 @@ TEST(Courtyards, LaysOutCourtyardsOnlyWhereTheLotsOfADistrictKindAreWholeBlocks)
 
 namespace {
 
-// The courtyard that AddCourtyard lays out on a hand-made Block of 100 x 76 m with streets all
-// round and one building in its north-east corner, whose open land is green but for `strip`, a
-// square along its south side, when it has one.
-std::optional<LotPlacement> HandMadeCourtyard(const std::optional<Ring>& strip) {
+// The shared courtyard that AddSharedCourtyard lays out on a hand-made Block of 100 x 76 m with
+// streets all round and one building in its north-east corner, whose open land is green but for
+// `strip`, a square along its south side, when it has one.
+std::optional<LotPlacement> HandMadeSharedCourtyard(const std::optional<Ring>& strip) {
     const Ring outline = RectangleM(0.0, 0.0, 100.0, 76.0);
     const Ring building = RectangleM(70.0, 50.0, 100.0, 76.0);
     Rings cutOut = {building};
@@ -665,21 +665,23 @@ std::optional<LotPlacement> HandMadeCourtyard(const std::optional<Ring>& strip) 
     }
     const Rings area = {outline};
     const std::array<std::size_t, 4> streets = {0, 1, 2, 3};
-    AddCourtyard(placement, CourtyardSite{.mArea = area, .mStreetEdges = streets, .mSeed = 1});
+    AddSharedCourtyard(placement,
+                       SharedCourtyardSite{.mArea = area, .mStreetEdges = streets, .mSeed = 1});
     return placement;
 }
 
 } // namespace
 
-TEST(Courtyards, LeadsNoFootpathAcrossOpenLandThatIsNotGreen) {
-    // All green, the courtyard has a footpath from the south side, so the square there matters.
-    const std::optional<LotPlacement> green = HandMadeCourtyard(std::nullopt);
+TEST(SharedCourtyards, LeadsNoFootpathAcrossOpenLandThatIsNotGreen) {
+    // All green, the shared courtyard has a footpath from the south side, so the square there
+    // matters.
+    const std::optional<LotPlacement> green = HandMadeSharedCourtyard(std::nullopt);
     ASSERT_TRUE(green.has_value());
     EXPECT_TRUE(std::ranges::any_of(green->mFootpaths, [](const Footpath& footpath) {
         return footpath.mCentreLine.front().mNorth == 0;
     }));
     const Ring strip = RectangleM(0.0, 0.0, 100.0, 12.0);
-    const std::optional<LotPlacement> paved = HandMadeCourtyard(strip);
+    const std::optional<LotPlacement> paved = HandMadeSharedCourtyard(strip);
     ASSERT_TRUE(paved.has_value());
     EXPECT_FALSE(paved->mFootpaths.empty());
     for (const Footpath& footpath : paved->mFootpaths) {
@@ -688,7 +690,7 @@ TEST(Courtyards, LeadsNoFootpathAcrossOpenLandThatIsNotGreen) {
     }
 }
 
-TEST(Courtyards, LeadsNoFootpathOutOfABlockWithAnInwardCornerOrAcrossItsHole) {
+TEST(SharedCourtyards, LeadsNoFootpathOutOfABlockWithAnInwardCornerOrAcrossItsHole) {
     // An L with streets along its south side, edge 0, and along the side that runs north from its
     // inward corner, edge 3, and a building that pushes the playground east of that side: the
     // straight line from anywhere on edge 3 to the playground runs outside the Block.
@@ -723,9 +725,9 @@ TEST(Courtyards, LeadsNoFootpathOutOfABlockWithAnInwardCornerOrAcrossItsHole) {
             placement.mOpenLand.push_back(
                 OpenLand{.mKind = OpenLandKind::Green, .mLot = 0, .mArea = piece});
         }
-        AddCourtyard(
-            placement,
-            CourtyardSite{.mArea = each.mArea, .mStreetEdges = each.mStreetEdges, .mSeed = 1});
+        AddSharedCourtyard(placement, SharedCourtyardSite{.mArea = each.mArea,
+                                                          .mStreetEdges = each.mStreetEdges,
+                                                          .mSeed = 1});
         // There are footpaths left, and each touches only the edge it starts on.
         EXPECT_FALSE(placement.mFootpaths.empty());
         for (const Footpath& footpath : placement.mFootpaths) {

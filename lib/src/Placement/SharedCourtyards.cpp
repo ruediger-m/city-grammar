@@ -1,4 +1,4 @@
-#include "Placement/Courtyards.hpp"
+#include "Placement/SharedCourtyards.hpp"
 
 #include "Basics/Hash.hpp"
 #include "Geometry/Bounds.hpp"
@@ -192,8 +192,9 @@ std::vector<const Rings*> GreenOf(const LotPlacement& placement) {
     return green;
 }
 
-// Whether the playground `ring` fits on `area`, among `buildings`, on `green`, as AddCourtyard
-// says: the cheap questions first, Clipper2 last. `middle` is its middle, rounded to the grid.
+// Whether the playground `ring` fits on `area`, among `buildings`, on `green`, as
+// AddSharedCourtyard says: the cheap questions first, Clipper2 last. `middle` is its middle,
+// rounded to the grid.
 bool PlaygroundFits(const Ring& ring, const GridPoint& middle, std::span<const Ring> area,
                     std::span<const BoundedBuilding> buildings,
                     std::span<const Rings* const> green) {
@@ -281,7 +282,8 @@ bool PlaygroundFits(const Ring& ring, const GridPoint& middle, std::span<const R
     return common.has_value() && TwiceSignedArea(*common) == TwiceSignedArea(ring);
 }
 
-// The first place of the grid of `frame` where a playground fits, as AddCourtyard says, or none.
+// The first place of the grid of `frame` where a playground fits, as AddSharedCourtyard says, or
+// none.
 std::optional<Playground> FindPlayground(const LotFrame& frame, std::span<const Ring> area,
                                          std::span<const BoundedBuilding> buildings,
                                          std::span<const Rings* const> green) {
@@ -322,8 +324,9 @@ std::optional<Playground> FindPlayground(const LotFrame& frame, std::span<const 
 
 // `placement`'s open land with `playground` cut out of its green land and added after the green
 // land and the courtyards, or none when Clipper2 fails, which on the grid is our bug.
-std::optional<std::vector<OpenLand>>
-CutPlayground(const LotPlacement& placement, const Ring& playground, const CourtyardSite& site) {
+std::optional<std::vector<OpenLand>> CutPlayground(const LotPlacement& placement,
+                                                   const Ring& playground,
+                                                   const SharedCourtyardSite& site) {
     const Bounds bounds = BoundsOf(playground);
     std::vector<OpenLand> open;
     std::size_t after = 0;
@@ -355,8 +358,8 @@ CutPlayground(const LotPlacement& placement, const Ring& playground, const Court
     return open;
 }
 
-// The footpaths from the edges of `site` at a street to `playground`, as AddCourtyard says.
-std::vector<Footpath> FindFootpaths(const LotFrame& frame, const CourtyardSite& site,
+// The footpaths from the edges of `site` at a street to `playground`, as AddSharedCourtyard says.
+std::vector<Footpath> FindFootpaths(const LotFrame& frame, const SharedCourtyardSite& site,
                                     const Playground& playground,
                                     std::span<const BoundedBuilding> buildings,
                                     std::span<const OpenLand> openLand) {
@@ -457,8 +460,8 @@ std::vector<Footpath> FindFootpaths(const LotFrame& frame, const CourtyardSite& 
     return taken;
 }
 
-// The trees of `site`, as AddCourtyard says.
-std::vector<Tree> FindTrees(const LotFrame& frame, const CourtyardSite& site,
+// The trees of `site`, as AddSharedCourtyard says.
+std::vector<Tree> FindTrees(const LotFrame& frame, const SharedCourtyardSite& site,
                             const LotPlacement& placement,
                             std::span<const BoundedBuilding> buildings,
                             const std::optional<Playground>& playground) {
@@ -477,17 +480,17 @@ std::vector<Tree> FindTrees(const LotFrame& frame, const CourtyardSite& site,
     const std::int64_t footpathGu = MetresToGu(kTreeFromFootpathM);
     const std::int64_t treeGu = MetresToGu(kTreeFromTreeM);
     const auto squaredTreeGu = static_cast<std::uint64_t>(treeGu * treeGu);
-    const HashPrefix hash(site.mSeed, StreamId::Courtyard, site.mBlock);
-    const auto draw = [&hash](std::size_t tree, std::size_t attempt, CourtyardRoll roll) {
+    const HashPrefix hash(site.mSeed, StreamId::SharedCourtyard, site.mBlock);
+    const auto draw = [&hash](std::size_t tree, std::size_t attempt, SharedCourtyardRoll roll) {
         return ToUnitDouble(hash.Hash(tree, attempt, static_cast<std::uint32_t>(roll)));
     };
     std::vector<Tree> trees;
     for (std::size_t tree = 0; tree < wanted; ++tree) {
         for (std::size_t attempt = 0; attempt < kTriesPerTree; ++attempt) {
             const GridPoint place = frame.ToGrid(
-                frame.mLeftM + (draw(tree, attempt, CourtyardRoll::Across) * frame.WidthM()),
-                frame.mFrontM +
-                    (draw(tree, attempt, CourtyardRoll::Back) * (frame.mBackM - frame.mFrontM)));
+                frame.mLeftM + (draw(tree, attempt, SharedCourtyardRoll::Across) * frame.WidthM()),
+                frame.mFrontM + (draw(tree, attempt, SharedCourtyardRoll::Back) *
+                                 (frame.mBackM - frame.mFrontM)));
             // The cheapest questions first.
             const bool stands =
                 std::ranges::all_of(trees,
@@ -509,12 +512,12 @@ std::vector<Tree> FindTrees(const LotFrame& frame, const CourtyardSite& site,
             if (!stands) {
                 continue;
             }
-            const double radiusM =
-                kCourtyardCrownMinM + (draw(tree, attempt, CourtyardRoll::CrownRadius) *
-                                       (kCourtyardCrownMaxM - kCourtyardCrownMinM));
+            const double radiusM = kSharedCourtyardCrownMinM +
+                                   (draw(tree, attempt, SharedCourtyardRoll::CrownRadius) *
+                                    (kSharedCourtyardCrownMaxM - kSharedCourtyardCrownMinM));
             trees.push_back(Tree{.mPlace = place,
                                  .mCrownRadiusGu = MetresToGu(radiusM),
-                                 .mModel = draw(tree, attempt, CourtyardRoll::Model) < 0.5
+                                 .mModel = draw(tree, attempt, SharedCourtyardRoll::Model) < 0.5
                                                ? TreeModel::Light
                                                : TreeModel::Dark});
             break;
@@ -529,7 +532,7 @@ bool CutsWholeBlocks(const DistrictKind& kind) noexcept {
     return PlainWord(CasesOf(kind.mLots, "technique")) == "whole_block";
 }
 
-LotFrame CourtyardFrame(const Ring& outline) noexcept {
+LotFrame SharedCourtyardFrame(const Ring& outline) noexcept {
     return FrameOfEdge(outline, LongestEdge(outline));
 }
 
@@ -537,11 +540,11 @@ Ring PlaygroundAt(const LotFrame& frame, std::int64_t across, std::int64_t back,
     return PlaygroundOf(frame, across, back, along).mRing;
 }
 
-void AddCourtyard(LotPlacement& placement, const CourtyardSite& site) {
+void AddSharedCourtyard(LotPlacement& placement, const SharedCourtyardSite& site) {
     if (site.mArea.empty() || site.mArea.front().size() < 3) {
         return;
     }
-    const LotFrame frame = CourtyardFrame(site.mArea.front());
+    const LotFrame frame = SharedCourtyardFrame(site.mArea.front());
     const std::vector<BoundedBuilding> buildings = BuildingsOf(placement);
     std::optional<Playground> playground;
     {

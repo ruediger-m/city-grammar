@@ -75,8 +75,6 @@ add_executable(
     unit/Lots/LotsTest.cpp
     unit/OriginValuesTest.cpp
     unit/Placement/BentNetPlacementTest.cpp
-    unit/Placement/CourtyardBlocks.hpp
-    unit/Placement/CourtyardsTest.cpp
     unit/Placement/DistrictPlacementTest.cpp
     unit/Placement/HandMadeDistricts.hpp
     unit/Placement/HandMadeLots.hpp
@@ -88,6 +86,8 @@ add_executable(
     unit/Placement/PreIndustrialPlacementTest.cpp
     unit/Placement/RandomLots.hpp
     unit/Placement/RandomLotsTest.cpp
+    unit/Placement/SharedCourtyardBlocks.hpp
+    unit/Placement/SharedCourtyardsTest.cpp
     unit/PlanTest.cpp
     unit/ResultTest.cpp
     unit/Roofs/ProfiledRoofTest.cpp
