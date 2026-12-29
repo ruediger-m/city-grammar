@@ -1346,6 +1346,51 @@ TEST(Lots, RollsTheChoicesOfACornerLotOnItsMainStreet) {
     }
 }
 
+// Corner Lots of 20 m, and Lots of 8 m to 12 m. A Block with streets at its south and east only
+// has one corner, and its south side runs from the end of the front to that corner. When it is
+// 14 m long, the corner Lot takes half of it, and the 7 m left before it, where no Lot fits, too.
+// When it is 18 m long, the 9 m left get a Lot.
+TEST(Lots, GivesTheRestBeforeTheEndOfAFrontToTheCornerLotWhenNoLotFits) {
+    const std::optional<RuleFile> file =
+        GrownTownWith("width = 10\ndepth = 32\nvary = 20\ncorner_width = 20");
+    ASSERT_TRUE(file.has_value());
+    struct SideCase {
+        double mSouthM = 0.0;
+        // Along the south, from west to east.
+        std::vector<double> mFrontsM = {};
+    };
+    for (const SideCase& each : std::array<SideCase, 2>{
+             {{.mSouthM = 14.0, .mFrontsM = {14.0}}, {.mSouthM = 18.0, .mFrontsM = {9.0, 9.0}}}}) {
+        SCOPED_TRACE(each.mSouthM);
+        const double outerM = each.mSouthM + kHalfWidthM;
+        Layout layout =
+            GrownTown({AtM(0.0, 0.0), AtM(outerM, 0.0), AtM(outerM, 108.0), AtM(0.0, 108.0)},
+                      {Street{.mCentreLine = {AtM(0.0, 0.0), AtM(outerM, 0.0), AtM(outerM, 108.0)},
+                              .mHalfWidthGu = MetresToGu(kHalfWidthM)}});
+        ASSERT_EQ(layout.mBlocks.size(), 1U);
+        ASSERT_TRUE(CutAll(layout, *file));
+        const std::optional<Rings> reach = StreetReach(layout);
+        ASSERT_TRUE(reach.has_value());
+        std::vector<std::pair<std::int64_t, double>> south;
+        for (const Lot& lot : layout.mLots) {
+            const double frontM = FrontAlongM(lot, *reach, kHalfWidthM, std::nullopt);
+            if (frontM > 0.0) {
+                south.emplace_back(std::ranges::min(lot.mArea.front(), {}, &GridPoint::mEast).mEast,
+                                   frontM);
+            }
+        }
+        std::ranges::sort(south);
+        ASSERT_EQ(south.size(), each.mFrontsM.size());
+        for (std::size_t i = 0; i < south.size(); ++i) {
+            EXPECT_NEAR(south[i].second, each.mFrontsM[i], kMeasureSlackM) << i;
+        }
+        EXPECT_EQ(CornerLots(layout).size(), 1U);
+        for (const auto& mistake : CheckLayout(layout)) {
+            ADD_FAILURE() << Describe(mistake);
+        }
+    }
+}
+
 // Without `corner_width`, the Lots of net 5 are those from before corner Lots, for each District
 // Kind.
 TEST(Lots, CutsAsBeforeWithoutCornerWidth) {
