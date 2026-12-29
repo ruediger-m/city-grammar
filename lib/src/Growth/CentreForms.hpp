@@ -99,7 +99,7 @@ enum class GrowthRoll : std::uint8_t {
     CrossStreetShift = 28,
     /// Where the market square of a planned town lies: beside which side of the Main Street, and
     /// towards which end of the rows the churchyard follows it, per question.
-    MarketPlace = 29,
+    MarketSquarePlace = 29,
 };
 
 /// A number in [0, 1) for the question `roll` of Phase `phase`, about the element `first`, and

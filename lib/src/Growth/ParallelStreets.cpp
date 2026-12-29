@@ -53,7 +53,7 @@ Unexpected Mistake(std::string message) {
 }
 
 // Where the market square starts and which way the churchyard follows it.
-struct MarketPlace {
+struct MarketSquareStart {
     // The index of the cross street it starts from.
     std::size_t mCrossStreet = 0;
     // +1 when the churchyard follows it towards the end of the rows where x grows, else -1.
@@ -151,12 +151,12 @@ public:
         CITY_GRAMMAR_ASSERT(values.mRows >= 2 && mDepthM > 0.0,
                             "Parallel streets have at least two rows with land between them");
         const std::size_t mainRow = values.mRows / 2;
-        const bool before = RollOf(seed, phase, GrowthRoll::MarketPlace, 0) < 0.5;
+        const bool before = RollOf(seed, phase, GrowthRoll::MarketSquarePlace, 0) < 0.5;
         // The row beside the Main Street that the market square lies against.
         const std::size_t side =
             (before || mainRow + 1 == values.mRows) ? mainRow - 1 : mainRow + 1;
         mStrip = std::min(mainRow, side);
-        mFirstWay = RollOf(seed, phase, GrowthRoll::MarketPlace, 1) < 0.5 ? 1.0 : -1.0;
+        mFirstWay = RollOf(seed, phase, GrowthRoll::MarketSquarePlace, 1) < 0.5 ? 1.0 : -1.0;
     }
 
     [[nodiscard]] bool ClipperFailed() const noexcept { return mClipperFailed; }
@@ -188,7 +188,7 @@ public:
 private:
     // The size laid out with the market square at `place`, its length fitted to its area and the
     // churchyard's to its own; none when it doesn't fit.
-    std::optional<ParallelLand> TryPlace(const RowFrame& frame, const MarketPlace& place,
+    std::optional<ParallelLand> TryPlace(const RowFrame& frame, const MarketSquareStart& place,
                                          double factor) {
         const double laneM = GuToMetres(mLaneGu);
         double marketM = (mValues.mMarketSquareM / mDepthM) + laneM;
@@ -242,7 +242,7 @@ private:
     // The streets, the market square's ring and the churchyard's, with the market square
     // `marketM` long from the cross street of `place` and the churchyard `churchyardM` long after
     // it, both along the rows; none when they don't fit.
-    [[nodiscard]] std::optional<Attempt> Lay(const RowFrame& frame, const MarketPlace& place,
+    [[nodiscard]] std::optional<Attempt> Lay(const RowFrame& frame, const MarketSquareStart& place,
                                              double marketM, double churchyardM) const {
         const std::vector<double>& crossM = frame.CrossM();
         const double startM = crossM[place.mCrossStreet];
