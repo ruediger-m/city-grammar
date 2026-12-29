@@ -7,6 +7,7 @@
 #include "Facades/FacadeShapes.hpp"
 #include "Facades/GablesAndRoof.hpp"
 #include "Facades/Turret.hpp"
+#include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Rules/BuildingLook.hpp"
 #include "Rules/Colours.hpp"
@@ -50,9 +51,11 @@ using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
 using CityGrammar::Detail::FacadeWall;
 using CityGrammar::Detail::FactValues;
+using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::KeyOfPart;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::MeshPiece;
+using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::PieceKind;
 using CityGrammar::Detail::Place;
 using CityGrammar::Detail::RoofKind;
@@ -285,6 +288,41 @@ TEST(WholeBuilding, CutsNothingWhenTheGroundFloorReachesTheEaves) {
                                             {ColourIndex("slate"), 116.0}});
     EXPECT_EQ(made->mMesh.mTriangles.size(),
               CityGrammar::Detail::MakeBuildingMesh(building).mTriangles.size());
+}
+
+TEST(WholeBuilding, CutsNothingWhenRoundingLiftsTheEavesAboveTheGroundFloor) {
+    const std::optional<RuleFile> file = FacadeChecks::ReadBuildings(ColourKeys());
+    ASSERT_TRUE(file.has_value());
+    // A house with one storey, whose eaves the Layout rounds to its grid: 0.2 mm too high.
+    Building building = WholeBuildings::TicketBuilding(1.05);
+    building.mEavesM = GuToMetres(MetresToGu(0.35 + 2.6));
+    ASSERT_GT(building.mEavesM, 0.35 + 2.6);
+    FactValues facts = HouseFacts();
+    facts.Set("building.base_height", 0.35);
+    facts.Set("building.ground_floor_height", 2.6);
+    const Result<WholeBuilding> made =
+        WholeOf(*file, building, facts, LevelOfDetail::WallsAndRoofs);
+    ASSERT_TRUE(made.has_value());
+    // The walls below the eaves are all ground floor, the gables walls.
+    ExpectAreas(AreaByColour(made->mMesh), {{ColourIndex("stone"), 36.0 * building.mEavesM},
+                                            {ColourIndex("ochre"), 33.6},
+                                            {ColourIndex("slate"), 116.0}});
+    EXPECT_EQ(made->mMesh.mTriangles.size(), 14U);
+}
+
+TEST(WholeBuilding, CutsTheWallsFromThreeGridUnitsBelowTheEavesOn) {
+    const Building building = WholeBuildings::TicketBuilding(1.05);
+    const BuildingMesh mesh = CityGrammar::Detail::MakeBuildingMesh(building);
+    BuildingLook look = ExampleWalls::Look();
+    look.mGroundFloorColour = ColourIndex("stone");
+    const auto trianglesWith = [&](std::int64_t belowEavesGu) {
+        const double topM = building.mEavesM - GuToMetres(belowEavesGu);
+        return CityGrammar::Detail::ColourWallsAndRoof(building, mesh, look, topM)
+            .mTriangles.size();
+    };
+    EXPECT_EQ(trianglesWith(0), mesh.mTriangles.size());
+    EXPECT_EQ(trianglesWith(2), mesh.mTriangles.size());
+    EXPECT_GT(trianglesWith(3), mesh.mTriangles.size());
 }
 
 TEST(WholeBuilding, StaysClosedButAtTheBottomOfItsWalls) {
