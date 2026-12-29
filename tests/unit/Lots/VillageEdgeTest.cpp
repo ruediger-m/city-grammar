@@ -1,0 +1,867 @@
+#include "Basics/Hash.hpp"
+#include "Blocks/Blocks.hpp"
+#include "Geometry/Clipper.hpp"
+#include "Geometry/Grid.hpp"
+#include "Geometry/Polygon.hpp"
+#include "Layout/Layout.hpp"
+#include "Layout/LayoutHash.hpp"
+#include "Layout/StreetLand.hpp"
+#include "Lots/Lots.hpp"
+#include "Placement/DistrictPlacement.hpp"
+#include "Placement/Placement.hpp"
+#include "Rules/RuleFile.hpp"
+#include "unit/Lots/LotChecks.hpp"
+#include "unit/Rules/RuleFileChecks.hpp"
+
+#include <CityGrammar/Executor.hpp>
+#include <CityGrammar/Result.hpp>
+#include <CityGrammar/RuleFiles.hpp>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <iostream>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+// The Lots of the village edge, of the shipped rules/contemporary.toml: `strips` by draws, with
+// semi-detached houses and small apartment buildings, and `leftover = "join"`.
+
+using CityGrammar::ErrorCode;
+using CityGrammar::Result;
+using CityGrammar::ThreadPool;
+using CityGrammar::Detail::AddBlocks;
+using CityGrammar::Detail::AddLots;
+using CityGrammar::Detail::BooleanAreas;
+using CityGrammar::Detail::BooleanOperation;
+using CityGrammar::Detail::BuildingPart;
+using CityGrammar::Detail::DivideSide;
+using CityGrammar::Detail::DrawKind;
+using CityGrammar::Detail::DrawValues;
+using CityGrammar::Detail::DropNarrowSingleHouses;
+using CityGrammar::Detail::FindDefect;
+using CityGrammar::Detail::Footprint;
+using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::GuToMetres;
+using CityGrammar::Detail::HashLayout;
+using CityGrammar::Detail::HashPrefix;
+using CityGrammar::Detail::JoinLeftover;
+using CityGrammar::Detail::Layout;
+using CityGrammar::Detail::Lot;
+using CityGrammar::Detail::MetresToGu;
+using CityGrammar::Detail::OpenLand;
+using CityGrammar::Detail::Path;
+using CityGrammar::Detail::PhaseFacts;
+using CityGrammar::Detail::PlaceDistrict;
+using CityGrammar::Detail::PlacementSettings;
+using CityGrammar::Detail::ReadRuleFile;
+using CityGrammar::Detail::Ring;
+using CityGrammar::Detail::Rings;
+using CityGrammar::Detail::RollDraws;
+using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::ScaleDraws;
+using CityGrammar::Detail::ShortenDraws;
+using CityGrammar::Detail::SideDraw;
+using CityGrammar::Detail::StreamId;
+using CityGrammar::Detail::Street;
+using CityGrammar::Detail::StreetReach;
+using LotChecks::AreaSquareM;
+using LotChecks::EdgesAtStreet;
+using LotChecks::ExpectNoMistake;
+using LotChecks::LengthM;
+using LotChecks::LotsTileTheirBlocks;
+using LotChecks::WritePlan;
+
+namespace {
+
+constexpr std::string_view kContemporary = "Contemporary";
+constexpr std::string_view kVillageEdge = "village_edge";
+constexpr std::uint64_t kSeed = 11;
+
+// The streets between the rows of Blocks made by hand are 8 m wide.
+constexpr double kHalfWidthM = 4.0;
+constexpr double kBlockLengthM = 125.0;
+constexpr double kBlockDepthM = 56.0;
+
+// How much a measured length may differ from the cut, in metres, by rounding to the grid.
+constexpr double kSlackM = 0.05;
+
+// The values of the village edge in the shipped file.
+const DrawValues kValues{
+    .mWidthM = 18.0, .mVary = 13.0, .mSemiDetachedM = 10.0, .mSemiDetachedShare = 22.0};
+
+// The `lots` of the village edge in the shipped file.
+constexpr std::string_view kVillageEdgeLots =
+    "[village_edge.lots]\ntechnique = \"strips\"\nwidth = 18   # a single house\ndepth = 28\n"
+    "vary = 13   # percent, for single houses only\n"
+    "semi_detached = 10   # each of the two Lots of a pair of semi-detached houses\n"
+    "semi_detached_share = 22   # the percentage of draws that give a pair of semi-detached "
+    "houses\nsmall_apartment_building = 27\nshort_side_depth = 0   # short sides get no Lots\n"
+    "leftover = \"join\"\n";
+
+GridPoint AtM(double eastM, double northM) {
+    return {.mEast = MetresToGu(eastM), .mNorth = MetresToGu(northM)};
+}
+
+Ring RectangleM(double westM, double southM, double eastM, double northM) {
+    return {AtM(westM, southM), AtM(eastM, southM), AtM(eastM, northM), AtM(westM, northM)};
+}
+
+PhaseFacts Facts() {
+    return PhaseFacts{.mRank = "small_town", .mRegion = "north", .mMainBuildings = 200.0};
+}
+
+// The shipped rules/contemporary.toml, with the `lots` of the village edge replaced by `lots`,
+// when given.
+std::optional<RuleFile> Contemporary(std::string_view lots = {}) {
+    const CityGrammar::BuiltInRuleFile* builtIn = RuleFileChecks::BuiltInOfEra(kContemporary);
+    std::string text = builtIn == nullptr ? std::string{} : std::string(builtIn->mText);
+    if (!lots.empty()) {
+        RuleFileChecks::ReplaceOnce(text, kVillageEdgeLots,
+                                    std::format("[village_edge.lots]\n{}\n", lots));
+    }
+    const Result<RuleFile> read = ReadRuleFile(text);
+    if (!read.has_value()) {
+        ADD_FAILURE() << read.error().mMessage;
+        return std::nullopt;
+    }
+    return read.value();
+}
+
+// A Layout whose last District is of the village edge inside `outline`, with `streets` and its
+// Blocks found. With `older`, a District of an older Phase lies there first.
+Layout VillageEdge(Ring outline, std::vector<Street> streets,
+                   std::optional<Ring> older = std::nullopt) {
+    Layout layout;
+    layout.mPhases.push_back({.mEra = std::string(kContemporary)});
+    if (older.has_value()) {
+        layout.mDistricts.push_back({.mOutline = {std::move(*older)},
+                                     .mEra = std::string(kContemporary),
+                                     .mDistrictKind = "inner_city"});
+        layout.mPhases.push_back({.mEra = std::string(kContemporary)});
+    }
+    layout.mDistricts.push_back({.mOutline = {std::move(outline)},
+                                 .mEra = std::string(kContemporary),
+                                 .mDistrictKind = std::string(kVillageEdge),
+                                 .mPhase = static_cast<std::uint32_t>(layout.mPhases.size() - 1)});
+    layout.mStreets = std::move(streets);
+    AddBlocks(layout, static_cast<std::uint32_t>(layout.mDistricts.size() - 1));
+    layout.mCentre = AtM(-1000.0, -1000.0);
+    return layout;
+}
+
+// `columns` x `rows` Blocks of 125 x `depthM` m, from AtM(kHalfWidthM, kHalfWidthM), with streets
+// 8 m wide all round each, and the District of an older Phase `older`, if there is one.
+Layout Rows(std::size_t columns, std::size_t rows, std::optional<Ring> older = std::nullopt,
+            double depthM = kBlockDepthM) {
+    const double stepEastM = kBlockLengthM + (2.0 * kHalfWidthM);
+    const double stepNorthM = depthM + (2.0 * kHalfWidthM);
+    std::vector<Street> streets;
+    const auto add = [&streets](GridPoint from, GridPoint to) {
+        streets.push_back(
+            Street{.mCentreLine = {from, to}, .mHalfWidthGu = MetresToGu(kHalfWidthM)});
+    };
+    for (std::size_t row = 0; row <= rows; ++row) {
+        for (std::size_t column = 0; column < columns; ++column) {
+            const double northM = static_cast<double>(row) * stepNorthM;
+            add(AtM(static_cast<double>(column) * stepEastM, northM),
+                AtM(static_cast<double>(column + 1) * stepEastM, northM));
+        }
+    }
+    for (std::size_t column = 0; column <= columns; ++column) {
+        for (std::size_t row = 0; row < rows; ++row) {
+            const double eastM = static_cast<double>(column) * stepEastM;
+            add(AtM(eastM, static_cast<double>(row) * stepNorthM),
+                AtM(eastM, static_cast<double>(row + 1) * stepNorthM));
+        }
+    }
+    return VillageEdge(RectangleM(0.0, 0.0, static_cast<double>(columns) * stepEastM,
+                                  static_cast<double>(rows) * stepNorthM),
+                       std::move(streets), std::move(older));
+}
+
+// One Block `lengthM` long and `depthM` deep from AtM(0, kHalfWidthM), with a street only along
+// its south side.
+Layout StreetOnOneSide(double lengthM, double depthM) {
+    return VillageEdge(RectangleM(0.0, 0.0, lengthM, depthM + kHalfWidthM),
+                       {Street{.mCentreLine = {AtM(-20.0, 0.0), AtM(lengthM + 20.0, 0.0)},
+                               .mHalfWidthGu = MetresToGu(kHalfWidthM)}});
+}
+
+// The bent net of BentNet for `net` as a District of the village edge.
+Layout Bent(std::uint64_t net) {
+    return LotChecks::BentDistrict(kContemporary, kVillageEdge, net);
+}
+
+// Cuts the last District of `layout` into Lots, failing the test on a mistake.
+bool Cut(Layout& layout, const RuleFile& file, CityGrammar::Executor* executor = nullptr,
+         std::uint64_t seed = kSeed) {
+    const auto district = static_cast<std::uint32_t>(layout.mDistricts.size() - 1);
+    const Result<void> added = AddLots(layout, district, file, seed, Facts(), executor);
+    if (!added.has_value()) {
+        ADD_FAILURE() << added.error().mMessage;
+        return false;
+    }
+    return true;
+}
+
+// The south and north edge of the Block of a Rows or StreetOnOneSide Layout, in grid units.
+struct LongSides {
+    std::int64_t mSouthGu = 0;
+    std::int64_t mNorthGu = 0;
+};
+
+LongSides LongSidesOf(const Layout& layout, std::uint32_t block) {
+    const Ring& ring = layout.mBlocks[block].mArea.front();
+    const auto [south, north] = std::ranges::minmax(ring, {}, &GridPoint::mNorth);
+    return {.mSouthGu = south.mNorth, .mNorthGu = north.mNorth};
+}
+
+// How long the street edges of `lot` along the line north = `northGu` are together, in metres.
+double FrontAlongM(const Lot& lot, const Rings& reach, std::int64_t northGu) {
+    double frontM = 0.0;
+    for (const auto& [from, to] : EdgesAtStreet(lot.mArea.front(), reach)) {
+        if (std::abs(from.mNorth - northGu) <= 2 && std::abs(to.mNorth - northGu) <= 2) {
+            frontM += LengthM(from, to);
+        }
+    }
+    return frontM;
+}
+
+// A Lot's front along the south or north side of its Block, the longer of them, in metres.
+double FrontM(const Layout& layout, const Lot& lot, const Rings& reach) {
+    const LongSides sides = LongSidesOf(layout, lot.mBlock);
+    return std::max(FrontAlongM(lot, reach, sides.mSouthGu),
+                    FrontAlongM(lot, reach, sides.mNorthGu));
+}
+
+std::size_t Pairs(std::span<const SideDraw> draws) {
+    return static_cast<std::size_t>(
+        std::ranges::count(draws, DrawKind::SemiDetached, &SideDraw::mKind));
+}
+
+double SumM(std::span<const SideDraw> draws) {
+    double sum = 0.0;
+    for (const SideDraw& draw : draws) {
+        sum += draw.mWidthM;
+    }
+    return sum;
+}
+
+} // namespace
+
+// ---- How a side is divided
+
+// Step 1: draws until they reach the side less 7 m, each a pair by its roll, else a single house
+// within `vary`, and the first a small apartment building where the side has one.
+TEST(VillageEdge, DrawsUntilTheSideLessSevenMetresIsReached) {
+    for (std::uint64_t side = 0; side < 200; ++side) {
+        SCOPED_TRACE(side);
+        const HashPrefix prefix(kSeed, StreamId::LotRun, 0U, 0U, side);
+        DrawValues values = kValues;
+        if (side % 2 == 1) {
+            values.mSmallApartmentBuildingM = 27.0;
+        }
+        const std::vector<SideDraw> draws = RollDraws(prefix, 125.0, values);
+        ASSERT_FALSE(draws.empty());
+        EXPECT_GE(SumM(draws), 125.0 - 7.0);
+        EXPECT_LT(SumM(std::span(draws).first(draws.size() - 1)), 125.0 - 7.0);
+        for (std::size_t d = 0; d < draws.size(); ++d) {
+            const SideDraw& draw = draws[d];
+            if (d == 0 && values.mSmallApartmentBuildingM.has_value()) {
+                EXPECT_EQ(draw, (SideDraw{DrawKind::SmallApartmentBuilding, 27.0}));
+                continue;
+            }
+            const bool pair =
+                CityGrammar::Detail::ToUnitDouble(prefix.Hash(
+                    d, static_cast<std::uint8_t>(CityGrammar::Detail::StripRoll::DrawKind))) < 0.22;
+            EXPECT_EQ(draw.mKind, pair ? DrawKind::SemiDetached : DrawKind::SingleHouse);
+            if (pair) {
+                EXPECT_EQ(draw.mWidthM, 20.0);
+            } else {
+                EXPECT_GE(draw.mWidthM, 18.0 * 0.87);
+                EXPECT_LE(draw.mWidthM, 18.0 * 1.13);
+            }
+        }
+    }
+}
+
+// A single house keeps its width when `semi_detached_share` changes.
+TEST(VillageEdge, RollsTheSameWidthsOfSingleHousesWithAnotherShare) {
+    const HashPrefix prefix(kSeed, StreamId::LotRun, 0U, 3U, 1U);
+    DrawValues none = kValues;
+    none.mSemiDetachedShare = 0.0;
+    DrawValues half = kValues;
+    half.mSemiDetachedShare = 50.0;
+    const std::vector<SideDraw> singles = RollDraws(prefix, 400.0, none);
+    const std::vector<SideDraw> mixed = RollDraws(prefix, 400.0, half);
+    std::size_t compared = 0;
+    for (std::size_t d = 0; d < std::min(singles.size(), mixed.size()); ++d) {
+        if (mixed[d].mKind == DrawKind::SingleHouse) {
+            EXPECT_EQ(mixed[d].mWidthM, singles[d].mWidthM) << d;
+            ++compared;
+        }
+    }
+    EXPECT_GT(compared, 5U);
+    EXPECT_GT(Pairs(mixed), 3U);
+}
+
+// Step 2: while the draws are too long, the last becomes a single house of `width` if it is
+// none, else it is taken away; one draw always stays.
+TEST(VillageEdge, MakesTheLastDrawASingleHouseOrTakesItAwayWhileTheyAreTooLong) {
+    using Draws = std::vector<SideDraw>;
+    const SideDraw single{DrawKind::SingleHouse, 20.0};
+    const SideDraw pair{DrawKind::SemiDetached, 20.0};
+    // 50 / 60 is below 0.9; 50 / 58 too, after the pair became a house of 18 m; 50 / 40 isn't.
+    Draws draws = {single, single, pair};
+    ShortenDraws(draws, 50.0, kValues);
+    EXPECT_EQ(draws, (Draws{single, single}));
+    // 50 / 56 is below 0.9, 50 / 54 isn't.
+    draws = {{DrawKind::SingleHouse, 18.0}, {DrawKind::SingleHouse, 18.0}, pair};
+    ShortenDraws(draws, 50.0, kValues);
+    EXPECT_EQ(draws, (Draws{{DrawKind::SingleHouse, 18.0},
+                            {DrawKind::SingleHouse, 18.0},
+                            {DrawKind::SingleHouse, 18.0}}));
+    // 50 / 55 is 0.909: nothing changes.
+    draws = {{DrawKind::SingleHouse, 17.5}, {DrawKind::SingleHouse, 17.5}, pair};
+    const Draws kept = draws;
+    ShortenDraws(draws, 50.0, kValues);
+    EXPECT_EQ(draws, kept);
+    // One draw stays, however long.
+    draws = {pair};
+    ShortenDraws(draws, 10.0, kValues);
+    EXPECT_EQ(draws, (Draws{pair}));
+}
+
+// Step 3: the draws are scaled to fill the side exactly.
+TEST(VillageEdge, ScalesTheDrawsToFillTheSide) {
+    std::vector<SideDraw> draws = {{DrawKind::SmallApartmentBuilding, 27.0},
+                                   {DrawKind::SingleHouse, 18.0},
+                                   {DrawKind::SemiDetached, 20.0}};
+    ScaleDraws(draws, 130.0);
+    EXPECT_EQ(draws, (std::vector<SideDraw>{{DrawKind::SmallApartmentBuilding, 54.0},
+                                            {DrawKind::SingleHouse, 36.0},
+                                            {DrawKind::SemiDetached, 40.0}}));
+}
+
+// Step 4: a single house narrower than `vary` allows, 15.66 m, is taken away, the narrowest and
+// first of them, and the rest scaled again, as long as more than one draw is left.
+TEST(VillageEdge, TakesAwayTheNarrowestSingleHouseWhileOneIsTooNarrow) {
+    using Draws = std::vector<SideDraw>;
+    Draws draws = {{DrawKind::SemiDetached, 20.0},
+                   {DrawKind::SingleHouse, 16.0},
+                   {DrawKind::SingleHouse, 12.0}};
+    DropNarrowSingleHouses(draws, 48.0, kValues);
+    ASSERT_EQ(draws.size(), 2U);
+    EXPECT_EQ(draws[0].mKind, DrawKind::SemiDetached);
+    EXPECT_DOUBLE_EQ(draws[0].mWidthM, 48.0 * 20.0 / 36.0);
+    EXPECT_DOUBLE_EQ(draws[1].mWidthM, 48.0 * 16.0 / 36.0);
+    // Two as narrow: the first goes, and the one left stays, however narrow.
+    draws = {{DrawKind::SingleHouse, 12.0}, {DrawKind::SingleHouse, 12.0}};
+    DropNarrowSingleHouses(draws, 12.0, kValues);
+    EXPECT_EQ(draws, (Draws{{DrawKind::SingleHouse, 12.0}}));
+    // 15.66 m is wide enough.
+    draws = {{DrawKind::SingleHouse, 18.0 * 0.87}, {DrawKind::SingleHouse, 18.0 * 0.87}};
+    const Draws kept = draws;
+    DropNarrowSingleHouses(draws, 2.0 * 18.0 * 0.87, kValues);
+    EXPECT_EQ(draws, kept);
+}
+
+// Step 6: a side shorter than the narrowest single house gets no draws, and one as long gets one.
+TEST(VillageEdge, GivesASideShorterThanTheNarrowestSingleHouseNoDraws) {
+    const HashPrefix prefix(kSeed, StreamId::LotRun, 0U, 0U, 0U);
+    EXPECT_TRUE(DivideSide(prefix, (18.0 * 0.87) - 0.01, kValues).empty());
+    const std::vector<SideDraw> draws = DivideSide(prefix, 18.0 * 0.87, kValues);
+    ASSERT_EQ(draws.size(), 1U);
+    EXPECT_DOUBLE_EQ(draws[0].mWidthM, 18.0 * 0.87);
+}
+
+// Over 2,000 sides of 125 m, 22 % of the draws are pairs, before step 2.
+TEST(VillageEdge, DrawsPairsForTwentyTwoPercentOfTheDraws) {
+    std::size_t draws = 0;
+    std::size_t pairs = 0;
+    std::size_t lots = 0;
+    std::size_t lotsOfPairs = 0;
+    for (std::uint64_t seed = 0; seed < 1000; ++seed) {
+        for (std::uint64_t side = 0; side < 2; ++side) {
+            const HashPrefix prefix(seed, StreamId::LotRun, 0U, seed % 7, side);
+            const std::vector<SideDraw> rolled = RollDraws(prefix, 125.0, kValues);
+            draws += rolled.size();
+            pairs += Pairs(rolled);
+            const std::vector<SideDraw> divided = DivideSide(prefix, 125.0, kValues);
+            lots += divided.size() + Pairs(divided);
+            lotsOfPairs += 2 * Pairs(divided);
+        }
+    }
+    const double share = static_cast<double>(pairs) / static_cast<double>(draws);
+    EXPECT_NEAR(share, 0.22, 0.03);
+    const double ofLots = static_cast<double>(lotsOfPairs) / static_cast<double>(lots);
+    std::cout << std::format("{} draws, {:.1f} % pairs; in the end {} Lots, {:.1f} % of them in a "
+                             "pair\n",
+                             draws, 100.0 * share, lots, 100.0 * ofLots);
+}
+
+// No single house is narrower than 15.6 m, unless it is the only draw of its side.
+TEST(VillageEdge, GivesNoSingleHouseLessThanItsNarrowestUnlessItIsAlone) {
+    std::size_t sides = 0;
+    for (std::uint64_t seed = 0; seed < 50; ++seed) {
+        for (std::size_t step = 0; step < 50; ++step) {
+            const double lengthM = 15.0 + (3.7 * static_cast<double>(step));
+            const HashPrefix prefix(seed, StreamId::LotRun, 0U, 0U, 0U);
+            const std::vector<SideDraw> draws = DivideSide(prefix, lengthM, kValues);
+            if (draws.size() < 2) {
+                continue;
+            }
+            ++sides;
+            EXPECT_NEAR(SumM(draws), lengthM, 1e-9);
+            for (const SideDraw& draw : draws) {
+                if (draw.mKind == DrawKind::SingleHouse) {
+                    EXPECT_GE(draw.mWidthM, 15.6) << seed << " " << lengthM;
+                }
+            }
+        }
+    }
+    EXPECT_GT(sides, 2000U);
+}
+
+// Step 5: a pair needs 42 m of Block where the side opposite has Lots too, and 21 m where it has
+// none; else it becomes one Lot for a single house.
+TEST(VillageEdge, MakesAPairOnLandThatIsntDeepEnoughOneLot) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    const auto partnered = [&](Layout layout, std::uint64_t seed) {
+        EXPECT_TRUE(Cut(layout, *file, nullptr, seed));
+        ExpectNoMistake(layout);
+        return static_cast<std::size_t>(std::ranges::count_if(
+            layout.mLots, [](const Lot& lot) { return lot.mPartner.has_value(); }));
+    };
+    std::size_t deep = 0;
+    std::size_t oneSide = 0;
+    for (std::uint64_t seed = 1; seed <= 10; ++seed) {
+        SCOPED_TRACE(seed);
+        EXPECT_EQ(partnered(Rows(1, 1, std::nullopt, 41.5), seed), 0U);
+        deep += partnered(Rows(1, 1, std::nullopt, 42.5), seed);
+        EXPECT_EQ(partnered(StreetOnOneSide(kBlockLengthM, 20.5), seed), 0U);
+        oneSide += partnered(StreetOnOneSide(kBlockLengthM, 21.5), seed);
+    }
+    // The same draws give pairs where the land is deep enough.
+    EXPECT_GT(deep, 10U);
+    EXPECT_GT(oneSide, 5U);
+}
+
+// ---- Blocks and Districts
+
+// Blocks of 125 x 56 m with streets all round: Lots only on the long sides, which they fill, and
+// the whole Block covered without leftover.
+TEST(VillageEdge, FillsTheLongSidesOfRectangularBlocksAndLeavesNoLeftover) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    std::size_t sides = 0;
+    for (std::uint64_t seed = 1; seed <= 25; ++seed) {
+        SCOPED_TRACE(seed);
+        Layout layout = Rows(2, 2);
+        ASSERT_EQ(layout.mBlocks.size(), 4U);
+        ASSERT_TRUE(Cut(layout, *file, nullptr, seed));
+        ExpectNoMistake(layout);
+        EXPECT_EQ(LotsTileTheirBlocks(layout), 4U);
+        EXPECT_TRUE(layout.mOpenLand.empty());
+        const std::optional<Rings> reach = StreetReach(layout);
+        ASSERT_TRUE(reach.has_value());
+        for (std::uint32_t block = 0; block < 4; ++block) {
+            const LongSides sidesOfBlock = LongSidesOf(layout, block);
+            for (const std::int64_t northGu : {sidesOfBlock.mSouthGu, sidesOfBlock.mNorthGu}) {
+                double frontM = 0.0;
+                std::size_t lots = 0;
+                for (const Lot& lot : layout.mLots) {
+                    const double alongM =
+                        lot.mBlock == block ? FrontAlongM(lot, *reach, northGu) : 0.0;
+                    if (alongM > kSlackM) {
+                        frontM += alongM;
+                        ++lots;
+                    }
+                }
+                EXPECT_GT(lots, 0U);
+                EXPECT_NEAR(frontM, kBlockLengthM, GuToMetres(static_cast<std::int64_t>(lots) + 1));
+                ++sides;
+            }
+        }
+        // Every Lot lies on a long side.
+        for (const Lot& lot : layout.mLots) {
+            EXPECT_GT(FrontM(layout, lot, *reach), 9.0);
+        }
+    }
+    EXPECT_EQ(sides, 25U * 8U);
+}
+
+// A pair has two Lots of equal width that are each other's partner, no other Lot has one, and no
+// single house is narrower than 15.6 m.
+TEST(VillageEdge, GivesPairsTwoEqualLotsAndSingleHousesTheirWidth) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    std::size_t pairs = 0;
+    std::size_t singles = 0;
+    std::size_t wide = 0;
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+        SCOPED_TRACE(seed);
+        Layout layout = Rows(2, 2);
+        ASSERT_TRUE(Cut(layout, *file, nullptr, seed));
+        const std::optional<Rings> reach = StreetReach(layout);
+        ASSERT_TRUE(reach.has_value());
+        for (std::size_t index = 0; index < layout.mLots.size(); ++index) {
+            const Lot& lot = layout.mLots[index];
+            const double frontM = FrontM(layout, lot, *reach);
+            if (lot.mPartner.has_value()) {
+                const Lot& partner = layout.mLots.at(*lot.mPartner);
+                ASSERT_TRUE(partner.mPartner.has_value());
+                EXPECT_EQ(*partner.mPartner, index);
+                EXPECT_NEAR(frontM, FrontM(layout, partner, *reach), 2.0 * kSlackM);
+                EXPECT_LT(frontM, 13.0);
+                ++pairs;
+            } else if (frontM > 24.0) {
+                ++wide;
+            } else {
+                EXPECT_GE(frontM, 15.6 - kSlackM);
+                ++singles;
+            }
+        }
+    }
+    EXPECT_GT(pairs, 50U);
+    EXPECT_GT(singles, 200U);
+    // Two small apartment buildings in each District.
+    EXPECT_EQ(wide, 20U * 2U);
+}
+
+// The two small apartment buildings stand on the sides nearest an older District, else nearest
+// the Centre, on Lots more than 24 m wide.
+TEST(VillageEdge, PutsSmallApartmentBuildingsNearestTheOlderDistrictOrTheCentre) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    const double stepNorthM = kBlockDepthM + (2.0 * kHalfWidthM);
+    // Beside the bottom row on its west, and the Centre north-east of the top right Block.
+    const Ring older = RectangleM(-150.0, 0.0, 0.0, stepNorthM);
+    for (const bool withOlder : {true, false}) {
+        for (std::uint64_t seed = 1; seed <= 10; ++seed) {
+            SCOPED_TRACE(std::format("{} {}", withOlder, seed));
+            Layout layout = Rows(2, 3, withOlder ? std::optional<Ring>(older) : std::nullopt);
+            layout.mCentre = AtM(600.0, 600.0);
+            ASSERT_TRUE(Cut(layout, *file, nullptr, seed));
+            ExpectNoMistake(layout);
+            const std::optional<Rings> reach = StreetReach(layout);
+            ASSERT_TRUE(reach.has_value());
+            std::vector<GridPoint> wide;
+            for (const Lot& lot : layout.mLots) {
+                if (FrontM(layout, lot, *reach) > 24.0) {
+                    wide.push_back(*CityGrammar::Detail::Centroid(lot.mArea));
+                }
+            }
+            ASSERT_EQ(wide.size(), 2U);
+            for (const GridPoint& middle : wide) {
+                // On the Block at the bottom left, or the one at the top right. The south side runs
+                // east and the north side west, so each starts at another end.
+                const double eastM = GuToMetres(middle.mEast);
+                const double northM = GuToMetres(middle.mNorth);
+                if (withOlder) {
+                    EXPECT_LT(eastM, kBlockLengthM + kHalfWidthM);
+                    EXPECT_LT(northM, stepNorthM);
+                } else {
+                    EXPECT_GT(eastM, kBlockLengthM + kHalfWidthM);
+                    EXPECT_GT(northM, 2.0 * stepNorthM);
+                }
+            }
+        }
+    }
+}
+
+TEST(VillageEdge, CutsNetsOneToTenWithoutAMistake) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    std::size_t lots = 0;
+    for (std::uint64_t net = 1; net <= 10; ++net) {
+        SCOPED_TRACE(net);
+        Layout layout = Bent(net);
+        ASSERT_TRUE(Cut(layout, *file));
+        ExpectNoMistake(layout);
+        EXPECT_EQ(LotsTileTheirBlocks(layout), layout.mBlocks.size());
+        lots += layout.mLots.size();
+    }
+    EXPECT_GT(lots, 500U);
+}
+
+TEST(VillageEdge, GivesTheSameLayoutWithOneAndEightThreads) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    ThreadPool one(1);
+    ThreadPool eight(8);
+    for (std::uint64_t net : {3U, 5U, 8U}) {
+        SCOPED_TRACE(net);
+        Layout expected = Bent(net);
+        ASSERT_TRUE(Cut(expected, *file, &one));
+        Layout layout = Bent(net);
+        ASSERT_TRUE(Cut(layout, *file, &eight));
+        EXPECT_EQ(layout, expected);
+        EXPECT_EQ(HashLayout(layout), HashLayout(expected));
+        EXPECT_FALSE(layout.mLots.empty());
+    }
+    Layout expected = Rows(3, 3);
+    ASSERT_TRUE(Cut(expected, *file, &one));
+    Layout layout = Rows(3, 3);
+    ASSERT_TRUE(Cut(layout, *file, &eight));
+    EXPECT_EQ(layout, expected);
+}
+
+// The Layouts of `whole_block` stay those from before the village edge was built. The Layouts of
+// `nearest_front` and of `strips` for the Gründerzeit are pinned in LotsTest.cpp and
+// StripsTest.cpp.
+TEST(VillageEdge, LeavesTheLayoutsOfWholeBlockAsTheyWere) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    const std::array<std::uint64_t, 2> hashes = {0x1aaf4486874522b7U, 0x1303b32c26643b00U};
+    const std::array<std::string_view, 2> kinds = {"apartments", "inner_city"};
+    for (std::size_t kind = 0; kind < kinds.size(); ++kind) {
+        SCOPED_TRACE(kinds[kind]);
+        Layout layout = LotChecks::BentDistrict(kContemporary, kinds[kind], 5);
+        ASSERT_TRUE(Cut(layout, *file));
+        EXPECT_EQ(HashLayout(layout), hashes[kind]) << std::format("{:#018x}", HashLayout(layout));
+    }
+}
+
+TEST(VillageEdge, ReturnsAMistakeForValuesThatDontGoTogether) {
+    const std::string common = "technique = \"strips\"\nwidth = 18\ndepth = 28\n";
+    const std::array<std::pair<std::string, std::string_view>, 9> cases = {{
+        {common + "semi_detached = 10\nleftover = \"join\"",
+         "have one of semi_detached and semi_detached_share, but each needs the other"},
+        {common + "semi_detached_share = 22\nleftover = \"join\"",
+         "have one of semi_detached and semi_detached_share, but each needs the other"},
+        {common + "semi_detached = 10\nsemi_detached_share = 22\nrun = 2\nleftover = \"join\"",
+         "have run, which can't go with semi_detached"},
+        {common +
+             "semi_detached = 10\nsemi_detached_share = 22\ncorner_width = 20\nleftover = \"join\"",
+         "have corner_width, which can't go with semi_detached"},
+        {common + "small_apartment_building = 27\nleftover = \"join\"",
+         "have small_apartment_building, which needs semi_detached"},
+        {common + "semi_detached = 10\nsemi_detached_share = 101\nleftover = \"join\"",
+         "The semi_detached_share of the lots of the District Kind village_edge gives no "
+         "percentage from 0 to 100"},
+        {common + "semi_detached = 0\nsemi_detached_share = 22\nleftover = \"join\"",
+         "The semi_detached of the lots of the District Kind village_edge gives no length above "
+         "0"},
+        {common + "semi_detached = 10\nsemi_detached_share = [ { chance = 50, do = 22 }, "
+                  "{ do = 30 } ]\nleftover = \"join\"",
+         "The semi_detached_share of the lots of the District Kind village_edge has a chance"},
+        {common + "semi_detached = 10\nsemi_detached_share = 22\nleftover = \"cut\"",
+         "leftover = \"cut\", which isn't built"},
+    }};
+    for (const auto& [lots, words] : cases) {
+        SCOPED_TRACE(lots);
+        const std::optional<RuleFile> file = Contemporary(lots);
+        ASSERT_TRUE(file.has_value());
+        Layout layout = Rows(1, 1);
+        const Layout before = layout;
+        const Result<void> added = AddLots(layout, 0, *file, kSeed, Facts(), nullptr);
+        ASSERT_FALSE(added.has_value());
+        EXPECT_EQ(added.error().mCode, ErrorCode::OutOfRange);
+        EXPECT_NE(added.error().mMessage.find(words), std::string::npos) << added.error().mMessage;
+        EXPECT_EQ(layout, before);
+    }
+}
+
+// ---- leftover = "join"
+
+namespace {
+
+// Whether `area` is one connected area whose rings don't meet themselves.
+bool IsOneSimpleArea(const Rings& area) {
+    const std::optional<std::vector<Rings>> pieces =
+        BooleanAreas(BooleanOperation::Union, area, Rings{});
+    return pieces.has_value() && pieces->size() == 1 &&
+           std::ranges::none_of(area, [](const Ring& ring) {
+               return ring.size() < 3 || FindDefect(ring).has_value();
+           });
+}
+
+// `ring` with its east edge moved east by `byGu`, as the leftover keeps a gap of kRoundingGu from
+// the Lots.
+Ring Apart(double westM, double southM, double eastM, double northM) {
+    Ring ring = RectangleM(westM, southM, eastM, northM);
+    ring[0].mEast += CityGrammar::Detail::kRoundingGu;
+    ring[3].mEast += CityGrammar::Detail::kRoundingGu;
+    return ring;
+}
+
+} // namespace
+
+TEST(VillageEdge, JoinsAPieceToItsOneNeighbour) {
+    const Rings block = {RectangleM(0.0, 0.0, 30.0, 10.0)};
+    std::vector<Rings> lots = {{RectangleM(0.0, 0.0, 20.0, 10.0)}};
+    std::vector<Rings> leftover = {{Apart(20.0, 0.0, 30.0, 10.0)}};
+    ASSERT_TRUE(JoinLeftover(lots, leftover, block));
+    EXPECT_TRUE(leftover.empty());
+    EXPECT_EQ(lots[0], block);
+}
+
+TEST(VillageEdge, JoinsAPieceToTheNeighbourWithTheLongestEdgeOrTheFirst) {
+    const Rings block = {RectangleM(0.0, 0.0, 30.0, 20.0)};
+    // The piece shares 10 m with the Lot west of it and 20 m with the one south of it.
+    std::vector<Rings> lots = {{RectangleM(0.0, 0.0, 10.0, 20.0)},
+                               {RectangleM(10.0, 0.0, 30.0, 10.0)}};
+    std::vector<Rings> leftover = {{Apart(10.0, 10.0, 30.0, 20.0)}};
+    // The gap to the Lot south of it.
+    for (GridPoint& point : leftover[0][0]) {
+        point.mNorth += point.mNorth == MetresToGu(10.0) ? CityGrammar::Detail::kRoundingGu : 0;
+    }
+    ASSERT_TRUE(JoinLeftover(lots, leftover, block));
+    EXPECT_TRUE(leftover.empty());
+    EXPECT_EQ(lots[0], (Rings{RectangleM(0.0, 0.0, 10.0, 20.0)}));
+    EXPECT_EQ(lots[1], (Rings{RectangleM(10.0, 0.0, 30.0, 20.0)}));
+    // As long an edge with each: the first Lot takes it.
+    lots = {{RectangleM(0.0, 0.0, 10.0, 20.0)}, {RectangleM(10.0, 0.0, 20.0, 10.0)}};
+    leftover = {{Apart(10.0, 10.0, 20.0, 20.0)}};
+    for (GridPoint& point : leftover[0][0]) {
+        point.mNorth += point.mNorth == MetresToGu(10.0) ? CityGrammar::Detail::kRoundingGu : 0;
+    }
+    const Rings block2 = {RectangleM(0.0, 0.0, 20.0, 20.0)};
+    ASSERT_TRUE(JoinLeftover(lots, leftover, block2));
+    EXPECT_TRUE(leftover.empty());
+    EXPECT_TRUE(IsOneSimpleArea(lots[0]));
+    EXPECT_NEAR(AreaSquareM(lots[0]), 300.0, 0.1);
+    EXPECT_EQ(lots[1], (Rings{RectangleM(10.0, 0.0, 20.0, 10.0)}));
+}
+
+// A piece that touches no Lot, or one only at a point, stays green.
+TEST(VillageEdge, LeavesAPieceThatTouchesNoLotGreen) {
+    const Rings block = {RectangleM(0.0, 0.0, 50.0, 20.0)};
+    const std::vector<Rings> lotsBefore = {{RectangleM(0.0, 0.0, 10.0, 10.0)}};
+    for (const Ring& piece :
+         {RectangleM(30.0, 0.0, 50.0, 10.0), RectangleM(10.0, 10.0, 20.0, 20.0)}) {
+        std::vector<Rings> lots = lotsBefore;
+        std::vector<Rings> leftover = {{piece}};
+        ASSERT_TRUE(JoinLeftover(lots, leftover, block));
+        EXPECT_EQ(leftover, (std::vector<Rings>{{piece}}));
+        EXPECT_EQ(lots, lotsBefore);
+    }
+}
+
+// A piece that shares an edge with an L-shaped Lot and touches it at its other end: the plain
+// union would meet itself there, around the land between them. The Lot stays one area whose
+// rings don't meet themselves.
+TEST(VillageEdge, JoinsAPieceWithoutARingThatMeetsItself) {
+    const Rings block = {RectangleM(0.0, 0.0, 40.0, 40.0)};
+    const Ring lShape = {AtM(0.0, 0.0),   AtM(30.0, 0.0),  AtM(30.0, 10.0),
+                         AtM(10.0, 10.0), AtM(10.0, 30.0), AtM(0.0, 30.0)};
+    std::vector<Rings> lots = {{lShape}};
+    const std::int64_t gapGu = CityGrammar::Detail::kRoundingGu;
+    const Ring piece = {{.mEast = MetresToGu(10.0) + gapGu, .mNorth = MetresToGu(20.0)},
+                        {.mEast = MetresToGu(30.0), .mNorth = MetresToGu(10.0) + gapGu},
+                        AtM(30.0, 30.0),
+                        {.mEast = MetresToGu(10.0) + gapGu, .mNorth = MetresToGu(30.0)}};
+    std::vector<Rings> leftover = {{piece}};
+    ASSERT_TRUE(JoinLeftover(lots, leftover, block));
+    EXPECT_TRUE(leftover.empty());
+    EXPECT_TRUE(IsOneSimpleArea(lots[0]));
+    EXPECT_GE(AreaSquareM(lots[0]), 400.0 + 300.0 - 0.5);
+}
+
+// ---- Placement and Plans
+
+namespace {
+
+PlacementSettings Settings(const Layout& layout) {
+    return PlacementSettings{.mSeed = kSeed,
+                             .mPhase = static_cast<std::size_t>(layout.mPhases.size() - 1),
+                             .mPhaseFacts = Facts(),
+                             .mCentre = layout.mCentre};
+}
+
+// What PlaceDistrict built on the Lots of the village edge.
+struct Built {
+    std::size_t mLots = 0;
+    std::size_t mLotsWithout = 0;
+    std::size_t mHouses = 0;
+    std::size_t mSemiDetached = 0;
+    std::size_t mGarages = 0;
+    std::size_t mFlats = 0;
+    // Of the Lots with a small apartment building, those that AddLots cut for one.
+    std::size_t mFlatsOnTheirLots = 0;
+};
+
+// What PlaceDistrict built on `layout`. With `rows`, a Layout of Rows, it also tells the Lots cut
+// for a small apartment building, more than 24 m along a long side of their Block.
+Built Count(const Layout& layout, bool rows) {
+    Built built{.mLots = layout.mLots.size()};
+    const std::optional<Rings> reach = StreetReach(layout);
+    EXPECT_TRUE(reach.has_value());
+    std::vector<std::size_t> mainOf(layout.mLots.size(), 0);
+    for (const Footprint& footprint : layout.mFootprints) {
+        if (footprint.mPart == BuildingPart::Garage) {
+            ++built.mGarages;
+        }
+        if (footprint.mPart != BuildingPart::MainBuilding) {
+            continue;
+        }
+        ++mainOf[footprint.mLot];
+        const Lot& lot = layout.mLots[footprint.mLot];
+        if (lot.mPartner.has_value()) {
+            // Wall to wall with its partner's.
+            if (std::ranges::any_of(footprint.mSharedWalls, [](bool shared) { return shared; })) {
+                ++built.mSemiDetached;
+            }
+        } else if (AreaSquareM(Rings{footprint.mOutline}) > 200.0) {
+            // A small apartment building is 21 x 13 m, and the largest house 14 x 12 m.
+            ++built.mFlats;
+            if (rows && reach.has_value() && FrontM(layout, lot, *reach) > 24.0) {
+                ++built.mFlatsOnTheirLots;
+            }
+        } else {
+            ++built.mHouses;
+        }
+    }
+    built.mLotsWithout = static_cast<std::size_t>(std::ranges::count(mainOf, 0U));
+    return built;
+}
+
+// Cuts and places `layout`, draws Plans of it before and after, and says what was built.
+Built CutPlaceAndDraw(Layout layout, const RuleFile& file, const std::string& name, bool rows) {
+    WritePlan(layout, std::format("lots-{}-before.png", name));
+    EXPECT_TRUE(Cut(layout, file));
+    const auto district = static_cast<std::uint32_t>(layout.mDistricts.size() - 1);
+    EXPECT_TRUE(PlaceDistrict(layout, district, std::span(&file, 1), Settings(layout), nullptr)
+                    .has_value());
+    ExpectNoMistake(layout);
+    WritePlan(layout, std::format("lots-{}-after.png", name));
+    const Built built = Count(layout, rows);
+    std::cout << std::format("{}: {} Lots, {} without a house; {} houses, {} semi-detached houses, "
+                             "{} garages, {} small apartment buildings\n",
+                             name, built.mLots, built.mLotsWithout, built.mHouses,
+                             built.mSemiDetached, built.mGarages, built.mFlats);
+    return built;
+}
+
+} // namespace
+
+// PlaceDistrict places houses, semi-detached houses wall to wall, garages and small apartment
+// buildings on the Lots of rows of straight Blocks and of net 5, drawn as Plans. Each of the two
+// Lots cut for a small apartment building gets one. Placement takes the longest street edge of a
+// Lot for its front, so it also puts one on many a Lot at the end of a row, whose edge along the
+// short side is 28 m long.
+TEST(VillageEdge, LetsPlaceDistrictPlaceEveryKindOfHouseAndDrawsPlans) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    const Built rows = CutPlaceAndDraw(Rows(2, 3), *file, "village-edge-rows", true);
+    const Built net = CutPlaceAndDraw(Bent(5), *file, "village-edge-net", false);
+    for (const Built& built : {rows, net}) {
+        EXPECT_GT(built.mHouses, 10U);
+        EXPECT_GT(built.mSemiDetached, 2U);
+        EXPECT_GT(built.mGarages, 10U);
+        EXPECT_GE(built.mFlats, 2U);
+    }
+    EXPECT_EQ(rows.mFlatsOnTheirLots, 2U);
+}

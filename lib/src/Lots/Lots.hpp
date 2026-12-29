@@ -3,6 +3,7 @@
 #include "Basics/Hash.hpp"
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
 #include "Layout/LotsFacts.hpp"
 #include "Rules/RuleFile.hpp"
 
@@ -12,6 +13,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // The Lots step, the fourth of the six (ADR 0004): it cuts the Blocks of a District into Lots, by
@@ -39,6 +41,10 @@ enum class StripRoll : std::uint8_t {
     Length = 0,
     /// The factor of the widths of its Lots.
     Factor = 1,
+    /// Whether a draw of the village edge gives a pair of semi-detached houses (RollDraws).
+    DrawKind = 2,
+    /// The factor of the width of a draw that gives a single house.
+    DrawWidth = 3,
 };
 
 /// A run of Lots of equal width along one side, for the technique `strips`.
@@ -58,6 +64,89 @@ struct StripRun {
 /// side's number). Preconditions: `run` is at least 1, and `vary` from 0 to below 100.
 [[nodiscard]] std::vector<StripRun> RollRuns(const HashPrefix& side, std::size_t count,
                                              std::size_t run, double vary);
+
+/// What a draw of the village edge gives, for the technique `strips` with `semi_detached`.
+enum class DrawKind : std::uint8_t {
+    SingleHouse,
+    /// A pair of semi-detached houses, two Lots of equal width.
+    SemiDetached,
+    SmallApartmentBuilding,
+};
+
+/// One draw along a side: what it gives, and how much of the side it takes, both Lots of a pair
+/// together.
+struct SideDraw {
+    DrawKind mKind = DrawKind::SingleHouse;
+    double mWidthM = 0.0;
+
+    friend bool operator==(const SideDraw&, const SideDraw&) = default;
+};
+
+/// The values of `strips` with `semi_detached` for one side, all in metres but `vary` and
+/// `semi_detached_share`, which are percentages.
+struct DrawValues {
+    double mWidthM = 0.0;
+    double mVary = 0.0;
+    double mSemiDetachedM = 0.0;
+    double mSemiDetachedShare = 0.0;
+    /// None where the side has no small apartment building.
+    std::optional<double> mSmallApartmentBuildingM = std::nullopt;
+
+    /// The narrowest that `vary` lets a single house be.
+    [[nodiscard]] double NarrowestM() const noexcept { return mWidthM * (1.0 - (mVary / 100.0)); }
+};
+
+/// Step 1 of dividing a side of `lengthM`: draws until they reach `lengthM` less 7 m. Draw d gives
+/// a pair of semi-detached houses, of twice `semi_detached`, when ToUnitDouble of
+/// `side.Hash(d, StripRoll::DrawKind)` is below `semi_detached_share` / 100, and otherwise a single
+/// house of `width` times 1 + v, v from -`vary` to +`vary` percent by
+/// `side.Hash(d, StripRoll::DrawWidth)`. With mSmallApartmentBuildingM, draw 0 gives a small
+/// apartment building of that width instead. `side` is HashPrefix(seed, StreamId::LotRun, Phase,
+/// Block, side's number). Preconditions: the widths are above 0, `vary` from 0 to below 100.
+[[nodiscard]] std::vector<SideDraw> RollDraws(const HashPrefix& side, double lengthM,
+                                              const DrawValues& values);
+
+/// Step 2: while the draws are too long for `lengthM`, `lengthM` divided by their sum below 0.9,
+/// and there is more than one, the last becomes a single house of `width` if it is none, else it
+/// is taken away.
+void ShortenDraws(std::vector<SideDraw>& draws, double lengthM, const DrawValues& values);
+
+/// Step 3: scales all draws so that they fill `lengthM` exactly. Precondition: their sum is above
+/// 0.
+void ScaleDraws(std::vector<SideDraw>& draws, double lengthM);
+
+/// Step 4: while a single house is narrower than DrawValues::NarrowestM and there is more than one
+/// draw, takes away the narrowest, the first of them, and scales again (ScaleDraws).
+void DropNarrowSingleHouses(std::vector<SideDraw>& draws, double lengthM, const DrawValues& values);
+
+/// Steps 6, 1, 2, 3 and 4 of dividing a side of `lengthM`, as AddLots says: none when it is
+/// shorter than DrawValues::NarrowestM, else RollDraws, ShortenDraws, ScaleDraws and
+/// DropNarrowSingleHouses.
+[[nodiscard]] std::vector<SideDraw> DivideSide(const HashPrefix& side, double lengthM,
+                                               const DrawValues& values);
+
+/// How far a piece of the leftover is grown to find the Lots it shares an edge with, for
+/// `leftover = "join"`, in grid units: four times kRoundingGu, across the gap of kRoundingGu that
+/// the leftover keeps from the Lots and three times as far into them, so that the rounding of a
+/// slanted edge leaves a band.
+inline constexpr std::int64_t kJoinReachGu = 4 * kRoundingGu;
+
+/// How long an edge a piece of the leftover must share with a Lot to join it, in metres. Less, as
+/// where they only touch at a point, is no edge.
+inline constexpr double kLeastSharedEdgeM = 0.5;
+
+/// Joins each piece of `leftover`, in order, to the Lot of `lots` with which it shares the longest
+/// edge, the first of them if two are as long, for `leftover = "join"`. All lie on `block`. The
+/// edge a piece shares with a Lot is measured as the area that the piece, grown by kJoinReachGu,
+/// has in common with the Lot, divided by kJoinReachGu - kRoundingGu, and counts from
+/// kLeastSharedEdgeM. The Lot then takes the piece so grown, cut to `block`, without what the
+/// other Lots hold, so that no two overlap. When that would leave the Lot more than one connected
+/// area, or a ring that meets itself, the Lot with the next longest edge is tried. A piece that no
+/// Lot takes stays in `leftover`, and the order of those that stay is kept. Each Lot is in the
+/// canonical form of Geometry/Rings.hpp. Returns false when Clipper2 fails, which on the grid is
+/// our bug; then `lots` and `leftover` may be changed in part.
+[[nodiscard]] bool JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover,
+                                const Rings& block);
 
 /// Whether a side whose direction, from its start to its end, is `side` is a short side of a Block
 /// whose longest side has the direction `longest`, for the technique `strips`: it turns away from
@@ -134,14 +223,17 @@ struct StripRun {
 /// - `leftover` says what happens to the land that no Lot takes. `green` leaves it as open land of
 ///   the kind OpenLandKind::Green that belongs to the Block and no Lot: the Block without its Lots
 ///   grown by kRoundingGu, so that the hairs between them don't count, one piece for each
-///   connected part, without the slivers that rounding to the grid leaves (IsRounding).
+///   connected part, without the slivers that rounding to the grid leaves (IsRounding). `join`
+///   joins each such piece to the Lot of the Block with which it shares the longest edge
+///   (JoinLeftover), and leaves green only those that touch none.
 /// - Every Lot is a Pair by itself. A Block with an Amenity (Block::mAmenity) isn't cut and gets
 ///   nothing.
 ///
-/// The technique `strips`, with `width`, `depth` and `leftover`, and `corner_width`, `vary`, `run`
-/// and `short_side_depth`, which may be missing, cuts Lots at right angles to the street, in short
-/// runs of equal width. Street fronts, corners, sides, corner Lots and the land each Lot takes are
-/// those of `nearest_front`, but a front always has its sides, and corner Lots only with
+/// The technique `strips`, with `width`, `depth` and `leftover`, and `corner_width`, `vary`, `run`,
+/// `short_side_depth`, `semi_detached`, `semi_detached_share` and `small_apartment_building`, which
+/// may be missing, cuts Lots at right angles to the street, in short runs of equal width or, with
+/// `semi_detached`, by draws. Street fronts, corners, sides, corner Lots and the land each Lot
+/// takes are those of `nearest_front`, but a front always has its sides, and corner Lots only with
 /// `corner_width`. What differs:
 /// - All values are worked out once for each side, with the facts of Section::Lots at its middle,
 ///   so they may name no Choice per building, Lot or Pair, and roll no chance. A Lot keeps no
@@ -153,21 +245,39 @@ struct StripRun {
 ///   varies by `vary` percent, 0 without it. Then all are scaled so that they fill the rest. The
 ///   rolls are StreamId::LotRun, for the side's number among the sides of the Block in front order.
 /// - A Lot reaches at most `depth`, and on a short side (IsShortSide) `short_side_depth`, if there
-///   is one. A side is short against the longest side of the Block, the first of them, by their
-///   directions from start to end. A Block with fewer than four sides has none. A corner Lot ends
-///   where the sides at its two ends cross, as neither reaches across the line of the other, so a
-///   small jog at the corner gives it no tongue between its neighbours, and at the deeper depth of
-///   its two sides at the latest.
+///   is one. Where that is 0, the side gets no Lots, but keeps its corner Lots. A side is short
+///   against the longest side of the Block, the first of them, by their directions from start to
+///   end. A Block with fewer than four sides has none. A corner Lot ends where the sides at its two
+///   ends cross, as neither reaches across the line of the other, so a small jog at the corner
+///   gives it no tongue between its neighbours, and at the deeper depth of its two sides at the
+///   latest.
 /// - Along each side, the first and second Lot of its rest are partners (Lot::mPartner), the third
 ///   and fourth, and so on. An odd last one and the corner Lots are Pairs by themselves, and so is
 ///   a Lot whose partner is left out because it has no land.
+///
+/// With `semi_detached`, which needs `semi_detached_share` and can't go with `run` and
+/// `corner_width`, `strips` cuts each side of the village edge by draws instead, with no corner
+/// Lots (DivideSide): steps 6, 1 to 4, then 5. The rolls are StreamId::LotRun, as for runs.
+/// - 5: a pair of semi-detached houses becomes one Lot for a single house unless the Block is
+///   42 m deep, or 21 m where the side opposite gets no Lots, 0.3 m from both of its ends: along
+///   the normal of the front there, to where it first leaves the Block more than 1 m on, and the
+///   side opposite is one with Lots within 1 m of that point, if any.
+/// - The two Lots of a pair are partners, and every other Lot is a Pair by itself.
+/// - The first and last Lot of a side reach to the edge of the Block, at right angles to the front
+///   and then beyond, down to their depth, where the side beside them on the front gets no Lots or
+///   the front ends.
+/// - With `small_apartment_building`, the first draw of two sides of the District gives a small
+///   apartment building: of the sides with Lots at least twice that long, the two whose middles lie
+///   nearest to the outlines of the Districts of older Phases, or to the Centre if there are none,
+///   the first in Block and side order if two are as near. Then every Block is worked out first,
+///   in one task each, and cut in a second round of tasks.
 ///
 /// The technique `whole_block` makes each Block without an Amenity one Lot with the same rings, and
 /// reads no other value.
 ///
 /// For `nearest_front` and `strips`, the work is one task per Block of the District, in Block
-/// order, through RunTasks on `executor`. The results are appended in Block order, so the number
-/// of threads never shows.
+/// order, through RunTasks on `executor`, once or, with `small_apartment_building`, twice. The
+/// results are appended in Block order, so the number of threads never shows.
 ///
 /// When Clipper2 fails, which on the grid is our bug, it logs an error under
 /// `LogSource::Settlement` to `logSink`, if there is one: when it fails for the land of the
@@ -176,13 +286,15 @@ struct StripRun {
 /// Returns ErrorCode::OutOfRange, and changes nothing, when the District's Era isn't that of
 /// `file`, `file` lacks its District Kind, the District Kind has no `lots`, or its `lots` names
 /// no technique or one that isn't built. For `nearest_front` and `strips`, the same when it lacks
-/// `width`, `depth` or `leftover`, has a `leftover` of `join` or `cut`, which aren't built, a value
-/// that is worked out before a Lot is cut and names a Choice per building, Lot or Pair or has a
-/// chance, or, for some Lot or side, a `width`, `depth`, `corner_width` or `short_side_depth` that
-/// gives no length above 0 that fits the grid, a `vary` that gives no number from 0 to below 100,
-/// or a `run` that gives no whole number from 1 to kMostLotsInBlock; for `strips`, when it has
-/// `semi_detached`, `semi_detached_share` or `small_apartment_building`, which are for the village
-/// edge and not built yet. The same when a Block would get more than kMostLotsInBlock Lots. Then it
+/// `width`, `depth` or `leftover`, has a `leftover` of `cut`, which isn't built, a value that is
+/// worked out before a Lot is cut and names a Choice per building, Lot or Pair or has a chance, or,
+/// for some Lot or side, a `width`, `depth`, `corner_width`, `semi_detached` or
+/// `small_apartment_building` that gives no length above 0 that fits the grid, a `short_side_depth`
+/// that gives none from 0, a `vary` that gives no number from 0 to below 100, a
+/// `semi_detached_share` none from 0 to 100, or a `run` that gives no whole number from 1 to
+/// kMostLotsInBlock; for `strips`, when it has one of `semi_detached` and `semi_detached_share`
+/// without the other, `small_apartment_building` without them, or them with `run` or
+/// `corner_width`. The same when a Block would get more than kMostLotsInBlock Lots. Then it
 /// returns the mistake of the first such Block, in Block order. Preconditions: `district` indexes a
 /// District of `layout`, the words of `phase` are words of their facts, and the Layout's streets
 /// meet StreetLand's preconditions. It must not be called from inside a task of `executor`.
