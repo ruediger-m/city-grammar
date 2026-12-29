@@ -42,6 +42,14 @@ floors        = { per = "lot", from = [
   { do = "100%: 2" },
 ] }
 
+# How a front looks, rolled once for each building. Only the rules of [tenements.buildings] ask
+# them.
+brick_walls        = { per = "building", from = "16%: yes | 84%: no" }
+stone_ground_floor = { per = "building", from = "50%: yes | 50%: no" }
+roofing            = { per = "building", from = "34%: slate | 33%: red_brown | 22%: red | 11%: brown" }
+bays               = { per = "building", from = "35%: yes | 65%: no" }
+balconies          = { per = "building", from = "45%: yes | 55%: no" }
+
 [tenements.placement]
 # A school, the court and the town hall have three high storeys, a market hall one hall as high as
 # a church.
@@ -117,6 +125,184 @@ CourtSide  = [
   { do = "SideWing" },
 ]
 
+[tenements.buildings]
+# A wall at the street starts with StreetWall, any other free wall with CourtyardWall. The public
+# buildings come first, so that the wings and the rear building of a court look like the court.
+StreetWall = [
+  { when = "building.amenity is market_hall", do = "up { rest: HallEntrance | 0.5: Cornice }" },
+  { when = "not building.amenity is none", do = "PublicFront" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "PlainWall" },
+  { when = "building.storeys < 2", do = "up { rest: StreetGroundFloor | 0.45: Cornice }" },
+  { do = "up { building.base_height + building.ground_floor_height: BandedGroundFloor | rest: UpperFront }" },
+]
+CourtyardWall = [
+  { when = "building.amenity is market_hall", do = "HallWindows" },
+  { when = "not building.amenity is none", do = "up { building.base_height + building.ground_floor_height: PublicWindows | rest: PublicFloors }" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "PlainWall" },
+  { do = "up { building.base_height + building.ground_floor_height: Windows | rest: Floors }" },
+]
+
+# The front at the street. Its ground floor ends in a band, the wall above it in a cornice under the
+# eaves. The door stands near the middle, with the gateway to the courtyard beside it.
+BandedGroundFloor = "up { rest: StreetGroundFloor | 0.2: Band }"
+StreetGroundFloor = [
+  { do = "across { at least 2.7: Windows | 2: Door | 3.6: Gateway | at least 2.7: Windows }" },
+  { do = "across { rest: Plain | 2: Door | 3.6: Gateway | rest: Plain }" },
+  { do = "across { rest: Plain | 2: Door | rest: Plain }" },
+]
+# Above the ground floor the wall is cut into upright columns, one for each window, so that the bays
+# and balconies stand in line with the windows. A wall longer than 15 m has two bays, near its
+# ends: the 0.01 m in the first cut keep them off a wall of exactly 15 m.
+UpperFront = [
+  { when = "bays is yes", do = "across { 2.7: Column | 2.9: BayColumn | at least 3.81: Columns | 2.9: BayColumn | 2.7: Column }" },
+  { when = "bays is yes", do = "across { at least 2: Columns | 2.9: BayColumn | at least 2: Columns }" },
+  # Balconies in the second and the third storey, at the second window from each end of a wall
+  # longer than 14 m.
+  { when = "bays is no and balconies is yes and building.storeys >= 3", do = "across { 2.7: Column | 2.7: BalconyColumn | at least 3.3: Columns | 2.7: BalconyColumn | 2.7: Column }" },
+  { do = "Columns" },
+]
+Columns = [ { do = "across { repeat 2.7: Column }" }, { do = "Column" } ]
+Column = "up { rest: Floors | 0.45: Cornice }"
+# The wall above the top storey leaves room for the cornice to run on above a bay.
+BayColumn = "up { rest: Bay | 0.45: Cornice }"
+BalconyColumn = "up { rest: BalconyFloors | 0.45: Cornice }"
+BalconyFloors = [
+  { do = "up { repeat building.storey_height: BalconyFloor | rest: BalconyFloor }" },
+  { do = "BalconyFloor" },
+]
+BalconyFloor = [ { when = "storey.number <= 3", do = "Balcony" }, { do = "Window" } ]
+
+# The storeys above the ground floor. The last, shorter piece is the top storey under a cornice, or
+# the wall above the top storey.
+Floors = [
+  { do = "up { repeat building.storey_height: Windows | rest: Windows }" },
+  { do = "Windows" },
+]
+Windows = [ { do = "across { repeat 2.7: Window }" }, { do = "Window" } ]
+
+# Side wings and rear buildings: windows, and a door in the middle of a long wall.
+PlainWall = "up { building.base_height + building.ground_floor_height: PlainGroundFloor | rest: Floors }"
+PlainGroundFloor = [
+  { do = "across { at least 2.7: Windows | 2: Door | at least 2.7: Windows }" },
+  { do = "Windows" },
+]
+
+# A school, the court and the town hall: a band above the ground floor, a cornice under the eaves,
+# and a wide door of two leaves in the middle at the street.
+PublicFront = "up { building.base_height + building.ground_floor_height: PublicGroundFloor | rest: PublicTopFloors }"
+PublicGroundFloor = "up { rest: PublicEntrance | 0.2: Band }"
+PublicEntrance = [
+  { do = "across { at least 3: PublicWindows | 3.6: WideDoor | at least 3: PublicWindows }" },
+  { do = "PublicWindows" },
+]
+WideDoor = "across { rest: Door | rest: Door }"
+PublicTopFloors = "up { repeat building.storey_height: PublicFloor }"
+PublicFloor = [
+  { when = "storey.top", do = "up { rest: PublicWindows | 0.5: Cornice }" },
+  { do = "PublicWindows" },
+]
+PublicFloors = "up { repeat building.storey_height: PublicWindows }"
+PublicWindows = [ { do = "across { repeat 3: Window }" }, { do = "Window" } ]
+# The market hall: one high hall with a gateway in the middle at the street.
+HallEntrance = [
+  { do = "across { at least 4.5: HallWindows | 4.5: Gateway | at least 4.5: HallWindows }" },
+  { do = "HallWindows" },
+]
+HallWindows = [ { do = "across { repeat 4.5: Window }" }, { do = "Window" } ]
+
+# Windows in a free gable of a front: a row as high as a storey, and one more above where there is
+# room.
+Gable = [
+  { when = "building.part is main_building and building.amenity is none", do = "up { building.storey_height: GableWindows | rest: GableTop }" },
+]
+GableWindows = "across { repeat 2.7: Window }"
+GableTop     = "across { rest: Plain | 2.7: Window | rest: Plain }"
+
+# A row of dormers, one above each window on a mansard and one above every second window on other
+# roofs, and a chimney near the ridge, on each side of the roof of a front. A roof that is steep to
+# the street has dormers only at the street. The public buildings have chimneys, side wings and rear
+# buildings nothing.
+StreetRoof = [
+  { when = "not building.amenity is none", do = "ChimneyRow" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "Plain" },
+  { do = "up { rest: Dormers | 1.4: ChimneyRow }" },
+]
+CourtyardRoof = [
+  { when = "not building.amenity is none", do = "ChimneyRow" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "Plain" },
+  { when = "building.roof is steep_to_street", do = "ChimneyRow" },
+  { do = "up { rest: Dormers | 1.4: ChimneyRow }" },
+]
+Dormers = [
+  { when = "building.roof is mansard", do = "across { repeat 2.7: Dormer }" },
+  { do = "across { repeat 5.4: Dormer }" },
+]
+# A hipped roof and the roof of a corner house have more sides than two: only the two longest get a
+# chimney, and a shorter side stays plain. The wings of a court stand between its Main Building and
+# its rear building, so only their two short sides are free, and each gets one.
+ChimneyRow = [
+  { when = "building.part is side_wing", do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
+  { when = "building.roof is hipped or building.corner", do = "LongSideChimney" },
+  { do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
+]
+LongSideChimney = "across { at least building.depth / 2 - 0.2: Plain | 1: Chimney | at least building.depth / 2 - 0.2: Plain }"
+
+wall_colour = [
+  { when = "building.amenity is church", do = "brick" },
+  { when = "not building.amenity is none", do = "67%: brick | 33%: sand" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "38%: sand | 25%: grey | 37%: brick" },
+  # Brick on 16 % of the fronts, so that the ground floor can be light stone under brick.
+  { when = "brick_walls is yes", do = "brick" },
+  { do = "25%: ochre | 25%: sand | 19%: cream | 13%: rose | 12%: grey | 6%: green" },
+]
+# Without a case, the ground floor has the colour of the walls.
+ground_floor_colour = [
+  { when = "building.part is main_building and building.amenity is none and stone_ground_floor is yes and brick_walls is yes", do = "light_stone" },
+  { when = "building.part is main_building and building.amenity is none and stone_ground_floor is yes", do = "stone" },
+]
+roof_colour = [
+  { when = "not building.amenity is none", do = "slate" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "tar" },
+  { when = "roofing is slate", do = "slate" },
+  { when = "roofing is red_brown", do = "red_brown" },
+  { when = "roofing is red", do = "red" },
+  { do = "brown" },
+]
+# The flatter upper part of a mansard, and the courtyard side and top of a roof steep to the street.
+# Without a case, it has the colour of the roof.
+upper_roof_colour = [
+  { when = "building.amenity is church", do = "copper" },   # the top of the tower
+  { when = "not building.amenity is none", do = "tin" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "tar" },
+  { when = "building.roof is steep_to_street", do = "tar" },
+  { when = "building.roof is mansard and roofing is slate", do = "tin" },
+]
+eaves_overhang = [
+  { when = "not building.amenity is none", do = 0.3 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 0.15 },
+  { when = "building.roof is mansard", do = 0.12 },
+  { when = "building.roof is steep_to_street", do = 0.2 },
+  { do = 0.3 },
+]
+plinth_height = [
+  { when = "not building.amenity is none", do = 1.0 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 0.5 },
+  { do = 0.9 },
+]
+window_width = [
+  { when = "building.amenity is market_hall", do = 2.4 },
+  { when = "not building.amenity is none", do = 1.5 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 1.0 },
+  { do = 1.15 },
+]
+window_height = [
+  { when = "building.amenity is market_hall", do = 4.5 },
+  { when = "not building.amenity is none", do = 2.6 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 1.8 },
+  { do = 2.1 },
+]
+window_sill = [ { when = "building.amenity is market_hall", do = 2.5 }, { do = 0.75 } ]
+
 # The larger number of a size is its width along the street, except for the church. A square and a
 # park take a whole Block.
 [tenements.amenities]
@@ -156,6 +342,11 @@ floors      = { per = "lot", from = [
   { when = "rank is middle_sized_town", do = "50%: 2 | 50%: 3" },
   { do = "100%: 2" },
 ] }
+
+# How a front looks, rolled once for each building. Only the rules of [rows.buildings] ask them.
+roofing     = { per = "building", from = "34%: slate | 33%: red_brown | 22%: red | 11%: brown" }
+bays        = { per = "building", from = "30%: yes | 70%: no" }
+balconies   = { per = "building", from = "45%: yes | 55%: no" }
 
 [rows.placement]
 storeys    = [
@@ -218,6 +409,169 @@ CourtSide  = [
   { do = "SideWing" },
 ]
 
+[rows.buildings]
+# A wall at the street starts with StreetWall, any other free wall with CourtyardWall. The public
+# buildings come first, so that the wings and the rear building of a court look like the court.
+StreetWall = [
+  { when = "not building.amenity is none", do = "PublicFront" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "PlainWall" },
+  { when = "building.storeys < 2", do = "up { rest: StreetGroundFloor | 0.45: Cornice }" },
+  { do = "up { building.base_height + building.ground_floor_height: BandedGroundFloor | rest: UpperFront }" },
+]
+CourtyardWall = [
+  { when = "not building.amenity is none", do = "up { building.base_height + building.ground_floor_height: PublicWindows | rest: PublicFloors }" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "PlainWall" },
+  { do = "up { building.base_height + building.ground_floor_height: Windows | rest: Floors }" },
+]
+
+# The front at the street. Its ground floor ends in a band, the wall above it in a cornice under the
+# eaves. The door stands near the middle.
+BandedGroundFloor = "up { rest: StreetGroundFloor | 0.2: Band }"
+StreetGroundFloor = [
+  { do = "across { at least 2.5: Windows | 2: Door | at least 2.5: Windows }" },
+  { do = "across { rest: Plain | 2: Door | rest: Plain }" },
+]
+# Above the ground floor the wall is cut into upright columns, one for each window, so that the bays
+# and balconies stand in line with the windows. A wall longer than 15 m has two bays, near its
+# ends: the 0.01 m in the first cut keep them off a wall of exactly 15 m.
+UpperFront = [
+  { when = "bays is yes", do = "across { 2.5: Column | 2.9: Bay | at least 4.21: Columns | 2.9: Bay | 2.5: Column }" },
+  { when = "bays is yes", do = "across { at least 2: Columns | 2.9: Bay | at least 2: Columns }" },
+  # Balconies in the second and the third storey, at the second window from each end of a wall
+  # longer than 14 m, which only a house at a corner has.
+  { when = "bays is no and balconies is yes and building.storeys >= 3", do = "across { 2.5: Column | 2.5: BalconyColumn | at least 4.1: Columns | 2.5: BalconyColumn | 2.5: Column }" },
+  { do = "Columns" },
+]
+Columns = [ { do = "across { repeat 2.5: Column }" }, { do = "Column" } ]
+Column = "up { rest: Floors | 0.45: Cornice }"
+BalconyColumn = "up { rest: BalconyFloors | 0.45: Cornice }"
+BalconyFloors = [
+  { do = "up { repeat building.storey_height: BalconyFloor | rest: BalconyFloor }" },
+  { do = "BalconyFloor" },
+]
+BalconyFloor = [ { when = "storey.number <= 3", do = "Balcony" }, { do = "Window" } ]
+
+# The storeys above the ground floor. The last, shorter piece is the top storey under a cornice, or
+# the wall above the top storey.
+Floors = [
+  { do = "up { repeat building.storey_height: Windows | rest: Windows }" },
+  { do = "Windows" },
+]
+# The windows of a front are 2.5 m apart, those of a side wing 2.7 m.
+Windows = [
+  { when = "building.part is side_wing or building.part is rear_building", do = "across { repeat 2.7: Window }" },
+  { do = "across { repeat 2.5: Window }" },
+  { do = "Window" },
+]
+
+# Side wings and rear buildings: windows, and a door in the middle of a long wall.
+PlainWall = "up { building.base_height + building.ground_floor_height: PlainGroundFloor | rest: Floors }"
+PlainGroundFloor = [
+  { do = "across { at least 2.7: Windows | 2: Door | at least 2.7: Windows }" },
+  { do = "Windows" },
+]
+
+# A school, the court and the town hall: a band above the ground floor, a cornice under the eaves,
+# and a wide door of two leaves in the middle at the street.
+PublicFront = "up { building.base_height + building.ground_floor_height: PublicGroundFloor | rest: PublicTopFloors }"
+PublicGroundFloor = "up { rest: PublicEntrance | 0.2: Band }"
+PublicEntrance = [
+  { do = "across { at least 3: PublicWindows | 3.6: WideDoor | at least 3: PublicWindows }" },
+  { do = "PublicWindows" },
+]
+WideDoor = "across { rest: Door | rest: Door }"
+PublicTopFloors = "up { repeat building.storey_height: PublicFloor }"
+PublicFloor = [
+  { when = "storey.top", do = "up { rest: PublicWindows | 0.5: Cornice }" },
+  { do = "PublicWindows" },
+]
+PublicFloors = "up { repeat building.storey_height: PublicWindows }"
+PublicWindows = [ { do = "across { repeat 3: Window }" }, { do = "Window" } ]
+
+# Windows in a free gable of a front: a row as high as a storey, and one more above where there is
+# room.
+Gable = [
+  { when = "building.part is main_building and building.amenity is none", do = "up { building.storey_height: GableWindows | rest: GableTop }" },
+]
+GableWindows = "across { repeat 2.5: Window }"
+GableTop     = "across { rest: Plain | 2.5: Window | rest: Plain }"
+
+# A row of dormers, one above each window on a mansard and one above every second window on other
+# roofs, and a chimney near the ridge, on each side of the roof of a front. A roof that is steep to
+# the street has dormers only at the street. The public buildings have chimneys, side wings and rear
+# buildings nothing.
+StreetRoof = [
+  { when = "not building.amenity is none", do = "ChimneyRow" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "Plain" },
+  { do = "up { rest: Dormers | 1.4: ChimneyRow }" },
+]
+CourtyardRoof = [
+  { when = "not building.amenity is none", do = "ChimneyRow" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "Plain" },
+  { when = "building.roof is steep_to_street", do = "ChimneyRow" },
+  { do = "up { rest: Dormers | 1.4: ChimneyRow }" },
+]
+Dormers = [
+  { when = "building.roof is mansard", do = "across { repeat 2.5: Dormer }" },
+  { do = "across { repeat 5: Dormer }" },
+]
+# A hipped roof and the roof of a corner house have more sides than two: only the two longest get a
+# chimney, and a shorter side stays plain. The wings of a court stand between its Main Building and
+# its rear building, so only their two short sides are free, and each gets one.
+ChimneyRow = [
+  { when = "building.part is side_wing", do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
+  { when = "building.roof is hipped or building.corner", do = "LongSideChimney" },
+  { do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
+]
+LongSideChimney = "across { at least building.depth / 2 - 0.2: Plain | 1: Chimney | at least building.depth / 2 - 0.2: Plain }"
+
+wall_colour = [
+  { when = "building.amenity is church", do = "brick" },
+  { when = "not building.amenity is none", do = "67%: brick | 33%: sand" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "38%: sand | 25%: grey | 37%: brick" },
+  { do = "22%: cream | 22%: brick | 14%: white | 14%: ochre | 14%: rose | 7%: blue | 7%: green" },
+]
+roof_colour = [
+  { when = "not building.amenity is none", do = "slate" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "tar" },
+  { when = "roofing is slate", do = "slate" },
+  { when = "roofing is red_brown", do = "red_brown" },
+  { when = "roofing is red", do = "red" },
+  { do = "brown" },
+]
+# The flatter upper part of a mansard, and the courtyard side and top of a roof steep to the street.
+# Without a case, it has the colour of the roof.
+upper_roof_colour = [
+  { when = "building.amenity is church", do = "copper" },   # the top of the tower
+  { when = "not building.amenity is none", do = "tin" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "tar" },
+  { when = "building.roof is steep_to_street", do = "tar" },
+  { when = "building.roof is mansard and roofing is slate", do = "tin" },
+]
+eaves_overhang = [
+  { when = "not building.amenity is none", do = 0.3 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 0.15 },
+  { when = "building.roof is mansard", do = 0.12 },
+  { when = "building.roof is steep_to_street", do = 0.2 },
+  { do = 0.3 },
+]
+plinth_height = [
+  { when = "not building.amenity is none", do = 1.0 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 0.5 },
+  { do = 0.9 },
+]
+window_width = [
+  { when = "not building.amenity is none", do = 1.5 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 1.0 },
+  { do = 1.1 },
+]
+window_height = [
+  { when = "not building.amenity is none", do = 2.6 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 1.8 },
+  { do = 2.0 },
+]
+window_sill = 0.75
+
 [rows.amenities]
 square    = { one_per = 600, where = "main_street" }
 church    = { one_per = 1000, where = "square", width = 26, length = 50, tower_height = 37, tower_top = "spire" }
@@ -248,6 +602,8 @@ double = { per = "pair", from = "30%: yes | 70%: no" }
 width  = { per = "building", from = "25%: 12 | 25%: 13.5 | 25%: 15 | 25%: 17" }
 depth  = { per = "building", from = "25%: 11 | 25%: 12.5 | 25%: 14 | 25%: 16" }
 floors = { per = "lot", from = [ { when = "rank is big_city", do = "50%: 2 | 50%: 3" }, { do = "100%: 2" } ] }
+# How a villa looks, rolled once for each building. Only the rules of [villas.buildings] ask it.
+roofing = { per = "building", from = "34%: slate | 33%: red_brown | 22%: red | 11%: brown" }
 
 [villas.placement]
 storeys    = [
@@ -306,6 +662,163 @@ CourtSide  = [
   { when = "side.number is 3", do = "RearBuilding" },
   { do = "SideWing" },
 ]
+
+[villas.buildings]
+# A wall at the street starts with StreetWall, any other free wall with CourtyardWall. The public
+# buildings come first, so that the wings and the rear building of a court look like the court.
+StreetWall = [
+  { when = "not building.amenity is none", do = "PublicFront" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "PlainWall" },
+  { when = "building.storeys < 2 and building.roof is hipped", do = "up { rest: StreetGroundFloor | 0.3: Cornice | 0.3: Plain }" },
+  { when = "building.storeys < 2", do = "up { rest: StreetGroundFloor | 0.3: Cornice }" },
+  { do = "up { building.base_height + building.ground_floor_height: BandedGroundFloor | rest: UpperFront }" },
+]
+CourtyardWall = [
+  { when = "not building.amenity is none", do = "up { building.base_height + building.ground_floor_height: PublicWindows | rest: PublicFloors }" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "PlainWall" },
+  { when = "building.storeys < 2 and building.roof is hipped", do = "up { rest: Windows | 0.3: Cornice | 0.3: Plain }" },
+  { when = "building.storeys < 2", do = "up { rest: Windows | 0.3: Cornice }" },
+  { do = "up { building.base_height + building.ground_floor_height: BandedWindows | rest: Columns }" },
+]
+
+# The front at the street. Its ground floor ends in a band, the wall above it in a cornice under the
+# eaves, on every free wall. The door stands near the middle at the street.
+BandedGroundFloor = "up { rest: StreetGroundFloor | 0.2: Band }"
+BandedWindows = "up { rest: Windows | 0.2: Band }"
+StreetGroundFloor = [
+  { do = "across { at least 2.7: Windows | 2: Door | at least 2.7: Windows }" },
+  { do = "across { rest: Plain | 2: Door | rest: Plain }" },
+]
+# Above the ground floor the wall is cut into upright columns, one for each window, so that a bay
+# stands in line with the windows. Every villa has a bay at the street where one fits, two on a wall
+# longer than 15 m, near its ends: the 0.01 m in the first cut keep them off a wall of exactly 15 m,
+# as wide as every fourth villa.
+UpperFront = [
+  { do = "across { 2.7: Column | 2.9: Bay | at least 3.81: Columns | 2.9: Bay | 2.7: Column }" },
+  { do = "across { at least 2: Columns | 2.9: Bay | at least 2: Columns }" },
+  { do = "Columns" },
+]
+Columns = [ { do = "across { repeat 2.7: Column }" }, { do = "Column" } ]
+# A hipped roof hangs down 0.45 m past the wall, so the cornice lies lower there: right under the
+# eaves it would stick out through the roof. A storey lower than that of a villa has no room for it
+# there above its window.
+Column = [
+  { when = "building.roof is hipped and building.storey_height > 3.55", do = "up { rest: Floors | 0.3: Cornice | 0.3: Plain }" },
+  { do = "up { rest: Floors | 0.3: Cornice }" },
+]
+
+# The storeys above the ground floor. The last, shorter piece is the top storey under a cornice, or
+# the wall above the top storey.
+Floors = [
+  { do = "up { repeat building.storey_height: Windows | rest: Windows }" },
+  { do = "Windows" },
+]
+Windows = [ { do = "across { repeat 2.7: Window }" }, { do = "Window" } ]
+
+# Side wings and rear buildings: windows, and a door in the middle of a long wall.
+PlainWall = "up { building.base_height + building.ground_floor_height: PlainGroundFloor | rest: Floors }"
+PlainGroundFloor = [
+  { do = "across { at least 2.7: Windows | 2: Door | at least 2.7: Windows }" },
+  { do = "Windows" },
+]
+
+# A school, the court and the town hall: a band above the ground floor, a cornice under the eaves,
+# and a wide door of two leaves in the middle at the street.
+PublicFront = "up { building.base_height + building.ground_floor_height: PublicGroundFloor | rest: PublicTopFloors }"
+PublicGroundFloor = "up { rest: PublicEntrance | 0.2: Band }"
+PublicEntrance = [
+  { do = "across { at least 3: PublicWindows | 3.6: WideDoor | at least 3: PublicWindows }" },
+  { do = "PublicWindows" },
+]
+WideDoor = "across { rest: Door | rest: Door }"
+PublicTopFloors = "up { repeat building.storey_height: PublicFloor }"
+PublicFloor = [
+  { when = "storey.top", do = "up { rest: PublicWindows | 0.5: Cornice }" },
+  { do = "PublicWindows" },
+]
+PublicFloors = "up { repeat building.storey_height: PublicWindows }"
+PublicWindows = [ { do = "across { repeat 3: Window }" }, { do = "Window" } ]
+
+# Windows in a free gable of a front: a row as high as a storey, and one more above where there is
+# room.
+Gable = [
+  { when = "building.part is main_building and building.amenity is none", do = "up { building.storey_height: GableWindows | rest: GableTop }" },
+]
+GableWindows = "across { repeat 2.7: Window }"
+GableTop     = "across { rest: Plain | 2.7: Window | rest: Plain }"
+
+# A row of dormers at the street, one above each window on a mansard and one above every second
+# window on a hipped roof, and a chimney near the ridge, on each side of the roof. The public
+# buildings have chimneys, side wings and rear buildings nothing.
+StreetRoof = [
+  { when = "not building.amenity is none", do = "ChimneyRow" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "Plain" },
+  { do = "up { rest: Dormers | 1.4: ChimneyRow }" },
+]
+CourtyardRoof = [
+  { when = "not building.amenity is none", do = "ChimneyRow" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "Plain" },
+  { do = "ChimneyRow" },
+]
+# On a hipped roof the row stands in the middle, away from the slanted ends.
+Dormers = [
+  { when = "building.roof is mansard", do = "across { repeat 2.7: Dormer }" },
+  { do = "across { 3: Plain | rest: Plain | repeat 5.4: Dormer | rest: Plain | 3: Plain }" },
+]
+# A villa stands free, so its roof has four sides: only the two longest get a chimney. The wings of
+# a court stand between its Main Building and its rear building, so only their short sides are free.
+# The width and the depth of a villa differ by 0.5 m or more, so its long sides are at least 0.4 m
+# longer than its depth.
+ChimneyRow = [
+  { when = "building.part is side_wing", do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
+  { do = "across { at least building.depth / 2 - 0.3: Plain | 1: Chimney | at least building.depth / 2 - 0.3: Plain }" },
+]
+
+wall_colour = [
+  { when = "building.amenity is church", do = "brick" },
+  { when = "not building.amenity is none", do = "67%: brick | 33%: sand" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "38%: sand | 25%: grey | 37%: brick" },
+  { do = "21%: ochre | 21%: sand | 16%: cream | 16%: brick | 11%: rose | 10%: grey | 5%: green" },
+]
+roof_colour = [
+  { when = "not building.amenity is none", do = "slate" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "tar" },
+  { when = "roofing is slate", do = "slate" },
+  { when = "roofing is red_brown", do = "red_brown" },
+  { when = "roofing is red", do = "red" },
+  { do = "brown" },
+]
+# The flatter upper part of a mansard, and the courtyard side and top of a roof steep to the street.
+# Without a case, it has the colour of the roof.
+upper_roof_colour = [
+  { when = "building.amenity is church", do = "copper" },   # the top of the tower
+  { when = "not building.amenity is none", do = "tin" },
+  { when = "building.part is side_wing or building.part is rear_building", do = "tar" },
+  { when = "building.roof is steep_to_street", do = "tar" },
+  { when = "building.roof is mansard and roofing is slate", do = "tin" },
+]
+eaves_overhang = [
+  { when = "not building.amenity is none", do = 0.3 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 0.15 },
+  { when = "building.roof is mansard", do = 0.12 },
+  { do = 0.5 },
+]
+plinth_height = [
+  { when = "not building.amenity is none", do = 1.0 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 0.5 },
+  { do = 0.9 },
+]
+window_width = [
+  { when = "not building.amenity is none", do = 1.5 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 1.0 },
+  { do = 1.15 },
+]
+window_height = [
+  { when = "not building.amenity is none", do = 2.6 },
+  { when = "building.part is side_wing or building.part is rear_building", do = 1.8 },
+  { do = 2.1 },
+]
+window_sill = 0.75
 
 [villas.amenities]
 square    = { one_per = 300, where = "main_street" }

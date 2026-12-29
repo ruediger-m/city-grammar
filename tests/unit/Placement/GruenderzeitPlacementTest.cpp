@@ -48,10 +48,13 @@ using HandMadeLots::AtM;
 using HandMadeLots::MakeLots;
 using HandMadeLots::RectangleM;
 using PlacementChecks::DepthM;
+using PlacementChecks::ExpectSamePlacement;
 using PlacementChecks::Place;
 using PlacementChecks::WidthM;
 using RuleFileChecks::ReadBuiltInOfEra;
+using RuleFileChecks::ReadBuiltInWithAndWithoutBuildings;
 using RuleFileChecks::ReadTestRules;
+using RuleFileChecks::WithAndWithoutBuildings;
 
 namespace {
 
@@ -559,4 +562,29 @@ TEST(GruenderzeitPlacement, PlacesLotsAsWideAsBothEndsOfEachSliderForAWidth) {
             EXPECT_GT(buildings, 40U);
         }
     }
+}
+
+// The look of the buildings changes nothing of the Layout: without the sections `buildings` and the
+// choices that only they ask, Placement gives every Lot the same buildings and open land.
+TEST(GruenderzeitPlacement, PlacesTheSameWithAndWithoutTheSectionsOfBuildings) {
+    const std::optional<WithAndWithoutBuildings> files =
+        ReadBuiltInWithAndWithoutBuildings("Gründerzeit");
+    ASSERT_TRUE(files.has_value());
+    // The width and depth of a villa, which are per building too, stay.
+    const auto& villas = files->mWithout.mDistrictKinds.at(2);
+    ASSERT_EQ(villas.mName, "villas");
+    EXPECT_EQ(villas.mChoices.size(), 4U);
+    std::vector<Layout> layouts;
+    for (const auto& [kind, widthM, depthM] :
+         {std::tuple{"tenements", 18.0, 42.0}, std::tuple{"tenements", 18.0, 30.0},
+          std::tuple{"rows", 8.0, 40.0}, std::tuple{"villas", 20.0, 45.0}}) {
+        layouts.push_back(RowOfLots(kind, 4, widthM, depthM));
+    }
+    std::vector<PlacementSettings> settings;
+    for (const std::string rank : {"small_town", "middle_sized_town", "big_city"}) {
+        for (std::uint64_t seed = 0; seed < 6; ++seed) {
+            settings.push_back(Settings(seed, rank));
+        }
+    }
+    EXPECT_GE(ExpectSamePlacement(files->mWith, files->mWithout, layouts, settings), 300U);
 }
