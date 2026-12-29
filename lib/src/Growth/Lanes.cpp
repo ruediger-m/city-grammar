@@ -109,19 +109,6 @@ PointM Mix(const PointM& a, const PointM& b, double share) {
             .mNorthM = a.mNorthM + ((b.mNorthM - a.mNorthM) * share)};
 }
 
-// The point of the segment from `a` to `b` nearest `point`.
-PointM NearestOn(const PointM& point, const PointM& a, const PointM& b) {
-    const PointM along = Minus(b, a);
-    const double squared = (along.mEastM * along.mEastM) + (along.mNorthM * along.mNorthM);
-    if (!(squared > 0.0)) {
-        return a;
-    }
-    const PointM to = Minus(point, a);
-    const double share =
-        std::clamp(((to.mEastM * along.mEastM) + (to.mNorthM * along.mNorthM)) / squared, 0.0, 1.0);
-    return Mix(a, b, share);
-}
-
 double LengthM(std::span<const PointM> points) {
     double lengthM = 0.0;
     for (std::size_t i = 1; i < points.size(); ++i) {
@@ -178,7 +165,7 @@ bool NearRing(std::span<const PointM> ring, const PointM& point, double distance
     for (std::size_t i = 0; i < ring.size(); ++i) {
         const PointM& a = ring[i];
         const PointM& b = ring[(i + 1) % ring.size()];
-        if (DistanceBetweenM(NearestOn(point, a, b), point) < distanceM) {
+        if (DistanceBetweenM(NearestOnSegment(point, a, b), point) < distanceM) {
             return true;
         }
     }
@@ -419,7 +406,8 @@ private:
             if (segment.mInFields || (skipOwn && segment.mWay == own)) {
                 continue;
             }
-            if (DistanceBetweenM(NearestOn(point, segment.mFrom, segment.mTo), point) < distanceM &&
+            if (DistanceBetweenM(NearestOnSegment(point, segment.mFrom, segment.mTo), point) <
+                    distanceM &&
                 std::abs(Dot(segment.mDirection, direction)) > cosine) {
                 return true;
             }
@@ -466,7 +454,7 @@ private:
             if (ignore.has_value() && segment.mWay == *ignore) {
                 continue;
             }
-            const PointM nearest = NearestOn(to, segment.mFrom, segment.mTo);
+            const PointM nearest = NearestOnSegment(to, segment.mFrom, segment.mTo);
             const double distanceM = DistanceBetweenM(nearest, to);
             const PointM ahead = Minus(nearest, from);
             if (distanceM < nearestM &&
@@ -636,8 +624,8 @@ private:
                 const PointM point = pointAt(share);
                 for (const std::size_t index : mSegments.Near(point, point, roomM)) {
                     const SegmentM& segment = mSegments.All()[index];
-                    if (DistanceBetweenM(NearestOn(point, segment.mFrom, segment.mTo), point) <
-                        roomM) {
+                    if (DistanceBetweenM(NearestOnSegment(point, segment.mFrom, segment.mTo),
+                                         point) < roomM) {
                         return false;
                     }
                 }

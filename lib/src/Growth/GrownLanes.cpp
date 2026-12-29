@@ -77,21 +77,6 @@ std::vector<PointM> InMetres(std::span<const GridPoint> points) {
     return metres;
 }
 
-// The point of the segment from `a` to `b` nearest `point`.
-PointM NearestOnSegment(const PointM& point, const PointM& a, const PointM& b) {
-    const double alongEast = b.mEastM - a.mEastM;
-    const double alongNorth = b.mNorthM - a.mNorthM;
-    const double squared = (alongEast * alongEast) + (alongNorth * alongNorth);
-    if (!(squared > 0.0)) {
-        return a;
-    }
-    const double share = std::clamp(
-        (((point.mEastM - a.mEastM) * alongEast) + ((point.mNorthM - a.mNorthM) * alongNorth)) /
-            squared,
-        0.0, 1.0);
-    return {.mEastM = a.mEastM + (alongEast * share), .mNorthM = a.mNorthM + (alongNorth * share)};
-}
-
 // The distance between two segments that don't cross, in metres: that of the nearest ends.
 double SegmentsApartM(const PointM& a, const PointM& b, const PointM& c, const PointM& d) {
     return std::min({DistanceBetweenM(NearestOnSegment(a, c, d), a),
