@@ -63,6 +63,7 @@ add_executable(
     unit/Layout/StreetLandTest.cpp
     unit/LegendTest.cpp
     unit/LogTest.cpp
+    unit/OriginValuesTest.cpp
     unit/Placement/DistrictPlacementTest.cpp
     unit/Placement/HandMadeDistricts.hpp
     unit/Placement/HandMadeLots.hpp
