@@ -738,20 +738,24 @@ TEST(WholeBlock, GivesEachBlockWithoutAnAmenityOneLotEqualToIt) {
 TEST(WholeBlock, LetsPlaceDistrictPlaceWhatItPlacesOnSuchLotsMadeByHand) {
     const std::optional<RuleFile> file = Contemporary();
     ASSERT_TRUE(file.has_value());
-    Layout cut = Apartments();
-    Layout byHand = cut;
-    ASSERT_TRUE(Cut(cut, *file));
-    for (std::uint32_t block = 0; block < byHand.mBlocks.size(); ++block) {
-        if (!byHand.mBlocks[block].mAmenity.has_value()) {
-            byHand.mLots.push_back(Lot{.mBlock = block, .mArea = byHand.mBlocks[block].mArea});
+    for (const std::string_view kind : {"apartments", "inner_city"}) {
+        SCOPED_TRACE(kind);
+        Layout cut = Apartments();
+        cut.mDistricts[0].mDistrictKind = std::string(kind);
+        Layout byHand = cut;
+        ASSERT_TRUE(Cut(cut, *file));
+        for (std::uint32_t block = 0; block < byHand.mBlocks.size(); ++block) {
+            if (!byHand.mBlocks[block].mAmenity.has_value()) {
+                byHand.mLots.push_back(Lot{.mBlock = block, .mArea = byHand.mBlocks[block].mArea});
+            }
         }
+        const std::span<const RuleFile> files(&*file, 1);
+        ASSERT_TRUE(PlaceDistrict(cut, 0, files, Settings(cut), nullptr).has_value());
+        ASSERT_TRUE(PlaceDistrict(byHand, 0, files, Settings(byHand), nullptr).has_value());
+        EXPECT_GT(cut.mFootprints.size(), 30U);
+        EXPECT_EQ(cut, byHand);
+        ExpectNoMistake(cut);
     }
-    const std::span<const RuleFile> files(&*file, 1);
-    ASSERT_TRUE(PlaceDistrict(cut, 0, files, Settings(cut), nullptr).has_value());
-    ASSERT_TRUE(PlaceDistrict(byHand, 0, files, Settings(byHand), nullptr).has_value());
-    EXPECT_GT(cut.mFootprints.size(), 30U);
-    EXPECT_EQ(cut, byHand);
-    ExpectNoMistake(cut);
 }
 
 // ---- Plans
