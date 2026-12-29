@@ -122,11 +122,7 @@ inline std::string
 ChangedRules(std::span<const std::pair<std::string_view, std::string_view>> changes = {}) {
     std::string text = RuleFileChecks::ReadTestRules("contemporary.toml");
     for (const auto& [from, to] : changes) {
-        const std::size_t at = text.find(from);
-        EXPECT_NE(at, std::string::npos) << from;
-        if (at != std::string::npos) {
-            text.replace(at, from.size(), to);
-        }
+        RuleFileChecks::ReplaceOnce(text, from, to);
     }
     return text;
 }

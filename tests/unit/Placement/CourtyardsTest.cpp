@@ -290,6 +290,9 @@ Rings RingsOfKind(const Layout& layout, OpenLandKind kind) {
     return rings;
 }
 
+// InsideArea, NearerEdges and NearerRegion answer the questions of Placement/Courtyards.cpp
+// again, written here rather than taken from there, so that a mistake there shows.
+
 // Whether `point` lies inside the area `area`, an outer ring and its holes, on no edge.
 bool InsideArea(const Rings& area, const GridPoint& point) {
     return !area.empty() && Locate(area.front(), point) == RingSide::Inside &&

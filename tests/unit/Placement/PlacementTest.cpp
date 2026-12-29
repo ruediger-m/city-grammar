@@ -65,6 +65,7 @@ using PlacementChecks::DepthM;
 using PlacementChecks::Place;
 using PlacementChecks::WidthM;
 using RuleFileChecks::ReadTestRules;
+using RuleFileChecks::ReplaceOnce;
 
 namespace {
 
@@ -83,11 +84,7 @@ std::optional<RuleFile> Read(const std::string& text) {
 // in it.
 std::string Changed(std::string_view name, std::string_view from, std::string_view to) {
     std::string text = ReadTestRules(name);
-    const std::size_t at = text.find(from);
-    EXPECT_NE(at, std::string::npos) << from;
-    if (at != std::string::npos) {
-        text.replace(at, from.size(), to);
-    }
+    ReplaceOnce(text, from, to);
     return text;
 }
 
