@@ -3,7 +3,8 @@
 It takes the template tools/rule-file-prompt-template.md and puts into it the guide to Rule Files,
 docs/rule-files.md, and the Rule File rules/pre_industrial.toml. The guide's headings move down two
 levels, so that they stand below the template's, and its HTML comments, which only its test reads,
-are left out. The prompt is written with LF line ends, so it has the same bytes on every system.
+are left out. Its links to other files of the repository, such as GLOSSARY.md, lead to GitHub, because
+the prompt is pasted without them. The prompt is written with LF line ends, so it has the same bytes on every system.
 
     python tools/make_rule_file_prompt.py             writes the prompt
     python tools/make_rule_file_prompt.py --check     fails when the prompt is out of date
@@ -21,6 +22,8 @@ GUIDE = ROOT / "docs" / "rule-files.md"
 RULE_FILE = ROOT / "rules" / "pre_industrial.toml"
 PROMPT = ROOT / "docs" / "rule-file-prompt.md"
 COMMAND = "python tools/make_rule_file_prompt.py"
+# Where a link of the guide to another file of the repository leads in the prompt.
+REPOSITORY = "https://github.com/ruediger-m/city-grammar/blob/main/"
 
 
 def read(path: Path) -> str:
@@ -29,7 +32,8 @@ def read(path: Path) -> str:
 
 
 def guide_for_prompt(guide: str) -> str:
-    """The guide with its headings two levels lower and without its HTML comments."""
+    """The guide with its headings two levels lower, without its HTML comments, and with its links
+    to other files of the repository leading to GitHub."""
     lines = []
     in_block = False
     for line in guide.split("\n"):
@@ -39,6 +43,8 @@ def guide_for_prompt(guide: str) -> str:
             continue
         elif not in_block and line.startswith("#"):
             line = "##" + line
+        elif not in_block:
+            line = line.replace("](../", "](" + REPOSITORY)
         lines.append(line)
     return "\n".join(lines).strip("\n")
 
@@ -92,6 +98,8 @@ def self_test() -> int:
         failures.append("a line more goes unnoticed")
     if "<!--" in guide_for_prompt(guide):
         failures.append("an HTML comment of the guide stays in the prompt")
+    if "](../" in guide_for_prompt(guide + "\nSee [GLOSSARY.md](../GLOSSARY.md).\n"):
+        failures.append("a link to another file of the repository stays relative in the prompt")
     for failure in failures:
         print(f"self-test: {failure}", file=sys.stderr)
     return 1 if failures else 0

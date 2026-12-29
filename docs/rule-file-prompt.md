@@ -30,7 +30,7 @@ Before you write anything, ask me what you need to know, a few questions at a ti
 
 This guide is for people who want to change a Rule File, or write their own. You need no programming. If you can read a table, you can follow it.
 
-The words in **bold** at first use, such as **District**, have a fixed meaning. [GLOSSARY.md](../GLOSSARY.md) explains them all.
+The words in **bold** at first use, such as **District**, have a fixed meaning. [GLOSSARY.md](https://github.com/ruediger-m/city-grammar/blob/main/GLOSSARY.md) explains them all.
 
 #### What a Rule File is
 
