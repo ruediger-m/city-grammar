@@ -79,7 +79,7 @@ const Cases<Value>* Find(const std::optional<Technique>& technique, std::string_
 struct GrowthValues {
     CentreForm mForm = CentreForm::Road;
     double mStreetWidthM = 0.0;
-    double mFrontM = 0.0;
+    double mAskedFrontM = 0.0;
     std::optional<double> mChurchyardSquareM = std::nullopt;
 };
 
@@ -203,7 +203,7 @@ Result<GrowthValues> ReadValues(const ResolvedPhase& phase, const RuleFile& file
                                    kind.mName));
     }
     values.mStreetWidthM = *widthM;
-    values.mFrontM =
+    values.mAskedFrontM =
         static_cast<double>(phase.mMainBuildings) / kind.mMainBuildingsFit->mCount.mValue * 100.0;
     Result<std::optional<double>> churchyard = ChurchyardArea(kind, reader);
     if (!churchyard.has_value()) {
@@ -239,7 +239,7 @@ std::optional<SizedSketch> PickSize(const GrowthValues& values, std::uint64_t se
         if (!MeetOnlyAtSharedPoints(sketch.mStreets)) {
             continue;
         }
-        const double offM = std::abs(StreetFrontM(sketch) - values.mFrontM);
+        const double offM = std::abs(StreetFrontM(sketch) - values.mAskedFrontM);
         if (!best.has_value() || offM < bestOffM) {
             best = SizedSketch{.mSketch = std::move(sketch), .mFactor = factor};
             bestOffM = offM;
@@ -249,7 +249,7 @@ std::optional<SizedSketch> PickSize(const GrowthValues& values, std::uint64_t se
 }
 
 // Twice the area of `area`, in square grid units.
-Int128 TwiceAreaOf(const Rings& area) {
+Int128 TwiceAreaSquareGu(const Rings& area) {
     return TwiceSignedArea(std::span<const Ring>(area));
 }
 
@@ -261,7 +261,7 @@ std::optional<Rings> Largest(std::optional<std::vector<Rings>> pieces) {
     }
     Rings* largest = nullptr;
     for (Rings& piece : *pieces) {
-        if (largest == nullptr || TwiceAreaOf(*largest) < TwiceAreaOf(piece)) {
+        if (largest == nullptr || TwiceAreaSquareGu(*largest) < TwiceAreaSquareGu(piece)) {
             largest = &piece;
         }
     }
@@ -327,7 +327,7 @@ public:
             if (!fitted || fitted->empty()) {
                 return fitted;
             }
-            const double areaSquareM = TwiceAreaToSquareMetres(TwiceAreaOf(*fitted));
+            const double areaSquareM = TwiceAreaToSquareMetres(TwiceAreaSquareGu(*fitted));
             const double share = mAreaSquareM / areaSquareM;
             if (std::abs(share - 1.0) < kChurchyardAreaShare) {
                 break;
@@ -587,7 +587,7 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
     const GrowthChoice choice{.mForm = values.value().mForm,
                               .mFactor = sized->mFactor,
                               .mStreetFrontM = StreetFrontM(*sketch),
-                              .mAskedFrontM = values.value().mFrontM};
+                              .mAskedFrontM = values.value().mAskedFrontM};
     Log(logSink, LogLevel::Debug, LogSource::Settlement,
         "Growth laid out a street front of {:.0f} m for {:.0f} m, at the size {:.2f}.",
         choice.mStreetFrontM, choice.mAskedFrontM, choice.mFactor);
