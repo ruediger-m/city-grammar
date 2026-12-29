@@ -30,6 +30,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -801,10 +802,38 @@ std::optional<Rings> Joined(std::span<const Ring> rings) {
     return joined;
 }
 
+// Takes each of `pieces` whose outer ring still meets itself apart there (PartsWhereItMeetsItself),
+// each part with what it holds of the piece's holes; false when Clipper2 fails.
+bool TakeApartWhereTheyMeet(std::vector<Rings>& pieces) {
+    std::vector<Rings> apart;
+    for (Rings& piece : pieces) {
+        if (piece.empty() || piece.front().size() < 3 || !FindDefect(piece.front()).has_value()) {
+            apart.push_back(std::move(piece));
+            continue;
+        }
+        const std::span<const Ring> holes = std::span<const Ring>(piece).subspan(1);
+        for (Ring& part : PartsWhereItMeetsItself(piece.front())) {
+            if (holes.empty()) {
+                apart.push_back(Rings{std::move(part)});
+                continue;
+            }
+            std::optional<std::vector<Rings>> holed =
+                BooleanAreas(BooleanOperation::Difference, std::span(&part, 1), holes);
+            if (!holed.has_value()) {
+                return false;
+            }
+            std::ranges::move(*holed, std::back_inserter(apart));
+        }
+    }
+    pieces = std::move(apart);
+    return true;
+}
+
 // The connected pieces of `area`, each with the loops cut off that rounding to the grid leaves
 // where a ring meets itself (CutRoundingLoops), and without those pieces that are only such
-// slivers (IsRounding). Each tidied, in the order of their outer rings; std::nullopt when Clipper2
-// fails.
+// slivers (IsRounding). Land that hangs together by a single point only is no connected piece
+// (TakeApartWhereTheyMeet). Each tidied, in the order of their outer rings; std::nullopt when
+// Clipper2 fails.
 std::optional<std::vector<Rings>> SmoothedPieces(const Rings& area) {
     std::optional<std::vector<Rings>> pieces = BooleanAreas(BooleanOperation::Union, area, {});
     if (!pieces.has_value()) {
@@ -821,6 +850,11 @@ std::optional<std::vector<Rings>> SmoothedPieces(const Rings& area) {
                 std::ranges::reverse(piece[i]);
             }
         }
+    }
+    if (!TakeApartWhereTheyMeet(*pieces)) {
+        return std::nullopt;
+    }
+    for (Rings& piece : *pieces) {
         if (IsRounding(piece)) {
             piece.clear();
         }

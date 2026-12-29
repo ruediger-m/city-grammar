@@ -624,6 +624,47 @@ TEST(Strips, CutsNetsOneToTenWithoutAMistakeAlsoWithEachSliderAtBothEnds) {
     EXPECT_GT(lots, blocks * 4U);
 }
 
+// A Block of rows whose west side leans by 4.6 m. The land that is left to the third Lot at its
+// south, behind the Lots of the west side, hangs on the rest of it by a single point of the grid.
+// It is no part of the Lot, whose ring would touch itself there, and stays green.
+TEST(Strips, LeavesOutLandThatHangsOnALotByOnePoint) {
+    const std::optional<RuleFile> file = Gruenderzeit();
+    ASSERT_TRUE(file.has_value());
+    const Ring outline = {AtM(0.0, 0.0), AtM(182.0, 0.0), AtM(182.0, 96.0), AtM(-4.6, 96.0)};
+    Path around = outline;
+    around.push_back(outline.front());
+    Layout layout = OneDistrict(
+        kGruenderzeit, "rows", outline,
+        {Street{.mCentreLine = std::move(around), .mHalfWidthGu = MetresToGu(kHalfWidthM)}});
+    ASSERT_EQ(layout.mBlocks.size(), 1U);
+    ASSERT_TRUE(Cut(layout, *file));
+    ExpectNoMistake(layout);
+    EXPECT_EQ(layout.mLots.size(), 54U);
+    EXPECT_EQ(LotsTileTheirBlocks(layout), 1U);
+}
+
+// Pins the Layouts of three nets, so that each system the tests run on has to give the same ones
+// (ADR 0001). A change to the technique changes them.
+TEST(Strips, GivesTheSameLayoutOnEverySystem) {
+    const std::optional<RuleFile> file = Gruenderzeit();
+    ASSERT_TRUE(file.has_value());
+    const std::array<std::array<std::uint64_t, 3>, 3> hashes = {{
+        {0x9718c805ff5210ca, 0x088bfdc87a3f9a19, 0x78b5b4257d58ddd2},
+        {0x90a18e44841ea188, 0xfe8054616fcd8393, 0x59d95cdbbc72265f},
+        {0x0b6fcca94719a2ac, 0xf4979942d4089684, 0x0ee28580df948f2b},
+    }};
+    const std::array<std::uint64_t, 3> nets = {3, 5, 8};
+    for (std::size_t net = 0; net < nets.size(); ++net) {
+        for (std::size_t kind = 0; kind < kKindCases.size(); ++kind) {
+            SCOPED_TRACE(std::format("net {} of {}", nets[net], kKindCases[kind].mKind));
+            Layout layout = Bent(kGruenderzeit, kKindCases[kind].mKind, nets[net]);
+            ASSERT_TRUE(Cut(layout, *file));
+            EXPECT_EQ(HashLayout(layout), hashes[net][kind])
+                << std::format("{:#018x}", HashLayout(layout));
+        }
+    }
+}
+
 TEST(Strips, GivesTheSameLayoutWithOneAndEightThreads) {
     const std::optional<RuleFile> file = Gruenderzeit();
     ASSERT_TRUE(file.has_value());

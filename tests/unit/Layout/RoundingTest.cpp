@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <vector>
 
 using CityGrammar::Detail::CutRoundingLoops;
 using CityGrammar::Detail::FindDefect;
@@ -17,6 +18,7 @@ using CityGrammar::Detail::IsRounding;
 using CityGrammar::Detail::kRoundingGu;
 using CityGrammar::Detail::MakeCanonical;
 using CityGrammar::Detail::MetresToGu;
+using CityGrammar::Detail::PartsWhereItMeetsItself;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
@@ -172,6 +174,56 @@ TEST(Rounding, KeepsALoopThatIsMoreThanRounding) {
     Ring ring = figureEight;
     CutRoundingLoops(ring);
     EXPECT_EQ(ring, figureEight);
+}
+
+// The parts of `ring`, each in canonical form, sorted.
+static std::vector<Rings> SortedParts(const Ring& ring) {
+    std::vector<Rings> parts;
+    for (const Ring& part : PartsWhereItMeetsItself(ring)) {
+        EXPECT_FALSE(FindDefect(part).has_value());
+        Rings area = {part};
+        MakeCanonical(area);
+        parts.push_back(area);
+    }
+    std::ranges::sort(parts);
+    return parts;
+}
+
+// Land falls apart where it hangs together by one point only: where a corner touches an edge, where
+// the ring passes a point twice, and where two edges cross.
+TEST(Rounding, TakesARingApartWhereItMeetsItself) {
+    const std::int64_t sideGu = MetresToGu(10.0);
+    const auto square = [sideGu](std::int64_t east, std::int64_t north) {
+        return Rings{{GridPoint{east, north}, GridPoint{east + sideGu, north},
+                      GridPoint{east + sideGu, north + sideGu}, GridPoint{east, north + sideGu}}};
+    };
+    // A triangle over the square, whose tip touches the middle of the edge that both share.
+    const Ring tongue = {
+        GridPoint{0, 0},          GridPoint{sideGu, 0},      GridPoint{sideGu, 2 * sideGu},
+        GridPoint{0, 2 * sideGu}, GridPoint{sideGu, sideGu}, GridPoint{0, sideGu}};
+    const std::vector<Rings> apart = {
+        square(0, 0), Rings{{GridPoint{sideGu, sideGu}, GridPoint{sideGu, 2 * sideGu},
+                             GridPoint{0, 2 * sideGu}}}};
+    EXPECT_EQ(SortedParts(tongue), apart);
+
+    // Two squares that touch at a corner, which the ring passes twice.
+    const Ring twice = {GridPoint{0, 0},
+                        GridPoint{sideGu, 0},
+                        GridPoint{sideGu, sideGu},
+                        GridPoint{2 * sideGu, sideGu},
+                        GridPoint{2 * sideGu, 2 * sideGu},
+                        GridPoint{sideGu, 2 * sideGu},
+                        GridPoint{sideGu, sideGu},
+                        GridPoint{0, sideGu}};
+    EXPECT_EQ(SortedParts(twice), (std::vector<Rings>{square(0, 0), square(sideGu, sideGu)}));
+
+    // A bow tie: of its two loops, the one that runs clockwise is left out.
+    const Ring crossing = {GridPoint{0, 0}, GridPoint{2 * sideGu, 2 * sideGu},
+                           GridPoint{2 * sideGu, 0}, GridPoint{0, 2 * sideGu}};
+    EXPECT_EQ(SortedParts(crossing).size(), 1U);
+
+    // A simple ring is its only part.
+    EXPECT_EQ(SortedParts(Square()), (std::vector<Rings>{square(0, 0)}));
 }
 
 TEST(Rounding, TellsAStripNoWiderThanTwiceTheRoundingFromOneWider) {

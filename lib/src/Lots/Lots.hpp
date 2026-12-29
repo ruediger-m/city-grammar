@@ -129,7 +129,8 @@ struct StripRun {
 /// - A Lot is grown and shrunk back by kRoundingGu, which joins what rounding parted, cut to the
 ///   Block, and loses what an earlier Lot of the Block already holds, so that no two overlap. It
 ///   loses the loops that rounding leaves where its ring meets itself (CutRoundingLoops). A Lot
-///   whose land falls apart keeps its largest piece, and one with nothing left is left out.
+///   whose land falls apart, also where it hangs together by a single point
+///   (PartsWhereItMeetsItself), keeps its largest piece, and one with nothing left is left out.
 /// - `leftover` says what happens to the land that no Lot takes. `green` leaves it as open land of
 ///   the kind OpenLandKind::Green that belongs to the Block and no Lot: the Block without its Lots
 ///   grown by kRoundingGu, so that the hairs between them don't count, one piece for each
