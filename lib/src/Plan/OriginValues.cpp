@@ -18,13 +18,14 @@ namespace {
 
 // Why a name can't be a keyword of PNG, as the end of a sentence, or std::nullopt when it can.
 std::optional<std::string> NameProblem(std::string_view name) {
-    if (name.empty() || name.size() > kMaxOriginNameLength) {
-        return std::format("has {} characters, but may have 1 to {}", name.size(),
-                           kMaxOriginNameLength);
-    }
+    // Printable ASCII first, so that the bytes counted below are characters.
     if (!std::ranges::all_of(name,
                              [](char character) { return character >= ' ' && character <= '~'; })) {
         return std::string("holds a character that isn't printable ASCII");
+    }
+    if (name.empty() || name.size() > kMaxOriginNameLength) {
+        return std::format("has {} characters, but may have 1 to {}", name.size(),
+                           kMaxOriginNameLength);
     }
     if (name.front() == ' ' || name.back() == ' ') {
         return std::string("has a space at its start or end");

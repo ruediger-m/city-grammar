@@ -322,6 +322,8 @@ TEST(OriginValues, AreRefusedByBothFilesWhenANameOrValueBreaksTheRules) {
         {{.mName = "Seed ", .mValue = "1"}, "space at its start or end"},
         {{.mName = "Se  ed", .mValue = "1"}, "two spaces in a row"},
         {{.mName = "Grüße", .mValue = "1"}, "printable ASCII"},
+        {{.mName = std::string(40, 'n') + "ü" + std::string(38, 'n'), .mValue = "1"},
+         "printable ASCII"},
         {{.mName = "Se\ted", .mValue = "1"}, "printable ASCII"},
         {{.mName = "Seed", .mValue = "4\xC3\x28"}, "isn't valid UTF-8"},
     };
