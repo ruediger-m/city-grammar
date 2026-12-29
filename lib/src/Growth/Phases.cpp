@@ -172,23 +172,11 @@ FactValues EverywhereFacts(const SettlementSettings& settings, std::size_t phase
 // `belongs`. The kinds are taken in file order, and the roll belongs to the Phase (ADR 0001).
 Result<std::size_t> PickDistrictKind(const SettlementSettings& settings, std::size_t phase,
                                      const RuleFile& file, Rank rank) {
-    const std::vector<double> shares = BelongsShares(file, EverywhereFacts(settings, phase, rank));
-    const double roll = ToUnitDouble(Hash(settings.mSeed, StreamId::DistrictKind, phase)) * 100.0;
-    std::optional<std::size_t> last;
-    double sum = 0.0;
-    for (std::size_t kind = 0; kind < shares.size(); ++kind) {
-        if (shares[kind] <= 0.0) {
-            continue;
-        }
-        sum += shares[kind];
-        if (roll < sum) {
-            return kind;
-        }
-        last = kind;
-    }
-    // When rounding leaves the sum below the roll, the last kind with a share takes it.
-    if (last.has_value()) {
-        return *last;
+    const std::optional<std::size_t> picked =
+        PickBelongs(file, EverywhereFacts(settings, phase, rank),
+                    Hash(settings.mSeed, StreamId::DistrictKind, phase));
+    if (picked.has_value()) {
+        return *picked;
     }
     return Mistake(std::format("No District Kind of the Era {} belongs in a Settlement of the "
                                "Rank {}. Name one for Phase {}.",
