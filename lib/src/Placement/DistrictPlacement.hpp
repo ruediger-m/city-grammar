@@ -7,6 +7,7 @@
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Result.hpp>
 
+#include <atomic>
 #include <cstdint>
 #include <span>
 
@@ -44,12 +45,14 @@ namespace CityGrammar::Detail {
 ///
 /// Returns ErrorCode::OutOfRange, and changes nothing, when no Rule File has the District's Era or
 /// its Rule File lacks its District Kind. Returns the first mistake that PlaceLot finds, in Lot
-/// order, and changes nothing then too. Preconditions: `district` indexes a District of
+/// order, and changes nothing then too. When the host sets the flag `stop`, the tasks that start
+/// after it skip their work, and it returns ErrorCode::Stopped; the Layout may then hold some of
+/// what it placed, and is of no more use. Preconditions: `district` indexes a District of
 /// `layout`, every Block and Lot names one that exists, and the words of `settings` are words of
 /// their facts. It must not be called from inside a task of `executor`.
 [[nodiscard]] Result<void> PlaceDistrict(Layout& layout, std::uint32_t district,
                                          std::span<const RuleFile> files,
-                                         const PlacementSettings& settings,
-                                         Executor* executor) noexcept;
+                                         const PlacementSettings& settings, Executor* executor,
+                                         const std::atomic<bool>* stop = nullptr) noexcept;
 
 } // namespace CityGrammar::Detail

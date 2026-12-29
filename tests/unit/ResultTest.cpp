@@ -79,6 +79,7 @@ TEST(ErrorCode, ToStringNamesTheCode) {
     EXPECT_EQ(CityGrammar::ToString(ErrorCode::FileWriteFailed), "FileWriteFailed");
     EXPECT_EQ(CityGrammar::ToString(ErrorCode::RuleFileInvalid), "RuleFileInvalid");
     EXPECT_EQ(CityGrammar::ToString(ErrorCode::SettlementFileInvalid), "SettlementFileInvalid");
+    EXPECT_EQ(CityGrammar::ToString(ErrorCode::Stopped), "Stopped");
     EXPECT_EQ(CityGrammar::ToString(static_cast<ErrorCode>(0)), "Unknown");
 }
 
@@ -87,4 +88,5 @@ TEST(ErrorCode, CodesKeepTheirValues) {
     EXPECT_EQ(static_cast<int>(ErrorCode::FileWriteFailed), 2);
     EXPECT_EQ(static_cast<int>(ErrorCode::RuleFileInvalid), 3);
     EXPECT_EQ(static_cast<int>(ErrorCode::SettlementFileInvalid), 4);
+    EXPECT_EQ(static_cast<int>(ErrorCode::Stopped), 5);
 }
