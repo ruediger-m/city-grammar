@@ -409,7 +409,7 @@ private:
             if (way.mBuiltSegments == 0) {
                 continue;
             }
-            const std::size_t group = i >= rowWays ? 2 : (way.mIsMainStreet ? 0 : 1);
+            const std::size_t group = i >= rowWays ? 2U : (way.mIsMainStreet ? 0U : 1U);
             groups[group].mPaths.emplace_back(
                 way.mLine.begin(),
                 way.mLine.begin() + static_cast<std::ptrdiff_t>(way.mBuiltSegments + 1));
