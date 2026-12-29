@@ -216,6 +216,7 @@ TEST(Predicates, TurnsSharplyOnBothSidesOf45DegreesToTheLeftAndRight) {
     // Just under and just over 135 degrees, still a turn to each side.
     EXPECT_EQ(TurnsSharply(east, At(-999, 1000)), SharpTurn::Left);
     EXPECT_EQ(TurnsSharply(east, At(-1001, 1000)), SharpTurn::Left);
+    EXPECT_EQ(TurnsSharply(east, At(-999, -1000)), SharpTurn::Right);
     EXPECT_EQ(TurnsSharply(east, At(-1001, -1000)), SharpTurn::Right);
     // A right angle, and the same turn from another direction.
     EXPECT_EQ(TurnsSharply(At(0, 3), At(-7, 0)), SharpTurn::Left);
@@ -239,7 +240,7 @@ TEST(Predicates, TurnsSharplyStraightBackButNotStraightOn) {
 }
 
 TEST(Predicates, TurnsSharplyIsExactForDirectionsAtTheGridLimit) {
-    // Directions across the whole grid, from one corner to the other: each coordinate is 2^31.
+    // Directions across the whole grid, from one side to the other: 2^31 along an axis.
     constexpr std::int64_t kD = 2 * kL;
     EXPECT_EQ(TurnsSharply(At(kD, 0), At(kD, kD)), SharpTurn::None);
     EXPECT_EQ(TurnsSharply(At(kD, 0), At(kD, -kD)), SharpTurn::None);
@@ -247,10 +248,12 @@ TEST(Predicates, TurnsSharplyIsExactForDirectionsAtTheGridLimit) {
     EXPECT_EQ(TurnsSharply(At(kD, 0), At(kD - 1, -kD)), SharpTurn::Right);
     EXPECT_EQ(TurnsSharply(At(kD, -kD), At(-kD, kD)), SharpTurn::Back);
     EXPECT_EQ(TurnsSharply(At(kD, -kD), At(kD, -kD)), SharpTurn::None);
-    // Just over 45 degrees between long directions: cross and dot differ by far less than the
+    // Just over 45 degrees between long directions: cross exceeds dot by 2, far less than the
     // products, so a double would round the difference away and find no turn.
     EXPECT_EQ(TurnsSharply(At(kD, kD - 2), At(1, kD)), SharpTurn::Left);
+    // Just under 45 degrees between long directions, the second turned by 180 degrees.
     EXPECT_EQ(TurnsSharply(At(kD, 1), At(kD - 1, kD)), SharpTurn::None);
     EXPECT_EQ(TurnsSharply(At(-kD, -1), At(-kD + 1, -kD)), SharpTurn::None);
+    // About 135 degrees to the right between long directions.
     EXPECT_EQ(TurnsSharply(At(-kD, 1), At(kD - 1, kD)), SharpTurn::Right);
 }
