@@ -490,7 +490,7 @@ TEST(VillageEdge, FillsTheLongSidesOfRectangularBlocksAndLeavesNoLeftover) {
                     }
                 }
                 EXPECT_GT(lots, 0U);
-                EXPECT_NEAR(frontM, kBlockLengthM, GuToMetres(static_cast<std::int64_t>(lots) + 1));
+                EXPECT_NEAR(frontM, kBlockLengthM, GuToMetres(static_cast<std::int64_t>(lots)));
                 ++sides;
             }
         }
@@ -529,7 +529,7 @@ TEST(VillageEdge, GivesPairsTwoEqualLotsAndSingleHousesTheirWidth) {
             } else if (frontM > 24.0) {
                 ++wide;
             } else {
-                EXPECT_GE(frontM, 15.6 - kSlackM);
+                EXPECT_GE(frontM, 15.6);
                 ++singles;
             }
         }
@@ -688,8 +688,8 @@ bool IsOneSimpleArea(const Rings& area) {
            });
 }
 
-// `ring` with its east edge moved east by `byGu`, as the leftover keeps a gap of kRoundingGu from
-// the Lots.
+// A rectangle whose west edge lies kRoundingGu east of `westM`, as the leftover keeps that gap
+// from the Lots.
 Ring Apart(double westM, double southM, double eastM, double northM) {
     Ring ring = RectangleM(westM, southM, eastM, northM);
     ring[0].mEast += CityGrammar::Detail::kRoundingGu;
@@ -752,7 +752,7 @@ TEST(VillageEdge, LeavesAPieceThatTouchesNoLotGreen) {
 
 // A piece that shares an edge with an L-shaped Lot and touches it at its other end: the plain
 // union would meet itself there, around the land between them. The Lot stays one area whose
-// rings don't meet themselves.
+// rings don't meet themselves, and holds both the L of 500 m² and the piece of 300 m².
 TEST(VillageEdge, JoinsAPieceWithoutARingThatMeetsItself) {
     const Rings block = {RectangleM(0.0, 0.0, 40.0, 40.0)};
     const Ring lShape = {AtM(0.0, 0.0),   AtM(30.0, 0.0),  AtM(30.0, 10.0),
@@ -767,7 +767,7 @@ TEST(VillageEdge, JoinsAPieceWithoutARingThatMeetsItself) {
     ASSERT_TRUE(JoinLeftover(lots, leftover, block));
     EXPECT_TRUE(leftover.empty());
     EXPECT_TRUE(IsOneSimpleArea(lots[0]));
-    EXPECT_GE(AreaSquareM(lots[0]), 400.0 + 300.0 - 0.5);
+    EXPECT_GE(AreaSquareM(lots[0]), 500.0 + 300.0 - 0.5);
 }
 
 // ---- Placement and Plans
