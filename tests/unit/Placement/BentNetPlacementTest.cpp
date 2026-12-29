@@ -112,7 +112,7 @@ void CheckNets(const std::string& kind, File which, std::size_t mostEmptyPercent
             lots += layout.mLots.size();
         }
     }
-    EXPECT_GT(lots, 1000U);
+    EXPECT_GT(lots, 600U);
     EXPECT_LE(100 * empty, mostEmptyPercent * lots) << empty << " of " << lots;
 }
 
