@@ -8,7 +8,6 @@
 #include "unit/Rules/RuleFileChecks.hpp"
 
 #include <CityGrammar/Result.hpp>
-#include <CityGrammar/RuleFiles.hpp>
 
 #include <gtest/gtest.h>
 
@@ -18,7 +17,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <format>
 #include <iterator>
 #include <map>
 #include <optional>
@@ -50,11 +48,13 @@ using HandMadeLots::AtM;
 using HandMadeLots::MakeLots;
 using HandMadeLots::RectangleM;
 using PlacementChecks::DepthM;
+using PlacementChecks::ExpectSamePlacement;
 using PlacementChecks::Place;
 using PlacementChecks::WidthM;
 using RuleFileChecks::ReadBuiltInOfEra;
+using RuleFileChecks::ReadBuiltInWithAndWithoutBuildings;
 using RuleFileChecks::ReadTestRules;
-using RuleFileChecks::WithoutBuildings;
+using RuleFileChecks::WithAndWithoutBuildings;
 
 namespace {
 
@@ -567,44 +567,24 @@ TEST(GruenderzeitPlacement, PlacesLotsAsWideAsBothEndsOfEachSliderForAWidth) {
 // The look of the buildings changes nothing of the Layout: without the sections `buildings` and the
 // choices that only they ask, Placement gives every Lot the same buildings and open land.
 TEST(GruenderzeitPlacement, PlacesTheSameWithAndWithoutTheSectionsOfBuildings) {
-    const auto builtIn = std::ranges::find(CityGrammar::BuiltInRuleFiles(), "Gründerzeit",
-                                           &CityGrammar::BuiltInRuleFile::mEra);
-    ASSERT_NE(builtIn, CityGrammar::BuiltInRuleFiles().end());
-    const RuleFile& file = Gruenderzeit();
-    const Result<RuleFile> without = ReadRuleFile(WithoutBuildings(builtIn->mText));
-    ASSERT_TRUE(without.has_value()) << without.error().mMessage << " at " << without.error().mLine;
-    // The sections are gone, and with them the choices that only they ask, but the width and depth
-    // of a villa, which are per building too, stay.
-    ASSERT_EQ(without->mDistrictKinds.size(), file.mDistrictKinds.size());
-    for (std::size_t kind = 0; kind < file.mDistrictKinds.size(); ++kind) {
-        EXPECT_FALSE(file.mDistrictKinds[kind].mBuildingsRules.empty());
-        EXPECT_TRUE(without->mDistrictKinds[kind].mBuildingsRules.empty());
-        EXPECT_TRUE(without->mDistrictKinds[kind].mWallColour.empty());
-        EXPECT_LT(without->mDistrictKinds[kind].mChoices.size(),
-                  file.mDistrictKinds[kind].mChoices.size());
-    }
-    const auto& villas = without->mDistrictKinds.at(2);
+    const std::optional<WithAndWithoutBuildings> files =
+        ReadBuiltInWithAndWithoutBuildings("Gründerzeit");
+    ASSERT_TRUE(files.has_value());
+    // The width and depth of a villa, which are per building too, stay.
+    const auto& villas = files->mWithout.mDistrictKinds.at(2);
     ASSERT_EQ(villas.mName, "villas");
     EXPECT_EQ(villas.mChoices.size(), 4U);
-    std::size_t footprints = 0;
+    std::vector<Layout> layouts;
     for (const auto& [kind, widthM, depthM] :
          {std::tuple{"tenements", 18.0, 42.0}, std::tuple{"tenements", 18.0, 30.0},
           std::tuple{"rows", 8.0, 40.0}, std::tuple{"villas", 20.0, 45.0}}) {
-        const Layout layout = RowOfLots(kind, 4, widthM, depthM);
-        for (const std::string rank : {"small_town", "middle_sized_town", "big_city"}) {
-            for (std::uint64_t seed = 0; seed < 6; ++seed) {
-                for (std::uint32_t lot = 0; lot < layout.mLots.size(); ++lot) {
-                    SCOPED_TRACE(std::format("{} {} x {} m, {}, seed {}, Lot {}", kind, widthM,
-                                             depthM, rank, seed, lot));
-                    const LotPlacement with = Place(layout, lot, file, Settings(seed, rank));
-                    const LotPlacement plain = Place(layout, lot, *without, Settings(seed, rank));
-                    EXPECT_EQ(with.mFootprints, plain.mFootprints);
-                    EXPECT_EQ(with.mOpenLand, plain.mOpenLand);
-                    EXPECT_EQ(with.mWalls, plain.mWalls);
-                    footprints += with.mFootprints.size();
-                }
-            }
+        layouts.push_back(RowOfLots(kind, 4, widthM, depthM));
+    }
+    std::vector<PlacementSettings> settings;
+    for (const std::string rank : {"small_town", "middle_sized_town", "big_city"}) {
+        for (std::uint64_t seed = 0; seed < 6; ++seed) {
+            settings.push_back(Settings(seed, rank));
         }
     }
-    EXPECT_GE(footprints, 300U);
+    EXPECT_GE(ExpectSamePlacement(files->mWith, files->mWithout, layouts, settings), 300U);
 }

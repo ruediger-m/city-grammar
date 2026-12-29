@@ -22,8 +22,8 @@
 #include <variant>
 #include <vector>
 
-// What the tests of the look of the buildings of each Era share: reading the Rule File that ships,
-// making meshes, finding windows and doors in them, and checking shares.
+// What the tests of the look of the buildings of each Era share: making meshes, finding windows and
+// doors in them, and checking shares.
 namespace EraBuildingChecks {
 
 using CityGrammar::Result;
@@ -41,16 +41,6 @@ inline std::size_t Colour(std::string_view name) {
 /// The name of the colour at `colour` in Colours().
 inline std::string_view NameOf(std::size_t colour) {
     return CityGrammar::Detail::Colours()[colour].mName;
-}
-
-/// The Rule File of `era` that ships, or none after a mistake that the test reports.
-inline std::optional<RuleFile> Shipped(std::string_view era) {
-    Result<RuleFile> file = EraBuildings::ReadShipped(era);
-    if (!file.has_value()) {
-        ADD_FAILURE() << file.error().mMessage << " at " << file.error().mKeyPath;
-        return std::nullopt;
-    }
-    return std::move(file).value();
 }
 
 /// The mesh of `shown` in `detail`, or none after a failure that the test reports.

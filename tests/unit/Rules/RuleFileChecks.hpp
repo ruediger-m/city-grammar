@@ -18,6 +18,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -57,13 +58,22 @@ ReadBuiltIn(const CityGrammar::BuiltInRuleFile& builtIn) {
     return read.value();
 }
 
-/// The built-in Rule File of the Era `era`, read. Fails the test when there is none or it has a
-/// mistake.
-inline std::optional<CityGrammar::Detail::RuleFile> ReadBuiltInOfEra(std::string_view era) {
+/// The built-in Rule File of the Era `era`, or null after a failure that the test reports.
+inline const CityGrammar::BuiltInRuleFile* BuiltInOfEra(std::string_view era) {
     const auto builtIn = std::ranges::find(CityGrammar::BuiltInRuleFiles(), era,
                                            &CityGrammar::BuiltInRuleFile::mEra);
     if (builtIn == CityGrammar::BuiltInRuleFiles().end()) {
         ADD_FAILURE() << "no built-in Rule File of the Era " << era;
+        return nullptr;
+    }
+    return &*builtIn;
+}
+
+/// The built-in Rule File of the Era `era`, read. Fails the test when there is none or it has a
+/// mistake.
+inline std::optional<CityGrammar::Detail::RuleFile> ReadBuiltInOfEra(std::string_view era) {
+    const CityGrammar::BuiltInRuleFile* builtIn = BuiltInOfEra(era);
+    if (builtIn == nullptr) {
         return std::nullopt;
     }
     return ReadBuiltIn(*builtIn);
@@ -257,6 +267,44 @@ inline std::string WithoutBuildings(std::string_view text) {
         }
     }
     return without;
+}
+
+/// A Rule File read whole, and read WithoutBuildings.
+struct WithAndWithoutBuildings {
+    CityGrammar::Detail::RuleFile mWith;
+    CityGrammar::Detail::RuleFile mWithout;
+};
+
+/// The built-in Rule File of the Era `era`, read whole and WithoutBuildings. Expects each of its
+/// District Kinds to have rules of Buildings, and to lose them, its colours and some of its
+/// choices without them. Gives nothing after a failure that the test reports.
+inline std::optional<WithAndWithoutBuildings>
+ReadBuiltInWithAndWithoutBuildings(std::string_view era) {
+    const CityGrammar::BuiltInRuleFile* builtIn = BuiltInOfEra(era);
+    if (builtIn == nullptr) {
+        return std::nullopt;
+    }
+    std::optional<CityGrammar::Detail::RuleFile> with = ReadBuiltIn(*builtIn);
+    CityGrammar::Result<CityGrammar::Detail::RuleFile> without =
+        CityGrammar::Detail::ReadRuleFile(WithoutBuildings(builtIn->mText));
+    if (!with.has_value() || !without.has_value()) {
+        ADD_FAILURE() << era << " without its sections of Buildings: "
+                      << (without.has_value() ? "" : without.error().mMessage) << " at "
+                      << (without.has_value() ? 0 : without.error().mLine);
+        return std::nullopt;
+    }
+    const auto& kinds = with->mDistrictKinds;
+    EXPECT_EQ(without->mDistrictKinds.size(), kinds.size());
+    for (std::size_t kind = 0; kind < std::min(kinds.size(), without->mDistrictKinds.size());
+         ++kind) {
+        const CityGrammar::Detail::DistrictKind& plain = without->mDistrictKinds[kind];
+        EXPECT_FALSE(kinds[kind].mBuildingsRules.empty()) << kinds[kind].mName;
+        EXPECT_TRUE(plain.mBuildingsRules.empty()) << plain.mName;
+        EXPECT_TRUE(plain.mWallColour.empty()) << plain.mName;
+        EXPECT_LT(plain.mChoices.size(), kinds[kind].mChoices.size()) << plain.mName;
+    }
+    return WithAndWithoutBuildings{.mWith = std::move(with).value(),
+                                   .mWithout = std::move(without).value()};
 }
 
 } // namespace RuleFileChecks

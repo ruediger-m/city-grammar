@@ -15,6 +15,7 @@
 #include "unit/Facades/EraBuildingChecks.hpp"
 #include "unit/Facades/FacadeChecks.hpp"
 #include "unit/Roofs/SkeletonOutlines.hpp"
+#include "unit/Rules/RuleFileChecks.hpp"
 
 #include <CityGrammar/Result.hpp>
 
@@ -67,7 +68,7 @@ using PreIndustrialBuildings::Shown;
 
 // The shipped Rule File, or none after a mistake that the test reports.
 std::optional<RuleFile> Shipped() {
-    return EraBuildingChecks::Shipped("Pre-industrial");
+    return RuleFileChecks::ReadBuiltInOfEra("Pre-industrial");
 }
 
 constexpr std::array kLevels{LevelOfDetail::Full, LevelOfDetail::Simpler,
