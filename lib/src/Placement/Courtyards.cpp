@@ -497,13 +497,7 @@ std::vector<Tree> FindTrees(const LotFrame& frame, const CourtyardSite& site,
 } // namespace
 
 bool CutsWholeBlocks(const DistrictKind& kind) noexcept {
-    const Cases<Value>* technique = CasesOf(kind.mLots, "technique");
-    if (technique == nullptr || technique->size() != 1) {
-        return false;
-    }
-    const Case<Value>& only = technique->front();
-    return !only.mWhen.has_value() && !only.mChance.has_value() &&
-           only.mDo.mValue.mKind == ValueKind::Word && only.mDo.mValue.mWord == "whole_block";
+    return PlainWord(CasesOf(kind.mLots, "technique")) == "whole_block";
 }
 
 LotFrame CourtyardFrame(const Ring& outline) noexcept {
