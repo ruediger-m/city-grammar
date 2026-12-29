@@ -210,15 +210,16 @@ public:
         : mValues(values), mSeed(seed), mPhase(phase),
           mHalfWidthGu(MetresToGu(values.mStreetWidthM / 2.0)) {}
 
-    // The Attempt at `factor`, or none when it doesn't fit. Sets mClipperFailed when Clipper2
-    // failed.
-    std::optional<Attempt> TrySize(double factor) {
+    // The Attempt at `factor`, with the Main Streets of drawing `drawing`, or none when it doesn't
+    // fit. Sets mClipperFailed when Clipper2 failed.
+    std::optional<Attempt> TrySize(double factor, std::size_t drawing) {
         SketchSize size{.mSeed = mSeed,
                         .mPhase = mPhase,
                         .mFactor = factor,
                         .mStreetWidthM = mValues.mStreetWidthM,
                         .mCrossingStreets = kLanesCrossingStreets,
                         .mCrossingReachM = kLanesCrossingReachM,
+                        .mCrossingDrawing = drawing,
                         .mSquare = mValues.mSquare};
         const CentreSketch sketch = SketchCentre(mValues.mForm, size);
         if (!MeetOnlyAtSharedPoints(sketch.mStreets)) {
@@ -730,12 +731,19 @@ Result<LanesLand> GrowWithLanes(const LanesValues& values, std::uint64_t seed, s
     std::optional<LanesLand> best;
     double bestOffM = 0.0;
     bool clipperFailed = false;
-    for (std::size_t size = 0; size <= sizes; ++size) {
+    // Every size of the first drawing, then of the next one when none of them fits.
+    const std::size_t drawings = values.mForm == CentreForm::Crossing ? kCrossingDrawings : 1;
+    for (std::size_t round = 0; round < drawings * (sizes + 1); ++round) {
+        const std::size_t drawing = round / (sizes + 1);
+        const std::size_t size = round % (sizes + 1);
+        if (best.has_value() && size == 0) {
+            break;
+        }
         if (best.has_value() && stop != nullptr && stop->load(std::memory_order_relaxed)) {
             break;
         }
         const double factor = kLanesSmallestSize + (static_cast<double>(size) * kLanesSizeStep);
-        const std::optional<Attempt> attempt = grower.TrySize(factor);
+        const std::optional<Attempt> attempt = grower.TrySize(factor, drawing);
         if (grower.ClipperFailed()) {
             clipperFailed = true;
             break;

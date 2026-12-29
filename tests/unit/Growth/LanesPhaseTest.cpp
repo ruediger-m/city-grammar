@@ -214,7 +214,8 @@ struct GrownCase {
 };
 
 // Every case and seed of the tests over many seeds, and villages of 150 with the Slider
-// `junctions` at 40 and at 90 m, grown once for all tests.
+// `junctions` at 40 and at 90 m, grown once for all tests: CTest runs them in one process
+// (tests/CMakeLists.txt).
 const std::vector<GrownCase>& AllGrown() {
     static const std::vector<GrownCase> all = [] {
         std::vector<GrownCase> grown;
@@ -442,6 +443,22 @@ TEST(LanesPhase, GivesTheSameLayoutForTheSameSeed) {
         }
     }
     EXPECT_EQ(checked, kCases.size() * 3);
+}
+
+TEST(LanesPhase, GrowsVillagesWhoseMainStreetsCrossAtFirstOrWhoseChurchyardLeavesAHair) {
+    // The first drawing of the Main Streets crosses itself at every size with seeds 49 and 58.
+    // With seeds 168 and 176, rounding leaves a hair between the churchyard and a street
+    // (Blocks.AHairBetweenAStreetAndAnAmenityJoinsNoBlocks shows it on a small input).
+    for (const std::uint64_t seed : {49U, 58U, 168U, 176U}) {
+        for (const std::int64_t mainBuildings : {46, 100}) {
+            SCOPED_TRACE(std::format("{} Main Buildings, seed {}", mainBuildings, seed));
+            const Grown grown = Grow("village", mainBuildings, seed);
+            EXPECT_EQ(grown.mLayout.mDistricts.size(), 1U);
+            for (const LayoutMistake& mistake : CheckLayout(grown.mLayout)) {
+                ADD_FAILURE() << Describe(mistake);
+            }
+        }
+    }
 }
 
 TEST(LanesPhase, StopsTryingSizesWhenItsFlagIsSet) {

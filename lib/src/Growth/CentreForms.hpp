@@ -216,6 +216,9 @@ struct SketchSize {
     /// factor 1, in metres.
     std::size_t mCrossingStreets = kCrossingStreets;
     double mCrossingReachM = kCrossingReachM;
+    /// For the form `crossing`, how often its Main Streets were drawn before: each number draws
+    /// them with rolls of their own.
+    std::size_t mCrossingDrawing = 0;
     /// For the form `market`, the size of the market square.
     MarketSquareSize mSquare = {};
 };
@@ -228,7 +231,8 @@ struct SketchSize {
 ///   times the factor long.
 /// - `crossing`: SketchSize::mCrossingStreets Main Streets spread round the Centre, about
 ///   SketchSize::mCrossingReachM times the factor long. The first two meet at the Centre, and each
-///   other one branches off the one of them nearest its direction, kBranchOffM out.
+///   other one branches off the one of them nearest its direction, kBranchOffM out. Five or more
+///   can cross each other elsewhere, at every size, so SketchSize::mCrossingDrawing draws others.
 /// - `market`: a crooked market square at the Centre, of the length, width and area of
 ///   SketchSize, the length along a direction picked by chance. Four Main Streets run round it,
 ///   their centre lines half a street width beyond its edges, each from one corner to the next and

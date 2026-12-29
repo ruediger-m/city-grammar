@@ -3,6 +3,7 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Growth/LanesPhase.hpp"
 
 #include <gtest/gtest.h>
 
@@ -18,6 +19,7 @@ using CityGrammar::Detail::DistanceM;
 using CityGrammar::Detail::FindCentreForm;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::kBranchOffM;
+using CityGrammar::Detail::kCrossingDrawings;
 using CityGrammar::Detail::kCrossingStreets;
 using CityGrammar::Detail::kFieldRoadM;
 using CityGrammar::Detail::kLanesCrossingReachM;
@@ -139,6 +141,30 @@ TEST(CentreForms, LetFiveMainStreetsOfALargeCrossingMeetOnlyWhereBothHoldThePoin
     }
     // Growth leaves out a size where they meet otherwise; most don't.
     EXPECT_GT(met, 40U);
+}
+
+TEST(CentreForms, DrawFiveMainStreetsAgainThatCrossUntilTheyMeetWell) {
+    std::size_t again = 0;
+    for (std::uint64_t seed = 0; seed < 300; ++seed) {
+        const auto meetWell = [&](std::size_t drawing) {
+            return MeetOnlyAtSharedPoints(
+                SketchCentre(CentreForm::Crossing, {.mSeed = seed,
+                                                    .mFactor = 1.0,
+                                                    .mCrossingStreets = kLanesCrossingStreets,
+                                                    .mCrossingReachM = kLanesCrossingReachM,
+                                                    .mCrossingDrawing = drawing})
+                    .mStreets);
+        };
+        std::size_t drawing = 0;
+        while (drawing < kCrossingDrawings && !meetWell(drawing)) {
+            ++drawing;
+        }
+        EXPECT_LT(drawing, kCrossingDrawings) << seed;
+        again += drawing > 0 ? 1U : 0U;
+    }
+    // Some seeds need it, but far from all.
+    EXPECT_GT(again, 0U);
+    EXPECT_LT(again, 75U);
 }
 
 TEST(CentreForms, RunMainStreetsRoundTheMarketSquareAndOutFromTheMiddleOfEachSide) {

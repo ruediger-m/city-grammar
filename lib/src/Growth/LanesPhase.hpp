@@ -27,6 +27,10 @@ inline constexpr double kLanesSmallestSize = 0.4;
 inline constexpr double kLanesLargestSize = 2.2;
 inline constexpr double kLanesSizeStep = 0.08;
 
+/// How often the Main Streets of the form `crossing` are drawn at most: about one seed in 16 needs
+/// a second time.
+inline constexpr std::size_t kCrossingDrawings = 8;
+
 /// How far the District's outline of a village with lanes reaches beyond the edge of a built
 /// street, in metres, as in the prototype.
 inline constexpr double kLanesOutlineDepthM = 55.0;
@@ -87,7 +91,8 @@ struct LanesLand {
 ///   kLanesCrossingReachM times the factor; the churchyard beside them (ChurchyardBeside); and
 ///   lanes (GrowLanes) up to about as far from the Centre as the Main Streets reach. The outline
 ///   lies kLanesOutlineDepthM beyond the edges of the built streets and the churchyard, closed by
-///   kOutlineClosingM.
+///   kOutlineClosingM. When no size fits, as where the Main Streets cross each other at every
+///   size, they are drawn again (SketchSize::mCrossingDrawing), up to kCrossingDrawings times.
 /// - `market`: the market square and its Main Streets as SketchCentre lays them out. The
 ///   churchyard, with a kChurchyardLongInTown oval, lies across the square from it, as near as it
 ///   finds room, inside a narrow lane round it, kNarrowLaneM wide, which a lane as wide as the

@@ -192,20 +192,25 @@ CentreSketch SketchCrossing(const SketchSize& size) {
         PickDirection(RollOf(size.mSeed, size.mPhase, GrowthRoll::FormDirection), 24);
     const double reachM = size.mCrossingReachM * size.mFactor * kCrossingBuilt;
     const std::size_t streets = size.mCrossingStreets;
+    // The Main Street that the rolls are asked about: a later drawing counts on from the last.
+    const auto rolled = [&](std::size_t street) {
+        return (size.mCrossingDrawing * streets) + street;
+    };
     CentreSketch sketch{.mForm = CentreForm::Crossing};
     std::vector<Direction> directions;
     for (std::size_t street = 0; street < streets; ++street) {
         const double turn =
-            (RollOf(size.mSeed, size.mPhase, GrowthRoll::StreetDirection, street) - 0.5) * 2.0 *
-            kCrossingTurn;
+            (RollOf(size.mSeed, size.mPhase, GrowthRoll::StreetDirection, rolled(street)) - 0.5) *
+            2.0 * kCrossingTurn;
         directions.push_back(Turn(
             Rotate(first, DirectionRoundCircle(street * kDirectionsRoundCircle / streets)), turn));
     }
     for (std::size_t street = 0; street < streets; ++street) {
         const Direction& direction = directions[street];
-        double builtM = reachM * (kCrossingBuiltLeast +
-                                  (kCrossingBuiltSpread * RollOf(size.mSeed, size.mPhase,
-                                                                 GrowthRoll::StreetBuilt, street)));
+        double builtM =
+            reachM * (kCrossingBuiltLeast +
+                      (kCrossingBuiltSpread *
+                       RollOf(size.mSeed, size.mPhase, GrowthRoll::StreetBuilt, rolled(street))));
         PointM start{};
         if (street < 2) {
             // The others branch off these two, on their built part.
@@ -216,7 +221,8 @@ CentreSketch SketchCrossing(const SketchSize& size) {
             start = ToMetres(HoldPointAlong(sketch.mStreets[from], kBranchOffM));
             builtM = std::max(kStreetStepM, builtM - (kBranchOffM * kBranchShorter));
         }
-        sketch.mStreets.push_back(StreetOf(Wander(size, street, start, direction, builtM, 1.0)));
+        sketch.mStreets.push_back(
+            StreetOf(Wander(size, rolled(street), start, direction, builtM, 1.0)));
     }
     sketch.mChurchDirections = DirectionsBetween(directions);
     return sketch;
