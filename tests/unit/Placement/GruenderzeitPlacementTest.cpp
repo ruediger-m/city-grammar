@@ -611,8 +611,8 @@ std::optional<RuleFile> WithoutCornerRoof() {
         text,
         "  { when = \"building.part is main_building and (lot.amenity is church or (lot.amenity is "
         "none and not lot.corner))\", do = \"50%: mansard | 25%: steep_to_street | 25%: gabled\" "
-        "},\n  { when = \"building.part is main_building and lot.amenity is none\", do = \"67%: "
-        "mansard | 33%: steep_to_street\" },\n",
+        "},\n  { when = \"building.part is main_building and lot.amenity is none and "
+        "lot.corner\", do = \"67%: mansard | 33%: steep_to_street\" },\n",
         "  { when = \"building.part is main_building and (lot.amenity is none or lot.amenity is "
         "church)\", do = \"50%: mansard | 25%: steep_to_street | 25%: gabled\" },\n");
     const Result<RuleFile> read = ReadRuleFile(text);
