@@ -1391,6 +1391,83 @@ TEST(Lots, GivesTheRestBeforeTheEndOfAFrontToTheCornerLotWhenNoLotFits) {
     }
 }
 
+namespace {
+
+// Half the width of the street at the south of WideButSouth, in metres; the other three are
+// kWideHalfM.
+constexpr double kWideHalfM = 6.0;
+
+// One Block of the grown town, 100 m square between the middle lines of its streets: a street 8 m
+// wide at its south, and streets 12 m wide at its east, north and west, none of them a Main
+// Street. The front runs round it counter-clockwise, so that the south side comes before the
+// south-east corner and the west side before the south-west one.
+Layout WideButSouth() {
+    const auto street = [](GridPoint from, GridPoint to, double halfM) {
+        return Street{.mCentreLine = {from, to}, .mHalfWidthGu = MetresToGu(halfM)};
+    };
+    return GrownTown({AtM(0.0, 0.0), AtM(100.0, 0.0), AtM(100.0, 100.0), AtM(0.0, 100.0)},
+                     {street(AtM(0.0, 0.0), AtM(100.0, 0.0), kHalfWidthM),
+                      street(AtM(100.0, 0.0), AtM(100.0, 100.0), kWideHalfM),
+                      street(AtM(100.0, 100.0), AtM(0.0, 100.0), kWideHalfM),
+                      street(AtM(0.0, 100.0), AtM(0.0, 0.0), kWideHalfM)});
+}
+
+// Whether `lot` reaches within 5 m of the east of WideButSouth, and of its south.
+bool AtSouthEast(const Lot& lot) {
+    const Ring& ring = lot.mArea.front();
+    return std::ranges::max(ring, {}, &GridPoint::mEast).mEast > MetresToGu(95.0 - kWideHalfM) &&
+           std::ranges::min(ring, {}, &GridPoint::mNorth).mNorth < MetresToGu(5.0 + kHalfWidthM);
+}
+
+} // namespace
+
+// `corner_width` is worked out for each side of a corner with the facts of that side: 12 m along
+// the narrow street at the south, 20 m along the wide ones.
+TEST(Lots, WorksOutTheCornerWidthOfEachSideWithItsOwnFacts) {
+    const std::optional<RuleFile> file =
+        GrownTownWith("width = 10\ndepth = 32\nvary = 20\n"
+                      "corner_width = [ { when = \"street.width > 10\", do = 20 }, { do = 12 } ]");
+    ASSERT_TRUE(file.has_value());
+    Layout layout = WideButSouth();
+    ASSERT_EQ(layout.mBlocks.size(), 1U);
+    ASSERT_TRUE(CutAll(layout, *file));
+    const std::optional<Rings> reach = StreetReach(layout);
+    ASSERT_TRUE(reach.has_value());
+    const std::vector<const Lot*> corners = CornerLots(layout);
+    ASSERT_EQ(corners.size(), 4U);
+    for (const Lot* lot : corners) {
+        const double southM = FrontAlongM(*lot, *reach, kHalfWidthM, std::nullopt);
+        const double northM = FrontAlongM(*lot, *reach, 100.0 - kWideHalfM, std::nullopt);
+        const double westM = FrontAlongM(*lot, *reach, std::nullopt, kWideHalfM);
+        const double eastM = FrontAlongM(*lot, *reach, std::nullopt, 100.0 - kWideHalfM);
+        EXPECT_NEAR(southM > 0.0 ? southM : northM, southM > 0.0 ? 12.0 : 20.0, kMeasureSlackM);
+        EXPECT_NEAR(std::max(westM, eastM), 20.0, kMeasureSlackM);
+    }
+}
+
+// Without a Main Street, the Choices of a corner Lot are rolled with the facts of the side before
+// the corner. Every Lot at a wide street is wide, and every other one narrow, so only the corner
+// Lot at the south-east, after the narrow south side, is narrow.
+TEST(Lots, RollsTheChoicesOfACornerLotOnTheSideBeforeItWithoutAMainStreet) {
+    const std::optional<RuleFile> file = ReadRules(
+        "use        = { per = \"lot\", from = [ { when = \"street.main\", do = \"24%: wide | 76%: "
+        "narrow\" }, { do = \"10%: wide | 90%: narrow\" } ] }",
+        "use        = { per = \"lot\", from = [ { when = \"street.width > 10\", do = \"100%: wide "
+        "| 0%: narrow\" }, { do = \"0%: wide | 100%: narrow\" } ] }");
+    ASSERT_TRUE(file.has_value());
+    Layout layout = WideButSouth();
+    ASSERT_EQ(layout.mBlocks.size(), 1U);
+    ASSERT_TRUE(CutAll(layout, *file));
+    const std::vector<const Lot*> corners = CornerLots(layout);
+    ASSERT_EQ(corners.size(), 4U);
+    std::size_t narrow = 0;
+    for (const Lot* lot : corners) {
+        EXPECT_EQ(KeptWord(*lot, "use"), AtSouthEast(*lot) ? "narrow" : "wide");
+        narrow += KeptWord(*lot, "use") == "narrow" ? 1U : 0U;
+    }
+    EXPECT_EQ(narrow, 1U);
+}
+
 // Without `corner_width`, the Lots of net 5 are those from before corner Lots, for each District
 // Kind.
 TEST(Lots, CutsAsBeforeWithoutCornerWidth) {
