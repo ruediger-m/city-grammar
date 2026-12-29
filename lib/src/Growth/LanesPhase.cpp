@@ -170,29 +170,6 @@ std::vector<double> TooNear(const Ring& ring, const StreetNet& net) {
     return shortM;
 }
 
-// Whether every Block that AddBlocks will make of `land` is at most kMaxBlockSquareM; std::nullopt
-// when Clipper2 failed.
-std::optional<bool> BlocksFit(const LanesLand& land) {
-    std::optional<Rings> taken = StreetLand(land.mStreets);
-    if (!taken) {
-        return std::nullopt;
-    }
-    for (const Rings* amenity : {&land.mMarketSquare, &land.mChurchyard}) {
-        if (!amenity->empty()) {
-            taken = Boolean(BooleanOperation::Union, *taken, *amenity);
-            if (!taken) {
-                return std::nullopt;
-            }
-        }
-    }
-    const std::optional<std::vector<Rings>> blocks =
-        BooleanAreas(BooleanOperation::Difference, land.mOutline, *taken);
-    if (!blocks) {
-        return std::nullopt;
-    }
-    return std::ranges::none_of(*blocks, [](const Rings& block) { return IsBlockTooLarge(block); });
-}
-
 // One size laid out: the net and what lies besides it.
 struct Attempt {
     StreetNet mNet = {};
@@ -764,7 +741,8 @@ Result<LanesLand> GrowWithLanes(const LanesValues& values, std::uint64_t seed, s
             clipperFailed = true;
             break;
         }
-        const std::optional<bool> blocksFit = BlocksFit(*land);
+        const std::array<const Rings*, 2> amenities = {&land->mMarketSquare, &land->mChurchyard};
+        const std::optional<bool> blocksFit = BlocksFit(land->mStreets, land->mOutline, amenities);
         if (!blocksFit.has_value()) {
             clipperFailed = true;
             break;

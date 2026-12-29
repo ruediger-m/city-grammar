@@ -377,7 +377,7 @@ TEST(Growth, GivesTheSameLayoutForTheSameSeed) {
 TEST(Growth, RollsEachFormOfAVillage) {
     std::array<std::size_t, 3> counts{};
     for (std::uint64_t seed = 0; seed < 60; ++seed) {
-        ++counts.at(static_cast<std::size_t>(Grow("village", 20, seed).mChoice.mForm));
+        ++counts.at(static_cast<std::size_t>(Grow("village", 20, seed).mChoice.mForm.value()));
     }
     for (const std::size_t count : counts) {
         EXPECT_GE(count, 10U);
@@ -460,16 +460,16 @@ TEST(Growth, DrawsPlansOfEachForm) {
     std::array<std::size_t, 3> drawn{};
     for (std::uint64_t seed = 0; seed < 60; ++seed) {
         const Grown grown = Grow("village", 20 + static_cast<std::int64_t>(seed % 26), seed);
-        std::size_t& count = drawn.at(static_cast<std::size_t>(grown.mChoice.mForm));
+        std::size_t& count = drawn.at(static_cast<std::size_t>(grown.mChoice.mForm.value()));
         if (count >= 3) {
             continue;
         }
         ++count;
         constexpr std::array<std::string_view, 3> kNames = {"green", "road", "crossing"};
-        ASSERT_NO_FATAL_FAILURE(
-            WritePlan(grown.mLayout,
-                      std::format("growth-{}-seed-{}.png",
-                                  kNames.at(static_cast<std::size_t>(grown.mChoice.mForm)), seed)));
+        ASSERT_NO_FATAL_FAILURE(WritePlan(
+            grown.mLayout,
+            std::format("growth-{}-seed-{}.png",
+                        kNames.at(static_cast<std::size_t>(grown.mChoice.mForm.value())), seed)));
     }
     EXPECT_EQ(drawn, (std::array<std::size_t, 3>{3, 3, 3}));
 }

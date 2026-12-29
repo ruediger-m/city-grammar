@@ -12,6 +12,7 @@
 #include "Growth/Directions.hpp"
 #include "Growth/GrownLanes.hpp"
 #include "Growth/LanesPhase.hpp"
+#include "Growth/ParallelStreets.hpp"
 #include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
@@ -54,6 +55,9 @@ constexpr double kPondHalfWidthSpreadM = 2.0;
 // small enough that lanes laid out from them stay well inside the grid limit.
 constexpr double kLargestLaneValueM = 2048.0;
 
+// The most rows of `parallel_streets` that Growth reads.
+constexpr double kMostRows = 12.0;
+
 Unexpected Mistake(std::string message) {
     return Unexpected(Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(message)});
 }
@@ -66,6 +70,8 @@ struct GrowthValues {
     std::optional<double> mChurchyardSquareM = std::nullopt;
     // What lanes need, for a Phase with lanes.
     std::optional<LanesValues> mLanes = std::nullopt;
+    // What parallel streets need, for a Phase with `parallel_streets`.
+    std::optional<ParallelValues> mParallel = std::nullopt;
 };
 
 // Works out the values of one District Kind with the facts for everywhere of a Phase.
@@ -147,8 +153,10 @@ Result<std::optional<double>> StreetsNumber(const DistrictKind& kind, ValueReade
     return std::optional<double>(*number);
 }
 
-// The size of the market square at the Centre of `kind`, or the mistake GrowFirstPhase returns.
-Result<MarketSquareSize> MarketSquare(const DistrictKind& kind, ValueReader& reader) {
+// The size of the market square at the Centre of `kind`, or the mistake GrowFirstPhase returns,
+// which says that `needs`, such as the form market, needs one.
+Result<MarketSquareSize> MarketSquare(const DistrictKind& kind, ValueReader& reader,
+                                      std::string_view needs) {
     for (const AmenityDefinition& amenity : kind.mAmenities) {
         if (amenity.mKind != AmenityKind::MarketSquare ||
             amenity.mWhere.mValue != AmenityWhere::Centre) {
@@ -175,21 +183,97 @@ Result<MarketSquareSize> MarketSquare(const DistrictKind& kind, ValueReader& rea
                                 .mLengthM = std::max(*lengthM, *widthM),
                                 .mWidthM = std::min(*lengthM, *widthM)};
     }
-    return Mistake(std::format("The District Kind {} has the form market, but no market_square "
-                               "at the Centre",
-                               kind.mName));
+    return Mistake(std::format("The District Kind {} has {}, but no market_square at the Centre",
+                               kind.mName, needs));
+}
+
+// The word that the `technique` of the streets of `kind` gives, or empty.
+std::string Technique(const DistrictKind& kind, ValueReader& reader) {
+    const Cases<Value>* technique = CasesOf(kind.mStreets, "technique");
+    const std::optional<NumberOrWord> word = technique != nullptr
+                                                 ? reader.ResultOf(*technique, "technique")
+                                                 : std::optional<NumberOrWord>();
+    const std::string* text = word.has_value() ? std::get_if<std::string>(&*word) : nullptr;
+    return text != nullptr ? *text : std::string();
+}
+
+// The width that `main_street` of the streets of `kind` gives, in metres, or the mistake
+// GrowFirstPhase returns.
+Result<double> MainStreetWidth(const DistrictKind& kind, ValueReader& reader) {
+    const Cases<Value>* mainStreet = CasesOf(kind.mStreets, "main_street");
+    if (mainStreet == nullptr) {
+        return Mistake(
+            std::format("The streets of the District Kind {} lack main_street", kind.mName));
+    }
+    const std::optional<NumberOrWord> width = reader.ResultOf(*mainStreet, "main_street");
+    const double* widthM = width.has_value() ? std::get_if<double>(&*width) : nullptr;
+    if (widthM == nullptr || !(*widthM > 0.0) || !MetresFitGrid(*widthM)) {
+        return Mistake(std::format("The main_street of the streets of the District Kind {} gives "
+                                   "no width above 0",
+                                   kind.mName));
+    }
+    return *widthM;
+}
+
+// What a Phase with parallel streets reads from the streets and Amenities of `kind`, besides the
+// width of the Main Street, which `values` holds, or the mistake GrowFirstPhase returns.
+Result<ParallelValues> ReadParallelValues(const DistrictKind& kind, ValueReader& reader,
+                                          const GrowthValues& values) {
+    ParallelValues parallel{.mMainStreetWidthM = values.mStreetWidthM,
+                            .mTargetFrontM = values.mAskedFrontM,
+                            .mChurchyardSquareM = values.mChurchyardSquareM};
+    double rows = 0.0;
+    struct Read {
+        std::string_view mKey;
+        double mLowest;
+        double mHighest;
+        bool mAboveLowest;
+        double* mInto;
+    };
+    const std::array<Read, 4> reads = {{
+        {"rows", 2.0, kMostRows, false, &rows},
+        {"row_distance", 0.0, kLargestLaneValueM, true, &parallel.mRowDistanceM},
+        {"cross_streets", 0.0, kLargestLaneValueM, true, &parallel.mCrossStreetsM},
+        {"lane", 0.0, kLargestLaneValueM, true, &parallel.mLaneWidthM},
+    }};
+    for (const Read& read : reads) {
+        const Result<std::optional<double>> number =
+            StreetsNumber(kind, reader, read.mKey, read.mLowest, read.mHighest, read.mAboveLowest);
+        if (!number.has_value()) {
+            return Unexpected(number.error());
+        }
+        if (!number.value().has_value()) {
+            return Mistake(
+                std::format("The streets of the District Kind {} lack {}", kind.mName, read.mKey));
+        }
+        *read.mInto = *number.value();
+    }
+    if (rows != std::floor(rows)) {
+        return Mistake(std::format("The rows of the streets of the District Kind {} give no whole "
+                                   "number",
+                                   kind.mName));
+    }
+    parallel.mRows = static_cast<std::size_t>(rows);
+    if (!(parallel.mRowDistanceM > (parallel.mMainStreetWidthM + parallel.mLaneWidthM) / 2.0)) {
+        return Mistake(std::format("The row_distance of the streets of the District Kind {} leaves "
+                                   "no land between the rows: it is at most half of main_street "
+                                   "and lane together",
+                                   kind.mName));
+    }
+    const Result<MarketSquareSize> square =
+        MarketSquare(kind, reader, "the streets parallel_streets");
+    if (!square.has_value()) {
+        return Unexpected(square.error());
+    }
+    parallel.mMarketSquareM = square.value().mAreaSquareM;
+    return parallel;
 }
 
 // What a Phase with lanes reads from the streets and Amenities of `kind`, or the mistake
 // GrowFirstPhase returns.
 Result<LanesValues> ReadLanesValues(const DistrictKind& kind, ValueReader& reader,
                                     const GrowthValues& values, std::int64_t mainBuildings) {
-    const Cases<Value>* technique = CasesOf(kind.mStreets, "technique");
-    const std::optional<NumberOrWord> word = technique != nullptr
-                                                 ? reader.ResultOf(*technique, "technique")
-                                                 : std::optional<NumberOrWord>();
-    const std::string* text = word.has_value() ? std::get_if<std::string>(&*word) : nullptr;
-    if (text == nullptr || *text != "grown_lanes") {
+    if (Technique(kind, reader) != "grown_lanes") {
         return Mistake(std::format("The first Phase asks for {} Main Buildings of the form {}, but "
                                    "Growth lays out more than {}, and the form market, only with "
                                    "the streets grown_lanes, which the District Kind {} lacks",
@@ -237,7 +321,7 @@ Result<LanesValues> ReadLanesValues(const DistrictKind& kind, ValueReader& reade
         *read.mInto = number.value().value_or(0.0) * read.mScale;
     }
     if (values.mForm == CentreForm::Market) {
-        const Result<MarketSquareSize> square = MarketSquare(kind, reader);
+        const Result<MarketSquareSize> square = MarketSquare(kind, reader, "the form market");
         if (!square.has_value()) {
             return Unexpected(square.error());
         }
@@ -262,32 +346,31 @@ Result<GrowthValues> ReadValues(const ResolvedPhase& phase, const RuleFile& file
                                        static_cast<double>(phase.mMainBuildings),
                                        static_cast<double>(phase.mSettlementMainBuildings)),
                        place);
-    const Cases<Value>* centre = CasesOf(kind.mStreets, "centre");
-    const Cases<Value>* mainStreet = CasesOf(kind.mStreets, "main_street");
-    if (centre == nullptr || mainStreet == nullptr) {
-        return Mistake(std::format("The streets of the District Kind {} lack {}", kind.mName,
-                                   centre == nullptr ? "centre" : "main_street"));
-    }
     GrowthValues values;
-    const std::optional<NumberOrWord> form = reader.ResultOf(*centre, "centre");
-    const std::string* word = form.has_value() ? std::get_if<std::string>(&*form) : nullptr;
-    const std::optional<CentreForm> found =
-        word != nullptr ? FindCentreForm(*word) : std::optional<CentreForm>();
-    if (!found.has_value()) {
-        return Mistake(std::format(
-            "The centre of the streets of the District Kind {} gives {}, but Growth builds only "
-            "the forms green, road, crossing and market",
-            kind.mName, word != nullptr ? *word : std::string("no word")));
+    const bool parallel = Technique(kind, reader) == "parallel_streets";
+    if (!parallel) {
+        const Cases<Value>* centre = CasesOf(kind.mStreets, "centre");
+        if (centre == nullptr) {
+            return Mistake(
+                std::format("The streets of the District Kind {} lack centre", kind.mName));
+        }
+        const std::optional<NumberOrWord> form = reader.ResultOf(*centre, "centre");
+        const std::string* word = form.has_value() ? std::get_if<std::string>(&*form) : nullptr;
+        const std::optional<CentreForm> found =
+            word != nullptr ? FindCentreForm(*word) : std::optional<CentreForm>();
+        if (!found.has_value()) {
+            return Mistake(std::format(
+                "The centre of the streets of the District Kind {} gives {}, but Growth builds "
+                "only the forms green, road, crossing and market",
+                kind.mName, word != nullptr ? *word : std::string("no word")));
+        }
+        values.mForm = *found;
     }
-    values.mForm = *found;
-    const std::optional<NumberOrWord> width = reader.ResultOf(*mainStreet, "main_street");
-    const double* widthM = width.has_value() ? std::get_if<double>(&*width) : nullptr;
-    if (widthM == nullptr || !(*widthM > 0.0) || !MetresFitGrid(*widthM)) {
-        return Mistake(std::format("The main_street of the streets of the District Kind {} gives "
-                                   "no width above 0",
-                                   kind.mName));
+    const Result<double> widthM = MainStreetWidth(kind, reader);
+    if (!widthM.has_value()) {
+        return Unexpected(widthM.error());
     }
-    values.mStreetWidthM = *widthM;
+    values.mStreetWidthM = widthM.value();
     values.mAskedFrontM =
         static_cast<double>(phase.mMainBuildings) / kind.mMainBuildingsFit->mCount.mValue * 100.0;
     Result<std::optional<double>> churchyard = ChurchyardArea(kind, reader);
@@ -295,8 +378,14 @@ Result<GrowthValues> ReadValues(const ResolvedPhase& phase, const RuleFile& file
         return Unexpected(std::move(churchyard).error());
     }
     values.mChurchyardSquareM = churchyard.value();
-    if (values.mForm == CentreForm::Market ||
-        phase.mMainBuildings > kMostMainBuildingsWithoutLanes) {
+    if (parallel) {
+        Result<ParallelValues> read = ReadParallelValues(kind, reader, values);
+        if (!read.has_value()) {
+            return Unexpected(std::move(read).error());
+        }
+        values.mParallel = std::move(read).value();
+    } else if (values.mForm == CentreForm::Market ||
+               phase.mMainBuildings > kMostMainBuildingsWithoutLanes) {
         Result<LanesValues> lanes = ReadLanesValues(kind, reader, values, phase.mMainBuildings);
         if (!lanes.has_value()) {
             return Unexpected(std::move(lanes).error());
@@ -523,12 +612,30 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
     if (!values.has_value()) {
         return Unexpected(values.error());
     }
-    GrowthChoice choice{.mForm = values.value().mForm, .mAskedFrontM = values.value().mAskedFrontM};
+    GrowthChoice choice{.mAskedFrontM = values.value().mAskedFrontM};
+    if (!values.value().mParallel.has_value()) {
+        choice.mForm = values.value().mForm;
+    }
     GridPoint centre;
     std::vector<Street> streets;
     CentreLand land;
     Rings marketSquare;
-    if (values.value().mLanes.has_value()) {
+    if (values.value().mParallel.has_value()) {
+        Result<ParallelLand> grown =
+            GrowParallelStreets(*values.value().mParallel, seed, phaseIndex, logSink, stop);
+        if (!grown.has_value()) {
+            return Unexpected(std::move(grown).error());
+        }
+        ParallelLand& parallel = grown.value();
+        choice.mFactor = parallel.mFactor;
+        choice.mStreetFrontM = parallel.mStreetFrontM;
+        choice.mRows = values.value().mParallel->mRows;
+        centre = parallel.mCentre;
+        streets = std::move(parallel.mStreets);
+        land.mChurchyard = std::move(parallel.mChurchyard);
+        land.mOutline = std::move(parallel.mOutline);
+        marketSquare = std::move(parallel.mMarketSquare);
+    } else if (values.value().mLanes.has_value()) {
         Result<LanesLand> grown =
             GrowWithLanes(*values.value().mLanes, seed, phaseIndex, logSink, stop);
         if (!grown.has_value()) {

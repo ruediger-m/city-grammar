@@ -85,6 +85,8 @@ target_sources(
         src/Growth/GrownLanes.hpp
         src/Growth/LanesPhase.cpp
         src/Growth/LanesPhase.hpp
+        src/Growth/ParallelStreets.cpp
+        src/Growth/ParallelStreets.hpp
         src/Growth/Phases.cpp
         src/Growth/Phases.hpp
         src/Growth/StreetNet.cpp
