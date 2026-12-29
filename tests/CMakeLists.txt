@@ -83,7 +83,9 @@ add_executable(
     unit/Layout/StreetLandTest.cpp
     unit/LegendTest.cpp
     unit/LogTest.cpp
+    unit/Lots/LotChecks.hpp
     unit/Lots/LotsTest.cpp
+    unit/Lots/StripsTest.cpp
     unit/OriginValuesTest.cpp
     unit/Placement/BentNetPlacementTest.cpp
     unit/Placement/ContemporaryPlacementTest.cpp

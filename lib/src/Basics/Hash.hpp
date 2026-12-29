@@ -29,6 +29,10 @@ enum class StreamId : std::uint32_t {
     /// the number of the tree, the number of its try and a SharedCourtyardRoll that names the
     /// question.
     SharedCourtyard = 7,
+    /// The runs of Lots of equal width along one side of a Block, by `run` and `vary` of the
+    /// technique `strips`, keyed by the Phase, the Block, the side's number, the run's number and a
+    /// StripRoll that names the question.
+    LotRun = 8,
 };
 
 /// The odd 64-bit constant nearest 2^64 divided by the golden ratio. Adding it is SplitMix64's

@@ -142,4 +142,50 @@ void CutRoundingLoops(Ring& ring) {
     ring = std::move(kept);
 }
 
+std::vector<Ring> PartsWhereItMeetsItself(const Ring& ring) {
+    std::vector<Ring> parts;
+    std::vector<Ring> open = {ring};
+    // Each cut makes two loops of one ring, so a ring needs fewer cuts than it has points.
+    std::size_t cutsLeft = ring.size();
+    while (!open.empty()) {
+        Ring loop = std::move(open.back());
+        open.pop_back();
+        const auto repeats = std::ranges::unique(loop);
+        loop.erase(repeats.begin(), repeats.end());
+        while (loop.size() > 1 && loop.front() == loop.back()) {
+            loop.pop_back();
+        }
+        if (loop.size() < kLeastCorners) {
+            continue;
+        }
+        const std::optional<RingDefect> defect = FindDefect(loop);
+        if (!defect.has_value() || cutsLeft == 0) {
+            if (TwiceSignedArea(loop).Sign() > 0) {
+                parts.push_back(std::move(loop));
+            }
+            continue;
+        }
+        --cutsLeft;
+        // No point repeats the next, so two edges meet: the ring runs from their common point to it
+        // twice.
+        const std::size_t count = loop.size();
+        const std::size_t first = defect->mFirst;
+        const std::size_t second = defect->mSecond;
+        const GridPoint meet = IntersectSegments(loop[first], loop[(first + 1) % count],
+                                                 loop[second], loop[(second + 1) % count])
+                                   .mPoint;
+        const auto at = [&loop](std::size_t index) {
+            return loop.begin() + static_cast<std::ptrdiff_t>(index);
+        };
+        Ring inner = {meet};
+        inner.insert(inner.end(), at(first + 1), at(second + 1));
+        Ring outer = {meet};
+        outer.insert(outer.end(), at(second + 1), loop.end());
+        outer.insert(outer.end(), loop.begin(), at(first + 1));
+        open.push_back(std::move(inner));
+        open.push_back(std::move(outer));
+    }
+    return parts;
+}
+
 } // namespace CityGrammar::Detail

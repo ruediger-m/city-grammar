@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Basics/Hash.hpp"
+#include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LotsFacts.hpp"
 #include "Rules/RuleFile.hpp"
@@ -10,9 +12,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 // The Lots step, the fourth of the six (ADR 0004): it cuts the Blocks of a District into Lots, by
-// the technique that the `lots` of its District Kind names. Only `nearest_front` is built.
+// the technique that the `lots` of its District Kind names: `nearest_front`, `strips` or
+// `whole_block`.
 
 namespace CityGrammar::Detail {
 
@@ -28,6 +32,39 @@ inline constexpr double kCornerWithinM = 9.0;
 
 /// How many Lots one Block may get. A Rule File whose `width` makes more has a mistake.
 inline constexpr std::size_t kMostLotsInBlock = 10'000;
+
+/// The question a roll of StreamId::LotRun answers, the last word of its hash.
+enum class StripRoll : std::uint8_t {
+    /// How many Lots a run has.
+    Length = 0,
+    /// The factor of the widths of its Lots.
+    Factor = 1,
+};
+
+/// A run of Lots of equal width along one side, for the technique `strips`.
+struct StripRun {
+    /// How many Lots it has.
+    std::size_t mLots = 0;
+    /// The factor of their widths, before the side's widths are scaled to fill it.
+    double mFactor = 1.0;
+
+    friend bool operator==(const StripRun&, const StripRun&) = default;
+};
+
+/// The runs of `count` Lots along one side, for the technique `strips`, in side order. Each run
+/// rolls its length from 1 to `run`, each equally likely, of which the last run keeps only as many
+/// as are left, and its factor from 1 - `vary` to 1 + `vary` percent. Run r rolls with
+/// `side.Hash(r, StripRoll)`, where `side` is HashPrefix(seed, StreamId::LotRun, Phase, Block,
+/// side's number). Preconditions: `run` is at least 1, and `vary` from 0 to below 100.
+[[nodiscard]] std::vector<StripRun> RollRuns(const HashPrefix& side, std::size_t count,
+                                             std::size_t run, double vary);
+
+/// Whether a side whose direction, from its start to its end, is `side` is a short side of a Block
+/// whose longest side has the direction `longest`, for the technique `strips`: it turns away from
+/// it by more than about 53°, 25 dot² < 9 |a|² |b|². That is the same as 4 |dot| < 3 |cross|,
+/// which is worked out exactly, in Int128 (ADR 0001). A direction that is zero is never short, nor
+/// makes one. Precondition: each coordinate is within ±2 * kGridLimitGu.
+[[nodiscard]] bool IsShortSide(const GridPoint& longest, const GridPoint& side) noexcept;
 
 /// Cuts the Blocks of District `district` into Lots by the `lots` of its District Kind in `file`,
 /// adds the Lots to the end of `layout.mLots` and the land left over to the end of
@@ -92,7 +129,8 @@ inline constexpr std::size_t kMostLotsInBlock = 10'000;
 /// - A Lot is grown and shrunk back by kRoundingGu, which joins what rounding parted, cut to the
 ///   Block, and loses what an earlier Lot of the Block already holds, so that no two overlap. It
 ///   loses the loops that rounding leaves where its ring meets itself (CutRoundingLoops). A Lot
-///   whose land falls apart keeps its largest piece, and one with nothing left is left out.
+///   whose land falls apart, also where it hangs together by a single point
+///   (PartsWhereItMeetsItself), keeps its largest piece, and one with nothing left is left out.
 /// - `leftover` says what happens to the land that no Lot takes. `green` leaves it as open land of
 ///   the kind OpenLandKind::Green that belongs to the Block and no Lot: the Block without its Lots
 ///   grown by kRoundingGu, so that the hairs between them don't count, one piece for each
@@ -100,8 +138,36 @@ inline constexpr std::size_t kMostLotsInBlock = 10'000;
 /// - Every Lot is a Pair by itself. A Block with an Amenity (Block::mAmenity) isn't cut and gets
 ///   nothing.
 ///
-/// The work is one task per Block of the District, in Block order, through RunTasks on
-/// `executor`. The results are appended in Block order, so the number of threads never shows.
+/// The technique `strips`, with `width`, `depth` and `leftover`, and `corner_width`, `vary`, `run`
+/// and `short_side_depth`, which may be missing, cuts Lots at right angles to the street, in short
+/// runs of equal width. Street fronts, corners, sides, corner Lots and the land each Lot takes are
+/// those of `nearest_front`, but a front always has its sides, and corner Lots only with
+/// `corner_width`. What differs:
+/// - All values are worked out once for each side, with the facts of Section::Lots at its middle,
+///   so they may name no Choice per building, Lot or Pair, and roll no chance. A Lot keeps no
+///   Choices.
+/// - The rest of a side gets `rest ÷ width` Lots, rounded to the nearest whole number, halves up.
+///   When that is none, two corner Lots at its ends take half of the side each; a side with a
+///   corner Lot at one end only, or none, gets one Lot.
+/// - They come in runs (RollRuns) of 1 to `run` Lots, 1 without it, each run of one width, which
+///   varies by `vary` percent, 0 without it. Then all are scaled so that they fill the rest. The
+///   rolls are StreamId::LotRun, for the side's number among the sides of the Block in front order.
+/// - A Lot reaches at most `depth`, and on a short side (IsShortSide) `short_side_depth`, if there
+///   is one. A side is short against the longest side of the Block, the first of them, by their
+///   directions from start to end. A Block with fewer than four sides has none. A corner Lot ends
+///   where the sides at its two ends cross, as neither reaches across the line of the other, so a
+///   small jog at the corner gives it no tongue between its neighbours, and at the deeper depth of
+///   its two sides at the latest.
+/// - Along each side, the first and second Lot of its rest are partners (Lot::mPartner), the third
+///   and fourth, and so on. An odd last one and the corner Lots are Pairs by themselves, and so is
+///   a Lot whose partner is left out because it has no land.
+///
+/// The technique `whole_block` makes each Block without an Amenity one Lot with the same rings, and
+/// reads no other value.
+///
+/// For `nearest_front` and `strips`, the work is one task per Block of the District, in Block
+/// order, through RunTasks on `executor`. The results are appended in Block order, so the number
+/// of threads never shows.
 ///
 /// When Clipper2 fails, which on the grid is our bug, it logs an error under
 /// `LogSource::Settlement` to `logSink`, if there is one: when it fails for the land of the
@@ -109,15 +175,17 @@ inline constexpr std::size_t kMostLotsInBlock = 10'000;
 ///
 /// Returns ErrorCode::OutOfRange, and changes nothing, when the District's Era isn't that of
 /// `file`, `file` lacks its District Kind, the District Kind has no `lots`, or its `lots` names
-/// no technique or another one than `nearest_front`, lacks `width`, `depth` or `leftover`, has a
-/// `leftover` of `join` or `cut`, which aren't built, a `corner_width` that names a Choice per
-/// building, Lot or Pair or has a chance, or, for some Lot, a `width` or `depth` that gives no
-/// length above 0 that fits the grid, or a `vary` that gives no number from 0 to below 100, or,
-/// for some corner, a `corner_width` that gives no such length. The same when a Block would get
-/// more than kMostLotsInBlock Lots. Then it returns the mistake of the first such Block, in Block
-/// order. Preconditions: `district` indexes a District of `layout`, the words of `phase` are words
-/// of their facts, and the Layout's streets meet StreetLand's preconditions. It must not be called
-/// from inside a task of `executor`.
+/// no technique or one that isn't built. For `nearest_front` and `strips`, the same when it lacks
+/// `width`, `depth` or `leftover`, has a `leftover` of `join` or `cut`, which aren't built, a value
+/// that is worked out before a Lot is cut and names a Choice per building, Lot or Pair or has a
+/// chance, or, for some Lot or side, a `width`, `depth`, `corner_width` or `short_side_depth` that
+/// gives no length above 0 that fits the grid, a `vary` that gives no number from 0 to below 100,
+/// or a `run` that gives no whole number from 1 to kMostLotsInBlock; for `strips`, when it has
+/// `semi_detached`, `semi_detached_share` or `small_apartment_building`, which are for the village
+/// edge and not built yet. The same when a Block would get more than kMostLotsInBlock Lots. Then it
+/// returns the mistake of the first such Block, in Block order. Preconditions: `district` indexes a
+/// District of `layout`, the words of `phase` are words of their facts, and the Layout's streets
+/// meet StreetLand's preconditions. It must not be called from inside a task of `executor`.
 [[nodiscard]] Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& file,
                                    std::uint64_t seed, const PhaseFacts& phase, Executor* executor,
                                    LogSink* logSink = nullptr) noexcept;
