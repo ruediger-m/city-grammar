@@ -3,7 +3,6 @@
 #include "Basics/Logging.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
-#include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
@@ -206,10 +205,7 @@ std::optional<bool> BlocksFit(const LanesLand& land) {
     if (!blocks) {
         return std::nullopt;
     }
-    const std::int64_t metreGu = MetresToGu(1.0);
-    const Int128 limit = Int128(2 * kMaxBlockSquareM) * Int128(metreGu) * Int128(metreGu);
-    return std::ranges::all_of(
-        *blocks, [&](const Rings& block) { return TwiceAreaSquareGu(block) <= limit; });
+    return std::ranges::none_of(*blocks, [](const Rings& block) { return IsBlockTooLarge(block); });
 }
 
 // One size laid out: the net and what lies besides it.
