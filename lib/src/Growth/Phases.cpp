@@ -112,12 +112,23 @@ bool HasMarketSquare(const DistrictKind& kind) {
     });
 }
 
-// Whether the Main Buildings of the first Phase fit its District Kind, which keeps to the first
-// Phase. The limits apply to the District Kind once it is picked (simplest reading). That a
-// village's `form` can never be `crossing` means: `streets.centre` is a word other than
-// `crossing`, or names a choice none of whose results is `crossing` (simplest reading).
+// Whether the Main Buildings of the first Phase fit its District Kind. The limits apply to the
+// District Kind once it is picked (simplest reading). One that later Phases can build too only has
+// the lower limit that they have. Without it, a first Phase below 0 would let a later one ask for
+// more than the whole Settlement may have. That a village's `form` can never be `crossing` means:
+// `streets.centre` is a word other than `crossing`, or names a choice none of whose results is
+// `crossing` (simplest reading).
 Result<void> CheckFirstPhaseSize(const DistrictKind& kind, std::int64_t mainBuildings) {
     const std::string key = PhaseKey(0, "main_buildings");
+    if (FirstPhaseTechnique(kind).empty()) {
+        if (mainBuildings < kFewestMainBuildings) {
+            return Mistake(std::format("The first Phase asks for {} Main Buildings, but every "
+                                       "Phase asks for at least {}.",
+                                       mainBuildings, kFewestMainBuildings),
+                           key);
+        }
+        return {};
+    }
     if (HasMarketSquare(kind)) {
         if (mainBuildings < kFewestMainBuildingsOfOldTownCentre ||
             mainBuildings > kMostMainBuildingsOfOldTownCentre) {
@@ -270,23 +281,20 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
         }
 
         const DistrictKind& districtKind = file->mDistrictKinds[kind];
-        const std::string_view technique = FirstPhaseTechnique(districtKind);
-        if (!technique.empty()) {
-            // Later Phases are checked, but making them is not part of this work (simplest
-            // reading).
-            if (phase > 0) {
-                return Mistake(std::format("The District Kind {} lays out its streets as {}, so "
-                                           "only the first Phase can build it, not Phase {}.",
-                                           districtKind.mName, technique, phase + 1),
-                               PhaseKey(phase, "district_kind"));
-            }
+        if (phase == 0) {
             if (Result<void> checked = CheckFirstPhaseSize(districtKind, asked.mMainBuildings);
                 !checked) {
                 return Unexpected(std::move(checked).error());
             }
-        }
-        if (phase == 0) {
             beganAsTown = HasMarketSquare(districtKind);
+        } else if (const std::string_view technique = FirstPhaseTechnique(districtKind);
+                   !technique.empty()) {
+            // Later Phases are checked, but making them is not part of this work (simplest
+            // reading).
+            return Mistake(std::format("The District Kind {} lays out its streets as {}, so only "
+                                       "the first Phase can build it, not Phase {}.",
+                                       districtKind.mName, technique, phase + 1),
+                           PhaseKey(phase, "district_kind"));
         }
 
         if (beganAsTown && !rankSet) {

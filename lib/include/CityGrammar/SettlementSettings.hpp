@@ -34,8 +34,8 @@ enum class Rank : std::uint8_t {
 struct PhaseSettings {
     /// The name of its Era, as its Rule File spells it, such as "Pre-industrial".
     std::string mEra = {};
-    /// How many Main Buildings it asks for. Together the Phases ask for 20 to 10,000, and every
-    /// Phase after the first for at least 20.
+    /// How many Main Buildings it asks for: at least 20, and together the Phases ask for at most
+    /// 10,000.
     std::int64_t mMainBuildings = 0;
     /// The District Kind it builds, as its Era's Rule File names it, or none to pick one by the
     /// shares of `belongs`.

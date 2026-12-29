@@ -46,11 +46,11 @@ struct ResolvedPhase {
 ///
 /// Every mistake in the settings is an ErrorCode::OutOfRange, with a sentence and the key path of
 /// the setting, such as "phases[1].main_buildings": Main Buildings outside 20 to 10,000 in total,
-/// or below 20 in a Phase after the first; an Era that no Rule File builds, or a District Kind that
-/// its Rule File lacks; a District Kind with `grown_lanes` or `parallel_streets` streets in a Phase
-/// after the first, or in the first with more or fewer Main Buildings than it allows; and no
-/// District Kind that belongs at the Rank. The first mistake is returned: the total, then each
-/// Phase in order.
+/// or below 20 in any Phase; an Era that no Rule File builds, or a District Kind that its Rule File
+/// lacks; a District Kind with `grown_lanes` or `parallel_streets` streets in a Phase after the
+/// first, or in the first with more or fewer Main Buildings than it allows; and no District Kind
+/// that belongs at the Rank. The first mistake is returned: the total, then a Phase after the first
+/// that asks for too few, then the rest of each Phase in order.
 [[nodiscard]] Result<std::vector<ResolvedPhase>>
 ResolvePhases(const SettlementSettings& settings, std::span<const RuleFile> ruleFiles) noexcept;
 
