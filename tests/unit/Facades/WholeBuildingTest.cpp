@@ -60,6 +60,7 @@ using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::WholeBuilding;
 using CityGrammar::Detail::WholeBuildingInput;
 using ExampleWalls::ColourIndex;
+using SkeletonOutlines::At;
 using SkeletonOutlines::Rectangle;
 using WholeBuildings::BuildingPlace;
 using WholeBuildings::Example;
@@ -376,6 +377,82 @@ TEST(WholeBuilding, GivesEveryRoofTheColoursOfTheTable) {
     }
 }
 
+TEST(WholeBuilding, GivesAParapetTheColourOfTheWalls) {
+    const std::optional<RuleFile> file = FacadeChecks::ReadBuildings(ColourKeys());
+    ASSERT_TRUE(file.has_value());
+    Building building = WholeBuildings::TicketBuilding(1.05, RoofKind::Flat);
+    building.mParapetM = 0.45;
+    const Result<WholeBuilding> made =
+        WholeOf(*file, building, HouseFacts(RoofKind::Flat), LevelOfDetail::WallsAndRoofs);
+    ASSERT_TRUE(made.has_value());
+    // The parapet is 0.3 m thick, so the roof inside it is 9.4 m by 7.4 m. Its outer side has
+    // 16.2 m², its top 10.44 and its inner side 15.12, beside the 54 of the walls above the cut.
+    ExpectAreas(AreaByColour(made->mMesh), {{ColourIndex("stone"), 126.0},
+                                            {ColourIndex("ochre"), 95.76},
+                                            {ColourIndex("slate"), 69.56}});
+}
+
+TEST(WholeBuilding, TakesEdgesAlongOneLineAsOneSide) {
+    // The house of the ticket, whose south side and west gable are two edges each. Only one edge of
+    // the south side is at the street, and only one of the gable is a shared wall.
+    const Building building =
+        WholeBuildings::Make({At(0, 0), At(5, 0), At(10, 0), At(10, 8), At(0, 8), At(0, 4)},
+                             {EdgeSide::Street, EdgeSide::Other, EdgeSide::Other, EdgeSide::Other,
+                              EdgeSide::SharedWall, EdgeSide::Other},
+                             RoofKind::Gabled, 1.05, 5.0);
+    const std::optional<RuleFile> file = FacadeChecks::ReadBuildings(
+        ColourKeys() + "\nStreetWall = \"Door\"\nCourtyardWall = \"Window\"");
+    ASSERT_TRUE(file.has_value());
+    const Result<WholeBuilding> plain =
+        WholeOf(*file, building, HouseFacts(), LevelOfDetail::WallsAndRoofs);
+    ASSERT_TRUE(plain.has_value());
+    // The areas of the house with one gable as a shared wall.
+    ExpectAreas(AreaByColour(plain->mMesh), {{ColourIndex("stone"), 98.0},
+                                             {ColourIndex("ochre"), 58.8},
+                                             {ColourIndex("fire_wall"), 56.8},
+                                             {ColourIndex("slate"), 116.0}});
+
+    const Result<WholeBuilding> full = WholeOf(*file, building, HouseFacts(), LevelOfDetail::Full);
+    ASSERT_TRUE(full.has_value());
+    bool westDoor = false;
+    bool eastDoor = false;
+    for (const auto& [key, count] : TrianglesOf(full->mMesh)) {
+        const float east = std::get<1>(key)[0];
+        if (std::get<0>(key) == ColourIndex("door")) {
+            westDoor = westDoor || east < 5.0F;
+            eastDoor = eastDoor || east > 5.0F;
+        }
+        if (std::get<0>(key) == ColourIndex("glass")) {
+            EXPECT_GE(east, 0.0F) << "a window on the shared wall";
+        }
+    }
+    EXPECT_TRUE(westDoor);
+    EXPECT_TRUE(eastDoor);
+}
+
+TEST(WholeBuilding, SaysWhenTheRoofIsASimplerOneAndColoursTheOneThatWasMade) {
+    const std::optional<RuleFile> file = FacadeChecks::ReadBuildings(ColourKeys());
+    ASSERT_TRUE(file.has_value());
+    // A stepped building without a wall at the street, on which a roof that is steep to the street
+    // can't be made, so it gets a gabled one.
+    const EdgeSide shared = EdgeSide::SharedWall;
+    const EdgeSide other = EdgeSide::Other;
+    const Building building = WholeBuildings::Make(
+        {At(4, 0), At(8, 0), At(8, 6), At(24, 6), At(24, 20), At(16, 20), At(16, 12), At(0, 12),
+         At(0, 6), At(4, 6)},
+        {shared, shared, other, other, shared, other, shared, shared, shared, other},
+        RoofKind::SteepToStreet, 0.9, 5.0);
+    const Result<WholeBuilding> made =
+        WholeOf(*file, building, HouseFacts(RoofKind::SteepToStreet), LevelOfDetail::WallsAndRoofs);
+    ASSERT_TRUE(made.has_value());
+    EXPECT_EQ(made->mRoof, RoofKind::Gabled);
+    EXPECT_TRUE(made->mIsSimplerRoof);
+    // A gabled roof has one colour, also on the sides that aren't at the street.
+    const std::map<std::size_t, double> areas = AreaByColour(made->mMesh);
+    EXPECT_TRUE(areas.contains(ColourIndex("slate")));
+    EXPECT_FALSE(areas.contains(ColourIndex("tin")));
+}
+
 // ---- The steps
 
 // The triangles that the steps give by themselves for `example` in `detail`, with the walls and
@@ -459,6 +536,37 @@ TEST(WholeBuilding, HasEveryTriangleOfTheStepsAndNoOthers) {
         }
     }
     EXPECT_EQ(checked, 16);
+}
+
+TEST(WholeBuilding, RollsEachWallAndTheRoofWithTheKeysOfTheSteps) {
+    const Example example{.mName = "rolls",
+                          .mBuilding = WholeBuildings::TicketBuilding(1.05),
+                          .mBuildings =
+                              "StreetWall = \"across { repeat 1: Piece }\"\n"
+                              "CourtyardWall = \"across { repeat 1: Piece }\"\n"
+                              "Piece = [{ chance = 50, do = \"Band\" }, { do = \"Plain\" }]\n"
+                              "StreetRoof = \"across { repeat 1: OnRoof }\"\n"
+                              "CourtyardRoof = \"across { repeat 1: OnRoof }\"\n"
+                              "OnRoof = [{ chance = 50, do = \"Chimney\" }, { do = \"Plain\" }]",
+                          .mHeights = WholeBuildings::TicketHeights(),
+                          .mLook = ExampleWalls::Look()};
+    const std::optional<RuleFile> file =
+        FacadeChecks::ReadBuildings(WholeBuildings::RulesOf(example));
+    ASSERT_TRUE(file.has_value());
+    for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
+        const std::optional<FacadeMesh> whole = MeshOfExample(example, detail);
+        ASSERT_TRUE(whole.has_value());
+        EXPECT_EQ(TrianglesOf(*whole), StepsOf(example, *file, detail));
+    }
+    // The key decides what stands on a wall, so a wall with the key of another would show.
+    const FacadeWall wall = ExampleWalls::WallAlongEast(10.0, 5.0);
+    const FactValues facts = WholeBuildings::FactsOf(example);
+    const Result<FacadeMesh> first = ExampleWalls::FacadeOf(
+        *file, wall, facts, example.mLook, LevelOfDetail::Full, ExampleWalls::WallPlace(0));
+    const Result<FacadeMesh> second = ExampleWalls::FacadeOf(
+        *file, wall, facts, example.mLook, LevelOfDetail::Full, ExampleWalls::WallPlace(1));
+    ASSERT_TRUE(first.has_value() && second.has_value());
+    EXPECT_NE(TrianglesOf(*first), TrianglesOf(*second));
 }
 
 TEST(WholeBuilding, IsTheSameMadeTwiceAndAfterOtherBuildings) {
