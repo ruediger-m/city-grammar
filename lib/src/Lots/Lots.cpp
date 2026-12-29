@@ -501,15 +501,6 @@ Ring NearerPart(const Piece& nearer, const Piece& farther) {
     return part.size() < 3 ? Ring{} : part;
 }
 
-// Drops the points where the area's rings run straight on and puts it back in the form a Layout
-// keeps, as the Blocks step does.
-void Tidy(Rings& area) {
-    for (Ring& ring : area) {
-        DropStraightPoints(ring);
-    }
-    MakeCanonicalArea(area);
-}
-
 // The connected pieces of `area`, each with the loops cut off that rounding to the grid leaves
 // where a ring meets itself (CutRoundingLoops), and without those pieces that are only such
 // slivers (IsRounding). Each tidied, in the order of their outer rings; std::nullopt when Clipper2
@@ -536,7 +527,7 @@ std::optional<std::vector<Rings>> SmoothedPieces(const Rings& area) {
     }
     std::vector<Rings> tidied;
     for (Rings& piece : *pieces) {
-        Tidy(piece);
+        TidyArea(piece);
         if (!piece.empty()) {
             tidied.push_back(std::move(piece));
         }

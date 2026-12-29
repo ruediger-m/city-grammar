@@ -33,4 +33,10 @@ void MakeCanonical(Rings& rings);
 /// canonical among themselves (MakeCanonical). When the outer ring goes, the area is left empty.
 void MakeCanonicalArea(Rings& area);
 
+/// Drops the straight points of every ring of `area` (DropStraightPoints), where the pieces that
+/// Clipper2 joined or cut met, and puts it back into canonical form (MakeCanonicalArea), since
+/// dropping a ring's lowest point moves its start. When the outer ring goes, the area is left
+/// empty. Precondition: every point lies within the grid limit.
+void TidyArea(Rings& area);
+
 } // namespace CityGrammar::Detail

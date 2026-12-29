@@ -368,15 +368,6 @@ std::vector<Path> PartsOnLand(const GridPoint& from, const GridPoint& to,
     });
 }
 
-// Drops the straight points of every ring of an area and makes it canonical again, since dropping
-// a ring's lowest point moves its start.
-void Tidy(Rings& area) {
-    for (Ring& ring : area) {
-        DropStraightPoints(ring);
-    }
-    MakeCanonicalArea(area);
-}
-
 // The number of Lot `lot` among the Lots of its Block, in the order of the Layout's Lots.
 std::size_t NumberInBlock(const Layout& layout, std::uint32_t lot) noexcept {
     std::size_t number = 0;
@@ -1208,10 +1199,10 @@ private:
     // The one ring of `area` once tidied, and with the loops cut off that rounding explains, or
     // none when it isn't one simple ring of kLeastCorners to kMostCorners corners.
     static std::optional<Ring> OneOutline(Rings area) {
-        Tidy(area);
+        TidyArea(area);
         if (area.size() == 1) {
             CutRoundingLoops(area.front());
-            Tidy(area);
+            TidyArea(area);
         }
         if (area.size() != 1 || area.front().size() < kLeastCorners ||
             area.front().size() > kMostCorners || FindDefect(area.front()).has_value()) {

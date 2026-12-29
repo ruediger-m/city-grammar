@@ -20,16 +20,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// Drops the points where the piece's rings run straight on, where the District's outline and the
-// streets' land met, and puts it back in the form a Layout keeps: the outer ring first, then the
-// holes, each canonical by itself.
-void Tidy(Rings& piece) {
-    for (Ring& ring : piece) {
-        DropStraightPoints(ring);
-    }
-    MakeCanonicalArea(piece);
-}
-
 // The District's Blocks, or std::nullopt when Clipper2 fails.
 std::optional<std::vector<Rings>> FindBlocks(const Layout& layout, const District& district) {
     std::optional<Rings> land = StreetLand(layout.mStreets);
@@ -51,7 +41,8 @@ std::optional<std::vector<Rings>> FindBlocks(const Layout& layout, const Distric
         if (shrunk->empty()) {
             continue;
         }
-        Tidy(piece);
+        // Where the District's outline and the streets' land met.
+        TidyArea(piece);
         blocks.push_back(std::move(piece));
     }
     // BooleanAreas sorted the pieces by their outer rings, and dropping straight points can move

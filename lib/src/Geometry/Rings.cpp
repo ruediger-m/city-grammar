@@ -100,4 +100,11 @@ void MakeCanonicalArea(Rings& area) {
                 std::make_move_iterator(holes.end()));
 }
 
+void TidyArea(Rings& area) {
+    for (Ring& ring : area) {
+        DropStraightPoints(ring);
+    }
+    MakeCanonicalArea(area);
+}
+
 } // namespace CityGrammar::Detail
