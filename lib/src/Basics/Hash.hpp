@@ -25,6 +25,9 @@ enum class StreamId : std::uint32_t {
     /// The shape of the Centre and its Main Streets in Growth, keyed by a GrowthRoll that names the
     /// question, then by the element it is asked for.
     Growth = 6,
+    /// The trees of a shared courtyard of the Contemporary Era in Placement, keyed by the Block,
+    /// the number of the tree and a CourtyardRoll that names the question.
+    Courtyard = 7,
 };
 
 /// The odd 64-bit constant nearest 2^64 divided by the golden ratio. Adding it is SplitMix64's

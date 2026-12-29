@@ -16,7 +16,8 @@
 // The Placement step, the fifth of the six (ADR 0004): it carries out the Placement rules of a
 // District Kind on a Lot, and so cuts the Lot into Footprints, open land and the lines of walls.
 // It handles a Lot with its street on one side, a corner Lot, a Lot of any shape and a Lot that is
-// a whole Block, with `around`, and makes a Church and a Bay.
+// a whole Block, with `around`, makes a Church and a Bay, and lays out the shared courtyard of a
+// whole Block in the Contemporary Era.
 
 namespace CityGrammar::Detail {
 
@@ -51,6 +52,10 @@ struct LotPlacement {
     std::vector<OpenLand> mOpenLand = {};
     /// The lines of the walls.
     std::vector<WallLine> mWalls = {};
+    /// The trees of a shared courtyard (AddCourtyard).
+    std::vector<Tree> mTrees = {};
+    /// The footpaths of a shared courtyard (AddCourtyard).
+    std::vector<Footpath> mFootpaths = {};
 };
 
 /// Carries out the Placement rules of the District Kind of Lot `lot`'s District, found in `file`
@@ -143,6 +148,13 @@ struct LotPlacement {
 /// touches: it needs no distance, and no building is left out because of it. The land of a building
 /// left out stays green.
 ///
+/// A Lot that is a whole Block, has no Amenity, Lot::mAmenity, and at least one building, and
+/// whose District Kind has `whole_block` as the technique of its `lots` (CutsWholeBlocks), gets a
+/// shared courtyard once its buildings stand, as in the Contemporary Era: a playground cut out of
+/// its green land, footpaths from its edges at a street to the playground, and trees, in
+/// LotPlacement::mTrees and LotPlacement::mFootpaths (AddCourtyard in Placement/Courtyards.hpp). No
+/// rule of the Rule File says anything about it, and no other Lot gets one.
+///
 /// A Lot with no edge at a street, or whose District Kind has no rule `Lot`, stays green as a
 /// whole. When Clipper2 fails, which on the grid is our bug, the piece it worked on is left out,
 /// and when it fails to grow the land of the streets, no edge is at a street and the whole Lot
@@ -165,8 +177,9 @@ struct LotPlacement {
                                             const RuleFile& file, const PlacementSettings& settings,
                                             std::span<const Ring> streetReach) noexcept;
 
-/// Adds what PlaceLot made to the end of the Layout's lists, with each mMainBuilding turned into an
-/// index of Layout::mFootprints, and changes nothing that is already there (ADR 0005).
+/// Adds what PlaceLot made to the end of the Layout's lists, its trees and footpaths included, with
+/// each mMainBuilding turned into an index of Layout::mFootprints, and changes nothing that is
+/// already there (ADR 0005).
 void AddLotPlacement(Layout& layout, LotPlacement placement) noexcept;
 
 } // namespace CityGrammar::Detail

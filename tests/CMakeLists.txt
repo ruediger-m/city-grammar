@@ -75,6 +75,8 @@ add_executable(
     unit/Lots/LotsTest.cpp
     unit/OriginValuesTest.cpp
     unit/Placement/BentNetPlacementTest.cpp
+    unit/Placement/CourtyardBlocks.hpp
+    unit/Placement/CourtyardsTest.cpp
     unit/Placement/DistrictPlacementTest.cpp
     unit/Placement/HandMadeDistricts.hpp
     unit/Placement/HandMadeLots.hpp

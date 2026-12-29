@@ -1271,10 +1271,16 @@ TEST(Placement, BuildsARingAroundAWholeBlockWithoutGapsAtTheCornersOrOverlaps) {
                 }));
             EXPECT_EQ(holding, 1U) << seed;
         }
-        // The rest, 72 x 48 m, stays green.
+        // The rest, 72 x 48 m, stays green, but for the playground of its shared courtyard, which
+        // is cut out of it (Placement/Courtyards.hpp).
         const std::vector<OpenLand> green = OfKind(placed, OpenLandKind::Green);
         ASSERT_EQ(green.size(), 1U) << seed;
-        EXPECT_EQ(green[0].mArea, Rings{RectangleM(14, 14, 86, 62)}) << seed;
+        const std::vector<OpenLand> playground = OfKind(placed, OpenLandKind::Playground);
+        ASSERT_EQ(playground.size(), 1U) << seed;
+        ASSERT_EQ(green[0].mArea.size(), 2U) << seed;
+        EXPECT_EQ(green[0].mArea.front(), RectangleM(14, 14, 86, 62)) << seed;
+        EXPECT_EQ(AreaSquareM(green[0].mArea) + AreaSquareM(playground[0].mArea), 72.0 * 48.0)
+            << seed;
         EXPECT_NEAR(LandSquareM(placed), 7600.0, 0.01) << seed;
     }
 }

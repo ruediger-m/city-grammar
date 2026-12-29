@@ -96,6 +96,8 @@ target_sources(
         src/Layout/StreetLand.hpp
         src/Lots/Lots.cpp
         src/Lots/Lots.hpp
+        src/Placement/Courtyards.cpp
+        src/Placement/Courtyards.hpp
         src/Placement/DistrictPlacement.cpp
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
