@@ -100,6 +100,20 @@ OffsetM Between(const GridPoint& from, const GridPoint& to) noexcept {
             .mNorthM = GuToMetres(to.mNorth - from.mNorth)};
 }
 
+// The square of the distance from `point` to the edge from `a` to `b`, all from the same point, in
+// square metres.
+double SquaredDistanceToEdgeM(const OffsetM& point, const OffsetM& a, const OffsetM& b) noexcept {
+    const OffsetM edge = {.mEastM = b.mEastM - a.mEastM, .mNorthM = b.mNorthM - a.mNorthM};
+    const OffsetM toPoint = {.mEastM = point.mEastM - a.mEastM,
+                             .mNorthM = point.mNorthM - a.mNorthM};
+    const double lengthSquared = Dot(edge, edge);
+    const double share =
+        lengthSquared > 0.0 ? std::clamp(Dot(toPoint, edge) / lengthSquared, 0.0, 1.0) : 0.0;
+    const OffsetM gap = {.mEastM = toPoint.mEastM - (share * edge.mEastM),
+                         .mNorthM = toPoint.mNorthM - (share * edge.mNorthM)};
+    return Dot(gap, gap);
+}
+
 // `point` moved by `by`, rounded to the grid.
 GridPoint Moved(const GridPoint& point, const OffsetM& by) noexcept {
     return {.mEast = point.mEast + MetresToGu(by.mEastM),
@@ -1573,20 +1587,9 @@ private:
                 }
                 points.push_back(PointRound(front, side.mToM));
                 for (std::size_t i = 0; i + 1 < points.size(); ++i) {
-                    const OffsetM a = Between(from, points[i]);
-                    const OffsetM b = Between(from, points[i + 1]);
-                    const OffsetM edge = {.mEastM = b.mEastM - a.mEastM,
-                                          .mNorthM = b.mNorthM - a.mNorthM};
-                    const OffsetM toPoint = {.mEastM = offset.mEastM - a.mEastM,
-                                             .mNorthM = offset.mNorthM - a.mNorthM};
-                    const double lengthSquared = Dot(edge, edge);
-                    const double share =
-                        lengthSquared > 0.0
-                            ? std::clamp(Dot(toPoint, edge) / lengthSquared, 0.0, 1.0)
-                            : 0.0;
-                    const OffsetM gap = {.mEastM = toPoint.mEastM - (share * edge.mEastM),
-                                         .mNorthM = toPoint.mNorthM - (share * edge.mNorthM)};
-                    if (Dot(gap, gap) <= kOppositeWithinM * kOppositeWithinM) {
+                    if (SquaredDistanceToEdgeM(offset, Between(from, points[i]),
+                                               Between(from, points[i + 1])) <=
+                        kOppositeWithinM * kOppositeWithinM) {
                         return true;
                     }
                 }
@@ -1973,14 +1976,8 @@ double DistanceToRingsM(const GridPoint& point, const Rings& rings) noexcept {
     std::optional<double> nearestSquared;
     for (const Ring& ring : rings) {
         for (std::size_t i = 0; i < ring.size(); ++i) {
-            const OffsetM a = Between(point, ring[i]);
-            const OffsetM edge = Between(ring[i], ring[(i + 1) % ring.size()]);
-            const double lengthSquared = Dot(edge, edge);
-            const double share =
-                lengthSquared > 0.0 ? std::clamp(-Dot(a, edge) / lengthSquared, 0.0, 1.0) : 0.0;
-            const OffsetM gap = {.mEastM = a.mEastM + (share * edge.mEastM),
-                                 .mNorthM = a.mNorthM + (share * edge.mNorthM)};
-            const double squared = Dot(gap, gap);
+            const double squared = SquaredDistanceToEdgeM(
+                {}, Between(point, ring[i]), Between(point, ring[(i + 1) % ring.size()]));
             if (!nearestSquared.has_value() || squared < *nearestSquared) {
                 nearestSquared = squared;
             }
