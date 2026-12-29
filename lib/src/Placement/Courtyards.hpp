@@ -109,11 +109,12 @@ struct CourtyardSite {
 /// towards the middle of the playground and ends where it meets the playground's edge, rounded to
 /// the grid. It counts when its centre line keeps at least kFootpathFromBuildingM from every
 /// building, and it lies on the green land, half its width from all other open land but the
-/// playground, decided exactly. Of those, the one with the most room, the least distance from its
-/// centre line to a building in metres as a `double` of `+ - * /` and `sqrt`, is taken first, of
-/// equal ones the shortest, then the first in the order of the edges and along each, and each next
-/// one only when its start lies at least kFootpathApartM from the start of every one taken, up to
-/// kMostFootpaths. Each is kFootpathWidthM wide.
+/// playground and from every edge of the Lot but the one it starts on, so it never leaves the Lot
+/// at an inward corner, decided exactly. Of those, the one with the most room, the least distance
+/// from its centre line to a building in metres as a `double` of `+ - * /` and `sqrt`, is taken
+/// first, of equal ones the shortest, then the first in the order of the edges and along each, and
+/// each next one only when its start lies at least kFootpathApartM from the start of every one
+/// taken, up to kMostFootpaths. Each is kFootpathWidthM wide.
 ///
 /// Then a tree is tried for each kSquareMPerTree of the Lot's area, rounded, and each up to
 /// kTriesPerTree times, until it stands, at a place drawn over the extent of the frame. It stands

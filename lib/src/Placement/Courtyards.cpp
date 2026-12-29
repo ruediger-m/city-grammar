@@ -382,6 +382,18 @@ std::vector<Footpath> FindFootpaths(const LotFrame& frame, const CourtyardSite& 
                     SegmentNearerEdges(start, end, *land.first, halfWidthGu));
         });
     };
+    // Whether the line from `start`, on edge `edge` of the outline, comes nearer than half its
+    // width to any other edge of the Lot, as it does when it leaves the Lot at an inward corner or
+    // runs across a hole: a line that starts outwards meets another edge on its way back in.
+    const auto leavesLot = [&](const GridPoint& start, const GridPoint& end, std::size_t edge) {
+        for (std::size_t i = 0; i < outline.size(); ++i) {
+            if (i != edge && SegmentsNearer(start, end, outline[i],
+                                            outline[(i + 1) % outline.size()], halfWidthGu)) {
+                return true;
+            }
+        }
+        return SegmentNearerEdges(start, end, site.mArea.subspan(1), halfWidthGu);
+    };
     std::vector<FootpathCandidate> candidates;
     for (const std::size_t edge : site.mStreetEdges) {
         const GridPoint& from = outline[edge];
@@ -410,7 +422,7 @@ std::vector<Footpath> FindFootpaths(const LotFrame& frame, const CourtyardSite& 
             const GridPoint end = frame.ToGrid(playground.mAcrossM + (acrossM * (1.0 - reach)),
                                                playground.mBackM + (backM * (1.0 - reach)));
             if (end == start || SegmentNearerBuildings(start, end, buildings, buildingGu) ||
-                offGreen(start, end)) {
+                leavesLot(start, end, edge) || offGreen(start, end)) {
                 continue;
             }
             candidates.push_back(FootpathCandidate{.mStart = start,

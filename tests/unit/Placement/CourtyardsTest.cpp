@@ -687,3 +687,62 @@ TEST(Courtyards, LeadsNoFootpathAcrossOpenLandThatIsNotGreen) {
                                   MetresToGu(kFootpathWidthM / 2.0)));
     }
 }
+
+TEST(Courtyards, LeadsNoFootpathOutOfABlockWithAnInwardCornerOrAcrossItsHole) {
+    // An L with streets along its south side, edge 0, and along the side that runs north from its
+    // inward corner, edge 3, and a building that pushes the playground east of that side: the
+    // straight line from anywhere on edge 3 to the playground runs outside the Block.
+    const Rings inwardCorner = {{AtM(0.0, 0.0), AtM(150.0, 0.0), AtM(150.0, 60.0), AtM(70.0, 60.0),
+                                 AtM(70.0, 130.0), AtM(0.0, 130.0)}};
+    // A rectangle with streets along its south and north sides and a hole that lies between the
+    // south side and the playground.
+    const Rings withHole = {RectangleM(0.0, 0.0, 100.0, 90.0),
+                            {AtM(35.0, 12.0), AtM(35.0, 22.0), AtM(65.0, 22.0), AtM(65.0, 12.0)}};
+    struct Case {
+        std::string_view mName;
+        Rings mArea;
+        Ring mBuilding;
+        std::array<std::size_t, 2> mStreetEdges;
+    };
+    const std::array<Case, 2> cases = {{{.mName = "inward corner",
+                                         .mArea = inwardCorner,
+                                         .mBuilding = RectangleM(4.0, 4.0, 66.0, 66.0),
+                                         .mStreetEdges = {0, 3}},
+                                        {.mName = "hole",
+                                         .mArea = withHole,
+                                         .mBuilding = RectangleM(4.0, 60.0, 20.0, 80.0),
+                                         .mStreetEdges = {0, 2}}}};
+    for (const Case& each : cases) {
+        SCOPED_TRACE(each.mName);
+        const std::optional<std::vector<Rings>> green =
+            BooleanAreas(BooleanOperation::Difference, each.mArea, Rings{each.mBuilding});
+        ASSERT_TRUE(green.has_value());
+        LotPlacement placement;
+        placement.mFootprints.push_back(Footprint{.mOutline = each.mBuilding, .mSharedWalls = {}});
+        for (const Rings& piece : *green) {
+            placement.mOpenLand.push_back(
+                OpenLand{.mKind = OpenLandKind::Green, .mLot = 0, .mArea = piece});
+        }
+        AddCourtyard(
+            placement,
+            CourtyardSite{.mArea = each.mArea, .mStreetEdges = each.mStreetEdges, .mSeed = 1});
+        // There are footpaths left, and each touches only the edge it starts on.
+        EXPECT_FALSE(placement.mFootpaths.empty());
+        for (const Footpath& footpath : placement.mFootpaths) {
+            const GridPoint& start = footpath.mCentreLine.front();
+            const GridPoint& end = footpath.mCentreLine.back();
+            std::size_t near = 0;
+            for (const Ring& ring : each.mArea) {
+                for (std::size_t i = 0; i < ring.size(); ++i) {
+                    const GridPoint& from = ring[i];
+                    const GridPoint& to = ring[(i + 1) % ring.size()];
+                    if (SegmentsNearer(start, end, from, to, MetresToGu(kFootpathWidthM / 2.0))) {
+                        ++near;
+                        EXPECT_TRUE(PointNearerSegment(start, from, to, 2));
+                    }
+                }
+            }
+            EXPECT_EQ(near, 1U);
+        }
+    }
+}
