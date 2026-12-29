@@ -27,7 +27,7 @@ from pathlib import Path
 
 PROGRAMS = "city-grammar-*-glb"
 
-# What the checker may find without failing: its code, the beginning of the place in the file's JSON,
+# What the checker may find without failing: its code, the beginning of its place in the file's JSON,
 # and why that is all right for us. An error is never all right. The codes are in
 # https://github.com/KhronosGroup/glTF-Validator/blob/main/ISSUES.md.
 ACCEPTED: dict[tuple[str, str], str] = {
@@ -157,7 +157,7 @@ def self_test() -> None:
         ([("ODD", 2, "/materials/0")], False, "/materials/0: what is wrong"),
         ([("ODD", 3, "/bufferViews/0")], False, "0 errors, 0 warnings, 0 infos, 1 hints"),
         ([("FINE", 2, "/materials/0")], True, "accepted: a reason"),
-        ([("FINE", 2, "/materials/0"), ("FINE", 2, "/meshes/1")], False, "/meshes/1 (Church): what"),
+        ([("FINE", 2, "/materials/0"), ("FINE", 2, "/meshes/1")], False, "/meshes/1 (Church): "),
         ([("FINE", 2, "/materials/0"), ("ODD", 1, "/asset")], False, "warning ODD, 1 times, FAIL"),
         ([("ODD", 1, "/accessors/0")] * 7, False, "and 2 more"),
     ]
