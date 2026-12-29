@@ -77,18 +77,26 @@ target_sources(
         src/Growth/CentreForms.hpp
         src/Growth/CentreLand.cpp
         src/Growth/CentreLand.hpp
+        src/Growth/CutInTwo.cpp
+        src/Growth/CutInTwo.hpp
         src/Growth/Directions.cpp
         src/Growth/Directions.hpp
+        src/Growth/GridStreets.cpp
+        src/Growth/GridStreets.hpp
         src/Growth/Growth.cpp
         src/Growth/Growth.hpp
         src/Growth/GrownLanes.cpp
         src/Growth/GrownLanes.hpp
         src/Growth/LanesPhase.cpp
         src/Growth/LanesPhase.hpp
+        src/Growth/LongSide.cpp
+        src/Growth/LongSide.hpp
         src/Growth/ParallelStreets.cpp
         src/Growth/ParallelStreets.hpp
         src/Growth/Phases.cpp
         src/Growth/Phases.hpp
+        src/Growth/PieceStreets.cpp
+        src/Growth/PieceStreets.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
         src/Layout/Layout.hpp
