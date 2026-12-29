@@ -7,8 +7,8 @@
 #include "Geometry/Bounds.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
-#include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
@@ -322,22 +322,12 @@ struct CornerRun {
     std::size_t mLast = 0;
 };
 
-// Whether the direction `b` turns from `a` by more than 45 degrees to the left, towards the land
-// of the Block, which lies left of its rings: cross(a, b) > 0 and cross(a, b) > dot(a, b). The
-// edges are compared as they are, not as unit vectors: both sides scale by the product of their
-// lengths, so the answer is the same, and exact (ADR 0001). Each difference is at most 2^31, so
-// each product fits in Int128.
-bool TurnsAtCorner(const GridPoint& a, const GridPoint& b) noexcept {
-    const Int128 cross = Multiply(a.mEast, b.mNorth) - Multiply(a.mNorth, b.mEast);
-    return cross.Sign() > 0 && cross > Multiply(a.mEast, b.mEast) + Multiply(a.mNorth, b.mNorth);
-}
-
 // The corners of `front`, in front order: where the directions of two of its edges, with at most
-// kCornerWithinM of the front between them, turn by more than 45 degrees towards the Block
-// (TurnsAtCorner). The points between two such edges, and the end of the first, belong to one
-// corner, and so do runs of them that overlap, so that a cut-off or rounded corner is one. A front
-// all round its ring that turns everywhere, such as a small round Block, has none. Of one that
-// doesn't run all round, the ends are no corners.
+// kCornerWithinM of the front between them, turn by more than 45 degrees to the left, towards the
+// land of the Block, which lies left of its rings. The points between two such edges, and the end
+// of the first, belong to one corner, and so do runs of them that overlap, so that a cut-off or
+// rounded corner is one. A front all round its ring that turns everywhere, such as a small round
+// Block, has none. Of one that doesn't run all round, the ends are no corners.
 std::vector<CornerRun> CornersOf(const Front& front) {
     const std::size_t edges = front.Edges();
     // Point `edges` of a front all round is its point 0 again.
@@ -363,7 +353,7 @@ std::vector<CornerRun> CornersOf(const Front& front) {
             if (betweenM > kCornerWithinM) {
                 break;
             }
-            if (!TurnsAtCorner(direction(first), direction(second % edges))) {
+            if (TurnsSharply(direction(first), direction(second % edges)) != SharpTurn::Left) {
                 continue;
             }
             for (std::size_t point = first + 1; point <= second; ++point) {
