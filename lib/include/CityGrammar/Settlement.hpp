@@ -26,7 +26,8 @@ namespace Detail {
 struct SettlementAccess;
 } // namespace Detail
 
-/// A step of making a Settlement, in the order they run (ADR 0004).
+/// A step of making a Settlement, in the order they run (ADR 0004). Later versions may add steps,
+/// so a host has to cope with one it doesn't know.
 enum class Step : std::uint8_t {
     /// The Centre, the Main Streets and the District of each Phase.
     Growth,
@@ -44,8 +45,19 @@ enum class Step : std::uint8_t {
 /// steps gives "Unknown".
 [[nodiscard]] std::string_view ToString(Step step) noexcept;
 
+/// How far the work of making a Settlement is. Later versions may add members, such as the Phase
+/// that the step works on, without a change to the hosts that hear it.
+struct Progress {
+    /// The step that is running.
+    Step mStep = Step::Growth;
+    /// How much of the step is done, from 0 to 1.
+    double mShare = 0.0;
+
+    friend constexpr bool operator==(const Progress&, const Progress&) noexcept = default;
+};
+
 /// A reference to what hears the progress of making a Settlement: anything callable as
-/// `void(Step step, double share)`. Like TaskRef, it doesn't own what it refers to, so it must not
+/// `void(const Progress& progress)`. Like TaskRef, it doesn't own what it refers to, so it must not
 /// outlive the callable it was made from. One made with no callable hears nothing.
 class ProgressRef final {
 public:
@@ -56,25 +68,25 @@ public:
     /// throw. The conversion is implicit, so a lambda passes straight to MakeSettlement.
     template <class Function>
         requires(!std::same_as<std::remove_cvref_t<Function>, ProgressRef> &&
-                 std::invocable<const Function&, Step, double>)
+                 std::invocable<const Function&, const Progress&>)
     ProgressRef(const Function& function) noexcept
         : mFunction(std::addressof(function)), mCall(&CallFunction<Function>) {}
 
-    /// Tells the callable that `step` has done `share` of its work, from 0 to 1.
-    void operator()(Step step, double share) const noexcept {
+    /// Tells the callable how far the work is.
+    void operator()(const Progress& progress) const noexcept {
         if (mCall != nullptr) {
-            mCall(mFunction, step, share);
+            mCall(mFunction, progress);
         }
     }
 
 private:
     template <class Function>
-    static void CallFunction(const void* function, Step step, double share) noexcept {
-        (*static_cast<const Function*>(function))(step, share);
+    static void CallFunction(const void* function, const Progress& progress) noexcept {
+        (*static_cast<const Function*>(function))(progress);
     }
 
     const void* mFunction = nullptr;
-    void (*mCall)(const void* function, Step step, double share) noexcept = nullptr;
+    void (*mCall)(const void* function, const Progress& progress) noexcept = nullptr;
 };
 
 /// What a host learns of one Phase of a Settlement.
@@ -127,10 +139,11 @@ private:
 /// starts no threads of its own (ADR 0002).
 ///
 /// `progress` hears, on the calling thread, each step with the share 0 when it starts and 1 when it
-/// ends. When the host sets the flag `stop`, from any thread, every step stops soon, executor tasks
-/// skip their work, and MakeSettlement returns ErrorCode::Stopped and nothing else. It writes one
-/// info record for each Settlement made, and a debug record for each step with its time, under
-/// `LogSource::Settlement` to `logSink`, if there is one.
+/// ends. Today it hears no share in between, but later versions may tell it some, which never fall
+/// within a step. When the host sets the flag `stop`, from any thread, every step stops soon,
+/// executor tasks skip their work, and MakeSettlement returns ErrorCode::Stopped and nothing else.
+/// It writes one info record for each Settlement made, and a debug record for each step with its
+/// time, under `LogSource::Settlement` to `logSink`, if there is one.
 ///
 /// Returns ErrorCode::RuleFileInvalid for the first mistake in a Rule File, with its line, column
 /// and key path as ReadRuleFile gives them, and a message that names the Rule File by its place in

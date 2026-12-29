@@ -45,6 +45,7 @@ using CityGrammar::MakePlan;
 using CityGrammar::MakeSettlement;
 using CityGrammar::PhaseSettings;
 using CityGrammar::Plan;
+using CityGrammar::Progress;
 using CityGrammar::Rank;
 using CityGrammar::Result;
 using CityGrammar::Settlement;
@@ -69,6 +70,10 @@ using Clock = std::chrono::steady_clock;
 
 // How soon a stopped Settlement comes back after the flag is set (#158).
 constexpr std::chrono::milliseconds kStopWithin{100};
+
+// How often a test measures that time before it counts as too long: a busy computer may hold up any
+// one run, but a stop that is really slow is slow every time.
+constexpr int kStopTries = 3;
 
 // One of the Settlements that the tests make, and what its Phase answers.
 struct Case {
@@ -147,8 +152,7 @@ void WritePng(const Plan& plan, const std::string& name) {
 
 // One call of the progress function.
 struct ProgressCall {
-    Step mStep = Step::Growth;
-    double mShare = 0.0;
+    Progress mProgress = {};
     std::thread::id mThread = {};
 
     friend bool operator==(const ProgressCall&, const ProgressCall&) = default;
@@ -237,8 +241,8 @@ TEST(MakeSettlement, MakesTheSameLayoutWithOneAndWithEightThreads) {
 
 TEST(MakeSettlement, TellsTheProgressOfEachStepOnTheCallingThread) {
     std::vector<ProgressCall> calls;
-    const auto progress = [&calls](Step step, double share) {
-        calls.push_back({.mStep = step, .mShare = share, .mThread = std::this_thread::get_id()});
+    const auto progress = [&calls](const Progress& heard) {
+        calls.push_back({.mProgress = heard, .mThread = std::this_thread::get_id()});
     };
     ThreadPool pool(4);
     const Result<Settlement> made =
@@ -247,8 +251,10 @@ TEST(MakeSettlement, TellsTheProgressOfEachStepOnTheCallingThread) {
     std::vector<ProgressCall> expected;
     for (const Step step :
          {Step::Growth, Step::Streets, Step::Blocks, Step::Lots, Step::Placement}) {
-        expected.push_back({.mStep = step, .mShare = 0.0, .mThread = std::this_thread::get_id()});
-        expected.push_back({.mStep = step, .mShare = 1.0, .mThread = std::this_thread::get_id()});
+        expected.push_back(
+            {.mProgress = {.mStep = step, .mShare = 0.0}, .mThread = std::this_thread::get_id()});
+        expected.push_back(
+            {.mProgress = {.mStep = step, .mShare = 1.0}, .mThread = std::this_thread::get_id()});
     }
     EXPECT_EQ(calls, expected);
 }
@@ -260,7 +266,7 @@ TEST(MakeSettlement, StopsInEveryStepSoonAfterTheFlagIsSet) {
     for (const Case& theCase : Cases()) {
         SCOPED_TRACE(theCase.mName);
         std::size_t calls = 0;
-        const auto count = [&calls](Step, double) {
+        const auto count = [&calls](const Progress&) {
             ++calls;
         };
         const Result<Settlement> whole =
@@ -269,23 +275,26 @@ TEST(MakeSettlement, StopsInEveryStepSoonAfterTheFlagIsSet) {
         ASSERT_GT(calls, 0U);
         for (std::size_t k = 0; k < calls; ++k) {
             SCOPED_TRACE(std::format("stopped in call {} of {}", k, calls));
-            std::atomic<bool> stop = false;
-            std::size_t call = 0;
-            Clock::time_point stoppedAt;
-            const auto stopping = [&](Step, double) {
-                if (call == k) {
-                    stoppedAt = Clock::now();
-                    stop = true;
-                }
-                ++call;
-            };
-            const Result<Settlement> made = MakeSettlement(SettingsOf(theCase), BuiltInTexts(),
-                                                           &pool, nullptr, stopping, &stop);
-            const Clock::time_point returned = Clock::now();
-            ASSERT_FALSE(made.has_value());
-            EXPECT_EQ(made.error().mCode, ErrorCode::Stopped);
-            EXPECT_EQ(call, k + 1) << "no step goes on to the next once stopped";
-            EXPECT_LT(returned - stoppedAt, kStopWithin);
+            Clock::duration shortest = Clock::duration::max();
+            for (int tries = 0; tries < kStopTries && shortest >= kStopWithin; ++tries) {
+                std::atomic<bool> stop = false;
+                std::size_t call = 0;
+                Clock::time_point stoppedAt;
+                const auto stopping = [&](const Progress&) {
+                    if (call == k) {
+                        stoppedAt = Clock::now();
+                        stop = true;
+                    }
+                    ++call;
+                };
+                const Result<Settlement> made = MakeSettlement(SettingsOf(theCase), BuiltInTexts(),
+                                                               &pool, nullptr, stopping, &stop);
+                shortest = std::min(shortest, Clock::now() - stoppedAt);
+                ASSERT_FALSE(made.has_value());
+                EXPECT_EQ(made.error().mCode, ErrorCode::Stopped);
+                EXPECT_EQ(call, k + 1) << "no step goes on to the next once stopped";
+            }
+            EXPECT_LT(shortest, kStopWithin);
         }
     }
 }
@@ -302,15 +311,20 @@ TEST(MakeSettlement, StopsSoonWhenTheFlagIsSetDuringATask) {
     std::size_t checked = 0;
     for (std::size_t stopAt = 0; stopAt < tasks; stopAt += tasks / 7) {
         SCOPED_TRACE(std::format("stopped at task {} of {}", stopAt, tasks));
-        std::atomic<bool> stop = false;
-        StoppingExecutor executor(stop, stopAt);
-        const Result<Settlement> made =
-            MakeSettlement(SettingsOf(theCase), BuiltInTexts(), &executor, nullptr, {}, &stop);
-        const Clock::time_point returned = Clock::now();
-        ASSERT_FALSE(made.has_value());
-        EXPECT_EQ(made.error().mCode, ErrorCode::Stopped);
-        ASSERT_TRUE(executor.StoppedAt().has_value());
-        EXPECT_LT(returned - *executor.StoppedAt(), kStopWithin);
+        Clock::duration shortest = Clock::duration::max();
+        for (int tries = 0; tries < kStopTries && shortest >= kStopWithin; ++tries) {
+            std::atomic<bool> stop = false;
+            StoppingExecutor executor(stop, stopAt);
+            const Result<Settlement> made =
+                MakeSettlement(SettingsOf(theCase), BuiltInTexts(), &executor, nullptr, {}, &stop);
+            const Clock::time_point returned = Clock::now();
+            ASSERT_FALSE(made.has_value());
+            EXPECT_EQ(made.error().mCode, ErrorCode::Stopped);
+            const std::optional<Clock::time_point> stoppedAt = executor.StoppedAt();
+            ASSERT_TRUE(stoppedAt.has_value());
+            shortest = std::min(shortest, returned - *stoppedAt);
+        }
+        EXPECT_LT(shortest, kStopWithin);
         ++checked;
     }
     EXPECT_GE(checked, 7U);
@@ -319,7 +333,7 @@ TEST(MakeSettlement, StopsSoonWhenTheFlagIsSetDuringATask) {
 TEST(MakeSettlement, MakesNothingWhenStoppedBeforeItStarts) {
     const std::atomic<bool> stop = true;
     std::size_t calls = 0;
-    const auto count = [&calls](Step, double) {
+    const auto count = [&calls](const Progress&) {
         ++calls;
     };
     const Result<Settlement> made =

@@ -183,7 +183,7 @@ private:
         if (Detail::IsStopped(mStop)) {
             return Unexpected(Detail::StoppedError());
         }
-        mProgress(step, 0.0);
+        mProgress({.mStep = step, .mShare = 0.0});
         if (Detail::IsStopped(mStop)) {
             return Unexpected(Detail::StoppedError());
         }
@@ -199,7 +199,7 @@ private:
         }
         Log(mLogSink, LogLevel::Debug, LogSource::Settlement, "{} took {:.1f} ms.", ToString(step),
             stopwatch.ElapsedMs());
-        mProgress(step, 1.0);
+        mProgress({.mStep = step, .mShare = 1.0});
         return {};
     }
 
