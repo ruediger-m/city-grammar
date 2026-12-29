@@ -219,9 +219,7 @@ public:
                         .mStreetWidthM = mValues.mStreetWidthM,
                         .mCrossingStreets = kLanesCrossingStreets,
                         .mCrossingReachM = kLanesCrossingReachM,
-                        .mSquareLengthM = mValues.mSquareLengthM,
-                        .mSquareWidthM = mValues.mSquareWidthM,
-                        .mSquareAreaSquareM = mValues.mSquareSquareM};
+                        .mSquare = mValues.mSquare};
         const CentreSketch sketch = SketchCentre(mValues.mForm, size);
         if (!MeetOnlyAtSharedPoints(sketch.mStreets)) {
             return std::nullopt;

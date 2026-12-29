@@ -245,10 +245,10 @@ CentreSketch SketchMarket(const SketchSize& size) {
                    kMarketCornerSpreadM;
         };
         square.at(corner) = {
-            .mEastM = (kMarketCorners.at(corner)[0] * size.mSquareLengthM) + shift(0),
-            .mNorthM = (kMarketCorners.at(corner)[1] * size.mSquareWidthM) + shift(1)};
+            .mEastM = (kMarketCorners.at(corner)[0] * size.mSquare.mLengthM) + shift(0),
+            .mNorthM = (kMarketCorners.at(corner)[1] * size.mSquare.mWidthM) + shift(1)};
     }
-    const double scale = std::sqrt(2.0 * size.mSquareAreaSquareM / TwiceAreaSquareM(square));
+    const double scale = std::sqrt(2.0 * size.mSquare.mAreaSquareM / TwiceAreaSquareM(square));
     const double halfWidthM = size.mStreetWidthM / 2.0;
     PointM middle{};
     std::array<PointM, 4> ring{};
@@ -296,7 +296,7 @@ CentreSketch SketchMarket(const SketchSize& size) {
         sketch.mChurchDirections.push_back(Turn(Opposite(side), turn));
     }
     sketch.mMarketAlong = along;
-    sketch.mChurchFromM = (size.mSquareWidthM * scale / 2.0) + kMarketChurchBeyondM;
+    sketch.mChurchFromM = (size.mSquare.mWidthM * scale / 2.0) + kMarketChurchBeyondM;
     return sketch;
 }
 

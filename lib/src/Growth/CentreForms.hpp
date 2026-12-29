@@ -190,6 +190,18 @@ struct CentreSketch {
     double mChurchFromM = 0.0;
 };
 
+/// The length and width of the market square, in metres, when its `market_square` doesn't say.
+inline constexpr double kMarketSquareLengthM = 48.0;
+inline constexpr double kMarketSquareWidthM = 29.0;
+
+/// The size of a market square: its area in square metres, which gives its size, and its length
+/// and width in metres, the longer first, which give its shape.
+struct MarketSquareSize {
+    double mAreaSquareM = 1400.0;
+    double mLengthM = kMarketSquareLengthM;
+    double mWidthM = kMarketSquareWidthM;
+};
+
 /// What a sketch depends on besides its form.
 struct SketchSize {
     /// The seed of the Settlement.
@@ -204,11 +216,8 @@ struct SketchSize {
     /// factor 1, in metres.
     std::size_t mCrossingStreets = kCrossingStreets;
     double mCrossingReachM = kCrossingReachM;
-    /// For the form `market`, the length and width of the market square in metres, and its area in
-    /// square metres. The length and width give its shape, the area its size.
-    double mSquareLengthM = 48.0;
-    double mSquareWidthM = 29.0;
-    double mSquareAreaSquareM = 1400.0;
+    /// For the form `market`, the size of the market square.
+    MarketSquareSize mSquare = {};
 };
 
 /// The Centre and Main Streets of `form` at `size`, as the prototype lays them out:

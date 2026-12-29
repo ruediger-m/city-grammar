@@ -53,11 +53,8 @@ struct LanesValues {
     LaneSettings mLanes = {};
     /// The area of the churchyard in square metres, none when there is no church at the Centre.
     std::optional<double> mChurchyardSquareM = std::nullopt;
-    /// For the form `market`: the area of the market square in square metres, and its length and
-    /// width in metres, which give its shape.
-    double mSquareSquareM = 1400.0;
-    double mSquareLengthM = 48.0;
-    double mSquareWidthM = 29.0;
+    /// For the form `market`: the size of the market square.
+    MarketSquareSize mSquare = {};
 };
 
 /// What GrowWithLanes laid out.

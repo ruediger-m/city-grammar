@@ -25,10 +25,6 @@ inline constexpr std::int64_t kMostMainBuildingsWithoutLanes = 45;
 /// The most Main Buildings of a first Phase that Growth builds with lanes: a village of 350.
 inline constexpr std::int64_t kMostMainBuildingsWithLanes = 350;
 
-/// The length and width of the market square, in metres, when its `market_square` doesn't say.
-inline constexpr double kMarketSquareLengthM = 48.0;
-inline constexpr double kMarketSquareWidthM = 29.0;
-
 /// How far the District's outline reaches beyond the edge of a built Main Street, in metres: the
 /// depth of a farm's Lot.
 inline constexpr double kOutlineDepthM = 62.0;

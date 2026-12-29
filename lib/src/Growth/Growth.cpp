@@ -143,9 +143,8 @@ Result<std::optional<double>> StreetsNumber(const DistrictKind& kind, ValueReade
     return std::optional<double>(*number);
 }
 
-// The market square at the Centre of `kind`: its area, then its length and width, the longer
-// first, or the mistake GrowFirstPhase returns.
-Result<std::array<double, 3>> MarketSquare(const DistrictKind& kind, ValueReader& reader) {
+// The size of the market square at the Centre of `kind`, or the mistake GrowFirstPhase returns.
+Result<MarketSquareSize> MarketSquare(const DistrictKind& kind, ValueReader& reader) {
     for (const AmenityDefinition& amenity : kind.mAmenities) {
         if (amenity.mKind != AmenityKind::MarketSquare ||
             amenity.mWhere.mValue != AmenityWhere::Centre) {
@@ -168,8 +167,9 @@ Result<std::array<double, 3>> MarketSquare(const DistrictKind& kind, ValueReader
                                        "above 0",
                                        amenity.mName, kind.mName));
         }
-        return std::array<double, 3>{*areaSquareM, std::max(*lengthM, *widthM),
-                                     std::min(*lengthM, *widthM)};
+        return MarketSquareSize{.mAreaSquareM = *areaSquareM,
+                                .mLengthM = std::max(*lengthM, *widthM),
+                                .mWidthM = std::min(*lengthM, *widthM)};
     }
     return Mistake(std::format("The District Kind {} has the form market, but no market_square "
                                "at the Centre",
@@ -234,13 +234,11 @@ Result<LanesValues> ReadLanesValues(const DistrictKind& kind, ValueReader& reade
         *read.mInto = number.value().value_or(0.0) * read.mScale;
     }
     if (values.mForm == CentreForm::Market) {
-        const Result<std::array<double, 3>> square = MarketSquare(kind, reader);
+        const Result<MarketSquareSize> square = MarketSquare(kind, reader);
         if (!square.has_value()) {
             return Unexpected(square.error());
         }
-        lanes.mSquareSquareM = square.value()[0];
-        lanes.mSquareLengthM = square.value()[1];
-        lanes.mSquareWidthM = square.value()[2];
+        lanes.mSquare = square.value();
     }
     return lanes;
 }
