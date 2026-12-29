@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <span>
 #include <tuple>
@@ -143,17 +144,16 @@ double SegmentToSegmentM(const GridPoint& p, const GridPoint& q, const GridPoint
                      PointToSegmentM(s, p, q)});
 }
 
-// The least distance from the segment from `from` to `to` to the edges of `buildings`, in metres.
-// Precondition: the segment meets no building.
+// The least distance from the segment from `from` to `to` to the edges of `buildings`, in metres,
+// infinite when there are none. Precondition: the segment meets no building.
 double RoomM(const GridPoint& from, const GridPoint& to,
              std::span<const BoundedBuilding> buildings) {
-    double roomM = -1.0;
+    double roomM = std::numeric_limits<double>::infinity();
     for (const BoundedBuilding& building : buildings) {
         const Ring& ring = *building.mOutline;
         for (std::size_t i = 0; i < ring.size(); ++i) {
-            const double distanceM =
-                SegmentToSegmentM(from, to, ring[i], ring[(i + 1) % ring.size()]);
-            roomM = roomM < 0.0 ? distanceM : std::min(roomM, distanceM);
+            roomM =
+                std::min(roomM, SegmentToSegmentM(from, to, ring[i], ring[(i + 1) % ring.size()]));
         }
     }
     return roomM;
@@ -408,13 +408,14 @@ std::vector<Tree> FindTrees(const LotFrame& frame, const CourtyardSite& site,
                             const LotPlacement& placement,
                             std::span<const BoundedBuilding> buildings,
                             const std::optional<Playground>& playground) {
-    const Int128 perTreeGu = Int128(2) * Int128(MetresToGu(1.0) * MetresToGu(1.0)) *
-                             Int128(static_cast<std::int64_t>(kSquareMPerTree));
-    const Int128 twiceAreaGu = TwiceSignedArea(site.mArea);
-    if (twiceAreaGu.Sign() <= 0) {
+    const Int128 twiceSquareGuPerTree = Int128(2) * Int128(MetresToGu(1.0) * MetresToGu(1.0)) *
+                                        Int128(static_cast<std::int64_t>(kSquareMPerTree));
+    const Int128 twiceAreaSquareGu = TwiceSignedArea(site.mArea);
+    if (twiceAreaSquareGu.Sign() <= 0) {
         return {};
     }
-    const auto wanted = static_cast<std::size_t>(RoundedQuotient(twiceAreaGu, perTreeGu));
+    const auto wanted =
+        static_cast<std::size_t>(RoundedQuotient(twiceAreaSquareGu, twiceSquareGuPerTree));
     const std::vector<const Rings*> green = GreenOf(placement);
     const std::int64_t edgeGu = MetresToGu(kTreeFromEdgeM);
     const std::int64_t buildingGu = MetresToGu(kTreeFromBuildingM);
