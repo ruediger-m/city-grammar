@@ -963,14 +963,17 @@ private:
             read.mMainBuildingsFit = ReadMainBuildingsFit(*districtKind.mMainBuildingsFit);
         }
         // The facts of Placement and `building.part`: a side wing can be lower than its Main
-        // Building, and have another roof. Only rules may use the choices.
-        const auto buildingScope = [&scope, &none](std::initializer_list<std::string_view> more) {
+        // Building, and have another roof. The choices of a Lot and of what holds several Lots
+        // may be asked too, so that all buildings of a Lot can agree, as on their storeys. Only
+        // rules may use the choices of a building.
+        const auto buildingScope = [&scope](std::initializer_list<std::string_view> more) {
             std::vector<std::string> facts = FactsIn(Section::Placement);
             facts.emplace_back("building.part");
             for (const std::string_view fact : more) {
                 facts.emplace_back(fact);
             }
-            return scope(std::move(facts), none);
+            return scope(std::move(facts),
+                         [](ChoicePer per) { return per != ChoicePer::Building; });
         };
         if (districtKind.mStoreys.has_value()) {
             const Entry& entry = *districtKind.mStoreys;

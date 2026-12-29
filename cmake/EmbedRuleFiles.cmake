@@ -1,7 +1,8 @@
 # Writes the C++ file that holds the Rule Files of rules/ as text, for BuiltInRuleFiles() in
 # <CityGrammar/RuleFiles.hpp>. lib/CMakeLists.txt runs it at build time, with
-#   cmake -DOUTPUT=<file.cpp> -DFILES=<file;file;...> -P EmbedRuleFiles.cmake
-# and again whenever one of the files changes.
+#   cmake -DOUTPUT=<file.cpp> -DFILES=<file|file|...> -P EmbedRuleFiles.cmake
+# and again whenever one of the files changes. The files are apart by `|`, not by `;` as in a CMake
+# list, because a command line splits its arguments at each `;`.
 #
 # Each text goes in as a list of bytes, not as a string literal: a compiler turns the line ends of
 # a string literal into its own, and Visual Studio limits how long one may be. So the text stays the
@@ -26,6 +27,7 @@ endfunction()
 set(arrays "")
 set(entries "")
 set(index 0)
+string(REPLACE "|" ";" FILES "${FILES}")
 foreach(file IN LISTS FILES)
     file(READ "${file}" hex HEX)
     file(READ "${file}" text)
