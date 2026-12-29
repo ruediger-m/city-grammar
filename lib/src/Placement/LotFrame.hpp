@@ -89,7 +89,7 @@ struct LotFrame {
                                                    std::span<const Ring> reach);
 
 /// `lot.corner`: the two of the edges `edges` of `outline` at which a street front turns by more
-/// than 45 degrees: whose directions a and b have |cross(a, b)| > dot(a, b). A street front is a
+/// than 45 degrees, to either side or straight back (TurnsSharply). A street front is a
 /// run of edges with no other edge between them, so streets at two opposite sides of a Lot make no
 /// corner. An edge shorter than 0.25 m, such as a jog of a grid unit that rounding leaves, is
 /// neither of the two, but still joins the edges beside it. Of several such pairs, it is the one
