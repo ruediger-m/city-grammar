@@ -441,6 +441,8 @@ TEST(GruenderzeitPlacement, BuildsAChurchOf26By50MetresWithTheHeightsOfAMainBuil
             EXPECT_EQ(part.mPart, BuildingPart::SideWing);
             EXPECT_EQ(part.mMainBuilding, 0U);
             EXPECT_EQ(part.mStoreys, 1);
+            EXPECT_NEAR(GuToMetres(part.mBaseHeightGu), 0.9, 0.001);
+            EXPECT_EQ(part.mRoofType, nave.mRoofType);
             tower = tower || std::abs(GuToMetres(part.mEavesHeightGu) - 37.0) < 0.001;
         }
         EXPECT_TRUE(tower);
