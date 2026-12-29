@@ -96,13 +96,14 @@ inline CityGrammar::Rgb8 Shaded(CityGrammar::Rgb8 colour, const std::array<float
 }
 
 /// Adds the triangle with the corners `positions`, in metres x east, y up and z south, the normal
-/// `normal` and the colour `colour`, to `seen` as `view` sees it, moved `offsetM` to the right,
-/// when it faces the view. From the front, east is to the right; from the side, north; from the
-/// back, west. Returns its highest corner, in metres up, or nothing when it doesn't face the view.
+/// `normal` and the colour `colour`, to `seen` as `view` sees it, moved `offsetM` to the right and
+/// `southM` to the south, when it faces the view. From the front, east is to the right; from the
+/// side, north; from the back, west. Returns its highest corner, in metres up, or nothing when it
+/// doesn't face the view.
 inline std::optional<double> See(View view, double offsetM,
                                  const std::array<std::array<float, 3>, 3>& positions,
                                  const std::array<float, 3>& normal, CityGrammar::Rgb8 colour,
-                                 std::vector<Seen>& seen) {
+                                 std::vector<Seen>& seen, double southM = 0.0) {
     const double facing = view == View::Front  ? static_cast<double>(normal[2])
                           : view == View::Back ? -static_cast<double>(normal[2])
                                                : static_cast<double>(normal[0]);
@@ -114,7 +115,7 @@ inline std::optional<double> See(View view, double offsetM,
     for (std::size_t k = 0; k < 3; ++k) {
         const double x = static_cast<double>(positions.at(k)[0]);
         const double up = static_cast<double>(positions.at(k)[1]);
-        const double z = static_cast<double>(positions.at(k)[2]);
+        const double z = static_cast<double>(positions.at(k)[2]) + southM;
         switch (view) {
         case View::Front:
             one.mCorners.at(k) = {.mEast = offsetM + x, .mNorth = up};
@@ -136,9 +137,10 @@ inline std::optional<double> See(View view, double offsetM,
 }
 
 /// Adds every triangle of `mesh` that faces `view` to `seen`, as See does, moved `offsetM` to the
-/// right. Returns its highest corner, in metres up, or `highestM` when that is higher.
+/// right and `southM` to the south. Returns its highest corner, in metres up, or `highestM` when
+/// that is higher.
 inline double SeeMesh(View view, double offsetM, const CityGrammar::Detail::FacadeMesh& mesh,
-                      std::vector<Seen>& seen, double highestM) {
+                      std::vector<Seen>& seen, double highestM, double southM = 0.0) {
     for (const CityGrammar::Detail::FacadePart& part : mesh.mParts) {
         for (std::size_t t = part.mFirstTriangle; t < part.mFirstTriangle + part.mTriangleCount;
              ++t) {
@@ -148,7 +150,7 @@ inline double SeeMesh(View view, double offsetM, const CityGrammar::Detail::Faca
                     {mesh.mPoints[triangle[0]].mPosition, mesh.mPoints[triangle[1]].mPosition,
                      mesh.mPoints[triangle[2]].mPosition},
                     mesh.mPoints[triangle[0]].mNormal,
-                    CityGrammar::Detail::Colours()[part.mColour].mRgb, seen);
+                    CityGrammar::Detail::Colours()[part.mColour].mRgb, seen, southM);
             highestM = std::max(highestM, highM.value_or(highestM));
         }
     }

@@ -18,7 +18,6 @@
 #include <map>
 #include <optional>
 #include <set>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -49,6 +48,7 @@ using PlacementChecks::Place;
 using PlacementChecks::WidthM;
 using RuleFileChecks::ReadBuiltInOfEra;
 using RuleFileChecks::ReadTestRules;
+using RuleFileChecks::WithoutBuildings;
 
 namespace {
 
@@ -79,23 +79,6 @@ double DepthOfAllM(const std::vector<Footprint>& footprints) {
         corners.insert(corners.end(), footprint.mOutline.begin(), footprint.mOutline.end());
     }
     return corners.empty() ? 0.0 : DepthM(corners);
-}
-
-// `text`, a Rule File, without its sections `[kind.buildings]` and its choices per building, which
-// only those ask: each such section up to the next table, and each line of `per = "building"`.
-std::string WithoutBuildings(std::string_view text) {
-    std::istringstream lines{std::string(text)};
-    std::string kept;
-    bool inBuildings = false;
-    for (std::string line; std::getline(lines, line);) {
-        if (line.starts_with("[")) {
-            inBuildings = line.ends_with(".buildings]");
-        }
-        if (!inBuildings && line.find("per = \"building\"") == std::string::npos) {
-            kept += line + "\n";
-        }
-    }
-    return kept;
 }
 
 } // namespace

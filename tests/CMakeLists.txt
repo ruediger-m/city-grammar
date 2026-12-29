@@ -21,6 +21,8 @@ add_executable(
     unit/Facades/BuildingAdditionsTest.cpp
     unit/Facades/ChurchChecks.hpp
     unit/Facades/ChurchTest.cpp
+    unit/Facades/EraBuildingChecks.hpp
+    unit/Facades/EraBuildings.hpp
     unit/Facades/ExampleAdditions.hpp
     unit/Facades/ExampleChurches.hpp
     unit/Facades/ExampleWalls.hpp
@@ -29,6 +31,8 @@ add_executable(
     unit/Facades/FacadeTest.cpp
     unit/Facades/FaceMeshTest.cpp
     unit/Facades/GablesAndRoofTest.cpp
+    unit/Facades/GruenderzeitBuildings.hpp
+    unit/Facades/GruenderzeitBuildingsTest.cpp
     unit/Facades/PreIndustrialBuildings.hpp
     unit/Facades/PreIndustrialBuildingsTest.cpp
     unit/Facades/RoofSideTest.cpp
@@ -284,10 +288,24 @@ city_grammar_compiler_settings(city-grammar-additions-glb)
 # from the street and from the courtyard as PNG files. Not a test:
 # city-grammar-old-houses-glb <file.glb> [pictures <beginning>].
 add_executable(
-    city-grammar-old-houses-glb tools/OldHousesGlb.cpp tools/FacadeTools.hpp
-        unit/Facades/PreIndustrialBuildings.hpp unit/Facades/WholeBuildings.hpp
+    city-grammar-old-houses-glb tools/OldHousesGlb.cpp tools/FacadeTools.hpp tools/BuildingRows.hpp
+        unit/Facades/PreIndustrialBuildings.hpp unit/Facades/EraBuildings.hpp
+        unit/Facades/WholeBuildings.hpp
         unit/Facades/ExampleChurches.hpp unit/Buildings/ExampleBuildings.hpp
 )
 target_include_directories(city-grammar-old-houses-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-old-houses-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-old-houses-glb)
+
+# Writes the buildings of the Gründerzeit, as the Rule File that ships says they look, into one GLB
+# file, to look at by hand, and with `pictures` draws them from the street and from the courtyard as
+# PNG files. Not a test: city-grammar-gruenderzeit-houses-glb <file.glb> [pictures <beginning>].
+add_executable(
+    city-grammar-gruenderzeit-houses-glb tools/GruenderzeitHousesGlb.cpp tools/FacadeTools.hpp
+        tools/BuildingRows.hpp unit/Facades/GruenderzeitBuildings.hpp
+        unit/Facades/EraBuildings.hpp unit/Facades/WholeBuildings.hpp
+        unit/Facades/ExampleChurches.hpp unit/Buildings/ExampleBuildings.hpp
+)
+target_include_directories(city-grammar-gruenderzeit-houses-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-gruenderzeit-houses-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-gruenderzeit-houses-glb)

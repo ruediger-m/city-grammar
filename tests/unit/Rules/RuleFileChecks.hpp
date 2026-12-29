@@ -8,12 +8,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <optional>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -199,6 +201,62 @@ DescribeCases(const CityGrammar::Detail::Cases<CityGrammar::Detail::Calculation>
                                        : std::string("(calculation)"));
     }
     return text;
+}
+
+/// `text`, a Rule File, without its sections `[kind.buildings]` and the choices per building that
+/// only they ask: each such section up to the next table, and each line of `per = "building"` whose
+/// choice no line that is kept names, but one that defines a choice of the same name. A name
+/// counts where neither side of it continues it, as `width` does in `lot.width` or `row_width`.
+inline std::string WithoutBuildings(std::string_view text) {
+    std::istringstream lines{std::string(text)};
+    std::vector<std::string> kept;
+    std::vector<std::size_t> perBuilding;
+    bool inBuildings = false;
+    for (std::string line; std::getline(lines, line);) {
+        if (line.starts_with("[")) {
+            inBuildings = line.ends_with(".buildings]");
+        }
+        if (inBuildings) {
+            continue;
+        }
+        if (line.find("per = \"building\"") != std::string::npos) {
+            perBuilding.push_back(kept.size());
+        }
+        kept.push_back(line);
+    }
+    const auto continues = [](char c) {
+        return (std::isalnum(static_cast<unsigned char>(c)) != 0) || c == '_' || c == '.';
+    };
+    const auto names = [&continues](const std::string& line, std::string_view name) {
+        for (std::size_t at = line.find(name); at != std::string::npos;
+             at = line.find(name, at + 1)) {
+            const bool before = at > 0 && continues(line[at - 1]);
+            const bool after = at + name.size() < line.size() && continues(line[at + name.size()]);
+            if (!before && !after) {
+                return true;
+            }
+        }
+        return false;
+    };
+    std::vector<bool> dropped(kept.size(), false);
+    for (const std::size_t choice : perBuilding) {
+        const std::string& line = kept[choice];
+        const std::string name = line.substr(0, line.find_first_of(" ="));
+        bool asked = false;
+        // A choice of the same name in another District Kind doesn't ask it.
+        for (std::size_t i = 0; i < kept.size() && !asked; ++i) {
+            const bool defines = kept[i].substr(0, kept[i].find_first_of(" =")) == name;
+            asked = !defines && !kept[i].starts_with("#") && names(kept[i], name);
+        }
+        dropped[choice] = !asked;
+    }
+    std::string without;
+    for (std::size_t i = 0; i < kept.size(); ++i) {
+        if (!dropped[i]) {
+            without += kept[i] + "\n";
+        }
+    }
+    return without;
 }
 
 } // namespace RuleFileChecks
