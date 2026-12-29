@@ -16,6 +16,7 @@
 #include "Rules/RuleFile.hpp"
 #include "fakes/FakeExecutors.hpp"
 #include "unit/Blocks/BentNet.hpp"
+#include "unit/Lots/LotChecks.hpp"
 #include "unit/Placement/HandMadeDistricts.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
@@ -93,6 +94,11 @@ using CityGrammar::Testing::ShuffledExecutor;
 using HandMadeDistricts::KindSpec;
 using HandMadeDistricts::MakeDistricts;
 using HandMadeLots::AtM;
+using LotChecks::EdgesAtStreet;
+using LotChecks::IsOnlyRounding;
+using LotChecks::LengthM;
+using LotChecks::LotsTileTheirBlocks;
+using LotChecks::WritePlan;
 using RuleFileChecks::ReadTestRules;
 
 namespace {
@@ -311,23 +317,6 @@ LotValues ValuesOf(std::string_view kind, const Lot& lot) {
     return {.mWidthM = use == "wide" ? 14 : 7.8, .mDepthM = 32, .mVary = 0.08};
 }
 
-// The edges of `ring` whose middle lies on `reach`, each as its two ends.
-std::vector<std::pair<GridPoint, GridPoint>> EdgesAtStreet(const Ring& ring, const Rings& reach) {
-    std::vector<std::pair<GridPoint, GridPoint>> edges;
-    for (std::size_t i = 0; i < ring.size(); ++i) {
-        const GridPoint& from = ring[i];
-        const GridPoint& to = ring[(i + 1) % ring.size()];
-        if (MiddleOnLand(reach, from, to)) {
-            edges.emplace_back(from, to);
-        }
-    }
-    return edges;
-}
-
-double LengthM(const GridPoint& from, const GridPoint& to) {
-    return std::hypot(GuToMetres(to.mEast - from.mEast), GuToMetres(to.mNorth - from.mNorth));
-}
-
 // How far `point` lies from the edge from `from` to `to`, in metres: from its nearest point.
 double DistanceToEdgeM(const GridPoint& point, const GridPoint& from, const GridPoint& to) {
     const double east = GuToMetres(to.mEast - from.mEast);
@@ -395,47 +384,6 @@ double LongestNeedleM(const Ring& ring) {
     return longestM;
 }
 
-// Whether nothing of any piece of `area`, the result of a Boolean operation, is left once it is
-// shrunk by kRoundingGu, as CheckLayout tells rounding.
-bool IsOnlyRounding(const Rings& area) {
-    const std::optional<std::vector<Rings>> pieces =
-        BooleanAreas(BooleanOperation::Union, area, Rings{});
-    EXPECT_TRUE(pieces.has_value());
-    return pieces.has_value() && std::ranges::all_of(*pieces, [](const Rings& piece) {
-               return CityGrammar::Detail::IsRounding(piece);
-           });
-}
-
-double AreaSquareM(const Rings& area) {
-    return TwiceAreaToSquareMetres(TwiceSignedArea(std::span<const Ring>(area)));
-}
-
-double PerimeterM(const Rings& area) {
-    double perimeter = 0.0;
-    for (const Ring& ring : area) {
-        for (std::size_t i = 0; i < ring.size(); ++i) {
-            perimeter += LengthM(ring[i], ring[(i + 1) % ring.size()]);
-        }
-    }
-    return perimeter;
-}
-
-// The rings of the Lots and of the open land of Block `block`.
-Rings LandOfBlock(const Layout& layout, std::uint32_t block) {
-    Rings land;
-    for (const Lot& lot : layout.mLots) {
-        if (lot.mBlock == block) {
-            land.insert(land.end(), lot.mArea.begin(), lot.mArea.end());
-        }
-    }
-    for (const OpenLand& open : layout.mOpenLand) {
-        if (open.mBlock == block) {
-            land.insert(land.end(), open.mArea.begin(), open.mArea.end());
-        }
-    }
-    return land;
-}
-
 // The widest Lot of `kind` in tests/rules/pre_industrial.toml, in metres: its widest `width` grown
 // by `vary`.
 double WidestM(std::string_view kind) {
@@ -494,58 +442,6 @@ std::vector<const Lot*> CornerLots(const Layout& layout) {
         }
     }
     return corners;
-}
-
-// Checks that no two pieces of land of a Block of `layout`, its Lots and open land, overlap by more
-// than rounding, and that together they cover the Block. Returns how many Blocks it checked.
-std::size_t LotsTileTheirBlocks(const Layout& layout) {
-    std::vector<std::vector<const Rings*>> landOf(layout.mBlocks.size());
-    for (const Lot& lot : layout.mLots) {
-        landOf[lot.mBlock].push_back(&lot.mArea);
-    }
-    for (const OpenLand& open : layout.mOpenLand) {
-        landOf[open.mBlock].push_back(&open.mArea);
-    }
-    std::size_t blocks = 0;
-    for (std::uint32_t block = 0; block < layout.mBlocks.size(); ++block) {
-        const std::vector<const Rings*>& land = landOf[block];
-        double landSquareM = 0.0;
-        double edgesM = 0.0;
-        for (std::size_t a = 0; a < land.size(); ++a) {
-            landSquareM += AreaSquareM(*land[a]);
-            edgesM += PerimeterM(*land[a]);
-            for (std::size_t b = a + 1; b < land.size(); ++b) {
-                const std::optional<Rings> both =
-                    Boolean(BooleanOperation::Intersection, *land[a], *land[b]);
-                EXPECT_TRUE(both.has_value());
-                EXPECT_TRUE(!both.has_value() || IsOnlyRounding(*both)) << "Block " << block;
-            }
-        }
-        // Together they lie on the Block, and leave no more of it than a band of kRoundingGu
-        // along their edges, where rounding parts them.
-        const std::optional<Rings> beyond = Boolean(
-            BooleanOperation::Difference, LandOfBlock(layout, block), layout.mBlocks[block].mArea);
-        EXPECT_TRUE(beyond.has_value());
-        EXPECT_TRUE(!beyond.has_value() || IsOnlyRounding(*beyond)) << "Block " << block;
-        const double blockSquareM = AreaSquareM(layout.mBlocks[block].mArea);
-        EXPECT_LE(landSquareM, blockSquareM + (GuToMetres(kRoundingGu) * edgesM))
-            << "Block " << block;
-        EXPECT_GE(landSquareM, blockSquareM - (GuToMetres(kRoundingGu) * edgesM))
-            << "Block " << block;
-        ++blocks;
-    }
-    return blocks;
-}
-
-// Writes `layout` as a Plan to `name` in the tests' output folder.
-void WritePlan(const Layout& layout, const std::string& name) {
-    const PlanImage image = RasterisePlan(DrawLayout(layout), 1600);
-    const Result<std::vector<std::uint8_t>> png = EncodePng(image);
-    ASSERT_TRUE(png.has_value());
-    std::ofstream out(std::string(CITY_GRAMMAR_TEST_OUTPUT "/") + name, std::ios::binary);
-    out.write(reinterpret_cast<const char*>(png->data()),
-              static_cast<std::streamsize>(png->size()));
-    EXPECT_TRUE(out.good());
 }
 
 } // namespace
@@ -982,8 +878,8 @@ TEST(Lots, ReturnsAMistakeForLeftoverJoinAndCut) {
 TEST(Lots, ReturnsAMistakeForAnotherTechniqueOrNoLots) {
     const std::array<std::pair<std::optional<RuleFile>, std::string_view>, 2> cases = {{
         {ReadRules("[grown_town.lots]\ntechnique = \"nearest_front\"",
-                   "[grown_town.lots]\ntechnique = \"strips\""),
-         "the technique strips"},
+                   "[grown_town.lots]\ntechnique = \"radial\""),
+         "the technique radial"},
         {ReadRules(kGrownTownLots, ""), "it has no lots"},
     }};
     for (const auto& [file, words] : cases) {
@@ -1533,4 +1429,30 @@ TEST(Lots, LeavesFewLotsOfTheVillageWithoutABuilding) {
     EXPECT_GT(lots, 600U);
     EXPECT_LE(static_cast<double>(empty), 0.35 * static_cast<double>(lots))
         << empty << " of " << lots;
+}
+
+// The Lots of `nearest_front`, with corner Lots, are those from before `strips` and `whole_block`.
+TEST(Lots, CutsAsBeforeStripsAndWholeBlockWereBuilt) {
+    const std::optional<RuleFile> file = ReadRules();
+    ASSERT_TRUE(file.has_value());
+    const std::array<std::array<std::uint64_t, 3>, 3> hashes = {{
+        {0x372fe864066b19ef, 0x5489972e2f707e1a, 0x617972f4b0cc2b91},
+        {0x74b37002bcc33aa6, 0xe3a60775b865e058, 0xab51a102ea38b57c},
+        {0xcdcb0b76819878a8, 0x930c17fdae89887b, 0x9ca41a5c4af690af},
+    }};
+    const std::array<std::uint64_t, 3> nets = {3, 5, 8};
+    const std::array<std::string_view, 3> kinds = {"village", "grown_town", "planned_town"};
+    for (std::size_t net = 0; net < nets.size(); ++net) {
+        for (std::size_t kind = 0; kind < kinds.size(); ++kind) {
+            SCOPED_TRACE(std::format("net {} of {}", nets[net], kinds[kind]));
+            Layout layout = Bent(kinds[kind], nets[net]);
+            ASSERT_TRUE(CutAll(layout, *file));
+            EXPECT_EQ(HashLayout(layout), hashes[net][kind])
+                << std::format("{:#018x}", HashLayout(layout));
+        }
+    }
+    Layout handMade = HandMade();
+    ASSERT_TRUE(CutAll(handMade, *file));
+    EXPECT_EQ(HashLayout(handMade), 0x734535698ed4e3b0U)
+        << std::format("{:#018x}", HashLayout(handMade));
 }
