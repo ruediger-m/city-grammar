@@ -265,6 +265,12 @@ bool SameResult(const NumberOrWord& first, const NumberOrWord& second) noexcept 
     return firstNumber != nullptr && secondNumber != nullptr && *firstNumber == *secondNumber;
 }
 
+// Whether `part` is a side wing or a rear building. Such a building belongs to its Main Building,
+// on a Lot with an Amenity too, as long as that Lot has one (GLOSSARY.md).
+bool IsSideWingOrRearBuilding(BuildingPart part) noexcept {
+    return part == BuildingPart::SideWing || part == BuildingPart::RearBuilding;
+}
+
 // Whether `sizeM` fits into `roomM`, both in metres. The corners of a Lot are rounded to the grid,
 // so a Lot along a slanted street is up to about kRoundingGu narrower or wider than it was meant to
 // be, and so much missing doesn't count. Neither do the last digits of a sum of sizes.
@@ -1159,7 +1165,7 @@ private:
         // The building of an Amenity is a Main Building (GLOSSARY.md). A side wing or a rear
         // building stays what it is, unless the Lot has no Main Building (Finish).
         if (mLot.mAmenity.has_value() && part != BuildingPart::Bay &&
-            part != BuildingPart::SideWing && part != BuildingPart::RearBuilding) {
+            !IsSideWingOrRearBuilding(part)) {
             partWord = "main_building";
             part = BuildingPart::MainBuilding;
         }
@@ -1798,8 +1804,7 @@ private:
         }
         for (std::size_t i = 0; i < mBuildings.size(); ++i) {
             PlacedBuilding& building = mBuildings[i];
-            if (kept[i] && (building.mPart == BuildingPart::SideWing ||
-                            building.mPart == BuildingPart::RearBuilding)) {
+            if (kept[i] && IsSideWingOrRearBuilding(building.mPart)) {
                 building.mPartWord = "main_building";
                 building.mPart = BuildingPart::MainBuilding;
             }
