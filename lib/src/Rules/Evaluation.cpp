@@ -328,6 +328,12 @@ void Evaluator::Keep(std::size_t choice, const Place& place, NumberOrWord result
                            std::move(result));
 }
 
+std::optional<NumberOrWord> Evaluator::Kept(std::size_t choice, const Place& place) const noexcept {
+    CITY_GRAMMAR_ASSERT(choice < mKind->mChoices.size(), "the Choice exists");
+    const auto kept = mChoiceResults.find(ElementOf(choice, mKind->mChoices[choice].mPer, place));
+    return kept == mChoiceResults.end() ? std::nullopt : kept->second;
+}
+
 Evaluator::ChoiceKey Evaluator::ElementOf(std::size_t choice, ChoicePer per,
                                           const Place& place) noexcept {
     ChoiceKey key{.mChoice = choice, .mPhase = place.mPhase};

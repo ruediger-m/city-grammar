@@ -5,6 +5,7 @@
 #include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
 
 #include <gtest/gtest.h>
 
@@ -17,13 +18,21 @@
 
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::Int128;
+using CityGrammar::Detail::kStreetReachGu;
+using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::MetresToGu;
+using CityGrammar::Detail::MiddleInsideLand;
+using CityGrammar::Detail::MiddleOnLand;
+using CityGrammar::Detail::NearestStreet;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::Street;
 using CityGrammar::Detail::StreetLand;
+using CityGrammar::Detail::StreetReach;
 using CityGrammar::Detail::TwiceSignedArea;
 using ExampleLayout::AtM;
+using ExampleLayout::RectangleHoleM;
+using ExampleLayout::RectangleM;
 
 namespace {
 
@@ -123,4 +132,51 @@ TEST(StreetLand, OfTheExampleIsTheSameToTheLastPointOnEverySystem) {
         {AtM(6, 6), AtM(6, 96), AtM(96, 96), AtM(96, 6)},
     };
     EXPECT_EQ(StreetLand(ExampleLayout::Example().mStreets), expected);
+}
+
+TEST(StreetLand, StreetReachIsTheLandOfTheStreetsGrownByTheReach) {
+    Layout layout;
+    EXPECT_EQ(StreetReach(layout), Rings{});
+    layout.mStreets.push_back(StreetM({AtM(0, 0), AtM(10, 0)}, 4.0));
+    const std::optional<Rings> reach = StreetReach(layout);
+    ASSERT_TRUE(reach.has_value());
+    const std::int64_t lengthGu = MetresToGu(10.0);
+    const std::int64_t halfGu = MetresToGu(2.0) + kStreetReachGu;
+    EXPECT_EQ(*reach, (Rings{{GridPoint{-kStreetReachGu, -halfGu},
+                              GridPoint{lengthGu + kStreetReachGu, -halfGu},
+                              GridPoint{lengthGu + kStreetReachGu, halfGu},
+                              GridPoint{-kStreetReachGu, halfGu}}}));
+}
+
+TEST(StreetLand, TellsAMiddleOnLandWithItsEdgesFromOneInsideIt) {
+    // A square of 10 m with a hole of 4 m, the hole clockwise, and an island of 2 m in the hole.
+    const Rings land = {RectangleM(0, 0, 10, 10), RectangleHoleM(3, 3, 7, 7),
+                        RectangleM(4, 4, 6, 6)};
+    const GridPoint inHoleFrom{.mEast = MetresToGu(3.5), .mNorth = MetresToGu(4.0)};
+    const GridPoint inHoleTo{.mEast = MetresToGu(3.5), .mNorth = MetresToGu(5.0)};
+    // Inside the land, on its outer edge, on the hole's edge, in the hole, on the island and on its
+    // edge, and outside.
+    const std::vector<std::pair<Ring, std::pair<bool, bool>>> cases = {
+        {{AtM(1, 1), AtM(2, 1)}, {true, true}},     {{AtM(1, 0), AtM(2, 0)}, {true, false}},
+        {{AtM(3, 4), AtM(3, 5)}, {true, false}},    {{inHoleFrom, inHoleTo}, {false, false}},
+        {{AtM(5, 5), AtM(5, 5)}, {true, true}},     {{AtM(4, 5), AtM(4, 5)}, {true, false}},
+        {{AtM(11, 1), AtM(12, 1)}, {false, false}},
+    };
+    for (std::size_t i = 0; i < cases.size(); ++i) {
+        const auto& [edge, expected] = cases[i];
+        EXPECT_EQ(MiddleOnLand(land, edge[0], edge[1]), expected.first) << "case " << i;
+        EXPECT_EQ(MiddleInsideLand(land, edge[0], edge[1]), expected.second) << "case " << i;
+    }
+}
+
+TEST(StreetLand, FindsTheStreetWhoseCentreLineLiesNearest) {
+    const std::vector<Street> streets = {StreetM({AtM(0, 0), AtM(100, 0)}, 8.0),
+                                         StreetM({AtM(0, 20), AtM(50, 20), AtM(50, 100)}, 6.0)};
+    EXPECT_EQ(NearestStreet(streets, AtM(30, 9)), 0U);
+    EXPECT_EQ(NearestStreet(streets, AtM(30, 11)), 1U);
+    // Measured to every segment of a bent centre line.
+    EXPECT_EQ(NearestStreet(streets, AtM(70, 30)), 1U);
+    // As near to both: the first.
+    EXPECT_EQ(NearestStreet(streets, AtM(30, 10)), 0U);
+    EXPECT_EQ(NearestStreet(std::vector<Street>{}, AtM(0, 0)), std::nullopt);
 }

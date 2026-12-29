@@ -32,6 +32,7 @@ using CityGrammar::Detail::PathCap;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RingSide;
+using CityGrammar::Detail::TidyArea;
 using CityGrammar::Detail::TwiceSignedArea;
 using CityGrammar::Detail::WidenPaths;
 
@@ -291,6 +292,23 @@ TEST(Clipper, MakeCanonicalAreaKeepsTheOuterRingFirst) {
     Rings degenerate{{At(0, 0), At(0, 0), At(5, 0)}, {At(1, 1), At(1, 2), At(2, 2)}};
     MakeCanonicalArea(degenerate);
     EXPECT_EQ(degenerate, Rings{});
+}
+
+TEST(Clipper, TidyAreaDropsStraightPointsAndKeepsTheAreaCanonical) {
+    // The outer ring's lowest point, (0, 0), lies straight between its neighbours, and the hole has
+    // a straight point at (5, 4).
+    Rings area{
+        {At(0, 0), At(10, 0), At(10, 10), At(-10, 10), At(-10, 0)},
+        {At(4, 4), At(4, 6), At(6, 6), At(6, 4), At(5, 4)},
+    };
+    TidyArea(area);
+    EXPECT_EQ(area, (Rings{{At(-10, 0), At(10, 0), At(10, 10), At(-10, 10)},
+                           {At(4, 4), At(4, 6), At(6, 6), At(6, 4)}}));
+
+    // When the outer ring has nothing left but straight points, the area goes.
+    Rings flat{{At(0, 0), At(5, 0), At(10, 0)}, {At(1, 1), At(1, 2), At(2, 2)}};
+    TidyArea(flat);
+    EXPECT_EQ(flat, Rings{});
 }
 
 TEST(Clipper, OffsetsWithMitreSquareAndBevelJoins) {

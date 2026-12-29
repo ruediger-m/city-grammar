@@ -247,14 +247,14 @@ inline CityGrammar::Detail::PlacementSettings RandomSettings(std::uint64_t seed,
     const GridPoint centre = {
         .mEast = CityGrammar::Detail::MetresToGu(draws.Between(-2000.0, 2000.0)),
         .mNorth = CityGrammar::Detail::MetresToGu(draws.Between(-2000.0, 2000.0))};
-    return CityGrammar::Detail::PlacementSettings{.mSeed = Hash(seed, StreamId::Shares, index),
-                                                  .mPhase = 0,
-                                                  .mRank = std::move(rank),
-                                                  .mRegion = std::move(region),
-                                                  .mCentre = centre,
-                                                  .mPhaseMainBuildings =
-                                                      draws.Between(10.0, 2000.0),
-                                                  .mParkBlocks = {}};
+    return CityGrammar::Detail::PlacementSettings{
+        .mSeed = Hash(seed, StreamId::Shares, index),
+        .mPhase = 0,
+        .mPhaseFacts = {.mRank = std::move(rank),
+                        .mRegion = std::move(region),
+                        .mMainBuildings = draws.Between(10.0, 2000.0)},
+        .mCentre = centre,
+        .mParkBlocks = {}};
 }
 
 } // namespace RandomLots

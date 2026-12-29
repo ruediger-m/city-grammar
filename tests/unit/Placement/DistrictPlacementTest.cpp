@@ -137,13 +137,12 @@ std::optional<RuleFile> WithPlacement(std::string_view placement) {
 }
 
 PlacementSettings Settings() {
-    return PlacementSettings{.mSeed = 7,
-                             .mPhase = 0,
-                             .mRank = "small_town",
-                             .mRegion = "north",
-                             .mCentre = AtM(0.0, 0.0),
-                             .mPhaseMainBuildings = 400.0,
-                             .mParkBlocks = {}};
+    return PlacementSettings{
+        .mSeed = 7,
+        .mPhase = 0,
+        .mPhaseFacts = {.mRank = "small_town", .mRegion = "north", .mMainBuildings = 400.0},
+        .mCentre = AtM(0.0, 0.0),
+        .mParkBlocks = {}};
 }
 
 // Places every District of `layout`, in their order, with `file`. Whether every one was placed;

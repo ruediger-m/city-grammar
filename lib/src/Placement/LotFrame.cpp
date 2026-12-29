@@ -85,44 +85,6 @@ double DepthOf(const LotFrame& frame, const Ring& outline) noexcept {
     return depthM;
 }
 
-// The squared distance from `point` to the segment from `from` to `to`, in square metres.
-double SquaredDistanceToSegmentM(const GridPoint& point, const GridPoint& from,
-                                 const GridPoint& to) noexcept {
-    const double segmentEast = GuToMetres(to.mEast - from.mEast);
-    const double segmentNorth = GuToMetres(to.mNorth - from.mNorth);
-    const double pointEast = GuToMetres(point.mEast - from.mEast);
-    const double pointNorth = GuToMetres(point.mNorth - from.mNorth);
-    const double lengthSquared = (segmentEast * segmentEast) + (segmentNorth * segmentNorth);
-    double along = 0.0;
-    if (lengthSquared > 0.0) {
-        along = std::clamp(
-            ((pointEast * segmentEast) + (pointNorth * segmentNorth)) / lengthSquared, 0.0, 1.0);
-    }
-    const double east = pointEast - (along * segmentEast);
-    const double north = pointNorth - (along * segmentNorth);
-    return (east * east) + (north * north);
-}
-
-// Whether the middle of the edge from `from` to `to` lies on the area `rings`, on its edges when
-// `withEdges`. Counting the outer rings that hold the middle against the holes that hold it also
-// gets an island in a hole right.
-bool MiddleOnArea(std::span<const Ring> rings, const GridPoint& from, const GridPoint& to,
-                  bool withEdges) noexcept {
-    std::int64_t outer = 0;
-    std::int64_t holes = 0;
-    for (const Ring& ring : rings) {
-        const RingSide side = LocateMiddle(ring, from, to);
-        const bool inside = side == RingSide::Inside;
-        const bool onEdge = side == RingSide::OnEdge;
-        if (TwiceSignedArea(ring).Sign() > 0) {
-            outer += inside || (withEdges && onEdge) ? 1 : 0;
-        } else {
-            holes += inside || (!withEdges && onEdge) ? 1 : 0;
-        }
-    }
-    return outer > holes;
-}
-
 // The line from the middle of a wall, outwards at right angles to it.
 struct Outlook {
     // Twice the wall's middle, because the middle needn't lie on the grid.
@@ -162,25 +124,6 @@ std::optional<double> MeetsAt(const Outlook& outlook, const GridPoint& a,
 
 } // namespace
 
-std::uint64_t SquaredLength(const GridPoint& from, const GridPoint& to) noexcept {
-    // Each difference is at most 2^31 (kGridLimitGu), so each square is at most 2^62 and their sum
-    // fits in 64 bits without a sign.
-    const auto east = static_cast<std::uint64_t>(std::abs(to.mEast - from.mEast));
-    const auto north = static_cast<std::uint64_t>(std::abs(to.mNorth - from.mNorth));
-    return (east * east) + (north * north);
-}
-
-std::size_t LongestEdge(const Ring& ring) noexcept {
-    std::size_t longest = 0;
-    for (std::size_t i = 1; i < ring.size(); ++i) {
-        if (SquaredLength(ring[i], ring[(i + 1) % ring.size()]) >
-            SquaredLength(ring[longest], ring[(longest + 1) % ring.size()])) {
-            longest = i;
-        }
-    }
-    return longest;
-}
-
 GridPoint LotFrame::ToGrid(double acrossM, double backM) const noexcept {
     // From the origin, so that two points the same distance from it round alike, as the two
     // partners of a Pair need.
@@ -202,30 +145,9 @@ double LotFrame::BackOf(const GridPoint& point) const noexcept {
     return (north * mAcrossEast) - (east * mAcrossNorth);
 }
 
-std::optional<Rings> StreetReach(const Layout& layout) noexcept {
-    const std::optional<Rings> land = StreetLand(layout.mStreets);
-    if (!land.has_value()) {
-        return std::nullopt;
-    }
-    if (land->empty()) {
-        return Rings{};
-    }
-    return OffsetRings(*land, kStreetReachGu, OffsetJoin::Mitre);
-}
-
 Rings GrownByRounding(const Ring& outline) {
     return OffsetRings(std::span(&outline, 1), kRoundingGu, OffsetJoin::Mitre)
         .value_or(Rings{outline});
-}
-
-bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
-                  const GridPoint& to) noexcept {
-    return MiddleOnArea(reach, from, to, true);
-}
-
-bool MiddleInsideLand(std::span<const Ring> land, const GridPoint& from,
-                      const GridPoint& to) noexcept {
-    return MiddleOnArea(land, from, to, false);
 }
 
 bool LooksAtStreet(const GridPoint& from, const GridPoint& to, std::span<const Ring> lot,
@@ -384,51 +306,6 @@ std::optional<LotFrame> FrameOfLot(const Ring& outline,
         return std::nullopt;
     }
     return FrameOfEdge(outline, *front);
-}
-
-std::optional<std::size_t> NearestStreet(std::span<const Street> streets,
-                                         const GridPoint& point) noexcept {
-    std::optional<std::size_t> nearest;
-    double nearestDistance = std::numeric_limits<double>::infinity();
-    for (std::size_t street = 0; street < streets.size(); ++street) {
-        const Path& line = streets[street].mCentreLine;
-        for (std::size_t i = 0; i + 1 < line.size(); ++i) {
-            const double distance = SquaredDistanceToSegmentM(point, line[i], line[i + 1]);
-            if (distance < nearestDistance) {
-                nearest = street;
-                nearestDistance = distance;
-            }
-        }
-    }
-    return nearest;
-}
-
-double BlockDepthM(const Ring& outline) noexcept {
-    if (outline.size() < 2) {
-        return 0.0;
-    }
-    const std::size_t longest = LongestEdge(outline);
-    const GridPoint& from = outline[longest];
-    const GridPoint& to = outline[(longest + 1) % outline.size()];
-    const double east = GuToMetres(to.mEast - from.mEast);
-    const double north = GuToMetres(to.mNorth - from.mNorth);
-    const double length = std::sqrt((east * east) + (north * north));
-    double lowest = 0.0;
-    double highest = 0.0;
-    for (const GridPoint& point : outline) {
-        const double pointEast = GuToMetres(point.mEast - from.mEast);
-        const double pointNorth = GuToMetres(point.mNorth - from.mNorth);
-        const double across = ((east * pointNorth) - (north * pointEast)) / length;
-        lowest = std::min(lowest, across);
-        highest = std::max(highest, across);
-    }
-    return highest - lowest;
-}
-
-double DistanceM(const GridPoint& a, const GridPoint& b) noexcept {
-    const double east = GuToMetres(b.mEast - a.mEast);
-    const double north = GuToMetres(b.mNorth - a.mNorth);
-    return std::sqrt((east * east) + (north * north));
 }
 
 } // namespace CityGrammar::Detail

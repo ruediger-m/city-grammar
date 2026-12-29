@@ -85,4 +85,15 @@ struct RingDefect {
 /// points. Precondition: the ring has at least three points.
 [[nodiscard]] std::optional<RingDefect> FindDefect(std::span<const GridPoint> ring) noexcept;
 
+/// The squared length of the edge from `from` to `to`, in square grid units, exact. Precondition:
+/// both lie within the grid limit.
+[[nodiscard]] std::uint64_t SquaredLength(const GridPoint& from, const GridPoint& to) noexcept;
+
+/// The index of the longest edge of `ring`, the first of them when two are as long. 0 for an empty
+/// ring. Precondition: every point lies within the grid limit.
+[[nodiscard]] std::size_t LongestEdge(const Ring& ring) noexcept;
+
+/// The distance between two grid points, in metres.
+[[nodiscard]] double DistanceM(const GridPoint& a, const GridPoint& b) noexcept;
+
 } // namespace CityGrammar::Detail

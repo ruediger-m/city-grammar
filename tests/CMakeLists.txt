@@ -61,10 +61,13 @@ add_executable(
     unit/Layout/LayoutCheckTest.cpp
     unit/Layout/LayoutHashTest.cpp
     unit/Layout/LayoutMeasuresTest.cpp
+    unit/Layout/LotsFactsTest.cpp
+    unit/Layout/RoundingTest.cpp
     unit/Layout/StoreysCheckTest.cpp
     unit/Layout/StreetLandTest.cpp
     unit/LegendTest.cpp
     unit/LogTest.cpp
+    unit/Lots/LotsTest.cpp
     unit/OriginValuesTest.cpp
     unit/Placement/DistrictPlacementTest.cpp
     unit/Placement/HandMadeDistricts.hpp

@@ -41,6 +41,7 @@ LAYERS = [
     "Layout",
     "Growth",
     "Blocks",
+    "Lots",
     "Placement",
     "Plan",
     "Export",

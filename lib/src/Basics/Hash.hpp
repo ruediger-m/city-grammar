@@ -20,6 +20,8 @@ enum class StreamId : std::uint32_t {
     Shares = 3,
     /// Which District Kind a Phase builds when its settings name none, by the shares of `belongs`.
     DistrictKind = 4,
+    /// How much the width of a Lot varies, by `vary` of `lots`.
+    LotWidth = 5,
 };
 
 /// The odd 64-bit constant nearest 2^64 divided by the golden ratio. Adding it is SplitMix64's

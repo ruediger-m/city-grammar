@@ -9,6 +9,9 @@
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
+#include "Layout/LotsFacts.hpp"
+#include "Layout/Rounding.hpp"
+#include "Layout/StreetLand.hpp"
 #include "Placement/JoinLand.hpp"
 #include "Placement/LotFrame.hpp"
 #include "Rules/BuildingValues.hpp"
@@ -262,16 +265,6 @@ bool Fits(double sizeM, double roomM) noexcept {
     return sizeM - roomM <= GuToMetres(kRoundingGu);
 }
 
-// Whether `area`, where a building overlaps another or reaches outside its Lot, is no more than
-// rounding explains, as CheckLayout tells: nothing of it is left once it is shrunk by kRoundingGu.
-bool IsRounding(const Rings& area) noexcept {
-    if (area.empty()) {
-        return true;
-    }
-    const std::optional<Rings> shrunk = OffsetRings(area, -kRoundingGu, OffsetJoin::Mitre);
-    return shrunk.has_value() && shrunk->empty();
-}
-
 std::span<const Ring> One(const Ring& ring) noexcept {
     return {&ring, 1};
 }
@@ -367,42 +360,6 @@ std::vector<Path> PartsOutside(const GridPoint& from, const GridPoint& to, const
                       });
 }
 
-// Cuts off the loops of `ring` that rounding explains, where it passes the same point twice.
-void CutLoopsAtRepeatedPoints(Ring& ring) {
-    const auto magnitude = [](const Int128& value) {
-        return value.Sign() < 0 ? -value : value;
-    };
-    bool cut = true;
-    while (cut && ring.size() > kLeastCorners) {
-        cut = false;
-        for (std::size_t first = 0; first < ring.size() && !cut; ++first) {
-            for (std::size_t second = first + 1; second < ring.size() && !cut; ++second) {
-                if (ring[first] != ring[second]) {
-                    continue;
-                }
-                Ring inner(ring.begin() + static_cast<std::ptrdiff_t>(first),
-                           ring.begin() + static_cast<std::ptrdiff_t>(second));
-                Ring outer(ring.begin(), ring.begin() + static_cast<std::ptrdiff_t>(first));
-                outer.insert(outer.end(), ring.begin() + static_cast<std::ptrdiff_t>(second),
-                             ring.end());
-                if (magnitude(TwiceSignedArea(inner)) > magnitude(TwiceSignedArea(outer))) {
-                    std::swap(inner, outer);
-                }
-                // OffsetRings, under IsRounding, wants an outer ring counter-clockwise, and a loop
-                // that is twisted against the ring runs clockwise.
-                if (TwiceSignedArea(inner).Sign() < 0) {
-                    std::ranges::reverse(inner);
-                }
-                if (inner.size() >= kLeastCorners && !IsRounding(Rings{inner})) {
-                    return;
-                }
-                ring = std::move(outer);
-                cut = true;
-            }
-        }
-    }
-}
-
 // The parts of the straight line from `from` to `to` that lie on the area `land`, its edges
 // included (MiddleOnLand), in the direction of the line. Where they end at an edge of the area,
 // their ends are rounded to the grid.
@@ -411,15 +368,6 @@ std::vector<Path> PartsOnLand(const GridPoint& from, const GridPoint& to,
     return PartsWhere(from, to, land, [&land](const GridPoint& start, const GridPoint& end) {
         return MiddleOnLand(land, start, end);
     });
-}
-
-// Drops the straight points of every ring of an area and makes it canonical again, since dropping
-// a ring's lowest point moves its start.
-void Tidy(Rings& area) {
-    for (Ring& ring : area) {
-        DropStraightPoints(ring);
-    }
-    MakeCanonicalArea(area);
 }
 
 // The number of Lot `lot` among the Lots of its Block, in the order of the Layout's Lots.
@@ -1253,10 +1201,10 @@ private:
     // The one ring of `area` once tidied, and with the loops cut off that rounding explains, or
     // none when it isn't one simple ring of kLeastCorners to kMostCorners corners.
     static std::optional<Ring> OneOutline(Rings area) {
-        Tidy(area);
+        TidyArea(area);
         if (area.size() == 1) {
             CutRoundingLoops(area.front());
-            Tidy(area);
+            TidyArea(area);
         }
         if (area.size() != 1 || area.front().size() < kLeastCorners ||
             area.front().size() > kMostCorners || FindDefect(area.front()).has_value()) {
@@ -1894,38 +1842,6 @@ LotPlacement AllGreen(const Lot& lot, std::uint32_t lotIndex) {
 
 } // namespace
 
-void CutRoundingLoops(Ring& ring) {
-    CutLoopsAtRepeatedPoints(ring);
-    if (ring.size() < kLeastCorners || !FindDefect(ring).has_value()) {
-        return;
-    }
-    // Rounding can also twist the ring where no point repeats: a corner moves across an edge near
-    // it, or onto it. A union takes the ring apart there. When Clipper2 fails, which on the grid is
-    // our bug, the ring stays as it is.
-    std::optional<std::vector<Rings>> areas = BooleanAreas(BooleanOperation::Union, One(ring), {});
-    if (!areas.has_value() || areas->empty()) {
-        return;
-    }
-    const auto largest = std::ranges::max_element(
-        *areas, {}, [](const Rings& area) { return TwiceSignedArea(area.front()); });
-    Ring kept = std::move(largest->front());
-    // Holes and other areas are loops too.
-    largest->erase(largest->begin());
-    for (Rings& area : *areas) {
-        for (Ring& loop : area) {
-            if (TwiceSignedArea(loop).Sign() < 0) {
-                std::ranges::reverse(loop);
-            }
-            if (!IsRounding(Rings{loop})) {
-                return;
-            }
-        }
-    }
-    // The points where the union took the ring apart are rounded too, and can repeat one.
-    CutLoopsAtRepeatedPoints(kept);
-    ring = std::move(kept);
-}
-
 Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const RuleFile& file,
                               const PlacementSettings& settings) noexcept {
     // When Clipper2 fails, which on the grid is our bug, no edge is found at a street.
@@ -1976,23 +1892,15 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
                               ? std::optional<std::size_t>(NumberInBlock(layout, *theLot.mPartner))
                               : std::nullopt};
 
-    FactValues facts;
-    facts.Set("rank", settings.mRank);
-    facts.Set("region", settings.mRegion);
-    const GridPoint centroid = Centroid(theLot.mArea).value_or(frame->mOrigin);
-    facts.Set("centre.distance", DistanceM(centroid, settings.mCentre));
-    facts.Set("phase.main_buildings", settings.mPhaseMainBuildings);
     const GridPoint& frontFrom = outline[frame->mFrontEdge];
     const GridPoint& frontTo = outline[(frame->mFrontEdge + 1) % outline.size()];
     const GridPoint frontMiddle{.mEast = frontFrom.mEast + ((frontTo.mEast - frontFrom.mEast) / 2),
                                 .mNorth =
                                     frontFrom.mNorth + ((frontTo.mNorth - frontFrom.mNorth) / 2)};
-    const std::optional<std::size_t> street = NearestStreet(layout.mStreets, frontMiddle);
-    facts.Set("street.main", street.has_value() && layout.mStreets[*street].mIsMainStreet);
-    facts.Set("street.width",
-              street.has_value() ? GuToMetres(2 * layout.mStreets[*street].mHalfWidthGu) : 0.0);
-    facts.Set("block.area", TwiceAreaToSquareMetres(TwiceSignedArea(block.mArea)));
-    facts.Set("block.depth", block.mArea.empty() ? 0.0 : BlockDepthM(block.mArea.front()));
+    FactValues facts = LotsFacts(layout, theLot.mBlock, settings.mPhaseFacts,
+                                 {.mCentre = settings.mCentre,
+                                  .mInLot = Centroid(theLot.mArea).value_or(frame->mOrigin),
+                                  .mAtStreet = frontMiddle});
     facts.Set("lot.width", frame->WidthM());
     facts.Set("lot.depth", frame->mDepthM);
     facts.Set("lot.area", TwiceAreaToSquareMetres(TwiceSignedArea(theLot.mArea)));

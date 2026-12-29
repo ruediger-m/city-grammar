@@ -2,11 +2,16 @@
 
 #include "Basics/Assert.hpp"
 #include "Geometry/Clipper.hpp"
+#include "Geometry/Grid.hpp"
+#include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
+#include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <vector>
@@ -14,6 +19,44 @@
 namespace CityGrammar::Detail {
 
 namespace {
+
+// The squared distance from `point` to the segment from `from` to `to`, in square metres.
+double SquaredDistanceToSegmentM(const GridPoint& point, const GridPoint& from,
+                                 const GridPoint& to) noexcept {
+    const double segmentEast = GuToMetres(to.mEast - from.mEast);
+    const double segmentNorth = GuToMetres(to.mNorth - from.mNorth);
+    const double pointEast = GuToMetres(point.mEast - from.mEast);
+    const double pointNorth = GuToMetres(point.mNorth - from.mNorth);
+    const double lengthSquared = (segmentEast * segmentEast) + (segmentNorth * segmentNorth);
+    double along = 0.0;
+    if (lengthSquared > 0.0) {
+        along = std::clamp(
+            ((pointEast * segmentEast) + (pointNorth * segmentNorth)) / lengthSquared, 0.0, 1.0);
+    }
+    const double east = pointEast - (along * segmentEast);
+    const double north = pointNorth - (along * segmentNorth);
+    return (east * east) + (north * north);
+}
+
+// Whether the middle of the edge from `from` to `to` lies on the area `rings`, on its edges when
+// `withEdges`. Counting the outer rings that hold the middle against the holes that hold it also
+// gets an island in a hole right.
+bool MiddleOnArea(std::span<const Ring> rings, const GridPoint& from, const GridPoint& to,
+                  bool withEdges) noexcept {
+    std::int64_t outer = 0;
+    std::int64_t holes = 0;
+    for (const Ring& ring : rings) {
+        const RingSide side = LocateMiddle(ring, from, to);
+        const bool inside = side == RingSide::Inside;
+        const bool onEdge = side == RingSide::OnEdge;
+        if (TwiceSignedArea(ring).Sign() > 0) {
+            outer += inside || (withEdges && onEdge) ? 1 : 0;
+        } else {
+            holes += inside || (!withEdges && onEdge) ? 1 : 0;
+        }
+    }
+    return outer > holes;
+}
 
 // One point of one street's centre line.
 struct CentreLinePoint {
@@ -120,6 +163,44 @@ std::optional<Rings> StreetLand(std::span<const Street> streets) noexcept {
         MakeCanonical(*land);
     }
     return land;
+}
+
+std::optional<Rings> StreetReach(const Layout& layout) noexcept {
+    const std::optional<Rings> land = StreetLand(layout.mStreets);
+    if (!land.has_value()) {
+        return std::nullopt;
+    }
+    if (land->empty()) {
+        return Rings{};
+    }
+    return OffsetRings(*land, kStreetReachGu, OffsetJoin::Mitre);
+}
+
+bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
+                  const GridPoint& to) noexcept {
+    return MiddleOnArea(reach, from, to, true);
+}
+
+bool MiddleInsideLand(std::span<const Ring> land, const GridPoint& from,
+                      const GridPoint& to) noexcept {
+    return MiddleOnArea(land, from, to, false);
+}
+
+std::optional<std::size_t> NearestStreet(std::span<const Street> streets,
+                                         const GridPoint& point) noexcept {
+    std::optional<std::size_t> nearest;
+    double nearestDistance = std::numeric_limits<double>::infinity();
+    for (std::size_t street = 0; street < streets.size(); ++street) {
+        const Path& line = streets[street].mCentreLine;
+        for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+            const double distance = SquaredDistanceToSegmentM(point, line[i], line[i + 1]);
+            if (distance < nearestDistance) {
+                nearest = street;
+                nearestDistance = distance;
+            }
+        }
+    }
+    return nearest;
 }
 
 } // namespace CityGrammar::Detail

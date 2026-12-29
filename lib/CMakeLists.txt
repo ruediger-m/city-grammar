@@ -82,8 +82,14 @@ target_sources(
         src/Layout/LayoutHash.hpp
         src/Layout/LayoutMeasures.cpp
         src/Layout/LayoutMeasures.hpp
+        src/Layout/LotsFacts.cpp
+        src/Layout/LotsFacts.hpp
+        src/Layout/Rounding.cpp
+        src/Layout/Rounding.hpp
         src/Layout/StreetLand.cpp
         src/Layout/StreetLand.hpp
+        src/Lots/Lots.cpp
+        src/Lots/Lots.hpp
         src/Placement/DistrictPlacement.cpp
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp

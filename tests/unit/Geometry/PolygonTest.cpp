@@ -11,17 +11,21 @@
 #include <vector>
 
 using CityGrammar::Detail::Centroid;
+using CityGrammar::Detail::DistanceM;
 using CityGrammar::Detail::FindDefect;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::Int128;
 using CityGrammar::Detail::kGridLimitGu;
 using CityGrammar::Detail::Locate;
 using CityGrammar::Detail::LocateMiddle;
+using CityGrammar::Detail::LongestEdge;
+using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::RingDefect;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RingSide;
 using CityGrammar::Detail::RingsNearer;
+using CityGrammar::Detail::SquaredLength;
 using CityGrammar::Detail::TwiceSignedArea;
 
 namespace {
@@ -238,4 +242,23 @@ TEST(Polygon, MeasuresDistancesAcrossTheWholeGrid) {
     const std::int64_t apart = (2 * kGridLimitGu) - 20;
     EXPECT_FALSE(RingsNearer(west, east, apart));
     EXPECT_TRUE(RingsNearer(west, east, apart + 1));
+}
+
+TEST(Polygon, MeasuresTheSquaredLengthOfAnEdgeExactlyAcrossTheWholeGrid) {
+    EXPECT_EQ(SquaredLength(At(0, 0), At(3, -4)), 25U);
+    const std::int64_t limit = kGridLimitGu;
+    const auto half = static_cast<std::uint64_t>(limit);
+    EXPECT_EQ(SquaredLength(At(-limit, -limit), At(limit, limit)), 8U * half * half);
+}
+
+TEST(Polygon, FindsTheFirstOfTheLongestEdges) {
+    EXPECT_EQ(LongestEdge(Ring{}), 0U);
+    // Edges 1 and 3 are as long.
+    EXPECT_EQ(LongestEdge(Ring{At(0, 0), At(10, 0), At(10, 20), At(0, 20)}), 1U);
+    EXPECT_EQ(LongestEdge(Ring{At(0, 0), At(30, 0), At(30, 20), At(0, 20)}), 0U);
+}
+
+TEST(Polygon, MeasuresTheDistanceBetweenTwoPointsInMetres) {
+    EXPECT_DOUBLE_EQ(DistanceM(At(0, 0), At(MetresToGu(3.0), MetresToGu(-4.0))), 5.0);
+    EXPECT_DOUBLE_EQ(DistanceM(At(7, 7), At(7, 7)), 0.0);
 }

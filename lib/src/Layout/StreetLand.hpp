@@ -3,6 +3,7 @@
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
 
+#include <cstddef>
 #include <optional>
 #include <span>
 
@@ -22,5 +23,25 @@ namespace CityGrammar::Detail {
 /// Preconditions: every centre line has at least two points, no two of them the same in a row,
 /// every half width is above 0, and every point lies within the grid limit with the widening.
 [[nodiscard]] std::optional<Rings> StreetLand(std::span<const Street> streets) noexcept;
+
+/// The land of `layout`'s streets (StreetLand) grown by kStreetReachGu, against which a Lot's edges
+/// are found at a street; std::nullopt when Clipper2 fails, which on the grid is our bug.
+[[nodiscard]] std::optional<Rings> StreetReach(const Layout& layout) noexcept;
+
+/// Whether the middle of the edge from `from` to `to` lies on the land `reach`, an area of outer
+/// rings and holes such as StreetReach gives: inside an outer ring or on its edge, and not inside a
+/// hole. Exact.
+[[nodiscard]] bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
+                                const GridPoint& to) noexcept;
+
+/// Whether the middle of the edge from `from` to `to` lies inside the land `land`, not on its
+/// edges: inside an outer ring and neither inside a hole nor on its edge. Exact.
+[[nodiscard]] bool MiddleInsideLand(std::span<const Ring> land, const GridPoint& from,
+                                    const GridPoint& to) noexcept;
+
+/// The index of the street whose centre line lies nearest `point`, the first of them when two lie
+/// as near; std::nullopt when `streets` is empty.
+[[nodiscard]] std::optional<std::size_t> NearestStreet(std::span<const Street> streets,
+                                                       const GridPoint& point) noexcept;
 
 } // namespace CityGrammar::Detail
