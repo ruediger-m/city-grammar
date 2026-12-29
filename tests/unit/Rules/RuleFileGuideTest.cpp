@@ -473,6 +473,8 @@ bool AnyMentions(const std::vector<std::string>& messages, std::string_view text
 
 TEST(RuleFileGuide, HasEveryNameThatARuleFileCanUse) {
     const Guide guide = Parse(GuideText());
+    // The names come from the code, so a list that comes back empty would pass unseen.
+    EXPECT_GT(WantedNames().size(), 300U);
     for (const std::string& missing : MissingNames(guide)) {
         ADD_FAILURE() << missing;
     }
