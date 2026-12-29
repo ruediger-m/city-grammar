@@ -505,6 +505,37 @@ TEST(ContemporaryBuildings, GivesEveryBuildingAsManyRowsOfWindowsAsStoreysWhatev
     EXPECT_EQ(checked, 260);
 }
 
+// ---- The buildings of the tool
+
+// ContemporaryBuildings::Make keeps its last attempt when none gives what a building asks for, so
+// this shows that each building of the tool has the storeys and the floor that is set back that it
+// asks for.
+TEST(ContemporaryBuildings, GivesEveryBuildingOfTheToolTheStoreysAndTheFloorThatIsSetBackItAsks) {
+    const std::optional<RuleFile> file = Shipped();
+    ASSERT_TRUE(file.has_value());
+    const std::vector<Asked> asked = ContemporaryBuildings::AllAsked();
+    const std::vector<Shown> all = ContemporaryBuildings::All(*file);
+    ASSERT_EQ(all.size(), asked.size());
+    std::size_t storeys = 0;
+    std::size_t setBack = 0;
+    for (std::size_t index = 0; index < all.size(); ++index) {
+        SCOPED_TRACE(asked[index].mName);
+        if (asked[index].mStoreys.has_value()) {
+            EXPECT_EQ(Fact(all[index], "building.storeys"), *asked[index].mStoreys);
+            ++storeys;
+        }
+        if (asked[index].mSetBack.has_value()) {
+            const BuildingLook look = ContemporaryBuildings::LookOf(*file, all[index]);
+            EXPECT_EQ(look.mSetBackFloorM > 0.0, *asked[index].mSetBack);
+            ++setBack;
+        }
+    }
+    // Every building but the three garages asks for its storeys, and every apartment building for
+    // its floor that is set back or none.
+    EXPECT_EQ(storeys, 35U);
+    EXPECT_EQ(setBack, 9U);
+}
+
 // ---- Meshes
 
 TEST(ContemporaryBuildings, MakesEveryBuildingOfTheToolClosedWithOnlyGoodTrianglesInEveryLevel) {
