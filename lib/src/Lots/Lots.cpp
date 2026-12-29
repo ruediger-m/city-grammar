@@ -1121,7 +1121,8 @@ public:
     // The sides of the Block, by their numbers in front order, on which a small apartment building
     // may stand, each with its middle: those that get Lots and are at least twice as long as
     // `small_apartment_building`.
-    [[nodiscard]] std::vector<std::pair<std::size_t, GridPoint>> SidesForFlats() const {
+    [[nodiscard]] std::vector<std::pair<std::size_t, GridPoint>>
+    SidesForSmallApartmentBuildings() const {
         std::vector<std::pair<std::size_t, GridPoint>> found;
         std::size_t number = 0;
         for (std::size_t index = 0; index < mFronts.size(); ++index) {
@@ -1139,7 +1140,7 @@ public:
     }
 
     // Puts a small apartment building on the first Lot of the side numbered `side` in front order.
-    void PutFlatsOn(std::size_t side) {
+    void PutSmallApartmentBuildingOn(std::size_t side) {
         mSideValues[side].mDraws.mSmallApartmentBuildingM =
             mSideValues[side].mSmallApartmentBuildingM;
     }
@@ -1388,16 +1389,16 @@ private:
                 std::optional<double> depth;
                 std::optional<double> shortSideDepth;
                 std::optional<double> semiDetached;
-                std::optional<double> flats;
+                std::optional<double> smallApartmentBuilding;
                 const std::array<
                     std::tuple<const Cases<Value>*, std::string_view, std::optional<double>*>, 6>
-                    lengths = {
-                        {{mValues.mWidth, "width", &width},
-                         {mValues.mCornerWidth, "corner_width", &cornerWidth},
-                         {mValues.mDepth, "depth", &depth},
-                         {mValues.mShortSideDepth, "short_side_depth", &shortSideDepth},
-                         {mValues.mSemiDetached, "semi_detached", &semiDetached},
-                         {mValues.mSmallApartmentBuilding, "small_apartment_building", &flats}}};
+                    lengths = {{{mValues.mWidth, "width", &width},
+                                {mValues.mCornerWidth, "corner_width", &cornerWidth},
+                                {mValues.mDepth, "depth", &depth},
+                                {mValues.mShortSideDepth, "short_side_depth", &shortSideDepth},
+                                {mValues.mSemiDetached, "semi_detached", &semiDetached},
+                                {mValues.mSmallApartmentBuilding, "small_apartment_building",
+                                 &smallApartmentBuilding}}};
                 for (const auto& [cases, key, into] : lengths) {
                     if (cases == nullptr) {
                         continue;
@@ -1448,7 +1449,7 @@ private:
                                              .mVary = each.mVary,
                                              .mSemiDetachedM = semiDetached.value_or(0.0),
                                              .mSemiDetachedShare = *share};
-                    each.mSmallApartmentBuildingM = flats;
+                    each.mSmallApartmentBuildingM = smallApartmentBuilding;
                     each.mGetsLots = each.mGetsLots && side.LengthM() >= each.mDraws.NarrowestM();
                 }
                 values.push_back(each);
@@ -1990,11 +1991,11 @@ double DistanceToRingsM(const GridPoint& point, const Rings& rings) noexcept {
 
 // Puts small apartment buildings on the first Lot of two sides of District `district`, whose
 // Blocks `cutters` have prepared, in Block order: of the sides that may have one
-// (BlockCutter::SidesForFlats), the two whose middles lie nearest to the Districts of older Phases,
-// or to the Centre if there are none, the first of them in the order of the Blocks and their sides
-// when two are as near.
-void PickSidesForFlats(const Layout& layout, std::uint32_t district,
-                       std::vector<std::optional<BlockCutter>>& cutters) {
+// (BlockCutter::SidesForSmallApartmentBuildings), the two whose middles lie nearest to the
+// Districts of older Phases, or to the Centre if there are none, the first of them in the order of
+// the Blocks and their sides when two are as near.
+void PickSidesForSmallApartmentBuildings(const Layout& layout, std::uint32_t district,
+                                         std::vector<std::optional<BlockCutter>>& cutters) {
     const std::uint32_t phase = layout.mDistricts[district].mPhase;
     Rings older;
     for (const District& each : layout.mDistricts) {
@@ -2009,7 +2010,7 @@ void PickSidesForFlats(const Layout& layout, std::uint32_t district,
         if (!cutter.has_value()) {
             continue;
         }
-        for (const auto& [number, middle] : cutter->SidesForFlats()) {
+        for (const auto& [number, middle] : cutter->SidesForSmallApartmentBuildings()) {
             const double distanceM =
                 older.empty() ? DistanceM(middle, layout.mCentre) : DistanceToRingsM(middle, older);
             sides.emplace_back(distanceM, task, number);
@@ -2020,7 +2021,7 @@ void PickSidesForFlats(const Layout& layout, std::uint32_t district,
     for (std::size_t i = 0; i < std::min<std::size_t>(sides.size(), 2); ++i) {
         // Only a Block that was prepared has sides.
         if (std::optional<BlockCutter>& cutter = cutters[std::get<1>(sides[i])]) {
-            cutter->PutFlatsOn(std::get<2>(sides[i]));
+            cutter->PutSmallApartmentBuildingOn(std::get<2>(sides[i]));
         }
     }
 }
@@ -2292,7 +2293,7 @@ Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& fil
     std::vector<std::optional<Error>> mistakes(blocks.size());
     // Small apartment buildings go on the sides of the whole District, so then every Block is
     // prepared before any is cut. Otherwise one task does both.
-    const bool flats = values.value().mSmallApartmentBuilding != nullptr;
+    const bool smallApartmentBuildings = values.value().mSmallApartmentBuilding != nullptr;
     const auto cut = [&](std::size_t task) {
         Result<std::optional<BlockLots>> cutLots = cutters[task]->Cut();
         if (cutLots.has_value()) {
@@ -2313,12 +2314,13 @@ Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& fil
             cutter.Prepare(nearReach.Near(Grown(BoundsOf(block.mArea.front()), kStreetReachGu)));
         if (!prepared.has_value()) {
             mistakes[task] = prepared.error();
-        } else if (!flats) {
+        } else if (!smallApartmentBuildings) {
             cut(task);
         }
     });
-    if (flats && std::ranges::none_of(mistakes, [](const auto& m) { return m.has_value(); })) {
-        PickSidesForFlats(layout, district, cutters);
+    if (smallApartmentBuildings &&
+        std::ranges::none_of(mistakes, [](const auto& m) { return m.has_value(); })) {
+        PickSidesForSmallApartmentBuildings(layout, district, cutters);
         RunTasks(executor, blocks.size(), [&](std::size_t task) {
             if (cutters[task].has_value()) {
                 cut(task);

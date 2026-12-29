@@ -788,9 +788,9 @@ struct Built {
     std::size_t mHouses = 0;
     std::size_t mSemiDetached = 0;
     std::size_t mGarages = 0;
-    std::size_t mFlats = 0;
+    std::size_t mSmallApartmentBuildings = 0;
     // Of the Lots with a small apartment building, those that AddLots cut for one.
-    std::size_t mFlatsOnTheirLots = 0;
+    std::size_t mSmallApartmentBuildingsOnTheirLots = 0;
 };
 
 // What PlaceDistrict built on `layout`. With `rows`, a Layout of Rows, it also tells the Lots cut
@@ -816,9 +816,9 @@ Built Count(const Layout& layout, bool rows) {
             }
         } else if (AreaSquareM(Rings{footprint.mOutline}) > 200.0) {
             // A small apartment building is 21 x 13 m, and the largest house 14 x 12 m.
-            ++built.mFlats;
+            ++built.mSmallApartmentBuildings;
             if (rows && reach.has_value() && FrontM(layout, lot, *reach) > 24.0) {
-                ++built.mFlatsOnTheirLots;
+                ++built.mSmallApartmentBuildingsOnTheirLots;
             }
         } else {
             ++built.mHouses;
@@ -841,7 +841,7 @@ Built CutPlaceAndDraw(Layout layout, const RuleFile& file, const std::string& na
     std::cout << std::format("{}: {} Lots, {} without a house; {} houses, {} semi-detached houses, "
                              "{} garages, {} small apartment buildings\n",
                              name, built.mLots, built.mLotsWithout, built.mHouses,
-                             built.mSemiDetached, built.mGarages, built.mFlats);
+                             built.mSemiDetached, built.mGarages, built.mSmallApartmentBuildings);
     return built;
 }
 
@@ -861,7 +861,7 @@ TEST(VillageEdge, LetsPlaceDistrictPlaceEveryKindOfHouseAndDrawsPlans) {
         EXPECT_GT(built.mHouses, 10U);
         EXPECT_GT(built.mSemiDetached, 2U);
         EXPECT_GT(built.mGarages, 10U);
-        EXPECT_GE(built.mFlats, 2U);
+        EXPECT_GE(built.mSmallApartmentBuildings, 2U);
     }
-    EXPECT_EQ(rows.mFlatsOnTheirLots, 2U);
+    EXPECT_EQ(rows.mSmallApartmentBuildingsOnTheirLots, 2U);
 }
