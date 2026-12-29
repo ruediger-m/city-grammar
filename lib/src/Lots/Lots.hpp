@@ -44,14 +44,14 @@ inline constexpr std::size_t kMostLotsInBlock = 10'000;
 ///   start, as the rest of a side is below.
 /// - With `corner_width`, the corners of a Block get corner Lots. A corner is where a street front
 ///   turns by more than 45 degrees towards the Block within kCornerWithinM: the directions a and b
-///   of two of its edges, with at most that much of the front between them, have cross(a, b) > 0
-///   and cross(a, b) > dot(a, b), worked out exactly. The points between such edges belong to one
-///   corner, and so do overlapping runs of them, so that a cut-off or rounded corner is one; the
-///   corner lies halfway along its run. An inward turn is none, and neither is the end of a front
-///   that doesn't run all round, nor any point of one all round that turns everywhere. A side is
-///   the stretch of a front between two corners, or between a corner and the front's end; a front
-///   without a corner is one side, cut as without `corner_width`. A front all round its ring with
-///   corners starts at the first point of its first corner instead.
+///   of two of its edges, with at most that much of the front between them, turn to the left by
+///   more than 45 degrees, worked out exactly (TurnsSharply). The points between such edges belong
+///   to one corner, and so do overlapping runs of them, so that a cut-off or rounded corner is one;
+///   the corner lies halfway along its run. An inward turn is none, and neither is the end of a
+///   front that doesn't run all round, nor any point of one all round that turns everywhere. A side
+///   is the stretch of a front between two corners, or between a corner and the front's end; a
+///   front without a corner is one side, cut as without `corner_width`. A front all round its ring
+///   with corners starts at the first point of its first corner instead.
 /// - A corner Lot takes `corner_width` of each of its two sides, but at most half of the side.
 ///   `corner_width` is worked out for each side, with the facts of Section::Lots at the point
 ///   kLotFactsAlongM from the corner along that side, or at the side's other end. It is worked out

@@ -47,6 +47,28 @@ int InCircle(const GridPoint& a, const GridPoint& b, const GridPoint& c,
     return determinant.Sign();
 }
 
+SharpTurn TurnsSharply(const GridPoint& from, const GridPoint& to) noexcept {
+    constexpr std::int64_t kLimitGu = 2 * kGridLimitGu;
+    const auto within = [](std::int64_t gu) {
+        return gu >= -kLimitGu && gu <= kLimitGu;
+    };
+    const auto isDirection = [&within](const GridPoint& direction) {
+        return direction != GridPoint{} && within(direction.mEast) && within(direction.mNorth);
+    };
+    CITY_GRAMMAR_ASSERT(isDirection(from) && isDirection(to),
+                        "TurnsSharply takes directions of two points within the grid limit");
+    const Int128 cross = Multiply(from.mEast, to.mNorth) - Multiply(from.mNorth, to.mEast);
+    const Int128 dot = Multiply(from.mEast, to.mEast) + Multiply(from.mNorth, to.mNorth);
+    if (cross.Sign() > 0) {
+        return cross > dot ? SharpTurn::Left : SharpTurn::None;
+    }
+    if (cross.Sign() < 0) {
+        return -cross > dot ? SharpTurn::Right : SharpTurn::None;
+    }
+    // Parallel: straight on, or straight back.
+    return dot.Sign() < 0 ? SharpTurn::Back : SharpTurn::None;
+}
+
 SegmentIntersection IntersectSegments(const GridPoint& p, const GridPoint& q, const GridPoint& r,
                                       const GridPoint& s) noexcept {
     CITY_GRAMMAR_ASSERT(p != q && r != s, "IntersectSegments takes segments of positive length");
