@@ -49,6 +49,7 @@ using HandMadeLots::RectangleM;
 using PlacementChecks::DepthM;
 using PlacementChecks::Place;
 using PlacementChecks::WidthM;
+using RuleFileChecks::ReadBuiltIn;
 using RuleFileChecks::ReadBuiltInOfEra;
 using RuleFileChecks::ReadTestRules;
 
@@ -288,7 +289,7 @@ TEST(PreIndustrialPlacement, PlacesTheSameWithAndWithoutTheSectionsOfBuildings) 
     const auto builtIn = std::ranges::find(CityGrammar::BuiltInRuleFiles(), "Pre-industrial",
                                            &CityGrammar::BuiltInRuleFile::mEra);
     ASSERT_NE(builtIn, CityGrammar::BuiltInRuleFiles().end());
-    const std::optional<RuleFile> file = ReadBuiltInOfEra("Pre-industrial");
+    const std::optional<RuleFile> file = ReadBuiltIn(*builtIn);
     ASSERT_TRUE(file.has_value());
     const CityGrammar::Result<RuleFile> without =
         CityGrammar::Detail::ReadRuleFile(WithoutBuildings(builtIn->mText));
@@ -334,7 +335,7 @@ TEST(PreIndustrialPlacement, RaisesTheTowerOfAChurchToTheTowerHeightOfItsDistric
     const auto builtIn = std::ranges::find(CityGrammar::BuiltInRuleFiles(), "Pre-industrial",
                                            &CityGrammar::BuiltInRuleFile::mEra);
     ASSERT_NE(builtIn, CityGrammar::BuiltInRuleFiles().end());
-    const std::optional<RuleFile> file = ReadBuiltInOfEra("Pre-industrial");
+    const std::optional<RuleFile> file = ReadBuiltIn(*builtIn);
     ASSERT_TRUE(file.has_value());
     const std::string withoutText = WithoutTowerKeys(builtIn->mText);
     ASSERT_EQ(withoutText.find("tower_height ="), std::string::npos);
