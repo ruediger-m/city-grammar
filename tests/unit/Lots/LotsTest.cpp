@@ -570,6 +570,73 @@ TEST(Lots, ReturnsAMistakeForAnotherTechniqueOrNoLots) {
     }
 }
 
+TEST(Lots, ReturnsAMistakeForLotsThatLackOrMisstateAValue) {
+    // The `lots` of the grown town with `values` in place of all but the line of its table.
+    const auto lotsWith = [](std::string_view values) {
+        return std::format("[grown_town.lots]\n{}\n", values);
+    };
+    const std::array<std::pair<std::string, std::string_view>, 11> cases = {{
+        {lotsWith("width = 9\ndepth = 32\nleftover = \"green\""), "name no technique"},
+        {lotsWith("technique = [ { when = \"street.main\", do = \"nearest_front\" }, { do = "
+                  "\"nearest_front\" } ]\nwidth = 9\ndepth = 32\nleftover = \"green\""),
+         "name no technique"},
+        {lotsWith("technique = \"nearest_front\"\nwidth = 9\ndepth = 32"),
+         "don't say what happens to the leftover"},
+        {lotsWith("technique = \"nearest_front\"\ndepth = 32\nleftover = \"green\""),
+         "have no width"},
+        {lotsWith("technique = \"nearest_front\"\nwidth = 9\nleftover = \"green\""),
+         "have no depth"},
+        {lotsWith("technique = \"nearest_front\"\nwidth = 0\ndepth = 32\nleftover = \"green\""),
+         "The width of the lots"},
+        {lotsWith("technique = \"nearest_front\"\nwidth = 9\ndepth = -4\nleftover = \"green\""),
+         "The depth of the lots"},
+        {lotsWith("technique = \"nearest_front\"\nwidth = 9\ndepth = 32\nvary = 100\n"
+                  "leftover = \"green\""),
+         "gives no percentage from 0 to below 100"},
+        {lotsWith("technique = \"nearest_front\"\nwidth = 9\ndepth = 32\nvary = -1\n"
+                  "leftover = \"green\""),
+         "gives no percentage from 0 to below 100"},
+        {lotsWith("technique = \"nearest_front\"\nwidth = [ { when = \"use is wide\", do = 14 } ]\n"
+                  "depth = 32\nleftover = \"green\""),
+         "gives no length above 0"},
+        {lotsWith("technique = \"nearest_front\"\nwidth = 0.01\ndepth = 32\nleftover = \"green\""),
+         "makes more than 10000 Lots"},
+    }};
+    for (const auto& [lots, words] : cases) {
+        SCOPED_TRACE(lots);
+        const std::optional<RuleFile> file = ReadRules(kGrownTownLots, lots);
+        ASSERT_TRUE(file.has_value());
+        Layout layout = Bent("grown_town");
+        const Layout before = layout;
+        const Result<void> added = AddLots(layout, 0, *file, kSeed, Facts(), nullptr);
+        ASSERT_FALSE(added.has_value());
+        EXPECT_EQ(added.error().mCode, ErrorCode::OutOfRange);
+        EXPECT_NE(added.error().mMessage.find(words), std::string::npos) << added.error().mMessage;
+        EXPECT_EQ(layout, before);
+    }
+}
+
+TEST(Lots, ReturnsAMistakeForADistrictOfAnotherEraOrDistrictKind) {
+    const std::optional<RuleFile> file = ReadRules();
+    ASSERT_TRUE(file.has_value());
+    Layout otherEra = Bent("grown_town");
+    otherEra.mDistricts[0].mEra = "Contemporary";
+    Layout otherKind = Bent("harbour");
+    const std::array<std::pair<Layout*, std::string_view>, 2> cases = {{
+        {&otherEra, "is of the Era Contemporary, not of the Era Pre-industrial"},
+        {&otherKind, "is of the District Kind harbour, which the Rule File"},
+    }};
+    for (const auto& [layout, words] : cases) {
+        SCOPED_TRACE(words);
+        const Layout before = *layout;
+        const Result<void> added = AddLots(*layout, 0, *file, kSeed, Facts(), nullptr);
+        ASSERT_FALSE(added.has_value());
+        EXPECT_EQ(added.error().mCode, ErrorCode::OutOfRange);
+        EXPECT_NE(added.error().mMessage.find(words), std::string::npos) << added.error().mMessage;
+        EXPECT_EQ(*layout, before);
+    }
+}
+
 TEST(Lots, DrawsAPlanOfHandMadeBlocksCutIntoLots) {
     const std::optional<RuleFile> file = ReadRules();
     ASSERT_TRUE(file.has_value());
