@@ -79,10 +79,20 @@ struct Shown {
     double mGapAfterM = 6.0;
 };
 
+/// Which Lot of a Pair a building to show stands on.
+enum class PairSide : std::uint8_t {
+    /// Its Lot has no partner.
+    Alone,
+    /// The Lot whose partner has the next building to show.
+    First,
+    /// The Lot whose partner has the building to show before it.
+    Second,
+};
+
 /// How a building to show is placed: its District Kind and Rank, its part and Amenity, its outline
 /// of `widthM` along the street, to the south, and `depthM`, or `outline` when that is set, where
-/// its edges stand, the width of its Lot, and the storeys and the floor that is set back that it
-/// should have, or none for any.
+/// its edges stand, the width of its Lot and its side of a Pair, and the storeys and the floor that
+/// is set back that it should have, or none for any.
 struct Asked {
     std::string mName;
     Group mGroup = Group::Apartments;
@@ -95,6 +105,7 @@ struct Asked {
     Ring mOutline = {};
     std::vector<EdgeSide> mSides = ExampleBuildings::StreetFirst(4);
     double mLotWidthM = 18.0;
+    PairSide mPairSide = PairSide::Alone;
     std::optional<std::int32_t> mStoreys = std::nullopt;
     std::optional<bool> mSetBack = std::nullopt;
     double mGapAfterM = 6.0;
@@ -139,11 +150,19 @@ inline BuildingLook LookOf(const RuleFile& file, const Shown& shown) {
 
 /// The place of attempt `attempt` at the building to show numbered `index`: ShippedBuildings'
 /// CasePlace, on a Lot of its own, so that a Choice per Lot or per Pair is rolled again too. The
-/// building is its Block and the attempt its Lot, so that no two attempts share coordinates.
-inline Place AttemptPlace(std::size_t index, std::size_t attempt) {
+/// building is its Block and the attempt its Lot, so that no two attempts share coordinates. The
+/// two buildings of a Pair have the first one's Block, where each attempt has two Lots, which are
+/// partners.
+inline Place AttemptPlace(std::size_t index, std::size_t attempt, PairSide side = PairSide::Alone) {
     Place place = ShippedBuildings::CasePlace(index, attempt);
-    place.mBlock = index;
+    place.mBlock = side == PairSide::Second ? index - 1 : index;
     place.mLot = attempt;
+    if (side != PairSide::Alone) {
+        const std::size_t first = 2 * attempt;
+        const std::size_t second = first + 1;
+        place.mLot = side == PairSide::First ? first : second;
+        place.mPartner = side == PairSide::First ? second : first;
+    }
     return place;
 }
 
@@ -160,7 +179,7 @@ inline Shown Make(const RuleFile& file, const Asked& asked, std::size_t index) {
     // Half of all attempts give each of two numbers of storeys, and more than half a floor that is
     // set back, so 200 is far more than enough.
     for (std::size_t attempt = 0; attempt < 200; ++attempt) {
-        const Place place = AttemptPlace(index, attempt);
+        const Place place = AttemptPlace(index, attempt, asked.mPairSide);
         const BuildingValues values = CityGrammar::Detail::WorkOutBuildingValues(
             file, kind, kSeed, placement, asked.mPart, place);
         // A flat roof has the pitch 0, but a Building always has a slope above 0.
@@ -307,8 +326,9 @@ inline std::vector<Asked> AllAsked() {
                          .mStoreys = storeys});
     }
     for (const std::int32_t storeys : {1, 2}) {
-        for (const auto& [half, sides, gapM] :
-             {std::tuple{"west", rowStart, 0.0}, std::tuple{"east", rowEnd, 6.0}}) {
+        for (const auto& [half, side, sides, gapM] :
+             {std::tuple{"west", PairSide::First, rowStart, 0.0},
+              std::tuple{"east", PairSide::Second, rowEnd, 6.0}}) {
             asked.push_back(
                 {.mName = std::format("village edge, semi-detached house, {}, {} {}", half, storeys,
                                       storeys == 1 ? "storey" : "storeys"),
@@ -319,6 +339,7 @@ inline std::vector<Asked> AllAsked() {
                  .mDepthM = 11.5,
                  .mSides = sides,
                  .mLotWidthM = 10.0,
+                 .mPairSide = side,
                  .mStoreys = storeys,
                  .mGapAfterM = gapM});
         }

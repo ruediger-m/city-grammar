@@ -179,9 +179,9 @@ PlacedDistricts(const RuleFile& file, std::span<const KindSpec> kinds,
     return layout;
 }
 
-// `text`, a Rule File, without its sections `[kind.buildings]` and the choices per building that
-// only those ask, `choices`: each such section up to the next table, and each line that sets one
-// of those choices. The choices per building that Placement asks, such as `length`, stay.
+// `text`, a Rule File, without its sections `[kind.buildings]` and the choices that only those ask,
+// `choices`: each such section up to the next table, and each line that sets one of those choices.
+// The choices that Placement asks, such as `length`, stay.
 std::string WithoutBuildings(std::string_view text, std::span<const std::string_view> choices) {
     std::istringstream lines{std::string(text)};
     std::string kept;
@@ -191,7 +191,7 @@ std::string WithoutBuildings(std::string_view text, std::span<const std::string_
             inBuildings = line.ends_with(".buildings]");
         }
         const bool choice = std::ranges::any_of(choices, [&](std::string_view name) {
-            return line.starts_with(name) && line.find("per = \"building\"") != std::string::npos;
+            return line.starts_with(std::string(name) + " ");
         });
         if (!inBuildings && !choice) {
             kept += line + "\n";
@@ -427,7 +427,7 @@ TEST(ContemporaryPlacement, PlacesTheSameWithAndWithoutTheSectionsOfBuildings) {
     ASSERT_NE(builtIn, nullptr);
     const std::optional<RuleFile> file = ReadBuiltInOfEra("Contemporary");
     ASSERT_TRUE(file.has_value());
-    constexpr std::array<std::string_view, 2> kLookChoices = {"set_back", "solar"};
+    constexpr std::array<std::string_view, 3> kLookChoices = {"set_back", "solar", "roof_tiles"};
     const Result<RuleFile> without = ReadRuleFile(WithoutBuildings(builtIn->mText, kLookChoices));
     ASSERT_TRUE(without.has_value()) << without.error().mMessage << " at " << without.error().mLine;
     // The sections are gone, and with them the choices that only they ask.
@@ -436,7 +436,9 @@ TEST(ContemporaryPlacement, PlacesTheSameWithAndWithoutTheSectionsOfBuildings) {
         EXPECT_FALSE(file->mDistrictKinds[kind].mBuildingsRules.empty());
         EXPECT_TRUE(without->mDistrictKinds[kind].mBuildingsRules.empty());
         EXPECT_TRUE(without->mDistrictKinds[kind].mWallColour.empty());
-        EXPECT_EQ(without->mDistrictKinds[kind].mChoices.size() + 1,
+        // `set_back` is gone, or at the village edge `solar` and `roof_tiles`.
+        const std::size_t gone = file->mDistrictKinds[kind].mName == "village_edge" ? 2 : 1;
+        EXPECT_EQ(without->mDistrictKinds[kind].mChoices.size() + gone,
                   file->mDistrictKinds[kind].mChoices.size());
     }
     std::size_t footprints = 0;

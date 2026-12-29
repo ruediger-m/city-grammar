@@ -88,7 +88,7 @@ KindergartenRow = "across { rest: Green | 30: Front | rest: Green }"
 StreetWall = "up { building.base_height + building.ground_floor_height: DoorFloor | rest: UpperFloors }"
 CourtyardWall = [
   { when = "building.amenity is school or building.amenity is kindergarten", do = "up { building.base_height + building.ground_floor_height: Windows | rest: UpperFloors }" },
-  { do = "up { building.base_height + building.ground_floor_height: YardGroundFloor | rest: YardFloors }" },
+  { do = "up { building.base_height + building.ground_floor_height: Windows | rest: YardFloors }" },
 ]
 # The door takes the place of a window near the middle: both sides of it are as wide. A wall too
 # short for windows beside it keeps the door.
@@ -98,19 +98,24 @@ DoorFloor = [
 ]
 Windows     = "across { repeat 3.1: Window }"
 UpperFloors = "up { repeat building.storey_height: Windows }"
-# Balconies to the yard at every second window above the ground floor: one at each end and one more
-# for each 6.2 m, over the windows of the ground floor. Three windows need 9.3 m, so walls of 9 m or
-# less have none. What is left over stays plain, half at each end.
-YardGroundFloor = [
-  { do = "across { rest: Plain | repeat 6.2: Windows | 3.1: Window | rest: Plain }" },
-  { do = "Windows" },
-]
+# The yard side has the same windows as the street side, 3.1 m apart, and above the ground floor a
+# balcony at every second one. Each line is for one number of windows, 9 down to 3, and the first
+# that fits counts. A wall of 31 m or more is halved first, and may then have a window fewer than its
+# ground floor. Three windows need 9.3 m, so walls of 9 m or less have no balconies.
 YardFloors = "up { repeat building.storey_height: YardFloor }"
 YardFloor = [
-  { do = "across { rest: Plain | repeat 6.2: BalconyAndWindow | 3.1: Balcony | rest: Plain }" },
+  { do = "across { at least 15.5: YardFloor | at least 15.5: YardFloor }" },
+  { do = "across { at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony }" },
+  { do = "across { at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window }" },
+  { do = "across { at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony }" },
+  { do = "across { at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window }" },
+  { do = "across { at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony }" },
+  { do = "across { at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window }" },
+  { do = "across { at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony }" },
   { do = "Windows" },
 ]
-BalconyAndWindow = "across { 3.1: Balcony | 3.1: Window }"
+# Narrower than its piece, so that the balconies of two neighbours don't touch.
+YardBalcony = "across { rest: Plain | 2.8: Balcony | rest: Plain }"
 wall_colour  = "40%: white | 14%: cream | 13%: sand | 13%: brick | 13%: grey | 7%: ochre"
 roof_colour  = "80%: planted | 20%: gravel"
 frame_colour = [ { when = "building.amenity is none", do = "75%: dark_frame | 25%: white_frame" }, { do = "dark_frame" } ]
@@ -208,7 +213,7 @@ StreetWall = [
 ]
 CourtyardWall = [
   { when = "building.amenity is school or building.amenity is kindergarten", do = "up { building.base_height + building.ground_floor_height: Windows | rest: UpperFloors }" },
-  { do = "up { building.base_height + building.ground_floor_height: YardGroundFloor | rest: YardFloors }" },
+  { do = "up { building.base_height + building.ground_floor_height: Windows | rest: YardFloors }" },
 ]
 # Shop windows fill the ground floor at the street, with the door in the middle between them.
 ShopFloor = "across { rest: Shops | 3.1: Door | rest: Shops }"
@@ -220,19 +225,24 @@ DoorFloor = [
 ]
 Windows     = "across { repeat 3.1: Window }"
 UpperFloors = "up { repeat building.storey_height: Windows }"
-# Balconies to the yard at every second window above the ground floor: one at each end and one more
-# for each 6.2 m, over the windows of the ground floor. Three windows need 9.3 m, so walls of 9 m or
-# less have none. What is left over stays plain, half at each end.
-YardGroundFloor = [
-  { do = "across { rest: Plain | repeat 6.2: Windows | 3.1: Window | rest: Plain }" },
-  { do = "Windows" },
-]
+# The yard side has the same windows as the street side, 3.1 m apart, and above the ground floor a
+# balcony at every second one. Each line is for one number of windows, 9 down to 3, and the first
+# that fits counts. A wall of 31 m or more is halved first, and may then have a window fewer than its
+# ground floor. Three windows need 9.3 m, so walls of 9 m or less have no balconies.
 YardFloors = "up { repeat building.storey_height: YardFloor }"
 YardFloor = [
-  { do = "across { rest: Plain | repeat 6.2: BalconyAndWindow | 3.1: Balcony | rest: Plain }" },
+  { do = "across { at least 15.5: YardFloor | at least 15.5: YardFloor }" },
+  { do = "across { at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony }" },
+  { do = "across { at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window }" },
+  { do = "across { at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony }" },
+  { do = "across { at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window }" },
+  { do = "across { at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony }" },
+  { do = "across { at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony | at least 3.1: Window }" },
+  { do = "across { at least 3.1: YardBalcony | at least 3.1: Window | at least 3.1: YardBalcony }" },
   { do = "Windows" },
 ]
-BalconyAndWindow = "across { 3.1: Balcony | 3.1: Window }"
+# Narrower than its piece, so that the balconies of two neighbours don't touch.
+YardBalcony = "across { rest: Plain | 2.8: Balcony | rest: Plain }"
 wall_colour  = "40%: white | 14%: cream | 13%: sand | 13%: brick | 13%: grey | 7%: ochre"
 roof_colour  = "80%: planted | 20%: gravel"
 frame_colour = [ { when = "building.amenity is none", do = "75%: dark_frame | 25%: white_frame" }, { do = "dark_frame" } ]
@@ -287,6 +297,9 @@ floors      = { per = "pair", from = [
 # Whether a house has solar panels, rolled once for each building. Only the rules of
 # [village_edge.buildings] ask it.
 solar       = { per = "building", from = "50%: yes | 50%: no" }
+# The colour of the roof, once per Pair, so that both halves of a pair of semi-detached houses have
+# the same. Only the rules of [village_edge.buildings] ask it.
+roof_tiles  = { per = "pair", from = "40%: anthracite | 40%: red | 20%: brown" }
 
 [village_edge.placement]
 # A garage always has 1 storey. Lots over 24 m wide hold a small apartment building.
@@ -386,7 +399,9 @@ wall_colour = [
 roof_colour = [
   { when = "building.amenity is school or building.amenity is kindergarten", do = "80%: planted | 20%: gravel" },
   { when = "building.part is garage", do = "planted" },
-  { do = "40%: anthracite | 40%: red | 20%: brown" },
+  { when = "roof_tiles is anthracite", do = "anthracite" },
+  { when = "roof_tiles is red", do = "red" },
+  { do = "brown" },
 ]
 frame_colour = [
   { when = "building.amenity is school or building.amenity is kindergarten", do = "dark_frame" },

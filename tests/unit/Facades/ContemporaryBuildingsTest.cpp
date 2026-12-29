@@ -37,11 +37,13 @@ namespace {
 using CityGrammar::Result;
 using CityGrammar::Detail::BuildingLook;
 using CityGrammar::Detail::BuildingMesh;
+using CityGrammar::Detail::EdgeSide;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::RuleFile;
 using ContemporaryBuildings::Asked;
+using ContemporaryBuildings::PairSide;
 using ContemporaryBuildings::Shown;
 using LookChecks::Colour;
 using LookChecks::DoorWidthsM;
@@ -209,6 +211,8 @@ TEST(ContemporaryBuildings, GivesTheSharesOfTheTicketOver2000HousesOfTheVillageE
     for (std::size_t number = 0; number < kHouses; ++number) {
         Shown shown = house;
         shown.mPlace = WholeBuildings::BuildingPlace(number);
+        // On a Lot of its own, because the colour of the roof is rolled once per Pair.
+        shown.mPlace.mLot = number;
         const std::optional<FacadeMesh> mesh = MeshOrFailure(*file, shown);
         ASSERT_TRUE(mesh.has_value());
         const BuildingLook look = ContemporaryBuildings::LookOf(*file, shown);
@@ -398,6 +402,34 @@ TEST(ContemporaryBuildings, GivesEveryGarageWhiteWallsAndAPlantedRoofWithoutEave
     }
 }
 
+// Both halves of a pair of semi-detached houses have one roof colour, and each its own walls.
+TEST(ContemporaryBuildings, GivesBothHalvesOfAPairTheSameRoofColour) {
+    const std::optional<RuleFile> file = Shipped();
+    ASSERT_TRUE(file.has_value());
+    const std::vector<Shown> all = ContemporaryBuildings::All(*file);
+    const Shown* west = Find(all, "village edge, semi-detached house, west, 2 storeys");
+    const Shown* east = Find(all, "village edge, semi-detached house, east, 2 storeys");
+    ASSERT_NE(west, nullptr);
+    ASSERT_NE(east, nullptr);
+    EXPECT_EQ(ContemporaryBuildings::LookOf(*file, *west).mRoofColour,
+              ContemporaryBuildings::LookOf(*file, *east).mRoofColour);
+    std::set<std::size_t> roofs;
+    std::size_t otherWalls = 0;
+    for (std::size_t pair = 0; pair < 200; ++pair) {
+        Shown first = *west;
+        Shown second = *east;
+        first.mPlace = ContemporaryBuildings::AttemptPlace(0, pair, PairSide::First);
+        second.mPlace = ContemporaryBuildings::AttemptPlace(1, pair, PairSide::Second);
+        const BuildingLook firstLook = ContemporaryBuildings::LookOf(*file, first);
+        const BuildingLook secondLook = ContemporaryBuildings::LookOf(*file, second);
+        EXPECT_EQ(firstLook.mRoofColour, secondLook.mRoofColour) << pair;
+        roofs.insert(firstLook.mRoofColour);
+        otherWalls += firstLook.mWallColour != secondLook.mWallColour ? 1U : 0U;
+    }
+    EXPECT_EQ(roofs.size(), 3U);
+    EXPECT_GT(otherWalls, 50U);
+}
+
 // ---- Balconies
 
 TEST(ContemporaryBuildings, GivesEachDistrictKindItsBalconies) {
@@ -405,7 +437,7 @@ TEST(ContemporaryBuildings, GivesEachDistrictKindItsBalconies) {
     ASSERT_TRUE(file.has_value());
     const std::vector<Shown> all = ContemporaryBuildings::All(*file);
     // In each storey above the ground floor a balcony at every second window. The yard side of
-    // 16 m and of 19 m has 5 windows, of 25 m 7, and a free side of 14 m 3. The corner of the
+    // 16 m has 5 windows, of 19 m 6 and of 25 m 8, and a free side of 14 m 4. The corner of the
     // inner city has walls of 11 m and 8 m to its yard, and the 8 m one has none. A small
     // apartment building has 7 windows on its yard side of 21 m and 3 on its sides of 13 m.
     for (const auto& [name, balconies] :
@@ -423,6 +455,48 @@ TEST(ContemporaryBuildings, GivesEachDistrictKindItsBalconies) {
         const std::optional<FacadeMesh> mesh = MeshOrFailure(*file, *shown);
         ASSERT_TRUE(mesh.has_value());
         EXPECT_EQ(Balconies(*mesh), static_cast<std::size_t>(balconies)) << name;
+    }
+}
+
+// The yard side has as many windows in each storey as the street side has above its ground floor,
+// one for each 3.1 m, with a balcony at every second one, which leaves a gap to that of a
+// neighbour.
+TEST(ContemporaryBuildings, GivesTheYardSideTheWindowsOfTheStreetSideAndABalconyAtEverySecond) {
+    const std::optional<RuleFile> file = Shipped();
+    ASSERT_TRUE(file.has_value());
+    for (const std::string kind : {"apartments", "inner_city"}) {
+        // The lengths of the buildings of Placement, one for each other number of windows, 9 m
+        // without a balcony and 31 m, which is halved.
+        for (const auto& [lengthM, windows, balconies] :
+             {std::tuple{9.0, 2, 0}, std::tuple{11.0, 3, 2}, std::tuple{14.0, 4, 2},
+              std::tuple{16.0, 5, 3}, std::tuple{19.0, 6, 3}, std::tuple{22.0, 7, 4},
+              std::tuple{25.0, 8, 4}, std::tuple{28.0, 9, 5}, std::tuple{31.0, 10, 6}}) {
+            SCOPED_TRACE(std::format("{}, {} m", kind, lengthM));
+            Asked asked = FreeBuilding(kind, 4);
+            asked.mWidthM = lengthM;
+            // Between neighbours, so that only the side to the south has balconies.
+            asked.mSides = {EdgeSide::Other, EdgeSide::SharedWall, EdgeSide::Street,
+                            EdgeSide::SharedWall};
+            const Shown back = WithStoreys(*file, asked, 0, 4);
+            const std::optional<FacadeMesh> yard = MeshOrFailure(*file, back);
+            ASSERT_TRUE(yard.has_value());
+            EXPECT_EQ(WindowsPerStorey(*yard, back), std::vector<int>(4, windows));
+            EXPECT_EQ(Balconies(*yard), static_cast<std::size_t>(3 * balconies));
+            const std::vector<Seen> railings = SouthFacesOf(*yard, Colour("railing"));
+            EXPECT_EQ(railings.size(), static_cast<std::size_t>(3 * balconies));
+            for (const Seen& railing : railings) {
+                EXPECT_GT(railing.mLeftM, 0.1);
+                EXPECT_LT(railing.mRightM, lengthM - 0.1);
+            }
+            asked.mSides = {EdgeSide::Street, EdgeSide::SharedWall, EdgeSide::Other,
+                            EdgeSide::SharedWall};
+            const Shown front = WithStoreys(*file, asked, 0, 4);
+            const std::optional<FacadeMesh> street = MeshOrFailure(*file, front);
+            ASSERT_TRUE(street.has_value());
+            const std::vector<int> atStreet = WindowsPerStorey(*street, front);
+            EXPECT_EQ(std::vector<int>(atStreet.begin() + 1, atStreet.end()),
+                      std::vector<int>(3, windows));
+        }
     }
 }
 
