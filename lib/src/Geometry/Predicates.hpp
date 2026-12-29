@@ -33,6 +33,26 @@ namespace CityGrammar::Detail {
 [[nodiscard]] int InCircle(const GridPoint& a, const GridPoint& b, const GridPoint& c,
                            const GridPoint& d) noexcept;
 
+/// Whether one direction turns from another by more than 45°, and to which side.
+enum class SharpTurn : std::uint8_t {
+    /// It turns by 45° or less.
+    None,
+    /// It turns to the left, counter-clockwise, by more than 45° and less than 180°.
+    Left,
+    /// It turns to the right, clockwise, by more than 45° and less than 180°.
+    Right,
+    /// It turns straight back, by 180°.
+    Back,
+};
+
+/// Whether direction `to` turns from direction `from` by more than 45°, and to which side: it does
+/// when |cross(from, to)| > dot(from, to). The directions are compared as they are, not as unit
+/// vectors: both sides scale by the product of their lengths, so the answer is the same, and exact
+/// (ADR 0001). A direction is the difference of two grid points, so each of its coordinates is
+/// within ±2^31, each product within 2^62 and each sum of two within 2^63, exact in Int128.
+/// Preconditions: neither direction is zero, and each coordinate is within ±2 * kGridLimitGu.
+[[nodiscard]] SharpTurn TurnsSharply(const GridPoint& from, const GridPoint& to) noexcept;
+
 /// How two segments meet.
 enum class SegmentContact : std::uint8_t {
     /// They share no point.
