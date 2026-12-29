@@ -97,6 +97,12 @@ Error Mistake(std::string message) {
     return Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(message)};
 }
 
+// The factor by which `vary` turns a width, for the share `share` of it (`vary` / 100) and the
+// roll `roll` from 0 to below 1: from 1 - `share` to 1 + `share`.
+double VariedBy(double share, double roll) noexcept {
+    return 1.0 + (share * ((2.0 * roll) - 1.0));
+}
+
 // The techniques of `lots` that are built.
 enum class LotsTechnique : std::uint8_t { NearestFront, Strips, WholeBlock };
 
@@ -954,17 +960,32 @@ private:
         return number != nullptr ? std::optional<double>(*number) : std::nullopt;
     }
 
-    // A length that `key` gives for Lot `lot`, or the mistake AddLots returns.
+    // A length that `key` gives with `facts` at `place`, or the mistake AddLots returns, which
+    // says that it is `where`, such as "for Lot 3", in the Block.
     Result<double> LengthOf(const Cases<Value>& cases, std::string_view key,
-                            const FactValues& facts, const Place& place) {
+                            const FactValues& facts, const Place& place, std::string_view where) {
         const std::optional<double> lengthM = NumberOf(cases, key, facts, place);
         if (!lengthM.has_value() || !(*lengthM > 0.0) || !MetresFitGrid(*lengthM)) {
-            return Unexpected(Mistake(std::format(
-                "The {} of the lots of the District Kind {} gives no length above 0 for Lot {} of "
-                "Block {}",
-                key, mKind.mName, place.mLot, mBlockIndex)));
+            return Unexpected(Mistake(
+                std::format("The {} of the lots of the District Kind {} gives no length above 0 {} "
+                            "of Block {}",
+                            key, mKind.mName, where, mBlockIndex)));
         }
         return *lengthM;
+    }
+
+    // The percentage that `vary` gives with `facts` at `place`, 0 without it, or the mistake
+    // AddLots returns, which says that it is `where`, such as "for Lot 3", in the Block.
+    Result<double> VaryOf(const FactValues& facts, const Place& place, std::string_view where) {
+        const std::optional<double> vary =
+            mValues.mVary == nullptr ? 0.0 : NumberOf(*mValues.mVary, "vary", facts, place);
+        if (!vary.has_value() || !(*vary >= 0.0 && *vary < 100.0)) {
+            return Unexpected(Mistake(
+                std::format("The vary of the lots of the District Kind {} gives no percentage from "
+                            "0 to below 100 {} of Block {}",
+                            mKind.mName, where, mBlockIndex)));
+        }
+        return *vary;
     }
 
     // The mistake AddLots returns when Lot number `lot` would be one too many.
@@ -983,26 +1004,23 @@ private:
                           .mDistrict = mBlock.mDistrict,
                           .mBlock = mBlockIndex,
                           .mLot = lot};
-        const Result<double> width = LengthOf(*mValues.mWidth, "width", facts, place);
+        const std::string where = std::format("for Lot {}", lot);
+        const Result<double> width = LengthOf(*mValues.mWidth, "width", facts, place, where);
         if (!width.has_value()) {
             return Unexpected(width.error());
         }
-        const Result<double> depth = LengthOf(*mValues.mDepth, "depth", facts, place);
+        const Result<double> depth = LengthOf(*mValues.mDepth, "depth", facts, place, where);
         if (!depth.has_value()) {
             return Unexpected(depth.error());
         }
-        const std::optional<double> vary =
-            mValues.mVary == nullptr ? 0.0 : NumberOf(*mValues.mVary, "vary", facts, place);
-        if (!vary.has_value() || !(*vary >= 0.0 && *vary < 100.0)) {
-            return Unexpected(Mistake(std::format(
-                "The vary of the lots of the District Kind {} gives no percentage from 0 to below "
-                "100 for Lot {} of Block {}",
-                mKind.mName, lot, mBlockIndex)));
+        const Result<double> vary = VaryOf(facts, place, where);
+        if (!vary.has_value()) {
+            return Unexpected(vary.error());
         }
-        const double share = *vary / 100.0;
+        const double share = vary.value() / 100.0;
         const double roll =
             ToUnitDouble(Hash(mSeed, StreamId::LotWidth, mPhaseIndex, mBlockIndex, lot));
-        RolledLot rolled{.mWidthM = width.value() * (1.0 + (share * ((2.0 * roll) - 1.0))),
+        RolledLot rolled{.mWidthM = width.value() * VariedBy(share, roll),
                          .mLowestM = width.value() * (1.0 - share),
                          .mHighestM = width.value() * (1.0 + share),
                          .mDepthM = depth.value()};
@@ -1102,15 +1120,7 @@ private:
         // nothing.
         const Place place{
             .mPhase = mPhaseIndex, .mDistrict = mBlock.mDistrict, .mBlock = mBlockIndex};
-        const std::optional<double> widthM =
-            NumberOf(*mValues.mCornerWidth, "corner_width", facts, place);
-        if (!widthM.has_value() || !(*widthM > 0.0) || !MetresFitGrid(*widthM)) {
-            return Unexpected(Mistake(
-                std::format("The corner_width of the lots of the District Kind {} gives no length "
-                            "above 0 at a corner of Block {}",
-                            mKind.mName, mBlockIndex)));
-        }
-        return *widthM;
+        return LengthOf(*mValues.mCornerWidth, "corner_width", facts, place, "at a corner");
     }
 
     // The values of `strips` for each side of `fronts`, whose sides are `sidesOf`, in front order,
@@ -1145,54 +1155,42 @@ private:
                 const std::size_t number = values.size();
                 const FactValues facts =
                     FactsAt(PointRound(fronts[index], (side.mFromM + side.mToM) / 2.0));
-                const auto length = [&](const Cases<Value>& cases,
-                                        std::string_view key) -> Result<double> {
-                    const std::optional<double> lengthM = NumberOf(cases, key, facts, place);
-                    if (!lengthM.has_value() || !(*lengthM > 0.0) || !MetresFitGrid(*lengthM)) {
-                        return Unexpected(Mistake(std::format(
-                            "The {} of the lots of the District Kind {} gives no length above 0 "
-                            "for side {} of Block {}",
-                            key, mKind.mName, number, mBlockIndex)));
+                const std::string where = std::format("for side {}", number);
+                // The lengths, in the order in which their mistakes count.
+                std::optional<double> width;
+                std::optional<double> cornerWidth;
+                std::optional<double> depth;
+                std::optional<double> shortSideDepth;
+                const std::array<
+                    std::tuple<const Cases<Value>*, std::string_view, std::optional<double>*>, 4>
+                    lengths = {{{mValues.mWidth, "width", &width},
+                                {mValues.mCornerWidth, "corner_width", &cornerWidth},
+                                {mValues.mDepth, "depth", &depth},
+                                {mValues.mShortSideDepth, "short_side_depth", &shortSideDepth}}};
+                for (const auto& [cases, key, into] : lengths) {
+                    if (cases == nullptr) {
+                        continue;
                     }
-                    return *lengthM;
+                    Result<double> lengthM = LengthOf(*cases, key, facts, place, where);
+                    if (!lengthM.has_value()) {
+                        return Unexpected(std::move(lengthM).error());
+                    }
+                    *into = lengthM.value();
+                }
+                const Result<double> vary = VaryOf(facts, place, where);
+                if (!vary.has_value()) {
+                    return Unexpected(vary.error());
+                }
+                const bool shortSide =
+                    shortSides && IsShortSide(directions[longest], directions[number]);
+                // ReadLotsValues made sure that there are `width` and `depth`.
+                SideValues each{
+                    .mWidthM = width.value_or(0.0),
+                    .mCornerWidthM = cornerWidth,
+                    .mDepthM = shortSide ? shortSideDepth.value_or(depth.value_or(0.0))
+                                         : depth.value_or(0.0),
+                    .mVary = vary.value(),
                 };
-                SideValues each;
-                Result<double> width = length(*mValues.mWidth, "width");
-                if (!width.has_value()) {
-                    return Unexpected(std::move(width).error());
-                }
-                each.mWidthM = width.value();
-                if (mValues.mCornerWidth != nullptr) {
-                    Result<double> cornerWidth = length(*mValues.mCornerWidth, "corner_width");
-                    if (!cornerWidth.has_value()) {
-                        return Unexpected(std::move(cornerWidth).error());
-                    }
-                    each.mCornerWidthM = cornerWidth.value();
-                }
-                Result<double> depth = length(*mValues.mDepth, "depth");
-                if (!depth.has_value()) {
-                    return Unexpected(std::move(depth).error());
-                }
-                each.mDepthM = depth.value();
-                if (mValues.mShortSideDepth != nullptr) {
-                    Result<double> shortDepth =
-                        length(*mValues.mShortSideDepth, "short_side_depth");
-                    if (!shortDepth.has_value()) {
-                        return Unexpected(std::move(shortDepth).error());
-                    }
-                    if (shortSides && IsShortSide(directions[longest], directions[number])) {
-                        each.mDepthM = shortDepth.value();
-                    }
-                }
-                const std::optional<double> vary =
-                    mValues.mVary == nullptr ? 0.0 : NumberOf(*mValues.mVary, "vary", facts, place);
-                if (!vary.has_value() || !(*vary >= 0.0 && *vary < 100.0)) {
-                    return Unexpected(Mistake(std::format(
-                        "The vary of the lots of the District Kind {} gives no percentage from 0 "
-                        "to below 100 for side {} of Block {}",
-                        mKind.mName, number, mBlockIndex)));
-                }
-                each.mVary = *vary;
                 const std::optional<double> run =
                     mValues.mRun == nullptr ? 1.0 : NumberOf(*mValues.mRun, "run", facts, place);
                 if (!run.has_value() || !(*run >= 1.0) ||
@@ -1567,7 +1565,7 @@ std::vector<StripRun> RollRuns(const HashPrefix& side, std::size_t count, std::s
         const auto length =
             std::min(run, 1 + static_cast<std::size_t>(lengthRoll * static_cast<double>(run)));
         runs.push_back(StripRun{.mLots = std::min(length, count - lots),
-                                .mFactor = 1.0 + (share * ((2.0 * factorRoll) - 1.0))});
+                                .mFactor = VariedBy(share, factorRoll)});
         lots += runs.back().mLots;
     }
     return runs;
