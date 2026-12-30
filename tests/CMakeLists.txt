@@ -66,9 +66,11 @@ add_executable(
     unit/Ground/TreesTest.cpp
     unit/Growth/CentreFormsTest.cpp
     unit/Growth/DirectionsTest.cpp
+    unit/Growth/FillLandTest.cpp
     unit/Growth/GrowthTest.cpp
     unit/Growth/GrownLanesTest.cpp
     unit/Growth/LanesPhaseTest.cpp
+    unit/Growth/NewLands.hpp
     unit/Growth/ParallelStreetsTest.cpp
     unit/Growth/PhasesTest.cpp
     unit/Growth/PieceStreetsTest.cpp

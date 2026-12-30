@@ -37,6 +37,10 @@ enum class StreamId : std::uint32_t {
     /// keyed by the Phase, the number of the piece and a PieceRoll that names the question, then
     /// by the street or the row.
     PieceStreets = 9,
+    /// How the convex pieces of one side of new land are shared out among the District Kinds of a
+    /// later Phase: which way round the Centre the shares go, keyed by the Phase and the number of
+    /// the side's first piece.
+    LandShares = 10,
 };
 
 /// The odd 64-bit constant nearest 2^64 divided by the golden ratio. Adding it is SplitMix64's
