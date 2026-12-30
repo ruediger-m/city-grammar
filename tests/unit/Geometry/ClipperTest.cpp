@@ -98,7 +98,8 @@ TEST(Clipper, IntersectsAndCutsAwayExactly) {
 
 // The slanted sides cross at (1, 1), a point of the grid. Clipper2 works the crossing out in
 // doubles and cuts off the fraction, so a Clipper2 built with multiplications and additions merged
-// into one step (cmake/triplets/x64-linux-exact.cmake) misses it, and finds no land at all.
+// into one step misses it, and finds no land at all. cmake/triplets/x64-linux-exact.cmake builds
+// it without that merging on Linux.
 TEST(Clipper, FindsACrossingOnAGridPointWithoutMergedOperations) {
     const std::vector<Ring> first{{At(-1, 0), At(3, 2), At(-1, 2)}};
     const std::vector<Ring> second{{At(3, 0), At(3, 3), At(-3, 3)}};
