@@ -78,10 +78,14 @@ target_sources(
         src/Growth/CentreForms.hpp
         src/Growth/CentreLand.cpp
         src/Growth/CentreLand.hpp
+        src/Growth/ConvexPieces.cpp
+        src/Growth/ConvexPieces.hpp
         src/Growth/CutInTwo.cpp
         src/Growth/CutInTwo.hpp
         src/Growth/Directions.cpp
         src/Growth/Directions.hpp
+        src/Growth/FillLand.cpp
+        src/Growth/FillLand.hpp
         src/Growth/GridStreets.cpp
         src/Growth/GridStreets.hpp
         src/Growth/Growth.cpp

@@ -14,6 +14,7 @@
 #include <CityGrammar/Log.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -22,6 +23,10 @@
 namespace CityGrammar::Detail {
 
 namespace {
+
+// How near each other the points of a sliver lie that rounding to the grid leaves on a ring, in
+// grid units: each of two points moves, so twice kRoundingGu.
+constexpr std::int64_t kSliverGu = 2 * kRoundingGu;
 
 // Whether `piece` holds together only by a hair that rounding to the grid left: it falls apart
 // once it is shrunk by kRoundingGu, or a ring of it meets itself. std::nullopt when Clipper2 fails.
@@ -57,6 +62,110 @@ std::optional<Rings> JoinedWithoutHairs(const Rings& streets, const std::vector<
     return joined;
 }
 
+// Whether nothing is left of `piece` after shrinking it by kThinPieceShrinkM; std::nullopt when
+// Clipper2 fails.
+std::optional<bool> IsTooThin(const Rings& piece) {
+    const std::optional<Rings> shrunk =
+        OffsetRings(piece, -MetresToGu(kThinPieceShrinkM), OffsetJoin::Mitre);
+    if (!shrunk) {
+        return std::nullopt;
+    }
+    return shrunk->empty();
+}
+
+// Whether the loop `ring`, which may run either way round, is too thin to use, as IsTooThin says.
+std::optional<bool> IsThinLoop(Ring ring) {
+    if (ring.size() < 3) {
+        return true;
+    }
+    if (TwiceSignedArea(ring) < Int128(0)) {
+        std::ranges::reverse(ring);
+    }
+    return IsTooThin({std::move(ring)});
+}
+
+// Cuts off every loop of `ring` that is too thin to use and joins the rest of it at one point only.
+// Returns false when Clipper2 fails.
+bool CutOffThinLoops(Ring& ring) {
+    std::size_t first = 0;
+    std::size_t second = 1;
+    while (first + 1 < ring.size()) {
+        if (second >= ring.size()) {
+            ++first;
+            second = first + 1;
+            continue;
+        }
+        if (!(ring[first] == ring[second])) {
+            ++second;
+            continue;
+        }
+        // The ring passes this point twice, so it is two loops that meet there.
+        const auto from = ring.begin() + static_cast<std::ptrdiff_t>(first);
+        const auto to = ring.begin() + static_cast<std::ptrdiff_t>(second);
+        Ring loop(from, to);
+        Ring rest(ring.begin(), from);
+        rest.insert(rest.end(), to, ring.end());
+        const std::optional<bool> loopIsThin = IsThinLoop(loop);
+        const std::optional<bool> restIsThin = IsThinLoop(rest);
+        if (!loopIsThin || !restIsThin) {
+            return false;
+        }
+        if (*loopIsThin == *restIsThin) {
+            ++second;
+            continue;
+        }
+        ring = *loopIsThin ? std::move(rest) : std::move(loop);
+        first = 0;
+        second = 1;
+    }
+    return true;
+}
+
+// `ring` without the points that lie within kSliverGu of the one before them.
+Ring WithoutNearPoints(const Ring& ring) {
+    constexpr auto kNearSquareGu = static_cast<std::uint64_t>(kSliverGu * kSliverGu);
+    Ring kept;
+    for (const GridPoint& point : ring) {
+        if (kept.empty() || SquaredLength(kept.back(), point) > kNearSquareGu) {
+            kept.push_back(point);
+        }
+    }
+    while (kept.size() > 1 && SquaredLength(kept.back(), kept.front()) <= kNearSquareGu) {
+        kept.pop_back();
+    }
+    return kept;
+}
+
+// Mends the rings of `area` that aren't simple because rounding to the grid left a sliver on them,
+// as it can where the side of a street crosses the District's outline: a loop too thin to use is
+// cut off, and a ring that still meets itself loses the points that lie within kSliverGu of their
+// neighbours, if that makes it simple. An area of simple rings stays as it is. Returns false when
+// Clipper2 fails.
+bool MendRings(Rings& area) {
+    bool mended = false;
+    for (Ring& ring : area) {
+        // A sliver has points that near, and few rings do, so FindDefect, whose work grows with the
+        // square of the number of points, looks only at those.
+        if (WithoutNearPoints(ring).size() == ring.size() || !FindDefect(ring).has_value()) {
+            continue;
+        }
+        mended = true;
+        if (!CutOffThinLoops(ring)) {
+            return false;
+        }
+        if (FindDefect(ring).has_value()) {
+            Ring without = WithoutNearPoints(ring);
+            if (without.size() >= 3 && !FindDefect(without).has_value()) {
+                ring = std::move(without);
+            }
+        }
+    }
+    if (mended) {
+        TidyArea(area);
+    }
+    return true;
+}
+
 // The connected pieces of `outline` without `land`, except those too thin to use, tidied;
 // std::nullopt when Clipper2 fails.
 std::optional<std::vector<Rings>> PiecesBetween(const Rings& outline, const Rings& land) {
@@ -65,14 +174,13 @@ std::optional<std::vector<Rings>> PiecesBetween(const Rings& outline, const Ring
     if (!pieces) {
         return std::nullopt;
     }
-    const std::int64_t shrinkGu = MetresToGu(kThinPieceShrinkM);
     std::vector<Rings> kept;
     for (Rings& piece : *pieces) {
-        const std::optional<Rings> shrunk = OffsetRings(piece, -shrinkGu, OffsetJoin::Mitre);
-        if (!shrunk) {
+        const std::optional<bool> tooThin = IsTooThin(piece);
+        if (!tooThin) {
             return std::nullopt;
         }
-        if (shrunk->empty()) {
+        if (*tooThin) {
             continue;
         }
         // Where the District's outline and the streets' land met.
@@ -127,6 +235,11 @@ std::optional<std::vector<Rings>> FindBlocks(const Layout& layout, std::uint32_t
             if (!blocks) {
                 return std::nullopt;
             }
+        }
+    }
+    for (Rings& block : *blocks) {
+        if (!MendRings(block)) {
+            return std::nullopt;
         }
     }
     // BooleanAreas sorted the pieces by their outer rings, and dropping straight points can move

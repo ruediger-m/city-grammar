@@ -41,6 +41,10 @@ enum class StreamId : std::uint32_t {
     /// keyed by a TreeSite, the Lot or Block, the number of the tree and a TreeRoll that names the
     /// question.
     Trees = 10,
+    /// How the convex pieces of one side of new land are shared out among the District Kinds of a
+    /// later Phase: which way round the Centre the shares go, keyed by the Phase and the number of
+    /// the side's first piece.
+    LandShares = 11,
 };
 
 /// The odd 64-bit constant nearest 2^64 divided by the golden ratio. Adding it is SplitMix64's
