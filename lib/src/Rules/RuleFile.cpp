@@ -386,6 +386,7 @@ struct Entry {
 // A District Kind as the file writes it, with its values still unread.
 struct RawDistrictKind {
     std::string mName = {};
+    FilePosition mPosition = {};
     FilePosition mFirst = {};
     std::optional<Entry> mBasedOn = {};
     std::optional<Entry> mBelongs = {};
@@ -767,6 +768,7 @@ private:
 
     RawDistrictKind FindParts(const toml::key& districtKindKey, const toml::table& table) {
         RawDistrictKind districtKind{.mName = std::string(districtKindKey.str()),
+                                     .mPosition = PositionOf(districtKindKey),
                                      .mFirst = Earliest(table, PositionOf(districtKindKey))};
         const std::string& districtKindPath = districtKind.mName;
         const auto entry = [](const toml::key& key, const toml::node& node, std::string path) {
@@ -911,7 +913,7 @@ private:
             return std::nullopt;
         }
         const RawDistrictKind districtKind = base == &own ? own : Merge(own, *base);
-        DistrictKind read{.mName = districtKind.mName};
+        DistrictKind read{.mName = districtKind.mName, .mPosition = districtKind.mPosition};
         if (base != &own) {
             read.mBasedOn = base->mName;
         }
@@ -1379,7 +1381,7 @@ private:
         Technique technique;
         for (const auto& [key, node] : InFileOrder(*entry.mNode->as_table())) {
             const std::string path = Join(entry.mPath, key->str());
-            TechniqueValue value{.mKey = std::string(key->str())};
+            TechniqueValue value{.mKey = std::string(key->str()), .mPosition = PositionOf(*key)};
             if (key->str() == "leftover") {
                 value.mValue =
                     ReadCases<Value>(*node, path, scope,
