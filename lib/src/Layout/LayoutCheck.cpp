@@ -405,19 +405,13 @@ void CheckCornerLandOverlaps(const Layout& layout, Mistakes& mistakes) {
     }
 }
 
-// Twice `squareM` square metres in square grid units, as TwiceSignedArea gives an area.
-Int128 TwiceSquareGu(std::int64_t squareM) {
-    const std::int64_t metreGu = MetresToGu(1.0);
-    return Int128(2 * squareM) * Int128(metreGu) * Int128(metreGu);
-}
-
 // Whether the common area of `outline` and `area` is above kMaxBuildingOnLandSquareM, or Clipper2
 // failed, so the check can't show it isn't.
 bool CoversTooMuch(const Ring& outline, std::span<const Ring> area) {
     const std::optional<Rings> common =
         Boolean(BooleanOperation::Intersection, std::span(&outline, 1), area);
     return !common.has_value() ||
-           TwiceSignedArea(*common) > TwiceSquareGu(kMaxBuildingOnLandSquareM);
+           TwiceSignedArea(*common) > SquareMetresToTwiceArea(kMaxBuildingOnLandSquareM);
 }
 
 void CheckBuildingsOnOthersLand(const Layout& layout, Mistakes& mistakes) {
@@ -523,7 +517,7 @@ void CheckPhasesConnected(const Layout& layout, Mistakes& mistakes) {
 
 bool IsBlockTooLarge(std::span<const Ring> area) {
     // The holes run clockwise, so they count against the outer ring.
-    return TwiceSignedArea(area) > TwiceSquareGu(kMaxBlockSquareM);
+    return TwiceSignedArea(area) > SquareMetresToTwiceArea(kMaxBlockSquareM);
 }
 
 namespace {

@@ -68,12 +68,6 @@ bool CosineBeyond(const GridPoint& a, const GridPoint& c, std::int64_t above, st
     return strict ? left > right : left >= right;
 }
 
-// Twice `squareM` square metres in square grid units, as TwiceSignedArea gives an area.
-Int128 TwiceSquareGu(std::int64_t squareM) {
-    const std::int64_t metreGu = MetresToGu(1.0);
-    return Int128(2 * squareM) * Int128(metreGu) * Int128(metreGu);
-}
-
 // Whether every edge of `ring` lies within kLongestCornerEdgeGu along each grid axis.
 bool EdgesWithinLimit(const Ring& ring) {
     for (std::size_t i = 0; i < ring.size(); ++i) {
@@ -179,7 +173,8 @@ std::optional<SmallSquare> SmallSquareAt(const Outline& outline, std::size_t ind
                        .mArea = {first, at, second},
                        .mRest = Replaced(outline, index, first, second)};
     if (!IsSoundRing(square.mArea) || !IsSoundRing(square.mRest.mRing) ||
-        TwiceSignedArea(square.mRest.mRing) < TwiceSquareGu(kSmallSquareLeastRestSquareM)) {
+        TwiceSignedArea(square.mRest.mRing) <
+            SquareMetresToTwiceArea(kSmallSquareLeastRestSquareM)) {
         return std::nullopt;
     }
     const Direction middle = Normalised(corner.mToBefore.mEast + corner.mToAfter.mEast,
