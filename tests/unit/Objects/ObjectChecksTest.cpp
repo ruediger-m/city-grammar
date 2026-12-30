@@ -242,10 +242,11 @@ Layout CutCornerFootprint(double cutM) {
 }
 
 // The object of the only Footprint of `layout`, whose outline is convex: a roof 5 m up over its
-// outline, and eaves 0.35 m wide along each of its edges but `without`, mitred where they meet.
-// Its zero point is the grid's origin and its front looks south, so that the mesh is neither moved
-// nor turned.
-BuildingObject EavesAround(const Layout& layout, std::size_t without) {
+// outline, and eaves 0.35 m wide along each of its edges, mitred where they meet, but along edge
+// `narrower`, where they reach only `share` of the way out to the mitred ones, and are left out
+// where that is 0. Its zero point is the grid's origin and its front looks south, so that the mesh
+// is neither moved nor turned.
+BuildingObject EavesAround(const Layout& layout, std::size_t narrower, double share) {
     const double widthM = 0.35;
     const double upM = 5.0;
     std::vector<std::array<double, 2>> corners;
@@ -278,10 +279,17 @@ BuildingObject EavesAround(const Layout& layout, std::size_t without) {
     for (std::size_t i = 1; i + 1 < count; ++i) {
         AddFace(mesh, {at(corners[0]), at(corners[i]), at(corners[i + 1]), at(corners[i + 1])}, up);
     }
+    // The point `times` of the way from the corner `i` of the outline to the outer one there.
+    const auto outTo = [&](std::size_t i, double times) {
+        return at({corners[i][0] + (times * (outer[i][0] - corners[i][0])),
+                   corners[i][1] + (times * (outer[i][1] - corners[i][1]))});
+    };
     for (std::size_t i = 0; i < count; ++i) {
-        if (i != without) {
+        const double times = i == narrower ? share : 1.0;
+        if (times > 0.0) {
             const std::size_t next = (i + 1) % count;
-            AddFace(mesh, {at(corners[i]), at(corners[next]), at(outer[next]), at(outer[i])}, up);
+            AddFace(mesh, {at(corners[i]), at(corners[next]), outTo(next, times), outTo(i, times)},
+                    up);
         }
     }
     mesh.mParts.push_back({.mColour = 0,
@@ -437,11 +445,11 @@ TEST(ObjectChecks, FindsAShortEdgeWithoutEaves) {
     // Only the edge across the corner, 0.3 m long, is short.
     const Layout layout = CutCornerFootprint(0.3);
     std::size_t checked = 0;
-    EXPECT_EQ(ObjectChecks::EdgeFaultOf(layout, EavesAround(layout, 5), checked), "");
+    EXPECT_EQ(ObjectChecks::EdgeFaultOf(layout, EavesAround(layout, 3, 1.0), checked), "");
     EXPECT_EQ(checked, 1U);
-    EXPECT_NE(
-        ObjectChecks::EdgeFaultOf(layout, EavesAround(layout, 3), checked).find("nothing covers"),
-        std::string::npos);
+    EXPECT_NE(ObjectChecks::EdgeFaultOf(layout, EavesAround(layout, 3, 0.0), checked)
+                  .find("nothing covers"),
+              std::string::npos);
     EXPECT_EQ(checked, 2U);
 }
 
@@ -451,9 +459,20 @@ TEST(ObjectChecks, LooksOnlyAtEdgesShorterThanFourMetres) {
     ASSERT_EQ(2.0 * CityGrammar::Detail::kMostMitreReach * ObjectChecks::kWidestShippedEavesM, 4.0);
     std::size_t checked = 0;
     const Layout shorter = CutCornerFootprint(3.9);
-    EXPECT_NE(ObjectChecks::EdgeFaultOf(shorter, EavesAround(shorter, 3), checked), "");
+    EXPECT_NE(ObjectChecks::EdgeFaultOf(shorter, EavesAround(shorter, 3, 0.0), checked), "");
     EXPECT_EQ(checked, 1U);
     const Layout longer = CutCornerFootprint(4.1);
-    EXPECT_EQ(ObjectChecks::EdgeFaultOf(longer, EavesAround(longer, 3), checked), "");
+    EXPECT_EQ(ObjectChecks::EdgeFaultOf(longer, EavesAround(longer, 3, 0.0), checked), "");
     EXPECT_EQ(checked, 1U);
+}
+
+TEST(ObjectChecks, AsksForEavesOnAShortEdgeKEdgeShareOfTheWayOut) {
+    // The middle of the outer line of the strip on the edge across the corner lies 0.35 m out of
+    // it, so 2 % of the way are 7 mm, more than the millimetre that TopView::Covers allows.
+    ASSERT_EQ(ObjectChecks::kEdgeShare, 0.8);
+    const Layout layout = CutCornerFootprint(0.3);
+    std::size_t checked = 0;
+    EXPECT_EQ(ObjectChecks::EdgeFaultOf(layout, EavesAround(layout, 3, 0.82), checked), "");
+    EXPECT_NE(ObjectChecks::EdgeFaultOf(layout, EavesAround(layout, 3, 0.78), checked), "");
+    EXPECT_EQ(checked, 2U);
 }
