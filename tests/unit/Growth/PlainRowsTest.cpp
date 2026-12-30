@@ -850,11 +850,10 @@ TEST(PlainRows, GivesTheSameStreetsOnEverySystem) {
 
 // ---- Lots and buildings
 
-// The ticket asks that CheckLayout find no mistake here. The test reports the other numbers that
-// the ticket asks for, and none of them is checked. Before Placement pulled a rectangle back to its
-// Lot's edge, the garages of two neighbouring Lots on two of the pieces overlapped by a sliver
-// about 3.5 grid units wide along a Lot line at a slant to the grid.
-TEST(PlainRows, ReportsTheLotsAndBuildingsOfRandomPiecesOf2HectaresAndMore) {
+// The ticket asks that CheckLayout find no mistake here. The test also reports the other numbers
+// that the ticket asks for, without checking them. On two of the pieces, the garages of two
+// neighbouring Lots stand back to back along the line the Lots share, at a slant to the grid.
+TEST(PlainRows, HasNoLayoutMistakeOnRandomPiecesOf2HectaresAndMore) {
     const RuleFile& file = StreetPieces::FileOf(StreetPieces::kContemporary);
     std::size_t pieces = 0;
     std::size_t withMistakes = 0;
