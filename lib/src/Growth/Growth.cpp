@@ -2,6 +2,7 @@
 
 #include "Basics/Assert.hpp"
 #include "Basics/Logging.hpp"
+#include "Basics/Stop.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Int128.hpp"
@@ -410,7 +411,7 @@ std::optional<SizedSketch> PickSize(const GrowthValues& values, std::uint64_t se
     std::optional<SizedSketch> best;
     double bestOffM = 0.0;
     for (std::size_t size = 0; size <= sizes; ++size) {
-        if (size > 0 && stop != nullptr && stop->load(std::memory_order_relaxed)) {
+        if (size > 0 && IsStopped(stop)) {
             break;
         }
         const double factor = kSmallestSize + (static_cast<double>(size) * kSizeStep);

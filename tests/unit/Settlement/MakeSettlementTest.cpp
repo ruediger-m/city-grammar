@@ -1,0 +1,414 @@
+#include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
+#include "Layout/LayoutHash.hpp"
+#include "Rules/RuleFile.hpp"
+#include "Settlement/SettlementAccess.hpp"
+#include "fakes/FakeExecutors.hpp"
+#include "fakes/RecordingLogSink.hpp"
+
+#include <CityGrammar/Executor.hpp>
+#include <CityGrammar/Log.hpp>
+#include <CityGrammar/Plan.hpp>
+#include <CityGrammar/Result.hpp>
+#include <CityGrammar/RuleFiles.hpp>
+#include <CityGrammar/Settlement.hpp>
+#include <CityGrammar/SettlementSettings.hpp>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <fstream>
+#include <ios>
+#include <iostream>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <vector>
+
+// Making a Settlement with MakeSettlement: the four Settlements of the first Phase that the steps
+// can make, their Plans, the same Layout on 1 and on 8 threads, progress, stopping and errors.
+
+using CityGrammar::BuiltInRuleFile;
+using CityGrammar::ErrorCode;
+using CityGrammar::LogLevel;
+using CityGrammar::LogSource;
+using CityGrammar::MakePlan;
+using CityGrammar::MakeSettlement;
+using CityGrammar::PhaseSettings;
+using CityGrammar::Plan;
+using CityGrammar::Progress;
+using CityGrammar::Rank;
+using CityGrammar::Result;
+using CityGrammar::Settlement;
+using CityGrammar::SettlementPhase;
+using CityGrammar::SettlementSettings;
+using CityGrammar::Step;
+using CityGrammar::ThreadPool;
+using CityGrammar::Detail::BuildingPart;
+using CityGrammar::Detail::CheckLayout;
+using CityGrammar::Detail::Describe;
+using CityGrammar::Detail::Footprint;
+using CityGrammar::Detail::Layout;
+using CityGrammar::Detail::LayoutDifferences;
+using CityGrammar::Detail::LayoutMistake;
+using CityGrammar::Detail::LayoutOf;
+using CityGrammar::Testing::RecordingLogSink;
+using CityGrammar::Testing::StoppingExecutor;
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+// How soon a stopped Settlement comes back after the flag is set (#158).
+constexpr std::chrono::milliseconds kStopWithin{100};
+
+// How often a test measures that time before it counts as too long: a busy computer may hold up any
+// one run, but a stop that is really slow is slow every time.
+constexpr int kStopTries = 3;
+
+// One of the Settlements that the tests make, and what its Phase answers.
+struct Case {
+    std::string mName = {};
+    std::int64_t mMainBuildings = 0;
+    std::optional<std::string> mDistrictKind = std::nullopt;
+    Rank mRank = Rank::Village;
+    std::string mExpectedKind = {};
+};
+
+// A village of 20, without lanes, one of 150, with lanes, and a grown and a planned old town centre
+// of 130, both small towns because they have a market square.
+const std::array<Case, 4>& Cases() {
+    static const std::array<Case, 4> cases = {
+        Case{.mName = "village-20",
+             .mMainBuildings = 20,
+             .mRank = Rank::Village,
+             .mExpectedKind = "village"},
+        Case{.mName = "village-150",
+             .mMainBuildings = 150,
+             .mRank = Rank::Village,
+             .mExpectedKind = "village"},
+        Case{.mName = "grown-town-130",
+             .mMainBuildings = 130,
+             .mDistrictKind = "grown_town",
+             .mRank = Rank::SmallTown,
+             .mExpectedKind = "grown_town"},
+        Case{.mName = "planned-town-130",
+             .mMainBuildings = 130,
+             .mDistrictKind = "planned_town",
+             .mRank = Rank::SmallTown,
+             .mExpectedKind = "planned_town"},
+    };
+    return cases;
+}
+
+constexpr std::uint64_t kSeed = 1;
+
+SettlementSettings SettingsOf(const Case& theCase) {
+    return {.mSeed = kSeed,
+            .mBorough = false,
+            .mRegion = CityGrammar::Region::CentreAndSouth,
+            .mPhases = {PhaseSettings{.mEra = "Pre-industrial",
+                                      .mMainBuildings = theCase.mMainBuildings,
+                                      .mDistrictKind = theCase.mDistrictKind}}};
+}
+
+// The texts of the built-in Rule Files.
+const std::vector<std::string_view>& BuiltInTexts() {
+    static const std::vector<std::string_view> texts = [] {
+        std::vector<std::string_view> all;
+        for (const BuiltInRuleFile& file : CityGrammar::BuiltInRuleFiles()) {
+            all.push_back(file.mText);
+        }
+        return all;
+    }();
+    return texts;
+}
+
+// The Main Buildings among the Layout's Footprints.
+std::int64_t MainBuildingsOf(const Layout& layout) {
+    return static_cast<std::int64_t>(
+        std::ranges::count(layout.mFootprints, BuildingPart::MainBuilding, &Footprint::mPart));
+}
+
+// Writes the Plan as a PNG into the folder of the tests' pictures.
+void WritePng(const Plan& plan, const std::string& name) {
+    const CityGrammar::PlanImage image = CityGrammar::RasterisePlan(plan, 1600);
+    const Result<std::vector<std::uint8_t>> png = CityGrammar::EncodePng(image);
+    ASSERT_TRUE(png.has_value());
+    std::ofstream out(std::string(CITY_GRAMMAR_TEST_OUTPUT "/") + name, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(png->data()),
+              static_cast<std::streamsize>(png->size()));
+    EXPECT_TRUE(out.good());
+}
+
+// One call of the progress function.
+struct ProgressCall {
+    Progress mProgress = {};
+    std::thread::id mThread = {};
+
+    friend bool operator==(const ProgressCall&, const ProgressCall&) = default;
+};
+
+TEST(MakeSettlement, MakesEachOfTheFourSettlementsWithItsPhaseAndAPlan) {
+    ThreadPool pool(8);
+    for (const Case& theCase : Cases()) {
+        SCOPED_TRACE(theCase.mName);
+        RecordingLogSink sink;
+        Result<Settlement> made = MakeSettlement(SettingsOf(theCase), BuiltInTexts(), &pool, &sink);
+        ASSERT_TRUE(made.has_value()) << made.error().mMessage;
+        const Layout& layout = LayoutOf(*made);
+
+        ASSERT_EQ(made->Phases().size(), 1U);
+        const SettlementPhase& phase = made->Phases().front();
+        EXPECT_EQ(phase.mEra, "Pre-industrial");
+        EXPECT_EQ(phase.mRank, theCase.mRank);
+        EXPECT_EQ(phase.mDistrictKinds, std::vector<std::string>{theCase.mExpectedKind});
+        EXPECT_EQ(phase.mMainBuildingsAsked, theCase.mMainBuildings);
+        EXPECT_EQ(phase.mMainBuildingsMade, MainBuildingsOf(layout));
+        EXPECT_GT(phase.mMainBuildingsMade, 0);
+        EXPECT_EQ(layout.mPhases.front().mMainBuildingsMade, phase.mMainBuildingsMade);
+
+        for (const LayoutMistake& mistake : CheckLayout(layout)) {
+            ADD_FAILURE() << Describe(mistake);
+        }
+
+        const Plan plan = MakePlan(*made);
+        EXPECT_FALSE(plan.mShapes.empty());
+        EXPECT_TRUE(std::ranges::any_of(plan.mShapes, [](const CityGrammar::Shape& shape) {
+            return shape.mLayer == CityGrammar::PlanLayer::Buildings;
+        }));
+        EXPECT_TRUE(std::ranges::any_of(plan.mShapes, [](const CityGrammar::Shape& shape) {
+            return shape.mLayer == CityGrammar::PlanLayer::ScaleBar;
+        }));
+        ASSERT_NO_FATAL_FAILURE(WritePng(plan, std::format("settlement-{}.png", theCase.mName)));
+        std::cout << std::format("{}: {} of {} Main Buildings, {} Lots, {} Footprints\n",
+                                 theCase.mName, phase.mMainBuildingsMade, phase.mMainBuildingsAsked,
+                                 layout.mLots.size(), layout.mFootprints.size());
+    }
+}
+
+TEST(MakeSettlement, LogsOneInfoRecordAndOneDebugRecordForEachStep) {
+    RecordingLogSink sink;
+    const Result<Settlement> made =
+        MakeSettlement(SettingsOf(Cases()[0]), BuiltInTexts(), nullptr, &sink);
+    ASSERT_TRUE(made.has_value()) << made.error().mMessage;
+    std::vector<std::string> debug;
+    std::vector<std::string> info;
+    for (const RecordingLogSink::Record& record : sink.RecordsFrom(LogSource::Settlement)) {
+        if (record.mLevel == LogLevel::Info) {
+            info.push_back(record.mMessage);
+        }
+        if (record.mLevel == LogLevel::Debug &&
+            record.mMessage.find(" took ") != std::string::npos) {
+            debug.push_back(record.mMessage.substr(0, record.mMessage.find(" took ")));
+        }
+    }
+    ASSERT_EQ(info.size(), 1U);
+    EXPECT_TRUE(info.front().starts_with("Made a Settlement of the seed 1: ")) << info.front();
+    EXPECT_EQ(debug,
+              (std::vector<std::string>{"Growth", "Streets", "Blocks", "Lots", "Placement"}));
+    EXPECT_TRUE(sink.RecordsFrom(LogSource::Plan).empty());
+}
+
+// Check 7: the same settings give the same Layout with 1 and with 8 threads.
+TEST(MakeSettlement, MakesTheSameLayoutWithOneAndWithEightThreads) {
+    ThreadPool one(1);
+    ThreadPool eight(8);
+    for (const Case& theCase : Cases()) {
+        SCOPED_TRACE(theCase.mName);
+        const Result<Settlement> onOne =
+            MakeSettlement(SettingsOf(theCase), BuiltInTexts(), &one, nullptr);
+        const Result<Settlement> onEight =
+            MakeSettlement(SettingsOf(theCase), BuiltInTexts(), &eight, nullptr);
+        ASSERT_TRUE(onOne.has_value()) << onOne.error().mMessage;
+        ASSERT_TRUE(onEight.has_value()) << onEight.error().mMessage;
+        EXPECT_FALSE(LayoutOf(*onOne).mFootprints.empty());
+        for (const std::string& difference :
+             LayoutDifferences(LayoutOf(*onOne), LayoutOf(*onEight))) {
+            ADD_FAILURE() << difference;
+        }
+    }
+}
+
+TEST(MakeSettlement, TellsTheProgressOfEachStepOnTheCallingThread) {
+    std::vector<ProgressCall> calls;
+    const auto progress = [&calls](const Progress& heard) {
+        calls.push_back({.mProgress = heard, .mThread = std::this_thread::get_id()});
+    };
+    ThreadPool pool(4);
+    const Result<Settlement> made =
+        MakeSettlement(SettingsOf(Cases()[0]), BuiltInTexts(), &pool, nullptr, progress);
+    ASSERT_TRUE(made.has_value()) << made.error().mMessage;
+    std::vector<ProgressCall> expected;
+    for (const Step step :
+         {Step::Growth, Step::Streets, Step::Blocks, Step::Lots, Step::Placement}) {
+        expected.push_back(
+            {.mProgress = {.mStep = step, .mShare = 0.0}, .mThread = std::this_thread::get_id()});
+        expected.push_back(
+            {.mProgress = {.mStep = step, .mShare = 1.0}, .mThread = std::this_thread::get_id()});
+    }
+    EXPECT_EQ(calls, expected);
+}
+
+// For each call k of the progress function, a run that sets the flag in the k-th call comes back
+// stopped, and soon.
+TEST(MakeSettlement, StopsInEveryStepSoonAfterTheFlagIsSet) {
+    ThreadPool pool(8);
+    for (const Case& theCase : Cases()) {
+        SCOPED_TRACE(theCase.mName);
+        std::size_t calls = 0;
+        const auto count = [&calls](const Progress&) {
+            ++calls;
+        };
+        const Result<Settlement> whole =
+            MakeSettlement(SettingsOf(theCase), BuiltInTexts(), &pool, nullptr, count);
+        ASSERT_TRUE(whole.has_value()) << whole.error().mMessage;
+        ASSERT_GT(calls, 0U);
+        for (std::size_t k = 0; k < calls; ++k) {
+            SCOPED_TRACE(std::format("stopped in call {} of {}", k, calls));
+            Clock::duration shortest = Clock::duration::max();
+            for (int tries = 0; tries < kStopTries && shortest >= kStopWithin; ++tries) {
+                std::atomic<bool> stop = false;
+                std::size_t call = 0;
+                Clock::time_point stoppedAt;
+                const auto stopping = [&](const Progress&) {
+                    if (call == k) {
+                        stoppedAt = Clock::now();
+                        stop = true;
+                    }
+                    ++call;
+                };
+                const Result<Settlement> made = MakeSettlement(SettingsOf(theCase), BuiltInTexts(),
+                                                               &pool, nullptr, stopping, &stop);
+                shortest = std::min(shortest, Clock::now() - stoppedAt);
+                ASSERT_FALSE(made.has_value());
+                EXPECT_EQ(made.error().mCode, ErrorCode::Stopped);
+                EXPECT_EQ(call, k + 1) << "no step goes on to the next once stopped";
+            }
+            EXPECT_LT(shortest, kStopWithin);
+        }
+    }
+}
+
+// The flag set while an executor task runs: the tasks after it skip their work.
+TEST(MakeSettlement, StopsSoonWhenTheFlagIsSetDuringATask) {
+    const Case& theCase = Cases()[1];
+    std::atomic<bool> never = false;
+    StoppingExecutor counting(never, static_cast<std::size_t>(-1));
+    ASSERT_TRUE(
+        MakeSettlement(SettingsOf(theCase), BuiltInTexts(), &counting, nullptr).has_value());
+    const std::size_t tasks = counting.Tasks();
+    ASSERT_GT(tasks, 10U);
+    std::size_t checked = 0;
+    for (std::size_t stopAt = 0; stopAt < tasks; stopAt += tasks / 7) {
+        SCOPED_TRACE(std::format("stopped at task {} of {}", stopAt, tasks));
+        Clock::duration shortest = Clock::duration::max();
+        for (int tries = 0; tries < kStopTries && shortest >= kStopWithin; ++tries) {
+            std::atomic<bool> stop = false;
+            StoppingExecutor executor(stop, stopAt);
+            const Result<Settlement> made =
+                MakeSettlement(SettingsOf(theCase), BuiltInTexts(), &executor, nullptr, {}, &stop);
+            const Clock::time_point returned = Clock::now();
+            ASSERT_FALSE(made.has_value());
+            EXPECT_EQ(made.error().mCode, ErrorCode::Stopped);
+            const std::optional<Clock::time_point> stoppedAt = executor.StoppedAt();
+            ASSERT_TRUE(stoppedAt.has_value());
+            shortest = std::min(shortest, returned - *stoppedAt);
+        }
+        EXPECT_LT(shortest, kStopWithin);
+        ++checked;
+    }
+    EXPECT_GE(checked, 7U);
+}
+
+TEST(MakeSettlement, MakesNothingWhenStoppedBeforeItStarts) {
+    const std::atomic<bool> stop = true;
+    std::size_t calls = 0;
+    const auto count = [&calls](const Progress&) {
+        ++calls;
+    };
+    const Result<Settlement> made =
+        MakeSettlement(SettingsOf(Cases()[0]), BuiltInTexts(), nullptr, nullptr, count, &stop);
+    ASSERT_FALSE(made.has_value());
+    EXPECT_EQ(made.error().mCode, ErrorCode::Stopped);
+    EXPECT_EQ(calls, 0U);
+}
+
+TEST(MakeSettlement, ReturnsAMistakeInTheSettings) {
+    SettlementSettings settings = SettingsOf(Cases()[0]);
+    settings.mPhases.front().mMainBuildings = 19;
+    const Result<Settlement> tooFew = MakeSettlement(settings, BuiltInTexts(), nullptr, nullptr);
+    ASSERT_FALSE(tooFew.has_value());
+    EXPECT_EQ(tooFew.error().mCode, ErrorCode::OutOfRange);
+    EXPECT_FALSE(tooFew.error().mKeyPath.empty()) << tooFew.error().mMessage;
+
+    settings = SettingsOf(Cases()[0]);
+    settings.mPhases.front().mEra = "Baroque";
+    const Result<Settlement> noEra = MakeSettlement(settings, BuiltInTexts(), nullptr, nullptr);
+    ASSERT_FALSE(noEra.has_value());
+    EXPECT_EQ(noEra.error().mCode, ErrorCode::OutOfRange);
+    EXPECT_EQ(noEra.error().mKeyPath, "phases[0].era");
+}
+
+TEST(MakeSettlement, ReturnsThatOnlyOnePhaseCanBeMadeYet) {
+    SettlementSettings settings = SettingsOf(Cases()[0]);
+    settings.mPhases.push_back({.mEra = "Gründerzeit", .mMainBuildings = 100});
+    const Result<Settlement> made = MakeSettlement(settings, BuiltInTexts(), nullptr, nullptr);
+    ASSERT_FALSE(made.has_value());
+    EXPECT_EQ(made.error().mCode, ErrorCode::OutOfRange);
+    EXPECT_EQ(made.error().mKeyPath, "phases");
+    EXPECT_EQ(made.error().mMessage,
+              "The settings have 2 Phases, but only one Phase can be made yet");
+}
+
+TEST(MakeSettlement, ReturnsTheMistakeOfABrokenRuleFileWithItsLine) {
+    const std::span<const BuiltInRuleFile> builtIn = CityGrammar::BuiltInRuleFiles();
+    ASSERT_FALSE(builtIn.empty());
+    const std::string broken = std::string(builtIn.back().mText) + "\n[village\n";
+    std::vector<std::string_view> texts;
+    for (const BuiltInRuleFile& file : builtIn.first(builtIn.size() - 1)) {
+        texts.push_back(file.mText);
+    }
+    texts.emplace_back(broken);
+    const Result<CityGrammar::Detail::RuleFile> read = CityGrammar::Detail::ReadRuleFile(broken);
+    ASSERT_FALSE(read.has_value());
+
+    const Result<Settlement> made = MakeSettlement(SettingsOf(Cases()[0]), texts, nullptr, nullptr);
+    ASSERT_FALSE(made.has_value());
+    EXPECT_EQ(made.error().mCode, ErrorCode::RuleFileInvalid);
+    EXPECT_GT(made.error().mLine, 0);
+    EXPECT_EQ(made.error().mLine, read.error().mLine);
+    EXPECT_EQ(made.error().mColumn, read.error().mColumn);
+    EXPECT_EQ(made.error().mMessage,
+              std::format("Rule File {}: {}", texts.size() - 1, read.error().mMessage));
+}
+
+TEST(MakeSettlement, ASettlementMovedFromHasNoPhases) {
+    Result<Settlement> made =
+        MakeSettlement(SettingsOf(Cases()[0]), BuiltInTexts(), nullptr, nullptr);
+    ASSERT_TRUE(made.has_value()) << made.error().mMessage;
+    const Settlement moved = std::move(made).value();
+    EXPECT_EQ(moved.Phases().size(), 1U);
+    // NOLINTNEXTLINE(bugprone-use-after-move): reading what is left is what the test shows
+    EXPECT_TRUE(made->Phases().empty());
+}
+
+TEST(Step, ToStringNamesTheStep) {
+    EXPECT_EQ(CityGrammar::ToString(Step::Growth), "Growth");
+    EXPECT_EQ(CityGrammar::ToString(Step::Streets), "Streets");
+    EXPECT_EQ(CityGrammar::ToString(Step::Blocks), "Blocks");
+    EXPECT_EQ(CityGrammar::ToString(Step::Lots), "Lots");
+    EXPECT_EQ(CityGrammar::ToString(Step::Placement), "Placement");
+    EXPECT_EQ(CityGrammar::ToString(static_cast<Step>(9)), "Unknown");
+}
+
+} // namespace
