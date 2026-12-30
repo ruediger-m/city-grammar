@@ -16,6 +16,14 @@ name: Agent — Implement A Ticket
 #   which starts agent-review.yml. The reviewer marks the PR ready once its
 #   verdict is posted. The merge stays a human's.
 #
+#   GitHub starts no `pull_request` workflow while the pull request conflicts
+#   with its base, and says so nowhere. That happens when something else is
+#   merged while the agent builds. So after the label is on, the run asks
+#   GitHub whether the two conflict. If they do, or GitHub gives no answer, the
+#   run goes red, the ticket gets `agent:blocked`, and its comment says what to
+#   do: resolve the conflict, then take `agent:review` off and put it back on.
+#   Only putting it on starts a review, not a push.
+#
 #   Every run pushes to a branch of its own, `agent/issue-<n>-<run id>`. A
 #   retry never pushes onto the branch an earlier run left behind, so nothing
 #   is there to reject the push and no run's work is lost. Two runs on one
@@ -276,6 +284,39 @@ jobs:
           # a chain that stopped says nothing.
           gh pr edit "$PR_URL" --add-label "agent:review"
 
+      - name: Check that the review can start
+        # See WHAT IT DOES. This comes after the label, so that a merge just
+        # before the label is noticed too. It asks GitHub instead of trying the
+        # merge with git: GitHub's answer is the one that decides, and a merge
+        # here could run a merge driver that the agent set up.
+        id: mergeable
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+        run: |
+          set -euo pipefail
+          # GitHub works it out in the background and says UNKNOWN until then.
+          # A call that fails counts as UNKNOWN too. Two minutes at most.
+          for attempt in {1..12}; do
+            state="$(gh pr view "$PR_URL" --json mergeable --jq .mergeable)" || state=UNKNOWN
+            echo "Attempt $attempt: $state"
+            case "$state" in MERGEABLE | CONFLICTING) break ;; esac
+            [ "$attempt" -eq 12 ] || sleep 10
+          done
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+
+          case "$state" in
+            MERGEABLE) ;;
+            CONFLICTING)
+              echo "::error::The pull request conflicts with its base, so GitHub started no review."
+              exit 1
+              ;;
+            *)
+              echo "::error::GitHub did not say whether the pull request conflicts with its base, so the review may not have started."
+              exit 1
+              ;;
+          esac
+
       - name: Mark blocked on failure
         if: failure()
         env:
@@ -288,12 +329,19 @@ jobs:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           JOB_STATUS: ${{ job.status }}
           PR_URL: ${{ steps.pr.outputs.url }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          # Empty when the run did not get as far as asking.
+          MERGEABLE: ${{ steps.mergeable.outputs.state }}
         run: |
           where=""
           [ -n "$PR_URL" ] && where=" Pull request: ${PR_URL}, from \`${BRANCH}\`."
           retry=""
           if [ "$JOB_STATUS" = "failure" ]; then
-            if [ -n "$PR_URL" ]; then
+            if [ "$MERGEABLE" = "CONFLICTING" ]; then
+              retry=" The pull request conflicts with \`${DEFAULT_BRANCH}\`, so no review started. Resolve the conflict on its branch, then take \`agent:review\` off the pull request and put it back on."
+            elif [ -n "$MERGEABLE" ]; then
+              retry=" GitHub did not say whether the pull request conflicts with \`${DEFAULT_BRANCH}\`. If it does, no review started: resolve the conflict on its branch, then take \`agent:review\` off the pull request and put it back on."
+            elif [ -n "$PR_URL" ]; then
               # The pull request exists. Only the hand-off failed, so a new
               # implement run would build a second pull request.
               retry=" The pull request was not handed to the reviewer. Add \`agent:review\` to it to have it reviewed."
