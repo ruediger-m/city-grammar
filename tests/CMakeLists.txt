@@ -152,7 +152,10 @@ add_executable(
     unit/Rules/Utf8Test.cpp
     unit/Settlement/AmenitiesTest.cpp
     unit/Settlement/ExampleSettlementsTest.cpp
+    unit/Settlement/HostQuestionsTest.cpp
+    unit/Settlement/HostSettlements.hpp
     unit/Settlement/MakeSettlementTest.cpp
+    unit/Settlement/WhatIsHereAgreesTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
     unit/SpaceVectors.hpp
     unit/SvgTest.cpp
@@ -198,6 +201,8 @@ target_include_directories(
 )
 set_source_files_properties(
     unit/Settlement/ExampleSettlementsTest.cpp
+    unit/Settlement/HostQuestionsTest.cpp
+    unit/Settlement/HostSettlements.hpp
     PROPERTIES
         COMPILE_DEFINITIONS
             "TOML_HEADER_ONLY=0;TOML_EXCEPTIONS=0;TOML_ENABLE_FORMATTERS=0;TOML_MAX_NESTED_VALUES=32"

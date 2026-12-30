@@ -64,6 +64,8 @@ PUBLIC_HEADERS = {
     "Settlement.hpp": "Settlement",
     "SettlementFile.hpp": "SettlementFile",
     "SettlementSettings.hpp": "Basics",
+    "Sliders.hpp": "Rules",
+    "WhatIsHere.hpp": "Settlement",
 }
 
 # The folders of the programs on top of the library.
