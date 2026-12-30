@@ -510,8 +510,9 @@ TEST(HostQuestions, SaysHowLongItTakesToDescribeABuildingWithThreeRuleFiles) {
 TEST(HostQuestions, SaysWhichTextHasAMistakeWithItsLineColumnAndKeyPath) {
     ASSERT_TRUE(HostSettlements::Village());
     const Settlement& village = *HostSettlements::Village();
+    // The number itself goes into a comment, because tuning changes it.
     const std::string broken =
-        Replaced("main_buildings_per_100_m = 5.3", "main_buildings_per_100_m = \"many\"");
+        Replaced("main_buildings_per_100_m = ", "main_buildings_per_100_m = \"many\" # ");
     const std::vector<std::string_view> texts = WithPreIndustrial(broken);
     const std::uint32_t file = PlaceOf(ShippedText(kEra));
     const Result<AboutBuilding> building = DescribeBuilding(village, 0, texts);
