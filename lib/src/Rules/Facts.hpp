@@ -130,6 +130,10 @@ enum class RoofKind : std::uint8_t {
 /// The word of the fact `rank` for `rank`, such as "small_town".
 [[nodiscard]] std::string_view RankWord(Rank rank) noexcept;
 
+/// The Rank whose word of the fact `rank` is `word`, such as Rank::SmallTown for "small_town", or
+/// std::nullopt for a word that is none of them.
+[[nodiscard]] std::optional<Rank> RankOfWord(std::string_view word) noexcept;
+
 /// The words of the fact `region`, such as "north", in the order of Region.
 [[nodiscard]] std::span<const std::string_view> RegionWords() noexcept;
 

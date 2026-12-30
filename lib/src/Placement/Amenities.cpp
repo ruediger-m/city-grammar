@@ -63,14 +63,6 @@ std::optional<KindOf> FindKind(std::span<const RuleFile> files, const District& 
     return std::nullopt;
 }
 
-// The Rank whose word is `word`, or a village for a word that isn't one, which CheckLayout's data
-// checks don't rule out.
-Rank RankOf(std::string_view word) {
-    const std::span<const std::string_view> words = RankWords();
-    const auto found = std::ranges::find(words, word);
-    return found == words.end() ? Rank::Village : static_cast<Rank>(found - words.begin());
-}
-
 // The index of the first District of Phase `phase`, if there is one.
 std::optional<std::uint32_t> FirstDistrictOf(const Layout& layout, std::uint32_t phase) {
     for (std::size_t i = 0; i < layout.mDistricts.size(); ++i) {
@@ -154,9 +146,11 @@ public:
             settlementMainBuildings += static_cast<double>(layout.mPhases[i].mMainBuildingsAsked);
         }
         const Phase& thePhase = layout.mPhases[phase];
-        mFacts = EverywhereFacts(RankOf(thePhase.mRank), settings.mRegion,
-                                 static_cast<double>(thePhase.mMainBuildingsAsked),
-                                 settlementMainBuildings);
+        // A Rank that is no word of the fact counts as a village: CheckLayout's data checks don't
+        // rule it out.
+        mFacts = EverywhereFacts(
+            RankOfWord(thePhase.mRank).value_or(Rank::Village), settings.mRegion,
+            static_cast<double>(thePhase.mMainBuildingsAsked), settlementMainBuildings);
         mSettlementMainBuildings = settlementMainBuildings;
     }
 
