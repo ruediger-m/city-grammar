@@ -165,7 +165,7 @@ jobs:
       - name: Set up the machine
         # Node for the factory's scripts, Claude Code, the C++ libraries, and one build with
         # every check, so the agent starts from a tree that passes.
-        timeout-minutes: 15
+        timeout-minutes: 25
         uses: ./.github/actions/factory-setup
 
       - name: Open the branch
