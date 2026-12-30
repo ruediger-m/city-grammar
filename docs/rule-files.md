@@ -29,6 +29,24 @@ What the program carries out today: it grows the first **Phase** of a Settlement
 3. Change it to `roof_pitch = 0.7`.
 4. Make a Settlement that starts as a town. Its houses now have flatter roofs: 0.7 m of rise for each metre, instead of 1.2 m.
 
+## Start from a file that ships, and check yours
+
+The command-line tool `city-grammar` gives you a Rule File to start from, and checks yours. `city-grammar rules` lists the Eras whose Rule Files ship. `city-grammar rules gruenderzeit` prints the Gründerzeit Rule File, byte for byte, so you can save it under a name of your own and change it:
+
+```
+city-grammar rules gruenderzeit > my_era.toml
+```
+
+Windows PowerShell 5.1, the one that comes with Windows, writes the file in another encoding with `>`, and `check` then finds a mistake at line 1, column 1. There, let `cmd` write it:
+
+```
+cmd /c "city-grammar rules gruenderzeit > my_era.toml"
+```
+
+The Era may be written as in the file, such as `Gründerzeit`, or as its file name without the ending, in capital or small letters.
+
+`city-grammar check my_era.toml` reads your file and says whether a Settlement can be made with it. It looks at the language first, then at whether each District Kind has what the program needs, such as `streets` and `lots` with a technique and its values, `storeys`, and a rule `Lot`. When all is well, it prints one line with the Era and its District Kinds. Otherwise it prints the first mistake with its line, its column and its key, as `my_era.toml:12:5: village.lots.width: ...`, as [the mistakes people make most](#the-mistakes-people-make-most) shows. It works out no values: a mistake that only comes up with certain facts still shows when a Settlement is made, with `city-grammar generate --rules my_era.toml`.
+
 ## How a file is built up
 
 A Rule File has three parts, in this order:

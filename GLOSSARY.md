@@ -70,6 +70,10 @@ _Avoid_: Plot, parcel, site
 A **Lot** at a corner of a **Block**, where its street front turns by more than 45° towards the Block within 9 m. It takes a stretch of the front on both sides of the corner, so that a house fits there rather than slivers. A cut-off or rounded corner is one corner; an inward turn is none. The fact `lot.corner` of Placement is wider: it holds for every Lot whose own street front turns by more than 45°, also inwards and over more than 9 m.
 _Avoid_: End lot, corner plot
 
+**Corner land**:
+What a corner of a **Block** of a later **Phase** loses to the street, and belongs to the land of the streets from then on, so that the houses beside it face it. Where a Block is sharply pointed, it ends in a small square with two trees; its other corners that turn by more than 45° are cut off straight, so that the **Lots** still see one corner there. The small square is no **Amenity** and no **Open land**, but the **Plan** shows it in the colour of a square.
+_Avoid_: Square (on its own), plaza, chamfer, bevel
+
 **Short side**:
 A side of a **Block**'s street front, between two corners, whose direction turns away from that of the Block's longest side by more than about 53°. It is decided by direction, not by length, and a Block whose front has fewer than four sides has none. The technique `strips` ends its **Lots** there after `short_side_depth`, and gives it none where that is 0.
 _Avoid_: End side, narrow side

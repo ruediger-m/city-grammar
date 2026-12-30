@@ -57,4 +57,8 @@ double TwiceAreaToSquareMetres(const Int128& twiceAreaSquareGu) noexcept {
     return ToDouble(twiceAreaSquareGu) / kTwiceSquareGuPerSquareMetre;
 }
 
+Int128 SquareMetresToTwiceArea(std::int64_t squareM) noexcept {
+    return Int128(2 * squareM) * Int128(kGridUnitsPerMetre) * Int128(kGridUnitsPerMetre);
+}
+
 } // namespace CityGrammar::Detail

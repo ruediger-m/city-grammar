@@ -813,5 +813,5 @@ TEST(PhaseAmenities, CountsTwoCemeteriesSideBySideAsTwo) {
 
 TEST(PhaseAmenities, GivesTheSameLayoutOnEverySystem) {
     // Pinned: a change here means the Amenities of a later Phase moved, in every build alike.
-    EXPECT_EQ(CityGrammar::Detail::HashLayout(BigGrid(300.0, 11)), 12715203954045625547ULL);
+    EXPECT_EQ(CityGrammar::Detail::HashLayout(BigGrid(300.0, 11)), 2581334347610877958ULL);
 }

@@ -17,6 +17,7 @@ target_sources(
         src/Basics/RunTasks.hpp
         src/Basics/Stop.hpp
         src/Basics/ThreadPool.cpp
+        src/Blocks/BlockCorners.cpp
         src/Blocks/Blocks.cpp
         src/Blocks/Blocks.hpp
         src/Buildings/BuildingMesh.cpp
@@ -174,6 +175,7 @@ target_sources(
         src/Rules/BuildingValues.cpp
         src/Rules/BuildingValues.hpp
         src/Rules/CaseValues.hpp
+        src/Rules/CheckRuleFile.cpp
         src/Rules/CompleteRuleFile.cpp
         src/Rules/CompleteRuleFile.hpp
         src/Rules/Colours.cpp

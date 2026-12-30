@@ -7,7 +7,7 @@
 # Each text goes in as a list of bytes, not as a string literal: a compiler turns the line ends of
 # a string literal into its own, and Visual Studio limits how long one may be. So the text stays the
 # file's, byte for byte. Each file's Era is its line `era = "..."`, which ReadRuleFile then also
-# reads.
+# reads. Its file name without the ending, such as gruenderzeit, is how a host may name it too.
 
 if(NOT DEFINED OUTPUT)
     message(FATAL_ERROR "EmbedRuleFiles.cmake needs OUTPUT, the C++ file to write")
@@ -44,13 +44,19 @@ foreach(file IN LISTS FILES)
     bytes_of("${hex}" textBytes)
     bytes_of("${eraHex}" eraBytes)
     cmake_path(GET file FILENAME name)
+    # The file name goes in as a string literal, so it may only hold the letters that one keeps.
+    cmake_path(GET file STEM stem)
+    if(NOT stem MATCHES "^[a-z0-9_]+$")
+        message(FATAL_ERROR "${file}: a Rule File's name has only small letters, digits and _")
+    endif()
     string(APPEND arrays
         "// ${name}\n"
         "constexpr std::array<char, ${eraSize}> kEra${index} = {\n    ${eraBytes}\n};\n"
         "constexpr std::array<char, ${size}> kText${index} = {\n    ${textBytes}\n};\n\n")
     string(APPEND entries
         "    BuiltInRuleFile{.mEra = std::string_view(kEra${index}.data(), kEra${index}.size()),\n"
-        "                    .mText = std::string_view(kText${index}.data(), kText${index}.size())},\n")
+        "                    .mText = std::string_view(kText${index}.data(), kText${index}.size()),\n"
+        "                    .mFileName = \"${stem}\"},\n")
     math(EXPR index "${index} + 1")
 endforeach()
 

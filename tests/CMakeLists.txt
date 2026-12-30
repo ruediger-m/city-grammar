@@ -9,6 +9,8 @@ add_executable(
     fakes/RecordingLogSink.hpp
     unit/AssertTest.cpp
     unit/Blocks/BentNet.hpp
+    unit/Blocks/BlockCornersPiecesTest.cpp
+    unit/Blocks/BlockCornersTest.cpp
     unit/Blocks/BlocksTest.cpp
     unit/Buildings/BuildingMeshTest.cpp
     unit/Buildings/ExampleBuildings.hpp
@@ -140,6 +142,7 @@ add_executable(
     unit/Rules/BuildingLookTest.cpp
     unit/Rules/BuildingValuesTest.cpp
     unit/Rules/BuiltInRuleFilesTest.cpp
+    unit/Rules/CheckRuleFileTest.cpp
     unit/Rules/ColoursTest.cpp
     unit/Rules/CompleteRuleFileTest.cpp
     unit/Rules/ContemporaryRuleFileTest.cpp
@@ -274,12 +277,21 @@ foreach(
     generate-bad-phase
     generate-plan-not-written
     generate-unknown-plan-ending
+    generate-save-open
+    generate-open-mistakes
+    generate-save-no-folder
+    rules
+    rules-unknown
+    check-accepts
+    check-mistakes
+    umlaut-paths
 )
     add_test(
         NAME cli.${case}
         COMMAND
             "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:city-grammar-cli> -DVERSION=${PROJECT_VERSION}
-            -DCASE=${case} -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli -P
+            -DCASE=${case} -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli
+            -DRULES=${PROJECT_SOURCE_DIR}/rules -DTEST_RULES=${CMAKE_CURRENT_SOURCE_DIR}/rules -P
             "${CMAKE_CURRENT_SOURCE_DIR}/cli/CheckTool.cmake"
     )
 endforeach()

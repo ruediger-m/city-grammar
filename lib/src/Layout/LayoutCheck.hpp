@@ -39,6 +39,7 @@ enum class LayoutElement : std::uint8_t {
     Water,
     /// The Centre, Layout::mCentre, which is no list: its index is always 0.
     Centre,
+    CornerLand,
 };
 
 /// An element of a Layout: its kind and its index in its list.
@@ -133,6 +134,8 @@ struct LayoutMistake {
         DistrictApart,
         /// Block mFirst is larger than kMaxBlockSquareM.
         BlockTooLarge,
+        /// Corner land mFirst and Block mSecond overlap by more than rounding to the grid explains.
+        CornerLandOverlapsBlock,
 
         // Found by CheckOlderPhasesKept, which compares two Layouts.
 
@@ -187,33 +190,33 @@ inline constexpr std::int64_t kMaxBlockSquareM = 50'000;
 /// Every mistake CheckLayout finds in `layout`, sorted by kind and then by the elements they name,
 /// each once; empty when there is none. The checks:
 /// - The data: every LayoutMistake::Kind before BuildingsOverlap. When there are any of these, it
-///   returns them alone, since the geometry functions need sound input. The rings of open land
-///   and of water are checked as those of a Block, and the points of a wall line, a tree, a
-///   footpath and the Centre against the grid limit. A footpath's centre line and half width are
-///   checked as a street's, but its land needn't fit within the grid limit, since no geometry check
-///   uses it.
+///   returns them alone, since the geometry functions need sound input. The rings of open land,
+///   of water and of Corner land are checked as those of a Block, and the points of a wall line, a
+///   tree, a footpath and the Centre against the grid limit. A footpath's centre line and half
+///   width are checked as a street's, but its land needn't fit within the grid limit, since no
+///   geometry check uses it.
 /// - Buildings overlap: two Footprints whose common area keeps something after it has been shrunk
 ///   by kRoundingGu from every side. Neighbours may share a wall. Along a wall that runs along a
 ///   grid axis, an overlap of up to 4 grid units passes and one of 5 is a mistake. Along a slanted
 ///   wall, rounding moves this limit: in trials it lay between 2.6 and 7.2 grid units, so an
 ///   overlap of 1 cm is always found.
 /// - A Lot doesn't reach a street: less than kMinStreetFrontM of its edge lies within
-///   kStreetReachGu of the land of the streets (StreetLand). Along an edge that runs along a grid
-///   axis, a gap of 3 grid units passes and one of 4 is a mistake. Along a slanted edge, rounding
-///   moves this limit: in trials it lay between 2.2 and 4.3 grid units. The length is estimated as
-///   half the perimeter of the part of the Lot within that reach, which adds the width of that
-///   part: a front up to 4 grid units shorter than kMinStreetFrontM passes, and up to 6 in trials
-///   with slanted edges. The Lot of an Amenity that takes the whole Block of an Amenity
-///   (Lot::mAmenity and Block::mAmenity, with the same mArea), such as a churchyard on the green,
-///   needn't reach one: it is reached across the open land around it. A Lot that takes only a part
-///   of such a Block, such as a town hall on its market square, has to.
+///   kStreetReachGu of the land of the streets (StreetLandOf, Corner land included). Along an edge
+///   that runs along a grid axis, a gap of 3 grid units passes and one of 4 is a mistake. Along a
+///   slanted edge, rounding moves this limit: in trials it lay between 2.2 and 4.3 grid units. The
+///   length is estimated as half the perimeter of the part of the Lot within that reach, which adds
+///   the width of that part: a front up to 4 grid units shorter than kMinStreetFrontM passes, and
+///   up to 6 in trials with slanted edges. The Lot of an Amenity that takes the whole Block of an
+///   Amenity (Lot::mAmenity and Block::mAmenity, with the same mArea), such as a churchyard on the
+///   green, needn't reach one: it is reached across the open land around it. A Lot that takes only
+///   a part of such a Block, such as a town hall on its market square, has to.
 /// - The streets don't connect: they don't form one network through the points their centre lines
 ///   share, or two centre lines cross or touch without such a point.
 /// - A Footprint reaches outside its Lot: the part of it outside the Lot keeps something after it
 ///   has been shrunk by kRoundingGu from every side, as for buildings that overlap. Along a wall
 ///   that runs along a grid axis, 4 grid units outside pass and 5 are a mistake.
 /// - A building stands on a street or on older land: the common area of a Footprint with the land
-///   of the streets (StreetLand), or with a District that an older Phase made than its own
+///   of the streets (StreetLandOf), or with a District that an older Phase made than its own
 ///   District's, is above kMaxBuildingOnLandSquareM. Older means a smaller index in
 ///   Layout::mPhases. The areas are compared exactly, as twice square grid units (ADR 0001).
 /// - Lots overlap, or Blocks overlap: as for buildings that overlap.
@@ -225,18 +228,20 @@ inline constexpr std::int64_t kMaxBlockSquareM = 50'000;
 ///   runs along a grid axis, a gap of 2 grid units passes and one of 3 is a mistake.
 /// - A Block is too large: its area, less its holes, is above kMaxBlockSquareM, compared exactly.
 ///   That holds for a Block with an Amenity too.
+/// - Corner land overlaps a Block: as for buildings that overlap.
 /// When Clipper2 fails, which on the grid is our bug (Geometry/Clipper.hpp), the check couldn't
 /// show the elements sound, so it reports the mistake it was looking for.
 [[nodiscard]] std::vector<LayoutMistake> CheckLayout(const Layout& layout) noexcept;
 
 /// Every element of `before` that `after` doesn't keep, sorted by kind and then by element, as
-/// CheckLayout sorts them; empty when `after` keeps them all. It compares list by list, the Phases
-/// and the Centre included: the element at each index of `before` has to be equal to the one at
-/// the same index of `after`. It is ElementChanged when it isn't, and ElementMissing when `after`
-/// has no element at that index. Elements that `after` adds at the end of a list are no mistake,
-/// since a later Phase adds what it makes there (ADR 0005). It doesn't throw, but isn't noexcept:
-/// comparing a Lot compares the std::variant of its kept Choices, which the standard library does
-/// through std::get, so clang-tidy's bugprone-exception-escape can't show that nothing escapes.
+/// CheckLayout sorts them; empty when `after` keeps them all. It compares list by list, the Phases,
+/// the Centre and the Corner land included: the element at each index of `before` has to be equal
+/// to the one at the same index of `after`. It is ElementChanged when it isn't, and ElementMissing
+/// when `after` has no element at that index. Elements that `after` adds at the end of a list are
+/// no mistake, since a later Phase adds what it makes there (ADR 0005). It doesn't throw, but isn't
+/// noexcept: comparing a Lot compares the std::variant of its kept Choices, which the standard
+/// library does through std::get, so clang-tidy's bugprone-exception-escape can't show that nothing
+/// escapes.
 [[nodiscard]] std::vector<LayoutMistake> CheckOlderPhasesKept(const Layout& before,
                                                               const Layout& after);
 

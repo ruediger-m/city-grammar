@@ -23,6 +23,7 @@ using CityGrammar::Detail::Block;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::CheckOlderPhasesKept;
+using CityGrammar::Detail::CornerLandKind;
 using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
@@ -423,6 +424,17 @@ TEST(LayoutCheck, FindsWaterWhoseRingIsNotSimpleOrNotCanonical) {
                                        "water 0 has rings that aren't canonical"}));
 }
 
+TEST(LayoutCheck, FindsCornerLandWhoseRingIsNotSimpleOrNotCanonical) {
+    Layout layout = Example();
+    // In the street south-west of Block 0: a bow tie, and a triangle clockwise.
+    layout.mCornerLand.push_back(
+        {.mKind = CornerLandKind::CutOff, .mArea = {{AtM(1, 1), AtM(5, 1), AtM(1, 5), AtM(5, 5)}}});
+    layout.mCornerLand.push_back(
+        {.mKind = CornerLandKind::SmallSquare, .mArea = {{AtM(1, 1), AtM(1, 5), AtM(5, 1)}}});
+    EXPECT_EQ(Mistakes(layout), (Lines{"Corner land 0 has a ring that isn't simple",
+                                       "Corner land 1 has rings that aren't canonical"}));
+}
+
 TEST(LayoutCheck, FindsATreeOrAFootpathWithAPointOutsideTheGridLimit) {
     Layout layout = Example();
     layout.mTrees[1].mPlace.mNorth = -kGridLimitGu - 1;
@@ -767,6 +779,34 @@ TEST(LayoutCheck, FindsStreetsThatCrossOrRunAlongEachOther) {
                      "Footprint 4 covers more than 1 m² of the land of the streets"}));
 }
 
+TEST(LayoutCheck, FindsCornerLandThatOverlapsABlockAndCountsItAsLandOfTheStreets) {
+    Layout layout = Example();
+    // In the street south-west of Block 0, and then cut off its corner, under a building.
+    layout.mCornerLand.push_back(
+        {.mKind = CornerLandKind::CutOff, .mArea = {{AtM(1, 1), AtM(5, 1), AtM(1, 5)}}});
+    EXPECT_EQ(Mistakes(layout), Lines{});
+    layout.mCornerLand.push_back(
+        {.mKind = CornerLandKind::CutOff, .mArea = {{AtM(6, 6), AtM(16, 6), AtM(6, 16)}}});
+    EXPECT_EQ(Mistakes(layout),
+              (Lines{"Footprint 0 covers more than 1 m² of the land of the streets",
+                     "Corner land 1 and Block 0 overlap"}));
+}
+
+TEST(LayoutCheck, LetsCornerLandOverlapABlockByFourGridUnitsAlongAStraightEdge) {
+    // Along the south edge of Block 1, in the street, then moved north into the Block.
+    for (const std::int64_t intoGu : {0, 4, 5}) {
+        SCOPED_TRACE(intoGu);
+        Layout layout = Example();
+        Ring land = RectangleM(20, -62, 30, -60);
+        for (GridPoint& point : land) {
+            point.mNorth += intoGu;
+        }
+        layout.mCornerLand.push_back({.mKind = CornerLandKind::CutOff, .mArea = {land}});
+        const Lines expected = intoGu < 5 ? Lines{} : Lines{"Corner land 0 and Block 1 overlap"};
+        EXPECT_EQ(Mistakes(layout), expected);
+    }
+}
+
 TEST(LayoutCheck, ReportsItsMistakesInTheSameOrderWhateverTheOrderOfFinding) {
     Layout layout = Example();
     layout.mFootprints[8].mStoreys = 0;
@@ -990,6 +1030,22 @@ TEST(OlderPhasesKept, FindsAChangedElementInEveryList) {
                      "open land 2 has changed", "wall line 1 has changed", "Phase 0 has changed",
                      "tree 1 has changed", "footpath 0 has changed", "water 0 has changed",
                      "the Centre has changed"}));
+}
+
+TEST(OlderPhasesKept, FindsChangedAndMissingCornerLand) {
+    Layout before = Example();
+    before.mCornerLand.push_back(
+        {.mKind = CornerLandKind::CutOff, .mArea = {{AtM(1, 1), AtM(5, 1), AtM(1, 5)}}});
+    before.mCornerLand.push_back(before.mCornerLand.front());
+    Layout after = before;
+    after.mCornerLand[0].mKind = CornerLandKind::SmallSquare;
+    after.mCornerLand.pop_back();
+    EXPECT_EQ(Changes(before, after),
+              (Lines{"Corner land 0 has changed", "Corner land 1 is missing"}));
+    // Corner land that a later Phase adds is no mistake.
+    after = before;
+    after.mCornerLand.push_back(after.mCornerLand.front());
+    EXPECT_EQ(Changes(before, after), Lines{});
 }
 
 TEST(OlderPhasesKept, FindsMissingElements) {
