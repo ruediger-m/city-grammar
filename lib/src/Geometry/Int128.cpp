@@ -72,6 +72,15 @@ Int128 FloorQuotient(const Int128& numerator, const Int128& denominator) noexcep
 
 } // namespace
 
+Division Divide(const Int128& numerator, const Int128& denominator) noexcept {
+    CITY_GRAMMAR_ASSERT(numerator.Sign() >= 0 && denominator.Sign() > 0,
+                        "Divide takes a numerator of at least 0 and a denominator above 0");
+    Words quotient;
+    Words remainder;
+    DivideWords(ToWords(numerator), ToWords(denominator), quotient, remainder);
+    return {.mQuotient = ToInt128(quotient), .mRemainder = ToInt128(remainder)};
+}
+
 std::int64_t RoundedQuotient(const Int128& numerator, const Int128& denominator) noexcept {
     constexpr Int128 kLimit = Int128::FromWords(std::int64_t{1} << 61, 0); // 2^125
     CITY_GRAMMAR_ASSERT(denominator.Sign() > 0, "RoundedQuotient takes a positive denominator");

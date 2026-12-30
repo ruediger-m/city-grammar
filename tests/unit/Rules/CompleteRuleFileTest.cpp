@@ -9,7 +9,7 @@
 #include "Lots/Lots.hpp"
 #include "Rules/RuleFile.hpp"
 #include "Rules/Techniques.hpp"
-#include "unit/Lots/LotChecks.hpp"
+#include "unit/Blocks/BentNet.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -558,7 +558,7 @@ std::string TenementsWith(std::string_view lots) {
 
 // The mistake of AddLots on a bent net of tenements cut by `file`, or none.
 std::optional<Error> AddLotsMistake(const RuleFile& file) {
-    Layout layout = LotChecks::BentDistrict("Gründerzeit", "tenements", 0);
+    Layout layout = BentNet::District("Gründerzeit", "tenements", 0);
     const Result<void> added = AddLots(
         layout, 0, file, 7, PhaseFacts{.mRank = "big_city", .mMainBuildings = 2000.0}, nullptr);
     if (added.has_value()) {

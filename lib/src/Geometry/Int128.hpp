@@ -123,6 +123,18 @@ private:
     return isNegative ? -result : result;
 }
 
+/// The quotient of a division, rounded towards 0, and what remains of the numerator.
+struct Division {
+    /// The whole quotient.
+    Int128 mQuotient = {};
+    /// The remainder, from 0 to the denominator less 1.
+    Int128 mRemainder = {};
+};
+
+/// numerator / denominator as a whole quotient and a remainder, exactly. Preconditions:
+/// numerator >= 0 and denominator > 0.
+[[nodiscard]] Division Divide(const Int128& numerator, const Int128& denominator) noexcept;
+
 /// The integer nearest numerator / denominator, halfway towards +∞: the grid's one rounding
 /// rule (Geometry/Grid.hpp). It commutes with adding an integer, so a point rounded as an offset
 /// from any grid point lands on the same grid point. Preconditions: denominator > 0, both lie

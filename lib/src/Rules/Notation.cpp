@@ -18,6 +18,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -162,6 +163,9 @@ std::optional<Comparison> ComparisonOf(const Token& token) {
         return std::nullopt;
     }
 }
+
+// The words of a side after `from`, in the order of SideKind.
+constexpr std::array<std::string_view, 3> kSideWords = {"paired_side", "left", "right"};
 
 bool IsWordResult(const NumberOrWord& result) {
     return std::holds_alternative<std::string>(result);
@@ -1091,7 +1095,6 @@ private:
 
     Side ResolveSide(const Token& token) {
         Side side{.mOffset = token.mOffset};
-        constexpr std::array<std::string_view, 3> kSideWords = {"paired_side", "left", "right"};
         const bool placement = mScope.mSection == Section::Placement;
         if (const auto word = std::ranges::find(kSideWords, token.mText);
             word != kSideWords.end()) {
@@ -1148,6 +1151,10 @@ private:
 };
 
 } // namespace
+
+std::span<const std::string_view> SideWords() noexcept {
+    return kSideWords;
+}
 
 Result<Calculation> ReadCalculation(std::string_view text, const Scope& scope) noexcept {
     return Reader(text, scope).WholeCalculation();

@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -314,6 +315,10 @@ struct Rule {
     /// The parts, for RuleKind::Cut, in order.
     std::vector<CutPart> mParts = {};
 };
+
+/// The words of a side after `from`, such as "paired_side", in the order of SideKind. The kind
+/// SideKind::Choice has none.
+[[nodiscard]] std::span<const std::string_view> SideWords() noexcept;
 
 /// Reads a calculation, such as `street.width / 3.6`. Its names must be numbers: number facts,
 /// Sliders, and choices whose results are all numbers. Returns ErrorCode::RuleFileInvalid on a
