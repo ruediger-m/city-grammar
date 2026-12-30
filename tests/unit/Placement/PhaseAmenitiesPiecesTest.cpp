@@ -240,8 +240,9 @@ TEST(PhaseAmenities, LaysOutTheAmenitiesOfRandomPiecesOfEachDistrictKindWithoutA
                     takenSquareM += SquareMetresOf(block.mArea);
                 }
             }
-            EXPECT_LE(takenSquareM,
-                      0.25 * SquareMetresOf(layout.mDistricts.front().mOutline) + 1.0);
+            EXPECT_LE(takenSquareM, CityGrammar::Detail::kAmenityLandShare *
+                                            SquareMetresOf(layout.mDistricts.front().mOutline) +
+                                        1.0);
 
             ASSERT_NO_FATAL_FAILURE(LotsAndPlacement(layout, index, &pool));
             overlaps += ExpectNoMistakeButOverlapsOfOrdinaryLots(layout);

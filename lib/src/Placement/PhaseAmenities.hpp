@@ -23,7 +23,8 @@ inline constexpr double kLeastSideM = 15.0;
 /// in metres: more than the half width of the widest street.
 inline constexpr double kOuterEdgeWithinM = 15.0;
 
-/// A Block is cut for a line with `width` only when it is longer than `width` and this, in metres.
+/// A Block is cut for a line with `width` only when it is at least as long as `width` and this, in
+/// metres.
 inline constexpr double kCutLongerByM = 45.0;
 
 /// A Block too short to be cut is taken whole only when it is smaller than `width` times this, in
@@ -120,8 +121,7 @@ enum class AmenityRoll : std::uint8_t {
 /// - `park`: the distance in metres to the nearest park, if there is one, and kParkOnMainPoints
 ///   with a side on a Main Street;
 /// - `outer_edge`: only Blocks with a side at the outer edge, and kOuterEdgeOnMainPoints with a
-/// side
-///   on a Main Street.
+///   side on a Main Street.
 /// Then by size, the difference to the size meant divided by kSquareMPerPoint: a square
 /// kSquareMeantSquareM, on a Block from kSquareLeastSquareM to kSquareLargestSquareM, more than
 /// kSquaresApartM from every other square; a park kParkMeantSquareM, on a Block of at least
@@ -135,7 +135,7 @@ enum class AmenityRoll : std::uint8_t {
 /// - Without `width`, a whole Block. With `width`, a piece `width` wide at one end of the Block,
 ///   along its longest edge, right across it, the end picked by AmenityRoll::End and the other
 ///   tried when the first doesn't work. The rest keeps the Block's index, and the piece is a new
-///   Block at the end of Layout::mBlocks. A Block not longer than `width` and kCutLongerByM is
+///   Block at the end of Layout::mBlocks. A Block shorter than `width` and kCutLongerByM is
 ///   taken whole, and only when it is smaller than `width` times kWholeShortBlockDepthM.
 /// - A church with `where = "square"` stands on the first square of the Phase above
 ///   kChurchSquareLeastSquareM without one, as a Lot of the Amenity church with all of the Block,

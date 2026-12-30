@@ -27,7 +27,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -45,9 +44,21 @@ constexpr std::array kOrder = {
     AmenityKind::TownHall, AmenityKind::Court,      AmenityKind::Park,
     AmenityKind::Cemetery, AmenityKind::MarketHall, AmenityKind::Kindergarten};
 
+// The Amenities that are squares, which a new square keeps away from and a town hall faces.
+constexpr std::array kSquareKinds = {AmenityKind::Square, AmenityKind::MarketSquare};
+
 // How far beyond a Block the rectangle that cuts a piece from it reaches, in metres, so that the
 // cut, not the rectangle, gives its other edges.
 constexpr double kCutBeyondM = 10.0;
+
+// The roll of StreamId::PhaseAmenities that answers `roll` for the Amenity `kind` with the number
+// `number` on Block `block`, from 0 to below 1.
+double Roll(std::uint64_t seed, std::uint32_t block, AmenityKind kind, std::uint32_t number,
+            AmenityRoll roll) {
+    return ToUnitDouble(Hash(seed, StreamId::PhaseAmenities, block,
+                             static_cast<std::uint32_t>(kind), number,
+                             static_cast<std::uint32_t>(roll)));
+}
 
 double SquareMetresOf(std::span<const Ring> area) {
     return TwiceAreaToSquareMetres(TwiceSignedArea(area));
@@ -275,7 +286,7 @@ class PhasePlanner {
 public:
     PhasePlanner(Layout& layout, std::uint32_t phase, std::span<const RuleFile> files,
                  const SettlementSettings& settings, LogSink* logSink)
-        : mLayout(layout), mPhase(phase), mSettings(settings), mLogSink(logSink) {
+        : mLayout(layout), mPhase(phase), mFiles(files), mSettings(settings), mLogSink(logSink) {
         for (std::size_t i = 0; i < layout.mDistricts.size(); ++i) {
             const District& district = layout.mDistricts[i];
             std::optional<std::size_t> kind;
@@ -307,11 +318,11 @@ public:
         }
     }
 
-    void Run(std::span<const RuleFile> files) {
+    void Run() {
         if (mFile == nullptr || !MakeReaches()) {
             return;
         }
-        const std::vector<DueAmenity> due = DueAmenities(mLayout, files, mSettings);
+        const std::vector<DueAmenity> due = DueAmenities(mLayout, mFiles, mSettings);
         for (const AmenityKind kind : kOrder) {
             std::uint32_t number = 0;
             for (const DueAmenity& amenity : due) {
@@ -450,19 +461,29 @@ private:
         return found;
     }
 
-    static std::optional<double> Nearest(std::span<const GridPoint> points, const GridPoint& to) {
-        std::optional<double> nearest;
+    // The point of `points` nearest `to`, the first of them when two are as near.
+    static std::optional<GridPoint> NearestPoint(std::span<const GridPoint> points,
+                                                 const GridPoint& to) {
+        std::optional<GridPoint> nearest;
+        double nearestM = 0.0;
         for (const GridPoint& point : points) {
             const double distanceM = DistanceM(point, to);
-            if (!nearest.has_value() || distanceM < *nearest) {
-                nearest = distanceM;
+            if (!nearest.has_value() || distanceM < nearestM) {
+                nearest = point;
+                nearestM = distanceM;
             }
         }
         return nearest;
     }
 
-    // Whether a line with `width` cuts a piece from a Block of `site` whose longest edge's frame
-    // is `lengthM` long, rather than taking it whole.
+    // How far the point of `points` nearest `to` lies from it, in metres.
+    static std::optional<double> Nearest(std::span<const GridPoint> points, const GridPoint& to) {
+        const std::optional<GridPoint> nearest = NearestPoint(points, to);
+        return nearest.has_value() ? std::optional<double>(DistanceM(*nearest, to)) : std::nullopt;
+    }
+
+    // Whether a line with `width` cuts a piece from a Block whose longest edge's frame is
+    // `lengthM` long, rather than taking it whole.
     static bool Cuts(const KindLine& line, double lengthM) {
         return line.mWidthM.has_value() && lengthM >= *line.mWidthM + kCutLongerByM;
     }
@@ -492,8 +513,7 @@ private:
             }
             break;
         case AmenityWhere::Square: {
-            constexpr std::array kSquares = {AmenityKind::Square, AmenityKind::MarketSquare};
-            const std::vector<GridPoint> squares = CentroidsOf(kSquares, true);
+            const std::vector<GridPoint> squares = CentroidsOf(kSquareKinds, true);
             points += std::min(Nearest(squares, site.mCentroid).value_or(kMostToSquareM),
                                kMostToSquareM) +
                       (site.OnMainStreet() ? 0.0 : kSquareWithoutMainPoints);
@@ -519,9 +539,8 @@ private:
             if (areaSquareM < kSquareLeastSquareM || areaSquareM > kSquareLargestSquareM) {
                 return std::nullopt;
             }
-            constexpr std::array kSquares = {AmenityKind::Square, AmenityKind::MarketSquare};
             const std::optional<double> nearest =
-                Nearest(CentroidsOf(kSquares, false), site.mCentroid);
+                Nearest(CentroidsOf(kSquareKinds, false), site.mCentroid);
             if (nearest.has_value() && *nearest <= kSquaresApartM) {
                 return std::nullopt;
             }
@@ -632,17 +651,11 @@ private:
         if (kind == AmenityKind::Church && PlaceChurch(lines)) {
             return;
         }
-        const auto withArea = std::ranges::find_if(lines, [](const std::optional<KindLine>& line) {
-            return line.has_value() && line->mAreaSquareM.has_value();
-        });
-        if (withArea != lines.end()) {
-            const std::optional<KindLine>& line = *withArea;
-            const std::optional<double> areaSquareM =
-                line.has_value() ? line->mAreaSquareM : std::nullopt;
-            if (areaSquareM.has_value()) {
-                PlaceArea(kind, lines, number, *areaSquareM);
+        for (const std::optional<KindLine>& line : lines) {
+            if (line.has_value() && line->mAreaSquareM.has_value()) {
+                PlaceArea(kind, lines, number, *line->mAreaSquareM);
+                return;
             }
-            return;
         }
         for (const std::uint32_t block : Ranked(kind, lines, number, 0.0)) {
             const std::optional<KindLine>& line = lines[KindOfBlock(block).value_or(0)];
@@ -767,16 +780,10 @@ private:
     std::optional<std::optional<LotAndGreen>> Fill(const Rings& land, AmenityKind kind,
                                                    const KindLine& line) {
         if (line.mLengthM.has_value()) {
-            constexpr std::array kSquares = {AmenityKind::Square, AmenityKind::MarketSquare};
-            std::optional<GridPoint> near;
             const std::optional<GridPoint> centroid = Centroid(land);
-            double nearestM = std::numeric_limits<double>::max();
-            for (const GridPoint& square : CentroidsOf(kSquares, true)) {
-                if (centroid.has_value() && DistanceM(square, *centroid) < nearestM) {
-                    nearestM = DistanceM(square, *centroid);
-                    near = square;
-                }
-            }
+            const std::optional<GridPoint> near =
+                centroid.has_value() ? NearestPoint(CentroidsOf(kSquareKinds, true), *centroid)
+                                     : std::nullopt;
             return StreetLot(land, mReaches, line.mWidthM.value_or(kTownHallSideM), *line.mLengthM,
                              LotAtOf(kind), near);
         }
@@ -824,10 +831,7 @@ private:
             Commit(block, kind, std::move(**filled));
             return true;
         }
-        const bool farFirst =
-            ToUnitDouble(Hash(mSettings.mSeed, StreamId::PhaseAmenities, block,
-                              static_cast<std::uint32_t>(kind), number,
-                              static_cast<std::uint32_t>(AmenityRoll::End))) < 0.5;
+        const bool farFirst = Roll(mSettings.mSeed, block, kind, number, AmenityRoll::End) < 0.5;
         for (const bool farEnd : {farFirst, !farFirst}) {
             std::optional<std::optional<Cut>> cut = CutEnd(area, *line.mWidthM, farEnd);
             if (!cut.has_value()) {
@@ -863,6 +867,7 @@ private:
 
     Layout& mLayout;
     std::uint32_t mPhase;
+    std::span<const RuleFile> mFiles;
     const SettlementSettings& mSettings;
     LogSink* mLogSink;
     const RuleFile* mFile = nullptr;
@@ -882,16 +887,14 @@ private:
 
 double ChancePoints(std::uint64_t seed, std::uint32_t block, AmenityKind kind,
                     std::uint32_t number) noexcept {
-    return kMostChancePoints * ToUnitDouble(Hash(seed, StreamId::PhaseAmenities, block,
-                                                 static_cast<std::uint32_t>(kind), number,
-                                                 static_cast<std::uint32_t>(AmenityRoll::Points)));
+    return kMostChancePoints * Roll(seed, block, kind, number, AmenityRoll::Points);
 }
 
 void AddPhaseAmenities(Layout& layout, std::uint32_t phase, std::span<const RuleFile> files,
                        const SettlementSettings& settings, LogSink* logSink) {
     CITY_GRAMMAR_ASSERT(phase > 0 && phase < layout.mPhases.size(), "a Phase after the first");
     PhasePlanner planner(layout, phase, files, settings, logSink);
-    planner.Run(files);
+    planner.Run();
 }
 
 } // namespace CityGrammar::Detail
