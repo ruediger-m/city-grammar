@@ -10,6 +10,7 @@
 #include "unit/Ground/FlatAreaChecks.hpp"
 #include "unit/Objects/GroundChecks.hpp"
 #include "unit/Objects/GroundLayouts.hpp"
+#include "unit/Objects/WholeDistricts.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Result.hpp>
@@ -185,13 +186,15 @@ TEST(GroundOfLayouts, ShowsNetsOneToFiveOfTenementsAndApartments) {
     CityGrammar::ThreadPool one(1);
     std::size_t checked = 0;
     for (const std::string_view kind : GroundLayouts::kNetKinds) {
-        const std::optional<CityGrammar::Detail::RuleFile> file = GroundLayouts::FileOfKind(kind);
+        const std::optional<std::string_view> era = WholeDistricts::EraOf(kind);
+        ASSERT_TRUE(era.has_value()) << kind;
+        const std::optional<CityGrammar::Detail::RuleFile> file = WholeDistricts::ShippedFile(*era);
         ASSERT_TRUE(file.has_value()) << kind;
         for (std::uint64_t net = GroundLayouts::kFirstNet; net <= GroundLayouts::kLastNet; ++net) {
             SCOPED_TRACE(std::format("{} on net {}", kind, net));
             std::cout << std::format("{} on net {}: ", kind, net);
-            CityGrammar::Result<Layout> layout = GroundLayouts::MakeNet(kind, net, *file, &eight);
-            ASSERT_TRUE(layout.has_value()) << layout.error().mMessage;
+            const std::optional<Layout> layout = WholeDistricts::Built(kind, net, *file, &eight);
+            ASSERT_TRUE(layout.has_value());
             ASSERT_NO_FATAL_FAILURE(CheckGround(*layout, eight, one));
             ++checked;
         }

@@ -1,32 +1,32 @@
-// Writes everything of a whole Layout that isn't a building into one GLB file, as
-// MakeGroundObjects makes it: the ground, the walls on open land and the trees, the trees as
-// objects that share the two models. Not a test: run it by hand, with the file to write as its
-// first argument, and the Settlement after it: `village`, a village of 150 and the one without
-// a name, `green_village` of 20, `grown_town` or `planned_town` of 130, each made by
-// MakeSettlement with the seed 1; or a District Kind of the other two Eras, such as `tenements` or
-// `apartments`, as bent net 1 of BentNet, cut into Lots and placed.
+// Writes a whole Layout into one GLB file: the ground, the walls on open land and the trees, as
+// MakeGroundObjects makes them, the trees as objects that share the two models, and every Main
+// Building, as MakeBuildingObjects makes it in the level `full`. Not a test: run it by hand, with
+// the file to write as its first argument, and the Settlement after it: `village`, a village of 150
+// and the one without a name, `green_village` of 20, `grown_town` or `planned_town` of 130, each
+// made by MakeSettlement with the seed 1; or another District Kind of WholeDistricts, such as
+// `tenements` or `apartments`, as bent net 1 of BentNet, cut into Lots and placed.
 //
 //     out/build/linux/tests/city-grammar-ground-of-layout-glb ground.glb grown_town
 //
 // With `pictures` and a beginning of a path, it also draws it at an angle from above,
 // <beginning>-above.png, and from a street at the height of a person's eyes,
 // <beginning>-street.png. With `stats`, it says how many triangles the ground and the walls have,
-// and how long they take on 1 and on 8 threads.
+// and how long they take on 1 and on 8 threads, without the buildings.
 //
 //     out/build/linux/tests/city-grammar-ground-of-layout-glb ground.glb village pictures /tmp/v
 
 #include "Export/Glb.hpp"
 #include "Facades/Facade.hpp"
-#include "Geometry/Grid.hpp"
 #include "Ground/Trees.hpp"
 #include "Layout/Layout.hpp"
+#include "Objects/BuildingObjects.hpp"
 #include "Objects/GroundObjects.hpp"
-#include "Rules/Colours.hpp"
 #include "Rules/RuleFile.hpp"
 #include "Settlement/SettlementAccess.hpp"
 #include "tools/FacadeTools.hpp"
-#include "tools/LayoutPictures.hpp"
+#include "tools/LayoutTools.hpp"
 #include "unit/Objects/GroundLayouts.hpp"
+#include "unit/Objects/WholeDistricts.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Plan.hpp>
@@ -47,46 +47,48 @@
 
 namespace {
 
+using CityGrammar::Detail::BuildingObject;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::GlbScene;
 using CityGrammar::Detail::GroundObjects;
 using CityGrammar::Detail::Layout;
 using FacadeTools::Camera;
 using FacadeTools::Space;
+using LayoutTools::LayoutToShow;
 
 constexpr std::string_view kProgram = "city-grammar-ground-of-layout-glb";
 constexpr std::string_view kDefault = "village";
 constexpr std::uint64_t kSeed = 1;
-constexpr std::uint64_t kNet = 1;
 
 // The Layout called `name`: one of the four Settlements, or a net of a District Kind.
-Layout LayoutCalled(std::string_view name, CityGrammar::Executor* executor) {
-    if (const std::optional<GroundLayouts::SettlementCase> settlement =
-            GroundLayouts::FindSettlement(name)) {
-        CityGrammar::Result<CityGrammar::Settlement> made =
-            GroundLayouts::MakeOne(*settlement, kSeed, executor);
-        if (!made.has_value()) {
-            throw std::runtime_error("the Settlement can't be made: " + made.error().mMessage);
-        }
-        return CityGrammar::Detail::LayoutOf(*made);
+LayoutToShow LayoutCalled(std::string_view name, CityGrammar::Executor* executor) {
+    const std::optional<GroundLayouts::SettlementCase> settlement =
+        GroundLayouts::FindSettlement(name);
+    if (!settlement.has_value()) {
+        return LayoutTools::NetToShow(name, executor);
     }
-    const std::optional<CityGrammar::Detail::RuleFile> file = GroundLayouts::FileOfKind(name);
+    std::optional<CityGrammar::Detail::RuleFile> file =
+        WholeDistricts::ShippedFile(GroundLayouts::kEra);
     if (!file.has_value()) {
-        throw std::runtime_error("no Settlement and no District Kind of the Rule Files that ship "
-                                 "is called `" +
-                                 std::string(name) + "`");
+        throw std::runtime_error("no Rule File ships for the Era " +
+                                 std::string(GroundLayouts::kEra));
     }
-    CityGrammar::Result<Layout> net = GroundLayouts::MakeNet(name, kNet, *file, executor);
-    if (!net.has_value()) {
-        throw std::runtime_error("the District can't be built: " + net.error().mMessage);
+    const CityGrammar::Result<CityGrammar::Settlement> made =
+        GroundLayouts::MakeOne(*settlement, kSeed, executor);
+    if (!made.has_value()) {
+        throw std::runtime_error("the Settlement can't be made: " + made.error().mMessage);
     }
-    return std::move(net).value();
+    return {.mLayout = CityGrammar::Detail::LayoutOf(*made),
+            .mFile = std::move(*file),
+            .mSeed = kSeed,
+            .mRegion = GroundLayouts::kRegion};
 }
 
 // The names of the tree models' meshes, in the order of TreeModel.
 constexpr std::array<std::string_view, 2> kTreeModelNames = {"light tree", "dark tree"};
 
-GlbScene SceneOf(std::string_view name, const GroundObjects& objects) {
+GlbScene SceneOf(std::string_view name, const GroundObjects& objects,
+                 const std::vector<BuildingObject>& buildings) {
     GlbScene scene;
     scene.mMaterials = FacadeTools::ColourMaterials();
     scene.mObjects.push_back({.mName = "layout"});
@@ -102,6 +104,7 @@ GlbScene SceneOf(std::string_view name, const GroundObjects& objects) {
     };
     add("ground", objects.mGround);
     add("walls", objects.mWalls);
+    LayoutTools::AddBuildings(scene, buildings, objects.mZero);
     // Each model that a tree has, once.
     std::array<std::optional<std::size_t>, 2> models{};
     for (const auto& tree : objects.mTrees) {
@@ -127,36 +130,27 @@ GlbScene SceneOf(std::string_view name, const GroundObjects& objects) {
     return scene;
 }
 
-// Adds every triangle of `mesh` that `camera` sees to `seen`, each position scaled by `size` and
-// moved by `offset`.
-void See(const Camera& camera, const FacadeMesh& mesh, double size, const Space& offset,
-         std::vector<FacadeTools::Seen>& seen) {
-    for (const CityGrammar::Detail::FacadePart& part : mesh.mParts) {
-        for (std::size_t t = part.mFirstTriangle; t < part.mFirstTriangle + part.mTriangleCount;
-             ++t) {
-            const auto& triangle = mesh.mTriangles[t];
-            std::array<Space, 3> corners{};
-            for (std::size_t k = 0; k < 3; ++k) {
-                const Space position =
-                    SpaceVectors::SpaceOf(mesh.mPoints[triangle.at(k)].mPosition);
-                corners.at(k) = {offset[0] + (size * position[0]), offset[1] + (size * position[1]),
-                                 offset[2] + (size * position[2])};
-            }
-            FacadeTools::SeeFrom(camera, corners, mesh.mPoints[triangle[0]].mNormal,
-                                 CityGrammar::Detail::Colours()[part.mColour].mRgb, seen);
-        }
-    }
-}
-
-// Everything `camera` sees: the ground, the walls and the trees.
-std::vector<FacadeTools::Seen> SeenFrom(const Camera& camera, const GroundObjects& objects) {
+// Everything `camera` sees: the ground, the walls, the trees and the buildings.
+std::vector<FacadeTools::Seen> SeenFrom(const Camera& camera, const GroundObjects& objects,
+                                        const std::vector<BuildingObject>& buildings) {
     std::vector<FacadeTools::Seen> seen;
-    See(camera, objects.mGround, 1.0, {}, seen);
-    See(camera, objects.mWalls, 1.0, {}, seen);
+    const auto see = [&](const FacadeMesh& mesh, double size, const Space& offset) {
+        LayoutTools::SeeMeshFrom(
+            camera, mesh,
+            [&](const std::array<float, 3>& at) {
+                const Space position = SpaceVectors::SpaceOf(at);
+                return Space{offset[0] + (size * position[0]), offset[1] + (size * position[1]),
+                             offset[2] + (size * position[2])};
+            },
+            [](const std::array<float, 3>& normal) { return normal; }, seen);
+    };
+    see(objects.mGround, 1.0, {});
+    see(objects.mWalls, 1.0, {});
     for (const auto& tree : objects.mTrees) {
-        See(camera, objects.mTreeModels.at(static_cast<std::size_t>(tree.mModel)), tree.mSize,
-            tree.mPositionM, seen);
+        see(objects.mTreeModels.at(static_cast<std::size_t>(tree.mModel)), tree.mSize,
+            tree.mPositionM);
     }
+    LayoutTools::SeeBuildings(camera, buildings, objects.mZero, seen);
     return seen;
 }
 
@@ -195,22 +189,28 @@ int Run(const std::vector<std::string>& arguments) {
         name = arguments[next++];
     }
     CityGrammar::ThreadPool pool(8);
-    const Layout layout = LayoutCalled(name, &pool);
+    const LayoutToShow shown = LayoutCalled(name, &pool);
+    const Layout& layout = shown.mLayout;
     const GroundObjects objects = CityGrammar::Detail::MakeGroundObjects(layout, &pool, nullptr);
-    const std::size_t triangles = FacadeTools::WriteGlb(SceneOf(name, objects), arguments[1]);
-    std::cout << "Wrote the ground, the walls and " << objects.mTrees.size() << " trees of " << name
-              << ", " << triangles << " triangles, to " << arguments[1] << "\n";
+    const std::vector<BuildingObject> buildings =
+        LayoutTools::BuildingsOf(shown, CityGrammar::Detail::LevelOfDetail::Full, &pool);
+    const std::size_t triangles =
+        FacadeTools::WriteGlb(SceneOf(name, objects, buildings), arguments[1]);
+    std::cout << "Wrote the ground, the walls, " << objects.mTrees.size() << " trees and "
+              << buildings.size() << " buildings of " << name << ", " << triangles
+              << " triangles, to " << arguments[1] << "\n";
     for (; next < arguments.size(); ++next) {
         if (arguments[next] == "pictures" && next + 1 < arguments.size()) {
             const std::string& beginning = arguments[++next];
-            const Space middle = LayoutPictures::MiddleOf(layout, objects.mZero);
-            const Camera above = LayoutPictures::FromAbove(middle, 400.0, 420.0);
-            FacadeTools::WritePng(LayoutPictures::PictureOfDistricts(
-                                      SeenFrom(above, objects), above, layout, objects.mZero, 30.0),
-                                  beginning + "-above.png");
+            const Space middle = LayoutTools::MiddleOf(layout, objects.mZero);
+            const Camera above = LayoutTools::FromAbove(middle, 400.0, 420.0);
             FacadeTools::WritePng(
-                LayoutPictures::StreetPicture(
-                    SeenFrom(LayoutPictures::FromStreet(layout, objects.mZero, middle), objects)),
+                LayoutTools::PictureOfDistricts(SeenFrom(above, objects, buildings), above, layout,
+                                                objects.mZero, 30.0),
+                beginning + "-above.png");
+            FacadeTools::WritePng(
+                LayoutTools::StreetPicture(SeenFrom(
+                    LayoutTools::FromStreet(layout, objects.mZero, middle), objects, buildings)),
                 beginning + "-street.png");
         } else if (arguments[next] == "stats") {
             Stats(layout);
