@@ -190,6 +190,44 @@ TEST(SettlementList, TheChecksPassAGoodSettlementAndCheckSixSeesAMovedCentre) {
 
 // ---------- The eight checks, part by part ----------
 
+// What the test over the list reports of `listed`, whose eight checks found `failures`: each of
+// them with its name and settings, unless `known` names it; then one line when it passes again, so
+// that its line goes.
+std::vector<std::string> FailuresToReport(const Listed& listed,
+                                          const std::vector<std::string>& failures,
+                                          const SettlementList::KnownMistakes& known) {
+    if (known.contains(listed.mName)) {
+        if (failures.empty()) {
+            return {listed.mName + " passes the eight checks again: take its line out of "
+                                   "tests/settlements/known-mistakes.txt"};
+        }
+        return {};
+    }
+    std::vector<std::string> reported;
+    for (const std::string& failure : failures) {
+        reported.push_back(std::format("{} ({}): {}", listed.mName,
+                                       SettlementList::Describe(listed.mSettings), failure));
+    }
+    return reported;
+}
+
+// A known mistake reports nothing while it fails, and a line when it passes again; any other
+// Settlement reports each of its failures with its name and settings.
+TEST(SettlementList, AKnownMistakeHasToFailAndAnyOtherHasToPass) {
+    const Listed& listed = SettlementList::TheList().front();
+    const SettlementList::KnownMistakes known = {{listed.mName, "250"}};
+    const std::vector<std::string> failures = {"check 1: a mistake"};
+    EXPECT_EQ(FailuresToReport(listed, failures, known), std::vector<std::string>{});
+    const std::vector<std::string> again = FailuresToReport(listed, {}, known);
+    ASSERT_EQ(again.size(), 1U);
+    EXPECT_TRUE(again.front().starts_with(listed.mName + " passes the eight checks again"))
+        << again.front();
+    EXPECT_EQ(FailuresToReport(listed, failures, {}),
+              std::vector<std::string>{std::format("{} ({}): check 1: a mistake", listed.mName,
+                                                   SettlementList::Describe(listed.mSettings))});
+    EXPECT_EQ(FailuresToReport(listed, {}, {}), std::vector<std::string>{});
+}
+
 class TheListOfTwoHundred : public testing::TestWithParam<std::size_t> {};
 
 // Each Settlement of this part passes the eight checks, unless it is a known mistake. A known
@@ -202,16 +240,8 @@ TEST_P(TheListOfTwoHundred, PassesTheEightChecks) {
     for (const std::size_t index : SettlementList::IndicesOfPart(GetParam())) {
         const Listed& listed = SettlementList::TheList()[index];
         const Checked result = checker.Check(listed.mSettings);
-        const auto knownMistake = known.find(listed.mName);
-        if (knownMistake != known.end()) {
-            EXPECT_FALSE(result.mFailures.empty())
-                << listed.mName << " passes the eight checks again: take its line out of "
-                << "tests/settlements/known-mistakes.txt";
-        } else {
-            for (const std::string& failure : result.mFailures) {
-                ADD_FAILURE() << listed.mName << " (" << SettlementList::Describe(listed.mSettings)
-                              << "): " << failure;
-            }
+        for (const std::string& failure : FailuresToReport(listed, result.mFailures, known)) {
+            ADD_FAILURE() << failure;
         }
         ++checked;
     }
