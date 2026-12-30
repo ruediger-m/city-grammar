@@ -9,6 +9,7 @@
 #include "Rules/RuleFile.hpp"
 #include "Settlement/SettlementAccess.hpp"
 #include "fakes/RecordingLogSink.hpp"
+#include "unit/Placement/HandMadeLots.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Log.hpp>
@@ -50,6 +51,8 @@ using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CheckAmenities;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::Describe;
+using CityGrammar::Detail::DueAmenities;
+using CityGrammar::Detail::DueAmenity;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::Layout;
@@ -58,7 +61,10 @@ using CityGrammar::Detail::LayoutOf;
 using CityGrammar::Detail::LeftOutMessage;
 using CityGrammar::Detail::Lot;
 using CityGrammar::Detail::MetresToGu;
+using CityGrammar::Detail::MissingAmenities;
 using CityGrammar::Detail::MissingAmenity;
+using CityGrammar::Detail::OpenLand;
+using CityGrammar::Detail::OpenLandKind;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RingSide;
@@ -347,6 +353,15 @@ TEST(Amenities, EverySettlementHasOneChurchAndOnlyTownsAMarketSquareWithItsTownH
                 }));
             }
 
+            // The church and the town hall are Main Buildings that count towards those made.
+            const auto mainBuildings =
+                std::ranges::count_if(layout.mFootprints, [](const Footprint& footprint) {
+                    return footprint.mPart == BuildingPart::MainBuilding;
+                });
+            EXPECT_EQ(made->Phases().front().mMainBuildingsMade, mainBuildings);
+            EXPECT_FALSE(
+                FootprintsOn(layout, churches.front(), BuildingPart::MainBuilding).empty());
+
             // No warning: everything found its room.
             for (const RecordingLogSink::Record& record : sink.RecordsFrom(LogSource::Settlement)) {
                 EXPECT_NE(record.mLevel, LogLevel::Warning) << record.mMessage;
@@ -469,6 +484,161 @@ TEST(Amenities, WarnsWhenAnAmenityFindsNoRoom) {
     const std::vector<RuleFile> files = ReadAll(views);
     const std::vector<RecordingLogSink::Record> recorded = sink.Records();
     EXPECT_TRUE(CheckAmenities(LayoutOf(*made), files, settings, AsLogRecords(recorded)).empty());
+}
+
+// The built-in Rule File of the Pre-industrial Era, with the line `line` put in place of `old`,
+// which it has once.
+RuleFile PreIndustrialWith(std::string_view old, std::string_view line) {
+    for (const std::string_view text : BuiltInTexts()) {
+        if (text.find(R"(era = "Pre-industrial")") == std::string_view::npos) {
+            continue;
+        }
+        std::string changed(text);
+        const std::size_t at = changed.find(old);
+        EXPECT_NE(at, std::string::npos) << old;
+        if (at != std::string::npos) {
+            changed.replace(at, old.size(), line);
+        }
+        Result<RuleFile> file = CityGrammar::Detail::ReadRuleFile(changed);
+        EXPECT_TRUE(file.has_value()) << file.error().mMessage;
+        if (file.has_value()) {
+            return std::move(file).value();
+        }
+    }
+    ADD_FAILURE() << "no Pre-industrial Rule File";
+    return {};
+}
+
+// The church line of `village`, which DueAmenities is tried on.
+constexpr std::string_view kVillageChurch =
+    R"(church = { where = "centre", width = [ { when = "phase.main_buildings >= 100", do = 13 }, { do = 12 } ], length = [ { when = "phase.main_buildings >= 100", do = 32 }, { do = 23 } ], area = 1350, tower_height = 14.5, tower_top = "34%: saddle_roof | 33%: pyramid | 33%: onion" })";
+
+// Phases made by hand, each with one District of `village`, asking for `asked` Main Buildings.
+Layout VillagePhases(std::span<const std::uint32_t> asked) {
+    Layout layout;
+    for (std::size_t i = 0; i < asked.size(); ++i) {
+        layout.mPhases.push_back(
+            {.mEra = "Pre-industrial", .mRank = "village", .mMainBuildingsAsked = asked[i]});
+        layout.mDistricts.push_back({.mEra = "Pre-industrial",
+                                     .mDistrictKind = "village",
+                                     .mPhase = static_cast<std::uint32_t>(i)});
+    }
+    return layout;
+}
+
+// What DueAmenities gives, as the name of each line and its count, in order.
+std::vector<std::string> DueNames(std::span<const DueAmenity> due) {
+    std::vector<std::string> names;
+    for (const DueAmenity& amenity : due) {
+        names.push_back(
+            std::format("{} {} x{}", amenity.mPhase, amenity.mDefinition->mName, amenity.mCount));
+    }
+    return names;
+}
+
+TEST(DueAmenities, GivesOnePerPhaseOnePerMainBuildingsUpToAtMostAndOnlyWhenTheWhenHolds) {
+    const RuleFile file = PreIndustrialWith(
+        kVillageChurch,
+        "church = { where = \"centre\" }\n"
+        "school = { where = \"centre\", one_per = 100 }\n"
+        "park = { where = \"centre\", one_per = 50, at_most = 3 }\n"
+        R"(cemetery = { where = "centre", when = "phase.main_buildings >= 1000" })");
+    const SettlementSettings settings{.mSeed = 1};
+    constexpr std::array<std::uint32_t, 1> kOnePhase = {250};
+    // 250 Main Buildings: a church, 2 schools (250 / 100, rounded down), 3 parks (5, at most 3),
+    // and no cemetery.
+    EXPECT_EQ(DueNames(DueAmenities(VillagePhases(kOnePhase), std::span(&file, 1), settings)),
+              (std::vector<std::string>{"0 church x1", "0 school x2", "0 park x3"}));
+
+    // A second Phase of 150 more: 400 in the Settlement. What the first has is taken off: each
+    // Phase gets a church of its own, the schools come to 4 less the 1 there is, and the parks
+    // stay at 3, which the first already has.
+    constexpr std::array<std::uint32_t, 2> kTwoPhases = {250, 150};
+    Layout layout = VillagePhases(kTwoPhases);
+    layout.mBlocks.push_back({.mDistrict = 0, .mAmenity = AmenityKind::School});
+    for (int park = 0; park < 3; ++park) {
+        layout.mBlocks.push_back({.mDistrict = 0, .mAmenity = AmenityKind::Park});
+    }
+    layout.mBlocks.push_back({.mDistrict = 0, .mAmenity = AmenityKind::Church});
+    EXPECT_EQ(DueNames(DueAmenities(layout, std::span(&file, 1), settings)),
+              (std::vector<std::string>{"0 church x1", "0 school x2", "0 park x3", "1 church x1",
+                                        "1 school x3"}));
+}
+
+// The town hall line of `grown_town`.
+constexpr std::string_view kTownHallLine =
+    R"(town_hall     = { where = "square", width = 12, length = 12 })";
+
+// A market square of `widthM` x `depthM` m of a grown town, made by hand, its south edge on a
+// street, and its west edge on another when `westStreet` holds.
+Layout MarketSquare(double widthM, double depthM, bool westStreet) {
+    Layout layout = HandMadeLots::MakeLots({.mDistrictKind = "grown_town",
+                                            .mCount = 1,
+                                            .mWidthM = static_cast<std::int64_t>(widthM),
+                                            .mDepthM = static_cast<std::int64_t>(depthM)});
+    layout.mLots.clear();
+    layout.mPhases.front() = {
+        .mEra = "Pre-industrial", .mRank = "small_town", .mMainBuildingsAsked = 130};
+    layout.mDistricts.front().mEra = "Pre-industrial";
+    layout.mBlocks.front().mAmenity = AmenityKind::MarketSquare;
+    if (westStreet) {
+        layout.mStreets.push_back(
+            {.mCentreLine = {HandMadeLots::AtM(-8, -20), HandMadeLots::AtM(-8, depthM + 20)},
+             .mHalfWidthGu = MetresToGu(8.0)});
+    }
+    return layout;
+}
+
+// The open land of `kind` on `layout`, in square metres.
+double OpenLandSquareM(const Layout& layout, OpenLandKind kind) {
+    double squareM = 0.0;
+    for (const OpenLand& land : layout.mOpenLand) {
+        if (land.mKind == kind) {
+            squareM += CityGrammar::Detail::TwiceAreaToSquareMetres(
+                CityGrammar::Detail::TwiceSignedArea(land.mArea));
+        }
+    }
+    return squareM;
+}
+
+TEST(AddAmenityLots, PutsTheTownHallOnTheMiddleOfTheLongestEdgeAtAStreet) {
+    const RuleFile file = PreIndustrialWith(kTownHallLine, kTownHallLine);
+    const SettlementSettings settings{.mSeed = 1};
+    // 30 m along the street to the south, 48 m along the one to the west: the west edge is longer.
+    Layout layout = MarketSquare(30, 48, true);
+    CityGrammar::Detail::AddAmenityLots(layout, 0, file, settings);
+    const std::vector<std::size_t> halls = LotsOf(layout, AmenityKind::TownHall);
+    ASSERT_EQ(halls.size(), 1U);
+    const Rings& hall = layout.mLots[halls.front()].mArea;
+    EXPECT_EQ(hall, (Rings{HandMadeLots::RectangleM(0, 18, 12, 30)}));
+    EXPECT_NEAR(OpenLandSquareM(layout, OpenLandKind::Square), (30.0 * 48.0) - 144.0, 0.01);
+    // The square has no churchyard, and Placement hasn't built the town hall yet.
+    std::vector<std::string> missing;
+    for (const MissingAmenity& amenity : MissingAmenities(layout, std::span(&file, 1), settings)) {
+        missing.push_back(LeftOutMessage(amenity));
+    }
+    EXPECT_EQ(missing, (std::vector<std::string>{
+                           "The Amenity church of Phase 1 found no room, so it is left out.",
+                           "The Amenity town_hall of Phase 1 found no room for its building, so "
+                           "it has none."}));
+}
+
+// A town hall takes an edge when the piece of its rectangle on the square has at least 95 % of
+// `width` times `length`: on an edge of 30 m, a hall 12 m deep fits up to 30 / 0.95 = 31.58 m wide.
+TEST(AddAmenityLots, TakesAnEdgeOnlyWhenTheTownHallKeepsNinetyFivePercentOfItsArea) {
+    const SettlementSettings settings{.mSeed = 1};
+    for (const auto& [widthM, fits] : {std::pair{31.5, true}, std::pair{31.7, false}}) {
+        SCOPED_TRACE(widthM);
+        const RuleFile file = PreIndustrialWith(
+            kTownHallLine,
+            std::format(R"(town_hall = {{ where = "square", width = {}, length = 12 }})", widthM));
+        Layout layout = MarketSquare(30, 48, false);
+        CityGrammar::Detail::AddAmenityLots(layout, 0, file, settings);
+        EXPECT_EQ(LotsOf(layout, AmenityKind::TownHall).size(), fits ? 1U : 0U);
+        // Without a town hall, the whole square is open land.
+        EXPECT_NEAR(OpenLandSquareM(layout, OpenLandKind::Square),
+                    (30.0 * 48.0) - (fits ? 30.0 * 12.0 : 0.0), 0.01);
+    }
 }
 
 } // namespace
