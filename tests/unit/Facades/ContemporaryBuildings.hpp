@@ -105,6 +105,8 @@ struct Asked {
     Ring mOutline = {};
     std::vector<EdgeSide> mSides = ExampleBuildings::StreetFirst(4);
     double mLotWidthM = 18.0;
+    /// The fact `lot.cut_for`.
+    std::string mCutFor = "none";
     PairSide mPairSide = PairSide::Alone;
     std::optional<std::int32_t> mStoreys = std::nullopt;
     std::optional<bool> mSetBack = std::nullopt;
@@ -130,6 +132,7 @@ inline FactValues PlacementFacts(const Asked& asked) {
     facts.Set("lot.width", asked.mLotWidthM);
     facts.Set("lot.depth", 28.0);
     facts.Set("lot.amenity", asked.mAmenity);
+    facts.Set("lot.cut_for", asked.mCutFor);
     return facts;
 }
 
@@ -354,6 +357,7 @@ inline std::vector<Asked> AllAsked() {
              .mDepthM = 13.0,
              .mSides = street,
              .mLotWidthM = 27.0,
+             .mCutFor = "small_apartment_building",
              .mStoreys = storeys});
     }
     for (std::size_t garage = 1; garage <= 3; ++garage) {

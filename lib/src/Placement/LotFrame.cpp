@@ -127,6 +127,13 @@ std::optional<double> MeetsAt(const Outlook& outlook, const GridPoint& a,
     return ToDouble(distance) / ToDouble(scale);
 }
 
+// The direction of the edge `edge` of `outline`, from its start to its end, in grid units.
+GridPoint EdgeDirection(const Ring& outline, std::size_t edge) noexcept {
+    const GridPoint& from = outline[edge];
+    const GridPoint& to = outline[(edge + 1) % outline.size()];
+    return GridPoint{.mEast = to.mEast - from.mEast, .mNorth = to.mNorth - from.mNorth};
+}
+
 } // namespace
 
 GridPoint LotFrame::ToGrid(double acrossM, double backM) const noexcept {
@@ -235,14 +242,10 @@ std::vector<std::size_t> StreetEdges(const Ring& outline, std::span<const Ring> 
 
 std::optional<std::pair<std::size_t, std::size_t>>
 CornerEdges(const Ring& outline, std::span<const std::size_t> edges) noexcept {
-    const auto direction = [&](std::size_t edge) {
-        const GridPoint& from = outline[edge];
-        const GridPoint& to = outline[(edge + 1) % outline.size()];
-        return GridPoint{.mEast = to.mEast - from.mEast, .mNorth = to.mNorth - from.mNorth};
-    };
     const auto turns = [&](std::size_t first, std::size_t second) {
         // To either side, and straight back too.
-        return TurnsSharply(direction(first), direction(second)) != SharpTurn::None;
+        return TurnsSharply(EdgeDirection(outline, first), EdgeDirection(outline, second)) !=
+               SharpTurn::None;
     };
     const auto longEnough = [&](std::size_t edge) {
         return DistanceM(outline[edge], outline[(edge + 1) % outline.size()]) >=
@@ -290,18 +293,35 @@ std::vector<std::size_t> StreetFront(const Ring& outline, std::span<const std::s
     return front;
 }
 
-std::optional<LotFrame> FrameOfLot(const Ring& outline,
-                                   std::span<const std::size_t> streetEdges) noexcept {
-    std::optional<std::size_t> front;
-    std::uint64_t frontLength = 0;
-    for (const std::size_t edge : streetEdges) {
-        CITY_GRAMMAR_ASSERT(edge < outline.size(), "the edge is one of the ring's");
-        const std::uint64_t length =
-            SquaredLength(outline[edge], outline[(edge + 1) % outline.size()]);
-        if (length > frontLength) {
-            front = edge;
-            frontLength = length;
+std::optional<LotFrame> FrameOfLot(const Ring& outline, std::span<const std::size_t> streetEdges,
+                                   const std::optional<GridPoint>& facing) noexcept {
+    CITY_GRAMMAR_ASSERT(!facing.has_value() || *facing != GridPoint{},
+                        "the Lot faces some way (LotDraw::mFacing)");
+    // The longest of the edges that `faces` lets count, the first of them when two are as long.
+    const auto longest = [&](auto faces) {
+        std::optional<std::size_t> front;
+        std::uint64_t frontLength = 0;
+        for (const std::size_t edge : streetEdges) {
+            CITY_GRAMMAR_ASSERT(edge < outline.size(), "the edge is one of the ring's");
+            const std::uint64_t length =
+                SquaredLength(outline[edge], outline[(edge + 1) % outline.size()]);
+            if (length > frontLength && faces(edge)) {
+                front = edge;
+                frontLength = length;
+            }
         }
+        return front;
+    };
+    std::optional<std::size_t> front;
+    if (facing.has_value()) {
+        // The street that the Lot was cut for, even where an edge at another street is longer, as
+        // at the end of a row (#233).
+        front = longest([&](std::size_t edge) {
+            return TurnsSharply(*facing, EdgeDirection(outline, edge)) == SharpTurn::None;
+        });
+    }
+    if (!front.has_value()) {
+        front = longest([](std::size_t) { return true; });
     }
     if (!front.has_value()) {
         return std::nullopt;
@@ -322,9 +342,12 @@ LotFront FrontOfLot(const Lot& lot, const Block& block, std::span<const Ring> re
                        ? StreetFront(outline, front.mStreets, front.mCorner->first)
                        : front.mStreets;
     front.mWholeBlock = TwiceSignedArea(lot.mArea) == TwiceSignedArea(block.mArea);
-    front.mFrame = front.mWholeBlock && (!front.mStreets.empty() || lot.mAmenity.has_value())
-                       ? FrameOfEdge(outline, LongestEdge(outline))
-                       : FrameOfLot(outline, front.mFront);
+    front.mFrame =
+        front.mWholeBlock && (!front.mStreets.empty() || lot.mAmenity.has_value())
+            ? FrameOfEdge(outline, LongestEdge(outline))
+            : FrameOfLot(outline, front.mFront,
+                         lot.mDraw.has_value() ? std::optional<GridPoint>(lot.mDraw->mFacing)
+                                               : std::nullopt);
     return front;
 }
 

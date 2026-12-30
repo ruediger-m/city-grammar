@@ -8,6 +8,7 @@
 #include "Layout/StreetLand.hpp"
 #include "Lots/Lots.hpp"
 #include "Placement/DistrictPlacement.hpp"
+#include "Placement/LotFrame.hpp"
 #include "Placement/Placement.hpp"
 #include "Rules/RuleFile.hpp"
 #include "fakes/FakeExecutors.hpp"
@@ -53,6 +54,7 @@ using CityGrammar::Detail::DrawValues;
 using CityGrammar::Detail::DropNarrowSingleHouses;
 using CityGrammar::Detail::FindDefect;
 using CityGrammar::Detail::Footprint;
+using CityGrammar::Detail::FrontOfLot;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::HashLayout;
@@ -60,6 +62,7 @@ using CityGrammar::Detail::HashPrefix;
 using CityGrammar::Detail::JoinLeftover;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::Lot;
+using CityGrammar::Detail::LotFront;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::OpenLand;
 using CityGrammar::Detail::Path;
@@ -608,6 +611,66 @@ TEST(VillageEdge, GivesPairsTwoEqualLotsAndSingleHousesTheirWidth) {
     EXPECT_EQ(wide, 20U * 2U);
 }
 
+// Each Lot keeps what its draw gave it: the two Lots of a pair were cut for semi-detached houses,
+// the Lots more than 24 m along a long side for small apartment buildings, and the others for
+// single houses. Its front faces along the long side it was cut from, east on the south side and
+// west on the north side, also at the end of a row, where it reaches to the side street (#233).
+TEST(VillageEdge, KeepsWhatEachLotWasCutForAndTheWayItsFrontFaces) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    std::array<std::size_t, 3> cutFor = {};
+    std::size_t atEnds = 0;
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+        SCOPED_TRACE(seed);
+        Layout layout = Rows(2, 2);
+        ASSERT_TRUE(Cut(layout, *file, nullptr, seed));
+        const std::optional<Rings> reach = StreetReach(layout);
+        ASSERT_TRUE(reach.has_value());
+        for (const Lot& lot : layout.mLots) {
+            ASSERT_TRUE(lot.mDraw.has_value());
+            const DrawKind kind = lot.mDraw->mCutFor;
+            ++cutFor.at(static_cast<std::size_t>(kind));
+            if (lot.mPartner.has_value()) {
+                EXPECT_EQ(kind, DrawKind::SemiDetached);
+            } else if (FrontM(layout, lot, *reach) > 24.0) {
+                EXPECT_EQ(kind, DrawKind::SmallApartmentBuilding);
+            } else {
+                EXPECT_EQ(kind, DrawKind::SingleHouse);
+            }
+            const GridPoint front = lot.mDraw->mFacing;
+            EXPECT_EQ(front.mNorth, 0);
+            const LongSides sides = LongSidesOf(layout, lot.mBlock);
+            const GridPoint middle = *CityGrammar::Detail::Centroid(lot.mArea);
+            const bool south = 2 * middle.mNorth < sides.mSouthGu + sides.mNorthGu;
+            EXPECT_EQ(front.mEast > 0, south);
+            EXPECT_NE(front.mEast, 0);
+            // A Lot at the end of a row has an edge at the side street too.
+            atEnds += EdgesAtStreet(lot.mArea.front(), *reach).size() > 1 ? 1U : 0U;
+        }
+    }
+    EXPECT_GT(cutFor[static_cast<std::size_t>(DrawKind::SingleHouse)], 200U);
+    EXPECT_GT(cutFor[static_cast<std::size_t>(DrawKind::SemiDetached)], 100U);
+    EXPECT_EQ(cutFor[static_cast<std::size_t>(DrawKind::SmallApartmentBuilding)], 20U * 2U);
+    EXPECT_GE(atEnds, 20U * 4U * 4U);
+}
+
+// No other technique keeps a draw.
+TEST(VillageEdge, GivesALotCutOtherwiseNoDraw) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    std::size_t lots = 0;
+    for (const std::string_view kind : {"apartments", "inner_city"}) {
+        SCOPED_TRACE(kind);
+        Layout layout = BentNet::District(kContemporary, kind, 5);
+        ASSERT_TRUE(Cut(layout, *file));
+        for (const Lot& lot : layout.mLots) {
+            EXPECT_FALSE(lot.mDraw.has_value());
+            ++lots;
+        }
+    }
+    EXPECT_GT(lots, 20U);
+}
+
 // The two small apartment buildings stand on the sides nearest an older District, else nearest
 // the Centre, on Lots more than 24 m wide.
 TEST(VillageEdge, PutsSmallApartmentBuildingsNearestTheOlderDistrictOrTheCentre) {
@@ -1042,14 +1105,20 @@ struct Built {
     std::size_t mSmallApartmentBuildings = 0;
     // Of the Lots with a small apartment building, those that AddLots cut for one.
     std::size_t mSmallApartmentBuildingsOnTheirLots = 0;
+    // The Lots that AddLots cut for a small apartment building.
+    std::size_t mLotsForSmallApartmentBuildings = 0;
 };
 
-// What PlaceDistrict built on `layout`. With `rows`, a Layout of Rows, it also tells the Lots cut
-// for a small apartment building, more than 24 m along a long side of their Block.
-Built Count(const Layout& layout, bool rows) {
+// Whether AddLots cut `lot` for a small apartment building.
+bool CutForSmallApartmentBuilding(const Lot& lot) {
+    return lot.mDraw.has_value() && lot.mDraw->mCutFor == DrawKind::SmallApartmentBuilding;
+}
+
+// What PlaceDistrict built on `layout`.
+Built Count(const Layout& layout) {
     Built built{.mLots = layout.mLots.size()};
-    const std::optional<Rings> reach = StreetReach(layout);
-    EXPECT_TRUE(reach.has_value());
+    built.mLotsForSmallApartmentBuildings =
+        static_cast<std::size_t>(std::ranges::count_if(layout.mLots, CutForSmallApartmentBuilding));
     std::vector<std::size_t> mainOf(layout.mLots.size(), 0);
     for (const Footprint& footprint : layout.mFootprints) {
         if (footprint.mPart == BuildingPart::Garage) {
@@ -1065,10 +1134,12 @@ Built Count(const Layout& layout, bool rows) {
             if (std::ranges::any_of(footprint.mSharedWalls, [](bool shared) { return shared; })) {
                 ++built.mSemiDetached;
             }
-        } else if (AreaSquareM(Rings{footprint.mOutline}) > 200.0) {
-            // A small apartment building is 21 x 13 m, and the largest house 14 x 12 m.
+        } else if (CutForSmallApartmentBuilding(lot) ||
+                   AreaSquareM(Rings{footprint.mOutline}) > 200.0) {
+            // A small apartment building is 21 x 13 m, or down to 68 % of that where it doesn't fit
+            // its Lot, and the largest house 14 x 12 m.
             ++built.mSmallApartmentBuildings;
-            if (rows && reach.has_value() && FrontM(layout, lot, *reach) > 24.0) {
+            if (CutForSmallApartmentBuilding(lot)) {
                 ++built.mSmallApartmentBuildingsOnTheirLots;
             }
         } else {
@@ -1080,7 +1151,7 @@ Built Count(const Layout& layout, bool rows) {
 }
 
 // Cuts and places `layout`, draws Plans of it before and after, and says what was built.
-Built CutPlaceAndDraw(Layout layout, const RuleFile& file, const std::string& name, bool rows) {
+Built CutPlaceAndDraw(Layout layout, const RuleFile& file, const std::string& name) {
     WritePlan(layout, std::format("lots-{}-before.png", name));
     EXPECT_TRUE(Cut(layout, file));
     const auto district = static_cast<std::uint32_t>(layout.mDistricts.size() - 1);
@@ -1088,7 +1159,7 @@ Built CutPlaceAndDraw(Layout layout, const RuleFile& file, const std::string& na
                     .has_value());
     ExpectNoMistake(layout);
     WritePlan(layout, std::format("lots-{}-after.png", name));
-    const Built built = Count(layout, rows);
+    const Built built = Count(layout);
     std::cout << std::format("{}: {} Lots, {} without a house; {} houses, {} semi-detached houses, "
                              "{} garages, {} small apartment buildings\n",
                              name, built.mLots, built.mLotsWithout, built.mHouses,
@@ -1099,20 +1170,132 @@ Built CutPlaceAndDraw(Layout layout, const RuleFile& file, const std::string& na
 } // namespace
 
 // PlaceDistrict places houses, semi-detached houses wall to wall, garages and small apartment
-// buildings on the Lots of rows of straight Blocks and of net 5, drawn as Plans. Each of the two
-// Lots cut for a small apartment building gets one. Placement takes the longest street edge of a
-// Lot for its front, so it also puts one on many a Lot at the end of a row, whose edge along the
-// short side is 28 m long.
+// buildings on the Lots of rows of straight Blocks and of net 5, drawn as Plans. Only the Lots cut
+// for a small apartment building get one, also at the end of a row, whose edge along the side
+// street is longer than its front (#233).
 TEST(VillageEdge, LetsPlaceDistrictPlaceEveryKindOfHouseAndDrawsPlans) {
     const std::optional<RuleFile> file = Contemporary();
     ASSERT_TRUE(file.has_value());
-    const Built rows = CutPlaceAndDraw(Rows(2, 3), *file, "village-edge-rows", true);
-    const Built net = CutPlaceAndDraw(Bent(5), *file, "village-edge-net", false);
+    const Built rows = CutPlaceAndDraw(Rows(2, 3), *file, "village-edge-rows");
+    const Built net = CutPlaceAndDraw(Bent(5), *file, "village-edge-net");
     for (const Built& built : {rows, net}) {
         EXPECT_GT(built.mHouses, 10U);
         EXPECT_GT(built.mSemiDetached, 2U);
         EXPECT_GT(built.mGarages, 10U);
-        EXPECT_GE(built.mSmallApartmentBuildings, 2U);
+        EXPECT_EQ(built.mLotsForSmallApartmentBuildings, 2U);
+        EXPECT_EQ(built.mSmallApartmentBuildings, 2U);
+        EXPECT_EQ(built.mSmallApartmentBuildingsOnTheirLots, 2U);
     }
-    EXPECT_EQ(rows.mSmallApartmentBuildingsOnTheirLots, 2U);
+}
+
+// Over many seeds, on rows of straight Blocks, only the Lots cut for a small apartment building get
+// one, and every such Lot does. Each Lot faces the street of its row, also at its end, where its
+// edge along the side street is longer.
+TEST(VillageEdge, PutsSmallApartmentBuildingsOnlyOnTheLotsCutForThem) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    std::size_t lotsForThem = 0;
+    std::size_t turned = 0;
+    std::size_t without = 0;
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+        SCOPED_TRACE(seed);
+        Layout layout = Rows(2, 3);
+        ASSERT_TRUE(Cut(layout, *file, nullptr, seed));
+        const auto district = static_cast<std::uint32_t>(layout.mDistricts.size() - 1);
+        PlacementSettings settings = Settings(layout);
+        settings.mSeed = seed;
+        ASSERT_TRUE(
+            PlaceDistrict(layout, district, std::span(&*file, 1), settings, nullptr).has_value());
+        ExpectNoMistake(layout);
+        const std::optional<Rings> reach = StreetReach(layout);
+        ASSERT_TRUE(reach.has_value());
+        without += Count(layout).mLotsWithout;
+        std::vector<std::size_t> largeOn(layout.mLots.size(), 0);
+        for (const Footprint& footprint : layout.mFootprints) {
+            if (footprint.mPart == BuildingPart::MainBuilding &&
+                AreaSquareM(Rings{footprint.mOutline}) > 200.0) {
+                ++largeOn[footprint.mLot];
+            }
+        }
+        for (std::size_t index = 0; index < layout.mLots.size(); ++index) {
+            const Lot& lot = layout.mLots[index];
+            const bool forOne = CutForSmallApartmentBuilding(lot);
+            EXPECT_EQ(largeOn[index], forOne ? 1U : 0U);
+            lotsForThem += forOne ? 1U : 0U;
+            const LotFront front = FrontOfLot(lot, layout.mBlocks[lot.mBlock], *reach);
+            ASSERT_TRUE(front.mFrame.has_value());
+            // Along the street of its row, east or west.
+            EXPECT_EQ(front.mFrame->mAcrossNorth, 0.0);
+            // At the end of a row, where its edge along the side street is the longer one, which
+            // Placement took before.
+            double longestM = 0.0;
+            for (const auto& [from, to] : EdgesAtStreet(lot.mArea.front(), *reach)) {
+                longestM = std::max(longestM, LengthM(from, to));
+            }
+            turned += longestM > front.mFrame->WidthM() + kSlackM ? 1U : 0U;
+        }
+    }
+    EXPECT_EQ(lotsForThem, 20U * 2U);
+    // At most the two Lots for small apartment buildings of each Layout are wider than deep.
+    EXPECT_GE(turned, (20U * 6U * 4U) - (20U * 2U));
+    std::cout << std::format("{} Lots at the end of a row, {} without a house\n", turned, without);
+}
+
+// A side of 28 m, too short for a small apartment building, gets one Lot for a single house. It is
+// more than 24 m wide, and gets a house.
+TEST(VillageEdge, PutsAHouseOnAWideLotForASingleHouse) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    Layout layout = StreetOnOneSide(28.0, 30.0);
+    ASSERT_TRUE(Cut(layout, *file));
+    ASSERT_EQ(layout.mLots.size(), 1U);
+    const Lot& lot = layout.mLots[0];
+    ASSERT_TRUE(lot.mDraw.has_value());
+    EXPECT_EQ(lot.mDraw->mCutFor, DrawKind::SingleHouse);
+    const std::optional<Rings> reach = StreetReach(layout);
+    ASSERT_TRUE(reach.has_value());
+    EXPECT_NEAR(FrontM(layout, lot, *reach), 28.0, kSlackM);
+    ASSERT_TRUE(
+        PlaceDistrict(layout, 0, std::span(&*file, 1), Settings(layout), nullptr).has_value());
+    std::size_t houses = 0;
+    for (const Footprint& footprint : layout.mFootprints) {
+        if (footprint.mPart == BuildingPart::MainBuilding) {
+            EXPECT_LE(AreaSquareM(Rings{footprint.mOutline}), 14.0 * 12.0);
+            ++houses;
+        }
+    }
+    EXPECT_EQ(houses, 1U);
+}
+
+// On bent nets 1 to 10, cut and placed, CheckLayout finds no mistake, and only the Lots cut for a
+// small apartment building get one. Two of these 20 Lots stay without: they are at slanted ends of
+// their Blocks, where the building, in the middle of the Lot's whole width, doesn't fit. Lots
+// without a house are #248, and no more of these may be lost until then.
+TEST(VillageEdge, CutsAndPlacesNetsOneToTenWithoutAMistake) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    ThreadPool pool(8);
+    std::size_t lots = 0;
+    std::size_t without = 0;
+    std::size_t lost = 0;
+    for (std::uint64_t net = 1; net <= 10; ++net) {
+        SCOPED_TRACE(net);
+        Layout layout = Bent(net);
+        ASSERT_TRUE(Cut(layout, *file, &pool));
+        const auto district = static_cast<std::uint32_t>(layout.mDistricts.size() - 1);
+        ASSERT_TRUE(PlaceDistrict(layout, district, std::span(&*file, 1), Settings(layout), &pool)
+                        .has_value());
+        ExpectNoMistake(layout);
+        const Built built = Count(layout);
+        EXPECT_EQ(built.mSmallApartmentBuildings, built.mSmallApartmentBuildingsOnTheirLots);
+        EXPECT_EQ(built.mLotsForSmallApartmentBuildings, 2U);
+        lots += built.mLots;
+        without += built.mLotsWithout;
+        lost += built.mLotsForSmallApartmentBuildings - built.mSmallApartmentBuildingsOnTheirLots;
+    }
+    EXPECT_GT(lots, 500U);
+    EXPECT_LE(lost, 2U);
+    std::cout << std::format("Nets 1 to 10: {} Lots, {} without a house, {} of them cut for a "
+                             "small apartment building\n",
+                             lots, without, lost);
 }

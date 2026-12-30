@@ -512,6 +512,7 @@ TEST(ContemporaryBuildings, GivesTheSmallApartmentBuildingBalconiesButNotTheWide
     flats.mWidthM = 21.0;
     flats.mDepthM = 13.0;
     flats.mLotWidthM = 27.0;
+    flats.mCutFor = "small_apartment_building";
     for (const auto& [storeys, rank] :
          {std::pair{1, "village"}, std::pair{2, "village"}, std::pair{3, "small_town"}}) {
         flats.mRank = rank;

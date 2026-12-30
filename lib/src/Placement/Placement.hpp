@@ -62,35 +62,36 @@ struct LotPlacement {
 /// by District::mDistrictKind, on that Lot, starting from the rule `Lot`. Changes nothing in the
 /// Layout, so that Lots can be placed in parallel.
 ///
-/// The Lot's front is its longest edge at a street (FrameOfLot), and its facts are those of
-/// Placement there. `lot.corner` holds when its street front turns by more than 45 degrees
-/// (CornerEdges). On a corner Lot, `back` measures from all the edges of that street front together
-/// (StreetFront), so a piece is the band between its two distances from all of them, while
-/// `across`, `lot.width` and `lot.depth` keep to the longest of them. The distance from an edge is
-/// that from the line it lies on, so where the front bends inwards, a piece may also hold land near
-/// such a line but away from every street. Another street front, such as a street at the back,
-/// changes nothing. The Choices it keeps (Lot::mKeptChoices) aren't rolled again. The
-/// rule `Lot` cuts all the land from the front to the Lot's deepest point (LotFrame::mBackM), which
-/// lies further back than `lot.depth`, the smallest depth, on a Lot that isn't a rectangle. A cut
-/// splits the length of its piece from its `from` side: fixed parts take their size, `at least`
-/// parts their size or more, `repeat` as many parts as fit, and `rest` what is left. A case whose
-/// cut doesn't fit, or one of whose sizes gives no value, doesn't apply, and when none does, the
-/// land stays green. A building that reaches across the whole Lot takes the Lot's shape. Any other
-/// has to be a rectangle that lies on the Lot and overlaps no other building: when it doesn't, it
-/// is tried at 90, 80 and 68 % of its size, keeping the middle of its front, and at each size, also
-/// its own, 1.5, 3 and 5 m further back. Where such a rectangle reaches more than half a grid unit
-/// beyond the Lot, which rounding can explain, that side is pulled back until half a grid unit is
-/// left, so it overlaps no neighbour that reaches as far over that side. On a corner Lot of an
-/// old town centre, a District Kind with a `market_square` among its Amenities, also one it takes
-/// over through `based_on`, whatever its name and Era, a building is cut back to at most 12 m along
-/// each of the two streets, from its end nearer the corner. In no other District Kind is it cut. A
-/// building that takes the shape of its land loses any loop that rounding explains where its
-/// outline meets itself. A building that is under 2 m either way, whose outline has fewer than 3 or
-/// more than 12 corners or isn't simple, or that doesn't fit by then, is left out, and its land
-/// stays green. The land of its piece that a building leaves stays green, and no open land lies
-/// under a building that left its piece, nor does a wall run through it. A building that isn't a
-/// Main Building belongs to the Main Building of the Lot that it touches, else to the nearest by
-/// centroid.
+/// The Lot's front is its longest edge at a street (FrameOfLot), of those that face the way of
+/// LotDraw::mFacing on a Lot cut by Draws, and its facts are those of Placement there.
+/// `lot.cut_for` says what such a Lot was cut for (LotDraw::mCutFor), and is `none` on any other.
+/// `lot.corner` holds when its street front turns by more than 45 degrees (CornerEdges). On a
+/// corner Lot, `back` measures from all the edges of that street front together (StreetFront), so a
+/// piece is the band between its two distances from all of them, while `across`, `lot.width` and
+/// `lot.depth` keep to the longest of them. The distance from an edge is that from the line it lies
+/// on, so where the front bends inwards, a piece may also hold land near such a line but away from
+/// every street. Another street front, such as a street at the back, changes nothing. The Choices
+/// it keeps (Lot::mKeptChoices) aren't rolled again. The rule `Lot` cuts all the land from the
+/// front to the Lot's deepest point (LotFrame::mBackM), which lies further back than `lot.depth`,
+/// the smallest depth, on a Lot that isn't a rectangle. A cut splits the length of its piece from
+/// its `from` side: fixed parts take their size, `at least` parts their size or more, `repeat` as
+/// many parts as fit, and `rest` what is left. A case whose cut doesn't fit, or one of whose sizes
+/// gives no value, doesn't apply, and when none does, the land stays green. A building that reaches
+/// across the whole Lot takes the Lot's shape. Any other has to be a rectangle that lies on the Lot
+/// and overlaps no other building: when it doesn't, it is tried at 90, 80 and 68 % of its size,
+/// keeping the middle of its front, and at each size, also its own, 1.5, 3 and 5 m further back.
+/// Where such a rectangle reaches more than half a grid unit beyond the Lot, which rounding can
+/// explain, that side is pulled back until half a grid unit is left, so that it doesn't overlap a
+/// neighbour that reaches as far over the side they share. On a corner Lot of an old town centre, a
+/// District Kind with a `market_square` among its Amenities, also one it takes over through
+/// `based_on`, whatever its name and Era, a building is cut back to at most 12 m along each of the
+/// two streets, from its end nearer the corner. In no other District Kind is it cut. A building
+/// that takes the shape of its land loses any loop that rounding explains where its outline meets
+/// itself. A building that is under 2 m either way, whose outline has fewer than 3 or more than 12
+/// corners or isn't simple, or that doesn't fit by then, is left out, and its land stays green. The
+/// land of its piece that a building leaves stays green, and no open land lies under a building
+/// that left its piece, nor does a wall run through it. A building that isn't a Main Building
+/// belongs to the Main Building of the Lot that it touches, else to the nearest by centroid.
 ///
 /// `Wall` draws a line through the middle of its piece, along its longer side, cut to the Lot: of
 /// the parts left on it, the longest counts, the first of them when two are as long, and an end

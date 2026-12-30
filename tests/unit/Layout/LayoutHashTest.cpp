@@ -15,12 +15,14 @@
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CornerLandKind;
+using CityGrammar::Detail::DrawKind;
 using CityGrammar::Detail::Footpath;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::HashLayout;
 using CityGrammar::Detail::KeptChoice;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutDifferences;
+using CityGrammar::Detail::LotDraw;
 using CityGrammar::Detail::OpenLand;
 using CityGrammar::Detail::OpenLandKind;
 using CityGrammar::Detail::RoofType;
@@ -115,6 +117,10 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
             layout.mLots[0].mKeptChoices = {
                 KeptChoice{.mChoice = "use", .mResult = std::string("farm")}};
         },
+        [](Layout& layout) {
+            layout.mLots[0].mDraw =
+                LotDraw{.mCutFor = DrawKind::SingleHouse, .mFacing = {.mEast = 1, .mNorth = 0}};
+        },
         [](Layout& layout) { layout.mFootprints[0].mLot = 1; },
         [](Layout& layout) { layout.mFootprints[0].mOutline[2].mEast += 1; },
         [](Layout& layout) { layout.mFootprints[0].mSharedWalls[0] = true; },
@@ -168,6 +174,24 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
     }
 }
 
+TEST(LayoutHash, ChangesWithWhatALotWasCutForAndWhichWayItFaces) {
+    Layout drawn = Example();
+    drawn.mLots[0].mDraw =
+        LotDraw{.mCutFor = DrawKind::SingleHouse, .mFacing = {.mEast = 1, .mNorth = 0}};
+    const std::vector<std::function<void(LotDraw&)>> changes = {
+        [](LotDraw& draw) { draw.mCutFor = DrawKind::SemiDetached; },
+        [](LotDraw& draw) { draw.mCutFor = DrawKind::SmallApartmentBuilding; },
+        [](LotDraw& draw) { draw.mFacing.mEast = 2; },
+        [](LotDraw& draw) { draw.mFacing.mNorth = 1; },
+    };
+    const std::uint64_t plain = HashLayout(drawn);
+    for (std::size_t i = 0; i < changes.size(); ++i) {
+        Layout changed = drawn;
+        changes[i](*changed.mLots[0].mDraw);
+        EXPECT_NE(HashLayout(changed), plain) << "change " << i;
+    }
+}
+
 // So that no pinned hash changes because the list came.
 TEST(LayoutHash, CountsTheCornerLandOnlyWhenThereIsAny) {
     const Layout plain = Example();
@@ -194,6 +218,31 @@ TEST(LayoutHash, TellsBlocksOfOneAmenityWithAndWithoutCornerLandApart) {
     EXPECT_NE(HashLayout(partOf), HashLayout(corner));
     EXPECT_NE(HashLayout(both), HashLayout(partOf));
     EXPECT_NE(HashLayout(both), HashLayout(corner));
+}
+
+// What a Lot was cut for counts only when a Lot has it, as Corner land does, so it has to stay
+// apart from the other parts that do.
+TEST(LayoutHash, TellsLotsCutByDrawsFromCornerLandAndBlocksOfOneAmenity) {
+    const LotDraw draw{.mCutFor = DrawKind::SingleHouse, .mFacing = {.mEast = 1, .mNorth = 0}};
+    Layout twoLots = Example();
+    twoLots.mLots.push_back(twoLots.mLots[0]);
+    Layout first = twoLots;
+    first.mLots[0].mDraw = draw;
+    Layout second = twoLots;
+    second.mLots[1].mDraw = draw;
+    Layout partOf = twoLots;
+    partOf.mBlocks[0].mPartOf = 0;
+    Layout both = partOf;
+    both.mLots[0].mDraw = draw;
+    Layout corner = first;
+    corner.mCornerLand.push_back(
+        {.mKind = CornerLandKind::CutOff, .mArea = {{AtM(0, 0), AtM(3, 0), AtM(0, 3)}}});
+    const std::vector<Layout> layouts = {twoLots, first, second, partOf, both, corner};
+    for (std::size_t i = 0; i < layouts.size(); ++i) {
+        for (std::size_t j = i + 1; j < layouts.size(); ++j) {
+            EXPECT_NE(HashLayout(layouts[i]), HashLayout(layouts[j])) << i << " and " << j;
+        }
+    }
 }
 
 TEST(LayoutDifferences, FindsNoneBetweenTwoCopiesOfALayout) {

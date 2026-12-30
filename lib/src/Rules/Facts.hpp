@@ -103,6 +103,11 @@ enum class AmenityKind : std::uint8_t {
 /// AmenityKind. The facts `lot.amenity` and `building.amenity` are one of them or `none`.
 [[nodiscard]] std::span<const std::string_view> AmenityNames() noexcept;
 
+/// The words of the fact `lot.cut_for`: "none", then what a Draw of the village edge gives, in the
+/// order of DrawKind in Layout/Layout.hpp, so that Placement takes the word of a DrawKind at its
+/// index plus 1.
+[[nodiscard]] std::span<const std::string_view> CutForWords() noexcept;
+
 /// Which roof a building gets, in the order of RoofNames(). The Layout keeps it as its own
 /// RoofType.
 enum class RoofKind : std::uint8_t {
