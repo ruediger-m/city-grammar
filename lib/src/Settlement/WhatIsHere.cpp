@@ -29,8 +29,8 @@ namespace CityGrammar {
 
 namespace {
 
-// Reads the texts, or returns the first mistake, with the text's place in `texts` in its message,
-// as MakeSettlement does.
+// Reads the texts, or returns the first mistake, with the text's place in `texts` as its
+// Error::mRuleFile, as MakeSettlement does.
 Result<std::vector<Detail::RuleFile>> ReadTexts(std::span<const std::string_view> texts) {
     std::vector<Detail::RuleFile> files;
     files.reserve(texts.size());
@@ -38,7 +38,7 @@ Result<std::vector<Detail::RuleFile>> ReadTexts(std::span<const std::string_view
         Result<Detail::RuleFile> file = Detail::ReadRuleFile(texts[i]);
         if (!file.has_value()) {
             Error error = std::move(file).error();
-            error.mMessage = std::format("Rule File {}: {}", i, error.mMessage);
+            error.mRuleFile = static_cast<std::uint32_t>(i);
             return Unexpected(std::move(error));
         }
         files.push_back(std::move(file).value());

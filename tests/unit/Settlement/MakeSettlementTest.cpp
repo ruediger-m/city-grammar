@@ -368,6 +368,7 @@ TEST(MakeSettlement, ReturnsThatOnlyOnePhaseCanBeMadeYet) {
     EXPECT_EQ(made.error().mKeyPath, "phases");
     EXPECT_EQ(made.error().mMessage,
               "The settings have 2 Phases, but only one Phase can be made yet");
+    EXPECT_FALSE(made.error().mRuleFile.has_value());
 }
 
 TEST(MakeSettlement, ReturnsTheMistakeOfABrokenRuleFileWithItsLine) {
@@ -388,8 +389,24 @@ TEST(MakeSettlement, ReturnsTheMistakeOfABrokenRuleFileWithItsLine) {
     EXPECT_GT(made.error().mLine, 0);
     EXPECT_EQ(made.error().mLine, read.error().mLine);
     EXPECT_EQ(made.error().mColumn, read.error().mColumn);
-    EXPECT_EQ(made.error().mMessage,
-              std::format("Rule File {}: {}", texts.size() - 1, read.error().mMessage));
+    EXPECT_EQ(made.error().mMessage, read.error().mMessage);
+    EXPECT_EQ(made.error().mRuleFile, texts.size() - 1);
+}
+
+TEST(MakeSettlement, SaysWhichRuleFileHasTheMistakeByItsPlaceInTheList) {
+    const std::vector<std::string_view>& builtIn = BuiltInTexts();
+    ASSERT_FALSE(builtIn.empty());
+    const std::string broken = std::string(builtIn.front()) + "\n[village\n";
+    for (std::size_t place = 0; place <= builtIn.size(); ++place) {
+        std::vector<std::string_view> texts = builtIn;
+        texts.insert(texts.begin() + static_cast<std::ptrdiff_t>(place), broken);
+        const Result<Settlement> made =
+            MakeSettlement(SettingsOf(Cases()[0]), texts, nullptr, nullptr);
+        ASSERT_FALSE(made.has_value());
+        EXPECT_EQ(made.error().mCode, ErrorCode::RuleFileInvalid);
+        EXPECT_EQ(made.error().mRuleFile, place);
+        EXPECT_FALSE(made.error().mMessage.starts_with("Rule File ")) << made.error().mMessage;
+    }
 }
 
 TEST(MakeSettlement, ASettlementMovedFromHasNoPhases) {

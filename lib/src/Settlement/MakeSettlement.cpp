@@ -59,8 +59,8 @@ void CountMainBuildings(Layout& layout) {
     }
 }
 
-// Reads the Rule Files, or returns the first mistake, with the Rule File's place in `texts` in its
-// message.
+// Reads the Rule Files, or returns the first mistake, with the Rule File's place in `texts` as its
+// Error::mRuleFile.
 Result<std::vector<RuleFile>> ReadRuleFiles(std::span<const std::string_view> texts) {
     std::vector<RuleFile> files;
     files.reserve(texts.size());
@@ -68,7 +68,7 @@ Result<std::vector<RuleFile>> ReadRuleFiles(std::span<const std::string_view> te
         Result<RuleFile> file = Detail::ReadRuleFile(texts[i]);
         if (!file.has_value()) {
             Error error = std::move(file).error();
-            error.mMessage = std::format("Rule File {}: {}", i, error.mMessage);
+            error.mRuleFile = static_cast<std::uint32_t>(i);
             return Unexpected(std::move(error));
         }
         files.push_back(std::move(file).value());
