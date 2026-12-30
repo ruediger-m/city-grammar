@@ -507,6 +507,64 @@ TEST(BuildingAdditions, EndsAStripStraightOutWhereTheOutlineTurnsBackOnItself) {
     }
 }
 
+TEST(BuildingAdditions, MeetsTheStripsBesideAVanishedOneAsAtACornerWithoutIt) {
+    // A right-angled corner at the grid's origin, with an edge of one grid unit east between the
+    // edge from the north-east and the one to the south-south-east, as rounding to the grid leaves
+    // it: the outline turns back by 162° onto it, so its strip ends straight out there, and turns
+    // inwards by 72° off it, so its strip is cut back there, and its ends cross. Seen from the
+    // corner, the eaves cover what lies outside the outline, as far out of each long edge as its
+    // strip is wide: the ridge of the gabled roof runs along the edge from the north-east, so its
+    // strip is 0.35 m wide and the one over the gable 0.22 m, and under the hipped roof both are
+    // 0.35 m wide.
+    const auto plus = [](const GridPoint& point, double eastM, double northM) {
+        return GridPoint{.mEast = point.mEast + MetresToGu(eastM),
+                         .mNorth = point.mNorth + MetresToGu(northM)};
+    };
+    const GridPoint tinyEnd{.mEast = 1, .mNorth = 0};
+    const GridPoint south = plus(tinyEnd, 3.0, -9.0);
+    const GridPoint east = plus(south, 12.0, 4.0);
+    const CityGrammar::Detail::Ring outline{GridPoint{}, tinyEnd, south, east,
+                                            plus(east, -3.0, 9.0)};
+    // Out of the edge from the north-east, and out of the one to the south-south-east.
+    const double root = std::sqrt(10.0);
+    const std::array<double, 2> outFirst{-1.0 / root, 3.0 / root};
+    const std::array<double, 2> outSecond{-3.0 / root, -1.0 / root};
+    for (const auto [roof, secondM] :
+         {std::pair{RoofKind::Gabled, 0.22}, std::pair{RoofKind::Hipped, 0.35}}) {
+        const Building house =
+            WholeBuildings::Make(outline, ExampleBuildings::StreetFirst(5), roof, 1.05, 5.0);
+        for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
+            const FacadeMesh mesh = Made(house, Look(), detail);
+            std::size_t checked = 0;
+            for (int i = 0; i < 37; ++i) {
+                for (int j = 0; j < 37; ++j) {
+                    // How far out of each long edge, off every line the strips are cut along.
+                    const double firstM = (static_cast<double>(i) * 0.0213) - 0.2866;
+                    const double secondOutM = (static_cast<double>(j) * 0.0219) - 0.2889;
+                    const double eastM = (firstM * outFirst[0]) + (secondOutM * outSecond[0]);
+                    const double northM = (firstM * outFirst[1]) + (secondOutM * outSecond[1]);
+                    // Where the outline turns back onto the tiny edge, the inner ends of the
+                    // strips overlap by up to its grid unit along the line from the corner to where
+                    // they meet, so points within 2 mm of it aren't tried.
+                    const double offCutM =
+                        ((firstM * secondM) - (secondOutM * 0.35)) / std::hypot(0.35, secondM);
+                    if (std::fabs(offCutM) < 0.002) {
+                        continue;
+                    }
+                    const bool outside = firstM > 0.0 || secondOutM > 0.0;
+                    const bool covered = firstM < 0.35 && secondOutM < secondM;
+                    EXPECT_EQ(CoversAt(mesh, eastM, northM), outside && covered ? 1U : 0U)
+                        << CityGrammar::Detail::NameOf(roof) << " " << firstM << " out of the "
+                        << "first edge, " << secondOutM << " out of the second";
+                    ++checked;
+                }
+            }
+            EXPECT_GT(checked, 1000U);
+            EXPECT_LT(FurthestFromOutlineM(mesh, house), std::hypot(0.35, secondM) + 0.001);
+        }
+    }
+}
+
 TEST(BuildingAdditions, GivesNoEavesToAFlatRoofOrWithoutAnOverhang) {
     EXPECT_TRUE(Made(House(RoofKind::Flat), Look(0.35)).mTriangles.empty());
     EXPECT_TRUE(Made(House(), Look(0.0)).mTriangles.empty());

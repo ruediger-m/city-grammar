@@ -29,6 +29,10 @@
 // halfway between the edges' directions instead, each as wide as it is. A strip beside an edge
 // without one ends straight out of its own edge then, and so does one where that line too would
 // take it further, where the outline almost turns back on itself.
+// The ends of a strip on a tiny edge, as rounding to the grid leaves at a corner, may cross, so
+// that it vanishes. The strips before and after it then meet each other as at a corner without
+// it, at the point as far out of each of their lines as each is wide, and a triangle from the
+// vanished strip's edge to that point closes the gap between their inner ends.
 // The points of the mesh are in metres and not on the grid, so the sign of a `double` decides, as
 // for the mesh of a building.
 
@@ -159,6 +163,22 @@ std::vector<Edge> EdgesOf(const Building& building) {
     return edges;
 }
 
+// The point that lies `firstM` out of the line of `first` and `secondM` out of that of `second`,
+// or nothing where the two lines are parallel.
+std::optional<GroundPoint> OutOfBoth(const Edge& first, double firstM, const Edge& second,
+                                     double secondM) noexcept {
+    const double turn = Cross(first.mOut, second.mOut);
+    if (turn == 0.0) {
+        return std::nullopt;
+    }
+    // Measured from the end of `first`, which is where `second` starts when they are neighbours.
+    const GroundPoint& point = first.mEnd;
+    const double fromPointM = secondM - Dot(second.mOut, Minus(point, second.mStart));
+    return Plus(
+        point, {.mEast = ((firstM * second.mOut.mNorth) - (fromPointM * first.mOut.mNorth)) / turn,
+                .mNorth = ((first.mOut.mEast * fromPointM) - (second.mOut.mEast * firstM)) / turn});
+}
+
 // Strips along the edges of an outline, each as wide as its edge asks, cut off where they meet.
 class Strips {
 public:
@@ -166,48 +186,70 @@ public:
     Strips(const Building& building, std::vector<Edge> edges, std::vector<double> widthsM)
         : mEdges(std::move(edges)), mWidthsM(std::move(widthsM)) {
         const std::size_t count = mEdges.size();
-        mMitres.resize(count);
+        mOuterStarts.resize(count);
+        mOuterEnds.resize(count);
         mAlongLine.resize(count);
+        mBefore.resize(count);
+        mAfter.resize(count);
+        mJoined.assign(count, false);
         for (std::size_t corner = 0; corner < count; ++corner) {
             mAlongLine[corner] = GoesOnAlongLine(building.mOutline, corner);
             const std::size_t before = (corner + count - 1) % count;
-            mMitres[corner] = {MitreAt(corner, before), MitreAt(corner, corner)};
+            mBefore[corner] = before;
+            mAfter[before] = corner;
+            mOuterEnds[before] = MitreAt(corner, before);
+            mOuterStarts[corner] = MitreAt(corner, corner);
         }
+        mMeetAt.resize(count);
+        for (std::size_t edge = 0; edge < count; ++edge) {
+            mMeetAt[edge] = mEdges[edge].mStart;
+        }
+        JoinAcrossVanished();
     }
 
     [[nodiscard]] std::size_t Count() const noexcept { return mEdges.size(); }
     [[nodiscard]] const Edge& EdgeAt(std::size_t edge) const noexcept { return mEdges[edge]; }
     [[nodiscard]] double WidthOf(std::size_t edge) const noexcept { return mWidthsM[edge]; }
 
-    // Whether the point that edge `edge` starts at is no corner, because the edge goes on along
-    // the line of the one before it.
-    [[nodiscard]] bool GoesOn(std::size_t edge) const noexcept { return mAlongLine[edge]; }
+    // The edge whose strip the one on edge `edge` meets at its start: the edge before it, or the
+    // last one before it whose strip didn't vanish.
+    [[nodiscard]] std::size_t Before(std::size_t edge) const noexcept { return mBefore[edge]; }
+    [[nodiscard]] std::size_t After(std::size_t edge) const noexcept { return mAfter[edge]; }
 
-    // Whether the outline turns outwards at the point that edge `edge` starts at.
+    // The point where the lines of edge `edge` and of the edge Before it meet: the point it starts
+    // at, unless strips between them vanished.
+    [[nodiscard]] const GroundPoint& MeetAt(std::size_t edge) const noexcept {
+        return mMeetAt[edge];
+    }
+
+    // Whether edge `edge` starts at no corner, because it goes on along the line of the one before
+    // it.
+    [[nodiscard]] bool GoesOn(std::size_t edge) const noexcept {
+        return mAlongLine[edge] && mBefore[edge] == (edge + Count() - 1) % Count();
+    }
+
+    // Whether the outline turns outwards from the edge Before edge `edge` to it.
     [[nodiscard]] bool TurnsOutwards(std::size_t edge) const noexcept {
-        const std::size_t before = (edge + Count() - 1) % Count();
-        return Cross(mEdges[before].mAlong, mEdges[edge].mAlong) > 0.0;
+        return Cross(mEdges[mBefore[edge]].mAlong, mEdges[edge].mAlong) > 0.0;
     }
 
     // Where the outer line of the strip on edge `edge` ends at its start, or at its end.
     [[nodiscard]] const GroundPoint& OuterStart(std::size_t edge) const noexcept {
-        return mMitres[edge][1];
+        return mOuterStarts[edge];
     }
     [[nodiscard]] const GroundPoint& OuterEnd(std::size_t edge) const noexcept {
-        return mMitres[(edge + 1) % Count()][0];
+        return mOuterEnds[edge];
     }
 
     // The strip on edge `edge`, or nothing where it has no width or its ends cross. The edge along
     // its outer line, and its ends beside a strip without width, are kOutside.
     [[nodiscard]] std::optional<Polygon> StripOf(std::size_t edge) const {
         const Edge& on = mEdges[edge];
-        const std::size_t count = Count();
-        if (!(mWidthsM[edge] > 0.0) ||
-            !(Dot(Minus(OuterEnd(edge), OuterStart(edge)), on.mAlong) > 0.0)) {
+        if (mJoined[edge] || !(mWidthsM[edge] > 0.0) || EndsCross(edge)) {
             return std::nullopt;
         }
-        const bool openBefore = !(mWidthsM[(edge + count - 1) % count] > 0.0);
-        const bool openAfter = !(mWidthsM[(edge + 1) % count] > 0.0);
+        const bool openBefore = !(mWidthsM[mBefore[edge]] > 0.0);
+        const bool openAfter = !(mWidthsM[mAfter[edge]] > 0.0);
         Polygon strip{{.mAt = on.mStart, .mTag = openBefore ? kOutside : kInside},
                       {.mAt = OuterStart(edge), .mTag = kOutside},
                       {.mAt = OuterEnd(edge), .mTag = openAfter ? kOutside : kInside},
@@ -218,7 +260,96 @@ public:
         return strip;
     }
 
+    // Where the strip on edge `edge` vanished and the strips beside it meet across it, the
+    // triangle between its ends and the point where they meet, all its edges kInside: it closes
+    // the gap that the outline leaves between their inner ends. Nothing for any other edge, or
+    // where the triangle has no area.
+    [[nodiscard]] std::optional<Polygon> WedgeOf(std::size_t edge) const {
+        if (!mJoined[edge]) {
+            return std::nullopt;
+        }
+        Polygon wedge{{.mAt = mEdges[edge].mStart, .mTag = kInside},
+                      {.mAt = OuterEnd(BesideWedge(edge)[0]), .mTag = kInside},
+                      {.mAt = mEdges[edge].mEnd, .mTag = kInside}};
+        if (!(TwiceAreaOf(wedge) > 0.0)) {
+            return std::nullopt;
+        }
+        return wedge;
+    }
+
+    // The edges whose strips meet across the vanished strip on edge `edge`: the last one before
+    // it and the first one after it whose strips didn't vanish.
+    [[nodiscard]] std::array<std::size_t, 2> BesideWedge(std::size_t edge) const noexcept {
+        std::size_t before = mBefore[edge];
+        while (mJoined[before]) {
+            before = mBefore[before];
+        }
+        return {before, mAfter[before]};
+    }
+
 private:
+    // Whether the ends of the outer line of the strip on edge `edge` cross, so that it vanishes.
+    [[nodiscard]] bool EndsCross(std::size_t edge) const noexcept {
+        return !(Dot(Minus(OuterEnd(edge), OuterStart(edge)), mEdges[edge].mAlong) > 0.0);
+    }
+
+    // Where the strip on an edge vanishes, as on an edge of a grid unit or two at a corner, the
+    // strips before and after it meet each other, as at a corner without that edge: at the point
+    // as far out of each of their lines as each is wide. The ends of the strips before and after
+    // it may vanish then too, and so on. Where that point would lie further than kMostMitreReach
+    // times the wider strip from the ends of the edges between, as where they are almost
+    // parallel, the strips end where they met the vanished one.
+    void JoinAcrossVanished() {
+        const std::size_t count = Count();
+        // Edges whose strips vanished but whose neighbours can't meet across them.
+        std::vector<bool> stays(count, false);
+        for (bool changed = true; changed;) {
+            changed = false;
+            for (std::size_t edge = 0; edge < count && !changed; ++edge) {
+                if (mJoined[edge] || stays[edge] || !(mWidthsM[edge] > 0.0) || !EndsCross(edge)) {
+                    continue;
+                }
+                const std::size_t before = mBefore[edge];
+                const std::size_t after = mAfter[edge];
+                const std::optional<GroundPoint> meeting = MeetingAcross(before, after);
+                if (!meeting.has_value()) {
+                    stays[edge] = true;
+                    continue;
+                }
+                mJoined[edge] = true;
+                mAfter[before] = after;
+                mBefore[after] = before;
+                mOuterEnds[before] = *meeting;
+                mOuterStarts[after] = *meeting;
+                const Edge& first = mEdges[before];
+                const Edge& second = mEdges[after];
+                mMeetAt[after] = OutOfBoth(first, 0.0, second, 0.0).value_or(second.mStart);
+                changed = true;
+            }
+        }
+    }
+
+    // Where the strips on edges `before` and `after` meet across the vanished strips between
+    // them, or nothing where that is further than kMostMitreReach allows, or where neither has a
+    // strip or only one edge is left.
+    [[nodiscard]] std::optional<GroundPoint> MeetingAcross(std::size_t before,
+                                                           std::size_t after) const noexcept {
+        const double beforeM = mWidthsM[before];
+        const double afterM = mWidthsM[after];
+        const double mostM = kMostMitreReach * std::max(beforeM, afterM);
+        if (before == after || !(mostM > 0.0)) {
+            return std::nullopt;
+        }
+        const Edge& first = mEdges[before];
+        const Edge& second = mEdges[after];
+        const std::optional<GroundPoint> meeting = OutOfBoth(first, beforeM, second, afterM);
+        if (!meeting.has_value() || !(LengthOf(Minus(*meeting, first.mEnd)) <= mostM) ||
+            !(LengthOf(Minus(*meeting, second.mStart)) <= mostM)) {
+            return std::nullopt;
+        }
+        return meeting;
+    }
+
     // Where the outer line of the strip on edge `edge` ends at the point that edge `corner` starts
     // at, which edge `edge` starts or ends at.
     [[nodiscard]] GroundPoint MitreAt(std::size_t corner, std::size_t edge) const noexcept {
@@ -230,17 +361,14 @@ private:
         const GroundPoint& out = mEdges[edge].mOut;
         const double firstM = mWidthsM[before];
         const double secondM = mWidthsM[corner];
-        const double turn = Cross(first.mOut, second.mOut);
-        if (!mAlongLine[corner] && turn != 0.0) {
+        if (!mAlongLine[corner]) {
             // The point that lies as far out of each edge as its strip is wide. Where the edges are
             // almost parallel and the strips aren't equally wide, it lies far away: its distance
             // grows with the difference of the widths divided by the turn.
-            const GroundPoint mitre = Plus(
-                point,
-                {.mEast = ((firstM * second.mOut.mNorth) - (secondM * first.mOut.mNorth)) / turn,
-                 .mNorth = ((first.mOut.mEast * secondM) - (second.mOut.mEast * firstM)) / turn});
-            if (LengthOf(Minus(mitre, point)) <= kMostMitreReach * std::max(firstM, secondM)) {
-                return mitre;
+            const std::optional<GroundPoint> mitre = OutOfBoth(first, firstM, second, secondM);
+            if (mitre.has_value() &&
+                LengthOf(Minus(*mitre, point)) <= kMostMitreReach * std::max(firstM, secondM)) {
+                return *mitre;
             }
         }
         // Each strip ends on the line halfway between the two edges' directions, as wide as it is.
@@ -263,10 +391,17 @@ private:
 
     std::vector<Edge> mEdges;
     std::vector<double> mWidthsM;
-    // For each point of the outline, the end of the outer line of the strip before it and of the
-    // one after it.
-    std::vector<std::array<GroundPoint, 2>> mMitres;
+    // For each edge, the ends of the outer line of its strip.
+    std::vector<GroundPoint> mOuterStarts;
+    std::vector<GroundPoint> mOuterEnds;
     std::vector<bool> mAlongLine;
+    // For each edge, the edges whose strips its strip meets, and where its line meets that of the
+    // one before.
+    std::vector<std::size_t> mBefore;
+    std::vector<std::size_t> mAfter;
+    std::vector<GroundPoint> mMeetAt;
+    // Whether the strip of each edge vanished and those beside it meet across it.
+    std::vector<bool> mJoined;
 };
 
 // The plane of a slope: its height over a point seen from above.
@@ -512,7 +647,7 @@ void AddEaves(const Building& building, const BuildingMesh& mesh, const std::vec
     };
     std::vector<std::array<std::optional<std::size_t>, 2>> splits(count);
     for (std::size_t corner = 0; corner < count; ++corner) {
-        const std::size_t before = (corner + count - 1) % count;
+        const std::size_t before = strips.Before(corner);
         if (strips.GoesOn(corner) || parts[before].empty() || parts[corner].empty()) {
             continue;
         }
@@ -520,7 +655,7 @@ void AddEaves(const Building& building, const BuildingMesh& mesh, const std::vec
         const std::size_t second = parts[corner].front().mSlope;
         const Plane& a = slopes[first].mPlane;
         const Plane& b = slopes[second].mPlane;
-        const GroundPoint& point = edges[corner].mStart;
+        const GroundPoint& point = strips.MeetAt(corner);
         const GroundPoint& mitre = strips.OuterStart(corner);
         if (std::fabs(a.UpAt(point) - b.UpAt(point)) <= kEavesMeetM &&
             std::fabs(a.UpAt(mitre) - b.UpAt(mitre)) <= kEavesMeetM) {
@@ -538,8 +673,20 @@ void AddEaves(const Building& building, const BuildingMesh& mesh, const std::vec
             split(parts[edge].front(), *atStart, strips.TurnsOutwards(edge));
         }
         if (atEnd.has_value()) {
-            split(parts[edge].back(), *atEnd, strips.TurnsOutwards((edge + 1) % count));
+            split(parts[edge].back(), *atEnd, strips.TurnsOutwards(strips.After(edge)));
         }
+    }
+    // Where strips meet across a vanished one, the wedge between their inner ends goes on from the
+    // slope of the strip before it, or of the one after where that has none.
+    for (std::size_t edge = 0; edge < count; ++edge) {
+        std::optional<Polygon> wedge = strips.WedgeOf(edge);
+        const auto [before, after] = strips.BesideWedge(edge);
+        if (!wedge.has_value() || (parts[before].empty() && parts[after].empty())) {
+            continue;
+        }
+        const std::size_t slope =
+            parts[before].empty() ? parts[after].front().mSlope : parts[before].back().mSlope;
+        beyond.push_back({.mPolygon = std::move(*wedge), .mSlope = slope});
     }
 
     const std::size_t edgeColour = ColourIndex("roof_edge");
@@ -598,6 +745,9 @@ void AddPlinth(const Building& building, const std::vector<Edge>& edges,
         if (strip.has_value()) {
             AddRims(colour, *strip, bottom, top, faces);
             AddFlat(colour, *strip, top, false, faces);
+        }
+        if (const std::optional<Polygon> wedge = strips.WedgeOf(edge); wedge.has_value()) {
+            AddFlat(colour, *wedge, top, false, faces);
         }
     }
 }

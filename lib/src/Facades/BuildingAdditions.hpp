@@ -68,8 +68,12 @@ inline constexpr double kEavesMeetM = 0.001;
 ///   shared wall they end on its line. Where that point lies more than kMostMitreReach times the
 ///   wider strip from the corner, as where two almost parallel edges have strips of different
 ///   widths, each strip ends on the line halfway between the two edges' directions, or straight
-///   out of its own edge beside a shared wall or where the outline almost turns back on itself. The
-///   top is in `look.mRoofColour`, or `look.mUpperRoofColour` where it goes on from a
+///   out of its own edge beside a shared wall or where the outline almost turns back on itself.
+///   Where the ends of a strip cross, so that it vanishes, the strips before and after it meet
+///   each other as at a corner without it, where their outer lines meet, unless that point lies
+///   more than kMostMitreReach times the wider of them from an end of the edges between; a face
+///   from those edges to that point, which goes on from the slope of the strip before, closes the
+///   gap. The top is in `look.mRoofColour`, or `look.mUpperRoofColour` where it goes on from a
 ///   PieceKind::SecondSlope or from a side of SteepToStreet that isn't at the street.
 ///   LevelOfDetail::Full has a roof kRoofThicknessM thick: a top, an underside and the rim along
 ///   the outer edges, the last two in `roof_edge`. LevelOfDetail::Simpler has the top and an

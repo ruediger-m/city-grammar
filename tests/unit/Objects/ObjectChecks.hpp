@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Facades/BuildingAdditions.hpp"
 #include "Facades/Facade.hpp"
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
@@ -325,6 +326,170 @@ inline std::string ReachFaultOf(const Layout& layout, const BuildingObject& obje
     return "a point at " + std::to_string(reach.mPoint.mEast) + ", " +
            std::to_string(reach.mPoint.mNorth) + " lies " + std::to_string(reach.mDistanceM) +
            " m from the outline";
+}
+
+/// How far out of the lines of two edges the corner check looks, in metres: inside the narrowest
+/// eaves of the shipped Rule Files, 0.12 m, and beyond the plinth.
+constexpr double kCornerOutM = 0.1;
+/// How far back along each edge from the corner the corner check looks whether that edge has
+/// eaves there, in metres: beyond where they are cut off at the corner, and short of the next one.
+constexpr double kCornerBackM = 0.5;
+/// The tiny edges of the corner check are shorter than this, in metres: 3 grid units, longer than
+/// the edges of 1 or 2 grid units that rounding to the grid leaves at a corner.
+constexpr double kCornerEdgeM = 3.0 / static_cast<double>(CityGrammar::Detail::kGridUnitsPerMetre);
+/// The corner check takes corners that turn by 60° to 120° over their tiny edge, as the cosine of
+/// the turn.
+constexpr double kCornerMostCos = 0.5;
+
+/// The up-facing triangles of an object's mesh, seen from above once its zero point and turn are
+/// taken back, in metres east and north of the grid's origin.
+struct TopView {
+    std::vector<std::array<MeshChecks::GroundPoint, 3>> mTriangles;
+
+    /// Whether `point` lies on one of the triangles, its sides included.
+    [[nodiscard]] bool Covers(const MeshChecks::GroundPoint& point) const {
+        return std::ranges::any_of(mTriangles, [&](const auto& triangle) {
+            for (std::size_t k = 0; k < 3; ++k) {
+                if (MeshChecks::TwiceArea(triangle.at(k), triangle.at((k + 1) % 3), point) < 0.0) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    }
+};
+
+/// The TopView of `object`.
+inline TopView TopViewOf(const BuildingObject& object) {
+    TopView view;
+    for (const auto& triangle : object.mMesh.mTriangles) {
+        std::array<MeshChecks::GroundPoint, 3> corners{};
+        for (std::size_t k = 0; k < 3; ++k) {
+            const Space place =
+                WholeDistricts::InPlace(object, object.mMesh.mPoints[triangle.at(k)].mPosition);
+            corners.at(k) = {.mEast = place[0], .mNorth = -place[2]};
+        }
+        if (MeshChecks::TwiceArea(corners[0], corners[1], corners[2]) > 0.0) {
+            view.mTriangles.push_back(corners);
+        }
+    }
+    return view;
+}
+
+/// An edge of an outline seen from above: its start, its length in metres, and its direction and
+/// the way out of the outline, to its right, both of unit length.
+struct OutlineEdge {
+    MeshChecks::GroundPoint mStart;
+    double mLengthM = 0.0;
+    MeshChecks::GroundPoint mAlong;
+    MeshChecks::GroundPoint mOut;
+};
+
+/// The edges of `outline`, in metres, counter-clockwise.
+inline std::vector<OutlineEdge> EdgesOf(const std::vector<MeshChecks::GroundPoint>& outline) {
+    std::vector<OutlineEdge> edges;
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        const MeshChecks::GroundPoint& start = outline[i];
+        const MeshChecks::GroundPoint& end = outline[(i + 1) % outline.size()];
+        const double lengthM = std::hypot(end.mEast - start.mEast, end.mNorth - start.mNorth);
+        const MeshChecks::GroundPoint along{.mEast = (end.mEast - start.mEast) / lengthM,
+                                            .mNorth = (end.mNorth - start.mNorth) / lengthM};
+        edges.push_back({.mStart = start,
+                         .mLengthM = lengthM,
+                         .mAlong = along,
+                         .mOut = {.mEast = along.mNorth, .mNorth = -along.mEast}});
+    }
+    return edges;
+}
+
+/// Whether the outline turns back on itself from edge `first` to edge `second` so far that the
+/// strips of eaves on them end straight out of each edge, or on the line halfway between them,
+/// rather than at their mitre: as kMostMitreReach decides for strips of equal width.
+inline bool TurnsBack(const OutlineEdge& first, const OutlineEdge& second) {
+    const double eastM = first.mOut.mEast + second.mOut.mEast;
+    const double northM = first.mOut.mNorth + second.mOut.mNorth;
+    // Half the length of the sum of the two ways out is the cosine of half the turn.
+    return std::hypot(eastM, northM) * CityGrammar::Detail::kMostMitreReach < 2.0;
+}
+
+/// What is wrong with the corners of the eaves of `object`, or nothing.
+///
+/// It looks at the corners where a Footprint of the object has an edge shorter than kCornerEdgeM
+/// that isn't a shared wall, between two edges at least kCornerBackM long whose directions turn by
+/// 60° to 120° (kCornerMostCos), and where the outline TurnsBack at one end of the tiny edge, so
+/// that its strip of eaves vanishes. Where the mesh covers, seen from above, the points kCornerOutM
+/// out of each long edge, kCornerBackM back from where their lines meet, and outside every
+/// Footprint of the object, it also covers the points kCornerOutM out of one line and 0.8 times
+/// that out of the other: the strips of eaves beside the tiny edge meet. The two points lie off the
+/// line from the corner to where strips of equal width, or those of eaves 0.35 m and a gable
+/// 0.22 m wide, meet. Adds the number of corners it looked at so to `checked`.
+inline std::string CornerFaultOf(const Layout& layout, const BuildingObject& object,
+                                 std::size_t& checked) {
+    using MeshChecks::GroundPoint;
+    const TopView view = TopViewOf(object);
+    const auto plus = [](const GroundPoint& a, const GroundPoint& b, double times) {
+        return GroundPoint{.mEast = a.mEast + (times * b.mEast),
+                           .mNorth = a.mNorth + (times * b.mNorth)};
+    };
+    const auto dot = [](const GroundPoint& a, const GroundPoint& b) {
+        return (a.mEast * b.mEast) + (a.mNorth * b.mNorth);
+    };
+    std::vector<std::vector<GroundPoint>> outlines;
+    for (const std::uint32_t index : object.mFootprints) {
+        std::vector<GroundPoint>& outline = outlines.emplace_back();
+        for (const CityGrammar::Detail::GridPoint& corner : layout.mFootprints[index].mOutline) {
+            outline.push_back({.mEast = CityGrammar::Detail::GuToMetres(corner.mEast),
+                               .mNorth = CityGrammar::Detail::GuToMetres(corner.mNorth)});
+        }
+    }
+    const auto eavesAt = [&](const GroundPoint& point) {
+        return view.Covers(point) &&
+               std::ranges::none_of(outlines, [&](const std::vector<GroundPoint>& outline) {
+                   return MeshChecks::Inside(outline, point);
+               });
+    };
+    for (std::size_t number = 0; number < outlines.size(); ++number) {
+        const CityGrammar::Detail::Footprint& footprint =
+            layout.mFootprints[object.mFootprints[number]];
+        const std::vector<OutlineEdge> edges = EdgesOf(outlines[number]);
+        const std::size_t count = edges.size();
+        for (std::size_t tiny = 0; tiny < count; ++tiny) {
+            const OutlineEdge& a = edges[(tiny + count - 1) % count];
+            const OutlineEdge& t = edges[tiny];
+            const OutlineEdge& b = edges[(tiny + 1) % count];
+            if (!(t.mLengthM < kCornerEdgeM) || footprint.mSharedWalls[tiny] ||
+                a.mLengthM < kCornerBackM || b.mLengthM < kCornerBackM ||
+                std::abs(dot(a.mAlong, b.mAlong)) > kCornerMostCos ||
+                (!TurnsBack(a, t) && !TurnsBack(t, b))) {
+                continue;
+            }
+            // The point `aM` out of the line of `a` and `bM` out of that of `b`.
+            const double turn = (a.mOut.mEast * b.mOut.mNorth) - (a.mOut.mNorth * b.mOut.mEast);
+            const auto outOfBoth = [&](double aM, double bM) {
+                const double fromStartM = bM - dot(b.mOut, plus(a.mStart, b.mStart, -1.0));
+                return plus(a.mStart,
+                            {.mEast = ((aM * b.mOut.mNorth) - (fromStartM * a.mOut.mNorth)) / turn,
+                             .mNorth = ((a.mOut.mEast * fromStartM) - (b.mOut.mEast * aM)) / turn},
+                            1.0);
+            };
+            const GroundPoint corner = outOfBoth(0.0, 0.0);
+            if (!eavesAt(plus(plus(corner, a.mAlong, -kCornerBackM), a.mOut, kCornerOutM)) ||
+                !eavesAt(plus(plus(corner, b.mAlong, kCornerBackM), b.mOut, kCornerOutM))) {
+                continue;
+            }
+            ++checked;
+            for (const auto& [aM, bM] : {std::pair{kCornerOutM, 0.8 * kCornerOutM},
+                                         std::pair{0.8 * kCornerOutM, kCornerOutM}}) {
+                const GroundPoint point = outOfBoth(aM, bM);
+                if (!view.Covers(point)) {
+                    return "nothing covers " + std::to_string(point.mEast) + ", " +
+                           std::to_string(point.mNorth) + " beside edge " + std::to_string(tiny) +
+                           " of Footprint " + std::to_string(object.mFootprints[number]);
+                }
+            }
+        }
+    }
+    return "";
 }
 
 } // namespace ObjectChecks
