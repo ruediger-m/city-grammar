@@ -60,11 +60,10 @@ inline constexpr double kAmenityTreeFromFootpathEdgeM = 1.0;
 /// a footpath's width and kAmenityTreeFromFootpathEdgeM from the centre line of every footpath that
 /// was there before and of those of its Block, all decided exactly. Its crown radius and model are
 /// drawn as in PlantTrees. Directions come from Growth/Directions.hpp, and lengths in metres only
-/// from
-/// `+ - * /` and square roots (ADR 0001). When Clipper2 fails to work out the land of the streets
-/// or an inset, which on the grid is our bug, nothing is added: none of the District, or none of
-/// that row or wall. Precondition: `district` indexes a District of `layout`, and Placement has
-/// placed its Footprints.
+/// from `+ - * /` and square roots (ADR 0001). When Clipper2 fails to work out the land of the
+/// streets or an inset, which on the grid is our bug, nothing is added: none of the District, or
+/// none of that row or wall. Precondition: `district` indexes a District of `layout`, and
+/// Placement has placed its Footprints.
 void FurnishAmenityLand(Layout& layout, std::uint32_t district, std::uint64_t seed);
 
 } // namespace CityGrammar::Detail
