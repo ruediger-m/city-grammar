@@ -458,6 +458,70 @@ TEST(VillageEdge, MakesAPairOnLandThatIsntDeepEnoughOneLot) {
     EXPECT_GT(oneSide, 5U);
 }
 
+namespace {
+
+// The `lots` of a side cut into pairs only, 20 m each, without small apartment buildings.
+constexpr std::string_view kOnlyPairs =
+    "technique = \"strips\"\nwidth = 18\ndepth = 28\nvary = 13\nsemi_detached = 10\n"
+    "semi_detached_share = 100\nshort_side_depth = 0\nleftover = \"green\"";
+
+// How many Lots with a partner lie at the street along the south of the only Block of `layout`,
+// once cut by `file`.
+std::size_t PartneredInTheSouth(Layout layout, const RuleFile& file) {
+    EXPECT_EQ(layout.mBlocks.size(), 1U);
+    EXPECT_TRUE(Cut(layout, file));
+    const std::optional<Rings> reach = StreetReach(layout);
+    EXPECT_TRUE(reach.has_value());
+    const std::int64_t southGu = LongSidesOf(layout, 0).mSouthGu;
+    return static_cast<std::size_t>(std::ranges::count_if(layout.mLots, [&](const Lot& lot) {
+        return lot.mPartner.has_value() && FrontAlongM(lot, *reach, southGu) > 1.0;
+    }));
+}
+
+} // namespace
+
+// The Block is 34 m deep, enough for a pair unless the side opposite has Lots. That side starts
+// `beyondM` beyond the point opposite the end of the first pair, 19.7 m along: within 1 m
+// (kOppositeWithinM) it counts as opposite. The second pair always faces it.
+TEST(VillageEdge, CountsASideWithinAMetreAsOpposite) {
+    const std::optional<RuleFile> file = Contemporary(kOnlyPairs);
+    ASSERT_TRUE(file.has_value());
+    const auto partnered = [&file](double beyondM) {
+        const Street south{.mCentreLine = {AtM(-20.0, 0.0), AtM(60.0, 0.0)},
+                           .mHalfWidthGu = MetresToGu(kHalfWidthM)};
+        const Street north{.mCentreLine = {AtM(19.7 + beyondM, 38.0), AtM(60.0, 38.0)},
+                           .mHalfWidthGu = MetresToGu(kHalfWidthM)};
+        return PartneredInTheSouth(VillageEdge(RectangleM(0.0, 0.0, 40.0, 38.0), {south, north}),
+                                   *file);
+    };
+    EXPECT_EQ(partnered(0.9), 0U);
+    EXPECT_EQ(partnered(1.1), 2U);
+}
+
+// A slit in the Block, over the first end of the first pair, ends `depthM` behind the front: only
+// from more than 1 m on (kLeastDepthM) does the Block end there. The second pair is beside it.
+TEST(VillageEdge, IgnoresWhereTheBlockEndsWithinAMetreOfTheFront) {
+    const std::optional<RuleFile> file = Contemporary(kOnlyPairs);
+    ASSERT_TRUE(file.has_value());
+    const auto partnered = [&file](double depthM) {
+        const double slitM = kHalfWidthM + depthM;
+        const Ring outline = {AtM(0.0, 0.0),
+                              AtM(40.0, 0.0),
+                              AtM(40.0, 38.0),
+                              AtM(0.0, 38.0),
+                              AtM(0.0, slitM),
+                              AtM(0.5, slitM),
+                              AtM(0.5, kHalfWidthM + 0.5),
+                              AtM(0.0, kHalfWidthM + 0.5)};
+        return PartneredInTheSouth(
+            VillageEdge(outline, {Street{.mCentreLine = {AtM(-20.0, 0.0), AtM(60.0, 0.0)},
+                                         .mHalfWidthGu = MetresToGu(kHalfWidthM)}}),
+            *file);
+    };
+    EXPECT_EQ(partnered(0.9), 4U);
+    EXPECT_EQ(partnered(1.1), 2U);
+}
+
 // ---- Blocks and Districts
 
 // Blocks of 125 x 56 m with streets all round: Lots only on the long sides, which they fill, and
