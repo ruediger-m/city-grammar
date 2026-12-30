@@ -246,17 +246,8 @@ double FurthestFromOutlineM(const FacadeMesh& mesh, const Building& building) {
     double furthestM = 0.0;
     for (const MeshPoint& point : mesh.mPoints) {
         const Spot spot = SpotOf(point.mPosition);
-        const MeshChecks::GroundPoint ground{.mEast = spot.mEast, .mNorth = spot.mNorth};
-        if (MeshChecks::Inside(outline, ground)) {
-            continue;
-        }
-        double nearestM = 1e9;
-        for (std::size_t i = 0; i < outline.size(); ++i) {
-            nearestM =
-                std::min(nearestM, MeshChecks::DistanceToSegment(
-                                       ground, outline[i], outline[(i + 1) % outline.size()]));
-        }
-        furthestM = std::max(furthestM, nearestM);
+        furthestM = std::max(furthestM, MeshChecks::DistanceToOutlineM(
+                                            outline, {.mEast = spot.mEast, .mNorth = spot.mNorth}));
     }
     return furthestM;
 }

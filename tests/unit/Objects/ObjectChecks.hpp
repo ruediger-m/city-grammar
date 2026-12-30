@@ -285,8 +285,7 @@ struct Reach {
     /// in metres.
     double mDistanceM = 0.0;
     /// Where the point is, in metres east and north of the grid's origin.
-    double mEastM = 0.0;
-    double mNorthM = 0.0;
+    MeshChecks::GroundPoint mPoint;
 };
 
 /// The point of `object`'s mesh furthest from its outlines, once its zero point and turn are taken
@@ -306,18 +305,10 @@ inline Reach ReachOf(const Layout& layout, const BuildingObject& object) {
         const MeshChecks::GroundPoint point{.mEast = place[0], .mNorth = -place[2]};
         double distanceM = std::numeric_limits<double>::infinity();
         for (const std::vector<MeshChecks::GroundPoint>& outline : outlines) {
-            if (MeshChecks::Inside(outline, point)) {
-                distanceM = 0.0;
-                break;
-            }
-            for (std::size_t i = 0; i < outline.size(); ++i) {
-                distanceM =
-                    std::min(distanceM, MeshChecks::DistanceToSegment(
-                                            point, outline[i], outline[(i + 1) % outline.size()]));
-            }
+            distanceM = std::min(distanceM, MeshChecks::DistanceToOutlineM(outline, point));
         }
         if (distanceM > furthest.mDistanceM) {
-            furthest = {.mDistanceM = distanceM, .mEastM = point.mEast, .mNorthM = point.mNorth};
+            furthest = {.mDistanceM = distanceM, .mPoint = point};
         }
     }
     return furthest;
@@ -331,8 +322,9 @@ inline std::string ReachFaultOf(const Layout& layout, const BuildingObject& obje
     if (!(reach.mDistanceM > mostM)) {
         return "";
     }
-    return "a point at " + std::to_string(reach.mEastM) + ", " + std::to_string(reach.mNorthM) +
-           " lies " + std::to_string(reach.mDistanceM) + " m from the outline";
+    return "a point at " + std::to_string(reach.mPoint.mEast) + ", " +
+           std::to_string(reach.mPoint.mNorth) + " lies " + std::to_string(reach.mDistanceM) +
+           " m from the outline";
 }
 
 } // namespace ObjectChecks
