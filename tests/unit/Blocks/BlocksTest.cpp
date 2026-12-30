@@ -4,6 +4,7 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 #include "Layout/StreetLand.hpp"
@@ -27,11 +28,14 @@ using CityGrammar::Detail::Block;
 using CityGrammar::Detail::Boolean;
 using CityGrammar::Detail::BooleanAreas;
 using CityGrammar::Detail::BooleanOperation;
+using CityGrammar::Detail::CheckLayout;
+using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::FindDefect;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::Int128;
 using CityGrammar::Detail::kRoundingGu;
 using CityGrammar::Detail::Layout;
+using CityGrammar::Detail::LayoutMistake;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::OffsetJoin;
 using CityGrammar::Detail::OffsetRings;
@@ -245,6 +249,40 @@ TEST(Blocks, APieceTooThinToUseGivesNoBlock) {
     ASSERT_EQ(blocks.size(), 2U);
     EXPECT_EQ(TwiceSignedArea(blocks[0]), TwiceSquareMetres(300));
     EXPECT_EQ(TwiceSignedArea(blocks[1]), TwiceSquareMetres(8'550));
+}
+
+TEST(Blocks, ASliverThatRoundingLeavesWhereAStreetCrossesTheOutlineIsNoPartOfABlock) {
+    // Streets that cross a slanted side of the District and turn square to it there. Rounding to
+    // the grid leaves a sliver a few grid units wide beside the street, which joins the Block at
+    // one point, or makes the ring of the Block cross itself, as in the last of them.
+    struct Crossing {
+        Ring mOutline = {};
+        std::vector<GridPoint> mCentreLine = {};
+    };
+    const std::vector<Crossing> crossings = {
+        {{{-748'668, 256'271}, {-742'628, -279'375}, {-660'000, -279'375}, {-660'000, 256'271}},
+         {{-649'932, 198'152}, {-748'000, 197'046}, {-756'703, 196'948}}},
+        {{{690'000, -250'849}, {777'027, -250'849}, {771'593, 18'429}, {690'000, 18'429}},
+         {{677'584, -86'676}, {773'675, -84'736}, {782'377, -84'561}}},
+        {{{-855'286, 164'599}, {-539'949, -597'133}, {-480'000, -597'133}, {-795'286, 164'599}},
+         {{-712'887, 43'660}, {-791'712, 11'029}, {-799'754, 7'700}}}};
+    for (std::size_t i = 0; i < crossings.size(); ++i) {
+        SCOPED_TRACE(i);
+        Layout layout = OneDistrict(
+            {crossings[i].mOutline},
+            {Street{.mCentreLine = crossings[i].mCentreLine, .mHalfWidthGu = MetresToGu(7.5)}});
+        CityGrammar::Detail::MakeCanonicalArea(layout.mDistricts[0].mOutline);
+        AddBlocks(layout, 0);
+        EXPECT_EQ(layout.mBlocks.size(), 2U);
+        for (const Block& block : layout.mBlocks) {
+            for (const Ring& ring : block.mArea) {
+                EXPECT_FALSE(FindDefect(ring).has_value());
+            }
+        }
+        for (const LayoutMistake& mistake : CheckLayout(layout)) {
+            ADD_FAILURE() << Describe(mistake);
+        }
+    }
 }
 
 TEST(Blocks, DoNotDependOnTheOrderOfTheStreets) {
