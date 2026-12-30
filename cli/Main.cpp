@@ -271,8 +271,8 @@ std::string PhaseTable(std::span<const CityGrammar::SettlementPhase> phases) {
             const std::string& cell = row.at(column);
             const std::string padding(widths.at(column) - ShownWidth(cell), ' ');
             // Text stands on the left, numbers on the right, as their headings do.
-            const bool number = column == 0 || column >= 4;
-            line += (column == 0 ? "" : "  ") + (number ? padding + cell : cell + padding);
+            const bool rightAligned = column == 0 || column >= 4;
+            line += (column == 0 ? "" : "  ") + (rightAligned ? padding + cell : cell + padding);
         }
         line.erase(line.find_last_not_of(' ') + 1);
         table += line + '\n';
@@ -407,11 +407,6 @@ int RunTool(int argc, char** argv) {
     generate->add_option("--plan", options.mPlan,
                          "Writes the Plan to this file, a .png or a .svg.");
 
-    // Without arguments the tool says what it can do.
-    if (argc <= 1) {
-        std::cout << app.help();
-        return EXIT_SUCCESS;
-    }
     try {
         app.parse(argc, argv);
     } catch (const CLI::ParseError& error) {
@@ -423,6 +418,7 @@ int RunTool(int argc, char** argv) {
     if (generate->parsed()) {
         return Generate(options);
     }
+    // Without a command, such as without any argument, CLI11 would end without a word.
     std::cout << app.help();
     return EXIT_SUCCESS;
 }
