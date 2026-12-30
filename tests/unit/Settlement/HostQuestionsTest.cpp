@@ -445,17 +445,36 @@ TEST(HostQuestions, AnswersTheSameFromSeveralThreadsAtOnce) {
     ASSERT_TRUE(HostSettlements::GrownTown());
     const Settlement& town = *HostSettlements::GrownTown();
     const std::vector<AboutBuilding> expected = AllBuildings(town, ShippedTexts());
+    const Result<AboutDistrict> district = DescribeDistrict(town, 0, ShippedTexts());
+    ASSERT_TRUE(district.has_value());
+    const std::string_view text = ShippedTexts().front();
+    const Result<RuleFileContents> contents = DescribeRuleFile(text);
+    ASSERT_TRUE(contents.has_value());
+    ASSERT_FALSE(contents->mSliders.empty());
+    const RuleFileSlider& slider = contents->mSliders.front();
+    const Result<std::string> moved = MoveSlider(text, slider.mName, slider.mMax);
+    ASSERT_TRUE(moved.has_value());
     std::array<std::size_t, 4> mismatches{};
     std::vector<std::thread> threads;
     for (std::size_t t = 0; t < mismatches.size(); ++t) {
         threads.emplace_back([&, t] {
-            for (std::size_t i = t; i < expected.size(); i += 3) {
+            for (std::size_t i = t; i < expected.size(); i += mismatches.size()) {
                 const auto building = static_cast<std::uint32_t>(i);
                 const Result<AboutBuilding> about =
                     DescribeBuilding(town, building, ShippedTexts());
                 const WhatIsHere here = FindWhatIsHere(town, expected[i].mOutline.front());
+                const Result<AboutDistrict> aboutDistrict =
+                    DescribeDistrict(town, 0, ShippedTexts());
+                const Result<RuleFileContents> described = DescribeRuleFile(text);
+                const Result<std::string> movedAgain = MoveSlider(text, slider.mName, slider.mMax);
+                const Result<std::string> setBack = SetSliderBack(*moved, slider.mName);
                 mismatches[t] += !about.has_value() || *about != expected[i] ? 1U : 0U;
                 mismatches[t] += here.mBuilding.has_value() ? 0U : 1U;
+                mismatches[t] +=
+                    !aboutDistrict.has_value() || *aboutDistrict != *district ? 1U : 0U;
+                mismatches[t] += !described.has_value() || *described != *contents ? 1U : 0U;
+                mismatches[t] += !movedAgain.has_value() || *movedAgain != *moved ? 1U : 0U;
+                mismatches[t] += !setBack.has_value() || *setBack != text ? 1U : 0U;
             }
         });
     }
