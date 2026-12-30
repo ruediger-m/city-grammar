@@ -49,12 +49,14 @@ TEST(Solids, LeavesOutACornerOnlyLessThanKLeastFaceSideMAfterTheOneBefore) {
     }
 }
 
-TEST(Solids, LeavesOutALastCornerLessThanKLeastFaceSideMBeforeTheFirst) {
-    std::vector<SpacePoint> corners = SquareWithCornerAfterFirst(0.5);
-    corners.push_back({0.0, 0.9 * kLeastFaceSideM, 0.0});
-    const std::optional<SolidFace> face = FlatFace(0, corners);
-    ASSERT_TRUE(face.has_value());
-    EXPECT_EQ(face->mPoints.size(), 5U);
+TEST(Solids, LeavesOutALastCornerOnlyLessThanKLeastFaceSideMBeforeTheFirst) {
+    for (const auto [share, left] : {std::pair{0.9, true}, std::pair{1.1, false}}) {
+        std::vector<SpacePoint> corners = SquareWithCornerAfterFirst(0.5);
+        corners.push_back({0.0, share * kLeastFaceSideM, 0.0});
+        const std::optional<SolidFace> face = FlatFace(0, corners);
+        ASSERT_TRUE(face.has_value());
+        EXPECT_EQ(face->mPoints.size(), left ? 5U : 6U) << share;
+    }
 }
 
 TEST(Solids, GivesNoFlatFaceOfFewerThanThreeCornersLeft) {
