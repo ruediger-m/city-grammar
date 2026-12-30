@@ -124,6 +124,10 @@ enum class RoofKind : std::uint8_t {
 /// The name of the roof `kind` in a Rule File, such as "gabled".
 [[nodiscard]] std::string_view RoofName(RoofKind kind) noexcept;
 
+/// The words of the fact `building.part`, such as "side_wing", in the order of the Layout's
+/// BuildingPart.
+[[nodiscard]] std::span<const std::string_view> BuildingPartWords() noexcept;
+
 /// The words of the fact `rank`, such as "small_town", in the order of Rank.
 [[nodiscard]] std::span<const std::string_view> RankWords() noexcept;
 

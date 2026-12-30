@@ -90,18 +90,6 @@ std::string ResultText(const NumberOrWord& result) {
     return number != nullptr ? NumberText(*number) : std::string{};
 }
 
-// Whether two results of shares are the same. Unlike ==, it can't throw.
-bool SameResult(const NumberOrWord& first, const NumberOrWord& second) {
-    const std::string* firstWord = std::get_if<std::string>(&first);
-    const std::string* secondWord = std::get_if<std::string>(&second);
-    if (firstWord != nullptr || secondWord != nullptr) {
-        return firstWord != nullptr && secondWord != nullptr && *firstWord == *secondWord;
-    }
-    const double* firstNumber = std::get_if<double>(&first);
-    const double* secondNumber = std::get_if<double>(&second);
-    return firstNumber != nullptr && secondNumber != nullptr && *firstNumber == *secondNumber;
-}
-
 // A mistake in a Rule File, at `position` and under the key `path`.
 Error Mistake(FilePosition position, std::string path, std::string message) {
     return Error{.mCode = ErrorCode::RuleFileInvalid,

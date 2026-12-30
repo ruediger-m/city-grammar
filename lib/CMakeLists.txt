@@ -100,6 +100,8 @@ target_sources(
         src/Growth/PieceStreets.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
+        src/Layout/FootprintKinds.cpp
+        src/Layout/FootprintKinds.hpp
         src/Layout/Layout.hpp
         src/Layout/LayoutCheck.cpp
         src/Layout/LayoutCheck.hpp
@@ -127,6 +129,8 @@ target_sources(
         src/Placement/JoinLand.hpp
         src/Placement/LotFrame.cpp
         src/Placement/LotFrame.hpp
+        src/Placement/LotPlace.cpp
+        src/Placement/LotPlace.hpp
         src/Placement/Placement.cpp
         src/Placement/Placement.hpp
         src/Placement/PlantTrees.cpp

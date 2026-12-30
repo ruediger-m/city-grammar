@@ -22,6 +22,7 @@ static_assert(kRegions.size() == static_cast<std::size_t>(Region::CentreAndSouth
 // In the order of RoofKind.
 constexpr std::array<std::string_view, 5> kRoofs = {"flat", "gabled", "hipped", "mansard",
                                                     "steep_to_street"};
+// In the order of BuildingPart, which PartWord() indexes them by.
 constexpr std::array<std::string_view, 6> kBuildingParts = {
     "main_building", "side_wing", "rear_building", "garage", "shed", "bay"};
 constexpr std::array<std::string_view, 3> kWallFaces = {"street", "courtyard", "neighbour"};
@@ -223,6 +224,10 @@ std::span<const std::string_view> RoofNames() noexcept {
 
 std::string_view RoofName(RoofKind kind) noexcept {
     return RoofNames()[static_cast<std::size_t>(kind)];
+}
+
+std::span<const std::string_view> BuildingPartWords() noexcept {
+    return kBuildingParts;
 }
 
 std::span<const std::string_view> RankWords() noexcept {

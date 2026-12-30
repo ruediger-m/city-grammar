@@ -555,3 +555,16 @@ TEST(Notation, GivesATreeOrAMistakeForEveryPrefix) {
     }
     EXPECT_GT(prefixes, 600U);
 }
+
+TEST(Notation, CallsResultsTheSameOnlyWhenBothAreTheSameNumberOrTheSameWord) {
+    using CityGrammar::Detail::NumberOrWord;
+    using CityGrammar::Detail::SameResult;
+    EXPECT_TRUE(SameResult(NumberOrWord(2.0), NumberOrWord(2.0)));
+    EXPECT_FALSE(SameResult(NumberOrWord(2.0), NumberOrWord(3.0)));
+    EXPECT_TRUE(SameResult(NumberOrWord(std::string("brick")), NumberOrWord(std::string("brick"))));
+    EXPECT_FALSE(
+        SameResult(NumberOrWord(std::string("brick")), NumberOrWord(std::string("ochre"))));
+    // A number is never a word, not even one that spells it.
+    EXPECT_FALSE(SameResult(NumberOrWord(2.0), NumberOrWord(std::string("2"))));
+    EXPECT_FALSE(SameResult(NumberOrWord(std::string("2")), NumberOrWord(2.0)));
+}
