@@ -214,6 +214,8 @@ public:
     // The edge whose strip the one on edge `edge` meets at its start: the edge before it, or the
     // last one before it whose strip didn't vanish.
     [[nodiscard]] std::size_t Before(std::size_t edge) const noexcept { return mBefore[edge]; }
+    // The edge whose strip it meets at its end: the edge after it, or the first one after it whose
+    // strip didn't vanish.
     [[nodiscard]] std::size_t After(std::size_t edge) const noexcept { return mAfter[edge]; }
 
     // The point where the lines of edge `edge` and of the edge Before it meet: the point it starts
