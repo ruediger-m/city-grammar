@@ -15,7 +15,10 @@ inline constexpr double kMostGableOverhangM = 0.22;
 /// How far from its corner the outer end of a strip of eaves or of the plinth may lie where it
 /// meets the next strip at their mitre, as a multiple of the wider of the two strips. Two almost
 /// parallel edges with strips of different widths would meet far away, so beyond this both end on
-/// the line halfway between the two edges' directions, and their outer lines needn't meet.
+/// the line halfway between the two edges' directions, each as wide as it is, and their outer lines
+/// needn't meet. Where that line too would take a strip more than this many times its width from
+/// the corner, as where the outline almost turns back on itself, or where the other edge has no
+/// strip, the strip ends straight out of its own edge.
 inline constexpr double kMostMitreReach = 4.0;
 /// How thick the roof is in LevelOfDetail::Full, measured straight down, in metres.
 inline constexpr double kRoofThicknessM = 0.14;
