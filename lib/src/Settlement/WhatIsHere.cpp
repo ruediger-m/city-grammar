@@ -1,8 +1,8 @@
 #include "Layout/WhatIsHere.hpp"
 
 #include "Geometry/Grid.hpp"
+#include "Layout/FootprintKinds.hpp"
 #include "Layout/Layout.hpp"
-#include "Objects/BuildingObjects.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 #include "Settlement/SettlementAccess.hpp"

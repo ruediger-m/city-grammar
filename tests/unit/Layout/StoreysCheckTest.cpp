@@ -1,18 +1,17 @@
 #include "ExampleLayout.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
+#include "StoreysTable.hpp"
 
 #include <gtest/gtest.h>
 
-#include <charconv>
 #include <cstddef>
 #include <cstdint>
-#include <fstream>
 #include <functional>
 #include <map>
+#include <optional>
+#include <sstream>
 #include <string>
-#include <string_view>
-#include <system_error>
 #include <vector>
 
 // CheckStoreys against the storeys table in tests/tables/storeys.toml: it finds Main Buildings
@@ -31,52 +30,13 @@ namespace {
 
 using Lines = std::vector<std::string>;
 
-// A whole number of `text`, or a failure of the test and 0 when it is none.
-std::int32_t Number(std::string_view text) {
-    std::int32_t number = 0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
-    if (error != std::errc{} || end != text.data() + text.size()) {
-        ADD_FAILURE() << "not a whole number: " << text;
-    }
-    return number;
-}
-
-// The storeys table in tests/tables/storeys.toml. It reads only what that file uses, comments,
-// tables named by a District Kind and lines of the form `rank = [lowest, highest]`, so the tests
-// need no library for TOML, and fails the test at any other line.
+// The storeys table in tests/tables/storeys.toml, or a failure of the test and an empty table when
+// it can't be read.
 StoreysTable ReadStoreysTable() {
-    std::ifstream file(CITY_GRAMMAR_TEST_TABLES "/storeys.toml", std::ios::binary);
-    EXPECT_TRUE(file.good());
-    StoreysTable table;
-    std::string districtKind;
-    std::string line;
-    while (std::getline(file, line)) {
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        if (line.empty() || line.front() == '#') {
-            continue;
-        }
-        if (line.front() == '[' && line.back() == ']') {
-            districtKind = line.substr(1, line.size() - 2);
-            table[districtKind];
-            continue;
-        }
-        const std::size_t equals = line.find(" = [");
-        const std::size_t comma = line.find(", ", equals);
-        if (districtKind.empty() || equals == std::string::npos || comma == std::string::npos ||
-            line.back() != ']') {
-            ADD_FAILURE() << "a line the test can't read: " << line;
-            continue;
-        }
-        const std::string_view text = line;
-        const std::size_t lowestAt = equals + 4;
-        const std::size_t highestAt = comma + 2;
-        table[districtKind][line.substr(0, equals)] = {
-            .mLowest = Number(text.substr(lowestAt, comma - lowestAt)),
-            .mHighest = Number(text.substr(highestAt, line.size() - 1 - highestAt))};
-    }
-    return table;
+    std::string error;
+    const std::optional<StoreysTable> table = StoreysTableFile::ReadTestTable(error);
+    EXPECT_TRUE(table.has_value()) << error;
+    return table.value_or(StoreysTable{});
 }
 
 // What CheckStoreys finds against the table, as lines of text.
@@ -97,6 +57,23 @@ Layout WithKindsOfTheTable() {
     layout.mDistricts[1].mDistrictKind = "planned_town";
     layout.mFootprints[6].mStoreys = 3;
     return layout;
+}
+
+// The reader of the table, which the list of 200 Settlements and the program beside the tests
+// share, rejects a line it can't read, and says which.
+TEST(StoreysCheck, TheTableReaderRejectsALineItCantRead) {
+    std::string error;
+    std::istringstream good("# storeys\n[village]\nvillage = [1, 2]\n");
+    EXPECT_EQ(
+        StoreysTableFile::Read(good, error),
+        (StoreysTable{{"village", {{"village", StoreysRange{.mLowest = 1, .mHighest = 2}}}}}));
+    for (const std::string text :
+         {"[village]\nvillage = [1, two]\n", "village = [1, 2]\n", "[village]\nvillage = 1, 2\n"}) {
+        SCOPED_TRACE(text);
+        std::istringstream bad(text);
+        EXPECT_EQ(StoreysTableFile::Read(bad, error), std::nullopt);
+        EXPECT_TRUE(error.starts_with("a line of the storeys table that can't be read: ")) << error;
+    }
 }
 
 } // namespace

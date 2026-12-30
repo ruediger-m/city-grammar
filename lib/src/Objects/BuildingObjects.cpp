@@ -13,10 +13,12 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Predicates.hpp"
+#include "Layout/FootprintKinds.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LotsFacts.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Placement/LotFrame.hpp"
+#include "Placement/LotPlace.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Rules/BuildingLook.hpp"
 #include "Rules/Evaluation.hpp"
@@ -50,18 +52,6 @@ namespace {
 // wholly below them: meshes match to about a millimetre (ADR 0001).
 constexpr double kBelowBayM = 0.001;
 
-// The number of Lot `lot` among the Lots of its Block, in the order of the Layout's Lots, as
-// Placement numbers it.
-std::size_t NumberInBlock(const Layout& layout, std::uint32_t lot) noexcept {
-    std::size_t number = 0;
-    for (std::uint32_t i = 0; i < lot; ++i) {
-        if (layout.mLots[i].mBlock == layout.mLots[lot].mBlock) {
-            ++number;
-        }
-    }
-    return number;
-}
-
 // The facts of the Phase of District `district`, as Placement has them.
 PhaseFacts PhaseFactsOf(const Layout& layout, std::uint32_t district, Region region) {
     const std::uint32_t phase = layout.mDistricts[district].mPhase;
@@ -83,23 +73,10 @@ FactValues LotFactsOf(const Layout& layout, std::uint32_t lot, Region region,
                       std::span<const Ring> reach) {
     const Lot& theLot = layout.mLots[lot];
     const Block& block = layout.mBlocks[theLot.mBlock];
-    const PhaseFacts phase = PhaseFactsOf(layout, block.mDistrict, region);
-    const std::optional<GridPoint> centroid = Centroid(theLot.mArea);
-    GridPoint inLot = centroid.value_or(layout.mCentre);
-    GridPoint atStreet = inLot;
-    if (!theLot.mArea.empty()) {
-        const Ring& outline = theLot.mArea.front();
-        const std::optional<LotFrame> frame = FrontOfLot(theLot, block, reach).mFrame;
-        if (frame.has_value()) {
-            const GridPoint& from = outline[frame->mFrontEdge];
-            const GridPoint& to = outline[(frame->mFrontEdge + 1) % outline.size()];
-            atStreet = {.mEast = from.mEast + ((to.mEast - from.mEast) / 2),
-                        .mNorth = from.mNorth + ((to.mNorth - from.mNorth) / 2)};
-            inLot = centroid.value_or(frame->mOrigin);
-        }
-    }
-    return LotsFacts(layout, theLot.mBlock, phase,
-                     {.mCentre = layout.mCentre, .mInLot = inLot, .mAtStreet = atStreet});
+    const std::optional<LotFrame> frame =
+        theLot.mArea.empty() ? std::nullopt : FrontOfLot(theLot, block, reach).mFrame;
+    return LotsFactsOfLot(layout, lot, frame, PhaseFactsOf(layout, block.mDistrict, region),
+                          layout.mCentre);
 }
 
 // Where each edge of `footprint` stands.
@@ -177,19 +154,6 @@ FactValues BuildingFacts(const Layout& layout, const Footprint& footprint,
     facts.Set("building.storey_height", GuToMetres(footprint.mStoreyHeightGu));
     facts.Set("building.depth", DepthM(RidgeOfFootprint(footprint)));
     return facts;
-}
-
-// Whether two results of a Choice are the same, as Placement compares them. Unlike ==, it can't
-// throw.
-bool SameResult(const NumberOrWord& first, const NumberOrWord& second) noexcept {
-    const std::string* firstWord = std::get_if<std::string>(&first);
-    const std::string* secondWord = std::get_if<std::string>(&second);
-    if (firstWord != nullptr || secondWord != nullptr) {
-        return firstWord != nullptr && secondWord != nullptr && *firstWord == *secondWord;
-    }
-    const double* firstNumber = std::get_if<double>(&first);
-    const double* secondNumber = std::get_if<double>(&second);
-    return firstNumber != nullptr && secondNumber != nullptr && *firstNumber == *secondNumber;
 }
 
 // The middle of the rectangle around `outline`, on the grid.
@@ -459,14 +423,8 @@ public:
         mLotIndex = main.mLot;
         mLotFacts = LotFactsOf(layout, mLotIndex, settings.mRegion, reach);
         const Lot& lot = layout.mLots[mLotIndex];
-        mLotPlace =
-            Place{.mPhase = layout.mDistricts[layout.mBlocks[lot.mBlock].mDistrict].mPhase,
-                  .mDistrict = layout.mBlocks[lot.mBlock].mDistrict,
-                  .mBlock = lot.mBlock,
-                  .mLot = NumberInBlock(layout, mLotIndex),
-                  .mPartner = lot.mPartner.has_value()
-                                  ? std::optional<std::size_t>(NumberInBlock(layout, *lot.mPartner))
-                                  : std::nullopt};
+        mLotPlace = PlaceOfLot(layout, mLotIndex,
+                               layout.mDistricts[layout.mBlocks[lot.mBlock].mDistrict].mPhase);
         // The Footprints of the Lot, for the number that keys each building's piece.
         for (std::uint32_t i = 0; i < layout.mFootprints.size(); ++i) {
             if (layout.mFootprints[i].mLot == mLotIndex) {
@@ -526,19 +484,7 @@ private:
     // Keeps what the Lots step rolled, as Placement does, then rolls every Choice for each
     // building with the facts Placement had, so that each gets the result it got in Placement.
     void KeepChoices() {
-        const Lot& lot = mLayout.mLots[mLotIndex];
-        for (const KeptChoice& kept : lot.mKeptChoices) {
-            for (std::size_t choice = 0; choice < mKind.mChoices.size(); ++choice) {
-                const ChoiceDefinition& definition = mKind.mChoices[choice];
-                // A result the Choice can't have, after the Rule File changed, is rolled again.
-                if (definition.mName == kept.mChoice &&
-                    std::ranges::any_of(definition.mResults, [&kept](const NumberOrWord& result) {
-                        return SameResult(result, kept.mResult);
-                    })) {
-                    mEvaluator.Keep(choice, mLotPlace, kept.mResult);
-                }
-            }
-        }
+        KeepChoicesOfLot(mEvaluator, mKind, mLayout.mLots[mLotIndex], mLotPlace);
         for (const std::uint32_t footprint : mFootprints) {
             const Place place = PlaceOf(footprint);
             for (std::size_t choice = 0; choice < mKind.mChoices.size(); ++choice) {
@@ -682,40 +628,6 @@ std::vector<std::vector<std::uint32_t>> GroupsOf(const Layout& layout) {
 }
 
 } // namespace
-
-RoofKind RoofKindOf(RoofType roof) noexcept {
-    switch (roof) {
-    case RoofType::Flat:
-        return RoofKind::Flat;
-    case RoofType::Gabled:
-        return RoofKind::Gabled;
-    case RoofType::Hipped:
-        return RoofKind::Hipped;
-    case RoofType::Mansard:
-        return RoofKind::Mansard;
-    case RoofType::SteepToStreet:
-        break;
-    }
-    return RoofKind::SteepToStreet;
-}
-
-std::string_view PartWord(BuildingPart part) noexcept {
-    switch (part) {
-    case BuildingPart::MainBuilding:
-        return "main_building";
-    case BuildingPart::SideWing:
-        return "side_wing";
-    case BuildingPart::RearBuilding:
-        return "rear_building";
-    case BuildingPart::Garage:
-        return "garage";
-    case BuildingPart::Shed:
-        return "shed";
-    case BuildingPart::Bay:
-        break;
-    }
-    return "bay";
-}
 
 FactValues FactsOfBuilding(const Layout& layout, std::uint32_t footprint, Region region,
                            std::span<const Ring> reach) {
