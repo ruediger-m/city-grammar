@@ -70,7 +70,7 @@ using CityGrammar::Detail::Street;
 using CityGrammar::Detail::ToMetres;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
-using RuleFileChecks::ReadBuiltInOfEra;
+using RuleFileChecks::ReadPreIndustrialOfGrowthTests;
 
 namespace {
 
@@ -111,7 +111,7 @@ constexpr double kFrontBelowShare = 0.08;
 constexpr std::array<double, kSizes.size()> kFrontAboveShares = {0.95, 0.55, 0.20, 0.08, 0.08};
 
 const RuleFile& PreIndustrial() {
-    static const RuleFile file = ReadBuiltInOfEra("Pre-industrial").value_or(RuleFile{});
+    static const RuleFile file = ReadPreIndustrialOfGrowthTests().value_or(RuleFile{});
     return file;
 }
 
@@ -144,8 +144,8 @@ Grown Grow(std::int64_t mainBuildings, std::uint64_t seed, const RuleFile& file 
     return grown;
 }
 
-// The Pre-industrial Rule File with `replace` in its text replaced by `with`, or none when it is
-// unreadable then.
+// The Pre-industrial Rule File with `replace` in its text replaced by `with`, and the values of the
+// tests of Growth (PinGrowthTestDensities), or none when it is unreadable then.
 std::optional<RuleFile> Changed(std::string_view replace, std::string_view with) {
     const auto builtIn = std::ranges::find(CityGrammar::BuiltInRuleFiles(), "Pre-industrial",
                                            &CityGrammar::BuiltInRuleFile::mEra);
@@ -157,7 +157,12 @@ std::optional<RuleFile> Changed(std::string_view replace, std::string_view with)
         return std::nullopt;
     }
     text.replace(at, replace.size(), with);
-    return RuleFileChecks::ReadBuiltIn({.mEra = builtIn->mEra, .mText = text});
+    std::optional<RuleFile> file =
+        RuleFileChecks::ReadBuiltIn({.mEra = builtIn->mEra, .mText = text});
+    if (file.has_value()) {
+        RuleFileChecks::PinGrowthTestDensities(*file);
+    }
+    return file;
 }
 
 double LengthM(const Path& line) {

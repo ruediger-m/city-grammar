@@ -72,7 +72,7 @@ using CityGrammar::Detail::Street;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
 using RuleFileChecks::ReadBuiltIn;
-using RuleFileChecks::ReadBuiltInOfEra;
+using RuleFileChecks::ReadPreIndustrialOfGrowthTests;
 
 namespace {
 
@@ -88,7 +88,7 @@ constexpr std::uint64_t kSeeds = 40;
 constexpr double kFrontShare = 0.10;
 
 const RuleFile& PreIndustrial() {
-    static const RuleFile file = ReadBuiltInOfEra("Pre-industrial").value_or(RuleFile{});
+    static const RuleFile file = ReadPreIndustrialOfGrowthTests().value_or(RuleFile{});
     return file;
 }
 
@@ -451,7 +451,7 @@ TEST(Growth, RefusesAFormItDoesNotBuildAndStreetsWithoutWidthOrCentre) {
         "The streets of the District Kind village lack main_street");
     EXPECT_EQ(refused("centre = \"form\"\n", "", "village"),
               "The streets of the District Kind village lack centre");
-    EXPECT_EQ(refused("main_buildings_per_100_m = 5.3", "", "village"),
+    EXPECT_EQ(refused("main_buildings_per_100_m = 2.75", "", "village"),
               "The District Kind village doesn't say how many Main Buildings fit on 100 m of "
               "street front: it has no main_buildings_per_100_m");
 }

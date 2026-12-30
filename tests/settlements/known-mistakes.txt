@@ -1,0 +1,6 @@
+# The known mistakes of the list of 200 Settlements (tests/unit/Settlement/SettlementList.hpp):
+# Settlements of the list whose mistakes the pull request that found them didn't cause. Each line
+# is the name of one, as the list names it, and the number of its ticket, such as
+#   random-7 #250
+# The test over the list skips the eight checks of a Settlement named here, and fails when one of
+# them passes again, so that its line goes. The list must be empty before v1.

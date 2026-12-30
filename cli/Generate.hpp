@@ -1,0 +1,44 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+// The command `generate`.
+
+namespace CityGrammar::Cli {
+
+/// The words of the fact `rank` as a sentence lists them: "village, small_town, … and big_city".
+[[nodiscard]] std::string RankWordList();
+
+/// What the command `generate` was asked for, as the arguments spell it.
+struct GenerateOptions {
+    /// The Era of the one Phase of --era, or empty.
+    std::string mEra;
+    /// How many Main Buildings the one Phase of --main-buildings asks for, or none.
+    std::optional<std::int64_t> mMainBuildings;
+    /// The text of each --phase, as "Era:Main Buildings[:District Kind[:Rank]]", oldest first.
+    std::vector<std::string> mPhases;
+    /// The seed that every random value comes from.
+    std::uint64_t mSeed = 0;
+    /// Whether the Settlement is a Borough.
+    bool mBorough = false;
+    /// The Rule File to use in place of the built-in one for its Era, or empty.
+    std::string mRules;
+    /// The file to write the Plan to, a .png or a .svg, or empty.
+    std::string mPlan;
+    /// The Settlement File to write the Settlement to, or empty.
+    std::string mSave;
+    /// The Settlement File to make the Settlement from, in place of the settings and --rules, or
+    /// empty.
+    std::string mOpen;
+};
+
+/// Makes the Settlement that `options` ask for, prints the table of its Phases, and writes its
+/// Settlement File and its Plan when asked to. Returns the exit code: 0 when it is made, and 1
+/// after a message on stderr for a mistake in the settings, in a Rule File or in the Settlement
+/// File, or a file that can't be written.
+[[nodiscard]] int Generate(const GenerateOptions& options);
+
+} // namespace CityGrammar::Cli

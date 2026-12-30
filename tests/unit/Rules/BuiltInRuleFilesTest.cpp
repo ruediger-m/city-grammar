@@ -87,6 +87,7 @@ TEST(BuiltInRuleFiles, AreTheFilesInRulesByteForByte) {
     for (std::size_t i = 0; i < files.size(); ++i) {
         SCOPED_TRACE(files[i].string());
         EXPECT_EQ(BuiltInRuleFiles()[i].mText, BytesOf(files[i]));
+        EXPECT_EQ(BuiltInRuleFiles()[i].mFileName, files[i].stem().string());
     }
 }
 
@@ -169,10 +170,10 @@ TEST(BuiltInRuleFiles, PreIndustrialPutsVillagesInVillagesAndTownsInEveryOtherRa
 TEST(BuiltInRuleFiles, PreIndustrialSaysHowManyMainBuildingsFitPer100MetresOfStreetFront) {
     const std::optional<RuleFile> file = ReadBuiltInOfEra("Pre-industrial");
     ASSERT_TRUE(file.has_value());
-    // planned_town takes grown_town's over, and green_village village's.
+    // Tuned on the list of 200 Settlements (SettlementListTest.cpp), each District Kind its own.
     for (const auto& [name, count] :
-         {std::pair{"village", 5.3}, std::pair{"grown_town", 11.0}, std::pair{"planned_town", 11.0},
-          std::pair{"green_village", 5.3}}) {
+         {std::pair{"village", 2.75}, std::pair{"grown_town", 7.5}, std::pair{"planned_town", 8.0},
+          std::pair{"green_village", 3.1}}) {
         const DistrictKind* kind = FindKind(*file, name);
         ASSERT_NE(kind, nullptr);
         ASSERT_TRUE(kind->mMainBuildingsFit.has_value()) << name;

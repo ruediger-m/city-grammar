@@ -17,6 +17,7 @@ target_sources(
         src/Basics/RunTasks.hpp
         src/Basics/Stop.hpp
         src/Basics/ThreadPool.cpp
+        src/Blocks/BlockCorners.cpp
         src/Blocks/Blocks.cpp
         src/Blocks/Blocks.hpp
         src/Buildings/BuildingMesh.cpp
@@ -109,6 +110,8 @@ target_sources(
         src/Growth/PlainRows.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
+        src/Layout/FootprintKinds.cpp
+        src/Layout/FootprintKinds.hpp
         src/Layout/Layout.hpp
         src/Layout/LayoutCheck.cpp
         src/Layout/LayoutCheck.hpp
@@ -138,6 +141,8 @@ target_sources(
         src/Placement/JoinLand.hpp
         src/Placement/LotFrame.cpp
         src/Placement/LotFrame.hpp
+        src/Placement/LotPlace.cpp
+        src/Placement/LotPlace.hpp
         src/Placement/Placement.cpp
         src/Placement/Placement.hpp
         src/Placement/PlantTrees.cpp
@@ -171,6 +176,7 @@ target_sources(
         src/Rules/BuildingValues.cpp
         src/Rules/BuildingValues.hpp
         src/Rules/CaseValues.hpp
+        src/Rules/CheckRuleFile.cpp
         src/Rules/CompleteRuleFile.cpp
         src/Rules/CompleteRuleFile.hpp
         src/Rules/Colours.cpp
