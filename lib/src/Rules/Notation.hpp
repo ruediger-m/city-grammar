@@ -52,6 +52,10 @@ struct Slider {
 /// A number or a word, such as a result of a choice or of shares.
 using NumberOrWord = std::variant<double, std::string>;
 
+/// Whether `first` and `second` are the same number or the same word, as every step compares the
+/// results of a Choice or of shares. Unlike ==, it can't throw.
+[[nodiscard]] bool SameResult(const NumberOrWord& first, const NumberOrWord& second) noexcept;
+
 /// A choice of the District Kind, which a text may name.
 struct Choice {
     /// Its name, such as "paired_side".
