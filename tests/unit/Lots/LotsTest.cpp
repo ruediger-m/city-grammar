@@ -15,6 +15,7 @@
 #include "Plan/DrawLayout.hpp"
 #include "Rules/RuleFile.hpp"
 #include "fakes/FakeExecutors.hpp"
+#include "unit/Blocks/BentNet.hpp"
 #include "unit/Lots/LotChecks.hpp"
 #include "unit/Placement/HandMadeDistricts.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
@@ -195,7 +196,7 @@ Layout HandMade() {
 
 // The bent net of BentNet for `net`, its Blocks found, as a District of `kind`.
 Layout Bent(std::string_view kind, std::uint64_t net = 5) {
-    return LotChecks::BentDistrict(kEra, kind, net);
+    return BentNet::District(kEra, kind, net);
 }
 
 // Half the width of the streets of the hand-made Blocks below, in metres.
@@ -1540,7 +1541,7 @@ TEST(Lots, LeavesNoLotAwayFromTheStreetsOnBentNetsOneToAHundred) {
             .mRank = "small_town", .mRegion = "north", .mMainBuildings = kind.mMainBuildings};
         for (std::uint64_t net = 1; net <= 100; ++net) {
             SCOPED_TRACE(std::format("net {} of {}", net, kind.mDistrictKind));
-            Layout layout = LotChecks::BentDistrict(kind.mEra, kind.mDistrictKind, net);
+            Layout layout = BentNet::District(kind.mEra, kind.mDistrictKind, net);
             const Result<void> added = AddLots(layout, 0, *file, 11 + net, facts, &pool);
             ASSERT_TRUE(added.has_value()) << added.error().mMessage;
             for (const LayoutMistake& mistake : CheckLayout(layout)) {

@@ -113,8 +113,12 @@ target_sources(
         src/Layout/Rounding.hpp
         src/Layout/StreetLand.cpp
         src/Layout/StreetLand.hpp
+        src/Layout/WhatIsHere.cpp
+        src/Layout/WhatIsHere.hpp
         src/Lots/Lots.cpp
         src/Lots/Lots.hpp
+        src/Objects/BuildingObjects.cpp
+        src/Objects/BuildingObjects.hpp
         src/Placement/DistrictPlacement.cpp
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp

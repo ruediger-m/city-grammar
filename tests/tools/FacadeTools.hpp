@@ -5,6 +5,7 @@
 #include "Rules/Colours.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Facades/ExampleWalls.hpp"
+#include "unit/SpaceVectors.hpp"
 
 #include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Plan.hpp>
@@ -26,15 +27,20 @@
 #include <utility>
 #include <vector>
 
-// What the GLB tools of facades and churches share: reading the rules of an example, the materials
-// of the colours, areas of a picture, pictures of meshes from the front and the side, writing
-// files, and the frame of `main`. The tools beside the
-// tests use it, never the library. A failure throws, and RunTool ends the program with it.
+// What the GLB tools of facades, churches and whole Districts share: reading the rules of an
+// example, the materials of the colours, areas of a picture, pictures of meshes from the front, the
+// side or a camera, writing files, and the frame of `main`. The tools beside the tests use it,
+// never the library. A failure throws, and RunTool ends the program with it.
 namespace FacadeTools {
 
 using CityGrammar::Detail::GlbMaterial;
 using CityGrammar::Detail::GlbScene;
 using CityGrammar::Detail::RuleFile;
+using SpaceVectors::CrossOf;
+using SpaceVectors::DotOf;
+using SpaceVectors::Minus;
+using SpaceVectors::Space;
+using SpaceVectors::Unit;
 
 /// The Rule File with the rules `buildings` of the example called `name`. Throws on a mistake.
 inline RuleFile ReadExample(const std::string& name, std::string_view buildings) {
@@ -258,6 +264,89 @@ inline CityGrammar::PlanImage DrawSeen(const std::vector<Seen>& seen, double wes
         }
     }
     return image;
+}
+
+/// A camera that looks at a scene: from `mEye` along `mForward`, with `mRight` and `mUp`, all
+/// three of unit length and at right angles to each other. With `mPerspective`, what lies twice as
+/// far looks half as large, as to an eye, and a picture of it is in units of the distance ahead;
+/// without it, every point is seen along mForward, and a picture is in metres.
+struct Camera {
+    Space mEye{};
+    Space mForward{0.0, 0.0, -1.0};
+    Space mRight{1.0, 0.0, 0.0};
+    Space mUp{0.0, 1.0, 0.0};
+    bool mPerspective = false;
+};
+
+/// How near the eye of a camera with perspective a point may come and still be seen, in metres.
+inline constexpr double kNearestSeenM = 0.5;
+
+/// A camera at `eye` that looks at `target`, level from side to side, with or without perspective.
+inline Camera LookingAt(const Space& eye, const Space& target, bool perspective) {
+    const Space forward = Unit(Minus(target, eye));
+    const Space right = Unit({-forward[2], 0.0, forward[0]});
+    const Space up = CrossOf(right, forward);
+    return {
+        .mEye = eye, .mForward = forward, .mRight = right, .mUp = up, .mPerspective = perspective};
+}
+
+/// Adds the triangle with the corners `corners`, in metres, the normal `normal` and the colour
+/// `colour`, to `seen` as `camera` sees it, when it faces the camera: right and up in the picture,
+/// and how near. With perspective, what lies nearer than kNearestSeenM ahead of the eye is cut off.
+inline void SeeFrom(const Camera& camera, const std::array<Space, 3>& corners,
+                    const std::array<float, 3>& normal, CityGrammar::Rgb8 colour,
+                    std::vector<Seen>& seen) {
+    const Space normalOf{static_cast<double>(normal[0]), static_cast<double>(normal[1]),
+                         static_cast<double>(normal[2])};
+    const double facing = camera.mPerspective ? -DotOf(normalOf, Minus(corners[0], camera.mEye))
+                                              : -DotOf(normalOf, camera.mForward);
+    if (!(facing > 1e-9)) {
+        return;
+    }
+    const CityGrammar::Rgb8 shaded = Shaded(colour, normal);
+    if (!camera.mPerspective) {
+        Seen one{.mCorners = {}, .mNear = {}, .mColour = shaded};
+        for (std::size_t k = 0; k < 3; ++k) {
+            const Space relative = Minus(corners.at(k), camera.mEye);
+            one.mCorners.at(k) = {.mEast = DotOf(relative, camera.mRight),
+                                  .mNorth = DotOf(relative, camera.mUp)};
+            one.mNear.at(k) = -DotOf(relative, camera.mForward);
+        }
+        seen.push_back(one);
+        return;
+    }
+    // The corners in front of the near plane, cut where an edge crosses it.
+    std::vector<Space> polygon;
+    for (std::size_t k = 0; k < 3; ++k) {
+        const Space& from = corners.at(k);
+        const Space& to = corners.at((k + 1) % 3);
+        const double fromAhead = DotOf(Minus(from, camera.mEye), camera.mForward) - kNearestSeenM;
+        const double toAhead = DotOf(Minus(to, camera.mEye), camera.mForward) - kNearestSeenM;
+        if (fromAhead >= 0.0) {
+            polygon.push_back(from);
+        }
+        if ((fromAhead >= 0.0) != (toAhead >= 0.0)) {
+            const double share = fromAhead / (fromAhead - toAhead);
+            polygon.push_back({from[0] + (share * (to[0] - from[0])),
+                               from[1] + (share * (to[1] - from[1])),
+                               from[2] + (share * (to[2] - from[2]))});
+        }
+    }
+    const auto project = [&](const Space& point, CityGrammar::Point& at, double& near) {
+        const Space relative = Minus(point, camera.mEye);
+        const double ahead = DotOf(relative, camera.mForward);
+        at = {.mEast = DotOf(relative, camera.mRight) / ahead,
+              .mNorth = DotOf(relative, camera.mUp) / ahead};
+        // 1 / distance changes evenly across the picture, so it can be interpolated there.
+        near = 1.0 / ahead;
+    };
+    for (std::size_t k = 1; k + 1 < polygon.size(); ++k) {
+        Seen one{.mCorners = {}, .mNear = {}, .mColour = shaded};
+        project(polygon[0], one.mCorners[0], one.mNear[0]);
+        project(polygon[k], one.mCorners[1], one.mNear[1]);
+        project(polygon[k + 1], one.mCorners[2], one.mNear[2]);
+        seen.push_back(one);
+    }
 }
 
 /// Writes `bytes` to the file at `path`. Throws when it can't.

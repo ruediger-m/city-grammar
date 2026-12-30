@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <format>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -40,6 +41,15 @@ constexpr std::array kKeywords = {
     KeywordName{.mText = "up", .mKeyword = Keyword::Up},
     KeywordName{.mText = "around", .mKeyword = Keyword::Around},
 };
+
+// The texts of kKeywords, in its order.
+constexpr std::array<std::string_view, kKeywords.size()> kKeywordNames = [] {
+    std::array<std::string_view, kKeywords.size()> names{};
+    for (std::size_t i = 0; i < kKeywords.size(); ++i) {
+        names.at(i) = kKeywords.at(i).mText;
+    }
+    return names;
+}();
 
 bool IsLetter(char32_t c) {
     // Any character above U+007F counts as a letter, so names can be in any language.
@@ -95,6 +105,10 @@ std::optional<Symbol> SymbolOf(char32_t c, char32_t next) {
 }
 
 } // namespace
+
+std::span<const std::string_view> KeywordNames() noexcept {
+    return kKeywordNames;
+}
 
 std::vector<Token> Tokenise(std::string_view text) {
     const CodePoints decoded = DecodeUtf8(text);

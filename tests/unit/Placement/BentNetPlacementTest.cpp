@@ -1,4 +1,3 @@
-#include "Blocks/Blocks.hpp"
 #include "HandMadeLots.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
@@ -32,7 +31,6 @@
 using CityGrammar::Executor;
 using CityGrammar::Result;
 using CityGrammar::ThreadPool;
-using CityGrammar::Detail::AddBlocks;
 using CityGrammar::Detail::AddLots;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::Footprint;
@@ -67,12 +65,7 @@ std::optional<RuleFile> Read(File file) {
 
 // Bent net `net` as a District of `kind`, with its Blocks, Lots and buildings.
 Layout Built(const std::string& kind, std::uint64_t net, const RuleFile& file, Executor* executor) {
-    Layout layout = BentNet::Make(net);
-    layout.mPhases[0].mEra = std::string(kEra);
-    layout.mDistricts[0].mEra = std::string(kEra);
-    layout.mDistricts[0].mDistrictKind = kind;
-    layout.mCentre = AtM(180.0, 180.0);
-    AddBlocks(layout, 0);
+    Layout layout = BentNet::District(kEra, kind, net);
     const PhaseFacts facts{.mRank = "small_town", .mRegion = "north", .mMainBuildings = 400.0};
     const Result<void> cut = AddLots(layout, 0, file, kSeed, facts, executor);
     EXPECT_TRUE(cut.has_value());
