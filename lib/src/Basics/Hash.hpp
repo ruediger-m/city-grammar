@@ -53,6 +53,9 @@ enum class StreamId : std::uint32_t {
     /// those of the Phase, the AmenityKind, the Amenity's number among those of its kind in the
     /// Phase and an AmenityRoll that names the question.
     PhaseAmenities = 13,
+    /// The Main Streets and the outline of a later Phase in Growth, keyed by the Phase and a
+    /// LaterRoll that names the question, then by the element it is asked for.
+    LaterPhase = 14,
     /// The course of the river and the railway in Growth, keyed by the line (a LineKind), a
     /// LineRoll that names the question, then by the point the question is asked for.
     RiverAndRailway = 15,

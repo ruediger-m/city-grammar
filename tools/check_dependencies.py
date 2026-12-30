@@ -57,6 +57,7 @@ LAYERS = [
 PUBLIC_HEADERS = {
     "Colour.hpp": "Basics",
     "Executor.hpp": "Basics",
+    "Export.hpp": "Export",
     "Log.hpp": "Basics",
     "Plan.hpp": "Plan",
     "Result.hpp": "Basics",
@@ -64,6 +65,8 @@ PUBLIC_HEADERS = {
     "Settlement.hpp": "Settlement",
     "SettlementFile.hpp": "SettlementFile",
     "SettlementSettings.hpp": "Basics",
+    "Sliders.hpp": "Rules",
+    "WhatIsHere.hpp": "Settlement",
 }
 
 # The folders of the programs on top of the library.

@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -213,4 +214,22 @@ TEST(DistrictObjects, NamesADistrictWhoseEraOrDistrictKindNoFileHas) {
     EXPECT_EQ(noKind.error().mCode, CityGrammar::ErrorCode::OutOfRange);
     EXPECT_NE(noKind.error().mMessage.find("harbour"), std::string::npos)
         << noKind.error().mMessage;
+}
+
+TEST(DistrictObjects, StopsWhenTheFlagIsSet) {
+    const std::optional<RuleFile> file = FileOf("village");
+    ASSERT_TRUE(file.has_value());
+    const std::optional<Layout> layout = WholeDistricts::Built("village", 1, *file, nullptr);
+    ASSERT_TRUE(layout.has_value());
+    ASSERT_FALSE(layout->mFootprints.empty());
+    const std::atomic<bool> stop = true;
+    const Result<std::vector<BuildingObject>> objects =
+        CityGrammar::Detail::MakeBuildingObjects(*layout,
+                                                 {.mFiles = std::span(&*file, 1),
+                                                  .mSeed = WholeDistricts::kSeed,
+                                                  .mRegion = CityGrammar::Region::North,
+                                                  .mDetail = LevelOfDetail::WallsAndRoofs},
+                                                 nullptr, nullptr, &stop);
+    ASSERT_FALSE(objects.has_value());
+    EXPECT_EQ(objects.error().mCode, CityGrammar::ErrorCode::Stopped);
 }

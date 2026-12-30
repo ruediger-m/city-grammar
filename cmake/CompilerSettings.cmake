@@ -7,7 +7,9 @@
 #   builds for such processors;
 # - no fast-math;
 # - the compiler's default processor: never -march=native or /arch:AVX2.
-# tests/unit/FloatingPointTest.cpp checks the first two.
+# tests/unit/FloatingPointTest.cpp checks the first two. The libraries we link don't get these
+# settings: on Linux, cmake/triplets/x64-linux-exact.cmake turns off the merging for them, and
+# tests/unit/Geometry/ClipperTest.cpp checks it for Clipper2.
 function(city_grammar_compiler_settings target)
     target_compile_features(${target} PUBLIC cxx_std_20)
     set_target_properties(

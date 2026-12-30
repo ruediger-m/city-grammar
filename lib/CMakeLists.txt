@@ -28,8 +28,11 @@ target_sources(
         src/Buildings/Triangulate.hpp
         src/Export/Glb.cpp
         src/Export/Glb.hpp
+        src/Export/MakeGlb.cpp
         src/Export/Map.cpp
         src/Export/Map.hpp
+        src/Export/SettlementGlb.cpp
+        src/Export/SettlementGlb.hpp
         src/Facades/Bay.cpp
         src/Facades/Bay.hpp
         src/Facades/BuildingAdditions.cpp
@@ -97,8 +100,12 @@ target_sources(
         src/Growth/LanesPhase.hpp
         src/Growth/LongSide.cpp
         src/Growth/LongSide.hpp
+        src/Growth/MainStreets.cpp
+        src/Growth/MainStreets.hpp
         src/Growth/ParallelStreets.cpp
         src/Growth/ParallelStreets.hpp
+        src/Growth/PhaseOutline.cpp
+        src/Growth/PhaseOutline.hpp
         src/Growth/Phases.cpp
         src/Growth/Phases.hpp
         src/Growth/PieceStreets.cpp
@@ -134,6 +141,8 @@ target_sources(
         src/Objects/GroundObjects.hpp
         src/Placement/Amenities.cpp
         src/Placement/Amenities.hpp
+        src/Placement/AmenityLand.cpp
+        src/Placement/AmenityLand.hpp
         src/Placement/DistrictPlacement.cpp
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
@@ -150,6 +159,8 @@ target_sources(
         src/Placement/PlantTrees.hpp
         src/Placement/SharedCourtyards.cpp
         src/Placement/SharedCourtyards.hpp
+        src/Placement/TreePlanter.cpp
+        src/Placement/TreePlanter.hpp
         src/Plan/DrawLayout.cpp
         src/Plan/DrawLayout.hpp
         src/Plan/Legend.cpp
@@ -192,6 +203,7 @@ target_sources(
         src/Rules/Notation.hpp
         src/Rules/RuleFile.cpp
         src/Rules/RuleFile.hpp
+        src/Rules/RuleFileContents.cpp
         src/Rules/Sliders.cpp
         src/Rules/Sliders.hpp
         src/Rules/Suggestion.cpp
@@ -208,6 +220,7 @@ target_sources(
         src/Settlement/MakeSettlement.cpp
         src/Settlement/Settlement.cpp
         src/Settlement/SettlementAccess.hpp
+        src/Settlement/WhatIsHere.cpp
         src/SettlementFile/ReadSettlementFile.cpp
         src/SettlementFile/SettlementFile.cpp
         src/SettlementFile/SettlementFileText.hpp
@@ -220,6 +233,7 @@ target_sources(
         FILES
             include/CityGrammar/Colour.hpp
             include/CityGrammar/Executor.hpp
+            include/CityGrammar/Export.hpp
             include/CityGrammar/Log.hpp
             include/CityGrammar/Plan.hpp
             include/CityGrammar/Result.hpp
@@ -227,6 +241,8 @@ target_sources(
             include/CityGrammar/Settlement.hpp
             include/CityGrammar/SettlementFile.hpp
             include/CityGrammar/SettlementSettings.hpp
+            include/CityGrammar/Sliders.hpp
+            include/CityGrammar/WhatIsHere.hpp
 )
 # The Rule Files in rules/, built into the library as text for BuiltInRuleFiles(). A new file is
 # found when CMake configures again, which the build does by itself, and a changed one rewrites the
@@ -279,14 +295,14 @@ set_source_files_properties(
     PROPERTIES COMPILE_DEFINITIONS "${toml_definitions};TOML_IMPLEMENTATION"
 )
 # The version of City Grammar, from project() at the top, which a Settlement File keeps as
-# `made_with`.
+# `made_with`, and a GLB file among its values.
 set(version_definitions
     CITY_GRAMMAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
     CITY_GRAMMAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
     CITY_GRAMMAR_VERSION_PATCH=${PROJECT_VERSION_PATCH}
 )
 set_source_files_properties(
-    src/SettlementFile/SettlementFile.cpp PROPERTIES COMPILE_DEFINITIONS "${version_definitions}"
+    src/SettlementFile/Version.cpp PROPERTIES COMPILE_DEFINITIONS "${version_definitions}"
 )
 target_link_libraries(
     city-grammar PRIVATE Threads::Threads Clipper2::Clipper2 earcut_hpp::earcut_hpp lodepng

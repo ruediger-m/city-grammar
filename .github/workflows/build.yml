@@ -43,11 +43,12 @@ jobs:
           echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
           echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
 
-      # A new machine image can bring a new compiler, which needs its packages built again.
+      # A new machine image can bring a new compiler, which needs its packages built again, as does a
+      # change to how our triplet builds them, or to a port of our own.
       - uses: actions/cache@v6
         with:
           path: .vcpkg-cache
-          key: vcpkg-${{ matrix.preset }}-${{ steps.machine.outputs.image }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-${{ matrix.preset }}-${{ steps.machine.outputs.image }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/*', 'cmake/ports/**') }}
           restore-keys: vcpkg-${{ matrix.preset }}-
 
       - name: Configure, build and test

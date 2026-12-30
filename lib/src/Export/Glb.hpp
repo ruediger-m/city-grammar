@@ -6,6 +6,7 @@
 #include <CityGrammar/Result.hpp>
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -130,7 +131,11 @@ struct GlbScene {
 /// list, a parent doesn't come earlier, a mesh has no triangles, a name is empty or not unique, a
 /// name or text isn't valid UTF-8, or the file would be larger than kMaxGlbBytes, as GlbFileBytes
 /// says. Also when there isn't enough memory.
-[[nodiscard]] Result<std::vector<std::uint8_t>> EncodeGlb(const GlbScene& scene) noexcept;
+///
+/// When the host sets the flag `stop`, from any thread, it returns `ErrorCode::Stopped` soon: it
+/// looks at the flag between its parts, and for each mesh.
+[[nodiscard]] Result<std::vector<std::uint8_t>>
+EncodeGlb(const GlbScene& scene, const std::atomic<bool>* stop = nullptr) noexcept;
 
 /// The linear value of one sRGB channel, as glTF's colours want it, from 0 to 1, rounded to the
 /// nearest `float`: c / 12.92 up to c = 0.04045, else ((c + 0.055) / 1.055)^2.4, with c the
