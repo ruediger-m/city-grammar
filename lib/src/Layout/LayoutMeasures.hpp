@@ -90,8 +90,8 @@ struct LayoutMeasures {
 ///   a Footprint to its Lot's District, through the indices, not the geometry.
 /// - The area of a District is that of its outline, holes taken off.
 /// - The land of the streets in a District is the part of StreetLandOf, Corner land included,
-/// inside its outline. Street
-///   land outside every District counts for none of them, nor for the Settlement.
+///   inside its outline. Street land outside every District counts for none of them, nor for the
+///   Settlement.
 /// - The land of the Blocks, or of the Footprints, is the sum of their areas. Open land belongs to
 ///   the District of the Block that OpenLand::mBlock names, and its land of each OpenLandKind is
 ///   the sum of the areas of that kind.

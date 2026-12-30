@@ -174,13 +174,13 @@ inline constexpr double kLayoutMarginM = 10.0;
 /// all streets with the Corner land (StreetLandOf, layer `streets`), one for each Block and one for
 /// each piece of open land in the colour of its kind, each Block in the colour that
 /// ColouredColourOf gives it, one for each small square of the Corner land in the colour of open
-/// land of the kind OpenLandKind::Square, then
-/// one stroke for each footpath, as wide as it is (layer `blocks`), one stroke with the
-/// borders of all Lots and one with all wall lines (layer `lots`), one area for each piece of water
-/// (layer `water-and-railway`), then one area for each Footprint, in the colour of its
-/// BuildingPart, and a Main Building on a Lot with an Amenity in a colour of its own (layer
-/// `buildings`), and last a dot for each tree, a stroke of one point as wide as its crown (layer
-/// `trees`). Footpaths lie on the land of the Blocks, under the borders of the Lots.
+/// land of the kind OpenLandKind::Square, then one stroke for each footpath, as wide as it is
+/// (layer `blocks`), one stroke with the borders of all Lots and one with all wall lines (layer
+/// `lots`), one area for each piece of water (layer `water-and-railway`), then one area for each
+/// Footprint, in the colour of its BuildingPart, and a Main Building on a Lot with an Amenity in a
+/// colour of its own (layer `buildings`), and last a dot for each tree, a stroke of one point as
+/// wide as its crown (layer `trees`). Footpaths lie on the land of the Blocks, under the borders of
+/// the Lots.
 /// PlanStyle::BlackPlan draws only the Footprints, and PlanStyle::ByEra the land of the streets and
 /// the Footprints, each in the colour of the Era of the District that its Lot's Block lies in. Each
 /// District, Block, piece of open land and Footprint is a shape of its own because the rings of one

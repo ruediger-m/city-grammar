@@ -35,8 +35,8 @@ namespace CityGrammar::Detail {
 [[nodiscard]] bool HasStreetLand(const Layout& layout) noexcept;
 
 /// The land of the streets of `layout` (StreetLandOf), Corner land included, grown by
-/// kStreetReachGu, against which a Lot's edges
-/// are found at a street; std::nullopt when Clipper2 fails, which on the grid is our bug.
+/// kStreetReachGu, against which a Lot's edges are found at a street; std::nullopt when Clipper2
+/// fails, which on the grid is our bug.
 [[nodiscard]] std::optional<Rings> StreetReach(const Layout& layout) noexcept;
 
 /// Whether the middle of the edge from `from` to `to` lies on the land `reach`, an area of outer
