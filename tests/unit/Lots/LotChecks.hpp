@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Blocks/Blocks.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
@@ -10,7 +9,6 @@
 #include "Layout/Rounding.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Plan/DrawLayout.hpp"
-#include "unit/Blocks/BentNet.hpp"
 
 #include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
@@ -34,7 +32,6 @@
 // the tests' output folder.
 namespace LotChecks {
 
-using CityGrammar::Detail::AddBlocks;
 using CityGrammar::Detail::Boolean;
 using CityGrammar::Detail::BooleanAreas;
 using CityGrammar::Detail::BooleanOperation;
@@ -52,17 +49,6 @@ using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
-
-// The bent net of BentNet for `net`, its Blocks found, as a District of `kind` of `era`.
-inline Layout BentDistrict(std::string_view era, std::string_view kind, std::uint64_t net) {
-    Layout layout = BentNet::Make(net);
-    layout.mPhases[0].mEra = std::string(era);
-    layout.mDistricts[0].mEra = std::string(era);
-    layout.mDistricts[0].mDistrictKind = std::string(kind);
-    AddBlocks(layout, 0);
-    layout.mCentre = {.mEast = MetresToGu(180.0), .mNorth = MetresToGu(180.0)};
-    return layout;
-}
 
 // Fails the test for each mistake that CheckLayout finds in `layout`.
 inline void ExpectNoMistake(const Layout& layout) {

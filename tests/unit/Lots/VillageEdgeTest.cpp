@@ -11,6 +11,7 @@
 #include "Placement/Placement.hpp"
 #include "Rules/RuleFile.hpp"
 #include "fakes/FakeExecutors.hpp"
+#include "unit/Blocks/BentNet.hpp"
 #include "unit/Lots/LotChecks.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
@@ -202,7 +203,7 @@ Layout StreetOnOneSide(double lengthM, double depthM) {
 
 // The bent net of BentNet for `net` as a District of the village edge.
 Layout Bent(std::uint64_t net) {
-    return LotChecks::BentDistrict(kContemporary, kVillageEdge, net);
+    return BentNet::District(kContemporary, kVillageEdge, net);
 }
 
 // Cuts the last District of `layout` into Lots, failing the test on a mistake.
@@ -765,7 +766,7 @@ TEST(VillageEdge, LeavesTheLayoutsOfWholeBlockAsTheyWere) {
     const std::array<std::string_view, 2> kinds = {"apartments", "inner_city"};
     for (std::size_t kind = 0; kind < kinds.size(); ++kind) {
         SCOPED_TRACE(kinds[kind]);
-        Layout layout = LotChecks::BentDistrict(kContemporary, kinds[kind], 5);
+        Layout layout = BentNet::District(kContemporary, kinds[kind], 5);
         ASSERT_TRUE(Cut(layout, *file));
         EXPECT_EQ(HashLayout(layout), hashes[kind]) << std::format("{:#018x}", HashLayout(layout));
     }

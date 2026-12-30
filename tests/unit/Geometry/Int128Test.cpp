@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <limits>
 
+using CityGrammar::Detail::Divide;
+using CityGrammar::Detail::Division;
 using CityGrammar::Detail::Int128;
 using CityGrammar::Detail::Multiply;
 using CityGrammar::Detail::RoundedQuotient;
@@ -108,6 +110,21 @@ TEST(Int128, SaysWhetherItFitsIn64Bits) {
     EXPECT_FALSE((Int128(kMax) + Int128(1)).FitsInt64());
     EXPECT_FALSE((Int128(kMin) - Int128(1)).FitsInt64());
     EXPECT_FALSE(Int128::FromWords(0, std::uint64_t{1} << 63).FitsInt64());
+}
+
+TEST(Int128, DividesIntoAQuotientAndARemainder) {
+    for (std::int64_t denominator = 1; denominator <= 9; ++denominator) {
+        for (std::int64_t numerator = 0; numerator <= 60; ++numerator) {
+            const Division division = Divide(numerator, denominator);
+            ASSERT_EQ(division.mQuotient, Int128(numerator / denominator));
+            ASSERT_EQ(division.mRemainder, Int128(numerator % denominator));
+        }
+    }
+    // 2^126 + 5 by 2^63 is 2^63 and 5 over, both beyond 64 signed bits.
+    const Int128 twoTo63 = Int128::FromWords(0, std::uint64_t{1} << 63);
+    const Division wide = Divide((twoTo63 * twoTo63) + Int128(5), twoTo63);
+    EXPECT_EQ(wide.mQuotient, twoTo63);
+    EXPECT_EQ(wide.mRemainder, Int128(5));
 }
 
 TEST(Int128, RoundsQuotientsToTheNearestHalfwayUp) {

@@ -1,12 +1,15 @@
 #pragma once
 
 #include "Basics/Hash.hpp"
+#include "Blocks/Blocks.hpp"
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <string_view>
 #include <vector>
 
 // A bent street net in one square District, made from a seed, for the tests of the Blocks step and
@@ -113,6 +116,19 @@ inline Layout Make(std::uint64_t seed) {
                 Inner::StreetThrough(seed, street, crossings, alongEast, onOutline));
         }
     }
+    return layout;
+}
+
+/// The net for `seed` as a District of `kind` of `era`, its Blocks found, with the Centre in the
+/// middle of the District, at 180 m east and north.
+inline Layout District(std::string_view era, std::string_view kind, std::uint64_t seed) {
+    Layout layout = Make(seed);
+    layout.mPhases[0].mEra = std::string(era);
+    layout.mDistricts[0].mEra = std::string(era);
+    layout.mDistricts[0].mDistrictKind = std::string(kind);
+    const double middleM = kCellM * static_cast<double>(kCells) / 2.0;
+    layout.mCentre = {.mEast = Inner::Gu(middleM), .mNorth = Inner::Gu(middleM)};
+    CityGrammar::Detail::AddBlocks(layout, 0);
     return layout;
 }
 
