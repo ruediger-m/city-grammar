@@ -15,6 +15,7 @@ target_sources(
         src/Basics/Result.cpp
         src/Basics/RunTasks.cpp
         src/Basics/RunTasks.hpp
+        src/Basics/Stop.hpp
         src/Basics/ThreadPool.cpp
         src/Blocks/Blocks.cpp
         src/Blocks/Blocks.hpp
@@ -145,6 +146,8 @@ target_sources(
         src/Rules/BuildingValues.cpp
         src/Rules/BuildingValues.hpp
         src/Rules/CaseValues.hpp
+        src/Rules/CompleteRuleFile.cpp
+        src/Rules/CompleteRuleFile.hpp
         src/Rules/Colours.cpp
         src/Rules/Colours.hpp
         src/Rules/CutSizes.cpp
@@ -161,6 +164,8 @@ target_sources(
         src/Rules/Sliders.hpp
         src/Rules/Suggestion.cpp
         src/Rules/Suggestion.hpp
+        src/Rules/Techniques.cpp
+        src/Rules/Techniques.hpp
         src/Rules/Tokens.cpp
         src/Rules/Tokens.hpp
         src/Rules/TomlInput.cpp
@@ -168,6 +173,9 @@ target_sources(
         src/Rules/TomlLibrary.cpp
         src/Rules/Utf8.cpp
         src/Rules/Utf8.hpp
+        src/Settlement/MakeSettlement.cpp
+        src/Settlement/Settlement.cpp
+        src/Settlement/SettlementAccess.hpp
         src/SettlementFile/ReadSettlementFile.cpp
         src/SettlementFile/SettlementFile.cpp
         src/SettlementFile/SettlementFileText.hpp
@@ -184,6 +192,7 @@ target_sources(
             include/CityGrammar/Plan.hpp
             include/CityGrammar/Result.hpp
             include/CityGrammar/RuleFiles.hpp
+            include/CityGrammar/Settlement.hpp
             include/CityGrammar/SettlementFile.hpp
             include/CityGrammar/SettlementSettings.hpp
 )

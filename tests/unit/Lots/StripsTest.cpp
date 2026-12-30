@@ -716,18 +716,8 @@ TEST(Strips, GivesTheSameLayoutWithOneAndEightThreads) {
     }
 }
 
-TEST(Strips, ReturnsAMistakeForTheVillageEdgeAndValuesThatCantBeUsed) {
-    const std::array<std::pair<std::string, std::string_view>, 12> cases = {{
-        {"technique = \"strips\"\nwidth = 18\ndepth = 60\nsemi_detached = 10\nleftover = \"green\"",
-         "have semi_detached, which is for the village edge"},
-        {"technique = \"strips\"\nwidth = 18\ndepth = 60\nsemi_detached_share = 22\n"
-         "leftover = \"green\"",
-         "have semi_detached_share, which is for the village edge"},
-        {"technique = \"strips\"\nwidth = 18\ndepth = 60\nsmall_apartment_building = 27\n"
-         "leftover = \"green\"",
-         "have small_apartment_building, which is for the village edge"},
-        {"technique = \"strips\"\nwidth = 18\ndepth = 60\nleftover = \"join\"",
-         "leftover = \"join\", which isn't built"},
+TEST(Strips, ReturnsAMistakeForValuesThatCantBeUsed) {
+    const std::array<std::pair<std::string, std::string_view>, 8> cases = {{
         {"technique = \"strips\"\ndepth = 60\nleftover = \"green\"", "have no width"},
         {"technique = \"strips\"\nwidth = 18\nleftover = \"green\"", "have no depth"},
         {"technique = \"strips\"\nwidth = 18\ndepth = 60",
@@ -742,9 +732,9 @@ TEST(Strips, ReturnsAMistakeForTheVillageEdgeAndValuesThatCantBeUsed) {
          "The run of the lots of the District Kind tenements gives no whole number"},
         {"technique = \"strips\"\nwidth = 18\ndepth = 60\nvary = 100\nleftover = \"green\"",
          "gives no percentage from 0 to below 100"},
-        {"technique = \"strips\"\nwidth = 18\ndepth = 60\nshort_side_depth = 0\n"
+        {"technique = \"strips\"\nwidth = 18\ndepth = 60\nshort_side_depth = -1\n"
          "leftover = \"green\"",
-         "The short_side_depth of the lots of the District Kind tenements gives no length above 0"},
+         "The short_side_depth of the lots of the District Kind tenements gives no length from 0"},
     }};
     for (const auto& [lots, words] : cases) {
         SCOPED_TRACE(lots);
