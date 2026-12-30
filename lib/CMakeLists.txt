@@ -132,6 +132,8 @@ target_sources(
         src/Objects/GroundObjects.hpp
         src/Placement/Amenities.cpp
         src/Placement/Amenities.hpp
+        src/Placement/AmenityLand.cpp
+        src/Placement/AmenityLand.hpp
         src/Placement/DistrictPlacement.cpp
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
@@ -148,6 +150,8 @@ target_sources(
         src/Placement/PlantTrees.hpp
         src/Placement/SharedCourtyards.cpp
         src/Placement/SharedCourtyards.hpp
+        src/Placement/TreePlanter.cpp
+        src/Placement/TreePlanter.hpp
         src/Plan/DrawLayout.cpp
         src/Plan/DrawLayout.hpp
         src/Plan/Legend.cpp

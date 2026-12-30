@@ -111,6 +111,7 @@ add_executable(
     unit/Objects/ObjectChecksTest.cpp
     unit/Objects/WholeDistricts.hpp
     unit/OriginValuesTest.cpp
+    unit/Placement/AmenityLandTest.cpp
     unit/Placement/BentNetPlacementTest.cpp
     unit/Placement/ContemporaryPlacementTest.cpp
     unit/Placement/DistrictPlacementTest.cpp

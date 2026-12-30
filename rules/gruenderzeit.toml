@@ -410,6 +410,7 @@ Lot  = [
   { when = "lot.amenity is court", do = "Court" },
   { when = "lot.amenity is square", do = "Courtyard" },
   { when = "not lot.amenity is none", do = "Green" },   # a park or a cemetery
+  { when = "lot.corner and lot.depth < 16", do = "back { 3: Green | rest: Front }" },
   { do = "back { 3: Green | 12.5: Front | rest: Yard }" },
 ]
 Yard = [
