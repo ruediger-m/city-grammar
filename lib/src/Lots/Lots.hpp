@@ -221,7 +221,13 @@ inline constexpr double kLeastSharedEdgeM = 0.5;
 ///   Block, and loses what an earlier Lot of the Block already holds, so that no two overlap. It
 ///   loses the loops that rounding leaves where its ring meets itself (CutRoundingLoops). A Lot
 ///   whose land falls apart, also where it hangs together by a single point
-///   (PartsWhereItMeetsItself), keeps its largest piece, and one with nothing left is left out.
+///   (PartsWhereItMeetsItself), keeps its largest piece at a street, the first of them if two are
+///   as large, and only when no piece is at a street the largest of all. A piece is at a street
+///   when its edges whose middles lie on the land of the streets grown by kStreetReachGu are
+///   together at least kMinStreetFrontM long (StreetFrontM), about what CheckLayout asks of a Lot,
+///   which measures the piece cut down to that land instead. So where the land of
+///   a Lot round the corner cuts across the middle of a Lot, it keeps its front, not its back.
+///   One with nothing left is left out. The pieces it doesn't keep go to `leftover`.
 /// - `leftover` says what happens to the land that no Lot takes. `green` leaves it as open land of
 ///   the kind OpenLandKind::Green that belongs to the Block and no Lot: the Block without its Lots
 ///   grown by kRoundingGu, so that the hairs between them don't count, one piece for each

@@ -34,6 +34,10 @@ namespace CityGrammar::Detail {
 [[nodiscard]] bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
                                 const GridPoint& to) noexcept;
 
+/// How long the edges of `area` whose middles lie on the land `reach` (MiddleOnLand) are together,
+/// in metres: the street front of `area` when `reach` is what StreetReach gives.
+[[nodiscard]] double StreetFrontM(std::span<const Ring> area, std::span<const Ring> reach) noexcept;
+
 /// Whether the middle of the edge from `from` to `to` lies inside the land `land`, not on its
 /// edges: inside an outer ring and neither inside a hole nor on its edge. Exact.
 [[nodiscard]] bool MiddleInsideLand(std::span<const Ring> land, const GridPoint& from,

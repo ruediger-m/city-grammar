@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <format>
 #include <iterator>
+#include <numeric>
 #include <optional>
 #include <span>
 #include <string>
@@ -1105,9 +1106,10 @@ public:
     // Finds the street fronts of the Block, whose edges are at a street where their middle lies
     // on `reach`, their corners and sides, and for `strips` the values of each side, or returns
     // the mistake AddLots returns.
-    Result<void> Prepare(std::span<const Ring> reach) {
+    Result<void> Prepare(Rings reach) {
         const bool strips = mValues.mTechnique == LotsTechnique::Strips;
-        mFronts = FrontsOf(mBlock.mArea, reach);
+        mReach = std::move(reach);
+        mFronts = FrontsOf(mBlock.mArea, mReach);
         mCornersOf.resize(mFronts.size());
         for (std::size_t index = 0; index < mFronts.size(); ++index) {
             Front& front = mFronts[index];
@@ -1833,6 +1835,29 @@ private:
         return lots;
     }
 
+    // The index of the part of a Lot that it keeps, as AddLots says: the first of the largest
+    // parts at a street, or of all when none is. A part is at a street when its StreetFrontM on
+    // mReach is at least kMinStreetFrontM. A neighbour's land across the middle of a Lot leaves
+    // its back without a street (#234).
+    [[nodiscard]] std::size_t KeptPart(std::span<const Rings> parts) const {
+        if (parts.size() < 2) {
+            return 0;
+        }
+        std::vector<std::size_t> atStreet;
+        for (std::size_t part = 0; part < parts.size(); ++part) {
+            if (StreetFrontM(parts[part], mReach) >= kMinStreetFrontM) {
+                atStreet.push_back(part);
+            }
+        }
+        if (atStreet.empty()) {
+            atStreet.resize(parts.size());
+            std::iota(atStreet.begin(), atStreet.end(), std::size_t{0});
+        }
+        // max_element gives the first of equals.
+        return *std::ranges::max_element(
+            atStreet, {}, [&](std::size_t part) { return TwiceSignedArea(parts[part]); });
+    }
+
     // Shares the Block among the Lots of `pieces`, as AddLots says, with what mNumbered keeps
     // for each Lot; std::nullopt when Clipper2 fails.
     std::optional<BlockLots> Share(const std::vector<Piece>& pieces) {
@@ -1896,11 +1921,7 @@ private:
             if (parts->empty()) {
                 continue;
             }
-            // The first of the largest.
-            Rings area =
-                std::move(*std::ranges::max_element(*parts, [](const Rings& a, const Rings& b) {
-                    return TwiceSignedArea(a) < TwiceSignedArea(b);
-                }));
+            Rings area = std::move((*parts)[KeptPart(*parts)]);
             allLots.insert(allLots.end(), area.begin(), area.end());
             indexOf[lot] = result.mLots.size();
             result.mLots.push_back(Lot{.mBlock = mBlockIndex,
@@ -1965,6 +1986,8 @@ private:
     Evaluator mEvaluator;
     // What each Lot keeps by its number, in the order of the numbers.
     std::vector<NumberedLot> mNumbered = {};
+    // The land of the streets grown by kStreetReachGu near the Block, which Prepare gets.
+    Rings mReach = {};
     // What Prepare finds: the street fronts, their corners and sides, and for `strips` the values
     // of each side, in front order.
     std::vector<Front> mFronts = {};

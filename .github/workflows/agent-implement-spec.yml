@@ -52,6 +52,10 @@ name: Agent — Implement A Spec
 #   try it again, put `agent:implement` on it, as with every other ticket. The
 #   queue itself starts each ticket only once.
 #
+#   A ticket whose pull request conflicts with `main` as soon as it is opened
+#   gets `agent:blocked` too, because its review can't start. That one is built:
+#   the comment on the ticket says how to get the review going.
+#
 #   A run that is cancelled, or runs into its time limit, leaves no label. The
 #   queue then waits until `agent:implement` is put on the ticket again.
 #

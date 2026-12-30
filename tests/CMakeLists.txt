@@ -40,6 +40,7 @@ add_executable(
     unit/Facades/PreIndustrialBuildingsTest.cpp
     unit/Facades/RoofSideTest.cpp
     unit/Facades/ShippedBuildings.hpp
+    unit/Facades/SolidsTest.cpp
     unit/Facades/WholeBuildingTest.cpp
     unit/Facades/WholeBuildings.hpp
     unit/Export/GlbChecks.hpp
@@ -77,6 +78,7 @@ add_executable(
     unit/Growth/StreetPieces.hpp
     unit/Growth/StreetNetTest.cpp
     unit/HashTest.cpp
+    unit/Layout/EraNets.hpp
     unit/Layout/ExampleLayout.hpp
     unit/Layout/ExampleLayoutTest.cpp
     unit/Layout/LayoutCheckTest.cpp
@@ -86,12 +88,18 @@ add_executable(
     unit/Layout/RoundingTest.cpp
     unit/Layout/StoreysCheckTest.cpp
     unit/Layout/StreetLandTest.cpp
+    unit/Layout/WhatIsHereTest.cpp
     unit/LegendTest.cpp
     unit/LogTest.cpp
     unit/Lots/LotChecks.hpp
     unit/Lots/LotsTest.cpp
     unit/Lots/StripsTest.cpp
     unit/Lots/VillageEdgeTest.cpp
+    unit/Objects/DistrictObjectsTest.cpp
+    unit/Objects/HandMadeObjectsTest.cpp
+    unit/Objects/ObjectChecks.hpp
+    unit/Objects/ObjectChecksTest.cpp
+    unit/Objects/WholeDistricts.hpp
     unit/OriginValuesTest.cpp
     unit/Placement/BentNetPlacementTest.cpp
     unit/Placement/ContemporaryPlacementTest.cpp
@@ -130,12 +138,14 @@ add_executable(
     unit/Rules/GruenderzeitRuleFileTest.cpp
     unit/Rules/NotationTest.cpp
     unit/Rules/RuleFileChecks.hpp
+    unit/Rules/RuleFileGuideTest.cpp
     unit/Rules/RuleFileTest.cpp
     unit/Rules/SlidersTest.cpp
     unit/Rules/SuggestionTest.cpp
     unit/Rules/Utf8Test.cpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
+    unit/SpaceVectors.hpp
     unit/SvgTest.cpp
     unit/TempFolder.hpp
     unit/XmlChecks.hpp
@@ -148,6 +158,10 @@ target_compile_definitions(
 # The Rule Files that ship, built into the library, which tests compare with their files.
 target_compile_definitions(
     city-grammar-tests PRIVATE CITY_GRAMMAR_RULES="${PROJECT_SOURCE_DIR}/rules"
+)
+# The guide to Rule Files, which a test checks against the code.
+target_compile_definitions(
+    city-grammar-tests PRIVATE CITY_GRAMMAR_DOCS="${PROJECT_SOURCE_DIR}/docs"
 )
 # The version of City Grammar, which the library writes into a Settlement File.
 target_compile_definitions(
@@ -188,6 +202,16 @@ add_test(
     NAME dependencies.self-test
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/check_dependencies.py" --self-test
 )
+# The prompt that has an AI agent write a Rule File is what the guide, its template and the Rule File
+# of the Pre-industrial Era give.
+add_test(
+    NAME rule-file-prompt
+    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/make_rule_file_prompt.py" --check
+)
+add_test(
+    NAME rule-file-prompt.self-test
+    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/make_rule_file_prompt.py" --self-test
+)
 # GitHub runs the check of GLB files itself, because it needs the official glTF checker.
 add_test(
     NAME glb-check.self-test
@@ -195,12 +219,26 @@ add_test(
 )
 
 # The command-line tool, run as a program.
-foreach(case version help no-arguments unknown-option)
+foreach(
+    case
+    version
+    help
+    no-arguments
+    unknown-option
+    generate-village
+    generate-phase
+    generate-broken-rules
+    generate-out-of-range
+    generate-bad-phase
+    generate-plan-not-written
+    generate-unknown-plan-ending
+)
     add_test(
         NAME cli.${case}
         COMMAND
             "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:city-grammar-cli> -DVERSION=${PROJECT_VERSION}
-            -DCASE=${case} -P "${CMAKE_CURRENT_SOURCE_DIR}/cli/CheckTool.cmake"
+            -DCASE=${case} -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli -P
+            "${CMAKE_CURRENT_SOURCE_DIR}/cli/CheckTool.cmake"
     )
 endforeach()
 
@@ -236,7 +274,8 @@ city_grammar_compiler_settings(city-grammar-buildings-glb)
 # long 10,000 walls take. Not a test: city-grammar-facades-glb <file.glb> [pictures <beginning>]
 # [time].
 add_executable(
-    city-grammar-facades-glb tools/FacadesGlb.cpp tools/FacadeTools.hpp unit/Facades/ExampleWalls.hpp
+    city-grammar-facades-glb tools/FacadesGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
+        unit/Facades/ExampleWalls.hpp
 )
 target_include_directories(city-grammar-facades-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-facades-glb PRIVATE city-grammar-internal)
@@ -257,7 +296,7 @@ city_grammar_compiler_settings(city-grammar-map)
 # it says how long 10,000 tenements take, each made whole. Not a test:
 # city-grammar-whole-buildings-glb <file.glb> [pictures <beginning>] [time].
 add_executable(
-    city-grammar-whole-buildings-glb tools/WholeBuildingsGlb.cpp tools/FacadeTools.hpp
+    city-grammar-whole-buildings-glb tools/WholeBuildingsGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
         unit/Facades/WholeBuildings.hpp
         unit/Facades/ExampleWalls.hpp unit/Buildings/ExampleBuildings.hpp
 )
@@ -265,11 +304,24 @@ target_include_directories(city-grammar-whole-buildings-glb PRIVATE "${CMAKE_CUR
 target_link_libraries(city-grammar-whole-buildings-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-whole-buildings-glb)
 
+# Writes the buildings of a whole District of a Rule File that ships into one GLB file, each Main
+# Building with what belongs to it as one object, over its streets and Blocks, to look at by hand.
+# With `pictures` it draws the District from above and from a street as PNG files, and with `stats`
+# it says how many objects and triangles each level has and how long they take. Not a test:
+# city-grammar-district-glb <file.glb> [<district kind>] [pictures <beginning>] [stats].
+add_executable(
+    city-grammar-district-glb tools/DistrictGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
+        unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp
+)
+target_include_directories(city-grammar-district-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-district-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-district-glb)
+
 # Writes the churches of the tests, each with each top, and a town hall with its turret into one
 # GLB file, to look at by hand, and with `pictures` draws them from the front and the side as PNG
 # files. Not a test: city-grammar-churches-glb <file.glb> [pictures <beginning>].
 add_executable(
-    city-grammar-churches-glb tools/ChurchesGlb.cpp tools/FacadeTools.hpp
+    city-grammar-churches-glb tools/ChurchesGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
         unit/Facades/ExampleChurches.hpp unit/Facades/ExampleWalls.hpp
 )
 target_include_directories(city-grammar-churches-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -288,12 +340,22 @@ target_compile_definitions(
 target_link_libraries(city-grammar-placement-speed PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-placement-speed)
 
+# Says how long one call of FindWhatIsHere takes on a Layout of 5,000 Main Buildings. Not a test:
+# city-grammar-what-is-here-speed.
+add_executable(
+    city-grammar-what-is-here-speed speed/WhatIsHereSpeed.cpp unit/Blocks/BentNet.hpp
+        unit/Layout/EraNets.hpp
+)
+target_include_directories(city-grammar-what-is-here-speed PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-what-is-here-speed PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-what-is-here-speed)
+
 # Writes the buildings of the tests of eaves, plinths and floors that are set back into one GLB
 # file, whole, to look at by hand, and with `pictures` draws them from the front and the side as PNG
 # files. With `time`, it says how long the additions of 10,000 houses take. Not a test:
 # city-grammar-additions-glb <file.glb> [pictures <beginning>] [time].
 add_executable(
-    city-grammar-additions-glb tools/AdditionsGlb.cpp tools/FacadeTools.hpp
+    city-grammar-additions-glb tools/AdditionsGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
         unit/Facades/ExampleAdditions.hpp unit/Facades/ExampleWalls.hpp
 )
 target_include_directories(city-grammar-additions-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -305,7 +367,8 @@ city_grammar_compiler_settings(city-grammar-additions-glb)
 # from the street and from the courtyard as PNG files. Not a test:
 # city-grammar-old-houses-glb <file.glb> [pictures <beginning>].
 add_executable(
-    city-grammar-old-houses-glb tools/OldHousesGlb.cpp tools/FacadeTools.hpp tools/BuildingRows.hpp
+    city-grammar-old-houses-glb tools/OldHousesGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
+        tools/BuildingRows.hpp
         unit/Facades/PreIndustrialBuildings.hpp unit/Facades/EraBuildings.hpp
         unit/Facades/ShippedBuildings.hpp
         unit/Facades/WholeBuildings.hpp
@@ -319,7 +382,7 @@ city_grammar_compiler_settings(city-grammar-old-houses-glb)
 # file, to look at by hand, and with `pictures` draws them from the street and from the courtyard as
 # PNG files. Not a test: city-grammar-gruenderzeit-houses-glb <file.glb> [pictures <beginning>].
 add_executable(
-    city-grammar-gruenderzeit-houses-glb tools/GruenderzeitHousesGlb.cpp tools/FacadeTools.hpp
+    city-grammar-gruenderzeit-houses-glb tools/GruenderzeitHousesGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
         tools/BuildingRows.hpp unit/Facades/GruenderzeitBuildings.hpp
         unit/Facades/EraBuildings.hpp unit/Facades/ShippedBuildings.hpp
         unit/Facades/WholeBuildings.hpp unit/Facades/ExampleChurches.hpp
@@ -334,7 +397,7 @@ city_grammar_compiler_settings(city-grammar-gruenderzeit-houses-glb)
 # `pictures` draws them from the street and from the courtyard as PNG files. Not a test:
 # city-grammar-contemporary-houses-glb <file.glb> [pictures <beginning>].
 add_executable(
-    city-grammar-contemporary-houses-glb tools/ContemporaryHousesGlb.cpp tools/FacadeTools.hpp
+    city-grammar-contemporary-houses-glb tools/ContemporaryHousesGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
         tools/BuildingRows.hpp unit/Facades/ContemporaryBuildings.hpp
         unit/Facades/ShippedBuildings.hpp unit/Buildings/ExampleBuildings.hpp
 )

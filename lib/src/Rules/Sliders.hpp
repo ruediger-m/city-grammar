@@ -1,10 +1,12 @@
 #pragma once
 
+#include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 
 #include <CityGrammar/Result.hpp>
 
 #include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -28,6 +30,12 @@ namespace CityGrammar::Detail {
 /// finite.
 [[nodiscard]] Result<std::string> MoveSlider(std::string_view text, std::string_view name,
                                              double value) noexcept;
+
+/// The rules of `section` that the program starts from, in the order it carries them out: `Lot` for
+/// each Lot in Section::Placement, and in Section::Buildings `StreetWall`, `CourtyardWall`,
+/// `Gable`, `StreetRoof` and `CourtyardRoof` for the surfaces of each building. None in
+/// Section::Lots, which has no rules.
+[[nodiscard]] std::span<const std::string_view> StartRules(Section section) noexcept;
 
 /// The District Kinds of `file` that use its Slider `slider`, an index in RuleFile::mSliders, as
 /// indices in RuleFile::mDistrictKinds in file order. Empty when none uses it.

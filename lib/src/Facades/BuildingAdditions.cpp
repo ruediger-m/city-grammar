@@ -24,17 +24,17 @@
 // Eaves and the plinth are strips along the edges of the outline, seen from above. Each strip is
 // cut off at a corner on the line from the corner to the point where its outer line meets that of
 // the next strip, as a picture frame is mitred, so that neighbouring strips meet without a gap.
+// Where that point lies more than kMostMitreReach times the wider strip away from the corner, as
+// where two almost parallel edges have strips of different widths, both strips end on the line
+// halfway between the edges' directions instead, each as wide as it is. A strip beside an edge
+// without one ends straight out of its own edge then, and so does one where that line too would
+// take it further, where the outline almost turns back on itself.
 // The points of the mesh are in metres and not on the grid, so the sign of a `double` decides, as
 // for the mesh of a building.
 
 namespace CityGrammar::Detail {
 
 namespace {
-
-// How far two edges of the outline must turn at a corner, as the sine of the angle, for the outer
-// lines of their strips to be cut where they cross. Edges that turn less are almost parallel, and
-// their lines would cross far away, so the strips end on the line halfway between them instead.
-constexpr double kLeastMitreTurn = 1e-9;
 
 // What a corner of a polygon seen from above says about the edge from it to the next corner.
 // For a strip: whether that edge lies on the outside, where the roof's rim or the plinth's face is.
@@ -228,24 +228,37 @@ private:
         const GroundPoint& point = second.mStart;
         const double widthM = mWidthsM[edge];
         const GroundPoint& out = mEdges[edge].mOut;
-        const double turn = Cross(first.mOut, second.mOut);
-        if (mAlongLine[corner] || std::fabs(turn) < kLeastMitreTurn) {
-            // Both strips end on the line halfway between the two edges' directions.
-            GroundPoint half = Plus(first.mOut, second.mOut);
-            const double length = LengthOf(half);
-            if (!(length > 0.0)) {
-                return Plus(point, out, widthM);
-            }
-            half = {.mEast = half.mEast / length, .mNorth = half.mNorth / length};
-            return Plus(point, half, widthM / Dot(half, out));
-        }
-        // The point that lies as far out of each edge as its strip is wide.
         const double firstM = mWidthsM[before];
         const double secondM = mWidthsM[corner];
-        return Plus(
-            point,
-            {.mEast = ((firstM * second.mOut.mNorth) - (secondM * first.mOut.mNorth)) / turn,
-             .mNorth = ((first.mOut.mEast * secondM) - (second.mOut.mEast * firstM)) / turn});
+        const double turn = Cross(first.mOut, second.mOut);
+        if (!mAlongLine[corner] && turn != 0.0) {
+            // The point that lies as far out of each edge as its strip is wide. Where the edges are
+            // almost parallel and the strips aren't equally wide, it lies far away: its distance
+            // grows with the difference of the widths divided by the turn.
+            const GroundPoint mitre = Plus(
+                point,
+                {.mEast = ((firstM * second.mOut.mNorth) - (secondM * first.mOut.mNorth)) / turn,
+                 .mNorth = ((first.mOut.mEast * secondM) - (second.mOut.mEast * firstM)) / turn});
+            if (LengthOf(Minus(mitre, point)) <= kMostMitreReach * std::max(firstM, secondM)) {
+                return mitre;
+            }
+        }
+        // Each strip ends on the line halfway between the two edges' directions, as wide as it is.
+        // Beside an edge without a strip, such as a shared wall, it ends straight out of its own
+        // edge instead, so it reaches less far beyond that edge's line, and so it does where the
+        // outline almost turns back on itself, and the line halfway lies almost along the strips.
+        const double otherM = edge == corner ? firstM : secondM;
+        GroundPoint half = Plus(first.mOut, second.mOut);
+        const double length = LengthOf(half);
+        if (!(otherM > 0.0) || !(length > 0.0)) {
+            return Plus(point, out, widthM);
+        }
+        half = {.mEast = half.mEast / length, .mNorth = half.mNorth / length};
+        const double share = Dot(half, out);
+        if (!(share * kMostMitreReach >= 1.0)) {
+            return Plus(point, out, widthM);
+        }
+        return Plus(point, half, widthM / share);
     }
 
     std::vector<Edge> mEdges;
@@ -381,7 +394,8 @@ void AddRims(std::size_t colour, const Polygon& polygon, const Bottom& bottomM, 
     }
 }
 
-// Adds `polygon` at the heights `upM(p)`, seen from above, or from below with `fromBelow`.
+// Adds `polygon` at the heights `upM(p)`, seen from above, or from below with `fromBelow`, as
+// FlatFace makes it, since its corners come from cuts that may lie almost on a corner or a line.
 template <class Up>
 void AddFlat(std::size_t colour, const Polygon& polygon, const Up& upM, bool fromBelow,
              std::vector<SolidFace>& faces) {
@@ -392,7 +406,9 @@ void AddFlat(std::size_t colour, const Polygon& polygon, const Up& upM, bool fro
     if (fromBelow) {
         std::ranges::reverse(corners);
     }
-    AddConvex(colour, std::move(corners), faces);
+    if (std::optional<SolidFace> face = FlatFace(colour, corners); face.has_value()) {
+        faces.push_back(std::move(*face));
+    }
 }
 
 bool HasArea(const Polygon& polygon) noexcept {

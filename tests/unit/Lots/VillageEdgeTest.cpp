@@ -11,6 +11,7 @@
 #include "Placement/Placement.hpp"
 #include "Rules/RuleFile.hpp"
 #include "fakes/FakeExecutors.hpp"
+#include "unit/Blocks/BentNet.hpp"
 #include "unit/Lots/LotChecks.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
@@ -202,7 +203,7 @@ Layout StreetOnOneSide(double lengthM, double depthM) {
 
 // The bent net of BentNet for `net` as a District of the village edge.
 Layout Bent(std::uint64_t net) {
-    return LotChecks::BentDistrict(kContemporary, kVillageEdge, net);
+    return BentNet::District(kContemporary, kVillageEdge, net);
 }
 
 // Cuts the last District of `layout` into Lots, failing the test on a mistake.
@@ -706,6 +707,24 @@ TEST(VillageEdge, CutsNetsOneToTenWithoutAMistake) {
     EXPECT_GT(lots, 500U);
 }
 
+// #234: on net 166, a Lot of a pair lost a strip across its middle to the Lot round the corner, and
+// kept the back, away from the street, with 6 of these 20 seeds. LotsTest.cpp has the same made by
+// hand.
+TEST(VillageEdge, CutsNet166WithSeeds170To189WithoutAMistake) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    ThreadPool pool(8);
+    std::size_t lots = 0;
+    for (std::uint64_t seed = 170; seed < 190; ++seed) {
+        SCOPED_TRACE(seed);
+        Layout layout = Bent(166);
+        ASSERT_TRUE(Cut(layout, *file, &pool, seed));
+        ExpectNoMistake(layout);
+        lots += layout.mLots.size();
+    }
+    EXPECT_GT(lots, 20U * 50U);
+}
+
 TEST(VillageEdge, GivesTheSameLayoutWithOneAndEightThreads) {
     const std::optional<RuleFile> file = Contemporary();
     ASSERT_TRUE(file.has_value());
@@ -765,7 +784,7 @@ TEST(VillageEdge, LeavesTheLayoutsOfWholeBlockAsTheyWere) {
     const std::array<std::string_view, 2> kinds = {"apartments", "inner_city"};
     for (std::size_t kind = 0; kind < kinds.size(); ++kind) {
         SCOPED_TRACE(kinds[kind]);
-        Layout layout = LotChecks::BentDistrict(kContemporary, kinds[kind], 5);
+        Layout layout = BentNet::District(kContemporary, kinds[kind], 5);
         ASSERT_TRUE(Cut(layout, *file));
         EXPECT_EQ(HashLayout(layout), hashes[kind]) << std::format("{:#018x}", HashLayout(layout));
     }
