@@ -70,8 +70,11 @@ struct PlainRowsValues {
 ///   rows all keep to their depths, kLeastRowDepthM to kMostRowDepthM on average, and whose first
 ///   and last Block are as deep as their row may be, the one whose rows come nearest to
 ///   kPlainBlockDepthM; where no number keeps the Blocks at the ends, the nearest of those that
-///   keep the rows. Land less than kLeastTwoRowsDepthM deep between its streets there, or
-///   kLeastTwoRowsBesideFieldM with a field side, or where no number keeps the rows, stays one row.
+///   keep the rows. Where no number keeps the rows, as in most triangles, rows that don't turn,
+///   measured from one end of the land across them to the other, are tried too. Where those don't
+///   keep to their depths either, the rows that are the least too deep count, and none is less deep
+///   than it may be. Land less than kLeastTwoRowsDepthM deep between its streets, or
+///   kLeastTwoRowsBesideFieldM with a field side, stays one row.
 /// - Cross streets divide each row the same way by PlainRowsValues::mBlockLengthM, square to the
 ///   row's middle direction, each up to kPlainOffShare of the even distance off its place.
 /// - Older streets go on: a new street nearer than kGridGoesOnShare of the Block to where an older

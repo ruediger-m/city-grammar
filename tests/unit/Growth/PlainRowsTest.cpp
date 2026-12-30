@@ -321,7 +321,11 @@ TEST(PlainRows, LetsTheRowsOfAWedgeShareIt) {
                                          {.mEastM = 0.0, .mNorthM = 180.0}}};
     const StreetPiece piece = StreetPieces::PieceOf(ring, kHalfMainStreetM);
     const PieceStreets streets = RowsOf(piece, kEast, 3);
-    ASSERT_GE(streets.mPlainRows.size(), 3U);
+    // Four rows of about 50 m would be nearer to 56 m where they are measured, but about 38 m deep
+    // at the west, too shallow for a Block at that end. So there are three, each with cross
+    // streets.
+    ASSERT_EQ(streets.mPlainRows.size(), 3U);
+    EXPECT_GE(Count(streets).mCrossStreets, 6U);
     // Each row street rises to the east, by more the further north it lies, and less than the
     // north edge.
     std::vector<std::pair<double, double>> slopes;
@@ -383,6 +387,101 @@ TEST(PlainRows, KeepsAPieceLessThan100MetresDeepOneRowWithOnlyCrossStreets) {
         EXPECT_EQ(counted.mRowStreets, rows - 1);
         EXPECT_EQ(counted.mCrossStreets, 2 * rows);
     }
+}
+
+TEST(PlainRows, DividesATriangleIntoRowsThatKeepTheirDepths) {
+    // The tip of a triangle reaches far beyond the line across it through its centroid, where the
+    // rows are measured at first, unless it lies above the middle of the long side.
+    for (const double eastM : {0.0, 100.0, 200.0, 300.0}) {
+        for (const double northM : {200.0, 260.0}) {
+            SCOPED_TRACE(std::format("tip at {}, {}", eastM, northM));
+            const std::array<PointM, 3> ring = {{{.mEastM = 0.0, .mNorthM = 0.0},
+                                                 {.mEastM = 400.0, .mNorthM = 0.0},
+                                                 {.mEastM = eastM, .mNorthM = northM}}};
+            const StreetPiece piece = StreetPieces::PieceOf(ring, kHalfMainStreetM);
+            const PieceStreets streets = RowsOf(piece, kEast, 5);
+            EXPECT_GE(streets.mPlainRows.size(), 2U);
+            for (const PlainRow& row : streets.mPlainRows) {
+                EXPECT_GE(MeanDepthM(row.mLandM, row.mAlong), 46.0);
+                EXPECT_LE(MeanDepthM(row.mLandM, row.mAlong), 80.0);
+            }
+        }
+    }
+}
+
+TEST(PlainRows, TakesTheLeastTooDeepRowsWhereNoNumberOfRowsKeepsToTheDepths) {
+    // Beside one field, two rows fill at most 40 + 8 + 80 = 128 m, and three at least
+    // 25 + 2 * 8 + 2 * 46 = 133 m. Land 130 m deep gets two, one of them 2 m too deep.
+    const std::array<std::size_t, 1> south = {0};
+    const PieceStreets one = RowsOf(Rectangle(420.0, 136.0, south), kEast, 5);
+    ASSERT_EQ(one.mPlainRows.size(), 2U);
+    EXPECT_TRUE(one.mPlainRows[0].mIsField);
+    EXPECT_NEAR(MeanDepthM(one.mPlainRows[0].mLandM, kEast), 40.0, 0.01);
+    EXPECT_NEAR(MeanDepthM(one.mPlainRows[1].mLandM, kEast), 82.0, 0.01);
+    // Between two fields, two rows fill at most 40 + 8 + 40 = 88 m, and three at least
+    // 25 + 8 + 46 + 8 + 25 = 112 m. Land 100 m deep gets two of 46 m, each with a street.
+    const std::array<std::size_t, 2> both = {0, 2};
+    const PieceStreets two = RowsOf(Rectangle(420.0, 100.0, both), kEast, 5);
+    ASSERT_EQ(two.mPlainRows.size(), 2U);
+    for (const PlainRow& row : two.mPlainRows) {
+        EXPECT_TRUE(row.mIsField);
+        EXPECT_NEAR(MeanDepthM(row.mLandM, kEast), 46.0, 0.01);
+    }
+}
+
+TEST(PlainRows, TakesAnEdgeWithoutAStreetForAFieldSideOnlyIfItReachesHalfTheLand) {
+    // The north side has two edges: one of 270 m along the rows and one of 150 m at 15 degrees to
+    // them, which is 37 % of the 408 m of the land.
+    const std::array<PointM, 5> ring = {{{.mEastM = 0.0, .mNorthM = 0.0},
+                                         {.mEastM = 420.0, .mNorthM = 0.0},
+                                         {.mEastM = 420.0, .mNorthM = 200.0},
+                                         {.mEastM = 270.0, .mNorthM = 240.0},
+                                         {.mEastM = 0.0, .mNorthM = 240.0}}};
+    const auto hasFieldRow = [&ring](std::size_t without) {
+        StreetPiece piece = StreetPieces::PieceOf(ring, kHalfMainStreetM);
+        piece.mHalfWidthGuOfEachEdge[without].reset();
+        const PieceStreets streets = RowsOf(piece, kEast, 5);
+        EXPECT_GE(streets.mPlainRows.size(), 3U);
+        return streets.mPlainRows.back().mIsField;
+    };
+    EXPECT_TRUE(hasFieldRow(3));
+    EXPECT_FALSE(hasFieldRow(2));
+}
+
+TEST(PlainRows, TurnsNoRowTowardsAnEdgeAtMoreThan45DegreesToTheLongestOne) {
+    // The north side has an edge of 220 m at 55 degrees to the longest one, and a shorter one of
+    // 200 m along it. The rows follow the shorter one.
+    const std::array<PointM, 5> ring = {{{.mEastM = 0.0, .mNorthM = 0.0},
+                                         {.mEastM = 326.0, .mNorthM = 0.0},
+                                         {.mEastM = 326.0, .mNorthM = 60.0},
+                                         {.mEastM = 200.0, .mNorthM = 240.0},
+                                         {.mEastM = 0.0, .mNorthM = 240.0}}};
+    const PieceStreets streets = RowsOf(StreetPieces::PieceOf(ring, kHalfMainStreetM), kEast, 5);
+    ASSERT_GE(streets.mPlainRows.size(), 3U);
+    for (const PlainRow& row : streets.mPlainRows) {
+        EXPECT_EQ(row.mAlong.mNorth, 0.0);
+    }
+}
+
+TEST(PlainRows, LeavesOutStreetsThatReachNoStreetRoundThePiece) {
+    // One row 420 m long between two fields. With a street only at one short edge, cross streets
+    // would run from field to field and reach nothing. With one along the row they reach it.
+    const std::array<std::size_t, 3> onlyEast = {0, 2, 3};
+    const StreetPiece cutOff = Rectangle(420.0, 60.0, onlyEast);
+    const PieceStreets none = RowsOf(cutOff, kEast, 5);
+    EXPECT_TRUE(none.mStreets.empty());
+    EXPECT_TRUE(CheckLayout(StreetPieces::LayoutOf(kVillageEdge, cutOff, none)).empty());
+    const std::array<std::size_t, 3> onlySouth = {1, 2, 3};
+    const StreetPiece reached = Rectangle(420.0, 60.0, onlySouth);
+    const PieceStreets some = RowsOf(reached, kEast, 5);
+    EXPECT_EQ(Count(some).mCrossStreets, 2U);
+    EXPECT_TRUE(CheckLayout(StreetPieces::LayoutOf(kVillageEdge, reached, some)).empty());
+    // With two rows, the cross streets reach the street at the short edge through the row street.
+    const StreetPiece twoRows = Rectangle(420.0, 80.0, onlyEast);
+    const PieceStreets through = RowsOf(twoRows, kEast, 5);
+    EXPECT_EQ(Count(through).mRowStreets, 1U);
+    EXPECT_EQ(Count(through).mCrossStreets, 4U);
+    EXPECT_TRUE(CheckLayout(StreetPieces::LayoutOf(kVillageEdge, twoRows, through)).empty());
 }
 
 TEST(PlainRows, GivesAPieceTooSmallForAnyStreetNone) {
@@ -567,22 +666,35 @@ TEST(PlainRows, LaysOutRandomPiecesWhoseBlocksCoverTheLandWithoutAMistake) {
                 worstShare * 100.0);
 }
 
-TEST(PlainRows, KeepsTheRowsOfRandomPiecesToTheirDepthsUnlessThePieceIsOneRow) {
+TEST(PlainRows, KeepsTheRowsOfRandomPiecesToTheirDepths) {
+    // Only a piece less than 100 m deep, or 80 m with a field side, is one row. Some depths beside
+    // a field lie between what two rows and three can fill, and the rows that are the least too
+    // deep fill those: a few pieces, by a few metres.
     std::size_t checked = 0;
+    std::size_t tooDeep = 0;
     for (std::size_t index = 0; index < kRandomPieces; ++index) {
         const Case& laidOut = RandomCases()[index];
         SCOPED_TRACE(std::format("piece {}", index));
-        if (laidOut.mStreets.mPlainRows.size() < 2) {
+        const std::vector<PlainRow>& rows = laidOut.mStreets.mPlainRows;
+        if (rows.size() < 2) {
+            ASSERT_EQ(rows.size(), 1U);
+            EXPECT_LT(MeanDepthM(rows.front().mLandM, rows.front().mAlong),
+                      rows.front().mIsField ? 80.0 : 100.0);
             continue;
         }
-        for (const PlainRow& row : laidOut.mStreets.mPlainRows) {
+        const bool besideField = std::ranges::any_of(rows, &PlainRow::mIsField);
+        double tooDeepM = 0.0;
+        for (const PlainRow& row : rows) {
             const double depthM = MeanDepthM(row.mLandM, row.mAlong);
             EXPECT_GE(depthM, row.mIsField ? 25.0 : 46.0) << "field " << row.mIsField;
-            EXPECT_LE(depthM, row.mIsField ? 40.0 : 80.0) << "field " << row.mIsField;
+            tooDeepM = std::max(tooDeepM, depthM - (row.mIsField ? 40.0 : 80.0));
             ++checked;
         }
+        EXPECT_LE(tooDeepM, besideField ? 5.0 : 0.0);
+        tooDeep += tooDeepM > 0.0 ? 1U : 0U;
     }
-    std::printf("%zu rows checked.\n", checked);
+    std::printf("%zu rows checked; %zu pieces have a row that is too deep.\n", checked, tooDeep);
+    EXPECT_LE(tooDeep, kRandomPieces / 100);
     EXPECT_GT(checked, kRandomPieces * 2);
 }
 

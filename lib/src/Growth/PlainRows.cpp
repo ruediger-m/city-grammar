@@ -134,7 +134,10 @@ bool EndBlocksFitAlong(std::span<const PointM> points, const Direction& along,
            MeanDepthM(lastBlock.mPoints, along) >= depths.mLeastM;
 }
 
-Frame FrameOf(const StreetPiece& piece, const Direction& longSide, const SketchRegion& land) {
+// The frame of `piece` with its rows along `longSide`, which turn towards the edge opposite if
+// `turns`.
+Frame FrameOf(const StreetPiece& piece, const Direction& longSide, const SketchRegion& land,
+              bool turns) {
     Frame frame{.mBottom = longSide, .mTop = longSide};
     const Ring& ring = piece.mRing;
     const std::size_t count = ring.size();
@@ -144,7 +147,7 @@ Frame FrameOf(const StreetPiece& piece, const Direction& longSide, const SketchR
         const PointM to = ToMetres(ring[(edge + 1) % count]);
         const Direction against = Opposite(DirectionFrom(from, to));
         const double lengthM = DistanceBetweenM(from, to);
-        if (Dot(against, longSide) >= kLeastOppositeDot && lengthM > longestM) {
+        if (turns && Dot(against, longSide) >= kLeastOppositeDot && lengthM > longestM) {
             longestM = lengthM;
             frame.mTop = against;
         }
@@ -176,7 +179,8 @@ Frame FrameOf(const StreetPiece& piece, const Direction& longSide, const SketchR
 
 // How deep each of `rows` rows is where the rows are measured, in metres, so that they share
 // `depthM` with streets of `streetM` between them: a field row half as deep as the others, but
-// from kLeastFieldRowDepthM to kMostFieldRowDepthM. None when a row would leave its depths.
+// from kLeastFieldRowDepthM to kMostFieldRowDepthM where there are others. None when a row would be
+// less deep than it may be. One may be deeper.
 std::optional<std::vector<double>> RowDepthsAcross(double depthM, std::size_t rows,
                                                    const Frame& frame, double streetM) {
     const std::size_t fields = (frame.mFieldBelow ? 1U : 0U) + (frame.mFieldAbove ? 1U : 0U);
@@ -194,11 +198,11 @@ std::optional<std::vector<double>> RowDepthsAcross(double depthM, std::size_t ro
             fieldM = std::clamp(fieldM, kLeastFieldRowDepthM, kMostFieldRowDepthM);
             fullM = (landM - (fieldCount * fieldM)) / (count - fieldCount);
         }
-        if (!(fullM >= kLeastRowDepthM && fullM <= kMostRowDepthM)) {
+        if (!(fullM >= kLeastRowDepthM)) {
             return std::nullopt;
         }
     }
-    if (fields > 0 && !(fieldM >= kLeastFieldRowDepthM && fieldM <= kMostFieldRowDepthM)) {
+    if (fields > 0 && !(fieldM >= kLeastFieldRowDepthM)) {
         return std::nullopt;
     }
     std::vector<double> depths(rows, fullM);
@@ -209,6 +213,70 @@ std::optional<std::vector<double>> RowDepthsAcross(double depthM, std::size_t ro
         depths.back() = fieldM;
     }
     return depths;
+}
+
+// Where the rows of a piece are measured: from a point on its first edge along them, `mDepthM`
+// metres across them.
+struct Measure {
+    PointM mFrom = {};
+    double mDepthM = 0.0;
+};
+
+// Across the land through its centroid; none when it has no depth there.
+std::optional<Measure> ThroughCentroid(const SketchRegion& land, const Direction& normal) {
+    const PointM centroid = CentroidOf(land.mPoints);
+    const SketchLine across{.mThrough = centroid, .mAlong = normal};
+    // Where the line enters and leaves the land.
+    std::optional<double> enterM;
+    std::optional<double> leaveM;
+    const std::size_t count = land.mPoints.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        const PointM& a = land.mPoints[i];
+        const PointM& b = land.mPoints[(i + 1) % count];
+        const double sideA = SideOf(across, a);
+        const double sideB = SideOf(across, b);
+        if ((sideA > 0.0) == (sideB > 0.0) || sideA == sideB) {
+            continue;
+        }
+        const double share = sideA / (sideA - sideB);
+        const PointM crossing = Between(a, b, share);
+        const double atM = Along(crossing, normal) - Along(centroid, normal);
+        enterM = enterM.has_value() ? std::min(*enterM, atM) : atM;
+        leaveM = leaveM.has_value() ? std::max(*leaveM, atM) : atM;
+    }
+    if (!enterM.has_value() || !leaveM.has_value() || !(*leaveM > *enterM)) {
+        return std::nullopt;
+    }
+    return Measure{.mFrom = Moved(centroid, normal, *enterM), .mDepthM = *leaveM - *enterM};
+}
+
+// Across the whole land, from its first point across the rows to its last.
+Measure FromEndToEnd(const SketchRegion& land, const Direction& normal) {
+    const Extent extent = ExtentAlong(land.mPoints, normal);
+    return {.mFrom = Moved({}, normal, extent.mLeastM),
+            .mDepthM = extent.mLargestM - extent.mLeastM};
+}
+
+// The planned row streets of a piece, from the first edge along the rows, and how its rows lie.
+struct RowPlan {
+    std::vector<SketchLine> mLines = {};
+    Frame mFrame = {};
+    // By how much the deepest row, compared with the most it may be, is deeper, in metres: 0 when
+    // every row keeps to its depths.
+    double mTooDeepM = 0.0;
+    // Whether the Blocks at both ends of each row are as deep as the row may be.
+    bool mEndsKeep = false;
+    // How far the depth of a row is from kPlainBlockDepthM where the rows are measured, in metres.
+    double mOffM = 0.0;
+};
+
+// Whether `a` is better than `b`: its rows are less too deep, else its Blocks at the ends are deep
+// enough and those of `b` aren't, else its rows are nearer to kPlainBlockDepthM.
+bool IsBetter(const RowPlan& a, const RowPlan& b) noexcept {
+    if (a.mTooDeepM != b.mTooDeepM) {
+        return a.mTooDeepM < b.mTooDeepM;
+    }
+    return a.mEndsKeep != b.mEndsKeep ? a.mEndsKeep : a.mOffM < b.mOffM;
 }
 
 // A row of the piece once its row streets are laid out: its land, the region between the centre
@@ -303,8 +371,8 @@ public:
         if (land.mPoints.empty()) {
             return mSketch.Finish();
         }
-        const Frame frame = FrameOf(mPiece, mLong, land);
-        const std::vector<Row> rows = LayOutRows(std::move(land), frame);
+        const RowPlan plan = PlanRowStreets(land);
+        const std::vector<Row> rows = LayOutRows(std::move(land), plan);
         std::vector<PlainRow> laidOut;
         for (std::size_t row = 0; row < rows.size(); ++row) {
             LayOutCrossStreets(rows[row], row);
@@ -336,103 +404,107 @@ private:
         std::size_t mRow = 0;
     };
 
-    // The planned row streets, from the first edge along the rows. They lie across the land along
-    // the line across the rows through its centroid, each at the place that gives each row its
-    // depth there, turned between the bottom and the top of the frame by how far across it is.
-    // Of the numbers of rows whose rows all keep to their depths (KeepsDepths) and whose Blocks at
-    // both ends of each row are as deep as the row may be (EndBlocksFitAlong), the one whose rows
-    // come nearest to kPlainBlockDepthM; where no number does, the nearest of those whose rows
-    // keep to their depths; none when no number above 1 does. In a wedge, the rows nearest to
-    // kPlainBlockDepthM where they are measured can be so shallow at its narrow end that no cross
-    // street there would leave a Block as deep as the row may be.
-    [[nodiscard]] std::vector<SketchLine> PlanRowStreets(const SketchRegion& land,
-                                                         const Frame& frame) const {
-        const Direction normal = LeftOf(frame.mBottom);
-        const PointM centroid = CentroidOf(land.mPoints);
-        // Where the line across through the centroid enters and leaves the land.
-        std::optional<double> enterM;
-        std::optional<double> leaveM;
-        const std::size_t count = land.mPoints.size();
-        for (std::size_t i = 0; i < count; ++i) {
-            const PointM& a = land.mPoints[i];
-            const PointM& b = land.mPoints[(i + 1) % count];
-            const SketchLine across{.mThrough = centroid, .mAlong = normal};
-            const double sideA = SideOf(across, a);
-            const double sideB = SideOf(across, b);
-            if ((sideA > 0.0) == (sideB > 0.0) || sideA == sideB) {
-                continue;
+    // The planned row streets of `land`; none when it stays one row. They lie at the places that
+    // give each row its depth where the rows are measured. At first that is across the land
+    // through its centroid, and the rows turn towards the edge opposite. Where no number of rows
+    // keeps them all to their depths so, as in most triangles, whose tip reaches far beyond that
+    // line, rows that don't turn, measured from end to end, are tried too. Where those don't keep
+    // to their depths either, because some depths of land lie between what two numbers of rows can
+    // fill, the rows that are the least too deep count.
+    [[nodiscard]] RowPlan PlanRowStreets(const SketchRegion& land) const {
+        const Direction normal = LeftOf(mLong);
+        const Frame turning = FrameOf(mPiece, mLong, land, true);
+        const Frame straight = FrameOf(mPiece, mLong, land, false);
+        const RowPlan oneRow{.mFrame = turning};
+        const auto isDeep = [](const Frame& frame, double depthM) {
+            const bool field = frame.mFieldBelow || frame.mFieldAbove;
+            return depthM >= (field ? kLeastTwoRowsBesideFieldM : kLeastTwoRowsDepthM);
+        };
+        std::optional<RowPlan> best;
+        const std::optional<Measure> through = ThroughCentroid(land, normal);
+        if (through.has_value() && isDeep(turning, through->mDepthM)) {
+            best = BestPlan(land, turning, *through);
+        }
+        if (best.has_value() && best->mTooDeepM == 0.0) {
+            return *best;
+        }
+        // How deep the land is on average, so that a small corner that sticks out doesn't count.
+        if (isDeep(straight, MeanDepthM(land.mPoints, mLong))) {
+            const std::optional<RowPlan> other =
+                BestPlan(land, straight, FromEndToEnd(land, normal));
+            if (other.has_value() && (!best.has_value() || IsBetter(*other, *best))) {
+                best = other;
             }
-            const double share = sideA / (sideA - sideB);
-            const PointM crossing = Between(a, b, share);
-            const double atM = Along(crossing, normal) - Along(centroid, normal);
-            enterM = enterM.has_value() ? std::min(*enterM, atM) : atM;
-            leaveM = leaveM.has_value() ? std::max(*leaveM, atM) : atM;
         }
-        if (!enterM.has_value() || !leaveM.has_value() || !(*leaveM > *enterM)) {
-            return {};
-        }
-        const PointM bottom = Moved(centroid, normal, *enterM);
-        const double depthM = *leaveM - *enterM;
-        const bool field = frame.mFieldBelow || frame.mFieldAbove;
-        if (!(depthM >= (field ? kLeastTwoRowsBesideFieldM : kLeastTwoRowsDepthM))) {
-            return {};
-        }
-        const double halfM = mValues.mStreetM / 2.0;
-        const EdgeOwner landOwner{};
-        // The best whose Blocks at the ends are deep enough too, and the best of all.
-        std::vector<SketchLine> best;
-        std::optional<double> bestOffM;
-        std::vector<SketchLine> fallback;
-        std::optional<double> fallbackOffM;
-        const auto rowsLimit = static_cast<std::size_t>(depthM / kLeastFieldRowDepthM) + 1;
+        return best.value_or(oneRow);
+    }
+
+    // The best plan (IsBetter) of two rows or more that lie as `frame` says and are measured at
+    // `measure`; none when every number of rows leaves one less deep than it may be. In a wedge,
+    // the rows nearest to kPlainBlockDepthM where they are measured can be so shallow at its narrow
+    // end that no cross street there would leave a Block as deep as the row may be, so the Blocks
+    // at the ends count first.
+    [[nodiscard]] std::optional<RowPlan> BestPlan(const SketchRegion& land, const Frame& frame,
+                                                  const Measure& measure) const {
+        std::optional<RowPlan> best;
+        const auto rowsLimit = static_cast<std::size_t>(measure.mDepthM / kLeastFieldRowDepthM) + 1;
         for (std::size_t rows = 2; rows <= rowsLimit; ++rows) {
             const std::optional<std::vector<double>> depths =
-                RowDepthsAcross(depthM, rows, frame, mValues.mStreetM);
+                RowDepthsAcross(measure.mDepthM, rows, frame, mValues.mStreetM);
             if (!depths.has_value()) {
                 continue;
             }
-            const std::size_t full = frame.mFieldBelow ? 1U : 0U;
-            const double offM = std::abs((*depths)[std::min(full, rows - 1)] - kPlainBlockDepthM);
-            std::vector<SketchLine> lines;
-            double atM = 0.0;
-            for (std::size_t row = 0; row + 1 < rows; ++row) {
-                atM += (*depths)[row] + (row > 0 ? mValues.mStreetM : 0.0);
-                const double centreM = atM + halfM;
-                lines.push_back(
-                    {.mThrough = Moved(bottom, normal, centreM),
-                     .mAlong = DirectionBetween(frame.mBottom, frame.mTop, centreM / depthM)});
-            }
-            // Every row, cut from the land, keeps to its depths, and whether its Blocks at both
-            // ends are deep enough too.
-            bool keeps = true;
-            bool endsKeep = true;
-            SketchRegion rest = land;
-            Direction below = frame.mBottom;
-            for (std::size_t row = 0; row < rows && keeps; ++row) {
-                const bool last = row + 1 == rows;
-                const SketchRegion under =
-                    last ? rest : KeepLeft(rest, Reversed(lines[row]), halfM, landOwner);
-                const Direction above = last ? frame.mTop : lines[row].mAlong;
-                const bool isField = (row == 0 && frame.mFieldBelow) || (last && frame.mFieldAbove);
-                const Direction rowAlong = DirectionBetween(below, above, 0.5);
-                const RowDepths rowDepths = DepthsOf(isField);
-                keeps = KeepsDepths(under.mPoints, rowAlong, rowDepths);
-                endsKeep = endsKeep && keeps && EndBlocksFit(under.mPoints, rowAlong, rowDepths);
-                if (!last) {
-                    rest = KeepLeft(rest, lines[row], halfM, landOwner);
-                    below = above;
-                }
-            }
-            if (keeps && endsKeep && (!bestOffM.has_value() || offM < *bestOffM)) {
-                best = lines;
-                bestOffM = offM;
-            }
-            if (keeps && (!fallbackOffM.has_value() || offM < *fallbackOffM)) {
-                fallback = std::move(lines);
-                fallbackOffM = offM;
+            const std::optional<RowPlan> plan = PlanOf(land, frame, measure, *depths);
+            if (plan.has_value() && (!best.has_value() || IsBetter(*plan, *best))) {
+                best = plan;
             }
         }
-        return bestOffM.has_value() ? best : fallback;
+        return best;
+    }
+
+    // The plan with rows as deep as `depths` says at `measure`; none when a row, cut from the land,
+    // is too short or less deep on average than it may be.
+    [[nodiscard]] std::optional<RowPlan> PlanOf(const SketchRegion& land, const Frame& frame,
+                                                const Measure& measure,
+                                                std::span<const double> depths) const {
+        const Direction normal = LeftOf(frame.mBottom);
+        const double halfM = mValues.mStreetM / 2.0;
+        const EdgeOwner landOwner{};
+        const std::size_t rows = depths.size();
+        const std::size_t full = frame.mFieldBelow ? 1U : 0U;
+        RowPlan plan{.mFrame = frame,
+                     .mEndsKeep = true,
+                     .mOffM = std::abs(depths[std::min(full, rows - 1)] - kPlainBlockDepthM)};
+        double atM = 0.0;
+        SketchRegion rest = land;
+        Direction below = frame.mBottom;
+        for (std::size_t row = 0; row < rows; ++row) {
+            const bool last = row + 1 == rows;
+            SketchRegion under = rest;
+            Direction above = frame.mTop;
+            if (!last) {
+                atM += depths[row] + (row > 0 ? mValues.mStreetM : 0.0);
+                const double centreM = atM + halfM;
+                const SketchLine line{.mThrough = Moved(measure.mFrom, normal, centreM),
+                                      .mAlong = DirectionBetween(frame.mBottom, frame.mTop,
+                                                                 centreM / measure.mDepthM)};
+                under = KeepLeft(rest, Reversed(line), halfM, landOwner);
+                rest = KeepLeft(rest, line, halfM, landOwner);
+                above = line.mAlong;
+                plan.mLines.push_back(line);
+            }
+            const Direction along = DirectionBetween(below, above, 0.5);
+            const RowDepths rowDepths =
+                DepthsOf((row == 0 && frame.mFieldBelow) || (last && frame.mFieldAbove));
+            if (!Fits(under.mPoints, along, rowDepths)) {
+                return std::nullopt;
+            }
+            plan.mTooDeepM =
+                std::max(plan.mTooDeepM, MeanDepthM(under.mPoints, along) - rowDepths.mMostM);
+            plan.mEndsKeep = plan.mEndsKeep && EndBlocksFit(under.mPoints, along, rowDepths);
+            below = above;
+        }
+        return plan;
     }
 
     [[nodiscard]] bool EndBlocksFit(std::span<const PointM> points, const Direction& along,
@@ -461,8 +533,9 @@ private:
         return nearest;
     }
 
-    std::vector<Row> LayOutRows(SketchRegion land, const Frame& frame) {
-        const std::vector<SketchLine> planned = PlanRowStreets(land, frame);
+    std::vector<Row> LayOutRows(SketchRegion land, const RowPlan& plan) {
+        const std::vector<SketchLine>& planned = plan.mLines;
+        const Frame& frame = plan.mFrame;
         const double halfM = mValues.mStreetM / 2.0;
         // Nothing reads who owns the edges of land, only those of regions.
         const EdgeOwner landOwner{};
