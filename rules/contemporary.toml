@@ -276,11 +276,13 @@ block_length = "row_length"   # a Slider, 125 m
 
 [village_edge.lots]
 technique = "strips"
-width = 18
+width = 18   # a single house
 depth = 28
-semi_detached = 10
+vary = 13   # percent, for single houses only
+semi_detached = 10   # each of the two Lots of a pair of semi-detached houses
 semi_detached_share = 22   # the percentage of draws that give a pair of semi-detached houses
 small_apartment_building = 27
+short_side_depth = 0   # short sides get no Lots
 leftover = "join"
 
 [village_edge.choices]
