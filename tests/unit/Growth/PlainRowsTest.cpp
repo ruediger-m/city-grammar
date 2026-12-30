@@ -906,6 +906,39 @@ TEST(PlainRows, HasNoLayoutMistakeOnRandomPiecesOf2HectaresAndMore) {
     EXPECT_GT(pieces, kRandomPieces / 2);
 }
 
+// The Blocks of a rectangle with streets all round are rectangles too, so every Lot of a row is
+// large enough for its house. Before Lots faced the street they were cut for (#285), the Lot at
+// each end of a row took the side street as its front, where it was about 25 m wide and only 9 to
+// 19 m deep: wider than 24 m asked for a small apartment building, which needs 20 m, and 802 of
+// these 6,035 Lots stayed without a house.
+TEST(PlainRows, LeavesAtMost1In100LotsOfARectangleWithoutAHouse) {
+    const RuleFile& file = StreetPieces::FileOf(StreetPieces::kContemporary);
+    const StreetPiece piece = Rectangle(420.0, 240.0);
+    std::size_t lots = 0;
+    std::size_t lotsWithoutHouse = 0;
+    for (std::uint64_t seed = 0; seed < 30; ++seed) {
+        SCOPED_TRACE(std::format("seed {}", seed));
+        Layout layout = StreetPieces::LayoutOf(kVillageEdge, piece,
+                                               RowsOf(piece, EdgeDirection(piece, 0), seed));
+        ASSERT_NO_FATAL_FAILURE(AddLotsAndBuildings(layout, file, seed, true));
+        for (const LayoutMistake& mistake : CheckLayout(layout)) {
+            ADD_FAILURE() << Describe(mistake);
+        }
+        std::vector<bool> housed(layout.mLots.size(), false);
+        for (const auto& footprint : layout.mFootprints) {
+            housed[footprint.mLot] =
+                housed[footprint.mLot] ||
+                footprint.mPart == CityGrammar::Detail::BuildingPart::MainBuilding;
+        }
+        lots += layout.mLots.size();
+        lotsWithoutHouse += static_cast<std::size_t>(std::ranges::count(housed, false));
+    }
+    std::printf("On 30 rectangles of 420 x 240 m: %zu of %zu Lots without a house.\n",
+                lotsWithoutHouse, lots);
+    EXPECT_GT(lots, 5'000U);
+    EXPECT_LE(lotsWithoutHouse * 100, lots);
+}
+
 // ---- Plans
 
 namespace {
