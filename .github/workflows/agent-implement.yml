@@ -102,7 +102,8 @@ jobs:
     # Every other label on every other issue stops here, for free.
     if: github.event.label.name == 'agent:implement'
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    # Setting up takes about 10 of them, and every commit another 10, as its hook runs every check.
+    timeout-minutes: 150
 
     env:
       GH_REPO: ${{ github.repository }}
