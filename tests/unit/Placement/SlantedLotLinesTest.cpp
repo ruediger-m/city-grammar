@@ -1,3 +1,4 @@
+#include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Rings.hpp"
 #include "Growth/Directions.hpp"
@@ -27,6 +28,7 @@
 #include <cstdio>
 #include <format>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -46,6 +48,7 @@ using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::Direction;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::kRoundingGu;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutMistake;
 using CityGrammar::Detail::MetresToGu;
@@ -306,9 +309,9 @@ Direction DirectionOf(std::size_t index, std::size_t count) {
 
 constexpr std::size_t kDirections = 1'024;
 
-// So far each building reaches beyond the line, in grid units: pulled back to it, only the rounding
-// of its corners to the grid leaves it beyond, by half a grid unit each way.
-constexpr double kMostReachGu = 0.75;
+// So far each building reaches beyond the line, in grid units: pulled back until half a grid unit
+// is left, and the rounding of its corners to the grid adds up to 0.71.
+constexpr double kMostReachGu = 1.25;
 
 } // namespace
 
@@ -365,13 +368,62 @@ constexpr std::array<StreetPieces::Kind, 4> kPieceKinds = {
      StreetPieces::kKinds[2],
      {.mEra = StreetPieces::kContemporary, .mName = "village_edge", .mIsGrid = false}}};
 
+// Walls 5 m long or more that stand along a building of the partner Lot, of the same part.
+struct PartnerWalls {
+    std::size_t mAll = 0;
+    // Those that Footprint::mSharedWalls doesn't take for shared.
+    std::size_t mNotShared = 0;
+};
+
+// Adds the walls of `building` along `partner` to `walls`: those whose middle is at most
+// 3 * kRoundingGu from it. A gap that wide or narrower comes from rounding or from pulling back.
+void CountWallsAlong(const Footprint& partner, const Footprint& building, PartnerWalls& walls) {
+    const std::optional<Rings> near = CityGrammar::Detail::OffsetRings(
+        std::span(&partner.mOutline, 1), 3 * kRoundingGu, CityGrammar::Detail::OffsetJoin::Mitre);
+    ASSERT_TRUE(near.has_value());
+    const Ring& outline = building.mOutline;
+    for (std::size_t edge = 0; edge < outline.size(); ++edge) {
+        const GridPoint& from = outline[edge];
+        const GridPoint& to = outline[(edge + 1) % outline.size()];
+        if (CityGrammar::Detail::DistanceM(from, to) >= 5.0 &&
+            CityGrammar::Detail::MiddleOnLand(*near, from, to)) {
+            ++walls.mAll;
+            walls.mNotShared += building.mSharedWalls.at(edge) ? 0U : 1U;
+        }
+    }
+}
+
+// Adds the walls between the two Lots of each Pair of `layout` to `walls`.
+void CountPartnerWalls(const Layout& layout, PartnerWalls& walls) {
+    // PlaceDistrict adds the Footprints in Lot order.
+    const auto on = [&layout](std::uint32_t lot) {
+        return std::ranges::equal_range(layout.mFootprints, lot, {}, &Footprint::mLot);
+    };
+    for (std::uint32_t lot = 0; lot < layout.mLots.size(); ++lot) {
+        const std::optional<std::uint32_t> partner = layout.mLots[lot].mPartner;
+        if (!partner.has_value() || *partner < lot) {
+            continue;
+        }
+        for (const Footprint& own : on(lot)) {
+            for (const Footprint& other : on(*partner)) {
+                if (own.mPart == other.mPart) {
+                    ASSERT_NO_FATAL_FAILURE(CountWallsAlong(other, own, walls));
+                    ASSERT_NO_FATAL_FAILURE(CountWallsAlong(own, other, walls));
+                }
+            }
+        }
+    }
+}
+
 class RandomPiecesOfKind : public testing::TestWithParam<std::size_t> {};
 
 } // namespace
 
 // Before the fix, CheckLayout found 8 pairs of side wings of `rows` overlapping here, and none of
-// the other District Kinds.
-TEST_P(RandomPiecesOfKind, HaveNoBuildingsThatOverlap) {
+// the other District Kinds. Pulling buildings back must not open gaps between the two of a Pair
+// either: a few walls in 10,000 aren't shared, where the line leans against the frames of both Lots
+// by more than rounding allows for. Pulled back all the way to the line, up to 1 in 100 are not.
+TEST_P(RandomPiecesOfKind, HaveNoBuildingsThatOverlapAndShareTheWallsOfPairs) {
     const StreetPieces::Kind& kind = kPieceKinds.at(GetParam());
     const RuleFile& file = StreetPieces::FileOf(kind.mEra);
     constexpr StreetPieces::RandomPieceOptions kOptions{.mLeastSquareM = 20'000.0,
@@ -383,6 +435,7 @@ TEST_P(RandomPiecesOfKind, HaveNoBuildingsThatOverlap) {
     ThreadPool pool;
     std::size_t mainBuildings = 0;
     std::size_t pieces = 0;
+    PartnerWalls walls;
     for (std::uint64_t index = 0; index < kRandomPieces; ++index) {
         SCOPED_TRACE(std::format("piece {}", index));
         const CityGrammar::Detail::StreetPiece piece = StreetPieces::RandomPiece(index, kOptions);
@@ -407,14 +460,18 @@ TEST_P(RandomPiecesOfKind, HaveNoBuildingsThatOverlap) {
         for (const LayoutMistake& mistake : CheckLayout(layout)) {
             EXPECT_NE(mistake.mKind, LayoutMistake::Kind::BuildingsOverlap) << Describe(mistake);
         }
+        ASSERT_NO_FATAL_FAILURE(CountPartnerWalls(layout, walls));
         mainBuildings += static_cast<std::size_t>(
             std::ranges::count(layout.mFootprints, BuildingPart::MainBuilding, &Footprint::mPart));
         ++pieces;
     }
-    std::printf("%s: %zu Main Buildings on %zu pieces.\n", std::string(kind.mName).c_str(),
-                mainBuildings, pieces);
+    std::printf("%s: %zu Main Buildings on %zu pieces, %zu of %zu walls of Pairs not shared.\n",
+                std::string(kind.mName).c_str(), mainBuildings, pieces, walls.mNotShared,
+                walls.mAll);
     EXPECT_EQ(pieces, kRandomPieces);
     EXPECT_GT(mainBuildings, kRandomPieces * 100);
+    EXPECT_GT(walls.mAll, 1'000U);
+    EXPECT_LE(walls.mNotShared * 1'000, walls.mAll);
 }
 
 INSTANTIATE_TEST_SUITE_P(SlantedLotLines, RandomPiecesOfKind,

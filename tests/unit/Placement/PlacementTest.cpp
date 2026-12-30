@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -40,8 +41,10 @@ using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::KeptChoice;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutMistake;
+using CityGrammar::Detail::Lot;
 using CityGrammar::Detail::LotPlacement;
 using CityGrammar::Detail::MakeCanonical;
+using CityGrammar::Detail::MakeCanonicalArea;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::OpenLand;
 using CityGrammar::Detail::OpenLandKind;
@@ -137,6 +140,38 @@ std::optional<RuleFile> PackedTenements() {
     return Read(Changed("gruenderzeit.toml",
                         "from = \"25%: nearly_empty | 50%: normal | 25%: packed\"",
                         "from = \"0%: nearly_empty | 0%: normal | 100%: packed\""));
+}
+
+// A Pair of the District Kind `test` behind a slanted street, its Lots given in grid units,
+// counter-clockwise from the outer front corner of `first` and from the inner one of `second`, so
+// that the front runs from first[0] through second[0] to second[1]. The street's land ends about a
+// grid unit in front of it.
+Layout SlantedPair(const Ring& first, const Ring& second) {
+    const GridPoint& from = first[0];
+    const GridPoint& to = second[1];
+    const auto eastGu = static_cast<double>(to.mEast - from.mEast);
+    const auto northGu = static_cast<double>(to.mNorth - from.mNorth);
+    const double lengthGu = std::sqrt((eastGu * eastGu) + (northGu * northGu));
+    // `point` moved along the front and out onto the street, in metres.
+    const auto moved = [&](const GridPoint& point, double alongM, double outM) {
+        return GridPoint{
+            .mEast = point.mEast + MetresToGu(((eastGu * alongM) + (northGu * outM)) / lengthGu),
+            .mNorth = point.mNorth + MetresToGu(((northGu * alongM) - (eastGu * outM)) / lengthGu)};
+    };
+    Layout layout = MakeLots({.mDistrictKind = "test"});
+    layout.mStreets[0].mCentreLine = {moved(from, -9.0, 8.0), moved(to, 9.0, 8.0)};
+    layout.mDistricts[0].mOutline = {{moved(from, -20.0, 9.0), moved(to, 20.0, 9.0),
+                                      moved(to, 20.0, -60.0), moved(from, -20.0, -60.0)}};
+    MakeCanonicalArea(layout.mDistricts[0].mOutline);
+    layout.mLots[0].mArea = {first};
+    layout.mLots[1].mArea = {second};
+    for (Lot& lot : layout.mLots) {
+        MakeCanonicalArea(lot.mArea);
+    }
+    layout.mBlocks[0].mArea =
+        Boolean(BooleanOperation::Union, layout.mLots[0].mArea, layout.mLots[1].mArea)
+            .value_or(Rings{});
+    return layout;
 }
 
 TEST(Placement, BuildsAPackedTenementLotWithFrontSideWingRearBuildingAndCourtyard) {
@@ -805,7 +840,57 @@ TEST(Placement, KeepsNeighboursApartThatBothReachOverTheirSideByRounding) {
     }
 }
 
-TEST(Placement, PullsARectangleBackToItsLotWhereverItReachesBeyondIt) {
+TEST(Placement, KeepsTheSideWingsOfAPairApartAlongASlantedSide) {
+    // Each wing is a rectangle in the frame of its own Lot. Rounding turns the two frames a little
+    // against the side that the Lots share, so both wings may reach over it at the same place.
+    struct Case {
+        std::string_view mWhy;
+        std::string_view mLot;
+        double mWingM = 0.0;
+        double mWingDepthM = 0.0;
+        Ring mFirst;
+        Ring mSecond;
+    };
+    const std::vector<Case> cases{
+        // Each reaches over the side by about 2 grid units all along, which CheckLayout takes for
+        // rounding in one building, but not in two.
+        {"both reach over it a little",
+         "back { 15.5: Green | 8: Wing | rest: Green }",
+         3.8,
+         8.0,
+         {{26846, 14047}, {20480, 20480}, {-5611, -5335}, {-5151, -5813}, {654, -11866}},
+         {{20480, 20480}, {14115, 26914}, {-11874, 1200}, {-11411, 719}, {-5609, -5334}}},
+        // The first reaches 4 grid units over the side at the street and none at its back. Clipper2
+        // loses that wedge from what lies outside the Lot.
+        {"one reaches over it in a wedge",
+         "back { rest: Wing }",
+         4.0,
+         20.0,
+         {{-4238, 4448}, {0, 0}, {14830, 14124}, {10593, 18573}},
+         {{0, 0}, {4238, -4451}, {19068, 9675}, {14830, 14124}}}};
+    for (const Case& each : cases) {
+        SCOPED_TRACE(each.mWhy);
+        const std::optional<RuleFile> file = WithPlacement(
+            "Lot = \"" + std::string(each.mLot) + "\"\nWing = \"across from paired_side { " +
+            std::to_string(each.mWingM) + ": SideWing | rest: Green }\"");
+        ASSERT_TRUE(file.has_value());
+        Layout layout = SlantedPair(each.mFirst, each.mSecond);
+        for (const std::uint32_t lot : {0U, 1U}) {
+            AddLotPlacement(layout, Place(layout, lot, *file, Settings()));
+        }
+        for (const LayoutMistake& mistake : CheckLayout(layout)) {
+            ADD_FAILURE() << Describe(mistake);
+        }
+        ASSERT_EQ(layout.mFootprints.size(), 2U);
+        for (const Footprint& footprint : layout.mFootprints) {
+            EXPECT_EQ(footprint.mPart, BuildingPart::SideWing);
+            // Pulled back by a few grid units, not made smaller by a tenth.
+            EXPECT_NEAR(AreaSquareM({footprint.mOutline}), each.mWingM * each.mWingDepthM, 0.15);
+        }
+    }
+}
+
+TEST(Placement, PullsARectangleBackThatReachesMoreThanHalfAGridUnitBeyondItsLot) {
     const std::optional<RuleFile> file =
         WithPlacement("Lot = \"across from right { rest: Front | 2: Green }\"");
     ASSERT_TRUE(file.has_value());
@@ -823,11 +908,11 @@ TEST(Placement, PullsARectangleBackToItsLotWhereverItReachesBeyondIt) {
         return MetresToGu(8.0) - std::ranges::max(outline, {}, &GridPoint::mEast).mEast;
     };
     EXPECT_EQ(pulledGu(0), 0);
-    // Pulled back all the way to the Lot's side at the back, however little it reaches beyond.
-    EXPECT_EQ(pulledGu(1), 1);
-    EXPECT_EQ(pulledGu(2), 2);
-    EXPECT_EQ(pulledGu(3), 3);
-    EXPECT_EQ(pulledGu(4), 4);
+    // Pulled back until half a grid unit is left, which rounding to the grid makes a whole one.
+    EXPECT_EQ(pulledGu(1), 0);
+    EXPECT_EQ(pulledGu(2), 1);
+    EXPECT_EQ(pulledGu(3), 2);
+    EXPECT_EQ(pulledGu(4), 3);
 }
 
 TEST(Placement, FitsACutThatIsTooLongByNoMoreThanRounding) {

@@ -51,6 +51,12 @@ constexpr double kLeastBuildingSideM = 2.0;
 // The fewest and the most corners of a building's outline.
 constexpr std::size_t kLeastCorners = 3;
 constexpr std::size_t kMostCorners = 12;
+// How far a building that has to be a rectangle may reach beyond its Lot, in grid units, before its
+// corners are rounded to the grid, which moves them by up to 0.71 more. The neighbour may reach as
+// far over the same side, so the two overlap by up to about 2.4. CheckLayout tells an overlap from
+// rounding by shrinking it by kRoundingGu, but rounds the corners of what is left too: along a
+// slanted side it already reports some strips 3.5 wide, not only those wider than 4.
+constexpr double kMostBeyondLotGu = 0.5;
 // The gap of the gate in the middle of a wall, and how long a wall has to be to get one, in metres.
 constexpr double kGateM = 3.0;
 constexpr double kLeastWallForGateM = 5.0;
@@ -349,56 +355,6 @@ std::vector<Path> PartsOnLand(const GridPoint& from, const GridPoint& to,
     return PartsWhere(from, to, land, [&land](const GridPoint& start, const GridPoint& end) {
         return MiddleOnLand(land, start, end);
     });
-}
-
-// A point given by its `across` and `back` positions in a Lot's frame, in metres.
-struct FramePoint {
-    double mAcrossM = 0.0;
-    double mBackM = 0.0;
-};
-
-// The part of the straight line from `from` to `to` that lies within the rectangle of `piece` in
-// `frame`, its sides included, as `frame` measures it, or none when no part of it does. Worked
-// out in metres, with the ends where it crosses a side not rounded to the grid.
-std::optional<std::array<FramePoint, 2>> PartInPiece(const LotFrame& frame, const Piece& piece,
-                                                     const GridPoint& from,
-                                                     const GridPoint& to) noexcept {
-    const FramePoint start{.mAcrossM = frame.AcrossOf(from), .mBackM = frame.BackOf(from)};
-    const FramePoint end{.mAcrossM = frame.AcrossOf(to), .mBackM = frame.BackOf(to)};
-    const double acrossM = end.mAcrossM - start.mAcrossM;
-    const double backM = end.mBackM - start.mBackM;
-    // Cut to each side in turn, as shares of the line from its start: the line runs into the
-    // rectangle across a side where `towards` is below 0, and out of it where it is above.
-    double first = 0.0;
-    double last = 1.0;
-    const std::array<std::array<double, 2>, 4> sides = {{
-        {-acrossM, start.mAcrossM - piece.mLeftM},
-        {acrossM, piece.mRightM - start.mAcrossM},
-        {-backM, start.mBackM - piece.mFrontM},
-        {backM, piece.mBackM - start.mBackM},
-    }};
-    for (const auto& [towards, room] : sides) {
-        if (towards == 0.0) {
-            if (room < 0.0) {
-                return std::nullopt;
-            }
-            continue;
-        }
-        const double share = room / towards;
-        if (towards < 0.0) {
-            first = std::max(first, share);
-        } else {
-            last = std::min(last, share);
-        }
-    }
-    if (first > last) {
-        return std::nullopt;
-    }
-    const auto at = [&](double share) {
-        return FramePoint{.mAcrossM = start.mAcrossM + (acrossM * share),
-                          .mBackM = start.mBackM + (backM * share)};
-    };
-    return std::array{at(first), at(last)};
 }
 
 // Carries out the rules of one District Kind on one Lot.
@@ -1238,50 +1194,72 @@ private:
         return outside.has_value() && IsRounding(*outside);
     }
 
-    // The rectangle of `piece` as a building that lies on its framed land, up to rounding, or none
-    // when it doesn't. A side that reaches beyond that land is pulled back to its edge, so that
-    // only the rounding of its corners to the grid leaves it beyond: two neighbours that each
-    // reach over the side they share overlap by twice as much, and along a slanted side
-    // CheckLayout lets as little as 2.6 grid units pass.
-    [[nodiscard]] std::optional<Ring> RectangleOnLand(const Piece& piece) const {
-        const Ring rectangle = RectangleOf(piece, false);
-        const FramedLand& framed = mFramedLands[piece.mFramedLand];
-        const std::optional<Rings> outside =
-            Boolean(BooleanOperation::Difference, One(rectangle), framed.mLand);
-        if (!outside.has_value() || !IsRounding(*outside)) {
-            return std::nullopt;
-        }
-        // How far the land's edges lie inside the left, right, front and back side. The part of
-        // each edge of the land within the rectangle counts for the side it runs along, the
-        // nearest to both its ends. The edges themselves count, not those of `outside`: Clipper2
-        // rounds the corners where they cross the rectangle by more than a grid unit, which on a
-        // sliver along a slanted side is about as much as the sliver is wide.
-        const LotFrame& frame = framed.mFrame;
-        const auto inside = [&piece](const FramePoint& point) {
-            return std::array{point.mAcrossM - piece.mLeftM, piece.mRightM - point.mAcrossM,
-                              point.mBackM - piece.mFrontM, piece.mBackM - point.mBackM};
+    // How far the rectangle of `piece` reaches beyond its framed land over its left, right, front
+    // and back side, in metres, when what lies outside is no more than rounding. Each edge of the
+    // land, as far as it lies within the rectangle, counts for the side it runs along, the nearest
+    // to both ends of that part. Measured on the land itself: Clipper2 can lose a sliver a few grid
+    // units wide from the difference of the two.
+    [[nodiscard]] std::array<double, 4> BeyondLandM(const Piece& piece) const {
+        const FramedLand& framedLand = mFramedLands[piece.mFramedLand];
+        const LotFrame& frame = framedLand.mFrame;
+        const auto insideM = [&](const GridPoint& point) {
+            const double acrossM = frame.AcrossOf(point);
+            const double backM = frame.BackOf(point);
+            return std::array{acrossM - piece.mLeftM, piece.mRightM - acrossM,
+                              backM - piece.mFrontM, piece.mBackM - backM};
         };
         std::array<double, 4> beyondM = {};
-        for (const Ring& ring : framed.mLand) {
+        for (const Ring& ring : framedLand.mLand) {
             for (std::size_t i = 0; i < ring.size(); ++i) {
-                const std::optional<std::array<FramePoint, 2>> part =
-                    PartInPiece(frame, piece, ring[i], ring[(i + 1) % ring.size()]);
-                if (!part.has_value()) {
+                const std::array<double, 4> fromM = insideM(ring[i]);
+                const std::array<double, 4> toM = insideM(ring[(i + 1) % ring.size()]);
+                // Where the edge enters and leaves the rectangle, as shares of its length.
+                double enters = 0.0;
+                double leaves = 1.0;
+                for (std::size_t side = 0; side < fromM.size(); ++side) {
+                    const double startM = fromM.at(side);
+                    const double endM = toM.at(side);
+                    if (startM < 0.0 && endM < 0.0) {
+                        leaves = 0.0;
+                    } else if (startM < 0.0) {
+                        enters = std::max(enters, startM / (startM - endM));
+                    } else if (endM < 0.0) {
+                        leaves = std::min(leaves, startM / (startM - endM));
+                    }
+                }
+                if (enters >= leaves) {
                     continue;
                 }
-                std::array<double, 4> edgeM = inside((*part)[0]);
-                std::ranges::transform(edgeM, inside((*part)[1]), edgeM.begin(),
-                                       [](double from, double to) { return std::max(from, to); });
-                const auto side = std::ranges::min_element(edgeM) - edgeM.begin();
-                double& sideM = beyondM.at(static_cast<std::size_t>(side));
-                sideM = std::max(sideM, edgeM.at(static_cast<std::size_t>(side)));
+                std::array<double, 4> partM = {};
+                std::ranges::transform(fromM, toM, partM.begin(), [&](double startM, double endM) {
+                    return std::max(startM + ((endM - startM) * enters),
+                                    startM + ((endM - startM) * leaves));
+                });
+                const auto nearest =
+                    static_cast<std::size_t>(std::ranges::min_element(partM) - partM.begin());
+                beyondM.at(nearest) = std::max(beyondM.at(nearest), partM.at(nearest));
             }
         }
+        return beyondM;
+    }
+
+    // The rectangle of `piece` as a building that lies on its framed land, up to rounding, or none
+    // when it doesn't. A side that reaches more than kMostBeyondLotGu beyond that land is pulled
+    // back: two neighbours that each reach over the side they share by all that rounding explains
+    // would overlap by twice as much.
+    [[nodiscard]] std::optional<Ring> RectangleOnLand(const Piece& piece) const {
+        if (!OnLand(RectangleOf(piece, false), piece.mFramedLand)) {
+            return std::nullopt;
+        }
+        const std::array<double, 4> beyondM = BeyondLandM(piece);
+        const auto pullM = [](double sideM) {
+            return std::max(0.0, sideM - (kMostBeyondLotGu * GuToMetres(1)));
+        };
         Piece pulled = piece;
-        pulled.mLeftM += beyondM[0];
-        pulled.mRightM -= beyondM[1];
-        pulled.mFrontM += beyondM[2];
-        pulled.mBackM -= beyondM[3];
+        pulled.mLeftM += pullM(beyondM[0]);
+        pulled.mRightM -= pullM(beyondM[1]);
+        pulled.mFrontM += pullM(beyondM[2]);
+        pulled.mBackM -= pullM(beyondM[3]);
         return RectangleOf(pulled, false);
     }
 
