@@ -1,3 +1,4 @@
+#include "Basics/Assert.hpp"
 #include "Rules/Notation.hpp"
 #include "Rules/RuleFile.hpp"
 #include "Rules/Sliders.hpp"
@@ -21,14 +22,16 @@ namespace CityGrammar {
 
 namespace {
 
-// The Rule File that ships for `era`, read, or std::nullopt when none ships for it.
+// The Rule File that ships for `era`, read, or std::nullopt when none ships for it. A Rule File
+// that ships is read in the tests, so a mistake in one is a bug of ours: it asserts, and without
+// assertions counts as if none shipped.
 std::optional<Detail::RuleFile> ShippedFor(std::string_view era) {
     const auto shipped = std::ranges::find(BuiltInRuleFiles(), era, &BuiltInRuleFile::mEra);
     if (shipped == BuiltInRuleFiles().end()) {
         return std::nullopt;
     }
     Result<Detail::RuleFile> read = Detail::ReadRuleFile(shipped->mText);
-    // A Rule File that ships is read in the tests, so it has no mistake.
+    CITY_GRAMMAR_ASSERT(read.has_value(), "a Rule File that ships has no mistake");
     if (!read.has_value()) {
         return std::nullopt;
     }
