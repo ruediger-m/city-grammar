@@ -10,6 +10,7 @@
 #include "Placement/DistrictPlacement.hpp"
 #include "Placement/Placement.hpp"
 #include "Rules/RuleFile.hpp"
+#include "fakes/FakeExecutors.hpp"
 #include "unit/Lots/LotChecks.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
@@ -21,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -74,6 +76,7 @@ using CityGrammar::Detail::SideDraw;
 using CityGrammar::Detail::StreamId;
 using CityGrammar::Detail::Street;
 using CityGrammar::Detail::StreetReach;
+using CityGrammar::Testing::StoppingExecutor;
 using LotChecks::AreaSquareM;
 using LotChecks::EdgesAtStreet;
 using LotChecks::ExpectNoMistake;
@@ -723,6 +726,33 @@ TEST(VillageEdge, GivesTheSameLayoutWithOneAndEightThreads) {
     Layout layout = Rows(3, 3);
     ASSERT_TRUE(Cut(layout, *file, &eight));
     EXPECT_EQ(layout, expected);
+}
+
+// With small apartment buildings there are two rounds of tasks, one for each of the 4 Blocks. When
+// the host stops the work in either, nothing changes, and after the first no second one starts.
+TEST(VillageEdge, StopsInBothRoundsOfTasksAndChangesNothing) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    const Layout before = Rows(2, 2);
+    ASSERT_EQ(before.mBlocks.size(), 4U);
+    for (std::size_t stopAt = 0; stopAt <= 8; ++stopAt) {
+        SCOPED_TRACE(stopAt);
+        std::atomic<bool> stop = false;
+        StoppingExecutor executor(stop, stopAt);
+        Layout layout = before;
+        const Result<void> added =
+            AddLots(layout, 0, *file, kSeed, Facts(), &executor, nullptr, &stop);
+        EXPECT_EQ(executor.Tasks(), stopAt < 4 ? 4U : 8U);
+        if (stopAt == 8) {
+            // Past the last task, nothing stops it.
+            EXPECT_TRUE(added.has_value());
+            EXPECT_FALSE(layout.mLots.empty());
+            continue;
+        }
+        ASSERT_FALSE(added.has_value());
+        EXPECT_EQ(added.error().mCode, ErrorCode::Stopped);
+        EXPECT_EQ(layout, before);
+    }
 }
 
 // The Layouts of `whole_block` stay those from before the village edge was built. The Layouts of

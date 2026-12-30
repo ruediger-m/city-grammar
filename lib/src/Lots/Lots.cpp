@@ -4,6 +4,7 @@
 #include "Basics/Hash.hpp"
 #include "Basics/Logging.hpp"
 #include "Basics/RunTasks.hpp"
+#include "Basics/Stop.hpp"
 #include "Geometry/Bounds.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
@@ -26,6 +27,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -2267,7 +2269,7 @@ bool IsShortSide(const GridPoint& longest, const GridPoint& side) noexcept {
 
 Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& file,
                      std::uint64_t seed, const PhaseFacts& phase, Executor* executor,
-                     LogSink* logSink) noexcept {
+                     LogSink* logSink, const std::atomic<bool>* stop) noexcept {
     CITY_GRAMMAR_ASSERT(district < layout.mDistricts.size(), "AddLots takes a District's index");
     if (district >= layout.mDistricts.size()) {
         return {};
@@ -2299,6 +2301,9 @@ Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& fil
         AddWholeBlocks(layout, blocks);
         return {};
     }
+    if (IsStopped(stop)) {
+        return Unexpected(StoppedError());
+    }
     const std::optional<Rings> reach = StreetReach(layout);
     if (!reach.has_value()) {
         Log(logSink, LogLevel::Error, LogSource::Settlement,
@@ -2324,6 +2329,10 @@ Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& fil
         }
     };
     RunTasks(executor, blocks.size(), [&](std::size_t task) {
+        // A stopped task skips its work: what is cut then is thrown away below.
+        if (IsStopped(stop)) {
+            return;
+        }
         const Block& block = layout.mBlocks[blocks[task]];
         if (block.mAmenity.has_value() || block.mArea.empty()) {
             results[task] = BlockLots{};
@@ -2339,14 +2348,17 @@ Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& fil
             cut(task);
         }
     });
-    if (smallApartmentBuildings &&
+    if (smallApartmentBuildings && !IsStopped(stop) &&
         std::ranges::none_of(mistakes, [](const auto& m) { return m.has_value(); })) {
         PickSidesForSmallApartmentBuildings(layout, district, cutters);
         RunTasks(executor, blocks.size(), [&](std::size_t task) {
-            if (cutters[task].has_value()) {
+            if (!IsStopped(stop) && cutters[task].has_value()) {
                 cut(task);
             }
         });
+    }
+    if (IsStopped(stop)) {
+        return Unexpected(StoppedError());
     }
     for (std::optional<Error>& mistake : mistakes) {
         if (mistake.has_value()) {

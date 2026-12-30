@@ -11,6 +11,7 @@
 #include <CityGrammar/Log.hpp>
 #include <CityGrammar/Result.hpp>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -284,6 +285,9 @@ inline constexpr double kLeastSharedEdgeM = 0.5;
 /// `LogSource::Settlement` to `logSink`, if there is one: when it fails for the land of the
 /// streets, the District gets nothing, and otherwise the Block it worked on gets nothing.
 ///
+/// When the host sets the flag `stop`, the tasks that start after it skip their work, and it
+/// returns ErrorCode::Stopped and changes nothing.
+///
 /// Returns ErrorCode::OutOfRange, and changes nothing, when the District's Era isn't that of
 /// `file`, `file` lacks its District Kind, the District Kind has no `lots`, or its `lots` names
 /// no technique or one that isn't built. For `nearest_front` and `strips`, the same when it lacks
@@ -301,6 +305,7 @@ inline constexpr double kLeastSharedEdgeM = 0.5;
 /// meet StreetLand's preconditions. It must not be called from inside a task of `executor`.
 [[nodiscard]] Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& file,
                                    std::uint64_t seed, const PhaseFacts& phase, Executor* executor,
-                                   LogSink* logSink = nullptr) noexcept;
+                                   LogSink* logSink = nullptr,
+                                   const std::atomic<bool>* stop = nullptr) noexcept;
 
 } // namespace CityGrammar::Detail
