@@ -4,9 +4,9 @@
 #
 # with CASE one of version, help, no-arguments, unknown-option, and the cases of the command
 # generate: generate-village, generate-phase, generate-broken-rules, generate-out-of-range,
-# generate-bad-phase and generate-unknown-plan-ending. WORK_DIR is a folder for the files the
-# cases write; each case empties its own folder in it first. CTest alone cannot tell stdout from
-# stderr, which most cases need.
+# generate-bad-phase, generate-plan-not-written and generate-unknown-plan-ending. WORK_DIR is a
+# folder for the files the cases write; each case empties its own folder in it first. CTest alone
+# cannot tell stdout from stderr, which most cases need.
 
 function(run_tool)
     execute_process(
@@ -131,6 +131,11 @@ elseif(CASE STREQUAL "generate-village")
     if(NOT signature STREQUAL "89504e470d0a1a0a")
         fail("village.png is a PNG file.")
     endif()
+    # kDefaultPlanSidePx along the longer side: the PNG's width and height, in its IHDR chunk.
+    file(READ "${caseDir}/village.png" size OFFSET 16 LIMIT 8 HEX)
+    if(NOT size MATCHES "^(00001000........|........00001000)$")
+        fail("The PNG's longer side has 4096 pixels, not as in ${size}.")
+    endif()
     file(READ "${caseDir}/village.svg" start LIMIT 300)
     expect_in("${start}" "<svg " "village.svg is an SVG file.")
     expect_in("${start}" "width=\"" "village.svg has a width.")
@@ -146,6 +151,13 @@ elseif(CASE STREQUAL "generate-phase")
     # An empty District Kind leaves it to the Rule File.
     run_tool(generate --phase "Pre-industrial:30::village" --seed 3)
     expect_table("Pre-industrial +village +village +30 +[1-9][0-9]*")
+    # The library makes the same old town centre as a Borough: the Borough rule raises the Rank
+    # only of a later Phase.
+    run_tool(generate --phase "Pre-industrial:130:grown_town:small_town" --seed 3 --borough)
+    expect_table("Pre-industrial +grown_town +small_town +130 +[1-9][0-9]*")
+    # Each --phase is a Phase of its own: the library sees the second, and refuses a village as it.
+    run_tool(generate --phase "Pre-industrial:30" --phase "Pre-industrial:60" --seed 1)
+    expect_mistake("phases[1]" "The second --phase is the Settlement's second Phase.")
     run_tool(generate --phase "Pre-industrial:130:no_such_kind")
     expect_mistake("no_such_kind" "An unknown District Kind is named in the message.")
 elseif(CASE STREQUAL "generate-broken-rules")
@@ -182,6 +194,15 @@ elseif(CASE STREQUAL "generate-bad-phase")
     expect_mistake("--main-buildings" "A --main-buildings that is no number is named.")
     run_tool(generate --era Pre-industrial --main-buildings 150 --seed -1)
     expect_mistake("--seed" "A negative --seed is named.")
+elseif(CASE STREQUAL "generate-plan-not-written")
+    set(plan "${caseDir}/no-such-folder/village.png")
+    run_tool(generate --era Pre-industrial --main-buildings 20 --plan "${plan}")
+    if(NOT exitCode STREQUAL "1")
+        fail("A Plan that can't be written exits with 1.")
+    endif()
+    expect_in("${err}" "${plan}" "The message names the Plan that can't be written.")
+    # The Settlement is made before its Plan, so its table is there.
+    expect_in("${out}" "Pre-industrial" "The table of the Phases comes before the Plan.")
 elseif(CASE STREQUAL "generate-unknown-plan-ending")
     set(plan "${caseDir}/village.bmp")
     run_tool(generate --era Pre-industrial --main-buildings 150 --plan "${plan}")

@@ -204,6 +204,7 @@ foreach(
     generate-broken-rules
     generate-out-of-range
     generate-bad-phase
+    generate-plan-not-written
     generate-unknown-plan-ending
 )
     add_test(
