@@ -32,6 +32,11 @@ struct RowDepths {
 constexpr RowDepths kFullRow{.mLeastM = kLeastRowDepthM, .mMostM = kMostRowDepthM};
 constexpr RowDepths kFieldRow{.mLeastM = kLeastFieldRowDepthM, .mMostM = kMostFieldRowDepthM};
 
+// How deep a row may be: a field row, or one with houses on both sides.
+constexpr RowDepths DepthsOf(bool isField) noexcept {
+    return isField ? kFieldRow : kFullRow;
+}
+
 // How the rows of a piece lie: the direction of its first edge along them and of the edge
 // opposite, and which of the two sides is a field side.
 struct Frame {
@@ -410,7 +415,7 @@ private:
                 const Direction above = last ? frame.mTop : lines[row].mAlong;
                 const bool isField = (row == 0 && frame.mFieldBelow) || (last && frame.mFieldAbove);
                 const Direction rowAlong = DirectionBetween(below, above, 0.5);
-                const RowDepths rowDepths = isField ? kFieldRow : kFullRow;
+                const RowDepths rowDepths = DepthsOf(isField);
                 keeps = KeepsDepths(under.mPoints, rowAlong, rowDepths);
                 endsKeep = endsKeep && keeps && EndBlocksFit(under.mPoints, rowAlong, rowDepths);
                 if (!last) {
@@ -462,8 +467,7 @@ private:
         // Nothing reads who owns the edges of land, only those of regions.
         const EdgeOwner landOwner{};
         const auto depthsOf = [&](bool first, bool last) {
-            return (first && frame.mFieldBelow) || (last && frame.mFieldAbove) ? kFieldRow
-                                                                               : kFullRow;
+            return DepthsOf((first && frame.mFieldBelow) || (last && frame.mFieldAbove));
         };
         std::vector<Row> rows;
         SketchRegion rest = std::move(land);
@@ -544,7 +548,7 @@ private:
 
     void LayOutCrossStreets(const Row& row, std::size_t order) {
         const Direction along = DirectionBetween(row.mBelow, row.mAbove, 0.5);
-        const RowDepths depths = row.mIsField ? kFieldRow : kFullRow;
+        const RowDepths depths = DepthsOf(row.mIsField);
         const Extent extent = ExtentAlong(row.mLand.mPoints, along);
         const double lengthM = extent.mLargestM - extent.mLeastM;
         const std::size_t blocks = BlocksAlong(lengthM, mValues.mBlockLengthM, mValues.mStreetM);
