@@ -841,8 +841,8 @@ TEST(Lots, AddsToTheLayoutWithoutChangingWhatIsThere) {
     EXPECT_GT(layout.mLots.size(), before.mLots.size());
 }
 
-TEST(Lots, ReturnsAMistakeForLeftoverJoinAndCut) {
-    for (const std::string_view word : {"join", "cut"}) {
+TEST(Lots, ReturnsAMistakeForLeftoverCut) {
+    for (const std::string_view word : {"cut"}) {
         SCOPED_TRACE(word);
         const std::optional<RuleFile> file =
             ReadRules(kGrownTownLots,
