@@ -95,17 +95,17 @@ TEST(PieceLayouts, GiveTheSameLotsAndBuildingsOnEverySystem) {
          .mPiece = 8,
          .mHashes = {.mBlocks = 0x295968B0FF77EEE0ULL,
                      .mLots = 0x798CB7E8D32F7858ULL,
-                     .mBuildings = 0x8661D7DEB2C0E5A3ULL}},
+                     .mBuildings = 0x4BE15BC9CDCF411FULL}},
         {.mKind = "rows",
          .mPiece = 115,
          .mHashes = {.mBlocks = 0x4A90E01DAE600CA6ULL,
                      .mLots = 0xDF546DDE96E37DD3ULL,
-                     .mBuildings = 0x78C7CBF154CC8EE9ULL}},
+                     .mBuildings = 0x113F17CB69DB04F3ULL}},
         {.mKind = "villas",
          .mPiece = 14,
          .mHashes = {.mBlocks = 0x52AA348E04F8A652ULL,
                      .mLots = 0xA1207DAB1CB2F031ULL,
-                     .mBuildings = 0x960FBA77DC5235AFULL}},
+                     .mBuildings = 0xA0C91764C7EB730EULL}},
     }};
     for (const Pinned& expected : pinned) {
         const Kind& kind = KindNamed(expected.mKind);

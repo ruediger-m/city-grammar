@@ -182,25 +182,11 @@ void LotsAndPlacement(Layout& layout, std::uint64_t seed, CityGrammar::Executor*
     ASSERT_TRUE(placed.has_value()) << placed.error().mMessage;
 }
 
-// Checks that CheckLayout finds no mistake in `layout` but Footprints that overlap, of which none
-// stands on the Lot of an Amenity, and returns how many such pairs it found. The Lots and
-// Placement steps make these on random pieces of `rows` and `tenements` with no Amenity at all:
-// they are none of this ticket's, so they are counted, not failed.
-std::size_t ExpectNoMistakeButOverlapsOfOrdinaryLots(const Layout& layout) {
-    const auto onAmenityLot = [&layout](const CityGrammar::Detail::ElementIndex& element) {
-        const auto& footprint = layout.mFootprints[element.mIndex];
-        return layout.mLots[footprint.mLot].mAmenity.has_value();
-    };
-    std::size_t overlaps = 0;
+// Fails on every mistake that CheckLayout finds in `layout`.
+void ExpectNoMistake(const Layout& layout) {
     for (const LayoutMistake& mistake : CheckLayout(layout)) {
-        if (mistake.mKind == LayoutMistake::Kind::BuildingsOverlap && mistake.mSecond.has_value() &&
-            !onAmenityLot(mistake.mFirst) && !onAmenityLot(*mistake.mSecond)) {
-            ++overlaps;
-            continue;
-        }
         ADD_FAILURE() << Describe(mistake);
     }
-    return overlaps;
 }
 
 } // namespace
@@ -223,8 +209,6 @@ TEST_P(PhaseAmenitiesOnPieces, LaysOutTheAmenitiesOfRandomPiecesWithoutAMistake)
     std::map<std::string, std::size_t> leftOut;
     std::map<std::string, std::size_t> withoutBuilding;
     std::size_t checked = 0;
-    std::size_t overlaps = 0;
-    std::size_t overlapsWithout = 0;
     for (std::uint64_t index = GetParam() % kPartsOfAKind; index < kPieces;
          index += kPartsOfAKind) {
         SCOPED_TRACE(std::format("piece {}", index));
@@ -253,13 +237,16 @@ TEST_P(PhaseAmenitiesOnPieces, LaysOutTheAmenitiesOfRandomPiecesWithoutAMistake)
                                     1.0);
 
         ASSERT_NO_FATAL_FAILURE(LotsAndPlacement(layout, index, &pool));
-        overlaps += ExpectNoMistakeButOverlapsOfOrdinaryLots(layout);
-        // The same piece without its Amenities, for the overlaps that the Lots and Placement
-        // steps make there too.
+        ExpectNoMistake(layout);
+        // The same piece without its Amenities, so that a mistake of the Lots and Placement steps
+        // on ordinary Lots shows as one.
         Layout without =
             PhaseOf(kind, piece, index, asked, index % 2 == 0 ? "middle_sized_town" : "big_city");
         ASSERT_NO_FATAL_FAILURE(LotsAndPlacement(without, index, &pool));
-        overlapsWithout += ExpectNoMistakeButOverlapsOfOrdinaryLots(without);
+        {
+            SCOPED_TRACE("without the Amenities");
+            ExpectNoMistake(without);
+        }
         CityGrammar::Detail::WarnOfMissingAmenities(layout, Files(), settings, &sink);
         const std::vector<RecordingLogSink::Record> records = sink.Records();
         for (const RecordingLogSink::Record& record : records) {
@@ -279,8 +266,6 @@ TEST_P(PhaseAmenitiesOnPieces, LaysOutTheAmenitiesOfRandomPiecesWithoutAMistake)
         ++checked;
     }
     EXPECT_EQ(checked, kPieces / kPartsOfAKind);
-    std::printf("%s: %zu Footprints overlap on ordinary Lots, %zu without the Amenities\n",
-                std::string(kind.mName).c_str(), overlaps, overlapsWithout);
     for (const auto& [name, count] : due) {
         std::printf("%s: %s due %zu, left out %zu, without its building %zu\n",
                     std::string(kind.mName).c_str(), name.c_str(), count, leftOut[name],
@@ -332,9 +317,7 @@ TEST(PhaseAmenities, DrawsPlansOfAMiddleSizedTownAndABigCityWithAndWithoutTheirA
                     AddPhaseAmenities(layout, 1, Files(), settings, &sink);
                 }
                 ASSERT_NO_FATAL_FAILURE(LotsAndPlacement(layout, seed, &pool));
-                for (const LayoutMistake& mistake : CheckLayout(layout)) {
-                    ADD_FAILURE() << Describe(mistake);
-                }
+                ExpectNoMistake(layout);
                 if (amenities) {
                     for (const MissingAmenity& missing :
                          MissingAmenities(layout, Files(), settings)) {

@@ -137,6 +137,7 @@ add_executable(
     unit/Placement/RandomLotsTest.cpp
     unit/Placement/SharedCourtyardBlocks.hpp
     unit/Placement/SharedCourtyardsTest.cpp
+    unit/Placement/SlantedLotLinesTest.cpp
     unit/PlanTest.cpp
     unit/ResultTest.cpp
     unit/Roofs/ProfiledRoofTest.cpp
