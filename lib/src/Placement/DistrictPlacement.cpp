@@ -2,6 +2,7 @@
 
 #include "Basics/Assert.hpp"
 #include "Basics/RunTasks.hpp"
+#include "Basics/Stop.hpp"
 #include "Geometry/Bounds.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
@@ -16,6 +17,7 @@
 #include <CityGrammar/Result.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -44,7 +46,7 @@ std::vector<std::uint32_t> LotsOf(const Layout& layout, std::uint32_t district) 
 // Works out the shared walls, the neighbours' eaves and the faces of the Footprints from `first`
 // on, against all Footprints of `layout`, as PlaceDistrict says.
 void FinishFootprints(Layout& layout, std::size_t first, const BoundedRings& reach,
-                      Executor* executor) {
+                      Executor* executor, const std::atomic<bool>* stop) {
     std::vector<Footprint>& footprints = layout.mFootprints;
     // A Footprint grown by kRoundingGu with mitred corners reaches at most twice that beyond its
     // rectangle (the mitre limit in Geometry/Clipper.cpp), plus rounding. Rectangles grown by more
@@ -81,11 +83,17 @@ void FinishFootprints(Layout& layout, std::size_t first, const BoundedRings& rea
     }
     std::vector<Rings> grown(footprints.size());
     RunTasks(executor, toGrow.size(), [&](std::size_t task) {
+        if (IsStopped(stop)) {
+            return;
+        }
         grown[toGrow[task]] = GrownByRounding(footprints[toGrow[task]].mOutline);
     });
     // Each task writes only the walls of its own Footprint, and reads only the outlines of others.
     const std::span<Footprint> added = std::span(footprints).subspan(first);
     RunTasks(executor, added.size(), [&](std::size_t task) {
+        if (IsStopped(stop)) {
+            return;
+        }
         Footprint& footprint = added[task];
         const Ring& outline = footprint.mOutline;
         const std::size_t edges = outline.size();
@@ -133,7 +141,8 @@ void FinishFootprints(Layout& layout, std::size_t first, const BoundedRings& rea
 } // namespace
 
 Result<void> PlaceDistrict(Layout& layout, std::uint32_t district, std::span<const RuleFile> files,
-                           const PlacementSettings& settings, Executor* executor) noexcept {
+                           const PlacementSettings& settings, Executor* executor,
+                           const std::atomic<bool>* stop) noexcept {
     CITY_GRAMMAR_ASSERT(district < layout.mDistricts.size(), "the District exists");
     if (district >= layout.mDistricts.size()) {
         return {};
@@ -155,12 +164,19 @@ Result<void> PlaceDistrict(Layout& layout, std::uint32_t district, std::span<con
                                           district, theDistrict.mDistrictKind, theDistrict.mEra)});
     }
 
+    if (IsStopped(stop)) {
+        return Unexpected(StoppedError());
+    }
     // The land of the streets, worked out once for every Lot rather than once for each.
     const BoundedRings reach(StreetReach(layout).value_or(Rings{}));
     const std::vector<std::uint32_t> lots = LotsOf(layout, district);
     std::vector<LotPlacement> placed(lots.size());
     std::vector<std::optional<Error>> mistakes(lots.size());
     RunTasks(executor, lots.size(), [&](std::size_t task) {
+        // A stopped task skips its work: what is placed then is thrown away below.
+        if (IsStopped(stop)) {
+            return;
+        }
         const Rings& area = layout.mLots[lots[task]].mArea;
         const Rings near =
             area.empty() ? Rings{} : reach.Near(Grown(BoundsOf(area.front()), kRoundingGu));
@@ -171,6 +187,9 @@ Result<void> PlaceDistrict(Layout& layout, std::uint32_t district, std::span<con
             mistakes[task] = std::move(lot).error();
         }
     });
+    if (IsStopped(stop)) {
+        return Unexpected(StoppedError());
+    }
     for (std::optional<Error>& mistake : mistakes) {
         if (mistake.has_value()) {
             return Unexpected(std::move(*mistake));
@@ -181,7 +200,10 @@ Result<void> PlaceDistrict(Layout& layout, std::uint32_t district, std::span<con
     for (LotPlacement& lot : placed) {
         AddLotPlacement(layout, std::move(lot));
     }
-    FinishFootprints(layout, first, reach, executor);
+    FinishFootprints(layout, first, reach, executor, stop);
+    if (IsStopped(stop)) {
+        return Unexpected(StoppedError());
+    }
     return {};
 }
 

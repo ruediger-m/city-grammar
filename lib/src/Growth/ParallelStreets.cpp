@@ -2,6 +2,7 @@
 
 #include "Basics/Assert.hpp"
 #include "Basics/Logging.hpp"
+#include "Basics/Stop.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Rings.hpp"
@@ -454,7 +455,7 @@ Result<ParallelLand> GrowParallelStreets(const ParallelValues& values, std::uint
     std::optional<ParallelLand> best;
     double bestOffM = 0.0;
     for (std::size_t size = 0; size <= sizes; ++size) {
-        if (best.has_value() && stop != nullptr && stop->load(std::memory_order_relaxed)) {
+        if (best.has_value() && IsStopped(stop)) {
             break;
         }
         const double factor = kSmallestSize + (static_cast<double>(size) * kSizeStep);

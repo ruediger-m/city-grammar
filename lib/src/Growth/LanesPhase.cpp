@@ -1,6 +1,7 @@
 #include "Growth/LanesPhase.hpp"
 
 #include "Basics/Logging.hpp"
+#include "Basics/Stop.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
@@ -697,7 +698,7 @@ Result<LanesLand> GrowWithLanes(const LanesValues& values, std::uint64_t seed, s
         if (best.has_value() && size == 0) {
             break;
         }
-        if (best.has_value() && stop != nullptr && stop->load(std::memory_order_relaxed)) {
+        if (best.has_value() && IsStopped(stop)) {
             break;
         }
         const double factor = kLanesSmallestSize + (static_cast<double>(size) * kLanesSizeStep);
