@@ -2050,13 +2050,22 @@ double SumOfDrawsM(std::span<const SideDraw> draws) noexcept {
     return sumM;
 }
 
+// How long the edge is along which a grown piece of the leftover has `common`, a thin band, in
+// common with a Lot, in metres: half the band's outline. Rounding to the grid changes the band's
+// width by a good part of it, so its area would say too little about its length.
+double SharedEdgeM(const Rings& common) noexcept {
+    double outlineM = 0.0;
+    for (const Ring& ring : common) {
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            outlineM += DistanceM(ring[i], ring[(i + 1) % ring.size()]);
+        }
+    }
+    return outlineM / 2.0;
+}
+
 } // namespace
 
 bool JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const Rings& block) {
-    // The least area that the grown piece has in common with a Lot that shares an edge with it,
-    // twice, in square grid units.
-    const Int128 leastTwiceSquareGu =
-        Int128(2 * (kJoinReachGu - kRoundingGu) * MetresToGu(kLeastSharedEdgeM));
     std::vector<Rings> staying;
     for (Rings& piece : leftover) {
         const std::optional<Rings> grown = OffsetRings(piece, kJoinReachGu, OffsetJoin::Mitre);
@@ -2065,7 +2074,7 @@ bool JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const 
         }
         const Bounds bounds = BoundsOf(grown->empty() ? Ring{} : grown->front());
         // The Lots it shares an edge with, by how long, the longest first, then by their order.
-        std::vector<std::pair<Int128, std::size_t>> beside;
+        std::vector<std::pair<double, std::size_t>> beside;
         for (std::size_t lot = 0; lot < lots.size(); ++lot) {
             if (lots[lot].empty() || !Touch(bounds, BoundsOf(lots[lot].front()))) {
                 continue;
@@ -2075,16 +2084,16 @@ bool JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const 
             if (!common.has_value()) {
                 return false;
             }
-            const Int128 twiceSquareGu = TwiceSignedArea(std::span<const Ring>(*common));
-            if (!(twiceSquareGu < leastTwiceSquareGu)) {
-                beside.emplace_back(twiceSquareGu, lot);
+            const double sharedM = SharedEdgeM(*common);
+            if (sharedM >= kLeastSharedEdgeM) {
+                beside.emplace_back(sharedM, lot);
             }
         }
         std::ranges::sort(beside, [](const auto& a, const auto& b) {
             return b.first < a.first || (!(a.first < b.first) && a.second < b.second);
         });
         bool joined = false;
-        for (const auto& [twiceSquareGu, lot] : beside) {
+        for (const auto& [sharedM, lot] : beside) {
             Rings others;
             for (std::size_t other = 0; other < lots.size(); ++other) {
                 if (other != lot) {
@@ -2102,8 +2111,9 @@ bool JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const 
             if (!taken.has_value()) {
                 return false;
             }
-            std::optional<std::vector<Rings>> parts =
-                BooleanAreas(BooleanOperation::Union, *taken, {});
+            // Between other Lots, rounding leaves hairs that the grown piece reaches into. Without
+            // this, their specks would keep the piece from the Lot.
+            std::optional<std::vector<Rings>> parts = SmoothedPieces(*taken);
             if (!parts.has_value()) {
                 return false;
             }
@@ -2112,9 +2122,17 @@ bool JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const 
                 })) {
                 continue;
             }
-            Rings area = std::move(parts->front());
-            TidyArea(area);
-            lots[lot] = std::move(area);
+            // Where the piece closes the Lot round a part of another one, with a neck of only a
+            // grid unit left, SmoothedPieces fills that part in.
+            const std::optional<std::vector<Rings>> onOthers =
+                BooleanAreas(BooleanOperation::Intersection, parts->front(), others);
+            if (!onOthers.has_value()) {
+                return false;
+            }
+            if (!std::ranges::all_of(*onOthers, IsRounding)) {
+                continue;
+            }
+            lots[lot] = std::move(parts->front());
             joined = true;
             break;
         }

@@ -137,14 +137,15 @@ inline constexpr double kLeastSharedEdgeM = 0.5;
 
 /// Joins each piece of `leftover`, in order, to the Lot of `lots` with which it shares the longest
 /// edge, the first of them if two are as long, for `leftover = "join"`. All lie on `block`. The
-/// edge a piece shares with a Lot is measured as the area that the piece, grown by kJoinReachGu,
-/// has in common with the Lot, divided by kJoinReachGu - kRoundingGu, and counts from
-/// kLeastSharedEdgeM. The Lot then takes the piece so grown, cut to `block`, without what the
-/// other Lots hold, so that no two overlap. When that would leave the Lot more than one connected
-/// area, or a ring that meets itself, the Lot with the next longest edge is tried. A piece that no
-/// Lot takes stays in `leftover`, and the order of those that stay is kept. Each Lot is in the
-/// canonical form of Geometry/Rings.hpp. Returns false when Clipper2 fails, which on the grid is
-/// our bug; then `lots` and `leftover` may be changed in part.
+/// edge a piece shares with a Lot is measured as half the outline of the band that the piece, grown
+/// by kJoinReachGu, has in common with the Lot, and counts from kLeastSharedEdgeM. The Lot then
+/// takes the piece so grown, cut to `block`, without what the other Lots hold, so that no two
+/// overlap, and without the slivers that rounding to the grid leaves (IsRounding). When that would
+/// leave the Lot more than one connected area, a ring that meets itself, or land of another Lot
+/// that it closes round, the Lot with the next longest edge is tried. A piece that no Lot takes
+/// stays in `leftover`, and the order of those that stay is kept. Each Lot is in the canonical form
+/// of Geometry/Rings.hpp. Returns false when Clipper2 fails, which on the grid is our bug; then
+/// `lots` and `leftover` may be changed in part.
 [[nodiscard]] bool JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover,
                                 const Rings& block);
 

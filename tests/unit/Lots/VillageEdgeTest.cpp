@@ -836,6 +836,78 @@ TEST(VillageEdge, JoinsAPieceWithoutARingThatMeetsItself) {
     EXPECT_GE(AreaSquareM(lots[0]), 500.0 + 300.0 - 0.5);
 }
 
+// Rounding can part a piece from one Lot by a grid unit more than from another. The Lot with the
+// longer edge still takes it: 11 m at a gap of 3 grid units, not 10 m at a gap of 1.
+TEST(VillageEdge, JoinsAPieceToTheLongestEdgeWhateverTheGap) {
+    const Rings block = {RectangleM(0.0, 0.0, 21.0, 20.0)};
+    std::vector<Rings> lots = {{RectangleM(0.0, 0.0, 10.0, 10.0)},
+                               {RectangleM(10.0, 0.0, 21.0, 10.0)}};
+    const std::vector<Rings> before = lots;
+    const std::int64_t northGu = MetresToGu(10.0);
+    std::vector<Rings> leftover = {{{{.mEast = 0, .mNorth = northGu + 1},
+                                     {.mEast = MetresToGu(10.0), .mNorth = northGu + 1},
+                                     {.mEast = MetresToGu(10.0), .mNorth = northGu + 3},
+                                     {.mEast = MetresToGu(21.0), .mNorth = northGu + 3},
+                                     AtM(21.0, 20.0),
+                                     AtM(0.0, 20.0)}}};
+    ASSERT_TRUE(JoinLeftover(lots, leftover, block));
+    EXPECT_TRUE(leftover.empty());
+    EXPECT_EQ(lots[0], before[0]);
+    EXPECT_TRUE(IsOneSimpleArea(lots[1]));
+    EXPECT_NEAR(AreaSquareM(lots[1]), 110.0 + 210.0, 0.2);
+}
+
+// Between two other Lots, a hair 2 grid units wide starts a little south of the piece. The piece,
+// grown, reaches into it, which leaves a speck of land apart from the Lot with the longest edge.
+// That is only rounding, so this Lot still takes the piece.
+TEST(VillageEdge, JoinsAPieceWhereRoundingLeavesASpeckBetweenOtherLots) {
+    const Rings block = {RectangleM(0.0, 0.0, 30.0, 20.0)};
+    const std::int64_t eastGu = MetresToGu(22.0);
+    const std::int64_t northGu = MetresToGu(10.0);
+    const Ring besideTheHair = {{.mEast = eastGu + 2, .mNorth = 0},
+                                AtM(30.0, 0.0),
+                                AtM(30.0, 10.0),
+                                {.mEast = eastGu, .mNorth = northGu},
+                                {.mEast = eastGu, .mNorth = northGu - 4},
+                                {.mEast = eastGu + 2, .mNorth = northGu - 4}};
+    std::vector<Rings> lots = {
+        {RectangleM(0.0, 0.0, 14.0, 10.0)}, {RectangleM(14.0, 0.0, 22.0, 10.0)}, {besideTheHair}};
+    const std::vector<Rings> before = lots;
+    std::vector<Rings> leftover = {
+        {{{.mEast = 0, .mNorth = northGu + CityGrammar::Detail::kRoundingGu},
+          {.mEast = MetresToGu(30.0), .mNorth = northGu + CityGrammar::Detail::kRoundingGu},
+          AtM(30.0, 20.0),
+          AtM(0.0, 20.0)}}};
+    ASSERT_TRUE(JoinLeftover(lots, leftover, block));
+    EXPECT_TRUE(leftover.empty());
+    EXPECT_TRUE(IsOneSimpleArea(lots[0]));
+    EXPECT_NEAR(AreaSquareM(lots[0]), 140.0 + 300.0, 0.2);
+    EXPECT_EQ(lots[1], before[1]);
+    EXPECT_EQ(lots[2], before[2]);
+}
+
+// The piece would close the second Lot round a part of the first, whose neck there is only about a
+// grid unit wide, and swallow that part. The first can't take the piece in one area either, so it
+// stays green, and both Lots stay as they were.
+TEST(VillageEdge, LeavesAPieceGreenThatWouldCloseALotRoundAnother) {
+    const Rings block = {RectangleM(-1.0, -1.0, 40.0, 40.0)};
+    std::vector<Rings> lots = {{{{21504, 2048}, {19258, 24458}, {24347, 25930}, {11923, 22338}}},
+                               {{{20480, 0},
+                                 {35840, 20480},
+                                 {19258, 24457},
+                                 {21504, 2048},
+                                 {11923, 22338},
+                                 {19248, 24464},
+                                 {7168, 25600}}}};
+    const std::vector<Rings> lotsBefore = lots;
+    std::vector<Rings> leftover = {
+        {{{19257, 24460}, {24320, 25984}, {7040, 25856}, {19257, 24461}}}};
+    const std::vector<Rings> leftoverBefore = leftover;
+    ASSERT_TRUE(JoinLeftover(lots, leftover, block));
+    EXPECT_EQ(lots, lotsBefore);
+    EXPECT_EQ(leftover, leftoverBefore);
+}
+
 // ---- Placement and Plans
 
 namespace {
