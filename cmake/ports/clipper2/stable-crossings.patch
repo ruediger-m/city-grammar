@@ -1,0 +1,11 @@
+--- a/CPP/Clipper2Lib/src/clipper.engine.cpp
++++ b/CPP/Clipper2Lib/src/clipper.engine.cpp
+@@ -2453,7 +2453,7 @@
+     //crucial that intersections only occur between adjacent edges.
+ 
+     //First we do a quicksort so intersections proceed in a bottom up order ...
+-    std::sort(intersect_nodes_.begin(), intersect_nodes_.end(), IntersectListSort);
++    std::stable_sort(intersect_nodes_.begin(), intersect_nodes_.end(), IntersectListSort);
+     //Now as we process these intersections, we must sometimes adjust the order
+     //to ensure that intersecting edges are always adjacent ...
+ 
