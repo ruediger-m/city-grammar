@@ -2,6 +2,7 @@
 
 #include "Basics/Assert.hpp"
 #include "Basics/Hash.hpp"
+#include "Geometry/Bounds.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
@@ -295,6 +296,43 @@ std::optional<Line> MakeLine(const LineSketch& sketch, const GridPoint& centre, 
     return line;
 }
 
+} // namespace
+
+std::optional<bool> LandTouches(std::span<const Ring> land, std::span<const Ring> keepOut) {
+    const std::optional<Rings> overlap = Boolean(BooleanOperation::Intersection, land, keepOut);
+    if (!overlap.has_value()) {
+        return std::nullopt;
+    }
+    if (!overlap->empty()) {
+        return true;
+    }
+    // Clipper2 leaves out an intersection without area, so edges that only meet are found here.
+    for (const Ring& a : land) {
+        const Bounds aBounds = BoundsOf(a);
+        for (const Ring& b : keepOut) {
+            if (!Touch(aBounds, BoundsOf(b))) {
+                continue;
+            }
+            for (std::size_t i = 0; i < a.size(); ++i) {
+                const GridPoint& p = a[i];
+                const GridPoint& q = a[(i + 1) % a.size()];
+                const Bounds pq = BoundsOf(std::array{p, q});
+                for (std::size_t j = 0; j < b.size(); ++j) {
+                    const GridPoint& r = b[j];
+                    const GridPoint& s = b[(j + 1) % b.size()];
+                    if (Touch(pq, BoundsOf(std::array{r, s})) &&
+                        IntersectSegments(p, q, r, s).mContact != SegmentContact::None) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+
+namespace {
+
 // The line of `sketch`, moved outwards from `distanceM` until its land doesn't touch `keepOut`.
 Result<Line> PlaceLine(const LineSketch& sketch, const GridPoint& centre, double distanceM,
                        std::span<const Ring> keepOut) {
@@ -307,12 +345,11 @@ Result<Line> PlaceLine(const LineSketch& sketch, const GridPoint& centre, double
         if (keepOut.empty()) {
             return std::move(*line);
         }
-        const std::optional<Rings> touch =
-            Boolean(BooleanOperation::Intersection, line->mLand, keepOut);
+        const std::optional<bool> touch = LandTouches(line->mLand, keepOut);
         if (!touch.has_value()) {
             return Mistake("Clipper2 failed to lay out the river or the railway.");
         }
-        if (touch->empty()) {
+        if (!*touch) {
             line->mMovedOutM = movedM;
             return std::move(*line);
         }

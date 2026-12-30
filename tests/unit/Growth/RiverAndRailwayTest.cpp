@@ -36,6 +36,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -54,6 +55,7 @@ using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GrowFirstPhase;
 using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::Hash;
+using CityGrammar::Detail::LandTouches;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayRiverAndRailway;
 using CityGrammar::Detail::Line;
@@ -326,10 +328,9 @@ void CheckLine(const Line& line, const LinesInput& input, Counts& counts) {
     EXPECT_TRUE(line.mCentreOnLeft);
     ASSERT_EQ(line.mLand.size(), 1U) << "the land has holes or several parts";
     if (!input.mKeepOut.empty()) {
-        const std::optional<Rings> touch =
-            Boolean(BooleanOperation::Intersection, line.mLand, input.mKeepOut);
+        const std::optional<bool> touch = LandTouches(line.mLand, input.mKeepOut);
         ASSERT_TRUE(touch.has_value());
-        EXPECT_TRUE(touch->empty()) << "the land touches the land to keep out of";
+        EXPECT_FALSE(*touch) << "the land touches the land to keep out of";
     }
     if (line.mKind != CityGrammar::Detail::LineKind::River) {
         EXPECT_TRUE(line.mWater.empty());
@@ -646,6 +647,23 @@ TEST(RiverAndRailway, TheRailwayTurnsToTheMiddleBetweenTwoMainStreets) {
     EXPECT_NEAR(lines->mRailway->mSide.mNorth, -0.5, 1e-12);
 }
 
+TEST(RiverAndRailway, LandTouchesWhenItOverlapsOrOnlyMeetsAnEdgeOrACorner) {
+    const Ring square = SquareAround({}, 10.0);
+    const std::span<const Ring> land(&square, 1);
+    const std::int64_t sideGu = MetresToGu(20.0);
+    // Overlapping, sharing an edge, sharing a corner, and one grid unit apart.
+    for (const auto& [east, north, touches] :
+         {std::tuple{sideGu / 2, std::int64_t{0}, true}, std::tuple{sideGu, std::int64_t{0}, true},
+          std::tuple{sideGu, sideGu, true}, std::tuple{sideGu + 1, std::int64_t{0}, false},
+          std::tuple{sideGu + 1, sideGu + 1, false}}) {
+        SCOPED_TRACE(std::format("{}, {}", east, north));
+        const Ring other = SquareAround({.mEast = east, .mNorth = north}, 10.0);
+        const std::optional<bool> touch = LandTouches(land, std::span<const Ring>(&other, 1));
+        ASSERT_TRUE(touch.has_value());
+        EXPECT_EQ(*touch, touches);
+    }
+}
+
 TEST(RiverAndRailway, ALineMovesOutwardsWhenTheCentreIsInItsWay) {
     // Land of 400 m round the Centre: the river of a Borough, 280 m away, moves out.
     const Rings keepOut = {SquareAround({}, 400.0)};
@@ -658,20 +676,18 @@ TEST(RiverAndRailway, ALineMovesOutwardsWhenTheCentreIsInItsWay) {
         EXPECT_GT(river.mMovedOutM, 0.0);
         EXPECT_EQ(river.mDistanceM, 280.0 + river.mMovedOutM);
         EXPECT_EQ(std::fmod(river.mMovedOutM, 5.0), 0.0);
-        const std::optional<Rings> touch =
-            Boolean(BooleanOperation::Intersection, river.mLand, keepOut);
+        const std::optional<bool> touch = LandTouches(river.mLand, keepOut);
         ASSERT_TRUE(touch.has_value());
-        EXPECT_TRUE(touch->empty());
+        EXPECT_FALSE(*touch);
         // One step less, and its land would touch the land to keep out of.
         const Result<RiverAndRailway> nearer =
             LayRiverAndRailway({.mSeed = seed,
                                 .mBorough = true,
                                 .mRiver = RiverWish{.mDistanceM = river.mDistanceM - 5.0}});
         ASSERT_TRUE(nearer.has_value());
-        const std::optional<Rings> nearerTouch =
-            Boolean(BooleanOperation::Intersection, nearer->mRiver->mLand, keepOut);
+        const std::optional<bool> nearerTouch = LandTouches(nearer->mRiver->mLand, keepOut);
         ASSERT_TRUE(nearerTouch.has_value());
-        EXPECT_FALSE(nearerTouch->empty());
+        EXPECT_TRUE(*nearerTouch);
         ++moved;
     }
     EXPECT_EQ(moved, kSeedsOfOneCase);

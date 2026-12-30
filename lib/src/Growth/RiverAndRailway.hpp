@@ -206,6 +206,12 @@ struct RiverAndRailway {
     std::vector<GridPoint> mCrossings = {};
 };
 
+/// Whether `land` touches `keepOut`: they overlap, or an edge of one meets an edge of the other,
+/// decided exactly. Returns std::nullopt when Clipper2 fails, which on the grid is our bug.
+/// Precondition: both are in canonical form and lie within the grid limit.
+[[nodiscard]] std::optional<bool> LandTouches(std::span<const Ring> land,
+                                              std::span<const Ring> keepOut);
+
 /// Works out the course of the river and the railway of `input`, each if it is there:
 /// - The side: the river's middle lies in the direction of its side, or one picked by chance,
 ///   turned by chance by up to kRiverTurnTangent. The railway's side is the given one, else the
@@ -226,7 +232,8 @@ struct RiverAndRailway {
 ///   by kRiverLandThinM or kRailwayLandThinM for the line of its land.
 /// - The land: the line of the land widened by LineValues::mHalfLandM on each side, with mitred
 ///   corners and flat ends; the water, the centre line widened by half the width of the water.
-/// - When its land would touch `mKeepOut`, the line moves outwards in steps of kMoveOutStepM.
+/// - When its land would touch `mKeepOut`, by LandTouches, the line moves outwards in steps of
+/// kMoveOutStepM.
 ///
 /// Returns ErrorCode::OutOfRange when a given distance isn't from kLeastDistanceM to
 /// kMostDistanceM, a given width from kLeastWaterWidthM to kMostWaterWidthM, or a line would
