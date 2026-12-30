@@ -117,6 +117,7 @@ add_executable(
     unit/Placement/JoinLandTest.cpp
     unit/Placement/LotFrameTest.cpp
     unit/Placement/LotPlaceTest.cpp
+    unit/Placement/PieceLayoutsTest.cpp
     unit/Placement/PlacementChecks.hpp
     unit/Placement/PlacementCutSizesTest.cpp
     unit/Placement/PlacementTest.cpp
