@@ -115,6 +115,8 @@ target_sources(
         src/Layout/StreetLand.hpp
         src/Lots/Lots.cpp
         src/Lots/Lots.hpp
+        src/Objects/GroundObjects.cpp
+        src/Objects/GroundObjects.hpp
         src/Placement/DistrictPlacement.cpp
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp

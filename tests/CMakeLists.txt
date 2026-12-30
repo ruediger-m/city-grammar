@@ -90,6 +90,11 @@ add_executable(
     unit/Lots/LotsTest.cpp
     unit/Lots/StripsTest.cpp
     unit/Lots/VillageEdgeTest.cpp
+    unit/Objects/GroundChecks.hpp
+    unit/Objects/GroundChecksTest.cpp
+    unit/Objects/GroundLayouts.hpp
+    unit/Objects/GroundObjectsTest.cpp
+    unit/Objects/GroundOfLayoutsTest.cpp
     unit/OriginValuesTest.cpp
     unit/Placement/BentNetPlacementTest.cpp
     unit/Placement/ContemporaryPlacementTest.cpp
@@ -262,6 +267,20 @@ add_executable(
 target_include_directories(city-grammar-whole-buildings-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-whole-buildings-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-whole-buildings-glb)
+
+# Writes everything of a whole Layout that isn't a building into one GLB file: the ground, the walls
+# on open land and the trees of one of the four Settlements, or of a bent net of a District Kind of
+# the other two Eras, to look at by hand. With `pictures` it draws them from above and from a street
+# as PNG files, and with `stats` it says how many triangles they have and how long they take. Not a
+# test: city-grammar-ground-of-layout-glb <file.glb> [<settlement>] [pictures <beginning>] [stats].
+add_executable(
+    city-grammar-ground-of-layout-glb tools/GroundOfLayoutGlb.cpp tools/FacadeTools.hpp
+        tools/LayoutPictures.hpp unit/SpaceVectors.hpp unit/Objects/GroundLayouts.hpp
+        unit/Blocks/BentNet.hpp
+)
+target_include_directories(city-grammar-ground-of-layout-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-ground-of-layout-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-ground-of-layout-glb)
 
 # Writes the churches of the tests, each with each top, and a town hall with its turret into one
 # GLB file, to look at by hand, and with `pictures` draws them from the front and the side as PNG
