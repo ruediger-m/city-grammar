@@ -1,0 +1,259 @@
+#pragma once
+
+#include "Geometry/Grid.hpp"
+#include "Growth/Directions.hpp"
+
+#include <CityGrammar/Result.hpp>
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+// The course of the river and of the railway: where each lies as seen from the Centre, how it
+// bends, the land it takes, and what lies behind it. The lines are sketched in metres, with
+// doubles, and rounded to the grid once they are laid out (ADR 0009). Every random value comes
+// from Hash(seed, StreamId::RiverAndRailway, line, LineRoll, ...) (ADR 0001), so that giving the
+// width of the river moves none of its points, and switching the railway on doesn't move the river.
+
+namespace CityGrammar::Detail {
+
+/// The points of a line are this far apart, in metres, along the river and along the railway.
+inline constexpr double kRiverPointsApartM = 270.0;
+inline constexpr double kRailwayPointsApartM = 700.0;
+
+/// The points of a line reach at least this far from the Centre on both sides, in metres.
+inline constexpr double kLineReachM = 4600.0;
+
+/// How far each point is moved by chance towards the Centre or away from it, at most, in metres.
+inline constexpr double kRiverBendM = 38.0;
+inline constexpr double kRailwayBendM = 26.0;
+
+/// How often the corners of a line are cut off, each time at a quarter of both sides.
+inline constexpr int kLineSmoothings = 3;
+
+/// The tolerances of thinning a line, in metres (ADR 0009): a point that lies closer than this to
+/// the straight line between the points kept around it is left out. kCentreLineThinM for the
+/// centre line, the others for the line the edge of the land follows, so that the Blocks there get
+/// long straight sides.
+inline constexpr double kCentreLineThinM = 0.4;
+inline constexpr double kRiverLandThinM = 7.0;
+inline constexpr double kRailwayLandThinM = 3.0;
+
+/// The tangent of the most the river is turned by chance from its side, about 14 degrees.
+inline constexpr double kRiverTurnTangent = 0.25;
+
+/// The railway tries this many turns from its side, from a fixed table, evenly from about 45
+/// degrees clockwise to about 45 counter-clockwise.
+inline constexpr int kRailwayTurns = 13;
+
+/// A turn of the railway counts its angle to the nearest Main Street by its sine, up to this, the
+/// sine of 30 degrees, less kRailwayTurnStepCost for each step away from the middle.
+inline constexpr double kRailwayClearSine = 0.5;
+inline constexpr double kRailwayTurnStepCost = 0.02;
+
+/// A line whose land would touch the land to keep out of moves outwards in steps of this, in
+/// metres, and at most kMostMovedOutM.
+inline constexpr double kMoveOutStepM = 5.0;
+inline constexpr double kMostMovedOutM = 4600.0;
+
+/// The distance from the Centre to the middle of a line, in metres: given, from kLeastDistanceM to
+/// kMostDistanceM, or the default.
+inline constexpr double kLeastDistanceM = 150.0;
+inline constexpr double kMostDistanceM = 1500.0;
+inline constexpr double kRiverDistanceWithoutPhaseM = 200.0;
+inline constexpr double kRiverDistanceInBoroughM = 280.0;
+inline constexpr double kRailwayDistanceM = 430.0;
+inline constexpr double kRailwayDistanceInBoroughM = 330.0;
+
+/// Outside a Borough, the river's land starts this share of the way from the Centre to the edge
+/// of the first Phase, in its direction.
+inline constexpr double kRiverLandStartShare = 0.8;
+
+/// The width of the water, in metres: given, from kLeastWaterWidthM to kMostWaterWidthM, or the
+/// default.
+inline constexpr double kLeastWaterWidthM = 8.0;
+inline constexpr double kMostWaterWidthM = 100.0;
+inline constexpr double kWaterWidthM = 45.0;
+inline constexpr double kWaterWidthInBoroughM = 50.0;
+
+/// Parts that a cut by the lines leaves smaller than this, in square metres, are left out.
+inline constexpr double kLeastPartSquareM = 1000.0;
+
+/// How far beyond the ends of a line the land behind it reaches, in metres, away from the Centre.
+inline constexpr double kBehindReachM = 6000.0;
+
+/// One of the two lines.
+enum class LineKind : std::uint8_t {
+    River,
+    Railway,
+};
+
+/// The question a random value of a line answers: a coordinate of
+/// Hash(seed, StreamId::RiverAndRailway, LineKind, LineRoll, ...).
+enum class LineRoll : std::uint8_t {
+    /// Its side, when none is given.
+    Side,
+    /// How far the river is turned from its side.
+    Turn,
+    /// How far one point is moved towards the Centre or away from it, keyed by the point's number.
+    Bend,
+};
+
+/// A side of the Centre.
+enum class CompassSide : std::uint8_t {
+    North,
+    East,
+    South,
+    West,
+};
+
+/// What is given for the river: each value, or none to let Growth choose.
+struct RiverWish {
+    std::optional<CompassSide> mSide = std::nullopt;
+    /// From the Centre to the middle of the river, in metres.
+    std::optional<double> mDistanceM = std::nullopt;
+    /// The width of the water, in metres.
+    std::optional<double> mWidthM = std::nullopt;
+};
+
+/// What is given for the railway: each value, or none to let Growth choose.
+struct RailwayWish {
+    std::optional<CompassSide> mSide = std::nullopt;
+    /// From the Centre to the middle of the railway, in metres.
+    std::optional<double> mDistanceM = std::nullopt;
+};
+
+/// What the course of the river and the railway is worked out from.
+struct LinesInput {
+    std::uint64_t mSeed = 0;
+    /// The Centre of the Settlement.
+    GridPoint mCentre = {};
+    /// Whether the Settlement is a Borough.
+    bool mBorough = false;
+    /// The river, if there is one.
+    std::optional<RiverWish> mRiver = std::nullopt;
+    /// The railway, if there is one.
+    std::optional<RailwayWish> mRailway = std::nullopt;
+    /// The outline of the first Phase; empty for a Settlement that doesn't start in the
+    /// Pre-industrial Era.
+    Rings mFirstPhase = {};
+    /// The directions in which the Main Streets of the first Phase leave; empty for a Settlement
+    /// that doesn't start in the Pre-industrial Era.
+    std::vector<Direction> mMainStreets = {};
+    /// Land that the lines have to keep out of, such as that of the Centre, in canonical form.
+    Rings mKeepOut = {};
+};
+
+/// The values of a line that Growth needs later, in metres.
+struct LineValues {
+    /// The width of the water; 0 for the railway.
+    double mWaterWidthM = 0.0;
+    /// The Bank, from the water to the Blocks; 0 for the railway.
+    double mBankM = 0.0;
+    /// How much of the Bank is a street; 0 for the railway.
+    double mBankStreetM = 0.0;
+    /// From the middle of the line to the Blocks.
+    double mHalfLandM = 0.0;
+    /// How much further away the land behind the line counts: the far bank, or behind the railway.
+    double mFurtherBehindM = 0.0;
+    /// The least distance between two bridges, or between two crossings of the railway.
+    double mLeastBetweenCrossingsM = 0.0;
+};
+
+/// The values of section 3 of the river's land: in a Borough or not, for the width of the water,
+/// in metres. Outside a Borough, the far bank and the distance between bridges follow the width,
+/// on straight lines between 12, 45 and 90 m, and stay as they are beyond them.
+[[nodiscard]] LineValues RiverValues(bool borough, double waterWidthM) noexcept;
+
+/// The values of the railway's land, in a Borough or not.
+[[nodiscard]] LineValues RailwayValues(bool borough) noexcept;
+
+/// The course of one line and the land it takes.
+struct Line {
+    LineKind mKind = LineKind::River;
+    /// The direction from the Centre in which its middle lies.
+    Direction mSide = {};
+    /// From the Centre to its middle, in metres, after it moved outwards.
+    double mDistanceM = 0.0;
+    /// How far it moved outwards because its land touched the land to keep out of, in metres.
+    double mMovedOutM = 0.0;
+    /// Its centre line, at least two points, without two the same one after the other. It runs so
+    /// that the Centre lies on its left.
+    Path mCentreLine = {};
+    /// The coarser line that the edge of its land follows, the same way round.
+    Path mLandLine = {};
+    /// Its width, in metres: that of the water for the river, that of its land for the railway.
+    double mWidthM = 0.0;
+    /// The water, for the river; empty for the railway. Its edges have sharp corners.
+    Rings mWater = {};
+    /// The land it takes, the water and the Bank or the railway's land, in canonical form.
+    Rings mLand = {};
+    /// Whether the Centre lies on the left of its centre line, by the segment nearest it.
+    bool mCentreOnLeft = true;
+    /// Its values for later.
+    LineValues mValues = {};
+};
+
+/// The course of the river and the railway.
+struct RiverAndRailway {
+    std::optional<Line> mRiver = std::nullopt;
+    std::optional<Line> mRailway = std::nullopt;
+    /// Where the centre lines of the river and the railway cross or touch, in order along the
+    /// river; empty when they don't, or when one is missing.
+    std::vector<GridPoint> mCrossings = {};
+};
+
+/// Works out the course of the river and the railway of `input`, each if it is there:
+/// - The side: the river's middle lies in the direction of its side, or one picked by chance,
+///   turned by chance by up to kRiverTurnTangent. The railway's side is the given one, else the
+///   opposite of the river's direction, else one by chance. From there it takes the best of
+///   kRailwayTurns turns: the one with the largest angle to the nearest Main Street, counted by its
+///   sine up to kRailwayClearSine, less kRailwayTurnStepCost for each step from the middle, the
+///   clockwise one first when two are as good. A turn whose centre line would cross the river's
+///   more than once, as one nearly along the river can by its bends, gives way to the next best;
+///   when every turn does, the best is taken.
+/// - The distance from the Centre to its middle: the given one, or for the river in a Borough
+///   kRiverDistanceInBoroughM, else where its land starts kRiverLandStartShare of the way to the
+///   farthest point of the first Phase in its direction, or kRiverDistanceWithoutPhaseM without a
+///   first Phase; for the railway kRailwayDistanceInBoroughM or kRailwayDistanceM.
+/// - The points: one every kRiverPointsApartM or kRailwayPointsApartM, at right angles to its
+///   direction, out to at least kLineReachM on both sides, each but the middle one moved by chance
+///   towards the Centre or away by up to kRiverBendM or kRailwayBendM. The corners are cut off
+///   kLineSmoothings times, and the result thinned by kCentreLineThinM for the centre line and
+///   by kRiverLandThinM or kRailwayLandThinM for the line of its land.
+/// - The land: the line of the land widened by LineValues::mHalfLandM on each side, with mitred
+///   corners and flat ends; the water, the centre line widened by half the width of the water.
+/// - When its land would touch `mKeepOut`, the line moves outwards in steps of kMoveOutStepM.
+///
+/// Returns ErrorCode::OutOfRange when a given distance isn't from kLeastDistanceM to
+/// kMostDistanceM, a given width from kLeastWaterWidthM to kMostWaterWidthM, or a line would
+/// have to move outwards by more than kMostMovedOutM; and when Clipper2 fails, which on the grid
+/// is our bug. Precondition: every point of the lines and the land behind them, which reaches
+/// about 13 km from the Centre, lies within the grid limit.
+[[nodiscard]] Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept;
+
+/// A part of an area that the river and the railway cut it into.
+struct PartBehind {
+    /// The part: one outer ring, then any holes, in canonical form.
+    Rings mArea = {};
+    /// Whether it lies on the far side of the river, as seen from the Centre.
+    bool mBehindRiver = false;
+    /// Whether it lies on the far side of the railway, as seen from the Centre.
+    bool mBehindRailway = false;
+    /// How many metres further away it counts: the sum of LineValues::mFurtherBehindM of the lines
+    /// it lies behind.
+    double mFurtherM = 0.0;
+};
+
+/// The parts that the lines of `lines` cut `area` into, without their land. A part lies behind a
+/// line when it is on the far side of it, as seen from the Centre, and within kBehindReachM of its
+/// ends; so the cut holds for an area within about kLineReachM of the Centre. Parts smaller than
+/// kLeastPartSquareM are left out. The parts are in front of both lines first, then behind the
+/// river, behind the railway and behind both, each sorted as BooleanAreas sorts them. Returns
+/// std::nullopt when Clipper2 fails, which on the grid is our bug. Precondition: `area` is in
+/// canonical form and lies within the grid limit.
+[[nodiscard]] std::optional<std::vector<PartBehind>>
+CutByLines(const RiverAndRailway& lines, std::span<const Ring> area) noexcept;
+
+} // namespace CityGrammar::Detail
