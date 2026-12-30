@@ -259,7 +259,7 @@ std::optional<TreeSite> SiteOf(AmenityKind amenity) {
 void FurnishAmenityLand(Layout& layout, std::uint32_t district, std::uint64_t seed) {
     CITY_GRAMMAR_ASSERT(district < layout.mDistricts.size(), "the District exists");
     // When Clipper2 fails, which on the grid is our bug, nothing is added.
-    const std::optional<Rings> streetLand = StreetLand(layout.mStreets);
+    const std::optional<Rings> streetLand = StreetLandOf(layout);
     if (!streetLand.has_value()) {
         return;
     }

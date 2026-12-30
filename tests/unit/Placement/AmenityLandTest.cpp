@@ -276,6 +276,53 @@ TEST(AmenityLand, PlantsNoTreeOnAFootprintTheLandOfTheStreetsOrAFootpath) {
     }
 }
 
+TEST(AmenityLand, PlantsNoTreeInTheWaterOrWithinThreeMetresOfIt) {
+    // The ticket doesn't name the water. These trees keep as far from it as those of PlantTrees.
+    const Ring pond = RectangleM(120, 10, 150, 30);
+    const auto nearPond = [&](const Tree& tree) {
+        if (Locate(pond, tree.mPlace) != RingSide::Outside) {
+            return true;
+        }
+        for (std::size_t i = 0; i < pond.size(); ++i) {
+            if (PointNearerSegment(tree.mPlace, pond[i], pond[(i + 1) % pond.size()],
+                                   MetresToGu(3.0))) {
+                return true;
+            }
+        }
+        return false;
+    };
+    Layout without = AmenityBlocks();
+    FurnishAmenityLand(without, 0, kSeed);
+    // Without the pond, trees of the park stand there.
+    ASSERT_TRUE(std::ranges::any_of(without.mTrees, nearPond));
+    Layout layout = AmenityBlocks();
+    layout.mWater.push_back({pond});
+    FurnishAmenityLand(layout, 0, kSeed);
+    // Those trees are missing, and every other stands as before.
+    std::vector<Tree> expected = without.mTrees;
+    std::erase_if(expected, nearPond);
+    EXPECT_FALSE(expected.empty());
+    EXPECT_EQ(layout.mTrees, expected);
+}
+
+TEST(AmenityLand, PlantsNoTreeOnCornerLandWhichBelongsToTheStreets) {
+    const Ring corner = RectangleM(120, 10, 150, 30);
+    const auto onCorner = [&](const Tree& tree) {
+        return Locate(corner, tree.mPlace) != RingSide::Outside;
+    };
+    Layout without = AmenityBlocks();
+    FurnishAmenityLand(without, 0, kSeed);
+    ASSERT_TRUE(std::ranges::any_of(without.mTrees, onCorner));
+    Layout layout = AmenityBlocks();
+    layout.mCornerLand.push_back(
+        {.mKind = CityGrammar::Detail::CornerLandKind::CutOff, .mArea = {corner}});
+    FurnishAmenityLand(layout, 0, kSeed);
+    std::vector<Tree> expected = without.mTrees;
+    std::erase_if(expected, onCorner);
+    EXPECT_FALSE(expected.empty());
+    EXPECT_EQ(layout.mTrees, expected);
+}
+
 TEST(AmenityLand, LeavesALayoutWithoutMistakes) {
     Layout layout = AmenityBlocks();
     PlacementChecks::WritePlan(layout, CITY_GRAMMAR_TEST_OUTPUT "/amenity-land-before.png");
