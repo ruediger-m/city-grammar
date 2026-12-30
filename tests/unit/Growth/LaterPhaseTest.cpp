@@ -296,30 +296,53 @@ TEST(PhaseOutline, LetsTheLandBetweenAMainStreetAndItsForkWaitForASideNextToIt) 
     const Layout layout = CircleLayout(std::array<std::size_t, 4>{0, 8, 12, 18}, {},
                                        std::array<std::size_t, 2>{2, 6});
     std::size_t checked = 0;
-    for (std::uint64_t seed = 1; seed <= 24; ++seed) {
-        SCOPED_TRACE(seed);
-        const LaterPhases::Later later =
-            LaterPhases::GrowLater(layout, seed, 3.0 * kHectare, kBlockOutline);
-        ASSERT_TRUE(later.mOutline.has_value()) << later.mOutline.error().mMessage;
-        const std::vector<LaterMainStreet>& streets = later.mMainStreets.mStreets;
-        const std::size_t count = streets.size();
-        const auto isForkLand = [&](std::size_t side) {
-            const std::size_t next = (side + 1) % count;
-            return streets[side].mForkOf == next || streets[next].mForkOf == side;
-        };
-        const std::size_t first = later.mOutline->mSides.front();
-        EXPECT_FALSE(isForkLand(first));
-        // The first side lies in a notch, as the fork's land beside it does.
-        const Direction middle =
-            MiddleOf(streets[first].mAtReach, streets[(first + 1) % count].mAtReach);
-        EXPECT_LT(CityGrammar::Detail::RayOutM({}, middle, later.mMainStreets.mOldEdge), 70.0);
-        if (std::ranges::any_of(later.mOutline->mSides, isForkLand)) {
-            // Taken only after a side next to it.
-            EXPECT_GE(later.mOutline->mSides.size(), 2U);
+    std::size_t forkLands = 0;
+    for (const double hectares : {3.0, 8.0}) {
+        for (std::uint64_t seed = 1; seed <= 24; ++seed) {
+            SCOPED_TRACE(std::format("{} ha, seed {}", hectares, seed));
+            const LaterPhases::Later later =
+                LaterPhases::GrowLater(layout, seed, hectares * kHectare, kBlockOutline);
+            ASSERT_TRUE(later.mOutline.has_value()) << later.mOutline.error().mMessage;
+            const std::vector<LaterMainStreet>& streets = later.mMainStreets.mStreets;
+            const std::size_t count = streets.size();
+            const auto isForkLand = [&](std::size_t side) {
+                const std::size_t next = (side + 1) % count;
+                return streets[side].mForkOf == next || streets[next].mForkOf == side;
+            };
+            if (later.mOutline->mIsFullRing) {
+                ++checked;
+                continue;
+            }
+            const std::size_t first = later.mOutline->mSides.front();
+            EXPECT_FALSE(isForkLand(first));
+            if (hectares == 3.0) {
+                // The first side lies in a notch, as the fork's land beside it does.
+                const Direction middle =
+                    MiddleOf(streets[first].mAtReach, streets[(first + 1) % count].mAtReach);
+                EXPECT_LT(CityGrammar::Detail::RayOutM({}, middle, later.mMainStreets.mOldEdge),
+                          70.0);
+            }
+            // The fork's land is taken only after a side next to it, so that the Phase is never an
+            // island.
+            const std::vector<std::size_t>& sides = later.mOutline->mSides;
+            for (std::size_t k = 0; k < sides.size(); ++k) {
+                if (!isForkLand(sides[k])) {
+                    continue;
+                }
+                ++forkLands;
+                const auto takenBefore = [&](std::size_t side) {
+                    return std::find(sides.begin(), sides.begin() + static_cast<std::ptrdiff_t>(k),
+                                     side) != sides.begin() + static_cast<std::ptrdiff_t>(k);
+                };
+                EXPECT_TRUE(takenBefore((sides[k] + count - 1) % count) ||
+                            takenBefore((sides[k] + 1) % count));
+            }
+            ++checked;
         }
-        ++checked;
     }
-    EXPECT_EQ(checked, 24U);
+    EXPECT_EQ(checked, 48U);
+    // The fork's land was taken in some of the cases, so the check ran.
+    EXPECT_GE(forkLands, 1U);
 }
 
 // ---- First Phases of Make a Settlement
