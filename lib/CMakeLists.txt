@@ -198,6 +198,7 @@ target_sources(
         src/Rules/Notation.hpp
         src/Rules/RuleFile.cpp
         src/Rules/RuleFile.hpp
+        src/Rules/RuleFileContents.cpp
         src/Rules/Sliders.cpp
         src/Rules/Sliders.hpp
         src/Rules/Suggestion.cpp
@@ -214,6 +215,7 @@ target_sources(
         src/Settlement/MakeSettlement.cpp
         src/Settlement/Settlement.cpp
         src/Settlement/SettlementAccess.hpp
+        src/Settlement/WhatIsHere.cpp
         src/SettlementFile/ReadSettlementFile.cpp
         src/SettlementFile/SettlementFile.cpp
         src/SettlementFile/SettlementFileText.hpp
@@ -233,6 +235,8 @@ target_sources(
             include/CityGrammar/Settlement.hpp
             include/CityGrammar/SettlementFile.hpp
             include/CityGrammar/SettlementSettings.hpp
+            include/CityGrammar/Sliders.hpp
+            include/CityGrammar/WhatIsHere.hpp
 )
 # The Rule Files in rules/, built into the library as text for BuiltInRuleFiles(). A new file is
 # found when CMake configures again, which the build does by itself, and a changed one rewrites the

@@ -164,9 +164,12 @@ add_executable(
     unit/Rules/Utf8Test.cpp
     unit/Settlement/AmenitiesTest.cpp
     unit/Settlement/ExampleSettlementsTest.cpp
+    unit/Settlement/HostQuestionsTest.cpp
+    unit/Settlement/HostSettlements.hpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/Settlement/SettlementList.hpp
     unit/Settlement/SettlementListTest.cpp
+    unit/Settlement/WhatIsHereAgreesTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
     unit/SpaceVectors.hpp
     unit/SvgTest.cpp
