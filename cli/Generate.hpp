@@ -14,12 +14,19 @@ namespace CityGrammar::Cli {
 
 /// What the command `generate` was asked for, as the arguments spell it.
 struct GenerateOptions {
+    /// The Era of the one Phase of --era, or empty.
     std::string mEra;
+    /// How many Main Buildings the one Phase of --main-buildings asks for, or none.
     std::optional<std::int64_t> mMainBuildings;
+    /// The text of each --phase, as "Era:Main Buildings[:District Kind[:Rank]]", oldest first.
     std::vector<std::string> mPhases;
+    /// The seed that every random value comes from.
     std::uint64_t mSeed = 0;
+    /// Whether the Settlement is a Borough.
     bool mBorough = false;
+    /// The Rule File to use in place of the built-in one for its Era, or empty.
     std::string mRules;
+    /// The file to write the Plan to, a .png or a .svg, or empty.
     std::string mPlan;
     /// The Settlement File to write the Settlement to, or empty.
     std::string mSave;

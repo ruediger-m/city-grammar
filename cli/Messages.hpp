@@ -22,7 +22,7 @@ inline constexpr const char* kProgramName = CITY_GRAMMAR_PROGRAM_NAME;
 
 /// Prints the message of `error` on stderr, after `where`, or after its key path when `where` is
 /// empty, and returns the exit code 1.
-int PrintError(const Error& error, std::string_view where = {});
+[[nodiscard]] int PrintError(const Error& error, std::string_view where = {});
 
 /// Writes the library's warnings, and errors, to stderr, signed with the tool's name.
 class StderrLogSink final : public LogSink {
