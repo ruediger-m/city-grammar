@@ -419,10 +419,11 @@ class RandomPiecesOfKind : public testing::TestWithParam<std::size_t> {};
 
 } // namespace
 
-// Before the fix, CheckLayout found 8 pairs of side wings of `rows` overlapping here, and none of
-// the other District Kinds. Pulling buildings back must not open gaps between the two of a Pair
-// either: a few walls in 10,000 aren't shared, where the line leans against the frames of both Lots
-// by more than rounding allows for. Pulled back all the way to the line, up to 1 in 100 are not.
+// With the Placement from before the fix, CheckLayout finds 8 pairs of buildings that overlap here
+// in `rows` and one in `village_edge`. Pulling buildings back must not open gaps between the two of
+// a Pair either: a few walls in 10,000 aren't shared, where the line leans against the frames of
+// both Lots by more than rounding allows for. Pulled back all the way to the line, up to 1 in 100
+// are not.
 TEST_P(RandomPiecesOfKind, HaveNoBuildingsThatOverlapAndShareTheWallsOfPairs) {
     const StreetPieces::Kind& kind = kPieceKinds.at(GetParam());
     const RuleFile& file = StreetPieces::FileOf(kind.mEra);
