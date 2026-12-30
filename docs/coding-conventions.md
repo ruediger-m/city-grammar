@@ -60,6 +60,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 - Clipper2 joins, cuts and offsets polygons, and only `Geometry/Clipper.cpp` calls it. Never use its round joins, which call `sin` and `cos`, nor its triangulator, which is in beta.
 - earcut cuts a flat area into triangles, and only `Ground/FlatArea.cpp` calls it. It gets whole grid units from the mesh's zero point, so its `double` products are exact, and `TrianglesCoverArea` checks each result exactly, in whole numbers, because earcut doesn't promise a right one. Where that fails because rings cross by rounding, `Ground/FlatArea.cpp` leads their sides through the points less than a grid unit beside them, decided exactly, and lets `Geometry/Clipper.hpp` resolve the rest. That is for the mesh only: a Layout's rings stay as they are.
 - Rings that a Layout keeps are in the canonical form of `Geometry/Rings.hpp`, so the order in which Clipper2 works never shows.
+- One more exception to the exact functions is how far a building reaches beyond the edges of its Lot, in `lib/src/Placement/`. That is a length in metres in the Lot's frame (`LotFrame`), whose directions aren't on the grid. So which part of an edge lies within the building's rectangle, and how deep, is worked out in `double`s, only with `+ - * /`, as `BeyondLandM` in `Placement.cpp` does, and compared with one named limit, `kMostBeyondLotGu`. Whether the building lies on its Lot at all is still decided on the grid.
 
 ## Tests
 
