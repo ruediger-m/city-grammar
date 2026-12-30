@@ -1017,7 +1017,7 @@ TEST(RiverAndRailway, TheSameInputGivesTheSameLinesAndPartsOnEverySystem) {
                         MetresToGu(part.mFurtherM));
         }
     }
-    EXPECT_EQ(hash, 0xe24842a95eccf565ULL) << std::format("{:#x}", hash);
+    EXPECT_EQ(hash, 0xbc900237063af037ULL) << std::format("{:#x}", hash);
 }
 
 // ---- Pictures

@@ -1172,4 +1172,15 @@ Result<Rule> ReadRule(std::string_view text, const Scope& scope) noexcept {
     return Reader(text, scope).WholeRule();
 }
 
+bool SameResult(const NumberOrWord& first, const NumberOrWord& second) noexcept {
+    const std::string* firstWord = std::get_if<std::string>(&first);
+    const std::string* secondWord = std::get_if<std::string>(&second);
+    if (firstWord != nullptr || secondWord != nullptr) {
+        return firstWord != nullptr && secondWord != nullptr && *firstWord == *secondWord;
+    }
+    const double* firstNumber = std::get_if<double>(&first);
+    const double* secondNumber = std::get_if<double>(&second);
+    return firstNumber != nullptr && secondNumber != nullptr && *firstNumber == *secondNumber;
+}
+
 } // namespace CityGrammar::Detail

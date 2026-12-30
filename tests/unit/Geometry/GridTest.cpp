@@ -19,6 +19,7 @@ using CityGrammar::Detail::kGridUnitsPerMetre;
 using CityGrammar::Detail::MetresFitGrid;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::Multiply;
+using CityGrammar::Detail::SquareMetresToTwiceArea;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 
 namespace {
@@ -105,4 +106,17 @@ TEST(Grid, TurnsTwiceAnAreaInSquareGridUnitsIntoSquareMetresExactly) {
     // units: beyond std::int64_t, but exact as a double.
     const Int128 twiceLargest = Multiply(std::int64_t{1} << 32, std::int64_t{1} << 31);
     EXPECT_EQ(TwiceAreaToSquareMetres(twiceLargest), 0x1p42);
+}
+
+TEST(Grid, TurnsWholeSquareMetresIntoTwiceAnAreaInSquareGridUnitsExactly) {
+    EXPECT_EQ(SquareMetresToTwiceArea(0), Int128(0));
+    EXPECT_EQ(SquareMetresToTwiceArea(1), Int128(std::int64_t{2} * 1024 * 1024));
+    EXPECT_EQ(SquareMetresToTwiceArea(-1900), Int128(std::int64_t{-3800} * 1024 * 1024));
+    // 2^40 square metres is twice 2^60 square grid units, beyond what a double holds exactly.
+    EXPECT_EQ(SquareMetresToTwiceArea(std::int64_t{1} << 40),
+              Multiply(std::int64_t{1} << 41, std::int64_t{1} << 20));
+    for (const std::int64_t squareM : {std::int64_t{1}, std::int64_t{2'500}, std::int64_t{-7}}) {
+        EXPECT_EQ(TwiceAreaToSquareMetres(SquareMetresToTwiceArea(squareM)),
+                  static_cast<double>(squareM));
+    }
 }

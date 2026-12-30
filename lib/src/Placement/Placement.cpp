@@ -7,6 +7,7 @@
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
+#include "Layout/FootprintKinds.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 #include "Layout/LotsFacts.hpp"
@@ -14,6 +15,7 @@
 #include "Layout/StreetLand.hpp"
 #include "Placement/JoinLand.hpp"
 #include "Placement/LotFrame.hpp"
+#include "Placement/LotPlace.hpp"
 #include "Placement/SharedCourtyards.hpp"
 #include "Rules/BuildingValues.hpp"
 #include "Rules/Evaluation.hpp"
@@ -238,34 +240,6 @@ struct Laid {
     std::optional<double> mCrossM = std::nullopt;
 };
 
-RoofType RoofTypeOf(RoofKind roof) noexcept {
-    switch (roof) {
-    case RoofKind::Flat:
-        return RoofType::Flat;
-    case RoofKind::Gabled:
-        return RoofType::Gabled;
-    case RoofKind::Hipped:
-        return RoofType::Hipped;
-    case RoofKind::Mansard:
-        return RoofType::Mansard;
-    case RoofKind::SteepToStreet:
-        break;
-    }
-    return RoofType::SteepToStreet;
-}
-
-// Whether two results of a Choice are the same. Unlike ==, it can't throw.
-bool SameResult(const NumberOrWord& first, const NumberOrWord& second) noexcept {
-    const std::string* firstWord = std::get_if<std::string>(&first);
-    const std::string* secondWord = std::get_if<std::string>(&second);
-    if (firstWord != nullptr || secondWord != nullptr) {
-        return firstWord != nullptr && secondWord != nullptr && *firstWord == *secondWord;
-    }
-    const double* firstNumber = std::get_if<double>(&first);
-    const double* secondNumber = std::get_if<double>(&second);
-    return firstNumber != nullptr && secondNumber != nullptr && *firstNumber == *secondNumber;
-}
-
 // Whether `part` is a side wing or a rear building. Such a building belongs to its Main Building,
 // on a Lot with an Amenity too, as long as that Lot has one (GLOSSARY.md).
 bool IsSideWingOrRearBuilding(BuildingPart part) noexcept {
@@ -384,17 +358,6 @@ std::vector<Path> PartsOnLand(const GridPoint& from, const GridPoint& to,
     });
 }
 
-// The number of Lot `lot` among the Lots of its Block, in the order of the Layout's Lots.
-std::size_t NumberInBlock(const Layout& layout, std::uint32_t lot) noexcept {
-    std::size_t number = 0;
-    for (std::uint32_t i = 0; i < lot; ++i) {
-        if (layout.mLots[i].mBlock == layout.mLots[lot].mBlock) {
-            ++number;
-        }
-    }
-    return number;
-}
-
 // Carries out the rules of one District Kind on one Lot.
 class Placer {
 public:
@@ -408,18 +371,7 @@ public:
                                           .mLand = mLot.mArea,
                                           .mFacts = std::move(facts),
                                           .mMarginM = MarginOf(frame)});
-        for (const KeptChoice& kept : mLot.mKeptChoices) {
-            for (std::size_t choice = 0; choice < mKind.mChoices.size(); ++choice) {
-                const ChoiceDefinition& definition = mKind.mChoices[choice];
-                // A result the Choice can't have, after the Rule File changed, is rolled again.
-                if (definition.mName == kept.mChoice &&
-                    std::ranges::any_of(definition.mResults, [&kept](const NumberOrWord& result) {
-                        return SameResult(result, kept.mResult);
-                    })) {
-                    mEvaluator.Keep(choice, mPlace, kept.mResult);
-                }
-            }
-        }
+        KeepChoicesOfLot(mEvaluator, mKind, mLot, mPlace);
         if (const std::optional<std::uint32_t> partnerLot = mLot.mPartner) {
             const std::optional<GridPoint> own = Centroid(mLot.mArea);
             const std::optional<GridPoint> partner = Centroid(layout.mLots[*partnerLot].mArea);
@@ -1962,24 +1914,8 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
         return AllGreen(theLot, lot);
     }
 
-    const Place place{.mPhase = settings.mPhase,
-                      .mDistrict = block.mDistrict,
-                      .mBlock = theLot.mBlock,
-                      .mLot = NumberInBlock(layout, lot),
-                      .mPartner =
-                          theLot.mPartner.has_value()
-                              ? std::optional<std::size_t>(NumberInBlock(layout, *theLot.mPartner))
-                              : std::nullopt};
-
-    const GridPoint& frontFrom = outline[frame->mFrontEdge];
-    const GridPoint& frontTo = outline[(frame->mFrontEdge + 1) % outline.size()];
-    const GridPoint frontMiddle{.mEast = frontFrom.mEast + ((frontTo.mEast - frontFrom.mEast) / 2),
-                                .mNorth =
-                                    frontFrom.mNorth + ((frontTo.mNorth - frontFrom.mNorth) / 2)};
-    FactValues facts = LotsFacts(layout, theLot.mBlock, settings.mPhaseFacts,
-                                 {.mCentre = settings.mCentre,
-                                  .mInLot = Centroid(theLot.mArea).value_or(frame->mOrigin),
-                                  .mAtStreet = frontMiddle});
+    const Place place = PlaceOfLot(layout, lot, settings.mPhase);
+    FactValues facts = LotsFactsOfLot(layout, lot, frame, settings.mPhaseFacts, settings.mCentre);
     facts.Set("lot.width", frame->WidthM());
     facts.Set("lot.depth", frame->mDepthM);
     facts.Set("lot.area", TwiceAreaToSquareMetres(TwiceSignedArea(theLot.mArea)));
