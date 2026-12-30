@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -102,6 +103,11 @@ inline constexpr ColouredColours kColoured{
 /// The colour of open land of `kind` in the style PlanStyle::Coloured.
 [[nodiscard]] Rgb8 ColouredColourOf(OpenLandKind kind) noexcept;
 
+/// The colour in which a piece of Corner land of `kind` is drawn over the land of the streets in
+/// the style PlanStyle::Coloured: that of open land of the kind OpenLandKind::Square for a small
+/// square, and none for a cut-off corner, which shows as street.
+[[nodiscard]] std::optional<Rgb8> ColouredColourOf(CornerLandKind kind) noexcept;
+
 /// The colour of `block` in the style PlanStyle::Coloured: kColoured.mBlock without an Amenity, and
 /// the colour of its Amenity with one. The spec for exporting a Settlement names colours for a
 /// green, a park, a cemetery, a playground and a square, so a churchyard takes the cemetery's, a
@@ -165,14 +171,16 @@ inline constexpr double kLayoutMarginM = 10.0;
 /// A Plan of `layout` in the style of `options`, each shape in its layer, from the bottom up.
 ///
 /// PlanStyle::Coloured draws one area for each District (layer `districts`), one for the land of
-/// all streets (StreetLand, layer `streets`), one for each Block and one for each piece of open
-/// land in the colour of its kind, each Block in the colour that ColouredColourOf gives it, then
-/// one stroke for each footpath, as wide as it is (layer `blocks`), one stroke with the
-/// borders of all Lots and one with all wall lines (layer `lots`), one area for each piece of water
-/// (layer `water-and-railway`), then one area for each Footprint, in the colour of its
-/// BuildingPart, and a Main Building on a Lot with an Amenity in a colour of its own (layer
-/// `buildings`), and last a dot for each tree, a stroke of one point as wide as its crown (layer
-/// `trees`). Footpaths lie on the land of the Blocks, under the borders of the Lots.
+/// all streets with the Corner land (StreetLandOf, layer `streets`), one for each Block and one for
+/// each piece of open land in the colour of its kind, each Block in the colour that
+/// ColouredColourOf gives it, one for each small square of the Corner land in the colour of open
+/// land of the kind OpenLandKind::Square, then one stroke for each footpath, as wide as it is
+/// (layer `blocks`), one stroke with the borders of all Lots and one with all wall lines (layer
+/// `lots`), one area for each piece of water (layer `water-and-railway`), then one area for each
+/// Footprint, in the colour of its BuildingPart, and a Main Building on a Lot with an Amenity in a
+/// colour of its own (layer `buildings`), and last a dot for each tree, a stroke of one point as
+/// wide as its crown (layer `trees`). Footpaths lie on the land of the Blocks, under the borders of
+/// the Lots.
 /// PlanStyle::BlackPlan draws only the Footprints, and PlanStyle::ByEra the land of the streets and
 /// the Footprints, each in the colour of the Era of the District that its Lot's Block lies in. Each
 /// District, Block, piece of open land and Footprint is a shape of its own because the rings of one
@@ -184,10 +192,10 @@ inline constexpr double kLayoutMarginM = 10.0;
 /// kLayoutMarginM around them, so an empty Layout shows 20 m × 20 m around the origin. With
 /// `options.mScaleBar`, AddScaleBar then adds a scale bar below it (layer `scale-bar`).
 ///
-/// When StreetLand fails, which is our bug, it logs an error under `LogSource::Plan` to `logSink`,
-/// if there is one, and leaves the streets' land out. Preconditions: the Layout's streets meet
-/// StreetLand's preconditions and each Footprint names a Lot of the Layout; for PlanStyle::ByEra,
-/// each Lot also names a Block of the Layout, and each Block a District.
+/// When StreetLandOf fails, which is our bug, it logs an error under `LogSource::Plan` to
+/// `logSink`, if there is one, and leaves the streets' land out. Preconditions: the Layout's
+/// streets meet StreetLand's preconditions and each Footprint names a Lot of the Layout; for
+/// PlanStyle::ByEra, each Lot also names a Block of the Layout, and each Block a District.
 [[nodiscard]] Plan DrawLayout(const Layout& layout, LogSink* logSink = nullptr,
                               const DrawOptions& options = {}) noexcept;
 

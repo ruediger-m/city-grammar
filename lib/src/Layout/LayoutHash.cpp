@@ -4,6 +4,7 @@
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <concepts>
 #include <cstddef>
@@ -189,6 +190,11 @@ public:
         Add(footpath.mHalfWidthGu);
     }
 
+    void Add(const CornerLand& land) noexcept {
+        Add(land.mKind);
+        Add(land.mArea);
+    }
+
     // The state with the number of words mixed in last.
     [[nodiscard]] std::uint64_t Finish() const noexcept {
         return MixBits(mState ^ (mWords * kGoldenGamma));
@@ -215,6 +221,21 @@ std::uint64_t HashLayout(const Layout& layout) noexcept {
     hasher.Add(layout.mTrees);
     hasher.Add(layout.mFootpaths);
     hasher.Add(layout.mWater);
+    // Corner land and Block::mPartOf only when there is any, so that the hash of every Layout
+    // without them stays as it was before they came. With mPartOf, the list of Corner land goes in
+    // even when it is empty, so that the words after it never read as Corner land.
+    const bool hasPartOf = std::ranges::any_of(
+        layout.mBlocks, [](const Block& block) { return block.mPartOf.has_value(); });
+    if (hasPartOf || !layout.mCornerLand.empty()) {
+        hasher.Add(layout.mCornerLand);
+    }
+    for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
+        if (const std::optional<std::uint32_t>& partOf = layout.mBlocks[i].mPartOf;
+            partOf.has_value()) {
+            hasher.Add(i);
+            hasher.Add(*partOf);
+        }
+    }
     return hasher.Finish();
 }
 
@@ -242,6 +263,7 @@ std::vector<std::string> LayoutDifferences(const Layout& first, const Layout& se
     CompareLists<Tree>("trees", first.mTrees, second.mTrees, lines);
     CompareLists<Footpath>("footpaths", first.mFootpaths, second.mFootpaths, lines);
     CompareLists<Rings>("water", first.mWater, second.mWater, lines);
+    CompareLists<CornerLand>("pieces of Corner land", first.mCornerLand, second.mCornerLand, lines);
     return lines;
 }
 

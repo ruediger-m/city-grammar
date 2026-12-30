@@ -2,6 +2,8 @@
 #include "Geometry/Polygon.hpp"
 #include "HandMadeLots.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
+#include "Placement/DistrictPlacement.hpp"
 #include "Placement/Placement.hpp"
 #include "PlacementChecks.hpp"
 #include "Rules/RuleFile.hpp"
@@ -20,6 +22,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -699,19 +702,112 @@ TEST(GruenderzeitPlacement, GivesEveryOtherBuildingTheRoofItHadBeforeCornerLotsH
     EXPECT_GT(mains[RoofType::SteepToStreet], 50U);
 }
 
-// A corner Lot of rows is too narrow for a house along both streets, so it has no Main Building,
-// and rows need no roof of their own for one.
-TEST(GruenderzeitPlacement, LeavesACornerLotOfRowsWithoutAMainBuilding) {
-    for (const double leanM : {0.0, 7.0}) {
-        // A corner Lot of rows is 1.6 times as wide as the others.
-        const Layout layout = CornerRow("rows", 1.6 * 8.0, 40.0, leanM);
-        for (const std::string_view rank : kRanks) {
-            for (std::uint64_t seed = 0; seed < 50; ++seed) {
-                SCOPED_TRACE(std::string(rank) + " " + std::to_string(seed));
-                const LotPlacement placed =
-                    Place(layout, 0, Gruenderzeit(), Settings(seed, std::string(rank)));
-                EXPECT_TRUE(OfPart(placed, BuildingPart::MainBuilding).empty());
+// ---- Houses on shallow corner Lots of rows ------------------------------------------------------
+
+namespace {
+
+// The width of a corner Lot of rows, 1.6 times that of the others, and their depth.
+constexpr double kRowsCornerWidthM = 1.6 * 8.0;
+constexpr double kRowsDepthM = 40.0;
+
+// A Block of rows made by hand, 40 m deep between three streets, each 16 m wide: one along its
+// south side, where its Lots have their fronts, and one along each end. Its Lots are Pairs: a
+// corner Lot 12.8 m wide at each end, and six of 8 m between them. A corner Lot is only 12.8 m
+// deep from the street at its end.
+Layout RowsBlockBetweenThreeStreets() {
+    Layout layout = MakeLots({.mDistrictKind = "rows", .mCount = 8, .mWidthM = 8, .mDepthM = 40});
+    const double lengthM = (2.0 * kRowsCornerWidthM) + (6.0 * 8.0);
+    std::vector<double> westOfLotM = {0.0};
+    for (std::size_t i = 0; i < 8; ++i) {
+        westOfLotM.push_back(westOfLotM.back() + (i == 0 || i == 7 ? kRowsCornerWidthM : 8.0));
+    }
+    for (std::size_t i = 0; i < 8; ++i) {
+        layout.mLots[i].mArea = {RectangleM(westOfLotM[i], 0.0, westOfLotM[i + 1], kRowsDepthM)};
+    }
+    layout.mBlocks[0].mArea = {RectangleM(0.0, 0.0, lengthM, kRowsDepthM)};
+    layout.mPhases[0].mEra = "Gründerzeit";
+    layout.mDistricts[0].mEra = "Gründerzeit";
+    layout.mDistricts[0].mOutline = {RectangleM(-16.0, -16.0, lengthM + 16.0, kRowsDepthM + 30.0)};
+    const auto halfWidthGu = layout.mStreets[0].mHalfWidthGu;
+    layout.mStreets = {
+        CityGrammar::Detail::Street{.mCentreLine = {AtM(-8.0, -8.0), AtM(lengthM + 8.0, -8.0)},
+                                    .mHalfWidthGu = halfWidthGu},
+        CityGrammar::Detail::Street{.mCentreLine = {AtM(-8.0, -8.0), AtM(-8.0, kRowsDepthM + 30.0)},
+                                    .mHalfWidthGu = halfWidthGu},
+        CityGrammar::Detail::Street{
+            .mCentreLine = {AtM(lengthM + 8.0, -8.0), AtM(lengthM + 8.0, kRowsDepthM + 30.0)},
+            .mHalfWidthGu = halfWidthGu}};
+    return layout;
+}
+
+// The Rule File of the Gründerzeit as it was before shallow corner Lots of rows had a house.
+std::optional<RuleFile> WithoutShallowCornerHouse() {
+    const CityGrammar::BuiltInRuleFile* builtIn = RuleFileChecks::BuiltInOfEra("Gründerzeit");
+    if (builtIn == nullptr) {
+        return std::nullopt;
+    }
+    std::string text(builtIn->mText);
+    RuleFileChecks::ReplaceOnce(text,
+                                "  { when = \"lot.corner and lot.depth < 16\", do = \"back { 3: "
+                                "Green | rest: Front }\" },\n",
+                                "");
+    const Result<RuleFile> read = ReadRuleFile(text);
+    if (!read.has_value()) {
+        ADD_FAILURE() << read.error().mMessage;
+        return std::nullopt;
+    }
+    return read.value();
+}
+
+// Whether a Main Building of `layout` stands on Lot `lot`.
+bool HasMainBuilding(const Layout& layout, std::uint32_t lot) {
+    return std::ranges::any_of(layout.mFootprints, [lot](const Footprint& footprint) {
+        return footprint.mLot == lot && footprint.mPart == BuildingPart::MainBuilding;
+    });
+}
+
+} // namespace
+
+// A corner Lot of rows is only as deep as it is wide, 12.8 m, too shallow for 3 m of green, a
+// front of 12.5 m and a yard: it gets a house behind its 3 m of green instead.
+TEST(GruenderzeitPlacement, BuildsAMainBuildingOnEveryCornerLotOfRowsUnder16MetresDeep) {
+    const Layout block = RowsBlockBetweenThreeStreets();
+    const std::optional<RuleFile> before = WithoutShallowCornerHouse();
+    ASSERT_TRUE(before.has_value());
+    std::size_t corners = 0;
+    for (const std::string_view rank : kRanks) {
+        for (std::uint64_t seed = 0; seed < 10; ++seed) {
+            SCOPED_TRACE(std::string(rank) + " " + std::to_string(seed));
+            Layout layout = block;
+            const Result<void> placed =
+                CityGrammar::Detail::PlaceDistrict(layout, 0, std::span(&Gruenderzeit(), 1),
+                                                   Settings(seed, std::string(rank)), nullptr);
+            ASSERT_TRUE(placed.has_value()) << placed.error().mMessage;
+            for (const CityGrammar::Detail::LayoutMistake& mistake :
+                 CityGrammar::Detail::CheckLayout(layout)) {
+                ADD_FAILURE() << CityGrammar::Detail::Describe(mistake);
+            }
+            for (const std::uint32_t lot : {0U, 7U}) {
+                EXPECT_TRUE(HasMainBuilding(layout, lot)) << "Lot " << lot;
+                ++corners;
+            }
+            // The Lots between them keep theirs.
+            for (std::uint32_t lot = 1; lot < 7; ++lot) {
+                EXPECT_TRUE(HasMainBuilding(layout, lot)) << "Lot " << lot;
+            }
+            // Without the new case, the corner Lots stay empty.
+            Layout old = block;
+            const Result<void> placedBefore = CityGrammar::Detail::PlaceDistrict(
+                old, 0, std::span(&*before, 1), Settings(seed, std::string(rank)), nullptr);
+            ASSERT_TRUE(placedBefore.has_value()) << placedBefore.error().mMessage;
+            EXPECT_FALSE(HasMainBuilding(old, 0));
+            EXPECT_FALSE(HasMainBuilding(old, 7));
+            if (rank == "middle_sized_town" && seed == 0) {
+                PlacementChecks::WritePlan(old,
+                                           CITY_GRAMMAR_TEST_OUTPUT "/rows-corners-before.png");
+                PlacementChecks::WritePlan(layout, CITY_GRAMMAR_TEST_OUTPUT "/rows-corners.png");
             }
         }
     }
+    EXPECT_EQ(corners, 80U);
 }
