@@ -10,6 +10,8 @@
 #include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
+#include "Placement/AmenityLots.hpp"
+#include "Placement/AmenityValues.hpp"
 #include "Placement/LotFrame.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/Facts.hpp"
@@ -133,58 +135,6 @@ bool NeedsBuilding(AmenityKind kind) {
     return kind == AmenityKind::Church || kind == AmenityKind::TownHall;
 }
 
-// The facts and the Evaluator that the lines of `amenities` of a District are worked out with.
-class AmenityValues {
-public:
-    AmenityValues(const Layout& layout, std::uint32_t district, const KindOf& kind,
-                  const SettlementSettings& settings)
-        : mEvaluator(*kind.mFile, kind.mKind, settings.mSeed),
-          mPlace{.mPhase = layout.mDistricts[district].mPhase, .mDistrict = district} {
-        const std::uint32_t phase = layout.mDistricts[district].mPhase;
-        double settlementMainBuildings = 0.0;
-        for (std::uint32_t i = 0; i <= phase && i < layout.mPhases.size(); ++i) {
-            settlementMainBuildings += static_cast<double>(layout.mPhases[i].mMainBuildingsAsked);
-        }
-        const Phase& thePhase = layout.mPhases[phase];
-        // A Rank that is no word of the fact counts as a village: CheckLayout's data checks don't
-        // rule it out.
-        mFacts = EverywhereFacts(
-            RankOfWord(thePhase.mRank).value_or(Rank::Village), settings.mRegion,
-            static_cast<double>(thePhase.mMainBuildingsAsked), settlementMainBuildings);
-        mSettlementMainBuildings = settlementMainBuildings;
-    }
-
-    // Whether the line `amenity` holds: it has no `when`, or its `when` holds.
-    bool Holds(const AmenityDefinition& amenity) {
-        return !amenity.mWhen.has_value() ||
-               mEvaluator.Holds(amenity.mWhen->mValue, mFacts, mPlace) == true;
-    }
-
-    // The first number above 0 that a case of `cases` that applies gives, or `otherwise`.
-    double NumberOr(const Cases<Calculation>& cases, std::string_view key, double otherwise) {
-        std::optional<std::size_t> at = mEvaluator.FirstCase(cases, key, mFacts, mPlace);
-        while (at.has_value()) {
-            const std::optional<double> number =
-                mEvaluator.Calculate(cases[*at].mDo.mValue, mFacts, mPlace);
-            if (number.has_value() && std::isfinite(*number) && *number > 0.0) {
-                return *number;
-            }
-            at = mEvaluator.FirstCase(cases, key, mFacts, mPlace, *at + 1);
-        }
-        return otherwise;
-    }
-
-    [[nodiscard]] double SettlementMainBuildings() const noexcept {
-        return mSettlementMainBuildings;
-    }
-
-private:
-    Evaluator mEvaluator;
-    Place mPlace;
-    FactValues mFacts = {};
-    double mSettlementMainBuildings = 0.0;
-};
-
 // All rings of the water of `layout`, outer rings and holes, as one area.
 Rings AllWater(const Layout& layout) {
     Rings water;
@@ -192,18 +142,6 @@ Rings AllWater(const Layout& layout) {
         water.insert(water.end(), area.begin(), area.end());
     }
     return water;
-}
-
-// Adds each of `pieces` as open land of `kind` on Block `block`, tidied.
-void AddOpenLand(Layout& layout, std::uint32_t block, OpenLandKind kind,
-                 std::vector<Rings> pieces) {
-    for (Rings& piece : pieces) {
-        TidyArea(piece);
-        if (!piece.empty()) {
-            layout.mOpenLand.push_back(
-                {.mKind = kind, .mBlock = block, .mLot = std::nullopt, .mArea = std::move(piece)});
-        }
-    }
 }
 
 // The size of a town hall's Lot, in metres.
@@ -234,18 +172,10 @@ std::optional<Rings> TownHallLot(const Rings& area, std::span<const Ring> reach,
     for (const std::size_t edge : edges) {
         const LotFrame frame = FrameOfEdge(outline, edge);
         const double middleM = frame.AcrossOf(outline[(edge + 1) % outline.size()]) / 2.0;
-        const double leftM = middleM - (size.mWidthM / 2.0);
-        const double rightM = middleM + (size.mWidthM / 2.0);
-        // Counter-clockwise, as `across` and `back` turn as east and north do.
-        const Ring rectangle = {
-            frame.ToGrid(leftM, -kTownHallBeyondEdgeM), frame.ToGrid(rightM, -kTownHallBeyondEdgeM),
-            frame.ToGrid(rightM, size.mLengthM), frame.ToGrid(leftM, size.mLengthM)};
-        std::optional<Rings> lot = Largest(BooleanAreas(BooleanOperation::Intersection, area,
-                                                        std::span<const Ring>(&rectangle, 1)));
-        if (!lot.has_value()) {
-            return std::nullopt;
-        }
-        if (!lot->empty() && TwiceAreaToSquareMetres(TwiceSignedArea(*lot)) >= leastSquareM) {
+        std::optional<Rings> lot =
+            LotAtEdge(area, frame, middleM - (size.mWidthM / 2.0), middleM + (size.mWidthM / 2.0),
+                      size.mLengthM, leastSquareM);
+        if (!lot.has_value() || !lot->empty()) {
             return lot;
         }
     }
@@ -270,7 +200,7 @@ const AmenityDefinition* TownHallLine(const Layout& layout, std::span<const DueA
 // District `district`, as DueAmenities says.
 void AppendFirstPhase(const Layout& layout, std::uint32_t district, const KindOf& kind,
                       const SettlementSettings& settings, std::vector<DueAmenity>& due) {
-    AmenityValues values(layout, district, kind, settings);
+    AmenityValues values(layout, district, *kind.mFile, kind.mKind, settings);
     for (const AmenityDefinition& amenity : kind.mFile->mDistrictKinds[kind.mKind].mAmenities) {
         if (!values.Holds(amenity)) {
             continue;
@@ -401,9 +331,10 @@ private:
             return kinds;
         }
         const Phase& thePhase = mLayout.mPhases[phase];
-        const FactValues facts = EverywhereFacts(
-            RankOfWord(thePhase.mRank).value_or(Rank::Village), mSettings.mRegion,
-            static_cast<double>(thePhase.mMainBuildingsAsked), SettlementMainBuildingsUpTo(phase));
+        const FactValues facts =
+            EverywhereFacts(RankOfWord(thePhase.mRank).value_or(Rank::Village), mSettings.mRegion,
+                            static_cast<double>(thePhase.mMainBuildingsAsked),
+                            SettlementMainBuildingsUpTo(mLayout, phase));
         double sum = 0.0;
         for (PhaseKind& kind : kinds) {
             const std::vector<double> shares = BelongsShares(*kind.mKind.mFile, facts);
@@ -414,15 +345,6 @@ private:
             kind.mShare = sum > 0.0 ? kind.mShare / sum : 1.0 / static_cast<double>(kinds.size());
         }
         return kinds;
-    }
-
-    // The Main Buildings that the Phases up to `phase` asked for.
-    [[nodiscard]] double SettlementMainBuildingsUpTo(std::uint32_t phase) const {
-        double sum = 0.0;
-        for (std::uint32_t i = 0; i <= phase && i < mLayout.mPhases.size(); ++i) {
-            sum += static_cast<double>(mLayout.mPhases[i].mMainBuildingsAsked);
-        }
-        return sum;
     }
 
     // The line named `name` of each District Kind of Phase `phase` whose `when` holds.
@@ -436,7 +358,8 @@ private:
             if (line == districtKind.mAmenities.end()) {
                 continue;
             }
-            AmenityValues values(mLayout, kind.mDistrict, kind.mKind, mSettings);
+            AmenityValues values(mLayout, kind.mDistrict, *kind.mKind.mFile, kind.mKind.mKind,
+                                 mSettings);
             if (values.Holds(*line)) {
                 lines.push_back({.mKind = kind.mKind.mKind, .mDefinition = &*line});
             }
@@ -500,11 +423,12 @@ void AddAmenityLots(Layout& layout, std::uint32_t district, const RuleFile& file
             FindKind(std::span<const RuleFile>(&file, 1), layout.mDistricts[district]);
         CITY_GRAMMAR_ASSERT(kind.has_value(), "the Rule File has the District Kind");
         if (kind.has_value()) {
-            AmenityValues values(layout, district, *kind, settings);
+            AmenityValues values(layout, district, *kind->mFile, kind->mKind, settings);
             townHallSize = TownHallSize{
-                .mWidthM = values.NumberOr(townHall->mWidthM, "town_hall.width", kTownHallSideM),
+                .mWidthM =
+                    values.Number(townHall->mWidthM, "town_hall.width").value_or(kTownHallSideM),
                 .mLengthM =
-                    values.NumberOr(townHall->mLengthM, "town_hall.length", kTownHallSideM)};
+                    values.Number(townHall->mLengthM, "town_hall.length").value_or(kTownHallSideM)};
         }
     }
     const Rings water = AllWater(layout);

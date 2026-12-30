@@ -1,0 +1,50 @@
+#include "Placement/AmenityValues.hpp"
+
+#include "Growth/Phases.hpp"
+#include "Rules/Facts.hpp"
+
+#include <cmath>
+
+namespace CityGrammar::Detail {
+
+double SettlementMainBuildingsUpTo(const Layout& layout, std::uint32_t phase) noexcept {
+    double sum = 0.0;
+    for (std::uint32_t i = 0; i <= phase && i < layout.mPhases.size(); ++i) {
+        sum += static_cast<double>(layout.mPhases[i].mMainBuildingsAsked);
+    }
+    return sum;
+}
+
+AmenityValues::AmenityValues(const Layout& layout, std::uint32_t district, const RuleFile& file,
+                             std::size_t kind, const SettlementSettings& settings)
+    : mEvaluator(file, kind, settings.mSeed),
+      mPlace{.mPhase = layout.mDistricts[district].mPhase, .mDistrict = district},
+      mSettlementMainBuildings(
+          SettlementMainBuildingsUpTo(layout, layout.mDistricts[district].mPhase)) {
+    const Phase& thePhase = layout.mPhases[layout.mDistricts[district].mPhase];
+    // A Rank that is no word of the fact counts as a village: CheckLayout's data checks don't rule
+    // it out.
+    mFacts = EverywhereFacts(RankOfWord(thePhase.mRank).value_or(Rank::Village), settings.mRegion,
+                             static_cast<double>(thePhase.mMainBuildingsAsked),
+                             mSettlementMainBuildings);
+}
+
+bool AmenityValues::Holds(const AmenityDefinition& amenity) {
+    return !amenity.mWhen.has_value() ||
+           mEvaluator.Holds(amenity.mWhen->mValue, mFacts, mPlace) == true;
+}
+
+std::optional<double> AmenityValues::Number(const Cases<Calculation>& cases, std::string_view key) {
+    std::optional<std::size_t> at = mEvaluator.FirstCase(cases, key, mFacts, mPlace);
+    while (at.has_value()) {
+        const std::optional<double> number =
+            mEvaluator.Calculate(cases[*at].mDo.mValue, mFacts, mPlace);
+        if (number.has_value() && std::isfinite(*number) && *number > 0.0) {
+            return number;
+        }
+        at = mEvaluator.FirstCase(cases, key, mFacts, mPlace, *at + 1);
+    }
+    return std::nullopt;
+}
+
+} // namespace CityGrammar::Detail
