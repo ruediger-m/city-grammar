@@ -40,6 +40,7 @@ add_executable(
     unit/Facades/PreIndustrialBuildingsTest.cpp
     unit/Facades/RoofSideTest.cpp
     unit/Facades/ShippedBuildings.hpp
+    unit/Facades/SolidsTest.cpp
     unit/Facades/WholeBuildingTest.cpp
     unit/Facades/WholeBuildings.hpp
     unit/Export/GlbChecks.hpp

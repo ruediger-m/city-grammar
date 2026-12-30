@@ -3,12 +3,16 @@
 #include "Basics/Assert.hpp"
 #include "Buildings/BuildingMesh.hpp"
 #include "Facades/Facade.hpp"
+#include "Facades/FacadeShapes.hpp"
 #include "Rules/Colours.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -34,6 +38,10 @@ std::array<double, 3> TwiceAreaNormal(const std::array<double, 3>& a,
                                       const std::array<double, 3>& c) noexcept {
     return CrossOf({b[0] - a[0], b[1] - a[1], b[2] - a[2]},
                    {c[0] - a[0], c[1] - a[1], c[2] - a[2]});
+}
+
+double LengthSquared(const std::array<double, 3>& v) noexcept {
+    return (v[0] * v[0]) + (v[1] * v[1]) + (v[2] * v[2]);
 }
 
 std::array<double, 3> FloatsOf(const std::array<float, 3>& position) noexcept {
@@ -75,6 +83,46 @@ SolidFace ConvexFace(std::size_t colour, std::vector<SpacePoint> corners) {
         face.mTriangles.push_back({0, i, i + 1});
     }
     return face;
+}
+
+std::optional<SolidFace> FlatFace(std::size_t colour, std::span<const SpacePoint> corners) {
+    const auto lengthBetween = [](const SpacePoint& a, const SpacePoint& b) {
+        const std::array<double, 3> side{b.mEast - a.mEast, b.mNorth - a.mNorth, b.mUp - a.mUp};
+        return std::sqrt(LengthSquared(side));
+    };
+    std::vector<SpacePoint> kept;
+    for (const SpacePoint& corner : corners) {
+        if (kept.empty() || !(lengthBetween(kept.back(), corner) < kLeastFaceSideM)) {
+            kept.push_back(corner);
+        }
+    }
+    while (kept.size() > 1 && lengthBetween(kept.back(), kept.front()) < kLeastFaceSideM) {
+        kept.pop_back();
+    }
+    const std::size_t count = kept.size();
+    if (count < 3) {
+        return std::nullopt;
+    }
+    // Twice the area of the smallest triangle of the fan from each corner.
+    std::vector<double> smallestOf(count, std::numeric_limits<double>::infinity());
+    std::size_t best = 0;
+    for (std::size_t start = 0; start < count; ++start) {
+        const std::array<double, 3> from = MeshPositionOf(kept[start]);
+        for (std::size_t i = 1; i + 1 < count; ++i) {
+            const std::array<double, 3> twice =
+                TwiceAreaNormal(from, MeshPositionOf(kept[(start + i) % count]),
+                                MeshPositionOf(kept[(start + i + 1) % count]));
+            smallestOf[start] = std::min(smallestOf[start], std::sqrt(LengthSquared(twice)));
+        }
+        if (smallestOf[start] > smallestOf[best]) {
+            best = start;
+        }
+    }
+    if (!(smallestOf[best] > kBetterFanStart * smallestOf[0])) {
+        best = 0;
+    }
+    std::ranges::rotate(kept, kept.begin() + static_cast<std::ptrdiff_t>(best));
+    return ConvexFace(colour, std::move(kept));
 }
 
 void AddWalls(std::size_t colour, std::span<const GroundPoint> base, double bottomM, double topM,

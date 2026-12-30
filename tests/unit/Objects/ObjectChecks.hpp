@@ -279,4 +279,52 @@ inline std::string WallsFaultOf(const Layout& layout, const BuildingObject& obje
     return "";
 }
 
+/// How far a point lies from the outlines of an object, seen from above, and where it is.
+struct Reach {
+    /// 0 for a point inside one of its Footprints, else the distance to the nearest edge of one,
+    /// in metres.
+    double mDistanceM = 0.0;
+    /// Where the point is, in metres east and north of the grid's origin.
+    MeshChecks::GroundPoint mPoint;
+};
+
+/// The point of `object`'s mesh furthest from its outlines, once its zero point and turn are taken
+/// back, the first of equally far ones.
+inline Reach ReachOf(const Layout& layout, const BuildingObject& object) {
+    std::vector<std::vector<MeshChecks::GroundPoint>> outlines;
+    for (const std::uint32_t index : object.mFootprints) {
+        std::vector<MeshChecks::GroundPoint>& outline = outlines.emplace_back();
+        for (const CityGrammar::Detail::GridPoint& corner : layout.mFootprints[index].mOutline) {
+            outline.push_back({.mEast = CityGrammar::Detail::GuToMetres(corner.mEast),
+                               .mNorth = CityGrammar::Detail::GuToMetres(corner.mNorth)});
+        }
+    }
+    Reach furthest;
+    for (const auto& meshPoint : object.mMesh.mPoints) {
+        const Space place = WholeDistricts::InPlace(object, meshPoint.mPosition);
+        const MeshChecks::GroundPoint point{.mEast = place[0], .mNorth = -place[2]};
+        double distanceM = std::numeric_limits<double>::infinity();
+        for (const std::vector<MeshChecks::GroundPoint>& outline : outlines) {
+            distanceM = std::min(distanceM, MeshChecks::DistanceToOutlineM(outline, point));
+        }
+        if (distanceM > furthest.mDistanceM) {
+            furthest = {.mDistanceM = distanceM, .mPoint = point};
+        }
+    }
+    return furthest;
+}
+
+/// What is wrong with how far `object` reaches, or nothing: every point of its mesh, seen from
+/// above once its zero point and turn are taken back, lies inside one of its Footprints or at most
+/// `mostM` from an edge of one.
+inline std::string ReachFaultOf(const Layout& layout, const BuildingObject& object, double mostM) {
+    const Reach reach = ReachOf(layout, object);
+    if (!(reach.mDistanceM > mostM)) {
+        return "";
+    }
+    return "a point at " + std::to_string(reach.mPoint.mEast) + ", " +
+           std::to_string(reach.mPoint.mNorth) + " lies " + std::to_string(reach.mDistanceM) +
+           " m from the outline";
+}
+
 } // namespace ObjectChecks
