@@ -79,7 +79,7 @@ double Roll(std::uint64_t seed, LineKind line, LineRoll roll, std::int64_t point
 // square roots alone (ADR 0001): an even step is one of the table round the circle, an odd one
 // halves the angle between its two neighbours.
 Direction TurnOfStep(int step) noexcept {
-    const auto steps = static_cast<std::size_t>(step < 0 ? -step : step);
+    const auto steps = static_cast<std::size_t>(std::abs(step));
     Direction turn = DirectionRoundCircle(steps / 2);
     if (steps % 2 == 1) {
         const Direction next = DirectionRoundCircle((steps / 2) + 1);
@@ -115,10 +115,9 @@ std::vector<Direction> RailwayDirections(const Direction& side,
     std::vector<std::pair<double, Direction>> turns;
     for (int step = -kHalf; step <= kHalf; ++step) {
         const Direction turned = Rotate(side, TurnOfStep(step));
-        turns.emplace_back(
-            ClearOfMainStreets(turned, mainStreets) -
-                (static_cast<double>(step < 0 ? -step : step) * kRailwayTurnStepCost),
-            turned);
+        turns.emplace_back(ClearOfMainStreets(turned, mainStreets) -
+                               (static_cast<double>(std::abs(step)) * kRailwayTurnStepCost),
+                           turned);
     }
     std::ranges::stable_sort(turns, [](const auto& a, const auto& b) { return a.first > b.first; });
     std::vector<Direction> directions;
@@ -131,37 +130,37 @@ std::vector<Direction> RailwayDirections(const Direction& side,
 // How far the first Phase reaches from `centre` in `direction`, in metres, or nothing without one.
 std::optional<double> ReachOf(std::span<const Ring> outline, const PointM& centre,
                               const Direction& direction) noexcept {
-    std::optional<double> reach;
+    std::optional<double> reachM;
     for (const Ring& ring : outline) {
         for (const GridPoint& point : ring) {
             const PointM metres = ToMetres(point);
-            const double along = ((metres.mEastM - centre.mEastM) * direction.mEast) +
-                                 ((metres.mNorthM - centre.mNorthM) * direction.mNorth);
-            reach = std::max(reach.value_or(along), along);
+            const double alongM = ((metres.mEastM - centre.mEastM) * direction.mEast) +
+                                  ((metres.mNorthM - centre.mNorthM) * direction.mNorth);
+            reachM = std::max(reachM.value_or(alongM), alongM);
         }
     }
-    return reach;
+    return reachM;
 }
 
 // How far each point of a line is moved towards the Centre or away from it, from the first to the
 // last, in metres: the middle one not at all.
 std::vector<double> Bends(std::uint64_t seed, LineKind line, std::int64_t half, double bendM) {
-    std::vector<double> bends;
+    std::vector<double> bendsM;
     for (std::int64_t i = -half; i <= half; ++i) {
-        bends.push_back(i == 0 ? 0.0 : (Roll(seed, line, LineRoll::Bend, i) - 0.5) * 2.0 * bendM);
+        bendsM.push_back(i == 0 ? 0.0 : (Roll(seed, line, LineRoll::Bend, i) - 0.5) * 2.0 * bendM);
     }
-    return bends;
+    return bendsM;
 }
 
 // The points of a line `distanceM` from `centre` in `side`, each `apartM` from the next.
 std::vector<PointM> LinePoints(const PointM& centre, const Direction& side, double distanceM,
-                               double apartM, std::span<const double> bends) {
+                               double apartM, std::span<const double> bendsM) {
     const Direction along = LeftOf(side);
-    const auto half = static_cast<std::int64_t>(bends.size() / 2);
+    const auto half = static_cast<std::int64_t>(bendsM.size() / 2);
     std::vector<PointM> points;
     for (std::int64_t i = -half; i <= half; ++i) {
         const PointM foot = Moved(centre, along, static_cast<double>(i) * apartM);
-        points.push_back(Moved(foot, side, distanceM + bends[static_cast<std::size_t>(i + half)]));
+        points.push_back(Moved(foot, side, distanceM + bendsM[static_cast<std::size_t>(i + half)]));
     }
     // Along the left of `side`, so that the Centre, opposite `side`, lies on the left.
     return points;
@@ -253,7 +252,7 @@ struct LineSketch {
     LineKind mKind = LineKind::River;
     Direction mSide = {};
     double mApartM = 0.0;
-    std::vector<double> mBends = {};
+    std::vector<double> mBendsM = {};
     double mLandThinM = 0.0;
     double mWidthM = 0.0;
     LineValues mValues = {};
@@ -263,7 +262,7 @@ struct LineSketch {
 std::optional<Line> MakeLine(const LineSketch& sketch, const GridPoint& centre, double distanceM) {
     const std::vector<PointM> fine =
         Thinned(Smoothed(LinePoints(ToMetres(centre), sketch.mSide, distanceM, sketch.mApartM,
-                                    sketch.mBends)),
+                                    sketch.mBendsM)),
                 kCentreLineThinM);
     Line line{.mKind = sketch.mKind,
               .mSide = sketch.mSide,
@@ -429,7 +428,7 @@ Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept {
             .mKind = LineKind::River,
             .mSide = Turn(side, turn * kRiverTurnTangent),
             .mApartM = kRiverPointsApartM,
-            .mBends = Bends(input.mSeed, LineKind::River, halfOf(kRiverPointsApartM), kRiverBendM),
+            .mBendsM = Bends(input.mSeed, LineKind::River, halfOf(kRiverPointsApartM), kRiverBendM),
             .mLandThinM = kRiverLandThinM,
             .mWidthM = widthM,
             .mValues = RiverValues(input.mBorough, widthM)};
@@ -438,10 +437,10 @@ Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept {
             distanceM = *wish.mDistanceM;
         } else if (input.mBorough) {
             distanceM = kRiverDistanceInBoroughM;
-        } else if (const std::optional<double> reach =
+        } else if (const std::optional<double> reachM =
                        ReachOf(input.mFirstPhase, centre, sketch.mSide);
-                   reach.has_value()) {
-            distanceM = (*reach * kRiverLandStartShare) + sketch.mValues.mHalfLandM;
+                   reachM.has_value()) {
+            distanceM = (*reachM * kRiverLandStartShare) + sketch.mValues.mHalfLandM;
         }
         Result<Line> river = PlaceLine(sketch, input.mCentre, distanceM, input.mKeepOut);
         if (!river.has_value()) {
@@ -463,13 +462,13 @@ Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept {
         const LineValues values = RailwayValues(input.mBorough);
         const double distanceM = wish.mDistanceM.value_or(
             input.mBorough ? kRailwayDistanceInBoroughM : kRailwayDistanceM);
-        const std::vector<double> bends =
+        const std::vector<double> bendsM =
             Bends(input.mSeed, LineKind::Railway, halfOf(kRailwayPointsApartM), kRailwayBendM);
         for (const Direction& direction : RailwayDirections(side, input.mMainStreets)) {
             const LineSketch sketch{.mKind = LineKind::Railway,
                                     .mSide = direction,
                                     .mApartM = kRailwayPointsApartM,
-                                    .mBends = bends,
+                                    .mBendsM = bendsM,
                                     .mLandThinM = kRailwayLandThinM,
                                     .mWidthM = 2.0 * values.mHalfLandM,
                                     .mValues = values};
