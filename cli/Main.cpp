@@ -43,6 +43,20 @@ constexpr const char* kProgramName = CITY_GRAMMAR_PROGRAM_NAME;
 constexpr std::array<std::string_view, 4> kRankWords = {"village", "small_town",
                                                         "middle_sized_town", "big_city"};
 
+/// The words of the fact `rank` as a sentence lists them: "village, small_town, … and big_city".
+std::string RankWordList() {
+    std::string list;
+    for (std::size_t i = 0; i < kRankWords.size(); ++i) {
+        if (i + 1 == kRankWords.size()) {
+            list += " and ";
+        } else if (i > 0) {
+            list += ", ";
+        }
+        list += kRankWords.at(i);
+    }
+    return list;
+}
+
 /// What the command `generate` was asked for, as the arguments spell it.
 struct GenerateOptions {
     std::string mEra;
@@ -135,9 +149,8 @@ Result<CityGrammar::PhaseSettings> ReadPhase(std::string_view text) {
     if (parts.size() > 3) {
         phase.mRank = RankOfWord(parts[3]);
         if (!phase.mRank) {
-            return mistake(std::format("\"{}\" is not a Rank: the Ranks are village, small_town, "
-                                       "middle_sized_town and big_city.",
-                                       parts[3]));
+            return mistake(
+                std::format("\"{}\" is not a Rank: the Ranks are {}.", parts[3], RankWordList()));
         }
     }
     return phase;
@@ -373,11 +386,11 @@ int RunTool(int argc, char** argv) {
                              "How many Main Buildings the one Phase asks for: at least 20.");
     generate
         ->add_option("--phase", options.mPhases,
-                     "A Phase, in place of --era and --main-buildings, as "
-                     "\"Era:Main Buildings[:District Kind[:Rank]]\", such as "
-                     "\"Pre-industrial:130:grown_town:small_town\". The Ranks are village, "
-                     "small_town, middle_sized_town and big_city. It may stand several times, "
-                     "oldest Phase first.")
+                     std::format("A Phase, in place of --era and --main-buildings, as "
+                                 "\"Era:Main Buildings[:District Kind[:Rank]]\", such as "
+                                 "\"Pre-industrial:130:grown_town:small_town\". The Ranks are "
+                                 "{}. It may stand several times, oldest Phase first.",
+                                 RankWordList()))
         ->excludes(era)
         ->excludes(mainBuildings);
     generate->add_option("--seed", options.mSeed, "The seed that every random value comes from.")
