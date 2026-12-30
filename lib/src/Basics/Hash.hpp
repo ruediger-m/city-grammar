@@ -53,6 +53,9 @@ enum class StreamId : std::uint32_t {
     /// those of the Phase, the AmenityKind, the Amenity's number among those of its kind in the
     /// Phase and an AmenityRoll that names the question.
     PhaseAmenities = 13,
+    /// The Main Streets and the outline of a later Phase in Growth, keyed by the Phase and a
+    /// LaterRoll that names the question, then by the element it is asked for.
+    LaterPhase = 14,
 };
 
 /// The odd 64-bit constant nearest 2^64 divided by the golden ratio. Adding it is SplitMix64's

@@ -12,6 +12,7 @@
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
 
+#include <atomic>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -121,7 +122,8 @@ struct BuildingObject {
 ///
 /// One task for each object, through RunTasks on `executor`, so the number of threads changes
 /// nothing. Once all are made, it logs one line that says how many buildings got a simpler roof,
-/// and none when none did.
+/// and none when none did. When the host sets the flag `stop`, from any thread, the tasks that
+/// haven't begun skip their work, and it returns ErrorCode::Stopped and logs nothing.
 ///
 /// Returns ErrorCode::OutOfRange, naming it, for the first District with a Footprint whose Era no
 /// file has or whose District Kind its file lacks; and the first mistake that MakeWholeBuilding
@@ -129,6 +131,7 @@ struct BuildingObject {
 /// an element that exists, and it must not be called from inside a task of `executor`.
 [[nodiscard]] Result<std::vector<BuildingObject>>
 MakeBuildingObjects(const Layout& layout, const BuildingObjectsSettings& settings,
-                    Executor* executor, LogSink* logSink) noexcept;
+                    Executor* executor, LogSink* logSink,
+                    const std::atomic<bool>* stop = nullptr) noexcept;
 
 } // namespace CityGrammar::Detail

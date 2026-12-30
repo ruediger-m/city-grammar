@@ -3,6 +3,7 @@
 #include "Basics/Assert.hpp"
 #include "Basics/Logging.hpp"
 #include "Basics/RunTasks.hpp"
+#include "Basics/Stop.hpp"
 #include "Facades/FaceMesh.hpp"
 #include "Geometry/Bounds.hpp"
 #include "Geometry/Clipper.hpp"
@@ -12,6 +13,7 @@
 #include "Rules/Colours.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -411,10 +413,13 @@ FacadeMesh MakeWallMesh(std::span<const Path> lines, const GridPoint& zero) {
     return MeshOf(std::move(faces));
 }
 
-GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor,
-                                LogSink* logSink) noexcept {
+GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSink* logSink,
+                                const std::atomic<bool>* stop) noexcept {
     const GroundColours colours;
     GroundObjects objects{.mZero = layout.mCentre};
+    if (IsStopped(stop)) {
+        return objects;
+    }
 
     std::vector<Rings> streets;
     if (!layout.mStreets.empty()) {
@@ -435,6 +440,9 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor,
                 "The land of {} footpaths could not be worked out, so the ground leaves it out.",
                 layout.mFootpaths.size());
         }
+    }
+    if (IsStopped(stop)) {
+        return objects;
     }
     const std::optional<Ring> fields = FieldsOf(layout, streets);
 
@@ -470,9 +478,16 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor,
 
     std::vector<std::optional<GroundMesh>> meshes(areas.size());
     RunTasks(executor, areas.size(), [&](std::size_t task) {
+        if (IsStopped(stop)) {
+            return;
+        }
         const GroundArea& area = areas[task];
         meshes[task] = MakeFlatAreaMesh(area.mArea, area.mUpM, layout.mCentre);
     });
+    // Areas that a stopped task skipped aren't left out by a failure, so nothing is logged.
+    if (IsStopped(stop)) {
+        return objects;
+    }
 
     // One part for each colour, in the order of Colours(), and within it the order of the areas.
     std::vector<std::size_t> order(areas.size());

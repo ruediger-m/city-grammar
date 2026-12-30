@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -735,6 +736,16 @@ TEST(Glb, AddsUpTheSizeOfTheFileUpTo4Gb) {
         EXPECT_EQ(bytes.error().mCode, ErrorCode::FileWriteFailed);
         EXPECT_NE(bytes.error().mMessage.find("4 GB"), std::string::npos) << bytes.error().mMessage;
     }
+}
+
+TEST(Glb, StopsWhenTheFlagIsSet) {
+    const GlbScene scene = ExampleScene();
+    const std::atomic<bool> stop = true;
+    const CityGrammar::Result<std::vector<std::uint8_t>> stopped = EncodeGlb(scene, &stop);
+    ASSERT_FALSE(stopped.has_value());
+    EXPECT_EQ(stopped.error().mCode, ErrorCode::Stopped);
+    const std::atomic<bool> going = false;
+    EXPECT_TRUE(EncodeGlb(scene, &going).has_value());
 }
 
 } // namespace

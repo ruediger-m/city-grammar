@@ -26,8 +26,8 @@ namespace Detail {
 struct SettlementAccess;
 } // namespace Detail
 
-/// A step of making a Settlement, in the order they run (ADR 0004). Later versions may add steps,
-/// so a host has to cope with one it doesn't know.
+/// A step of making a Settlement, in the order they run (ADR 0004), then the steps of exporting
+/// one. Later versions may add steps, so a host has to cope with one it doesn't know.
 enum class Step : std::uint8_t {
     /// The Centre, the Main Streets and the District of each Phase.
     Growth,
@@ -39,6 +39,12 @@ enum class Step : std::uint8_t {
     Lots,
     /// The Footprints on the Lots.
     Placement,
+    /// Exporting: the buildings in 3D.
+    Buildings,
+    /// Exporting: the ground, the walls on open land and the trees in 3D.
+    Ground,
+    /// Exporting: the objects put together and written as the bytes of a file.
+    Encoding,
 };
 
 /// The step's name, such as "Growth", for progress bars and logs. A value that is not one of the
@@ -106,9 +112,11 @@ struct SettlementPhase {
     friend bool operator==(const SettlementPhase&, const SettlementPhase&) = default;
 };
 
-/// A Settlement that MakeSettlement made. It keeps its Layout, which no host sees yet, and answers
-/// what a host needs to show of it. It can be moved but not copied. A Settlement that was moved
-/// from has no Phases, and must not be drawn.
+/// A Settlement that MakeSettlement made. It keeps its Layout, which no host sees yet, and beside
+/// it what it was made from: its settings, its Rule Files as they were read, and for each Phase
+/// whether its Rule File is the built-in one of its Era, byte for byte, so that it can be exported.
+/// It answers what a host needs to show of it. It can be moved but not copied. A Settlement that
+/// was moved from has no Phases, and must not be drawn.
 class Settlement final {
 public:
     ~Settlement();

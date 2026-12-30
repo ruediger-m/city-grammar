@@ -17,9 +17,11 @@
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Log.hpp>
 #include <CityGrammar/Result.hpp>
+#include <CityGrammar/RuleFiles.hpp>
 #include <CityGrammar/Settlement.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -74,6 +76,13 @@ Result<std::vector<RuleFile>> ReadRuleFiles(std::span<const std::string_view> te
     return files;
 }
 
+// Whether `text` is the built-in Rule File of the Era `era`, byte for byte.
+bool IsBuiltIn(std::string_view era, std::string_view text) noexcept {
+    return std::ranges::any_of(BuiltInRuleFiles(), [&](const BuiltInRuleFile& file) {
+        return file.mEra == era && file.mText == text;
+    });
+}
+
 // Runs the steps that make a Settlement, and tells `progress` and the log about each one.
 class SettlementMaker {
 public:
@@ -123,7 +132,11 @@ public:
             "Kind {} of the Era {}, in {:.0f} ms.",
             settings.mSeed, madePhase.mMainBuildingsMade, madePhase.mMainBuildingsAsked,
             layout.mDistricts[kFirstDistrict].mDistrictKind, madePhase.mEra, whole.ElapsedMs());
-        return Detail::SettlementAccess::Make(std::move(layout));
+        return Detail::SettlementAccess::Make(
+            std::move(layout),
+            {.mSettings = settings,
+             .mRuleFiles = std::move(files).value(),
+             .mBuiltInRuleFile = {IsBuiltIn(phase.mEra, texts[phase.mRuleFile])}});
     }
 
 private:
