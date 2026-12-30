@@ -15,29 +15,34 @@
 
 namespace CityGrammar::Detail {
 
-/// Where the trees of PlantTrees stand, the first word of their rolls after the stream.
+/// Where the trees of PlantTrees stand, the first word of their rolls after the stream. The numbers
+/// go into Hash, so each keeps its own, and new ones go at the end (ADR 0001).
 enum class TreeSite : std::uint8_t {
     /// An orchard on a farm's Lot, keyed by the Lot.
-    Orchard,
+    Orchard = 0,
     /// A churchyard, keyed by its Block.
-    Churchyard,
+    Churchyard = 1,
     /// A green, keyed by its Block.
-    Green,
+    Green = 2,
 };
 
-/// The questions whose answers are drawn for each tree of PlantTrees.
+/// The questions whose answers are drawn for each tree of PlantTrees. The numbers go into Hash, so
+/// each keeps its own, and new ones go at the end (ADR 0001).
 enum class TreeRoll : std::uint8_t {
     /// Where it is tried along the width of its Lot, or across the green.
-    Across,
+    Across = 0,
     /// Where it is tried along the depth of its Lot.
-    Back,
+    Back = 1,
     /// Whether it is planted at all, on the green.
-    Chance,
+    Chance = 2,
     /// The radius of its crown.
-    CrownRadius,
+    CrownRadius = 3,
     /// Its model.
-    Model,
+    Model = 4,
 };
+
+/// The share of trees whose model is TreeModel::Light; the others are TreeModel::Dark.
+inline constexpr double kLightTreeShare = 0.5;
 
 /// The Choice per Lot, and its word, that make a Lot a farm, which has an orchard.
 inline constexpr std::string_view kFarmChoice = "use";
@@ -95,7 +100,8 @@ inline constexpr double kTreeFromWaterM = 3.0;
 /// A tree stands only where its trunk lies inside its Lot or Block, at least as far from its edge
 /// as its place says, from every Footprint as its place says, and kTreeFromWaterM from the water,
 /// and not on the land of the streets, all decided exactly. Its crown radius is drawn from
-/// kMinCrownRadiusM to kMaxCrownRadiusM, and its model is either, half each. When Clipper2 fails
+/// kMinCrownRadiusM to kMaxCrownRadiusM, and its model is TreeModel::Light for kLightTreeShare of
+/// them, else TreeModel::Dark. When Clipper2 fails
 /// to work out the land of the streets, which on the grid is our bug, no tree stands. Precondition:
 /// `district` indexes a District of `layout`, and Placement has placed its Lots.
 void PlantTrees(Layout& layout, std::uint32_t district, std::uint64_t seed,

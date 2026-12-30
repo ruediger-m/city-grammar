@@ -125,10 +125,11 @@ public:
         }
         const double radiusM = kMinCrownRadiusM + (Draw(tree, TreeRoll::CrownRadius) *
                                                    (kMaxCrownRadiusM - kMinCrownRadiusM));
-        trees.push_back(
-            Tree{.mPlace = place,
-                 .mCrownRadiusGu = MetresToGu(radiusM),
-                 .mModel = Draw(tree, TreeRoll::Model) < 0.5 ? TreeModel::Light : TreeModel::Dark});
+        trees.push_back(Tree{.mPlace = place,
+                             .mCrownRadiusGu = MetresToGu(radiusM),
+                             .mModel = Draw(tree, TreeRoll::Model) < kLightTreeShare
+                                           ? TreeModel::Light
+                                           : TreeModel::Dark});
     }
 
 private:
@@ -202,9 +203,7 @@ void PlantGreen(const Layout& layout, std::uint32_t block, std::span<const Point
     }
     std::vector<double> startM(middle.size(), 0.0);
     for (std::size_t i = 1; i < middle.size(); ++i) {
-        const double eastM = middle[i].mEastM - middle[i - 1].mEastM;
-        const double northM = middle[i].mNorthM - middle[i - 1].mNorthM;
-        startM[i] = startM[i - 1] + std::sqrt((eastM * eastM) + (northM * northM));
+        startM[i] = startM[i - 1] + DistanceBetweenM(middle[i - 1], middle[i]);
     }
     const double lengthM = startM.back();
     const Rings& area = layout.mBlocks[block].mArea;
@@ -222,10 +221,9 @@ void PlantGreen(const Layout& layout, std::uint32_t block, std::span<const Point
         const PointM& to = middle[segment];
         const double segmentM = startM[segment] - startM[segment - 1];
         const double share = segmentM > 0.0 ? (atM - startM[segment - 1]) / segmentM : 0.0;
-        const Direction along = Normalised(to.mEastM - from.mEastM, to.mNorthM - from.mNorthM);
-        const Direction left = LeftOf(along);
-        const double eastM = from.mEastM + (share * (to.mEastM - from.mEastM));
-        const double northM = from.mNorthM + (share * (to.mNorthM - from.mNorthM));
+        const Direction left = LeftOf(DirectionFrom(from, to));
+        const PointM at{.mEastM = from.mEastM + (share * (to.mEastM - from.mEastM)),
+                        .mNorthM = from.mNorthM + (share * (to.mNorthM - from.mNorthM))};
         for (std::size_t side = 0; side < 2; ++side) {
             const std::size_t tree = (2 * step) + side;
             if (planter.Draw(tree, TreeRoll::Chance) >= kGreenTreeChance) {
@@ -233,10 +231,8 @@ void PlantGreen(const Layout& layout, std::uint32_t block, std::span<const Point
             }
             const double asideM =
                 (side == 0 ? -1.0 : 1.0) * planter.Draw(tree, TreeRoll::Across) * kGreenTreeAsideM;
-            const GridPoint place{.mEast = MetresToGu(eastM + (asideM * left.mEast)),
-                                  .mNorth = MetresToGu(northM + (asideM * left.mNorth))};
-            planter.Plant(trees, tree, place, area, MetresToGu(kGreenTreeFromEdgeM),
-                          MetresToGu(kGreenTreeFromBuildingM));
+            planter.Plant(trees, tree, ToGrid(Moved(at, left, asideM)), area,
+                          MetresToGu(kGreenTreeFromEdgeM), MetresToGu(kGreenTreeFromBuildingM));
         }
     }
 }
@@ -255,7 +251,9 @@ void PlantTrees(Layout& layout, std::uint32_t district, std::uint64_t seed,
     const Obstacles obstacles(layout, *streetLand);
     std::vector<std::vector<std::size_t>> footprintsOf(layout.mLots.size());
     for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
-        footprintsOf[layout.mFootprints[i].mLot].push_back(i);
+        if (layout.mFootprints[i].mLot < footprintsOf.size()) {
+            footprintsOf[layout.mFootprints[i].mLot].push_back(i);
+        }
     }
     const auto inDistrict = [&](std::uint32_t block) {
         return layout.mBlocks[block].mDistrict == district;
