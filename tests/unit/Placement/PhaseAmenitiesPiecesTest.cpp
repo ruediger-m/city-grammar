@@ -226,21 +226,22 @@ TEST(PhaseAmenities, LaysOutTheAmenitiesOfRandomPiecesOfEachDistrictKindWithoutA
             const auto asked = static_cast<std::uint32_t>(pieceSquareM / 10'000.0 * 15.0);
             Layout layout = PhaseOf(kind, piece, index, asked,
                                     index % 2 == 0 ? "middle_sized_town" : "big_city");
-            const double blocksBeforeM = BlocksSquareM(layout);
+            const double blocksBeforeSquareM = BlocksSquareM(layout);
             RecordingLogSink sink;
             const SettlementSettings settings = SettingsOf(index);
             AddPhaseAmenities(layout, 1, Files(), settings, &sink);
 
             // The Blocks still cover the land they covered, to rounding.
-            EXPECT_NEAR(BlocksSquareM(layout), blocksBeforeM, blocksBeforeM * 1e-5);
+            EXPECT_NEAR(BlocksSquareM(layout), blocksBeforeSquareM, blocksBeforeSquareM * 1e-5);
             // No more than a quarter of the land of the District Kind is taken.
-            double takenM = 0.0;
+            double takenSquareM = 0.0;
             for (const Block& block : layout.mBlocks) {
                 if (block.mAmenity.has_value()) {
-                    takenM += SquareMetresOf(block.mArea);
+                    takenSquareM += SquareMetresOf(block.mArea);
                 }
             }
-            EXPECT_LE(takenM, 0.25 * SquareMetresOf(layout.mDistricts.front().mOutline) + 1.0);
+            EXPECT_LE(takenSquareM,
+                      0.25 * SquareMetresOf(layout.mDistricts.front().mOutline) + 1.0);
 
             ASSERT_NO_FATAL_FAILURE(LotsAndPlacement(layout, index, &pool));
             overlaps += ExpectNoMistakeButOverlapsOfOrdinaryLots(layout);

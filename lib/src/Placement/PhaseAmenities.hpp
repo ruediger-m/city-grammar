@@ -52,7 +52,7 @@ inline constexpr double kWholeLeastSquareM = 5000.0;
 inline constexpr double kCutLeastSquareM = 6000.0;
 
 /// How many square metres of difference to the size meant give one point.
-inline constexpr double kSquareMetresPerPoint = 55.0;
+inline constexpr double kSquareMPerPoint = 55.0;
 
 /// How far a new square lies at least from every other square, centroid to centroid, in metres.
 inline constexpr double kSquaresApartM = 230.0;
@@ -62,7 +62,7 @@ inline constexpr double kMainStreetWithoutPoints = 90.0;
 inline constexpr double kMainStreetOuterEdgePoints = 60.0;
 inline constexpr double kSideStreetOnMainPoints = 200.0;
 inline constexpr double kSquareWithoutMainPoints = 60.0;
-inline constexpr double kMostSquareDistanceM = 900.0;
+inline constexpr double kMostToSquareM = 900.0;
 inline constexpr double kParkOnMainPoints = 200.0;
 inline constexpr double kOuterEdgeOnMainPoints = 150.0;
 
@@ -115,14 +115,14 @@ enum class AmenityRoll : std::uint8_t {
 /// - `side_street`: kSideStreetOnMainPoints with a side on a Main Street;
 /// - `corner`: only Blocks with a side on a Main Street;
 /// - `square`: the distance in metres from centroid to centroid to the nearest square or market
-///   square of the Phase, up to kMostSquareDistanceM, and kSquareWithoutMainPoints without a side
+///   square of the Phase, up to kMostToSquareM, and kSquareWithoutMainPoints without a side
 ///   on a Main Street;
 /// - `park`: the distance in metres to the nearest park, if there is one, and kParkOnMainPoints
 ///   with a side on a Main Street;
 /// - `outer_edge`: only Blocks with a side at the outer edge, and kOuterEdgeOnMainPoints with a
 /// side
 ///   on a Main Street.
-/// Then by size, the difference to the size meant divided by kSquareMetresPerPoint: a square
+/// Then by size, the difference to the size meant divided by kSquareMPerPoint: a square
 /// kSquareMeantSquareM, on a Block from kSquareLeastSquareM to kSquareLargestSquareM, more than
 /// kSquaresApartM from every other square; a park kParkMeantSquareM, on a Block of at least
 /// kParkLeastSquareM; a cemetery what of its `area` is still missing. Any other needs

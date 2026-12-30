@@ -476,7 +476,7 @@ private:
     std::optional<double> PointsOf(std::uint32_t block, AmenityKind kind, const KindLine& line,
                                    std::uint32_t number, double missingSquareM) {
         const Site& site = SiteOf(block);
-        const double areaM = site.mAreaSquareM;
+        const double areaSquareM = site.mAreaSquareM;
         double points = 0.0;
         switch (line.mDefinition->mWhere.mValue) {
         case AmenityWhere::MainStreet:
@@ -494,8 +494,8 @@ private:
         case AmenityWhere::Square: {
             constexpr std::array kSquares = {AmenityKind::Square, AmenityKind::MarketSquare};
             const std::vector<GridPoint> squares = CentroidsOf(kSquares, true);
-            points += std::min(Nearest(squares, site.mCentroid).value_or(kMostSquareDistanceM),
-                               kMostSquareDistanceM) +
+            points += std::min(Nearest(squares, site.mCentroid).value_or(kMostToSquareM),
+                               kMostToSquareM) +
                       (site.OnMainStreet() ? 0.0 : kSquareWithoutMainPoints);
             break;
         }
@@ -516,7 +516,7 @@ private:
         }
         switch (kind) {
         case AmenityKind::Square: {
-            if (areaM < kSquareLeastSquareM || areaM > kSquareLargestSquareM) {
+            if (areaSquareM < kSquareLeastSquareM || areaSquareM > kSquareLargestSquareM) {
                 return std::nullopt;
             }
             constexpr std::array kSquares = {AmenityKind::Square, AmenityKind::MarketSquare};
@@ -525,14 +525,14 @@ private:
             if (nearest.has_value() && *nearest <= kSquaresApartM) {
                 return std::nullopt;
             }
-            points += std::abs(areaM - kSquareMeantSquareM) / kSquareMetresPerPoint;
+            points += std::abs(areaSquareM - kSquareMeantSquareM) / kSquareMPerPoint;
             break;
         }
         case AmenityKind::Park: {
-            if (areaM < kParkLeastSquareM) {
+            if (areaSquareM < kParkLeastSquareM) {
                 return std::nullopt;
             }
-            points += std::abs(areaM - kParkMeantSquareM) / kSquareMetresPerPoint;
+            points += std::abs(areaSquareM - kParkMeantSquareM) / kSquareMPerPoint;
             const std::optional<std::size_t> districtKind = KindOfBlock(block);
             const DistrictKind& theKind = mFile->mDistrictKinds[districtKind.value_or(0)];
             if (theKind.mMainBuildingsFit.has_value() &&
@@ -543,18 +543,18 @@ private:
         }
         default:
             if (line.mAreaSquareM.has_value()) {
-                points += std::abs(areaM - missingSquareM) / kSquareMetresPerPoint;
+                points += std::abs(areaSquareM - missingSquareM) / kSquareMPerPoint;
             } else if (line.mWidthM.has_value()) {
                 const double lengthM = LengthOf(block);
                 if (Cuts(line, lengthM)) {
-                    if (areaM < kCutLeastSquareM) {
+                    if (areaSquareM < kCutLeastSquareM) {
                         return std::nullopt;
                     }
-                } else if (areaM < kWholeLeastSquareM ||
-                           areaM >= *line.mWidthM * kWholeShortBlockDepthM) {
+                } else if (areaSquareM < kWholeLeastSquareM ||
+                           areaSquareM >= *line.mWidthM * kWholeShortBlockDepthM) {
                     return std::nullopt;
                 }
-            } else if (areaM < kWholeLeastSquareM) {
+            } else if (areaSquareM < kWholeLeastSquareM) {
                 return std::nullopt;
             }
             break;
@@ -690,17 +690,18 @@ private:
                 mLayout.mBlocks[i].mArea.empty()) {
                 continue;
             }
-            const double areaM = SiteOf(block).mAreaSquareM;
-            if (areaM >= kChurchBlockLeastSquareM && areaM <= kChurchBlockLargestSquareM) {
-                small.emplace_back(areaM, block);
+            const double areaSquareM = SiteOf(block).mAreaSquareM;
+            if (areaSquareM >= kChurchBlockLeastSquareM &&
+                areaSquareM <= kChurchBlockLargestSquareM) {
+                small.emplace_back(areaSquareM, block);
             }
         }
         std::ranges::stable_sort(small, {}, &std::pair<double, std::uint32_t>::first);
-        for (const auto& [areaM, block] : small) {
-            if (!HasRoom(block, areaM)) {
+        for (const auto& [areaSquareM, block] : small) {
+            if (!HasRoom(block, areaSquareM)) {
                 continue;
             }
-            Use(block, areaM);
+            Use(block, areaSquareM);
             mLayout.mBlocks[block].mAmenity = AmenityKind::Church;
             mLayout.mLots.push_back({.mBlock = block,
                                      .mArea = mLayout.mBlocks[block].mArea,
@@ -714,10 +715,10 @@ private:
     void PlaceArea(AmenityKind kind, std::span<const std::optional<KindLine>> lines,
                    std::uint32_t number, double areaSquareM) {
         std::vector<std::uint32_t> taken;
-        double missingM = areaSquareM;
+        double missingSquareM = areaSquareM;
         std::optional<GridPoint> first;
-        while (taken.size() < kMostAreaBlocks && missingM > 0.0) {
-            std::vector<std::uint32_t> ranked = Ranked(kind, lines, number, missingM, taken);
+        while (taken.size() < kMostAreaBlocks && missingSquareM > 0.0) {
+            std::vector<std::uint32_t> ranked = Ranked(kind, lines, number, missingSquareM, taken);
             if (first.has_value()) {
                 // Then the Block nearest the first, within kAreaNextToM.
                 std::erase_if(ranked, [&](std::uint32_t block) {
@@ -739,7 +740,7 @@ private:
             mLayout.mBlocks[block].mAmenity = kind;
             AddOpenLand(block, OpenLandKind::Green, {mLayout.mBlocks[block].mArea});
             taken.push_back(block);
-            missingM -= site.mAreaSquareM;
+            missingSquareM -= site.mAreaSquareM;
             if (!first.has_value()) {
                 first = site.mCentroid;
             }
@@ -806,9 +807,9 @@ private:
     bool TryBlock(std::uint32_t block, AmenityKind kind, const KindLine& line,
                   std::uint32_t number) {
         const Rings area = mLayout.mBlocks[block].mArea;
-        const double areaM = SiteOf(block).mAreaSquareM;
+        const double areaSquareM = SiteOf(block).mAreaSquareM;
         if (!line.mWidthM.has_value() || !Cuts(line, LengthOf(block))) {
-            if (!HasRoom(block, areaM)) {
+            if (!HasRoom(block, areaSquareM)) {
                 return false;
             }
             std::optional<std::optional<LotAndGreen>> filled = Fill(area, kind, line);
@@ -819,7 +820,7 @@ private:
             if (!filled->has_value()) {
                 return false;
             }
-            Use(block, areaM);
+            Use(block, areaSquareM);
             Commit(block, kind, std::move(**filled));
             return true;
         }
@@ -836,8 +837,8 @@ private:
             if (!cut->has_value()) {
                 continue;
             }
-            const double pieceM = SquareMetresOf((*cut)->mPiece);
-            if (!HasRoom(block, pieceM)) {
+            const double pieceSquareM = SquareMetresOf((*cut)->mPiece);
+            if (!HasRoom(block, pieceSquareM)) {
                 continue;
             }
             std::optional<std::optional<LotAndGreen>> filled = Fill((*cut)->mPiece, kind, line);
@@ -848,7 +849,7 @@ private:
             if (!filled->has_value()) {
                 continue;
             }
-            Use(block, pieceM);
+            Use(block, pieceSquareM);
             mLayout.mBlocks[block].mArea = std::move((*cut)->mRest);
             mSites[block].reset();
             const auto piece = static_cast<std::uint32_t>(mLayout.mBlocks.size());
