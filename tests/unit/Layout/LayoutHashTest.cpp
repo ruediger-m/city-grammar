@@ -104,6 +104,7 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
         [](Layout& layout) { layout.mStreets[0].mCentreLine[1].mNorth += 1; },
         [](Layout& layout) { layout.mBlocks[0].mDistrict = 1; },
         [](Layout& layout) { layout.mBlocks[0].mAmenity = AmenityKind::MarketSquare; },
+        [](Layout& layout) { layout.mBlocks[0].mPartOf = 0; },
         [](Layout& layout) { layout.mLots[1].mBlock = 1; },
         [](Layout& layout) { layout.mLots[0].mPartner.reset(); },
         [](Layout& layout) { layout.mLots[0].mAmenity = AmenityKind::Green; },
@@ -180,6 +181,19 @@ TEST(LayoutHash, CountsTheCornerLandOnlyWhenThereIsAny) {
     moved.mCornerLand[0].mArea[0][1].mEast += 1;
     EXPECT_NE(HashLayout(one), HashLayout(plain));
     EXPECT_NE(HashLayout(moved), HashLayout(one));
+}
+
+TEST(LayoutHash, TellsBlocksOfOneAmenityWithAndWithoutCornerLandApart) {
+    Layout partOf = Example();
+    partOf.mBlocks[0].mPartOf = 0;
+    Layout corner = Example();
+    corner.mCornerLand.push_back(
+        {.mKind = CornerLandKind::CutOff, .mArea = {{AtM(0, 0), AtM(3, 0), AtM(0, 3)}}});
+    Layout both = corner;
+    both.mBlocks[0].mPartOf = 0;
+    EXPECT_NE(HashLayout(partOf), HashLayout(corner));
+    EXPECT_NE(HashLayout(both), HashLayout(partOf));
+    EXPECT_NE(HashLayout(both), HashLayout(corner));
 }
 
 TEST(LayoutDifferences, FindsNoneBetweenTwoCopiesOfALayout) {

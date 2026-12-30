@@ -48,6 +48,11 @@ enum class StreamId : std::uint32_t {
     /// The trees of a small square at the pointed corner of a Block (CutBlockCorners), keyed by
     /// the Block, the number of the tree and a CornerTreeRoll that names the question.
     BlockCorners = 12,
+    /// The Amenities of a Phase after the first: the points by chance that a Block gets for an
+    /// Amenity, and at which end a piece of it is cut, keyed by the Phase, the Block's number among
+    /// those of the Phase, the AmenityKind, the Amenity's number among those of its kind in the
+    /// Phase and an AmenityRoll that names the question.
+    PhaseAmenities = 13,
     /// The Main Streets and the outline of a later Phase in Growth, keyed by the Phase and a
     /// LaterRoll that names the question, then by the element it is asked for.
     LaterPhase = 14,

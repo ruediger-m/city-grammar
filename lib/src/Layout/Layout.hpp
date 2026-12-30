@@ -81,6 +81,10 @@ struct Block {
     /// The Amenity that takes the whole Block, such as a green, a market square or a churchyard
     /// that Growth lays out; std::nullopt for a Block of Lots.
     std::optional<AmenityKind> mAmenity = std::nullopt;
+    /// For an Amenity that takes several Blocks, such as a large cemetery: the index in
+    /// Layout::mBlocks of the first Block it took, which stands for all of them when Amenities are
+    /// counted. std::nullopt for that first Block and for every other Block.
+    std::optional<std::uint32_t> mPartOf = std::nullopt;
 
     friend bool operator==(const Block&, const Block&) = default;
 };

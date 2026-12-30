@@ -57,8 +57,8 @@ struct LayoutMistake {
         // The data itself. When there are any of these, the geometry isn't checked.
 
         /// mFirst names an element that isn't there, mSecond: a District's Phase, a Block's
-        /// District, a Lot's Block or partner, a Footprint's Lot or Main Building, or the Block or
-        /// Lot of open land or of a wall line.
+        /// District or the first Block of its Amenity, a Lot's Block or partner, a Footprint's Lot
+        /// or Main Building, or the Block or Lot of open land or of a wall line.
         IndexOutOfRange,
         /// mFirst has a point outside the grid limit. For a street, its land has to fit too: every
         /// point lies within the limit less twice its half width and kStreetReachGu.
