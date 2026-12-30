@@ -304,13 +304,10 @@ int PrintGenerateError(const Error& error, const GenerateOptions& options,
     if (options.mOpen.empty()) {
         return PrintError(named, PlaceInFile(options.mRules, named));
     }
-    std::string where =
-        std::format("{}: the Rule File of the Era \"{}\" in it, at line {}, column {}, counted "
-                    "within that Rule File: ",
-                    options.mOpen, ruleFiles[*place].mEra, named.mLine, named.mColumn);
-    if (!named.mKeyPath.empty()) {
-        where += named.mKeyPath + ": ";
-    }
+    const std::string where = std::format(
+        "{}: the Rule File of the Era \"{}\" in it, at line {}, column {}, counted "
+        "within that Rule File: {}",
+        options.mOpen, ruleFiles[*place].mEra, named.mLine, named.mColumn, KeyPathOf(named));
     return PrintError(named, where);
 }
 

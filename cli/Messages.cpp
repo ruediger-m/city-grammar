@@ -17,19 +17,16 @@ Unexpected SettingsMistake(std::string message) {
     return Unexpected(Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(message)});
 }
 
+std::string KeyPathOf(const Error& error) {
+    return error.mKeyPath.empty() ? std::string() : error.mKeyPath + ": ";
+}
+
 std::string PlaceInFile(std::string_view path, const Error& error) {
-    std::string where = std::format("{}:{}:{}: ", path, error.mLine, error.mColumn);
-    if (!error.mKeyPath.empty()) {
-        where += error.mKeyPath + ": ";
-    }
-    return where;
+    return std::format("{}:{}:{}: {}", path, error.mLine, error.mColumn, KeyPathOf(error));
 }
 
 int PrintError(const Error& error, std::string_view where) {
-    std::string prefix(where);
-    if (prefix.empty() && !error.mKeyPath.empty()) {
-        prefix = error.mKeyPath + ": ";
-    }
+    const std::string prefix = where.empty() ? KeyPathOf(error) : std::string(where);
     std::cerr << kProgramName << ": " << prefix << error.mMessage << '\n';
     return EXIT_FAILURE;
 }
