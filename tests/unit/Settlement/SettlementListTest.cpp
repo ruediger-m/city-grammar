@@ -24,6 +24,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -234,6 +235,16 @@ struct Miss {
 // the generation moves it.
 constexpr double kMissWithin = 0.005;
 
+// The names of the limits on the number of Main Buildings over the list.
+constexpr std::string_view kShareOverLimit = "Phases under 500 over their limit, share";
+constexpr std::string_view kFurthestStray = "Phases under 500, the furthest stray";
+
+// The name of the limit on the middle stray of all seeds of `example`.
+std::string MiddleStrayName(const SettlementList::Example& example) {
+    return std::format("{} of {}, the middle stray of all seeds", example.mGroup,
+                       example.mMainBuildings);
+}
+
 // The values over the list that miss their limits, after main_buildings_per_100_m was tuned for
 // the middle of each example (#160). The owner decides on them.
 // - 13 of the 200 Phases stray beyond their limit, all with too few Main Buildings: villages round
@@ -242,8 +253,8 @@ constexpr double kMissWithin = 0.005;
 // - The villages have fewer Main Buildings on a hectare than the prototype, the larger ones a
 //   smaller built share, and the Blocks of every District Kind differ in size from the prototype's.
 constexpr std::array<Miss, 9> kMisses = {
-    Miss{.mWhat = "Phases under 500 over their limit, share", .mMeasured = 0.065},
-    Miss{.mWhat = "Phases under 500, the furthest stray", .mMeasured = 0.4665},
+    Miss{.mWhat = kShareOverLimit, .mMeasured = 0.065},
+    Miss{.mWhat = kFurthestStray, .mMeasured = 0.4665},
     Miss{.mWhat = "village up to 45, Main Buildings per hectare", .mMeasured = 2.8023},
     Miss{.mWhat = "village up to 45, middle Block size, m2", .mMeasured = 7646.8423},
     Miss{.mWhat = "village above 45, Main Buildings per hectare", .mMeasured = 7.1558},
@@ -293,25 +304,39 @@ double Middle(std::vector<double> values) {
     return values[(values.size() - 1) / 2];
 }
 
-// Checks one value over the list against its limit, from `lowest` to `highest`: it passes within
-// them unless kMisses names it, and outside them only when kMisses names it with this value.
+// What is wrong with one value over the list against its limit, from `lowest` to `highest`, or
+// none: it passes within them unless `misses` names it, and outside them only when `misses` names
+// it with this value, within kMissWithin.
+std::optional<std::string> LimitFailure(std::string_view what, double value, double lowest,
+                                        double highest, std::span<const Miss> misses) {
+    const auto miss = std::ranges::find(misses, what, &Miss::mWhat);
+    if (value >= lowest && value <= highest) {
+        if (miss != misses.end()) {
+            return std::format("{} now reaches its limit: take it out of kMisses", what);
+        }
+        return std::nullopt;
+    }
+    if (miss == misses.end()) {
+        return std::format("{} is {:.4f}, outside {:.4f} to {:.4f}", what, value, lowest, highest);
+    }
+    if (std::abs(value - miss->mMeasured) > kMissWithin * std::abs(miss->mMeasured)) {
+        return std::format("{} has changed from {:.4f} to {:.4f}: update it in kMisses", what,
+                           miss->mMeasured, value);
+    }
+    return std::nullopt;
+}
+
+// Checks one value over the list against its limit with LimitFailure and kMisses, and adds a line
+// for it to `table`.
 void ExpectWithin(std::string_view what, double value, double lowest, double highest,
                   std::ostream& table) {
-    const auto miss = std::ranges::find(kMisses, what, &Miss::mWhat);
     const bool within = value >= lowest && value <= highest;
     table << std::format("{:<62} {:>10.3f}   {:>10.3f} to {:<10.3f} {}\n", what, value, lowest,
                          highest, within ? "" : "missed");
-    if (within) {
-        EXPECT_EQ(miss, kMisses.end()) << what << " now reaches its limit: take it out of kMisses";
-        return;
+    if (const std::optional<std::string> failure =
+            LimitFailure(what, value, lowest, highest, kMisses)) {
+        ADD_FAILURE() << *failure;
     }
-    if (miss == kMisses.end()) {
-        ADD_FAILURE() << std::format("{} is {:.4f}, outside {:.4f} to {:.4f}", what, value, lowest,
-                                     highest);
-        return;
-    }
-    EXPECT_NEAR(value, miss->mMeasured, kMissWithin * std::abs(miss->mMeasured))
-        << what << " has changed: update it in kMisses";
 }
 
 // The share by which the Main Buildings of `phase` stray from those asked for: negative when it
@@ -344,9 +369,11 @@ TEST(SettlementList, TheLimitOfTheStrayHoldsUpToItsEdges) {
 
 // The test that needs all 200 at once doesn't run under the sanitizers, where only 20 run.
 #define CITY_GRAMMAR_SKIP_UNDER_SANITIZERS()                                                       \
-    if (SettlementList::kSanitizers) {                                                             \
-        GTEST_SKIP() << "Under the sanitizers only 20 Settlements of the list run";                \
-    }
+    do {                                                                                           \
+        if (SettlementList::kSanitizers) {                                                         \
+            GTEST_SKIP() << "Under the sanitizers only 20 Settlements of the list run";            \
+        }                                                                                          \
+    } while (false)
 
 // The number of Main Buildings made, against those asked for: each Phase within AllowedStray, of
 // the Phases under 500 at most 1 in 100 over it and none by more than 40 %, a whole Settlement of
@@ -396,18 +423,16 @@ TEST(SettlementStatistics, MakeAboutAsManyMainBuildingsAsAsked) {
     ASSERT_EQ(under500, SettlementList::kListSize);
     EXPECT_EQ(overLimitFrom500, 0U);
     table << std::format("{} Phases under 500, {} of 500 or more\n", under500, phasesFrom500);
-    ExpectWithin("Phases under 500 over their limit, share",
+    ExpectWithin(kShareOverLimit,
                  static_cast<double>(overLimitUnder500) / static_cast<double>(under500), 0.0, 0.01,
                  table);
-    ExpectWithin("Phases under 500, the furthest stray", furthestUnder500, 0.0, 0.40, table);
+    ExpectWithin(kFurthestStray, furthestUnder500, 0.0, 0.40, table);
     table << "The Phases over their limit:\n" << overLimit.str();
     ASSERT_EQ(ofExample.size(), SettlementList::kExamples.size());
     for (const SettlementList::Example& example : SettlementList::kExamples) {
         const std::vector<double>& strays = ofExample[std::string(example.mGroup)];
         EXPECT_EQ(strays.size(), SettlementList::kSeedsOfEachExample);
-        ExpectWithin(std::format("{} of {}, the middle stray of all seeds", example.mGroup,
-                                 example.mMainBuildings),
-                     Middle(strays), -0.05, 0.05, table);
+        ExpectWithin(MiddleStrayName(example), Middle(strays), -0.05, 0.05, table);
     }
     std::cout << table.str();
 }
@@ -418,37 +443,55 @@ struct Target {
     double mHighest = 0.0;
 };
 
+// What MeasureLayout gives of a District, which the middle of all seeds of a District Kind is
+// checked for, in the order of KindTargets::mTargets.
+constexpr std::array<std::string_view, 3> kMeasureNames = {"Main Buildings per hectare",
+                                                           "built share", "middle Block size, m2"};
+
 // What the middle of all seeds of a District Kind measures, from MeasureLayout, each value give
 // or take 15 %. The middle size of a Block is the prototype's (prototype/river-railway-edge, the
 // middle of the middle Block sizes of 20 seeds, as the pull request of #160 says how it was run).
 struct KindTargets {
     std::string_view mName;
-    Target mMainBuildingsPerHectare;
-    Target mBuiltShare;
-    Target mBlockSquareM;
+    // Main Buildings per hectare, built share and middle Block size in m², as kMeasureNames.
+    std::array<Target, kMeasureNames.size()> mTargets;
 };
 
-constexpr std::array<KindTargets, 4> kKindTargets = {
-    KindTargets{.mName = "village up to 45",
-                .mMainBuildingsPerHectare = {.mLowest = 4.0, .mHighest = 4.0},
-                .mBuiltShare = {.mLowest = 0.09, .mHighest = 0.13},
-                .mBlockSquareM = {.mLowest = 12'691.0, .mHighest = 12'691.0}},
-    KindTargets{.mName = "village above 45",
-                .mMainBuildingsPerHectare = {.mLowest = 11.0, .mHighest = 15.0},
-                .mBuiltShare = {.mLowest = 0.13, .mHighest = 0.13},
-                .mBlockSquareM = {.mLowest = 9'205.0, .mHighest = 9'205.0}},
-    KindTargets{.mName = "grown town",
-                .mMainBuildingsPerHectare = {.mLowest = 35.0, .mHighest = 39.0},
-                .mBuiltShare = {.mLowest = 0.39, .mHighest = 0.45},
-                .mBlockSquareM = {.mLowest = 2'747.0, .mHighest = 2'747.0}},
-    KindTargets{.mName = "planned town",
-                .mMainBuildingsPerHectare = {.mLowest = 35.0, .mHighest = 46.0},
-                .mBuiltShare = {.mLowest = 0.33, .mHighest = 0.45},
-                .mBlockSquareM = {.mLowest = 2'175.0, .mHighest = 2'175.0}},
-};
+constexpr KindTargets kVillageUpTo45 = {
+    .mName = "village up to 45",
+    .mTargets = {Target{.mLowest = 4.0, .mHighest = 4.0}, Target{.mLowest = 0.09, .mHighest = 0.13},
+                 Target{.mLowest = 12'691.0, .mHighest = 12'691.0}}};
+constexpr KindTargets kVillageAbove45 = {
+    .mName = "village above 45",
+    .mTargets = {Target{.mLowest = 11.0, .mHighest = 15.0},
+                 Target{.mLowest = 0.13, .mHighest = 0.13},
+                 Target{.mLowest = 9'205.0, .mHighest = 9'205.0}}};
+constexpr KindTargets kGrownTown = {.mName = "grown town",
+                                    .mTargets = {Target{.mLowest = 35.0, .mHighest = 39.0},
+                                                 Target{.mLowest = 0.39, .mHighest = 0.45},
+                                                 Target{.mLowest = 2'747.0, .mHighest = 2'747.0}}};
+constexpr KindTargets kPlannedTown = {
+    .mName = "planned town",
+    .mTargets = {Target{.mLowest = 35.0, .mHighest = 46.0},
+                 Target{.mLowest = 0.33, .mHighest = 0.45},
+                 Target{.mLowest = 2'175.0, .mHighest = 2'175.0}}};
+
+constexpr std::array<KindTargets, 4> kKindTargets = {kVillageUpTo45, kVillageAbove45, kGrownTown,
+                                                     kPlannedTown};
 
 // How far a measured value may lie beyond its range, as a share of it.
 constexpr double kMeasureLeeway = 0.15;
+
+// The range that a measured value of `target` may lie in: kMeasureLeeway beyond it either way.
+Target AllowedRange(const Target& target) {
+    return {.mLowest = target.mLowest * (1.0 - kMeasureLeeway),
+            .mHighest = target.mHighest * (1.0 + kMeasureLeeway)};
+}
+
+// The name of the limit on measure `measure` of kMeasureNames of `kind`.
+std::string MeasureName(const KindTargets& kind, std::size_t measure) {
+    return std::format("{}, {}", kind.mName, kMeasureNames.at(measure));
+}
 
 // The name in kKindTargets of the District Kind that `made` measures: a village round a green
 // counts as a village.
@@ -456,44 +499,92 @@ std::string_view KindOf(const Made& made) {
     const CityGrammar::PhaseSettings& phase = made.mListed->mSettings.mPhases.front();
     const std::string& kind = made.mLayout.mDistricts.front().mDistrictKind;
     if (kind == "grown_town") {
-        return kKindTargets[2].mName;
+        return kGrownTown.mName;
     }
     if (kind == "planned_town") {
-        return kKindTargets[3].mName;
+        return kPlannedTown.mName;
     }
-    return phase.mMainBuildings <= 45 ? kKindTargets[0].mName : kKindTargets[1].mName;
+    return phase.mMainBuildings <= 45 ? kVillageUpTo45.mName : kVillageAbove45.mName;
 }
 
 TEST(SettlementStatistics, EachDistrictKindMeasuresWhatItShould) {
     CITY_GRAMMAR_SKIP_UNDER_SANITIZERS();
     std::ostringstream table;
-    std::map<std::string_view, std::array<std::vector<double>, 3>> ofKind;
+    std::map<std::string_view, std::array<std::vector<double>, kMeasureNames.size()>> ofKind;
     for (const Made& made : AllMade()) {
         ASSERT_EQ(made.mMeasures.mDistricts.size(), 1U) << made.mListed->mName;
         const Measures& district = made.mMeasures.mDistricts.front();
-        std::array<std::vector<double>, 3>& values = ofKind[KindOf(made)];
+        // A value that is missing fails, rather than count as 0 and pull the middle down.
+        ASSERT_TRUE(district.mFootprints.mShare.has_value()) << made.mListed->mName;
+        ASSERT_TRUE(district.mBlockSquareM.has_value()) << made.mListed->mName;
+        std::array<std::vector<double>, kMeasureNames.size()>& values = ofKind[KindOf(made)];
         values[0].push_back(static_cast<double>(district.mMainBuildings) /
                             (district.mAreaSquareM / 10'000.0));
-        values[1].push_back(district.mFootprints.mShare.value_or(0.0));
-        values[2].push_back(district.mBlockSquareM.has_value() ? district.mBlockSquareM->mMiddle
-                                                               : 0.0);
+        values[1].push_back(*district.mFootprints.mShare);
+        values[2].push_back(district.mBlockSquareM->mMiddle);
     }
     for (const KindTargets& kind : kKindTargets) {
-        const std::array<std::vector<double>, 3>& values = ofKind[kind.mName];
+        const std::array<std::vector<double>, kMeasureNames.size()>& values = ofKind[kind.mName];
         EXPECT_GE(values[0].size(), 25U) << kind.mName;
         table << std::format("{}: {} Settlements\n", kind.mName, values[0].size());
-        const std::array<std::pair<std::string_view, Target>, 3> targets = {
-            std::pair{std::string_view("Main Buildings per hectare"),
-                      kind.mMainBuildingsPerHectare},
-            std::pair{std::string_view("built share"), kind.mBuiltShare},
-            std::pair{std::string_view("middle Block size, m2"), kind.mBlockSquareM}};
-        for (std::size_t i = 0; i < targets.size(); ++i) {
-            ExpectWithin(std::format("{}, {}", kind.mName, targets[i].first), Middle(values[i]),
-                         targets[i].second.mLowest * (1.0 - kMeasureLeeway),
-                         targets[i].second.mHighest * (1.0 + kMeasureLeeway), table);
+        for (std::size_t i = 0; i < kMeasureNames.size(); ++i) {
+            const Target range = AllowedRange(kind.mTargets.at(i));
+            ExpectWithin(MeasureName(kind, i), Middle(values.at(i)), range.mLowest, range.mHighest,
+                         table);
         }
     }
     std::cout << table.str();
+}
+
+// The names of every limit that the tests over the list check with ExpectWithin.
+std::vector<std::string> LimitNames() {
+    std::vector<std::string> names = {std::string(kShareOverLimit), std::string(kFurthestStray)};
+    for (const SettlementList::Example& example : SettlementList::kExamples) {
+        names.push_back(MiddleStrayName(example));
+    }
+    for (const KindTargets& kind : kKindTargets) {
+        for (std::size_t i = 0; i < kMeasureNames.size(); ++i) {
+            names.push_back(MeasureName(kind, i));
+        }
+    }
+    return names;
+}
+
+// Every value of kMisses names a limit that the tests check, so none of them is never looked at.
+TEST(SettlementList, EveryMissNamesALimitThatIsChecked) {
+    const std::vector<std::string> names = LimitNames();
+    for (const Miss& miss : kMisses) {
+        EXPECT_NE(std::ranges::find(names, miss.mWhat), names.end()) << miss.mWhat;
+    }
+}
+
+// LimitFailure lets a value pass within its limit, and outside it only as a miss with the value
+// recorded, within kMissWithin on both sides.
+TEST(SettlementList, TheLimitCheckRejectsAValueOutsideItsLimitUnlessItIsAKnownMiss) {
+    const std::array<Miss, 1> misses = {Miss{.mWhat = "missed", .mMeasured = 2.0}};
+    EXPECT_EQ(LimitFailure("kept", 1.0, 1.0, 1.5, misses), std::nullopt);
+    EXPECT_EQ(LimitFailure("kept", 1.5, 1.0, 1.5, misses), std::nullopt);
+    EXPECT_NE(LimitFailure("kept", 0.99, 1.0, 1.5, misses), std::nullopt);
+    EXPECT_NE(LimitFailure("kept", 1.51, 1.0, 1.5, misses), std::nullopt);
+    EXPECT_NE(LimitFailure("missed", 1.2, 1.0, 1.5, misses), std::nullopt);
+    EXPECT_EQ(LimitFailure("missed", 2.0, 1.0, 1.5, misses), std::nullopt);
+    const double within = 2.0 * kMissWithin;
+    EXPECT_EQ(LimitFailure("missed", 2.0 + (0.99 * within), 1.0, 1.5, misses), std::nullopt);
+    EXPECT_NE(LimitFailure("missed", 2.0 + (1.01 * within), 1.0, 1.5, misses), std::nullopt);
+    EXPECT_EQ(LimitFailure("missed", 2.0 - (0.99 * within), 1.0, 1.5, misses), std::nullopt);
+    EXPECT_NE(LimitFailure("missed", 2.0 - (1.01 * within), 1.0, 1.5, misses), std::nullopt);
+}
+
+// A measured value may lie kMeasureLeeway beyond its range either way, and no further.
+TEST(SettlementList, AMeasuredValueMayLieFifteenPercentBeyondItsRange) {
+    const Target range = AllowedRange(Target{.mLowest = 4.0, .mHighest = 5.0});
+    EXPECT_DOUBLE_EQ(range.mLowest, 3.4);
+    EXPECT_DOUBLE_EQ(range.mHighest, 5.75);
+    const std::array<Miss, 0> none = {};
+    EXPECT_EQ(LimitFailure("x", 3.41, range.mLowest, range.mHighest, none), std::nullopt);
+    EXPECT_NE(LimitFailure("x", 3.39, range.mLowest, range.mHighest, none), std::nullopt);
+    EXPECT_EQ(LimitFailure("x", 5.74, range.mLowest, range.mHighest, none), std::nullopt);
+    EXPECT_NE(LimitFailure("x", 5.76, range.mLowest, range.mHighest, none), std::nullopt);
 }
 
 // ---------- The Sliders `junctions` and `town_lot` at their ends ----------
