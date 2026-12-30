@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -100,11 +101,15 @@ inline double OldSquareMOf(const Layout& layout) {
 
 /// About how far from the Centre a Phase reaches that adds `squareM` to `layout`, in metres.
 inline double ReachOfM(const Layout& layout, double squareM) {
-    return std::sqrt((squareM + OldSquareMOf(layout)) / 3.141592653589793);
+    return std::sqrt((squareM + OldSquareMOf(layout)) / std::numbers::pi);
 }
 
+/// How often PointAtReach halves the segment where the way reaches.
+inline constexpr int kReachHalvings = 60;
+
 /// The point of `way` where it first lies `reachM` from `centre`, or its first point when that
-/// lies further out, as the Main Streets measure their gaps.
+/// lies further out, as the Main Streets measure their gaps. It halves the segment instead of
+/// solving for it as the library does, so that it checks the library.
 inline PointM PointAtReach(const Path& way, const PointM& centre, double reachM) {
     using CityGrammar::Detail::DistanceBetweenM;
     PointM previous = ToMetres(way.front());
@@ -116,7 +121,7 @@ inline PointM PointAtReach(const Path& way, const PointM& centre, double reachM)
         if (DistanceBetweenM(next, centre) >= reachM) {
             double low = 0.0;
             double high = 1.0;
-            for (int step = 0; step < 60; ++step) {
+            for (int step = 0; step < kReachHalvings; ++step) {
                 const double middle = (low + high) / 2.0;
                 (DistanceBetweenM(CityGrammar::Detail::Between(previous, next, middle), centre) <
                          reachM
@@ -370,18 +375,25 @@ inline Layout WithPhase(Layout layout, const PhaseOutline& outline) {
 
 /// One of the first Phases grown from the Pre-industrial Rule File.
 struct FirstPhase {
+    /// The name of the case in the tests' messages.
     std::string_view mName;
+    /// The name of its District Kind in the Rule File.
     std::string_view mKind;
+    /// How many Main Buildings it has.
     std::int64_t mMainBuildings = 0;
+    /// The Rank of the Settlement.
     CityGrammar::Rank mRank = CityGrammar::Rank::Village;
 };
 
+/// The first Phases that the ticket names: a village of 150, a grown town and a planned town of
+/// 130.
 inline constexpr std::array<FirstPhase, 3> kFirstPhases = {{
     {"village-150", "village", 150, CityGrammar::Rank::Village},
     {"grown-town-130", "grown_town", 130, CityGrammar::Rank::SmallTown},
     {"planned-town-130", "planned_town", 130, CityGrammar::Rank::SmallTown},
 }};
 
+/// The built-in Rule File of the Pre-industrial Era, read once; empty when it can't be read.
 inline const CityGrammar::Detail::RuleFile& PreIndustrial() {
     static const CityGrammar::Detail::RuleFile file =
         RuleFileChecks::ReadBuiltInOfEra("Pre-industrial")
@@ -418,10 +430,15 @@ inline double MainWidthOfM(const CityGrammar::Detail::OutlineValues& values) {
 
 /// The Main Streets and outline of a later Phase `phase` of `layout` that asks for `squareM`.
 struct Later {
+    /// The Main Streets that PlanMainStreets planned.
     LaterMainStreets mMainStreets = {};
+    /// The outline that OutlinePhase worked out between them, or its error.
     CityGrammar::Result<PhaseOutline> mOutline = CityGrammar::Result<PhaseOutline>(PhaseOutline{});
 };
 
+/// The Main Streets and the outline of the next Phase of `layout`, with `seed`, for `squareM` and
+/// `values`, the Main Streets planned for the reach of a circle as large as the old place and the
+/// land together (ReachOfM), and as wide as MainWidthOfM says.
 inline Later GrowLater(const Layout& layout, std::uint64_t seed, double squareM,
                        const CityGrammar::Detail::OutlineValues& values, bool isBorough = false) {
     const std::size_t phase = layout.mPhases.size();
@@ -439,10 +456,6 @@ inline Later GrowLater(const Layout& layout, std::uint64_t seed, double squareM,
                                                         .mValues = values});
     return later;
 }
-
-} // namespace LaterPhases
-
-namespace LaterPhases {
 
 /// `layout` with the later Phase `outline` added as WithPhase adds it, and the land of each side
 /// as a Block of its District, for a Plan.
