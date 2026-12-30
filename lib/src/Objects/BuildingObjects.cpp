@@ -118,40 +118,6 @@ std::vector<EdgeSide> SidesOf(const Footprint& footprint) {
     return sides;
 }
 
-RoofKind RoofKindOf(RoofType roof) noexcept {
-    switch (roof) {
-    case RoofType::Flat:
-        return RoofKind::Flat;
-    case RoofType::Gabled:
-        return RoofKind::Gabled;
-    case RoofType::Hipped:
-        return RoofKind::Hipped;
-    case RoofType::Mansard:
-        return RoofKind::Mansard;
-    case RoofType::SteepToStreet:
-        break;
-    }
-    return RoofKind::SteepToStreet;
-}
-
-std::string_view PartWord(BuildingPart part) noexcept {
-    switch (part) {
-    case BuildingPart::MainBuilding:
-        return "main_building";
-    case BuildingPart::SideWing:
-        return "side_wing";
-    case BuildingPart::RearBuilding:
-        return "rear_building";
-    case BuildingPart::Garage:
-        return "garage";
-    case BuildingPart::Shed:
-        return "shed";
-    case BuildingPart::Bay:
-        break;
-    }
-    return "bay";
-}
-
 // Whether two walls of `footprint` that aren't shared face a street and turn by more than 45°.
 bool IsAtCorner(const Footprint& footprint) noexcept {
     const Ring& outline = footprint.mOutline;
@@ -716,6 +682,40 @@ std::vector<std::vector<std::uint32_t>> GroupsOf(const Layout& layout) {
 }
 
 } // namespace
+
+RoofKind RoofKindOf(RoofType roof) noexcept {
+    switch (roof) {
+    case RoofType::Flat:
+        return RoofKind::Flat;
+    case RoofType::Gabled:
+        return RoofKind::Gabled;
+    case RoofType::Hipped:
+        return RoofKind::Hipped;
+    case RoofType::Mansard:
+        return RoofKind::Mansard;
+    case RoofType::SteepToStreet:
+        break;
+    }
+    return RoofKind::SteepToStreet;
+}
+
+std::string_view PartWord(BuildingPart part) noexcept {
+    switch (part) {
+    case BuildingPart::MainBuilding:
+        return "main_building";
+    case BuildingPart::SideWing:
+        return "side_wing";
+    case BuildingPart::RearBuilding:
+        return "rear_building";
+    case BuildingPart::Garage:
+        return "garage";
+    case BuildingPart::Shed:
+        return "shed";
+    case BuildingPart::Bay:
+        break;
+    }
+    return "bay";
+}
 
 FactValues FactsOfBuilding(const Layout& layout, std::uint32_t footprint, Region region,
                            std::span<const Ring> reach) {

@@ -5,6 +5,7 @@
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
 #include "Rules/Evaluation.hpp"
+#include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 
 #include <CityGrammar/Executor.hpp>
@@ -14,6 +15,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <vector>
 
 // The buildings of a finished Layout in 3D: one object for each Main Building, with its side
@@ -60,6 +62,12 @@ struct BuildingObject {
     /// Colours().
     FacadeMesh mMesh = {};
 };
+
+/// The roof of a Rule File, as RoofNames() has it, that the Layout keeps as `roof`.
+[[nodiscard]] RoofKind RoofKindOf(RoofType roof) noexcept;
+
+/// The word of `building.part` in a Rule File for `part`.
+[[nodiscard]] std::string_view PartWord(BuildingPart part) noexcept;
 
 /// The facts of Buildings for the whole building of Footprint `footprint`, all but `wall.faces`,
 /// `storey.number` and `storey.top`, as MakeBuildingObjects gives them:

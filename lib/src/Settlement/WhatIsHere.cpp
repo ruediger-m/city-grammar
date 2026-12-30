@@ -2,6 +2,7 @@
 
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
+#include "Objects/BuildingObjects.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 #include "Settlement/SettlementAccess.hpp"
@@ -70,42 +71,6 @@ std::vector<Point> InMetres(const Detail::Ring& ring) {
     return points;
 }
 
-// The word of `building.part` for `part`.
-std::string_view PartWord(Detail::BuildingPart part) noexcept {
-    switch (part) {
-    case Detail::BuildingPart::MainBuilding:
-        return "main_building";
-    case Detail::BuildingPart::SideWing:
-        return "side_wing";
-    case Detail::BuildingPart::RearBuilding:
-        return "rear_building";
-    case Detail::BuildingPart::Garage:
-        return "garage";
-    case Detail::BuildingPart::Shed:
-        return "shed";
-    case Detail::BuildingPart::Bay:
-        break;
-    }
-    return "bay";
-}
-
-// The name of the roof `roof` in a Rule File.
-std::string_view RoofWord(Detail::RoofType roof) noexcept {
-    switch (roof) {
-    case Detail::RoofType::Flat:
-        return Detail::RoofName(Detail::RoofKind::Flat);
-    case Detail::RoofType::Gabled:
-        return Detail::RoofName(Detail::RoofKind::Gabled);
-    case Detail::RoofType::Hipped:
-        return Detail::RoofName(Detail::RoofKind::Hipped);
-    case Detail::RoofType::Mansard:
-        return Detail::RoofName(Detail::RoofKind::Mansard);
-    case Detail::RoofType::SteepToStreet:
-        break;
-    }
-    return Detail::RoofName(Detail::RoofKind::SteepToStreet);
-}
-
 } // namespace
 
 WhatIsHere FindWhatIsHere(const Settlement& settlement, Point point) noexcept {
@@ -140,8 +105,8 @@ Result<AboutBuilding> DescribeBuilding(const Settlement& settlement, std::uint32
         amenity = std::string(Detail::AmenityNames()[static_cast<std::size_t>(*about.mAmenity)]);
     }
     return AboutBuilding{.mStoreys = about.mStoreys,
-                         .mPart = std::string(PartWord(about.mPart)),
-                         .mRoof = std::string(RoofWord(about.mRoof)),
+                         .mPart = std::string(Detail::PartWord(about.mPart)),
+                         .mRoof = std::string(Detail::RoofName(Detail::RoofKindOf(about.mRoof))),
                          .mDistrictKind = about.mDistrictKind,
                          .mEra = about.mEra,
                          .mPhase = about.mPhase,
