@@ -100,7 +100,7 @@ TEST(PieceLayouts, GiveTheSameLotsAndBuildingsOnEverySystem) {
          .mPiece = 115,
          .mHashes = {.mBlocks = 0x4A90E01DAE600CA6ULL,
                      .mLots = 0xDF546DDE96E37DD3ULL,
-                     .mBuildings = 0xDAA66938BB2D0B06ULL}},
+                     .mBuildings = 0x78C7CBF154CC8EE9ULL}},
         {.mKind = "villas",
          .mPiece = 14,
          .mHashes = {.mBlocks = 0x52AA348E04F8A652ULL,
