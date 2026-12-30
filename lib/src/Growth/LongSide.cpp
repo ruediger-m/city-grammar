@@ -17,10 +17,9 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// The cosines between two directions above which they count as the same, and below which as at
-// right angles, so that BestLongSide tries them once: about 6 degrees.
+// The cosine between two directions above which they count as the same, so that BestLongSide tries
+// them once: about 6 degrees.
 constexpr double kSameDirectionCosine = 0.995;
-constexpr double kRightAngleCosine = 0.1;
 
 // The points of `ring` from `from` to before `to`, counted round it, without those that lie less
 // than kCornerToleranceM off the line between the kept ones: Douglas and Peucker's way.
@@ -101,7 +100,7 @@ std::size_t BestLongSide(const StreetPiece& piece, std::size_t firstEdge,
         for (const std::size_t other : edges) {
             const double cosine =
                 std::abs(Dot(EdgeDirection(piece, edge), EdgeDirection(piece, other)));
-            tried = tried || cosine > kSameDirectionCosine || cosine < kRightAngleCosine;
+            tried = tried || cosine > kSameDirectionCosine;
         }
         if (!tried) {
             edges.push_back(edge);

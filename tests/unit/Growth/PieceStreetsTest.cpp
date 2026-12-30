@@ -737,6 +737,29 @@ TEST(BestLongSide, PicksADirectionOtherThanThatOfTheLongestEdgeWhereItLeavesFewe
     }
 }
 
+TEST(BestLongSide, TriesTheDirectionOfEveryLongEdgeOnceWithRightAnglesAsDirectionsOfTheirOwn) {
+    // A rectangle: its long edges share one direction and its short ones another, at a right angle.
+    const StreetPiece piece = Rectangle(600.0, 400.0, 12.0);
+    const std::array<bool, 4> onMainStreet{};
+    std::vector<Direction> tried;
+    const std::size_t best = BestLongSide(piece, 0, onMainStreet, [&tried](const Direction& along) {
+        tried.push_back(along);
+        // Along the long edges a pointed Block, along the short ones a square one.
+        PieceStreets streets;
+        streets.mBlocksM.push_back({{.mEastM = 0.0, .mNorthM = 0.0},
+                                    {.mEastM = 100.0, .mNorthM = 0.0},
+                                    {.mEastM = 100.0, .mNorthM = 100.0}});
+        if (std::abs(Dot(along, kEast)) < 0.5) {
+            streets.mBlocksM.back().push_back({.mEastM = 0.0, .mNorthM = 100.0});
+        }
+        return streets;
+    });
+    ASSERT_EQ(tried.size(), 2U);
+    EXPECT_NEAR(std::abs(Dot(tried[0], kEast)), 1.0, 1e-9);
+    EXPECT_NEAR(Dot(tried[1], kEast), 0.0, 1e-9);
+    EXPECT_EQ(best, 1U);
+}
+
 TEST(BestLongSide, KeepsTheEdgeNamedFirstUnlessAnotherIsBetterByItsMargin) {
     // A rectangle: every direction tried leaves the same Blocks, so the edge named first wins.
     const StreetPiece piece = Rectangle(600.0, 400.0, 12.0);

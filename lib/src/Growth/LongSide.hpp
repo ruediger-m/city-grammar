@@ -33,15 +33,16 @@ inline constexpr double kCornerToleranceM = 6.0;
 
 /// The edge of `piece` whose direction the long side of its Blocks follows best. It tries the
 /// direction of `firstEdge` and of every edge longer than kLongSideEdgeM, each direction once:
-/// one within about 6 degrees of a direction tried before, or of its right angle, counts as the
-/// same. For each, `layOut` lays out the streets, and of each of its Blocks
-/// (PieceStreets::mBlocksM), with every point less than kCornerToleranceM off the line through its
-/// neighbours dropped, it counts the corners whose cosine is above kSharpCornerCosine, and one
-/// more when the Block has fewer than four corners. The direction with the fewest for each Block
-/// wins, where any but that of `firstEdge` counts kLongSideBetter more for each Block, or
-/// kLongSideBetterOnMainStreet if `onMainStreetOfEachEdge` says its edge is on a Main Street. The
-/// first of them wins when two are as good, and `firstEdge` when no direction gives a Block.
-/// Preconditions: `firstEdge` indexes an edge, and `onMainStreetOfEachEdge` has one entry for each.
+/// one within about 6 degrees of a direction tried before counts as the same, but one at a right
+/// angle to it doesn't, because the rows then run the other way. For each, `layOut` lays out the
+/// streets, and of each of its Blocks (PieceStreets::mBlocksM), with every point less than
+/// kCornerToleranceM off the line through its neighbours dropped, it counts the corners whose
+/// cosine is above kSharpCornerCosine, and one more when the Block has fewer than four corners. The
+/// direction with the fewest for each Block wins, where any but that of `firstEdge` counts
+/// kLongSideBetter more for each Block, or kLongSideBetterOnMainStreet if `onMainStreetOfEachEdge`
+/// says its edge is on a Main Street. The first of them wins when two are as good, and `firstEdge`
+/// when no direction gives a Block. Preconditions: `firstEdge` indexes an edge, and
+/// `onMainStreetOfEachEdge` has one entry for each.
 [[nodiscard]] std::size_t BestLongSide(const StreetPiece& piece, std::size_t firstEdge,
                                        std::span<const bool> onMainStreetOfEachEdge,
                                        const std::function<PieceStreets(const Direction&)>& layOut);
