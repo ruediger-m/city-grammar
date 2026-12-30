@@ -132,12 +132,18 @@ public:
         Add(kept.mResult);
     }
 
+    void Add(const LotDraw& draw) noexcept {
+        Add(draw.mCutFor);
+        Add(draw.mFront);
+    }
+
     void Add(const Lot& lot) noexcept {
         Add(lot.mBlock);
         Add(lot.mArea);
         Add(lot.mPartner);
         Add(lot.mAmenity);
         Add(lot.mKeptChoices);
+        Add(lot.mDraw);
     }
 
     // Without mPlacedBy and mStoreysFrom, which are part of no hash of the Layout.

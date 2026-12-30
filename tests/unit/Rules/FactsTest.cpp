@@ -78,11 +78,13 @@ TEST(Facts, HoldTheFactsOfEachSection) {
     EXPECT_TRUE(Contains(lots, "street.width"));
     EXPECT_FALSE(Contains(lots, "lot.width"));
     EXPECT_TRUE(Contains(placement, "side.number"));
+    EXPECT_TRUE(Contains(placement, "lot.cut_for"));
+    EXPECT_FALSE(Contains(lots, "lot.cut_for"));
     EXPECT_FALSE(Contains(placement, "building.storeys"));
     EXPECT_TRUE(Contains(buildings, "wall.faces"));
     EXPECT_FALSE(Contains(buildings, "street.width"));
     EXPECT_EQ(lots.size(), 9U);
-    EXPECT_EQ(placement.size(), 17U);
+    EXPECT_EQ(placement.size(), 18U);
     EXPECT_EQ(buildings.size(), 19U);
     for (const std::string_view height : {"building.base_height", "building.ground_floor_height",
                                           "building.storey_height", "building.depth"}) {

@@ -1431,9 +1431,9 @@ TEST(Lots, CutsAsBeforeWithoutCornerWidth) {
     const std::optional<RuleFile> file = ReadRulesWithoutCornerLots();
     ASSERT_TRUE(file.has_value());
     for (const auto& [kind, hash] : std::array<std::pair<std::string_view, std::uint64_t>, 3>{
-             {{"village", 0x6bdb30fb13862199},
-              {"grown_town", 0xc93168122be15ee8},
-              {"planned_town", 0x5f8834d640e02828}}}) {
+             {{"village", 0x53895fdb6cadfe5c},
+              {"grown_town", 0xd4e7ad49cf26dc92},
+              {"planned_town", 0xcb04e1fe38beb9a6}}}) {
         SCOPED_TRACE(kind);
         Layout layout = Bent(kind, 5);
         ASSERT_TRUE(CutAll(layout, *file));
@@ -1495,9 +1495,9 @@ TEST(Lots, CutsAsBeforeStripsAndWholeBlockWereBuilt) {
     const std::optional<RuleFile> file = ReadRules();
     ASSERT_TRUE(file.has_value());
     const std::array<std::array<std::uint64_t, 3>, 3> hashes = {{
-        {0x372fe864066b19ef, 0x5489972e2f707e1a, 0x617972f4b0cc2b91},
-        {0x74b37002bcc33aa6, 0xe3a60775b865e058, 0xab51a102ea38b57c},
-        {0xcdcb0b76819878a8, 0x930c17fdae89887b, 0x9ca41a5c4af690af},
+        {0x366ce6b92760344c, 0x968d083e647c4913, 0xa1924c20b70cec7b},
+        {0x82d6f548b021acb2, 0xcf96584cffa74d50, 0xfa43fc4b2efac8c2},
+        {0x89e1537e0bfd86c6, 0x56d243b89db062e3, 0x26f793e722d4ccb1},
     }};
     const std::array<std::uint64_t, 3> nets = {3, 5, 8};
     const std::array<std::string_view, 3> kinds = {"village", "grown_town", "planned_town"};
@@ -1512,7 +1512,7 @@ TEST(Lots, CutsAsBeforeStripsAndWholeBlockWereBuilt) {
     }
     Layout handMade = HandMade();
     ASSERT_TRUE(CutAll(handMade, *file));
-    EXPECT_EQ(HashLayout(handMade), 0x734535698ed4e3b0U)
+    EXPECT_EQ(HashLayout(handMade), 0xd2ebe35658acde0eU)
         << std::format("{:#018x}", HashLayout(handMade));
 }
 

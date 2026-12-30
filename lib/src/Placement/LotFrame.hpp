@@ -109,10 +109,13 @@ StreetFront(const Ring& outline, std::span<const std::size_t> edges, std::size_t
 
 /// The frame of the Lot with the outer ring `outline`, canonical and counter-clockwise: its front
 /// is the longest of its edges at a street `streetEdges` (StreetEdges), the first of them when two
-/// are as long. std::nullopt when there are none. Precondition: `streetEdges` index edges of
-/// `outline`.
-[[nodiscard]] std::optional<LotFrame> FrameOfLot(const Ring& outline,
-                                                 std::span<const std::size_t> streetEdges) noexcept;
+/// are as long. With `facing`, the direction in which the Lot's front faces (LotDraw::mFront), only
+/// the edges whose direction turns from it by 45 degrees or less count (TurnsSharply), exactly,
+/// and all of them when none does. std::nullopt when there are none. Preconditions: `streetEdges`
+/// index edges of `outline`, and `facing` isn't zero.
+[[nodiscard]] std::optional<LotFrame>
+FrameOfLot(const Ring& outline, std::span<const std::size_t> streetEdges,
+           const std::optional<GridPoint>& facing = std::nullopt) noexcept;
 
 /// The streets of a Lot and the frame it is built in, which Placement and the 3D buildings share so
 /// that both take the facts of the Lot at the same front. The indices are of the edges of the Lot's
@@ -131,7 +134,8 @@ struct LotFront {
 };
 
 /// The front of `lot`, a Lot of `block`, where `reach` is StreetReach of the Layout. Its frame is
-/// that of the longest edge of mFront (FrameOfLot), and none when there is no edge at a street. A
+/// that of the longest edge of mFront (FrameOfLot), of those that face the way of
+/// LotDraw::mFront for a Lot cut by Draws, and none when there is no edge at a street. A
 /// whole Block with an edge at a street measures from its longest side instead (LongestEdge),
 /// wherever its streets are, and so does one with an Amenity and no edge at a street, such as a
 /// churchyard on the green. Precondition: `lot` has an area.

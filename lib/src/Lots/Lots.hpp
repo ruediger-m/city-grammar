@@ -66,14 +66,6 @@ struct StripRun {
 [[nodiscard]] std::vector<StripRun> RollRuns(const HashPrefix& side, std::size_t count,
                                              std::size_t run, double vary);
 
-/// What a draw of the village edge gives, for the technique `strips` with `semi_detached`.
-enum class DrawKind : std::uint8_t {
-    SingleHouse,
-    /// A pair of semi-detached houses, two Lots of equal width.
-    SemiDetached,
-    SmallApartmentBuilding,
-};
-
 /// One draw along a side: what it gives, and how much of the side it takes, both Lots of a pair
 /// together.
 struct SideDraw {
@@ -271,6 +263,10 @@ inline constexpr double kLeastSharedEdgeM = 0.5;
 ///   the normal of the front there, to where it first leaves the Block more than 1 m on, and the
 ///   side opposite is one with Lots within 1 m of that point, if any.
 /// - The two Lots of a pair are partners, and every other Lot is a Pair by itself.
+/// - Each Lot keeps what its draw gave it (Lot::mDraw): what it was cut for, after step 5, and the
+///   direction of the edge of the street front at its middle, so that Placement takes the street
+///   of its side for its front, also at the end of a row where its edge at a side street is longer
+///   (#233). A Lot cut otherwise keeps none.
 /// - The first and last Lot of a side reach to the edge of the Block, at right angles to the front
 ///   and then beyond, down to their depth, where the side beside them on the front gets no Lots or
 ///   the front ends.

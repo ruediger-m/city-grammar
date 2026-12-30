@@ -80,12 +80,12 @@ const std::vector<EraCase>& EraCases() {
          .mKinds = {{.mDistrictKind = "village", .mWidthM = 32, .mDepthM = 62, .mCount = 3},
                     {.mDistrictKind = "grown_town", .mWidthM = 14, .mDepthM = 32, .mCount = 5},
                     {.mDistrictKind = "planned_town", .mWidthM = 9, .mDepthM = 32, .mCount = 6}},
-         .mHash = 0x5A83146A97137334ULL},
+         .mHash = 0x22347597C748D825ULL},
         {.mFile = "gruenderzeit.toml",
          .mKinds = {{.mDistrictKind = "tenements", .mWidthM = 18, .mDepthM = 40, .mCount = 5},
                     {.mDistrictKind = "rows", .mWidthM = 8, .mDepthM = 35, .mCount = 6},
                     {.mDistrictKind = "villas", .mWidthM = 20, .mDepthM = 45, .mCount = 4}},
-         .mHash = 0x21FBD13440B1AA7CULL},
+         .mHash = 0x7B93EF1ED6A129EDULL},
         {.mFile = "contemporary.toml",
          .mKinds = {{.mDistrictKind = "apartments",
                      .mWidthM = 30,
@@ -100,11 +100,11 @@ const std::vector<EraCase>& EraCases() {
                      .mWholeWidthM = 100,
                      .mWholeDepthM = 76},
                     {.mDistrictKind = "village_edge", .mWidthM = 18, .mDepthM = 28, .mCount = 4}},
-         .mHash = 0xE72DBC61061963E2ULL},
+         .mHash = 0x3D6F659EBC48D676ULL},
         {.mFile = "example.toml",
          .mKinds = {{.mDistrictKind = "tenements", .mWidthM = 18, .mDepthM = 60, .mCount = 5},
                     {.mDistrictKind = "rows", .mWidthM = 8, .mDepthM = 35, .mCount = 6}},
-         .mHash = 0xF8FB662D22E7A5B5ULL},
+         .mHash = 0x4D0438EF0490FA3BULL},
     };
     return kCases;
 }

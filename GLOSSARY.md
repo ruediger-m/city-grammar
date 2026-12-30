@@ -79,7 +79,7 @@ Two neighbouring **Lots** that are mirror images of each other. A **Choice** per
 _Avoid_: Twin, double lot, semi
 
 **Draw**:
-One step of dividing a side of a **Block** at the village edge into **Lots**: by chance, it gives a single house one Lot, a pair of semi-detached houses two Lots that are a **Pair**, or, first on two sides of the **District**, a small apartment building one wide Lot. Draws go on until they nearly fill the side, and are then scaled to fill it.
+One step of dividing a side of a **Block** at the village edge into **Lots**: by chance, it gives a single house one Lot, a pair of semi-detached houses two Lots that are a **Pair**, or, first on two sides of the **District**, a small apartment building one wide Lot. Draws go on until they nearly fill the side, and are then scaled to fill it. Each Lot keeps what its Draw gave it, which Placement asks as `lot.cut_for`, and faces the street of its side, also where it reaches round a corner to a side street.
 _Avoid_: Roll (for the whole draw), pick
 
 **Main Building**:

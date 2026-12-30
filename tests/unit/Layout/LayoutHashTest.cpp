@@ -14,12 +14,14 @@
 
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::BuildingPart;
+using CityGrammar::Detail::DrawKind;
 using CityGrammar::Detail::Footpath;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::HashLayout;
 using CityGrammar::Detail::KeptChoice;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutDifferences;
+using CityGrammar::Detail::LotDraw;
 using CityGrammar::Detail::OpenLand;
 using CityGrammar::Detail::OpenLandKind;
 using CityGrammar::Detail::RoofType;
@@ -72,7 +74,7 @@ Layout Example() {
 TEST(LayoutHash, GivesTheValuesItIsPinnedTo) {
     EXPECT_EQ(HashLayout(Layout{}), 0x8621A03FE0BBDB7BULL)
         << std::format("{:#018x}", HashLayout(Layout{}));
-    EXPECT_EQ(HashLayout(Example()), 0x353BCB78FD5690F2ULL)
+    EXPECT_EQ(HashLayout(Example()), 0xE478DA9017D3F3D2ULL)
         << std::format("{:#018x}", HashLayout(Example()));
 }
 
@@ -112,6 +114,10 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
         [](Layout& layout) {
             layout.mLots[0].mKeptChoices = {
                 KeptChoice{.mChoice = "use", .mResult = std::string("farm")}};
+        },
+        [](Layout& layout) {
+            layout.mLots[0].mDraw =
+                LotDraw{.mCutFor = DrawKind::SingleHouse, .mFront = {.mEast = 1, .mNorth = 0}};
         },
         [](Layout& layout) { layout.mFootprints[0].mLot = 1; },
         [](Layout& layout) { layout.mFootprints[0].mOutline[2].mEast += 1; },
@@ -154,6 +160,24 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
     for (std::size_t i = 0; i < changes.size(); ++i) {
         Layout changed = Example();
         changes[i](changed);
+        EXPECT_NE(HashLayout(changed), plain) << "change " << i;
+    }
+}
+
+TEST(LayoutHash, ChangesWithWhatALotWasCutForAndWhichWayItFaces) {
+    Layout drawn = Example();
+    drawn.mLots[0].mDraw =
+        LotDraw{.mCutFor = DrawKind::SingleHouse, .mFront = {.mEast = 1, .mNorth = 0}};
+    const std::vector<std::function<void(LotDraw&)>> changes = {
+        [](LotDraw& draw) { draw.mCutFor = DrawKind::SemiDetached; },
+        [](LotDraw& draw) { draw.mCutFor = DrawKind::SmallApartmentBuilding; },
+        [](LotDraw& draw) { draw.mFront.mEast = 2; },
+        [](LotDraw& draw) { draw.mFront.mNorth = 1; },
+    };
+    const std::uint64_t plain = HashLayout(drawn);
+    for (std::size_t i = 0; i < changes.size(); ++i) {
+        Layout changed = drawn;
+        changes[i](*changed.mLots[0].mDraw);
         EXPECT_NE(HashLayout(changed), plain) << "change " << i;
     }
 }

@@ -16,12 +16,14 @@ using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Block;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CornerEdges;
+using CityGrammar::Detail::DrawKind;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::FrameOfLot;
 using CityGrammar::Detail::FrontOfLot;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::LooksAtStreet;
 using CityGrammar::Detail::Lot;
+using CityGrammar::Detail::LotDraw;
 using CityGrammar::Detail::LotFront;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
@@ -120,6 +122,44 @@ TEST(LotFrame, FindsTheEdgesAtAStreetInRingOrderAndTakesTheLongestAsTheFront) {
     EXPECT_EQ(frame->mFrontEdge, 3U);
     EXPECT_FALSE(FrameOfLot(outline, std::vector<std::size_t>{}).has_value());
     EXPECT_TRUE(StreetEdges(outline, std::vector<Ring>{}).empty());
+}
+
+TEST(LotFrame, TakesTheLongestEdgeThatFacesTheWayItWasCutFor) {
+    // The Lot at the end of a row, 18 m along the street of its row in the south and 28 m along a
+    // side street in the west: edge 0 runs east, edge 3 south.
+    const Ring outline = RectangleM(0, 0, 18, 28);
+    const std::vector<std::size_t> edges{0, 3};
+    const auto frontEdge = [&](std::optional<GridPoint> facing) {
+        const auto frame = FrameOfLot(outline, edges, facing);
+        return frame.has_value() ? std::optional(frame->mFrontEdge) : std::nullopt;
+    };
+    EXPECT_EQ(frontEdge(std::nullopt), 3U);
+    EXPECT_EQ(frontEdge(GridPoint{.mEast = 1, .mNorth = 0}), 0U);
+    // Up to 45 degrees off still faces that way, and more doesn't.
+    EXPECT_EQ(frontEdge(GridPoint{.mEast = 1000, .mNorth = 1000}), 0U);
+    EXPECT_EQ(frontEdge(GridPoint{.mEast = 1000, .mNorth = 1001}), 3U);
+    EXPECT_EQ(frontEdge(GridPoint{.mEast = 0, .mNorth = -1}), 3U);
+    // When no edge faces that way, such as backwards, the longest counts.
+    EXPECT_EQ(frontEdge(GridPoint{.mEast = -1, .mNorth = 0}), 3U);
+    EXPECT_EQ(frontEdge(GridPoint{.mEast = 0, .mNorth = 1}), 3U);
+    EXPECT_FALSE(FrameOfLot(outline, std::vector<std::size_t>{}, GridPoint{.mEast = 1, .mNorth = 0})
+                     .has_value());
+}
+
+TEST(LotFrame, TakesTheFrontOfALotCutByDrawsByTheWayItFaces) {
+    const Block block{.mArea = {RectangleM(0, 0, 125, 56)}};
+    const std::vector<Ring> reach{RectangleM(-8, -8, 133, 0), RectangleM(-8, -8, 0, 64)};
+    Lot lot{.mArea = {RectangleM(0, 0, 18, 28)}};
+    const LotFront longest = FrontOfLot(lot, block, reach);
+    ASSERT_TRUE(longest.mFrame.has_value());
+    EXPECT_EQ(longest.mFrame->mFrontEdge, 3U);
+    lot.mDraw = LotDraw{.mCutFor = DrawKind::SingleHouse, .mFront = AtM(5, 0)};
+    const LotFront faced = FrontOfLot(lot, block, reach);
+    ASSERT_TRUE(faced.mFrame.has_value());
+    EXPECT_EQ(faced.mFrame->mFrontEdge, 0U);
+    EXPECT_DOUBLE_EQ(faced.mFrame->WidthM(), 18.0);
+    // It is still a corner Lot.
+    EXPECT_TRUE(faced.mCorner.has_value());
 }
 
 TEST(LotFrame, MeasuresAWholeBlockFromItsLongestSideAndOneWithoutAStreetOnlyForAnAmenity) {

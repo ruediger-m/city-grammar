@@ -1044,7 +1044,17 @@ struct NumberedLot {
     std::vector<KeptChoice> mKept = {};
     // The number of its partner in its Pair, if it has one.
     std::optional<std::size_t> mPartner = std::nullopt;
+    // By draws, what its draw gave it.
+    std::optional<LotDraw> mDraw = std::nullopt;
 };
+
+// The direction of the edge of `front` at `atM` along it, as RoundM takes it, in grid units.
+GridPoint DirectionAt(const Front& front, double atM) noexcept {
+    const std::size_t edge = EdgeAt(front, RoundM(front, atM));
+    const GridPoint& from = front.mPoints[edge];
+    const GridPoint& to = front.mPoints[edge + 1];
+    return {.mEast = to.mEast - from.mEast, .mNorth = to.mNorth - from.mNorth};
+}
 
 // The values of `strips` for one side, worked out once with the facts at its middle.
 struct SideValues {
@@ -1665,6 +1675,7 @@ private:
                 if (pair) {
                     numbered.mPartner = half == 0 ? lot + 1 : lot - 1;
                 }
+                numbered.mDraw = LotDraw{.mCutFor = draw.mKind};
                 mNumbered.push_back(std::move(numbered));
                 lots.push_back(CutLot{.mLot = lot,
                                       .mFromM = atM,
@@ -1675,6 +1686,13 @@ private:
         }
         // The last Lot ends at the side's end, whatever the sum rounded.
         lots.back().mToM = side.mToM;
+        // Each Lot faces the street of the side it was cut from (#233), also at the end of a row,
+        // where it reaches round to a side street with a longer edge.
+        for (const CutLot& lot : lots) {
+            if (std::optional<LotDraw>& drawn = mNumbered[lot.mLot].mDraw) {
+                drawn->mFront = DirectionAt(front, (lot.mFromM + lot.mToM) / 2.0);
+            }
+        }
         lots.front().mOpenStart = !beforeHasLots;
         lots.back().mOpenEnd = !afterHasLots;
         return lots;
@@ -1926,7 +1944,8 @@ private:
             indexOf[lot] = result.mLots.size();
             result.mLots.push_back(Lot{.mBlock = mBlockIndex,
                                        .mArea = std::move(area),
-                                       .mKeptChoices = std::move(mNumbered[lot].mKept)});
+                                       .mKeptChoices = std::move(mNumbered[lot].mKept),
+                                       .mDraw = mNumbered[lot].mDraw});
         }
         // A Lot whose partner got no land has none.
         for (std::size_t lot = 0; lot < landOfLot.size(); ++lot) {
