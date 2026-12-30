@@ -407,8 +407,9 @@ private:
             if (!IndexIn(view.Find("buffer"), ListOf(mRoot, "buffers").size(), path + ".buffer")) {
                 continue;
             }
-            const std::optional<std::uint64_t> offset =
-                view.Find("byteOffset") != nullptr ? WholeOf(view.Find("byteOffset")) : 0;
+            const std::optional<std::uint64_t> offset = view.Find("byteOffset") != nullptr
+                                                            ? WholeOf(view.Find("byteOffset"))
+                                                            : std::uint64_t{0};
             const std::optional<std::uint64_t> length = WholeOf(view.Find("byteLength"));
             if (!offset || !length || *length < 1) {
                 Add(path + ": needs a byteLength of 1 or more and a byteOffset of 0 or more");
@@ -455,8 +456,9 @@ private:
                 Add(path + ".count: isn't 1 or more");
                 continue;
             }
-            const std::optional<std::uint64_t> offset =
-                json.Find("byteOffset") != nullptr ? WholeOf(json.Find("byteOffset")) : 0;
+            const std::optional<std::uint64_t> offset = json.Find("byteOffset") != nullptr
+                                                            ? WholeOf(json.Find("byteOffset"))
+                                                            : std::uint64_t{0};
             if (!offset) {
                 Add(path + ".byteOffset: isn't 0 or more");
                 continue;
@@ -708,9 +710,10 @@ private:
 
     // The node's translation, rotation and scale are lists of numbers, and its rotation unit.
     void CheckPlacement(const Json::Value& node, const std::string& path) {
-        for (const auto& [key, count] : {std::pair<std::string_view, std::size_t>{"translation", 3},
-                                         {"rotation", 4},
-                                         {"scale", 3}}) {
+        for (const auto& [key, count] :
+             {std::pair<std::string_view, std::size_t>{"translation", 3U},
+              {"rotation", 4U},
+              {"scale", 3U}}) {
             const Json::Value* value = node.Find(key);
             if (value == nullptr) {
                 continue;
