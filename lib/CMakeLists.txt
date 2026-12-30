@@ -17,6 +17,7 @@ target_sources(
         src/Basics/RunTasks.hpp
         src/Basics/Stop.hpp
         src/Basics/ThreadPool.cpp
+        src/Blocks/BlockCorners.cpp
         src/Blocks/Blocks.cpp
         src/Blocks/Blocks.hpp
         src/Buildings/BuildingMesh.cpp
@@ -131,6 +132,8 @@ target_sources(
         src/Objects/GroundObjects.hpp
         src/Placement/Amenities.cpp
         src/Placement/Amenities.hpp
+        src/Placement/AmenityLand.cpp
+        src/Placement/AmenityLand.hpp
         src/Placement/DistrictPlacement.cpp
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
@@ -139,12 +142,16 @@ target_sources(
         src/Placement/LotFrame.hpp
         src/Placement/LotPlace.cpp
         src/Placement/LotPlace.hpp
+        src/Placement/PhaseAmenities.cpp
+        src/Placement/PhaseAmenities.hpp
         src/Placement/Placement.cpp
         src/Placement/Placement.hpp
         src/Placement/PlantTrees.cpp
         src/Placement/PlantTrees.hpp
         src/Placement/SharedCourtyards.cpp
         src/Placement/SharedCourtyards.hpp
+        src/Placement/TreePlanter.cpp
+        src/Placement/TreePlanter.hpp
         src/Plan/DrawLayout.cpp
         src/Plan/DrawLayout.hpp
         src/Plan/Legend.cpp

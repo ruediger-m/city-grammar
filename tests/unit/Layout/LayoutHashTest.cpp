@@ -14,6 +14,7 @@
 
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::BuildingPart;
+using CityGrammar::Detail::CornerLandKind;
 using CityGrammar::Detail::Footpath;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::HashLayout;
@@ -103,6 +104,7 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
         [](Layout& layout) { layout.mStreets[0].mCentreLine[1].mNorth += 1; },
         [](Layout& layout) { layout.mBlocks[0].mDistrict = 1; },
         [](Layout& layout) { layout.mBlocks[0].mAmenity = AmenityKind::MarketSquare; },
+        [](Layout& layout) { layout.mBlocks[0].mPartOf = 0; },
         [](Layout& layout) { layout.mLots[1].mBlock = 1; },
         [](Layout& layout) { layout.mLots[0].mPartner.reset(); },
         [](Layout& layout) { layout.mLots[0].mAmenity = AmenityKind::Green; },
@@ -149,6 +151,14 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
         [](Layout& layout) { layout.mTrees.push_back(layout.mTrees[0]); },
         [](Layout& layout) { layout.mFootpaths.clear(); },
         [](Layout& layout) { layout.mWater.clear(); },
+        [](Layout& layout) {
+            layout.mCornerLand.push_back(
+                {.mKind = CornerLandKind::CutOff, .mArea = {{AtM(0, 0), AtM(3, 0), AtM(0, 3)}}});
+        },
+        [](Layout& layout) {
+            layout.mCornerLand.push_back({.mKind = CornerLandKind::SmallSquare,
+                                          .mArea = {{AtM(0, 0), AtM(3, 0), AtM(0, 3)}}});
+        },
     };
     const std::uint64_t plain = HashLayout(Example());
     for (std::size_t i = 0; i < changes.size(); ++i) {
@@ -156,6 +166,34 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
         changes[i](changed);
         EXPECT_NE(HashLayout(changed), plain) << "change " << i;
     }
+}
+
+// So that no pinned hash changes because the list came.
+TEST(LayoutHash, CountsTheCornerLandOnlyWhenThereIsAny) {
+    const Layout plain = Example();
+    Layout empty = plain;
+    empty.mCornerLand.clear();
+    EXPECT_EQ(HashLayout(empty), HashLayout(plain));
+    Layout one = plain;
+    one.mCornerLand.push_back(
+        {.mKind = CornerLandKind::CutOff, .mArea = {{AtM(0, 0), AtM(3, 0), AtM(0, 3)}}});
+    Layout moved = one;
+    moved.mCornerLand[0].mArea[0][1].mEast += 1;
+    EXPECT_NE(HashLayout(one), HashLayout(plain));
+    EXPECT_NE(HashLayout(moved), HashLayout(one));
+}
+
+TEST(LayoutHash, TellsBlocksOfOneAmenityWithAndWithoutCornerLandApart) {
+    Layout partOf = Example();
+    partOf.mBlocks[0].mPartOf = 0;
+    Layout corner = Example();
+    corner.mCornerLand.push_back(
+        {.mKind = CornerLandKind::CutOff, .mArea = {{AtM(0, 0), AtM(3, 0), AtM(0, 3)}}});
+    Layout both = corner;
+    both.mBlocks[0].mPartOf = 0;
+    EXPECT_NE(HashLayout(partOf), HashLayout(corner));
+    EXPECT_NE(HashLayout(both), HashLayout(partOf));
+    EXPECT_NE(HashLayout(both), HashLayout(corner));
 }
 
 TEST(LayoutDifferences, FindsNoneBetweenTwoCopiesOfALayout) {
@@ -181,6 +219,16 @@ TEST(LayoutDifferences, ReportsTwoDifferentLayouts) {
         (std::vector<std::string>{std::format("Their hashes differ: {:016x} and {:016x}",
                                               HashLayout(Example()), HashLayout(shorter)),
                                   "Their Lots differ: 2 and 1 of them, the first different at 1"}));
+}
+
+TEST(LayoutDifferences, ReportsDifferentCornerLand) {
+    Layout cut = Example();
+    cut.mCornerLand.push_back(
+        {.mKind = CornerLandKind::CutOff, .mArea = {{AtM(0, 0), AtM(3, 0), AtM(0, 3)}}});
+    const std::vector<std::string> differences = LayoutDifferences(Example(), cut);
+    ASSERT_EQ(differences.size(), 2U);
+    EXPECT_EQ(differences[1],
+              "Their pieces of Corner land differ: 0 and 1 of them, the first different at 0");
 }
 
 // What the hash leaves out, `==` still sees.

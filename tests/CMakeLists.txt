@@ -9,6 +9,8 @@ add_executable(
     fakes/RecordingLogSink.hpp
     unit/AssertTest.cpp
     unit/Blocks/BentNet.hpp
+    unit/Blocks/BlockCornersPiecesTest.cpp
+    unit/Blocks/BlockCornersTest.cpp
     unit/Blocks/BlocksTest.cpp
     unit/Buildings/BuildingMeshTest.cpp
     unit/Buildings/ExampleBuildings.hpp
@@ -109,6 +111,7 @@ add_executable(
     unit/Objects/ObjectChecksTest.cpp
     unit/Objects/WholeDistricts.hpp
     unit/OriginValuesTest.cpp
+    unit/Placement/AmenityLandTest.cpp
     unit/Placement/BentNetPlacementTest.cpp
     unit/Placement/ContemporaryPlacementTest.cpp
     unit/Placement/DistrictPlacementTest.cpp
@@ -118,6 +121,9 @@ add_executable(
     unit/Placement/JoinLandTest.cpp
     unit/Placement/LotFrameTest.cpp
     unit/Placement/LotPlaceTest.cpp
+    unit/Placement/PhaseAmenitiesPiecesTest.cpp
+    unit/Placement/PhaseAmenitiesTest.cpp
+    unit/Placement/PieceLayoutsTest.cpp
     unit/Placement/PlacementChecks.hpp
     unit/Placement/PlacementCutSizesTest.cpp
     unit/Placement/PlacementTest.cpp
