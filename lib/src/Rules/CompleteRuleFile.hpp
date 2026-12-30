@@ -18,11 +18,12 @@ namespace CityGrammar::Detail {
 /// 2. Every District Kind has `streets` and `lots`, each with a `technique` that is one plain word,
 ///    no choice nor a list of cases, and names a technique of Techniques() of that section.
 /// 3. Every key in `streets` and `lots` is one that the technique takes, every key that it needs
-///    is there, and so is the key that one has to stand beside (TechniqueKey::mWith).
+///    is there, and so is the key that one has to stand beside (TechniqueKey::mWith), but not the
+///    key that one can't stand beside (TechniqueKey::mNotWith).
 /// 4. Every value has the right kind: a number where one has to stand, and only the words allowed
 ///    where a word has to. A choice counts by all its results, and a Slider is a number, which has
 ///    to be in percent for a percentage. A plain number, also a result of a choice, is not below
-///    what the key allows, and a percentage is from 0 to 100.
+///    what the key allows, and whole where it is a count, and a percentage is from 0 to 100.
 /// 5. Every District Kind has `storeys` and a rule `Lot` in `placement`, and
 ///    `main_buildings_per_100_m` or `main_buildings_per_hectare`. A technique that needs the first
 ///    (TechniqueDefinition::mNeedsPer100M) has it.

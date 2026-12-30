@@ -9,6 +9,7 @@
 #include <CityGrammar/Result.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <format>
 #include <optional>
@@ -70,8 +71,8 @@ std::vector<std::string_view> KeysOf(const TechniqueDefinition& technique) {
 std::string WhatItIs(const TechniqueKey& key) {
     switch (key.mKind) {
     case TechniqueValueKind::Number:
-        return std::format("a number {} {}", key.mAboveLowest ? "above" : "of at least",
-                           key.mLowest);
+        return std::format("a {} {} {}", key.mWhole ? "whole number" : "number",
+                           key.mAboveLowest ? "above" : "of at least", key.mLowest);
     case TechniqueValueKind::Percentage:
         return "a percentage from 0 to 100";
     case TechniqueValueKind::Word:
@@ -270,6 +271,12 @@ private:
                        std::format("`{}` goes together with `{}`, which the `{}` of `{}` lack",
                                    key->mKey, key->mWith, sectionName, owner.mName));
             }
+            if (!key->mNotWith.empty() && CasesOf(technique, key->mNotWith) != nullptr) {
+                Report(value.mPosition, valuePath,
+                       std::format("`{}` can't go with `{}`, which the `{}` of `{}` have too: "
+                                   "leave one of them out",
+                                   key->mKey, key->mNotWith, sectionName, owner.mName));
+            }
         }
         for (const TechniqueKey& key : definition->mKeys) {
             if (key.mNeeded && CasesOf(technique, key.mKey) == nullptr) {
@@ -291,7 +298,8 @@ private:
         }
         const bool tooLow = key.mAboveLowest ? !(number > key.mLowest) : !(number >= key.mLowest);
         const bool tooHigh = key.mKind == TechniqueValueKind::Percentage && number > kMostPercent;
-        if (tooLow || tooHigh) {
+        const bool notWhole = key.mWhole && std::floor(number) != number;
+        if (tooLow || tooHigh || notWhole) {
             return std::format("{}`{}` is {}, not {}", what, key.mKey, WhatItIs(key), number);
         }
         return std::nullopt;

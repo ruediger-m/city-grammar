@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <format>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -222,6 +223,8 @@ TEST(CompleteRuleFile, FindsEachKindOfMistake) {
         fifties, "size = { per = \"district\", from = \"50%: wide | 50%: narrow\" }");
     const std::string widths =
         FiftiesWithChoice(fifties, "size = { per = \"district\", from = \"50%: 0 | 50%: 9\" }");
+    const std::string halves =
+        FiftiesWithChoice(fifties, "size = { per = \"district\", from = \"50%: 2 | 50%: 2.5\" }");
     const std::string forms =
         FiftiesWithChoice(lanes, "form = { per = \"district\", from = \"50%: 6 | 50%: 7\" }");
     const std::vector<WrongFile> cases = {
@@ -273,6 +276,19 @@ TEST(CompleteRuleFile, FindsEachKindOfMistake) {
          "housing.lots.semi_detached",
          "`semi_detached` goes together with `semi_detached_share`, which the `lots` of `housing` "
          "lack"},
+        {Replaced(fifties, "depth = 32\n", "depth = 32\nsmall_apartment_building = 27\n"),
+         "small_apartment_building", 0, "housing.lots.small_apartment_building",
+         "`small_apartment_building` goes together with `semi_detached`, which the `lots` of "
+         "`housing` lack"},
+        {Replaced(fifties, "depth = 32\n",
+                  "depth = 32\nsemi_detached = 10\nsemi_detached_share = 22\nrun = 4\n"),
+         "run = 4", 0, "housing.lots.run",
+         "`run` can't go with `semi_detached`, which the `lots` of `housing` have too: leave one "
+         "of them out"},
+        {Replaced(fifties, "depth = 32\n",
+                  "depth = 32\ncorner_width = 20\nsemi_detached = 10\nsemi_detached_share = 22\n"),
+         "corner_width", 0, "housing.lots.corner_width",
+         "`corner_width` can't go with `semi_detached`, which the `lots` of `housing` have too"},
         // 4. Values of the right kind.
         {Replaced(fifties, "leftover = \"green\"",
                   "leftover = [ { when = \"rank is village\", do = \"green\" }, "
@@ -312,7 +328,15 @@ TEST(CompleteRuleFile, FindsEachKindOfMistake) {
         {Replaced(fifties, "depth = 32", "depth = 32\nvary = 120"), "vary = 120", 7,
          "housing.lots.vary", "`vary` is a percentage from 0 to 100, not 120"},
         {Replaced(fifties, "depth = 32", "depth = 32\nrun = 0.5"), "run = 0.5", 6,
-         "housing.lots.run", "`run` is a number of at least 1, not 0.5"},
+         "housing.lots.run", "`run` is a whole number of at least 1, not 0.5"},
+        {Replaced(fifties, "depth = 32", "depth = 32\nrun = 2.5"), "run = 2.5", 6,
+         "housing.lots.run", "`run` is a whole number of at least 1, not 2.5"},
+        {Replaced(halves, "depth = 32", "depth = 32\nrun = \"size\""), "\"size\"", 1,
+         "housing.lots.run",
+         "the choice `size` can give 2.5, but `run` is a whole number of at least 1, not 2.5"},
+        {Replaced(fifties, "depth = 32", "depth = 32\nshort_side_depth = -1"),
+         "short_side_depth = -1", 19, "housing.lots.short_side_depth",
+         "`short_side_depth` is a number of at least 0, not -1"},
         {Replaced(fifties, "depth = 32", "depth = 32\nvary = \"row_length\""), "row_length\"\nl", 0,
          "housing.lots.vary",
          "`vary` is a percentage, so its Slider has to be one in percent, with `unit = \"%\"`, "
@@ -368,7 +392,8 @@ struct TechniqueCase {
 };
 
 // The values of each technique, one per line after `technique`, as the shipped files and the
-// specs give them.
+// specs give them. `strips` stands twice, for rows and for the village edge, because not all its
+// values can stand together.
 std::vector<TechniqueCase> TechniqueCases() {
     return {
         {TechniqueSection::Streets,
@@ -398,8 +423,12 @@ std::vector<TechniqueCase> TechniqueCases() {
          {"width", "depth", "leftover"}},
         {TechniqueSection::Lots,
          "technique = \"strips\"\nwidth = 18\ndepth = 60\ncorner_width = 20\nvary = 14\n"
-         "run = 4\nshort_side_depth = 30\nsemi_detached = 10\nsemi_detached_share = 22\n"
-         "small_apartment_building = 27\nleftover = \"join\"\n",
+         "run = 4\nshort_side_depth = 30\nleftover = \"green\"\n",
+         {"width", "depth", "leftover"}},
+        {TechniqueSection::Lots,
+         "technique = \"strips\"\nwidth = 18\ndepth = 28\nvary = 13\nsemi_detached = 10\n"
+         "semi_detached_share = 22\nsmall_apartment_building = 27\nshort_side_depth = 0\n"
+         "leftover = \"join\"\n",
          {"width", "depth", "leftover"}},
         {TechniqueSection::Lots, "technique = \"whole_block\"\n", {}},
     };
@@ -425,28 +454,35 @@ std::string FiftiesWith(TechniqueSection section, std::string_view values) {
                     kFiftiesFit, kPer100M);
 }
 
-TEST(CompleteRuleFile, CoversEveryTechniqueOfTheTableOnce) {
+TEST(CompleteRuleFile, CoversEveryTechniqueOfTheTableWithAllItsKeys) {
     const std::vector<TechniqueCase> cases = TechniqueCases();
-    ASSERT_EQ(cases.size(), Techniques().size());
-    for (std::size_t i = 0; i < cases.size(); ++i) {
-        const TechniqueDefinition& technique = Techniques()[i];
+    std::size_t covered = 0;
+    for (const TechniqueDefinition& technique : Techniques()) {
         SCOPED_TRACE(technique.mName);
-        EXPECT_EQ(cases[i].mSection, technique.mSection);
-        std::vector<std::string> keys;
-        for (const std::string& line : Lines(cases[i].mValues)) {
-            keys.push_back(line.substr(0, line.find(' ')));
+        // The keys of all cases of the technique together, each once.
+        std::set<std::string> keys;
+        for (const TechniqueCase& each : cases) {
+            const std::vector<std::string> lines = Lines(each.mValues);
+            if (lines.front() != std::format("technique = \"{}\"", technique.mName)) {
+                continue;
+            }
+            ++covered;
+            EXPECT_EQ(each.mSection, technique.mSection);
+            for (std::size_t i = 1; i < lines.size(); ++i) {
+                keys.insert(lines[i].substr(0, lines[i].find(' ')));
+            }
         }
-        ASSERT_FALSE(keys.empty());
-        EXPECT_EQ(Lines(cases[i].mValues).front(),
-                  std::format("technique = \"{}\"", technique.mName));
-        keys.erase(keys.begin());
-        std::vector<std::string> table;
+        std::set<std::string> table;
         for (const TechniqueKey& key : technique.mKeys) {
-            table.emplace_back(key.mKey);
+            EXPECT_TRUE(table.emplace(key.mKey).second) << key.mKey;
         }
         EXPECT_EQ(keys, table);
+        // Each technique stands in the table once.
         EXPECT_EQ(FindTechnique(technique.mName), &technique);
     }
+    // Every case names a technique of the table, and each technique has one, `strips` two.
+    EXPECT_EQ(covered, cases.size());
+    EXPECT_EQ(cases.size(), Techniques().size() + 1);
     EXPECT_EQ(FindTechnique("strip"), nullptr);
 }
 
@@ -487,8 +523,8 @@ TEST(CompleteRuleFile, TakesAwayEachKeyOfEachTechniqueAndAddsOneItDoesntHave) {
         ExpectIncomplete(added, Find(added, "made_up"), std::format("housing.{}.made_up", section),
                          "takes no `made_up`");
     }
-    // Every key that a technique needs was taken away once.
-    EXPECT_EQ(needed, 31U);
+    // Every key that a technique needs was taken away once in each of its cases.
+    EXPECT_EQ(needed, 34U);
 }
 
 TEST(CompleteRuleFile, AsksForTheFormsOfTheCentreThatGrowthBuilds) {
@@ -579,6 +615,17 @@ TEST(CompleteRuleFile, AgreesWithAddLotsOnWhatTheBuiltTechniquesNeed) {
     const std::optional<Error> mistake = AddLotsMistake(*listedLeftover);
     ASSERT_TRUE(mistake.has_value());
     EXPECT_NE(mistake->mMessage.find("leftover"), std::string::npos) << mistake->mMessage;
+    // Its runs are whole numbers.
+    const std::optional<RuleFile> halfRun = Read(TenementsWith(
+        "technique = \"strips\"\nwidth = 18\ndepth = 60\nrun = 2.5\nleftover = \"green\"\n"));
+    ASSERT_TRUE(halfRun.has_value());
+    const Result<void> half = CheckComplete(*halfRun);
+    ASSERT_FALSE(half.has_value());
+    EXPECT_EQ(half.error().mKeyPath, "tenements.lots.run");
+    const std::optional<Error> runMistake = AddLotsMistake(*halfRun);
+    ASSERT_TRUE(runMistake.has_value());
+    EXPECT_NE(runMistake->mMessage.find("no whole number"), std::string::npos)
+        << runMistake->mMessage;
 }
 
 // The phase of `kind` of the shipped Pre-industrial file, with `mainBuildings`.
@@ -644,6 +691,17 @@ TEST(CompleteRuleFile, AgreesWithGrowthOnWhatTheBuiltTechniquesNeed) {
         }
     }
     EXPECT_EQ(taken, 9U);
+    // The rows of parallel streets are a whole number.
+    const std::optional<RuleFile> halfRows =
+        Read(Replaced(WithoutKey(text, "[planned_town.streets]", "rows"),
+                      "[planned_town.streets]\n", "[planned_town.streets]\nrows = 2.5\n"));
+    ASSERT_TRUE(halfRows.has_value());
+    const Result<void> half = CheckComplete(*halfRows);
+    ASSERT_FALSE(half.has_value());
+    EXPECT_EQ(half.error().mKeyPath, "planned_town.streets.rows");
+    const std::optional<Error> mistake = GrowthMistake(*halfRows, "planned_town");
+    ASSERT_TRUE(mistake.has_value());
+    EXPECT_NE(mistake->mMessage.find("no whole number"), std::string::npos) << mistake->mMessage;
 }
 
 // ---- What a District Kind takes over

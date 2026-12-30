@@ -21,13 +21,20 @@ constexpr TechniqueKey Length(std::string_view key, bool needed) {
             .mAboveLowest = true};
 }
 
-// A number of at least `lowest`, such as a count.
+// A number of at least `lowest`.
 constexpr TechniqueKey AtLeast(std::string_view key, bool needed, double lowest) {
     return {.mKey = key,
             .mKind = TechniqueValueKind::Number,
             .mNeeded = needed,
             .mLowest = lowest,
             .mAboveLowest = false};
+}
+
+// A whole number of at least `lowest`.
+constexpr TechniqueKey Count(std::string_view key, bool needed, double lowest) {
+    TechniqueKey value = AtLeast(key, needed, lowest);
+    value.mWhole = true;
+    return value;
 }
 
 constexpr TechniqueKey Percentage(std::string_view key, bool needed) {
@@ -46,6 +53,12 @@ constexpr TechniqueKey OneOf(std::string_view key, bool needed,
 // `value`, which needs `with` beside it.
 constexpr TechniqueKey With(TechniqueKey value, std::string_view with) {
     value.mWith = with;
+    return value;
+}
+
+// `value`, which can't stand beside `notWith`.
+constexpr TechniqueKey NotWith(TechniqueKey value, std::string_view notWith) {
+    value.mNotWith = notWith;
     return value;
 }
 
@@ -74,7 +87,7 @@ constexpr std::array<TechniqueKey, 6> kGrownLanes = {{
 
 // Growth/Growth.cpp, ReadParallelValues: no `centre`, and `rows` from 2.
 constexpr std::array<TechniqueKey, 5> kParallelStreets = {{
-    AtLeast("rows", kNeeded, 2.0),
+    Count("rows", kNeeded, 2.0),
     Length("row_distance", kNeeded),
     Length("cross_streets", kNeeded),
     Length("main_street", kNeeded),
@@ -96,7 +109,7 @@ constexpr std::array<TechniqueKey, 8> kCutInTwo = {{
     Length("street", kNeeded),
     Length("main_street", kNeeded),
     Length("first_streets", kNeeded),
-    AtLeast("first_rounds", kNeeded, 1.0),
+    Count("first_rounds", kNeeded, 1.0),
     AtLeast("green_axis", kNeeded, 0.0),
     Percentage("axis_lean", kNeeded),
     Length("block_length", kNeeded),
@@ -119,18 +132,20 @@ constexpr std::array<TechniqueKey, 5> kNearestFront = {{
     Leftover(),
 }};
 
-// Lots/Lots.cpp, ReadLotsValues, with `run` from 1. The three values of the village edge aren't
-// built yet: a pair of semi-detached houses needs both its width and its share.
+// Lots/Lots.cpp, ReadLotsValues, with `run` from 1. A `short_side_depth` of 0 means that short
+// sides get no Lots. With `semi_detached`, a side is cut by draws, for the village edge: that needs
+// the share of the pairs too, has no runs and no corner Lots, and only it has small apartment
+// buildings.
 constexpr std::array<TechniqueKey, 10> kStrips = {{
     Length("width", kNeeded),
     Length("depth", kNeeded),
-    Length("corner_width", kOptional),
+    NotWith(Length("corner_width", kOptional), "semi_detached"),
     Percentage("vary", kOptional),
-    AtLeast("run", kOptional, 1.0),
-    Length("short_side_depth", kOptional),
+    NotWith(Count("run", kOptional, 1.0), "semi_detached"),
+    AtLeast("short_side_depth", kOptional, 0.0),
     With(Length("semi_detached", kOptional), "semi_detached_share"),
     With(Percentage("semi_detached_share", kOptional), "semi_detached"),
-    Length("small_apartment_building", kOptional),
+    With(Length("small_apartment_building", kOptional), "semi_detached"),
     Leftover(),
 }};
 

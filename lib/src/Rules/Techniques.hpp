@@ -42,10 +42,14 @@ struct TechniqueKey {
     double mLowest = 0.0;
     /// Whether a plain number has to lie above mLowest, rather than at least at it.
     bool mAboveLowest = false;
+    /// Whether a plain number has to be whole, such as a count.
+    bool mWhole = false;
     /// The words it can be, for TechniqueValueKind::Word, and empty otherwise.
     std::span<const std::string_view> mWords = {};
     /// The key that has to stand beside it, or empty.
     std::string_view mWith = {};
+    /// The key that can't stand beside it, or empty. Only one of the two names the other.
+    std::string_view mNotWith = {};
     /// Whether it has to be one plain word, for TechniqueValueKind::Word, because the code that
     /// reads it takes no choice and no list of cases.
     bool mPlainWord = false;
