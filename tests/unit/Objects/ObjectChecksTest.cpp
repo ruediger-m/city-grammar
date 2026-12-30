@@ -259,16 +259,16 @@ BuildingObject EavesAround(const Layout& layout, std::size_t without) {
     for (std::size_t i = 0; i < count; ++i) {
         const std::array<double, 2>& from = corners[i];
         const std::array<double, 2>& to = corners[(i + 1) % count];
-        const double length = std::hypot(to[0] - from[0], to[1] - from[1]);
-        outs.push_back({(to[1] - from[1]) / length, -(to[0] - from[0]) / length});
+        const double lengthM = std::hypot(to[0] - from[0], to[1] - from[1]);
+        outs.push_back({(to[1] - from[1]) / lengthM, -(to[0] - from[0]) / lengthM});
     }
     std::vector<std::array<double, 2>> outer;
     for (std::size_t i = 0; i < count; ++i) {
         const std::array<double, 2>& first = outs[(i + count - 1) % count];
         const std::array<double, 2>& second = outs[i];
-        const double scale = widthM / (1.0 + (first[0] * second[0]) + (first[1] * second[1]));
-        outer.push_back({corners[i][0] + (scale * (first[0] + second[0])),
-                         corners[i][1] + (scale * (first[1] + second[1]))});
+        const double scaleM = widthM / (1.0 + (first[0] * second[0]) + (first[1] * second[1]));
+        outer.push_back({corners[i][0] + (scaleM * (first[0] + second[0])),
+                         corners[i][1] + (scaleM * (first[1] + second[1]))});
     }
     const auto at = [&](const std::array<double, 2>& point) {
         return Space{point[0], upM, -point[1]};
