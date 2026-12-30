@@ -882,8 +882,9 @@ TEST(RiverAndRailway, PartsBehindBothLinesCountTheSumAndSmallPartsAreLeftOut) {
 
 // ---- The same on every system
 
-// The same input gives the same lines in Debug and Release, on Linux and Windows (ADR 0001).
-TEST(RiverAndRailway, TheSameInputGivesTheSameLinesOnEverySystem) {
+// The same input gives the same lines and parts in Debug and Release, on Linux and Windows (ADR
+// 0001).
+TEST(RiverAndRailway, TheSameInputGivesTheSameLinesAndPartsOnEverySystem) {
     std::uint64_t hash = 0;
     for (const bool borough : {false, true}) {
         const Result<RiverAndRailway> lines = LayRiverAndRailway(
@@ -898,8 +899,19 @@ TEST(RiverAndRailway, TheSameInputGivesTheSameLinesOnEverySystem) {
         hash = HashLine(hash, *lines->mRiver);
         hash = HashLine(hash, *lines->mRailway);
         hash = HashPoints(hash, lines->mCrossings);
+        const Ring square = SquareAround({}, kCutSideM / 2.0);
+        const std::optional<std::vector<PartBehind>> parts =
+            CutByLines(*lines, std::span<const Ring>(&square, 1));
+        ASSERT_TRUE(parts.has_value());
+        for (const PartBehind& part : *parts) {
+            for (const Ring& ring : part.mArea) {
+                hash = HashPoints(hash, ring);
+            }
+            hash = Hash(hash, StreamId::Choice, part.mBehindRiver, part.mBehindRailway,
+                        MetresToGu(part.mFurtherM));
+        }
     }
-    EXPECT_EQ(hash, 0x76524de9c29dd0b0ULL) << std::format("{:#x}", hash);
+    EXPECT_EQ(hash, 0xe24842a95eccf565ULL) << std::format("{:#x}", hash);
 }
 
 // ---- Pictures
