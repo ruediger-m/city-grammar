@@ -401,9 +401,10 @@ CutCorners CutOff(const Outline& outline) {
     std::vector<Cut> cuts;
     CutCorners cut;
     for (std::size_t i = 0; i < count; ++i) {
-        if (alongM[i].has_value() && leftM(Before(i, count)) >= kShortestCutSideM &&
+        const std::optional<double> along = alongM[i];
+        if (along.has_value() && leftM(Before(i, count)) >= kShortestCutSideM &&
             leftM(i) >= kShortestCutSideM) {
-            cuts.push_back(CutAlong(ring, corners[i].mAt, *alongM[i]));
+            cuts.push_back(CutAlong(ring, corners[i].mAt, *along));
             cut.mPieces.push_back(PieceOf(ring, cuts.back()));
         }
     }
