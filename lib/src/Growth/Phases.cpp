@@ -84,8 +84,8 @@ bool CanBeWord(const Cases<Value>* cases, const DistrictKind& kind, std::string_
     });
 }
 
-// The technique of the streets of `kind` that keeps it to the first Phase, `grown_lanes` or
-// `parallel_streets`, or empty.
+} // namespace
+
 std::string_view FirstPhaseTechnique(const DistrictKind& kind) {
     const Cases<Value>* technique = CasesOf(kind.mStreets, "technique");
     for (const std::string_view word : {"grown_lanes", "parallel_streets"}) {
@@ -95,6 +95,8 @@ std::string_view FirstPhaseTechnique(const DistrictKind& kind) {
     }
     return {};
 }
+
+namespace {
 
 // An old town centre is known by its market square, never by its name.
 bool HasMarketSquare(const DistrictKind& kind) {

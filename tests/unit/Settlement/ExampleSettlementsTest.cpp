@@ -5,6 +5,7 @@
 #include "Layout/LayoutMeasures.hpp"
 #include "Rules/Facts.hpp"
 #include "Settlement/SettlementAccess.hpp"
+#include "unit/Settlement/SettlementList.hpp"
 #include "unit/TempFolder.hpp"
 
 #include <CityGrammar/Executor.hpp>
@@ -213,6 +214,36 @@ TEST(ExampleSettlements, TheMeasuresOfExampleOneShowTheGreen) {
     EXPECT_GT(pondSquareM, 0.0);
     // Up to rounding each piece to whole square grid units.
     EXPECT_GE(measures->mSettlement.mGreen.mSquareM, greenSquareM - pondSquareM - 0.01);
+}
+
+// The list of 200 Settlements makes example 1 with other seeds: with its seed, its settings are
+// those of its file.
+TEST(ExampleSettlements, TheListMakesExampleOneWithOtherSeeds) {
+    std::string error;
+    const std::optional<SettlementSettings> settings =
+        ReadExample(ExamplesFolder() / "example-1.toml", error);
+    ASSERT_TRUE(settings.has_value()) << error;
+    const SettlementList::Example& example = SettlementList::kExamples.front();
+    ASSERT_EQ(example.mGroup, "example-1");
+    std::size_t checked = 0;
+    for (const SettlementList::Listed& listed : SettlementList::TheList()) {
+        if (listed.mGroup != example.mGroup) {
+            continue;
+        }
+        SettlementSettings withItsSeed = listed.mSettings;
+        withItsSeed.mSeed = settings->mSeed;
+        ASSERT_EQ(withItsSeed.mPhases.size(), settings->mPhases.size());
+        EXPECT_EQ(withItsSeed.mBorough, settings->mBorough);
+        EXPECT_EQ(withItsSeed.mPhases.front().mEra, settings->mPhases.front().mEra);
+        EXPECT_EQ(withItsSeed.mPhases.front().mMainBuildings,
+                  settings->mPhases.front().mMainBuildings);
+        EXPECT_EQ(withItsSeed.mPhases.front().mDistrictKind,
+                  settings->mPhases.front().mDistrictKind);
+        EXPECT_EQ(withItsSeed.mPhases.front().mRank, settings->mPhases.front().mRank);
+        EXPECT_NE(listed.mSettings.mSeed, settings->mSeed);
+        ++checked;
+    }
+    EXPECT_EQ(checked, SettlementList::kSeedsOfEachExample);
 }
 
 TEST(ExampleSettlements, ReadsTheFormOfAnExample) {

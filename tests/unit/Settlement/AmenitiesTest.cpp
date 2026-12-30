@@ -229,9 +229,13 @@ double ExtentM(const std::vector<const Ring*>& rings, double east, double north)
     return (highest - lowest) / static_cast<double>(MetresToGu(1.0));
 }
 
-// The church on Lot `lot` has the length and the width of the nave that its line asks for: the
-// tower, the side wing whose four sides are alike, gives its axis.
-void ExpectChurchSize(const Layout& layout, std::size_t lot, const Case& theCase) {
+// The sizes of a church that Placement tries, as shares of the width and length its line asks for.
+constexpr std::array<double, 4> kChurchFactors = {1.0, 0.9, 0.8, 0.68};
+
+// The church on Lot `lot` has the length and the width of the nave that its line asks for, or one
+// of the smaller sizes that Placement tries, both by the same share, and `fullSize` says whether it
+// has the size asked for: the tower, the side wing whose four sides are alike, gives its axis.
+void ExpectChurchSize(const Layout& layout, std::size_t lot, const Case& theCase, bool& fullSize) {
     const std::vector<std::size_t> naves = FootprintsOn(layout, lot, BuildingPart::MainBuilding);
     ASSERT_EQ(naves.size(), 1U);
     std::vector<const Ring*> all = {&layout.mFootprints[naves.front()].mOutline};
@@ -251,12 +255,19 @@ void ExpectChurchSize(const Layout& layout, std::size_t lot, const Case& theCase
     const double first = ExtentM(all, alongEast, alongNorth);
     const double second = ExtentM(all, -alongNorth, alongEast);
     const bool firstIsAxis = first > second;
-    EXPECT_NEAR(std::max(first, second), theCase.mChurchLengthM, kLengthToleranceM);
+    // A church that doesn't fit its churchyard is tried at 90, 80 and 68 % of its width and length
+    // (Placement.hpp), as on a narrow churchyard between two rows of a planned town.
+    const double lengthM = std::max(first, second);
+    const auto factor = std::ranges::find_if(kChurchFactors, [&](double f) {
+        return std::abs(lengthM - (f * theCase.mChurchLengthM)) <= kLengthToleranceM;
+    });
+    ASSERT_NE(factor, kChurchFactors.end()) << "a church " << lengthM << " m long";
     // The nave is 0.72 times the church's width across (Placement.hpp).
     const std::vector<const Ring*> nave = {&layout.mFootprints[naves.front()].mOutline};
     const double naveAcross =
         firstIsAxis ? ExtentM(nave, -alongNorth, alongEast) : ExtentM(nave, alongEast, alongNorth);
-    EXPECT_NEAR(naveAcross, 0.72 * theCase.mChurchWidthM, kLengthToleranceM);
+    EXPECT_NEAR(naveAcross, 0.72 * *factor * theCase.mChurchWidthM, kLengthToleranceM);
+    fullSize = *factor == 1.0;
 }
 
 // Whether `point` lies on the land `rings` or its edge.
@@ -304,6 +315,7 @@ TEST(Amenities, EverySettlementHasOneChurchAndOnlyTownsAMarketSquareWithItsTownH
     std::size_t checked = 0;
     // How many trees have each model, which each tree rolls.
     std::array<std::size_t, 2> treesOfModel = {};
+    std::size_t fullSizeChurches = 0;
     for (const Case& theCase : Cases()) {
         // A narrow churchyard may have room for no tree, so the trees are counted over the seeds.
         std::size_t trees = 0;
@@ -332,7 +344,9 @@ TEST(Amenities, EverySettlementHasOneChurchAndOnlyTownsAMarketSquareWithItsTownH
             EXPECT_EQ(churchyard.mArea, layout.mBlocks[churchyard.mBlock].mArea);
             EXPECT_NEAR(SquareMetresOf(churchyard.mArea), theCase.mChurchyardSquareM,
                         0.01 * theCase.mChurchyardSquareM);
-            ASSERT_NO_FATAL_FAILURE(ExpectChurchSize(layout, churches.front(), theCase));
+            bool fullSize = false;
+            ASSERT_NO_FATAL_FAILURE(ExpectChurchSize(layout, churches.front(), theCase, fullSize));
+            fullSizeChurches += fullSize ? 1U : 0U;
 
             // A market square only in a town, with its town hall on it, 12 x 12 m.
             EXPECT_EQ(BlocksOf(layout, AmenityKind::MarketSquare), theCase.mTown ? 1U : 0U);
@@ -375,6 +389,8 @@ TEST(Amenities, EverySettlementHasOneChurchAndOnlyTownsAMarketSquareWithItsTownH
         EXPECT_GT(trees, 0U) << theCase.mName;
     }
     EXPECT_EQ(checked, Cases().size() * kSeeds.size());
+    // Most churches have the size asked for.
+    EXPECT_GT(fullSizeChurches, checked * 3 / 4);
     EXPECT_GT(treesOfModel[0], 0U);
     EXPECT_GT(treesOfModel[1], 0U);
 }
@@ -550,9 +566,10 @@ TEST(DueAmenities, GivesOnePerPhaseOnePerMainBuildingsUpToAtMostAndOnlyWhenTheWh
     EXPECT_EQ(DueNames(DueAmenities(VillagePhases(kOnePhase), std::span(&file, 1), settings)),
               (std::vector<std::string>{"0 church x1", "0 school x2", "0 park x3"}));
 
-    // A second Phase of 150 more: 400 in the Settlement. What the first has is taken off: each
-    // Phase gets a church of its own, the schools come to 4 less the 1 there is, and the parks
-    // stay at 3, which the first already has.
+    // A second Phase of 150 more. The first Phase's streets are `grown_lanes`, so it adds no part
+    // and what it has counts for nothing but `at_most`: each Phase gets a church of its own, the
+    // schools come to 150 / 100, rounded halves up, and the parks stay at 3, which the first
+    // already has.
     constexpr std::array<std::uint32_t, 2> kTwoPhases = {250, 150};
     Layout layout = VillagePhases(kTwoPhases);
     layout.mBlocks.push_back({.mDistrict = 0, .mAmenity = AmenityKind::School});
@@ -562,7 +579,7 @@ TEST(DueAmenities, GivesOnePerPhaseOnePerMainBuildingsUpToAtMostAndOnlyWhenTheWh
     layout.mBlocks.push_back({.mDistrict = 0, .mAmenity = AmenityKind::Church});
     EXPECT_EQ(DueNames(DueAmenities(layout, std::span(&file, 1), settings)),
               (std::vector<std::string>{"0 church x1", "0 school x2", "0 park x3", "1 church x1",
-                                        "1 school x3"}));
+                                        "1 school x2"}));
 }
 
 // The town hall line of `grown_town`.

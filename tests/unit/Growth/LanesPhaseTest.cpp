@@ -73,7 +73,7 @@ using CityGrammar::Detail::Street;
 using CityGrammar::Detail::StreetLand;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
-using RuleFileChecks::ReadBuiltInOfEra;
+using RuleFileChecks::ReadPreIndustrialOfGrowthTests;
 
 namespace {
 
@@ -113,7 +113,7 @@ constexpr double kSmallTownFrontShare = 1.15;
 constexpr double kSquareShare = 0.02;
 
 const RuleFile& PreIndustrial() {
-    static const RuleFile file = ReadBuiltInOfEra("Pre-industrial").value_or(RuleFile{});
+    static const RuleFile file = ReadPreIndustrialOfGrowthTests().value_or(RuleFile{});
     return file;
 }
 

@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Turns the settings of a Settlement into what Growth needs for each Phase: the Rule File of its
@@ -47,6 +48,11 @@ struct ResolvedPhase {
 /// which is 0, that of the Centre, since its District has no place yet.
 [[nodiscard]] FactValues EverywhereFacts(Rank rank, Region region, double mainBuildings,
                                          double settlementMainBuildings);
+
+/// The technique of the streets of `kind` that keeps it to the first Phase, `grown_lanes` or
+/// `parallel_streets`, when a case of its `technique` can give it, as a word or as a result of a
+/// Choice that it names; empty otherwise.
+[[nodiscard]] std::string_view FirstPhaseTechnique(const DistrictKind& kind);
 
 /// One entry for each Phase of `settings`, in their order, with `ruleFiles` the Rule Files read.
 ///
