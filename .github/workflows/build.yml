@@ -25,7 +25,8 @@ jobs:
           - { preset: linux-sanitizers, runner: ubuntu-26.04 }
           - { preset: windows-release, runner: windows-2025 }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    # On a slow runner, linux-sanitizers needs about 28 of them before clang-tidy starts.
+    timeout-minutes: 45
     env:
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
     defaults:

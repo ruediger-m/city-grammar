@@ -170,7 +170,7 @@ jobs:
         # Node for the factory's scripts, Claude Code, the C++ libraries, and one build with
         # every check, so the agent can reproduce what an issue claims.
         if: steps.batch.outputs.numbers != '[]'
-        timeout-minutes: 15
+        timeout-minutes: 25
         uses: ./.github/actions/factory-setup
 
       - name: Explore

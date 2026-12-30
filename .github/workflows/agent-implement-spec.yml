@@ -160,7 +160,7 @@ jobs:
       - name: Set up the machine
         # Node for the factory's scripts, Claude Code, the C++ libraries, and one build with
         # every check, so the agent can try things out before it writes them into a ticket.
-        timeout-minutes: 15
+        timeout-minutes: 25
         uses: ./.github/actions/factory-setup
 
       - name: Read the spec
