@@ -411,36 +411,58 @@ constexpr std::array<double, 4> kAskedHectares = {2.0, 10.0, 40.0, 150.0};
 // The land of the first later Phase under a second one, in hectares.
 constexpr double kFirstLaterHectares = 10.0;
 
+// The land of the later Phases that are also asked for 1 % more, in hectares: on the first Phase,
+// with kBlockOutline.
+constexpr std::array<double, 2> kOnePercentMoreHectares = {10.0, 40.0};
+
 // What one later Phase gave.
 struct Outcome {
     std::vector<std::string> mMistakes = {};
-    std::size_t mSides = 0;
-    bool mIsFullRing = false;
-    std::optional<double> mPart = std::nullopt;
-    std::vector<std::vector<Direction>> mEdgeDirections = {};
+    LaterPhases::Later mLater = {};
+};
+
+// How many later Phases were asked for 1 % more land, and how many of them kept their sides and
+// the directions along their edge.
+struct OnePercentMore {
+    std::size_t mCases = 0;
+    std::size_t mSame = 0;
 };
 
 Outcome Check(const Layout& layout, std::uint64_t seed, double squareM,
               const OutlineValues& values) {
-    Outcome outcome;
-    const LaterPhases::Later later = LaterPhases::GrowLater(layout, seed, squareM, values);
+    Outcome outcome{.mLater = LaterPhases::GrowLater(layout, seed, squareM, values)};
+    const LaterPhases::Later& later = outcome.mLater;
     if (!later.mOutline.has_value()) {
         outcome.mMistakes.push_back(later.mOutline.error().mMessage);
         return outcome;
     }
     outcome.mMistakes =
         LaterPhases::OutlineMistakes(layout, later.mMainStreets, *later.mOutline, squareM, values);
-    outcome.mSides = later.mOutline->mSides.size();
-    outcome.mIsFullRing = later.mOutline->mIsFullRing;
-    outcome.mPart = later.mOutline->mPart;
-    outcome.mEdgeDirections = later.mOutline->mEdgeDirections;
     return outcome;
 }
 
+// Whether `later`, a Phase of `layout` that asked for `squareM` with kBlockOutline, keeps its sides
+// and the directions along its edge when it is asked for 1 % more between the same Main Streets.
+bool KeepsItsShapeForOnePercentMore(const Layout& layout, const LaterPhases::Later& later,
+                                    std::uint64_t seed, double squareM) {
+    const auto more = CityGrammar::Detail::OutlinePhase(
+        layout, later.mMainStreets, {.mLandSquareM = squareM * 1.01, .mSeed = seed, .mPhase = 1});
+    return later.mOutline.has_value() && more.has_value() &&
+           later.mOutline->mSides.size() == more->mSides.size() &&
+           std::ranges::equal(later.mOutline->mEdgeDirections, more->mEdgeDirections,
+                              [](const auto& a, const auto& b) {
+                                  return std::ranges::equal(
+                                      a, b, [](const Direction& x, const Direction& y) {
+                                          return x.mEast == y.mEast && x.mNorth == y.mNorth;
+                                      });
+                              });
+}
+
 // Every later Phase of one first Phase and seed: each land asked for, with both columns of
-// values, alone and on top of a first later Phase of kFirstLaterHectares.
+// values, alone and on top of a first later Phase of kFirstLaterHectares. Those of
+// kOnePercentMoreHectares are also asked for 1 % more, so that no first Phase is grown twice.
 std::vector<std::string> MistakesOf(const LaterPhases::FirstPhase& first, std::uint64_t seed,
-                                    std::size_t& checked) {
+                                    std::size_t& checked, OnePercentMore& onePercentMore) {
     std::vector<std::string> mistakes;
     const std::optional<Layout> layout = LaterPhases::Grow(first, seed);
     if (!layout.has_value()) {
@@ -467,6 +489,15 @@ std::vector<std::string> MistakesOf(const LaterPhases::FirstPhase& first, std::u
                 const Outcome outcome =
                     Check(onTop ? *second : *layout, seed, hectares * kHectare, values);
                 ++checked;
+                if (!onTop && column == "blocks" &&
+                    std::ranges::find(kOnePercentMoreHectares, hectares) !=
+                        kOnePercentMoreHectares.end()) {
+                    ++onePercentMore.mCases;
+                    if (KeepsItsShapeForOnePercentMore(*layout, outcome.mLater, seed,
+                                                       hectares * kHectare)) {
+                        ++onePercentMore.mSame;
+                    }
+                }
                 for (const std::string& mistake : outcome.mMistakes) {
                     mistakes.push_back(std::format("{} seed {} {} {} ha{}: {}", first.mName, seed,
                                                    column, hectares, onTop ? " on top" : "",
@@ -528,19 +559,22 @@ std::size_t KindOf(const std::string& mistake) {
     return 7;
 }
 
+// It also checks that a Phase keeps the directions along its edge and its sides for 1 % more land.
 TEST(PhaseOutline, GivesTheLandAskedForAndKeepsItsChecksOnFirstPhasesOfMakeASettlement) {
     std::array<std::size_t, kCheckKinds.size()> counts{};
     std::size_t all = 0;
+    OnePercentMore onePercentMore;
     for (const LaterPhases::FirstPhase& first : LaterPhases::kFirstPhases) {
         SCOPED_TRACE(first.mName);
         std::vector<std::vector<std::string>> mistakes(kSeeds);
         std::vector<std::size_t> checked(kSeeds, 0);
+        std::vector<OnePercentMore> more(kSeeds);
         std::vector<std::thread> threads;
         constexpr std::uint64_t kThreads = 8;
         for (std::uint64_t task = 0; task < kThreads; ++task) {
             threads.emplace_back([&, task] {
                 for (std::uint64_t seed = task; seed < kSeeds; seed += kThreads) {
-                    mistakes[seed] = MistakesOf(first, seed + 1, checked[seed]);
+                    mistakes[seed] = MistakesOf(first, seed + 1, checked[seed], more[seed]);
                 }
             });
         }
@@ -550,6 +584,8 @@ TEST(PhaseOutline, GivesTheLandAskedForAndKeepsItsChecksOnFirstPhasesOfMakeASett
         std::size_t here = 0;
         for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
             here += checked[seed];
+            onePercentMore.mCases += more[seed].mCases;
+            onePercentMore.mSame += more[seed].mSame;
             for (const std::string& mistake : mistakes[seed]) {
                 const std::size_t kind = KindOf(mistake);
                 ++counts[kind];
@@ -567,48 +603,11 @@ TEST(PhaseOutline, GivesTheLandAskedForAndKeepsItsChecksOnFirstPhasesOfMakeASett
                     std::string(kCheckKinds[kind].mName).c_str(), counts[kind],
                     kCheckKinds[kind].mHolds ? "" : " (not yet asserted)");
     }
-}
-
-TEST(PhaseOutline, KeepsTheDirectionsAlongTheEdgeAndTheSidesForOnePercentMoreLand) {
-    std::size_t same = 0;
-    std::size_t cases = 0;
-    for (const LaterPhases::FirstPhase& first : LaterPhases::kFirstPhases) {
-        for (std::uint64_t seed = 1; seed <= kSeeds; ++seed) {
-            const std::optional<Layout> layout = LaterPhases::Grow(first, seed);
-            ASSERT_TRUE(layout.has_value());
-            for (const double hectares : {10.0, 40.0}) {
-                const double squareM = hectares * kHectare;
-                // The Main Streets are planned once for the Phase; the outline is asked again.
-                const LaterMainStreets planned =
-                    PlanMainStreets(*layout, {.mSeed = seed,
-                                              .mPhase = 1,
-                                              .mWidthM = 16.0,
-                                              .mReachM = LaterPhases::ReachOfM(*layout, squareM)});
-                const auto outline = CityGrammar::Detail::OutlinePhase(
-                    *layout, planned, {.mLandSquareM = squareM, .mSeed = seed, .mPhase = 1});
-                const auto more = CityGrammar::Detail::OutlinePhase(
-                    *layout, planned, {.mLandSquareM = squareM * 1.01, .mSeed = seed, .mPhase = 1});
-                ++cases;
-                if (outline.has_value() && more.has_value() &&
-                    outline->mSides.size() == more->mSides.size() &&
-                    outline->mEdgeDirections.size() == more->mEdgeDirections.size() &&
-                    std::ranges::equal(outline->mEdgeDirections, more->mEdgeDirections,
-                                       [](const auto& a, const auto& b) {
-                                           return std::ranges::equal(
-                                               a, b, [](const Direction& x, const Direction& y) {
-                                                   return x.mEast == y.mEast &&
-                                                          x.mNorth == y.mNorth;
-                                               });
-                                       })) {
-                    ++same;
-                }
-            }
-        }
-    }
-    std::printf("%zu of %zu outlines keep their directions and sides for 1 %% more land\n", same,
-                cases);
-    EXPECT_EQ(cases, 3 * kSeeds * 2);
-    EXPECT_GE(static_cast<double>(same), 0.95 * static_cast<double>(cases));
+    std::printf("%zu of %zu outlines keep their directions and sides for 1 %% more land\n",
+                onePercentMore.mSame, onePercentMore.mCases);
+    EXPECT_EQ(onePercentMore.mCases, 3 * kSeeds * 2);
+    EXPECT_GE(static_cast<double>(onePercentMore.mSame),
+              0.95 * static_cast<double>(onePercentMore.mCases));
 }
 
 namespace {
