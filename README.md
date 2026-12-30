@@ -16,13 +16,13 @@ cmake --workflow --preset windows
 
 This configures, builds and runs all tests. On Linux the preset is `linux`.
 
-The command-line tool is then `out/build/windows/cli/Debug/city-grammar.exe` (on Linux, `out/build/linux/cli/city-grammar`). It makes a village of 150 main buildings and draws its plan with
+The command-line tool is then `out/build/windows/cli/Debug/city-grammar.exe` (on Linux, `out/build/linux/cli/city-grammar`). It makes a village of 150 Main Buildings and draws its Plan with
 
 ```
 city-grammar generate --era Pre-industrial --main-buildings 150 --seed 1 --plan village.png
 ```
 
-`--phase "Pre-industrial:130:grown_town:small_town"` asks for an old town centre instead, with a district kind and a rank, `--rules <file>` uses a rule file of your own, and `city-grammar generate --help` lists the rest.
+`--phase "Pre-industrial:130:grown_town:small_town"` asks for an old town centre instead, with a District Kind and a Rank, `--rules <file>` uses a Rule File of your own, and `city-grammar generate --help` lists the rest.
 
 The Godot app builds on Windows only, with the preset `app`. It shows its window with a fixed example so far. [AGENTS.md](AGENTS.md#build-and-test) says what it needs and how to start it.
 
