@@ -51,7 +51,7 @@ bool ContinuesCharacter(char character) noexcept {
 }
 
 // A point of the ground in metres from `zero`: x to the east, y up and z to the south.
-std::array<double, 3> PositionOf(const GridPoint& point, const GridPoint& zero) {
+std::array<double, 3> PositionMOf(const GridPoint& point, const GridPoint& zero) {
     return {GuToMetres(point.mEast - zero.mEast), 0.0, -GuToMetres(point.mNorth - zero.mNorth)};
 }
 
@@ -161,7 +161,7 @@ private:
         GlbObject object{.mName = name,
                          .mMesh = AddMesh(name, building.mMesh),
                          .mParent = firstDistrict + districtIndex,
-                         .mPositionM = PositionOf(building.mZero, mGround.mZero),
+                         .mPositionM = PositionMOf(building.mZero, mGround.mZero),
                          .mFacing =
                              GlbFacing{.mEast = static_cast<double>(building.mFacing.mEast),
                                        .mNorth = static_cast<double>(building.mFacing.mNorth)},
