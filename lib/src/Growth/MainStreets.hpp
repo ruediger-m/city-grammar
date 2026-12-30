@@ -132,6 +132,7 @@ struct LaterMainStreets {
 
 /// What PlanMainStreets plans from besides the Layout.
 struct MainStreetsRequest {
+    /// The seed of the Settlement, which every random value of the Phase starts from.
     std::uint64_t mSeed = 0;
     /// The index of the Phase.
     std::size_t mPhase = 0;
@@ -152,6 +153,52 @@ struct OlderEnd {
     /// Its width with the pavements, in metres.
     double mWidthM = 0.0;
 };
+
+/// A random value in [0, 1) of a later Phase: Hash(seed, StreamId::LaterPhase, Phase, `roll`, `a`,
+/// `b`), `a` and `b` naming the element it is asked for.
+[[nodiscard]] double LaterRandom(std::uint64_t seed, std::size_t phase, LaterRoll roll,
+                                 std::uint64_t a, std::uint64_t b = 0) noexcept;
+
+/// Where a line crosses an edge of a ring.
+struct RingCrossing {
+    /// How far along the line, in steps of the vector it was given from its first point.
+    double mAlong = 0.0;
+    /// The edge of the ring: from its point mEdge to the next.
+    std::size_t mEdge = 0;
+    /// How far along that edge, from 0 at its first point to 1 at the next.
+    double mOnEdge = 0.0;
+};
+
+/// Where the line from `from` along the vector (`towardsEastM`, `towardsNorthM`) crosses the edges
+/// of `ring`, before and after `from`, by edge. Edges parallel to it don't count.
+[[nodiscard]] std::vector<RingCrossing> CrossingsWithRing(const PointM& from, double towardsEastM,
+                                                          double towardsNorthM, const Ring& ring);
+
+/// The place on a ring nearest a point.
+struct RingPlace {
+    /// The edge of the ring: from its point mEdge to the next.
+    std::size_t mEdge = 0;
+    /// How far along that edge, from 0 at its first point to 1 at the next.
+    double mOnEdge = 0.0;
+    /// The place.
+    PointM mPoint = {};
+    /// How far it lies from the point, in metres.
+    double mDistanceM = 0.0;
+};
+
+/// The place on `ring` nearest `point`, on the first edge of those that are as near. Precondition:
+/// `ring` has a point.
+[[nodiscard]] RingPlace NearestOnRing(const PointM& point, const Ring& ring);
+
+/// How far along the segment from `from` to `to`, from 0 to 1, it lies `distanceM` from `centre`,
+/// where `from` lies nearer and `to` at least that far: the larger root, or 1 when the segment has
+/// no length.
+[[nodiscard]] double WhereItReaches(const PointM& from, const PointM& to, const PointM& centre,
+                                    double distanceM) noexcept;
+
+/// The outer ring of the largest of `areas`, by the area its outer ring encloses, the first of
+/// those that are as large. Precondition: `areas` isn't empty.
+[[nodiscard]] Ring OuterRingOfLargest(const std::vector<Rings>& areas);
 
 /// The outline of all Districts of `layout` together, without holes: the outer ring of the
 /// largest of their areas, counter-clockwise and canonical. Empty when there is no District or

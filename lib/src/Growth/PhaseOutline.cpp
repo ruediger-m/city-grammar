@@ -1,6 +1,5 @@
 #include "Growth/PhaseOutline.hpp"
 
-#include "Basics/Hash.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
@@ -50,10 +49,6 @@ Unexpected Mistake(std::string message) {
     return Unexpected(Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(message)});
 }
 
-double CrossOf(double aEast, double aNorth, double bEast, double bNorth) noexcept {
-    return (aEast * bNorth) - (aNorth * bEast);
-}
-
 // A place on the border ring: on edge mEdge, mAlong of the way from its first point to the next.
 struct BorderAt {
     std::size_t mEdge = 0;
@@ -66,25 +61,15 @@ struct BorderAt {
 std::optional<std::pair<double, BorderAt>> RayHit(const PointM& from, const Direction& direction,
                                                   const Ring& ring, bool farthest, double withinM) {
     std::optional<std::pair<double, BorderAt>> hit;
-    for (std::size_t i = 0; i < ring.size(); ++i) {
-        const PointM a = ToMetres(ring[i]);
-        const PointM b = ToMetres(ring[(i + 1) % ring.size()]);
-        const double ex = b.mEastM - a.mEastM;
-        const double ey = b.mNorthM - a.mNorthM;
-        const double den = CrossOf(direction.mEast, direction.mNorth, ex, ey);
-        if (den == 0.0) {
-            continue;
-        }
-        const double offEast = a.mEastM - from.mEastM;
-        const double offNorth = a.mNorthM - from.mNorthM;
-        const double t = CrossOf(offEast, offNorth, ex, ey) / den;
-        const double s = CrossOf(offEast, offNorth, direction.mEast, direction.mNorth) / den;
-        if (s < 0.0 || s > 1.0 || t <= 0.0 || t > withinM) {
+    for (const RingCrossing& crossing :
+         CrossingsWithRing(from, direction.mEast, direction.mNorth, ring)) {
+        const double t = crossing.mAlong;
+        if (t <= 0.0 || t > withinM) {
             continue;
         }
         if (!hit.has_value() || (farthest ? t > hit->first : t < hit->first)) {
-            hit = std::pair{t, BorderAt{.mEdge = i,
-                                        .mAlong = std::min(s, 1.0),
+            hit = std::pair{t, BorderAt{.mEdge = crossing.mEdge,
+                                        .mAlong = crossing.mOnEdge,
                                         .mPoint = ToGrid(Moved(from, direction, t))}};
         }
     }
@@ -92,23 +77,9 @@ std::optional<std::pair<double, BorderAt>> RayHit(const PointM& from, const Dire
 }
 
 // The nearest place on `ring` to `point`.
-BorderAt NearestOnRing(const PointM& point, const Ring& ring) {
-    BorderAt best;
-    double bestM = -1.0;
-    for (std::size_t i = 0; i < ring.size(); ++i) {
-        const PointM a = ToMetres(ring[i]);
-        const PointM b = ToMetres(ring[(i + 1) % ring.size()]);
-        const PointM nearest = NearestOnSegment(point, a, b);
-        const double distanceM = DistanceBetweenM(point, nearest);
-        if (bestM < 0.0 || distanceM < bestM) {
-            const double lengthM = DistanceBetweenM(a, b);
-            bestM = distanceM;
-            best = {.mEdge = i,
-                    .mAlong = lengthM > 0.0 ? DistanceBetweenM(a, nearest) / lengthM : 0.0,
-                    .mPoint = ToGrid(nearest)};
-        }
-    }
-    return best;
+BorderAt NearestOnBorder(const PointM& point, const Ring& ring) {
+    const RingPlace place = NearestOnRing(point, ring);
+    return {.mEdge = place.mEdge, .mAlong = place.mOnEdge, .mPoint = ToGrid(place.mPoint)};
 }
 
 // Where `line` is cut at `distanceM` from `centre`: its points up to the first that lies that far,
@@ -122,16 +93,8 @@ Path CutAt(const Path& line, const PointM& centre, double distanceM) {
             cut.push_back(line[i]);
             continue;
         }
-        const double dx = next.mEastM - previous.mEastM;
-        const double dy = next.mNorthM - previous.mNorthM;
-        const double px = previous.mEastM - centre.mEastM;
-        const double py = previous.mNorthM - centre.mNorthM;
-        const double a = (dx * dx) + (dy * dy);
-        const double b = 2.0 * ((px * dx) + (py * dy));
-        const double c = (px * px) + (py * py) - (distanceM * distanceM);
-        const double root = std::sqrt(std::max(0.0, (b * b) - (4.0 * a * c)));
-        const double t = a > 0.0 ? std::clamp((-b + root) / (2.0 * a), 0.0, 1.0) : 1.0;
-        const GridPoint tip = ToGrid(Between(previous, next, t));
+        const GridPoint tip =
+            ToGrid(Between(previous, next, WhereItReaches(previous, next, centre, distanceM)));
         if (tip != cut.back()) {
             cut.push_back(tip);
         }
@@ -328,7 +291,7 @@ public:
             const std::optional<std::pair<double, BorderAt>> back =
                 RayHit(mCentre, endDirection, mBorder, true, 1e9);
             const BorderAt at =
-                back.has_value() ? back->second : NearestOnRing(ToMetres(end), mBorder);
+                back.has_value() ? back->second : NearestOnBorder(ToMetres(end), mBorder);
             add(at.mPoint, noStreet);
             chainEnd = shape.mRing.size();
             AddBorder(shape, at, first.mCrossing, borderEdge);
@@ -395,8 +358,7 @@ public:
     }
 
     [[nodiscard]] double Roll(LaterRoll roll, std::uint64_t a, std::uint64_t b = 0) const noexcept {
-        return ToUnitDouble(Hash(mRequest.mSeed, StreamId::LaterPhase, mRequest.mPhase,
-                                 static_cast<std::uint32_t>(roll), a, b));
+        return LaterRandom(mRequest.mSeed, mRequest.mPhase, roll, a, b);
     }
 
     [[nodiscard]] const PointM& Centre() const noexcept { return mCentre; }
@@ -422,13 +384,7 @@ private:
         if (!areas.has_value() || areas->empty()) {
             return false;
         }
-        const Rings* largest = &areas->front();
-        for (const Rings& area : *areas) {
-            if (TwiceSignedArea(area.front()) > TwiceSignedArea(largest->front())) {
-                largest = &area;
-            }
-        }
-        mBorder = largest->front();
+        mBorder = OuterRingOfLargest(*areas);
         DropStraightPoints(mBorder);
         return mBorder.size() >= 3;
     }
@@ -468,7 +424,7 @@ private:
         const PointM start = ToMetres(way.front());
         if (Locate(mBorder, way.front()) == RingSide::Outside) {
             // It starts outside the border street: it holds the nearest point of it.
-            line.mCrossing = NearestOnRing(start, mBorder);
+            line.mCrossing = NearestOnBorder(start, mBorder);
             line.mInner = {way.front()};
             line.mOuter = way;
             return line;
@@ -486,7 +442,7 @@ private:
             const double lengthM = DistanceBetweenM(from, to);
             const std::optional<std::pair<double, BorderAt>> hit =
                 RayHit(from, DirectionFrom(from, to), mBorder, true, lengthM);
-            line.mCrossing = hit.has_value() ? hit->second : NearestOnRing(to, mBorder);
+            line.mCrossing = hit.has_value() ? hit->second : NearestOnBorder(to, mBorder);
             line.mInner.assign(way.begin(), way.begin() + static_cast<std::ptrdiff_t>(i) + 1);
             if (way[i] != line.mCrossing.mPoint) {
                 line.mInner.push_back(line.mCrossing.mPoint);
@@ -499,7 +455,7 @@ private:
             }
             return line;
         }
-        line.mCrossing = NearestOnRing(ToMetres(way.back()), mBorder);
+        line.mCrossing = NearestOnBorder(ToMetres(way.back()), mBorder);
         line.mInner = way;
         line.mOuter = {way.back()};
         return line;

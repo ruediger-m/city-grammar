@@ -35,23 +35,10 @@ double CrossOf(double aEast, double aNorth, double bEast, double bNorth) noexcep
 // The parameters along the segment from `from` to `to` at which it crosses the edges of `ring`.
 std::vector<double> CrossingsOnSegment(const PointM& from, const PointM& to, const Ring& ring) {
     std::vector<double> crossings;
-    const double dx = to.mEastM - from.mEastM;
-    const double dy = to.mNorthM - from.mNorthM;
-    for (std::size_t i = 0; i < ring.size(); ++i) {
-        const PointM a = ToMetres(ring[i]);
-        const PointM b = ToMetres(ring[(i + 1) % ring.size()]);
-        const double ex = b.mEastM - a.mEastM;
-        const double ey = b.mNorthM - a.mNorthM;
-        const double den = CrossOf(dx, dy, ex, ey);
-        if (den == 0.0) {
-            continue;
-        }
-        const double offEast = a.mEastM - from.mEastM;
-        const double offNorth = a.mNorthM - from.mNorthM;
-        const double t = CrossOf(offEast, offNorth, ex, ey) / den;
-        const double s = CrossOf(offEast, offNorth, dx, dy) / den;
-        if (s >= 0.0 && s <= 1.0 && t >= 0.0 && t <= 1.0) {
-            crossings.push_back(t);
+    for (const RingCrossing& crossing :
+         CrossingsWithRing(from, to.mEastM - from.mEastM, to.mNorthM - from.mNorthM, ring)) {
+        if (crossing.mAlong >= 0.0 && crossing.mAlong <= 1.0) {
+            crossings.push_back(crossing.mAlong);
         }
     }
     return crossings;
@@ -59,8 +46,7 @@ std::vector<double> CrossingsOnSegment(const PointM& from, const PointM& to, con
 
 double Roll(const MainStreetsRequest& request, LaterRoll roll, std::uint64_t a,
             std::uint64_t b = 0) noexcept {
-    return ToUnitDouble(Hash(request.mSeed, StreamId::LaterPhase, request.mPhase,
-                             static_cast<std::uint32_t>(roll), a, b));
+    return LaterRandom(request.mSeed, request.mPhase, roll, a, b);
 }
 
 // A Main Street while it is planned: its fixed points, and the straight way it runs on from the
@@ -158,17 +144,7 @@ private:
         for (std::size_t i = 1; i < way.size(); ++i) {
             const PointM next = ToMetres(way[i]);
             if (DistanceBetweenM(next, mCentre) >= reachM) {
-                // Where |previous + t (next - previous) - centre| = reach, the larger root.
-                const double dx = next.mEastM - previous.mEastM;
-                const double dy = next.mNorthM - previous.mNorthM;
-                const double px = previous.mEastM - mCentre.mEastM;
-                const double py = previous.mNorthM - mCentre.mNorthM;
-                const double a = (dx * dx) + (dy * dy);
-                const double b = 2.0 * ((px * dx) + (py * dy));
-                const double c = (px * px) + (py * py) - (reachM * reachM);
-                const double root = std::sqrt(std::max(0.0, (b * b) - (4.0 * a * c)));
-                const double t = std::clamp((-b + root) / (2.0 * a), 0.0, 1.0);
-                return Between(previous, next, t);
+                return Between(previous, next, WhereItReaches(previous, next, mCentre, reachM));
             }
             previous = next;
         }
@@ -516,15 +492,7 @@ private:
 
     // Whether `point` lies within `distanceM` of the old edge.
     [[nodiscard]] bool NearOldEdge(const PointM& point, double distanceM) const {
-        const Ring& edge = *mOldEdge;
-        for (std::size_t i = 0; i < edge.size(); ++i) {
-            const PointM nearest =
-                NearestOnSegment(point, ToMetres(edge[i]), ToMetres(edge[(i + 1) % edge.size()]));
-            if (DistanceBetweenM(point, nearest) < distanceM) {
-                return true;
-            }
-        }
-        return false;
+        return NearestOnRing(point, *mOldEdge).mDistanceM < distanceM;
     }
 
     // Whether `way` crosses the old edge anywhere but near where it starts.
@@ -665,14 +633,7 @@ Ring OldEdgeOf(const Layout& layout) {
     if (!areas.has_value() || areas->empty()) {
         return {};
     }
-    const Rings* largest = nullptr;
-    for (const Rings& area : *areas) {
-        if (largest == nullptr ||
-            TwiceSignedArea(area.front()) > TwiceSignedArea(largest->front())) {
-            largest = &area;
-        }
-    }
-    return largest->front();
+    return OuterRingOfLargest(*areas);
 }
 
 std::vector<OlderEnd> OlderEndsAt(const Layout& layout, const Ring& oldEdge) {
@@ -692,6 +653,9 @@ std::vector<OlderEnd> OlderEndsAt(const Layout& layout, const Ring& oldEdge) {
     }
     const PointM centre = ToMetres(layout.mCentre);
     std::vector<OlderEnd> ends;
+    if (oldEdge.empty()) {
+        return ends;
+    }
     for (std::size_t index = 0; index < layout.mStreets.size(); ++index) {
         const Street& street = layout.mStreets[index];
         const Path& line = street.mCentreLine;
@@ -705,18 +669,9 @@ std::vector<OlderEnd> OlderEndsAt(const Layout& layout, const Ring& oldEdge) {
                 continue;
             }
             const PointM endM = ToMetres(end);
-            double nearestM = -1.0;
-            for (std::size_t i = 0; i < oldEdge.size(); ++i) {
-                const PointM nearest = NearestOnSegment(
-                    endM, ToMetres(oldEdge[i]), ToMetres(oldEdge[(i + 1) % oldEdge.size()]));
-                const double distanceM = DistanceBetweenM(endM, nearest);
-                if (nearestM < 0.0 || distanceM < nearestM) {
-                    nearestM = distanceM;
-                }
-            }
+            const double nearestM = NearestOnRing(endM, oldEdge).mDistanceM;
             const Direction arriving = DirectionFrom(ToMetres(before), endM);
-            if (nearestM < 0.0 || nearestM > kEndsAtEdgeM ||
-                !(Dot(arriving, DirectionFrom(centre, endM)) > 0.0)) {
+            if (nearestM > kEndsAtEdgeM || !(Dot(arriving, DirectionFrom(centre, endM)) > 0.0)) {
                 continue;
             }
             ends.push_back({.mStreet = index,
@@ -744,24 +699,84 @@ Direction MiddleOf(const Direction& from, const Direction& to) noexcept {
 
 double RayOutM(const PointM& from, const Direction& direction, const Ring& ring) {
     double farthestM = 0.0;
+    for (const RingCrossing& crossing :
+         CrossingsWithRing(from, direction.mEast, direction.mNorth, ring)) {
+        farthestM = std::max(farthestM, crossing.mAlong);
+    }
+    return farthestM;
+}
+
+double LaterRandom(std::uint64_t seed, std::size_t phase, LaterRoll roll, std::uint64_t a,
+                   std::uint64_t b) noexcept {
+    return ToUnitDouble(
+        Hash(seed, StreamId::LaterPhase, phase, static_cast<std::uint32_t>(roll), a, b));
+}
+
+std::vector<RingCrossing> CrossingsWithRing(const PointM& from, double towardsEastM,
+                                            double towardsNorthM, const Ring& ring) {
+    std::vector<RingCrossing> crossings;
     for (std::size_t i = 0; i < ring.size(); ++i) {
         const PointM a = ToMetres(ring[i]);
         const PointM b = ToMetres(ring[(i + 1) % ring.size()]);
-        const double ex = b.mEastM - a.mEastM;
-        const double ey = b.mNorthM - a.mNorthM;
-        const double den = CrossOf(direction.mEast, direction.mNorth, ex, ey);
-        if (den == 0.0) {
+        const double edgeEastM = b.mEastM - a.mEastM;
+        const double edgeNorthM = b.mNorthM - a.mNorthM;
+        const double across = CrossOf(towardsEastM, towardsNorthM, edgeEastM, edgeNorthM);
+        if (across == 0.0) {
             continue;
         }
-        const double offEast = a.mEastM - from.mEastM;
-        const double offNorth = a.mNorthM - from.mNorthM;
-        const double t = CrossOf(offEast, offNorth, ex, ey) / den;
-        const double s = CrossOf(offEast, offNorth, direction.mEast, direction.mNorth) / den;
-        if (s >= 0.0 && s <= 1.0 && t > farthestM) {
-            farthestM = t;
+        const double offEastM = a.mEastM - from.mEastM;
+        const double offNorthM = a.mNorthM - from.mNorthM;
+        const double along = CrossOf(offEastM, offNorthM, edgeEastM, edgeNorthM) / across;
+        const double onEdge = CrossOf(offEastM, offNorthM, towardsEastM, towardsNorthM) / across;
+        if (onEdge >= 0.0 && onEdge <= 1.0) {
+            crossings.push_back({.mAlong = along, .mEdge = i, .mOnEdge = onEdge});
         }
     }
-    return farthestM;
+    return crossings;
+}
+
+RingPlace NearestOnRing(const PointM& point, const Ring& ring) {
+    CITY_GRAMMAR_ASSERT(!ring.empty(), "NearestOnRing needs a ring with a point");
+    RingPlace best{.mDistanceM = -1.0};
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+        const PointM a = ToMetres(ring[i]);
+        const PointM b = ToMetres(ring[(i + 1) % ring.size()]);
+        const PointM nearest = NearestOnSegment(point, a, b);
+        const double distanceM = DistanceBetweenM(point, nearest);
+        if (best.mDistanceM < 0.0 || distanceM < best.mDistanceM) {
+            const double lengthM = DistanceBetweenM(a, b);
+            best = {.mEdge = i,
+                    .mOnEdge = lengthM > 0.0 ? DistanceBetweenM(a, nearest) / lengthM : 0.0,
+                    .mPoint = nearest,
+                    .mDistanceM = distanceM};
+        }
+    }
+    return best;
+}
+
+double WhereItReaches(const PointM& from, const PointM& to, const PointM& centre,
+                      double distanceM) noexcept {
+    // Where |from + t (to - from) - centre| = distanceM.
+    const double alongEastM = to.mEastM - from.mEastM;
+    const double alongNorthM = to.mNorthM - from.mNorthM;
+    const double offEastM = from.mEastM - centre.mEastM;
+    const double offNorthM = from.mNorthM - centre.mNorthM;
+    const double a = (alongEastM * alongEastM) + (alongNorthM * alongNorthM);
+    const double b = 2.0 * ((offEastM * alongEastM) + (offNorthM * alongNorthM));
+    const double c = (offEastM * offEastM) + (offNorthM * offNorthM) - (distanceM * distanceM);
+    const double root = std::sqrt(std::max(0.0, (b * b) - (4.0 * a * c)));
+    return a > 0.0 ? std::clamp((-b + root) / (2.0 * a), 0.0, 1.0) : 1.0;
+}
+
+Ring OuterRingOfLargest(const std::vector<Rings>& areas) {
+    CITY_GRAMMAR_ASSERT(!areas.empty(), "OuterRingOfLargest needs an area");
+    const Rings* largest = &areas.front();
+    for (const Rings& area : areas) {
+        if (TwiceSignedArea(area.front()) > TwiceSignedArea(largest->front())) {
+            largest = &area;
+        }
+    }
+    return largest->front();
 }
 
 LaterMainStreets PlanMainStreets(const Layout& layout, const MainStreetsRequest& request) {

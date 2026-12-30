@@ -88,11 +88,13 @@ inline constexpr double kLedOnM = 40.0;
 struct OutlineRequest {
     /// How much land the Phase asks for, in square metres, above 0.
     double mLandSquareM = 0.0;
+    /// The seed of the Settlement, which every random value of the Phase starts from.
     std::uint64_t mSeed = 0;
     /// The index of the Phase.
     std::size_t mPhase = 0;
     /// Whether the Settlement is a Borough.
     bool mIsBorough = false;
+    /// The values of the District Kinds of the Phase: kBlockOutline or kPlainRowsOutline.
     OutlineValues mValues = kBlockOutline;
 };
 
