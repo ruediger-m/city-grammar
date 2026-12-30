@@ -193,12 +193,25 @@ add_test(
 )
 
 # The command-line tool, run as a program.
-foreach(case version help no-arguments unknown-option)
+foreach(
+    case
+    version
+    help
+    no-arguments
+    unknown-option
+    generate-village
+    generate-phase
+    generate-broken-rules
+    generate-out-of-range
+    generate-bad-phase
+    generate-unknown-plan-ending
+)
     add_test(
         NAME cli.${case}
         COMMAND
             "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:city-grammar-cli> -DVERSION=${PROJECT_VERSION}
-            -DCASE=${case} -P "${CMAKE_CURRENT_SOURCE_DIR}/cli/CheckTool.cmake"
+            -DCASE=${case} -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli -P
+            "${CMAKE_CURRENT_SOURCE_DIR}/cli/CheckTool.cmake"
     )
 endforeach()
 
