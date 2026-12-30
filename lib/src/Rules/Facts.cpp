@@ -172,6 +172,8 @@ constexpr std::array kShapes = {
     Shape{.mName = "Chimney", .mInPlacement = false, .mInBuildings = true},
     // They fill their piece of the roof.
     Shape{.mName = "SolarPanels", .mInPlacement = false, .mInBuildings = true},
+    // A bay with a flat roof at the top of its piece, so that a cornice can run on above it.
+    Shape{.mName = "FlatBay", .mInPlacement = false, .mInBuildings = true},
 };
 
 } // namespace
