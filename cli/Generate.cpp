@@ -1,12 +1,12 @@
 #include "Generate.hpp"
 
+#include "Exports.hpp"
 #include "Files.hpp"
 #include "Messages.hpp"
 #include "Words.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Log.hpp>
-#include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/RuleFiles.hpp>
 #include <CityGrammar/Settlement.hpp>
@@ -44,9 +44,6 @@ std::string RankWordList() {
 }
 
 namespace {
-
-/// What the Plan is written as, from the ending of its file name.
-enum class PlanFormat : std::uint8_t { Png, Svg };
 
 /// The word's Rank, or none when it isn't one of the words of the fact `rank`.
 std::optional<CityGrammar::Rank> RankOfWord(std::string_view word) {
@@ -140,34 +137,6 @@ Result<CityGrammar::SettlementSettings> ReadSettings(const GenerateOptions& opti
         settings.mPhases.push_back(std::move(phase).value());
     }
     return settings;
-}
-
-/// The format that the ending of the Plan's file name asks for, in any case.
-Result<PlanFormat> PlanFormatOf(std::string_view path) {
-    const std::u8string extension = PathOf(path).extension().u8string();
-    const std::string ending = InSmallLetters(
-        std::string_view(reinterpret_cast<const char*>(extension.data()), extension.size()));
-    if (ending == ".png") {
-        return PlanFormat::Png;
-    }
-    if (ending == ".svg") {
-        return PlanFormat::Svg;
-    }
-    return SettingsMistake(std::format("--plan \"{}\": the Plan is written as .png or .svg, so the "
-                                       "file name has to end in one of them.",
-                                       path));
-}
-
-/// The bytes of the Plan of `settlement` as a file of `format`.
-Result<std::vector<std::uint8_t>> EncodePlan(const CityGrammar::Settlement& settlement,
-                                             PlanFormat format, CityGrammar::Executor& executor,
-                                             CityGrammar::LogSink& logSink) {
-    const CityGrammar::Plan plan = CityGrammar::MakePlan(settlement, &logSink);
-    if (format == PlanFormat::Svg) {
-        return CityGrammar::EncodeSvg(plan, CityGrammar::kDefaultPlanSidePx);
-    }
-    return CityGrammar::EncodePng(
-        CityGrammar::RasterisePlan(plan, CityGrammar::kDefaultPlanSidePx, &executor, &logSink));
 }
 
 /// The number of characters that a terminal shows for UTF-8 `text`, such as "Gründerzeit": every
@@ -318,14 +287,10 @@ int Generate(const GenerateOptions& options) {
     const auto fail = [&](const Error& error) {
         return PrintGenerateError(error, options, ruleFiles);
     };
-    std::optional<PlanFormat> planFormat;
-    if (!options.mPlan.empty()) {
-        // Before the work, so that a wrong ending doesn't cost a Settlement.
-        const Result<PlanFormat> format = PlanFormatOf(options.mPlan);
-        if (!format) {
-            return fail(format.error());
-        }
-        planFormat = *format;
+    // Before the work, so that a mistake in them doesn't cost a Settlement.
+    const Result<Exports> exports = ReadExports(options.mExports, options.mSave);
+    if (!exports) {
+        return fail(exports.error());
     }
     Result<Source> source = ReadSource(options);
     if (!source) {
@@ -360,17 +325,10 @@ int Generate(const GenerateOptions& options) {
             return fail(written.error());
         }
     }
-    if (planFormat) {
-        const Result<std::vector<std::uint8_t>> bytes =
-            EncodePlan(settlement.value(), *planFormat, pool, logSink);
-        if (!bytes) {
-            return fail(bytes.error());
-        }
-        // The bytes of a PNG, written as they are.
-        const std::string_view plan(reinterpret_cast<const char*>(bytes->data()), bytes->size());
-        if (const Result<void> written = WriteFile(options.mPlan, "--plan", plan); !written) {
-            return fail(written.error());
-        }
+    if (const Result<void> written =
+            WriteExports(options.mExports, *exports, settlement.value(), pool, logSink);
+        !written) {
+        return fail(written.error());
     }
     return EXIT_SUCCESS;
 }

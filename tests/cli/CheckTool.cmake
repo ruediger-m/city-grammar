@@ -1,16 +1,18 @@
 # Runs the command-line tool once and checks what it prints and how it exits. CTest calls it as
 #
 #   cmake -DTOOL=<program> -DVERSION=<version> -DCASE=<case> -DWORK_DIR=<folder>
-#         -DRULES=<rules/> -DTEST_RULES=<tests/rules/> -P CheckTool.cmake
+#         -DCHECK_EXPORT=<program> -DRULES=<rules/> -DTEST_RULES=<tests/rules/> -P CheckTool.cmake
 #
 # with CASE one of version, help, no-arguments, unknown-option; the cases of the command generate:
 # generate-village, generate-phase, generate-broken-rules, generate-out-of-range,
-# generate-bad-phase, generate-plan-not-written, generate-unknown-plan-ending, generate-save-open,
-# generate-open-mistakes and generate-save-no-folder; those of the command rules: rules and
-# rules-unknown; those of the command check: check-accepts and check-mistakes; and umlaut-paths.
-# WORK_DIR is a folder for the files the cases write; each case empties its own folder in it first.
-# RULES is the folder of the Rule Files that ship, TEST_RULES that of the tests' own. CTest alone
-# cannot tell stdout from stderr, which most cases need.
+# generate-bad-phase, generate-plan-not-written, generate-plan-gone, generate-every-export,
+# generate-export-mistakes, generate-no-private-names, generate-save-open, generate-open-mistakes
+# and generate-save-no-folder; those of the command rules: rules and rules-unknown; those of the
+# command check: check-accepts and check-mistakes; and umlaut-paths. WORK_DIR is a folder for the
+# files the cases write; each case empties its own folder in it first. CHECK_EXPORT is the program
+# city-grammar-check-export, which checks a GLB file and the XML of a Map. RULES is the folder of
+# the Rule Files that ship, TEST_RULES that of the tests' own. CTest alone cannot tell stdout from
+# stderr, which most cases need.
 
 # Writes `text` into the file `path` with line feeds as line ends. file(WRITE) would write them as
 # carriage returns and line feeds on Windows, and the tool keeps a Rule File's own line ends.
@@ -132,6 +134,14 @@ function(expect_mistake part why)
     expect_in("${err}" "${part}" "${why}")
 endfunction()
 
+# Fails unless the folder of the case is empty: `who` wrote no file.
+function(expect_no_files who)
+    file(GLOB_RECURSE left LIST_DIRECTORIES true "${caseDir}/*")
+    if(left)
+        fail("${who} writes no file, but there is ${left}")
+    endif()
+endfunction()
+
 # Fails unless the tool exited with 0, printed nothing to stderr, and printed a table of one Phase
 # whose row reads like `row`, a regular expression.
 function(expect_table row)
@@ -186,11 +196,11 @@ elseif(CASE STREQUAL "unknown-option")
 elseif(CASE STREQUAL "generate-village")
     foreach(ending png svg)
         set(plan "${caseDir}/village.${ending}")
-        run_tool(generate --era Pre-industrial --main-buildings 150 --seed 1 --plan "${plan}")
+        run_tool(generate --era Pre-industrial --main-buildings 150 --seed 1 --${ending} "${plan}")
         # The number made depends on the rules, so only its form is checked.
         expect_table("Pre-industrial +village +village +150 +[1-9][0-9]*")
         if(NOT EXISTS "${plan}")
-            fail("--plan ${plan} writes the Plan.")
+            fail("--${ending} ${plan} writes the Plan.")
         endif()
         file(SIZE "${plan}" size)
         if(size LESS 1000)
@@ -266,21 +276,130 @@ elseif(CASE STREQUAL "generate-bad-phase")
     expect_mistake("--seed" "A negative --seed is named.")
 elseif(CASE STREQUAL "generate-plan-not-written")
     set(plan "${caseDir}/no-such-folder/village.png")
-    run_tool(generate --era Pre-industrial --main-buildings 20 --plan "${plan}")
+    run_tool(generate --era Pre-industrial --main-buildings 20 --png "${plan}")
     if(NOT exitCode STREQUAL "1")
         fail("A Plan that can't be written exits with 1.")
     endif()
     expect_in("${err}" "${plan}" "The message names the Plan that can't be written.")
     # The Settlement is made before its Plan, so its table is there.
     expect_in("${out}" "Pre-industrial" "The table of the Phases comes before the Plan.")
-elseif(CASE STREQUAL "generate-unknown-plan-ending")
-    set(plan "${caseDir}/village.bmp")
+elseif(CASE STREQUAL "generate-plan-gone")
+    set(plan "${caseDir}/village.png")
     run_tool(generate --era Pre-industrial --main-buildings 150 --plan "${plan}")
-    expect_mistake(".png or .svg" "The message says which endings a Plan may have.")
-    expect_in("${err}" "village.bmp" "The message names the file.")
-    if(EXISTS "${plan}")
-        fail("A Plan with an unknown ending is not written.")
+    expect_mistake("--plan is gone" "--plan says that it is gone.")
+    expect_in("${err}" "--png" "The message names --png.")
+    expect_in("${err}" "--svg" "The message names --svg.")
+    expect_no_files("--plan")
+elseif(CASE STREQUAL "generate-every-export")
+    # The option says what a file is, whatever the ending of its name.
+    set(svg "${caseDir}/drawing.txt")
+    set(png "${caseDir}/picture")
+    set(map "${caseDir}/sheet.xml")
+    set(glb "${caseDir}/model.bin")
+    run_tool(
+        generate --era Pre-industrial --main-buildings 60 --seed 12345 --svg "${svg}" --png
+        "${png}" --map "${map}" --glb "${glb}" --style by_era --no-scale-bar --title "Old Town"
+        --paper A4 --detail walls_and_roofs
+    )
+    expect_table("Pre-industrial +village +village +60 +[1-9][0-9]*")
+    foreach(file "${svg}" "${png}" "${map}" "${glb}")
+        if(NOT EXISTS "${file}")
+            fail("generate writes ${file}.")
+        endif()
+    endforeach()
+    # The SVG, with the seed among its origin values, in the colours of the Eras and without a
+    # scale bar.
+    file(READ "${svg}" svgText)
+    expect_in("${svgText}" "<svg " "--svg writes an SVG.")
+    expect_in("${svgText}" "<value name=\"Seed\">12345</value>" "The SVG holds the seed.")
+    if(svgText MATCHES "id=\"scale-bar\"")
+        fail("--no-scale-bar leaves the scale bar out of the SVG.")
     endif()
+    if(svgText MATCHES "#8c3f2f")
+        fail("--style by_era draws no building in the colour of the coloured style.")
+    endif()
+    # The PNG, with the seed in an iTXt chunk: the keyword Seed, its zero byte, no compression, no
+    # language and no translated keyword, then the value.
+    file(READ "${png}" pngHex HEX)
+    string(SUBSTRING "${pngHex}" 0 16 signature)
+    if(NOT signature STREQUAL "89504e470d0a1a0a")
+        fail("--png writes a PNG.")
+    endif()
+    string(FIND "${pngHex}" "695458745365656400000000003132333435" at)
+    math(EXPR odd "${at} % 2")
+    if(at EQUAL -1 OR odd)
+        fail("The PNG holds the seed in an iTXt chunk.")
+    endif()
+    # The Map, well-formed XML, with its title, paper and seed.
+    execute_process(COMMAND "${CHECK_EXPORT}" xml "${map}" RESULT_VARIABLE xmlResult
+                    ERROR_VARIABLE xmlErr)
+    if(NOT xmlResult STREQUAL "0")
+        fail("The Map is well-formed XML:\n${xmlErr}")
+    endif()
+    file(READ "${map}" mapText)
+    expect_in("${mapText}" "<title>Old Town</title>" "The Map has the title of --title.")
+    expect_in("${mapText}" " on A4<" "The Map is laid out on the paper of --paper.")
+    expect_in("${mapText}" "Seed: 12345" "The Map holds the seed.")
+    # The GLB file, which passes the library's checks.
+    execute_process(COMMAND "${CHECK_EXPORT}" glb "${glb}" RESULT_VARIABLE glbResult
+                    ERROR_VARIABLE glbErr)
+    if(NOT glbResult STREQUAL "0")
+        fail("The GLB file passes the checks of GlbChecks.hpp:\n${glbErr}")
+    endif()
+    file(READ "${glb}" glbMagic LIMIT 4 HEX)
+    # glTF
+    if(NOT glbMagic STREQUAL "676c5446")
+        fail("--glb writes a GLB file.")
+    endif()
+    file(STRINGS "${glb}" glbSeed REGEX "\"Seed\":\"12345\"")
+    if(NOT glbSeed)
+        fail("The GLB file holds the seed.")
+    endif()
+elseif(CASE STREQUAL "generate-export-mistakes")
+    set(village150 --era Pre-industrial --main-buildings 150)
+    set(png "${caseDir}/village.png")
+    # An option without the file it is for names the file's option.
+    run_tool(generate ${village150} --style black_plan)
+    expect_mistake("--style is for the Plan and the Map, but --svg, --png or --map is missing."
+                   "--style without a file names the options it is for."
+    )
+    run_tool(generate ${village150} --no-scale-bar --map "${caseDir}/village.html")
+    expect_mistake("--no-scale-bar is for the Plan, but --svg or --png is missing."
+                   "--no-scale-bar without a Plan names --svg and --png."
+    )
+    run_tool(generate ${village150} --title "Old Town" --png "${png}")
+    expect_mistake("--title is for the Map, but --map is missing." "--title names --map.")
+    run_tool(generate ${village150} --paper A3)
+    expect_mistake("--paper is for the Map, but --map is missing." "--paper names --map.")
+    run_tool(generate ${village150} --detail full --png "${png}")
+    expect_mistake("--detail is for the GLB file, but --glb is missing." "--detail names --glb.")
+    # A word that doesn't exist, and those that do.
+    run_tool(generate ${village150} --style sepia --png "${png}")
+    expect_mistake(
+        "--style \"sepia\": there is no such style. The styles are coloured, black_plan and by_era."
+        "An unknown style is named, with the styles there are."
+    )
+    run_tool(generate ${village150} --paper Letter --map "${caseDir}/village.html")
+    expect_mistake(
+        "--paper \"Letter\": there is no such paper. The papers are A4, A3, A2, A1 and A0."
+        "An unknown paper is named, with the papers there are."
+    )
+    run_tool(generate ${village150} --detail most --glb "${caseDir}/village.glb")
+    expect_mistake(
+        "--detail \"most\": there is no such detail. The details are simpler, walls_and_roofs and full."
+        "An unknown detail is named, with the details there are."
+    )
+    # Two exports into the same file, also when it is spelt in two ways.
+    run_tool(generate ${village150} --png "${png}" --svg "${png}")
+    expect_mistake("--svg \"${png}\" and --png \"${png}\" are the same file"
+                   "Two exports into the same file name both options."
+    )
+    run_tool(generate ${village150} --map "${caseDir}/a.html" --glb "${caseDir}/./a.html")
+    expect_mistake("are the same file" "The same file spelt in two ways is the same file.")
+    run_tool(generate ${village150} --save "${caseDir}/a.html" --map "${caseDir}/a.html")
+    expect_mistake("are the same file" "An export can't go into the Settlement File.")
+    # expect_mistake has found stdout empty, so no Settlement was made, and no file is written.
+    expect_no_files("A mistake in the exports")
 elseif(CASE STREQUAL "generate-save-open")
     file(READ "${RULES}/pre_industrial.toml" builtIn)
     replace_first("${builtIn}" "\nlane = 9\n" "\nlane = 12\n" changedText changedLine)
@@ -295,7 +414,7 @@ elseif(CASE STREQUAL "generate-save-open")
             set(rules --rules "${changed}")
         endif()
         set(saved "${caseDir}/${variant}.citygrammar")
-        run_tool(generate ${village} ${rules} --save "${saved}" --plan "${caseDir}/${variant}.svg")
+        run_tool(generate ${village} ${rules} --save "${saved}" --svg "${caseDir}/${variant}.svg")
         expect_table("Pre-industrial +village +village +60 +[1-9][0-9]*")
         set(table "${out}")
         if(NOT EXISTS "${saved}")
@@ -310,7 +429,7 @@ elseif(CASE STREQUAL "generate-save-open")
             fail("The Settlement File holds no Rule File that is the built-in one:\n${savedText}")
         endif()
         # Opened, and saved again to the same file, which is allowed.
-        run_tool(generate --open "${saved}" --save "${saved}" --plan
+        run_tool(generate --open "${saved}" --save "${saved}" --svg
                  "${caseDir}/${variant}-opened.svg"
         )
         expect_table("Pre-industrial +village +village +60 +[1-9][0-9]*")
@@ -364,6 +483,38 @@ elseif(CASE STREQUAL "generate-open-mistakes")
     expect_mistake(
         "${saved}: the Rule File of the Era \"Pre-industrial\" in it, at line ${brokenLine}, column 12, counted within that Rule File: village.lots.leftover: "
         "A mistake in a Rule File of the Settlement File names its Era, and its line within it."
+    )
+elseif(CASE STREQUAL "generate-no-private-names")
+    # A changed Rule File in a folder with a made-up name, as a person's might be: the name is
+    # in none of the files written from it.
+    set(name "Wendelgard-Quixley")
+    set(folder "${caseDir}/${name}")
+    file(MAKE_DIRECTORY "${folder}")
+    file(READ "${RULES}/pre_industrial.toml" builtIn)
+    replace_first("${builtIn}" "\nlane = 9\n" "\nlane = 12\n" changedText ignored)
+    set(rules "${folder}/${name}.toml")
+    write_text("${rules}" "${changedText}")
+    run_tool(
+        generate ${village} --rules "${rules}" --svg "${folder}/${name}.svg" --png
+        "${folder}/${name}.png" --map "${folder}/${name}.html" --glb "${folder}/${name}.glb"
+        --save "${folder}/${name}.citygrammar"
+    )
+    expect_table("Pre-industrial +village +village +60 +[1-9][0-9]*")
+    foreach(ending svg png html glb citygrammar)
+        set(file "${folder}/${name}.${ending}")
+        if(NOT EXISTS "${file}")
+            fail("generate writes ${file}.")
+        endif()
+        # file(STRINGS) reads the runs of text out of a binary file too.
+        file(STRINGS "${file}" found REGEX "${name}")
+        if(found)
+            fail("${file} holds the name of its folder: ${found}")
+        endif()
+    endforeach()
+    # The files say that the Rule File was changed, and nothing more about it.
+    file(READ "${folder}/${name}.svg" svgText)
+    expect_in("${svgText}" "<value name=\"Phase 1 Rule File\">changed</value>"
+              "The SVG says that the Rule File was changed."
     )
 elseif(CASE STREQUAL "generate-save-no-folder")
     set(saved "${caseDir}/no-such-folder/village.citygrammar")

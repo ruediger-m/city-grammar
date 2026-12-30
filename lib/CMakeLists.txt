@@ -29,6 +29,7 @@ target_sources(
         src/Export/Glb.cpp
         src/Export/Glb.hpp
         src/Export/MakeGlb.cpp
+        src/Export/MakeMap.cpp
         src/Export/Map.cpp
         src/Export/Map.hpp
         src/Export/SettlementGlb.cpp

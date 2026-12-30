@@ -13,7 +13,8 @@
 
 // A Plan, the 2D drawing of a Layout, as a list of coloured shapes in metres, and how it becomes
 // pixels, a PNG or an SVG. Nothing here knows what a shape stands for: the code that draws a
-// Layout decides that.
+// Layout decides that. Only the names of its styles, PlanStyle, stand here, so that a host can ask
+// for one.
 
 namespace CityGrammar {
 
@@ -28,6 +29,25 @@ inline constexpr std::int32_t kDefaultPlanSidePx = 4096;
 
 /// The shortest side a Plan's area may have, in metres.
 inline constexpr double kMinPlanAreaSideM = 0.001;
+
+/// How a Plan of a Settlement is coloured, by MakePlan and on a Map.
+enum class PlanStyle : std::uint8_t {
+    /// Every element of the Layout in a colour of its kind. The option `coloured`.
+    Coloured,
+    /// Only the buildings, black on white. The option `black_plan`.
+    BlackPlan,
+    /// The land of the streets and the buildings, each building in the colour of its Era. The
+    /// option `by_era`.
+    ByEra,
+};
+
+/// What a Plan of a Settlement shows. Without a change it is the coloured Plan with a scale bar.
+struct PlanOptions {
+    /// How it is coloured.
+    PlanStyle mStyle = PlanStyle::Coloured;
+    /// Whether a scale bar stands below the drawing, in the layer `scale-bar`.
+    bool mScaleBar = true;
+};
 
 /// A point in metres east and north of the Settlement's origin.
 struct Point {

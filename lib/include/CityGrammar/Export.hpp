@@ -6,10 +6,11 @@
 
 #include <atomic>
 #include <cstdint>
+#include <string>
 #include <vector>
 
-// A finished Settlement as the bytes of a file, to open in other programs, and the values that say
-// how it was made.
+// A finished Settlement as the bytes of a file, to open in other programs or to print, and the
+// values that say how it was made.
 
 namespace CityGrammar {
 
@@ -87,5 +88,51 @@ struct GlbOptions {
 MakeGlb(const Settlement& settlement, const GlbOptions& options, Executor* executor,
         LogSink* logSink, ProgressRef progress = {},
         const std::atomic<bool>* stop = nullptr) noexcept;
+
+/// The paper a Map is printed on, always landscape.
+enum class Paper : std::uint8_t {
+    /// 297 × 210 mm. The option `A4`.
+    A4,
+    /// 420 × 297 mm. The option `A3`.
+    A3,
+    /// 594 × 420 mm. The option `A2`.
+    A2,
+    /// 841 × 594 mm. The option `A1`.
+    A1,
+    /// 1189 × 841 mm. The option `A0`.
+    A0,
+};
+
+/// The options of MakeMap.
+struct MapOptions {
+    /// How the Plan on the Map is coloured, and so which legend it has.
+    PlanStyle mStyle = PlanStyle::Coloured;
+    /// The title, in UTF-8. When it is empty, the Map takes the kind of place as its title:
+    /// `Borough` for a Borough, and else by the Rank of the last Phase `Village`, `Small town`,
+    /// `Town` or `Big city`.
+    std::string mTitle = {};
+    /// The paper it is laid out for.
+    Paper mPaper = Paper::A3;
+};
+
+/// The Settlement as the bytes of an HTML file of a Map: its Plan laid out to print on one sheet of
+/// the paper, with a title, a legend, a north arrow, a scale bar and the origin values. The file
+/// needs nothing from outside it, and is well-formed XML too. It writes no file.
+///
+/// The Plan is that of MakePlan in the style, without a scale bar, because the Map has its own,
+/// at the largest scale at which it fits. The legend has a line for each colour that the style
+/// gives this Settlement. The number of Main Buildings is the sum of what all Phases made, and the
+/// origin values are those of OriginValuesOf. When the land of the streets can't be worked out,
+/// which is our bug, it logs an error under `LogSource::Plan` to `logSink`, if there is one, and
+/// leaves that land out.
+///
+/// Returns ErrorCode::OutOfRange for a style or a paper that isn't one of its values, for a title
+/// that isn't valid UTF-8, with a sentence that says so, for a Settlement that doesn't fit on the
+/// paper even at 1 : 25,000, with a sentence that names the paper, and when the column beside the
+/// Plan can't hold everything even with the smallest text. Returns ErrorCode::FileWriteFailed when
+/// there isn't enough memory. Precondition: `settlement` was not moved from.
+[[nodiscard]] Result<std::vector<std::uint8_t>> MakeMap(const Settlement& settlement,
+                                                        const MapOptions& options,
+                                                        LogSink* logSink = nullptr) noexcept;
 
 } // namespace CityGrammar

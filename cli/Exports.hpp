@@ -1,0 +1,86 @@
+#pragma once
+
+#include <CityGrammar/Export.hpp>
+#include <CityGrammar/Plan.hpp>
+#include <CityGrammar/Result.hpp>
+
+#include <array>
+#include <optional>
+#include <string>
+#include <string_view>
+
+// The files of a Settlement that the command `generate` writes beside its Settlement File: the Plan
+// as an SVG and a PNG, the Map and the GLB file.
+
+namespace CityGrammar {
+class Executor;
+class LogSink;
+class Settlement;
+} // namespace CityGrammar
+
+namespace CityGrammar::Cli {
+
+/// The words of the option `--style`, in the order of PlanStyle.
+inline constexpr std::array<std::string_view, 3> kStyleWords = {"coloured", "black_plan", "by_era"};
+
+/// The words of the option `--paper`, in the order of Paper.
+inline constexpr std::array<std::string_view, 5> kPaperWords = {"A4", "A3", "A2", "A1", "A0"};
+
+/// The words of the option `--detail`, in the order of GlbDetail.
+inline constexpr std::array<std::string_view, 3> kDetailWords = {"simpler", "walls_and_roofs",
+                                                                 "full"};
+
+/// The exports that `generate` was asked for, as the arguments spell them. A file that is empty
+/// isn't asked for, and an option that is none wasn't given.
+struct ExportOptions {
+    /// The file to write the Plan to as an SVG.
+    std::string mSvg;
+    /// The file to write the Plan to as a PNG.
+    std::string mPng;
+    /// The file to write the Map to, as HTML.
+    std::string mMap;
+    /// The file to write the GLB file to.
+    std::string mGlb;
+    /// The word of --style: one of kStyleWords.
+    std::optional<std::string> mStyle;
+    /// Whether --no-scale-bar was given.
+    bool mNoScaleBar = false;
+    /// The title of the Map, from --title.
+    std::optional<std::string> mTitle;
+    /// The word of --paper: one of kPaperWords.
+    std::optional<std::string> mPaper;
+    /// The word of --detail: one of kDetailWords.
+    std::optional<std::string> mDetail;
+    /// The file of the option --plan, which is gone, so that the tool can say what took its place.
+    std::string mPlan;
+};
+
+/// What the exports are made with, read from ExportOptions.
+struct Exports {
+    PlanOptions mPlan = {};
+    MapOptions mMap = {};
+    GlbOptions mGlb = {};
+};
+
+/// The exports that `options` ask for, read before the Settlement is made, so that a mistake costs
+/// none. `save` is the file of --save, or empty.
+///
+/// Returns ErrorCode::OutOfRange with a message for the option --plan, which names --png and
+/// --svg; for an option without the file it belongs to, such as --paper without --map, which
+/// names the missing option; for a style, paper or detail that doesn't exist, which lists those
+/// that do; and for two files of the exports or --save that are the same.
+[[nodiscard]] Result<Exports> ReadExports(const ExportOptions& options, std::string_view save);
+
+/// Makes each export of `settlement` that `options` ask for, as `exports` say, and then writes
+/// them, the SVG, the PNG, the Map and the GLB file in this order. The Plan's pictures have
+/// kDefaultPlanSidePx along their longer side, and they, like the Map and the GLB file, hold the
+/// origin values of the Settlement. Work runs on `executor`, and the library logs to `logSink`.
+///
+/// Returns the library's error when an export can't be made, and then writes none, and
+/// ErrorCode::FileWriteFailed with a message that names the option and the file when one can't be
+/// written.
+[[nodiscard]] Result<void> WriteExports(const ExportOptions& options, const Exports& exports,
+                                        const Settlement& settlement, Executor& executor,
+                                        LogSink& logSink);
+
+} // namespace CityGrammar::Cli

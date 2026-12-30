@@ -2,6 +2,7 @@
 
 #include "Plan/Legend.hpp"
 
+#include <CityGrammar/Export.hpp>
 #include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
 
@@ -20,8 +21,7 @@
 
 namespace CityGrammar::Detail {
 
-/// The paper a Map is printed on, always landscape.
-enum class Paper : std::uint8_t { A4, A3, A2, A1, A0 };
+using CityGrammar::Paper;
 
 /// Every paper, from the smallest up.
 inline constexpr std::array<Paper, 5> kPapers{Paper::A4, Paper::A3, Paper::A2, Paper::A1,

@@ -172,10 +172,12 @@ private:
                                                 ProgressRef progress = {},
                                                 const std::atomic<bool>* stop = nullptr) noexcept;
 
-/// The Plan of `settlement` in its coloured style, with a scale bar below it. When the land of the
-/// streets can't be worked out, which is our bug, it logs an error under `LogSource::Plan` to
-/// `logSink`, if there is one, and leaves that land out. Precondition: `settlement` was not moved
-/// from.
-[[nodiscard]] Plan MakePlan(const Settlement& settlement, LogSink* logSink = nullptr) noexcept;
+/// The Plan of `settlement` in the style of `options`, with a scale bar below it when they ask
+/// for one. Without options it is the coloured Plan with a scale bar. When the land of the streets
+/// can't be worked out, which is our bug, it logs an error under `LogSource::Plan` to `logSink`,
+/// if there is one, and leaves that land out. Preconditions: `settlement` was not moved from, and
+/// the style is one of the values of PlanStyle.
+[[nodiscard]] Plan MakePlan(const Settlement& settlement, const PlanOptions& options = {},
+                            LogSink* logSink = nullptr) noexcept;
 
 } // namespace CityGrammar
