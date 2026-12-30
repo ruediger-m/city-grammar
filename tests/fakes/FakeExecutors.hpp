@@ -9,10 +9,12 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
 #include <numeric>
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -101,6 +103,41 @@ private:
     Executor& mExecutor;
     mutable std::mutex mMutex;
     std::vector<Batch> mBatches;
+};
+
+/// Runs each batch on the calling thread, in order, and sets the host's stop flag when task
+/// `stopAt` of the whole run starts, counting the tasks of every batch together. It keeps when it
+/// set the flag, so a test can tell how soon the library came back.
+class StoppingExecutor final : public Executor {
+public:
+    /// Sets `stop` when task `stopAt` starts; `stopAt` past the last task only counts the tasks.
+    StoppingExecutor(std::atomic<bool>& stop, std::size_t stopAt) noexcept
+        : mStop(stop), mStopAt(stopAt) {}
+
+    void Run(std::size_t taskCount, TaskRef task) noexcept override {
+        for (std::size_t index = 0; index < taskCount; ++index) {
+            if (mTasks == mStopAt) {
+                mStoppedAt = std::chrono::steady_clock::now();
+                mStop.store(true);
+            }
+            ++mTasks;
+            task(index);
+        }
+    }
+
+    /// How many tasks it has run.
+    [[nodiscard]] std::size_t Tasks() const noexcept { return mTasks; }
+
+    /// When it set the flag, if it did.
+    [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> StoppedAt() const noexcept {
+        return mStoppedAt;
+    }
+
+private:
+    std::atomic<bool>& mStop;
+    std::size_t mStopAt;
+    std::size_t mTasks = 0;
+    std::optional<std::chrono::steady_clock::time_point> mStoppedAt;
 };
 
 } // namespace CityGrammar::Testing

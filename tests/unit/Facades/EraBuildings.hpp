@@ -130,6 +130,9 @@ inline FactValues PlacementFacts(const Asked& asked) {
     facts.Set("lot.width", asked.mWidthM);
     facts.Set("lot.depth", 32.0);
     facts.Set("lot.amenity", asked.mAmenity);
+    // Placement always says whether a Lot is a corner Lot. The buildings to show stand on ordinary
+    // Lots, even the two at the ends of a row of tenements, which only look like corner houses.
+    facts.Set("lot.corner", false);
     return facts;
 }
 
