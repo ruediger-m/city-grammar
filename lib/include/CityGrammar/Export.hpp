@@ -48,7 +48,7 @@ struct GlbOptions {
 ///
 /// No value holds a path or the name of a person. The names keep to the rules of an OriginValue
 /// for a PNG. Precondition: `settlement` was not moved from.
-[[nodiscard]] std::vector<OriginValue> OriginValuesOf(const Settlement& settlement);
+[[nodiscard]] std::vector<OriginValue> OriginValuesOf(const Settlement& settlement) noexcept;
 
 /// The Settlement as the bytes of a GLB file, plain glTF 2.0, to open in programs such as Blender
 /// and Godot. It writes no file.

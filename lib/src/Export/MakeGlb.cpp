@@ -165,7 +165,7 @@ private:
 
 } // namespace
 
-std::vector<OriginValue> OriginValuesOf(const Settlement& settlement) {
+std::vector<OriginValue> OriginValuesOf(const Settlement& settlement) noexcept {
     const Detail::SettlementOrigin& origin = Detail::SettlementAccess::OriginOf(settlement);
     const SettlementSettings& settings = origin.mSettings;
     std::vector<OriginValue> values = {
