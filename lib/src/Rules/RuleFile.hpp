@@ -406,6 +406,11 @@ struct KeysOrWords {
 [[nodiscard]] const Cases<Value>* CasesOf(const std::optional<Technique>& technique,
                                           std::string_view key) noexcept;
 
+/// The District Kind of `file` whose name is `name`, or null when `file` has none of that name.
+/// Its index in RuleFile::mDistrictKinds is its distance from `file.mDistrictKinds.data()`.
+[[nodiscard]] const DistrictKind* DistrictKindNamed(const RuleFile& file,
+                                                    std::string_view name) noexcept;
+
 /// The word of the value whose cases are `cases` when it is one plain word: a single case with no
 /// `when` and no `chance` whose value is a word. None when it is anything else or `cases` is null.
 [[nodiscard]] std::optional<std::string_view> PlainWord(const Cases<Value>* cases) noexcept;

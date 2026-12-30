@@ -1787,6 +1787,11 @@ const Cases<Value>* CasesOf(const std::optional<Technique>& technique,
     return technique.has_value() ? CasesOf(*technique, key) : nullptr;
 }
 
+const DistrictKind* DistrictKindNamed(const RuleFile& file, std::string_view name) noexcept {
+    const auto found = std::ranges::find(file.mDistrictKinds, name, &DistrictKind::mName);
+    return found == file.mDistrictKinds.end() ? nullptr : &*found;
+}
+
 std::optional<std::string_view> PlainWord(const Cases<Value>* cases) noexcept {
     if (cases == nullptr || cases->size() != 1) {
         return std::nullopt;

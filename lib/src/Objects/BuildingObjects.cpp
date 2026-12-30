@@ -743,9 +743,8 @@ Result<std::vector<BuildingObject>> MakeBuildingObjects(const Layout& layout,
                       .mMessage = std::format("no Rule File has the Era `{}` of District {}",
                                               district.mEra, districtIndex)});
         }
-        const auto kind =
-            std::ranges::find(file->mDistrictKinds, district.mDistrictKind, &DistrictKind::mName);
-        if (kind == file->mDistrictKinds.end()) {
+        const DistrictKind* kind = DistrictKindNamed(*file, district.mDistrictKind);
+        if (kind == nullptr) {
             return Unexpected(Error{
                 .mCode = ErrorCode::OutOfRange,
                 .mMessage = std::format("the Rule File of the Era `{}` has no District Kind `{}`, "
@@ -754,7 +753,7 @@ Result<std::vector<BuildingObject>> MakeBuildingObjects(const Layout& layout,
         }
         kinds.push_back(
             KindOf{.mFile = &*file,
-                   .mKind = static_cast<std::size_t>(kind - file->mDistrictKinds.begin())});
+                   .mKind = static_cast<std::size_t>(kind - file->mDistrictKinds.data())});
     }
     // When Clipper2 fails, which on the grid is our bug, no edge is at a street, as in Placement.
     const Rings reach = StreetReach(layout).value_or(Rings{});

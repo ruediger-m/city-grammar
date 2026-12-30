@@ -52,13 +52,12 @@ std::optional<KindOf> FindKind(std::span<const RuleFile> files, const District& 
         if (file.mEra != district.mEra) {
             continue;
         }
-        const auto kind =
-            std::ranges::find(file.mDistrictKinds, district.mDistrictKind, &DistrictKind::mName);
-        if (kind == file.mDistrictKinds.end()) {
+        const DistrictKind* kind = DistrictKindNamed(file, district.mDistrictKind);
+        if (kind == nullptr) {
             return std::nullopt;
         }
         return KindOf{.mFile = &file,
-                      .mKind = static_cast<std::size_t>(kind - file.mDistrictKinds.begin())};
+                      .mKind = static_cast<std::size_t>(kind - file.mDistrictKinds.data())};
     }
     return std::nullopt;
 }
