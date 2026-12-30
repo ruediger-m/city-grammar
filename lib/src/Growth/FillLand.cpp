@@ -4,6 +4,7 @@
 #include "Basics/Hash.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Geometry/Rings.hpp"
 #include "Growth/ConvexPieces.hpp"
 #include "Growth/CutInTwo.hpp"
 #include "Growth/Directions.hpp"
@@ -535,7 +536,8 @@ FilledLand FillLand(const NewLand& land, std::span<const LandKind> kinds, const 
     std::vector<LandPart> todo = pieces;
     double totalSquareM = 0.0;
     for (const LandPart& part : todo) {
-        totalSquareM += RingSquareM(PieceOfPart(sketch, part).mPiece.mRing);
+        totalSquareM +=
+            TwiceAreaToSquareMetres(TwiceSignedArea(PieceOfPart(sketch, part).mPiece.mRing));
     }
     double shareCutM = 0.0;
     for (const LandKind& kind : kinds) {
@@ -551,8 +553,9 @@ FilledLand FillLand(const NewLand& land, std::span<const LandKind> kinds, const 
         LandPart part =
             carried.has_value() ? std::move(*carried) : TakeNext(todo, shared, kind, roundOf);
         carried.reset();
-        const std::vector<PointM> points = InMetres(PieceOfPart(sketch, part).mPiece.mRing);
-        const double areaSquareM = AreaSquareM(points);
+        const Ring pieceRing = PieceOfPart(sketch, part).mPiece.mRing;
+        const std::vector<PointM> points = InMetres(pieceRing);
+        const double areaSquareM = TwiceAreaToSquareMetres(TwiceSignedArea(pieceRing));
         const auto giveWhole = [&] {
             shared.emplace_back(std::move(part), kind);
             needSquareM -= areaSquareM;

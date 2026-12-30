@@ -4,6 +4,7 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Predicates.hpp"
+#include "Geometry/Rings.hpp"
 #include "Growth/Directions.hpp"
 #include "Growth/PieceStreets.hpp"
 #include "Layout/Layout.hpp"
@@ -84,7 +85,7 @@ double MeanDepthM(const LandPart& part, double areaSquareM) {
 // Whether the ring of `part` is a simple polygon, counter-clockwise.
 bool IsSimplePart(const LandPart& part) {
     return part.mRing.size() >= 3 && !FindDefect(part.mRing).has_value() &&
-           RingSquareM(part.mRing) > 0.0;
+           TwiceSignedArea(part.mRing).Sign() > 0;
 }
 
 // `point` on edge `edge` of `ring`, or on the point at either end of it when it lies within
@@ -101,22 +102,6 @@ RingPoint OnEdge(const Ring& ring, std::size_t edge, const GridPoint& point, dou
 }
 
 } // namespace
-
-double RingSquareM(std::span<const GridPoint> points) noexcept {
-    if (points.size() < 3) {
-        return 0.0;
-    }
-    // Taken from the first point, so that the products stay small.
-    const PointM origin = ToMetres(points.front());
-    double twiceSquareM = 0.0;
-    for (std::size_t i = 1; i + 1 < points.size(); ++i) {
-        const PointM a = ToMetres(points[i]);
-        const PointM b = ToMetres(points[i + 1]);
-        twiceSquareM += ((a.mEastM - origin.mEastM) * (b.mNorthM - origin.mNorthM)) -
-                        ((a.mNorthM - origin.mNorthM) * (b.mEastM - origin.mEastM));
-    }
-    return twiceSquareM / 2.0;
-}
 
 std::optional<std::array<LandPart, 2>> SplitPart(const LandPart& part, const RingPoint& from,
                                                  const RingPoint& to, const PartOwner& owner) {
@@ -398,7 +383,8 @@ std::optional<LandSketch::Candidate> LandSketch::BestCut(const LandPart& part,
         double leastSquareM = 0.0;
         bool shallow = false;
         for (std::size_t which = 0; which < 2; ++which) {
-            const double areaSquareM = RingSquareM((*parts)[which].mRing) - streetSquareM;
+            const double areaSquareM =
+                TwiceAreaToSquareMetres(TwiceSignedArea((*parts)[which].mRing)) - streetSquareM;
             leastSquareM = which == 0 ? areaSquareM : std::min(leastSquareM, areaSquareM);
             shallow = shallow || MeanDepthM((*parts)[which], areaSquareM) < kLeastPartDepthM;
         }

@@ -217,7 +217,4 @@ private:
 [[nodiscard]] std::optional<std::array<LandPart, 2>>
 SplitPart(const LandPart& part, const RingPoint& from, const RingPoint& to, const PartOwner& owner);
 
-/// The area of the ring `points` in square metres, counter-clockwise above 0.
-[[nodiscard]] double RingSquareM(std::span<const GridPoint> points) noexcept;
-
 } // namespace CityGrammar::Detail
