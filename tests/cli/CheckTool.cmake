@@ -1,9 +1,12 @@
 # Runs the command-line tool once and checks what it prints and how it exits. CTest calls it as
 #
-#   cmake -DTOOL=<program> -DVERSION=<version> -DCASE=<case> -P CheckTool.cmake
+#   cmake -DTOOL=<program> -DVERSION=<version> -DCASE=<case> -DWORK_DIR=<folder> -P CheckTool.cmake
 #
-# with CASE one of version, help, no-arguments and unknown-option. CTest alone cannot tell stdout
-# from stderr, which the case unknown-option needs.
+# with CASE one of version, help, no-arguments, unknown-option, and the cases of the command
+# generate: generate-village, generate-phase, generate-broken-rules, generate-out-of-range,
+# generate-bad-phase, generate-plan-not-written and generate-unknown-plan-ending. WORK_DIR is a
+# folder for the files the cases write; each case empties its own folder in it first. CTest alone
+# cannot tell stdout from stderr, which most cases need.
 
 function(run_tool)
     execute_process(
@@ -40,6 +43,45 @@ function(check_help)
     endforeach()
 endfunction()
 
+# Fails unless `text` holds `part`.
+function(expect_in text part why)
+    string(FIND "${text}" "${part}" found)
+    if(found EQUAL -1)
+        fail("${why}")
+    endif()
+endfunction()
+
+# Fails unless the tool exited with 1, printed nothing to stdout and printed `part` on stderr.
+function(expect_mistake part why)
+    if(NOT exitCode STREQUAL "1")
+        fail("A mistake exits with 1.")
+    endif()
+    if(NOT out STREQUAL "")
+        fail("A mistake prints nothing to stdout.")
+    endif()
+    expect_in("${err}" "${part}" "${why}")
+endfunction()
+
+# Fails unless the tool exited with 0, printed nothing to stderr, and printed a table of one Phase
+# whose row reads like `row`, a regular expression.
+function(expect_table row)
+    if(NOT exitCode STREQUAL "0")
+        fail("generate exits with 0 when it makes the Settlement.")
+    endif()
+    if(NOT err STREQUAL "")
+        fail("generate prints nothing to stderr when all goes well.")
+    endif()
+    if(NOT out MATCHES "^Phase +Era +District Kinds +Rank +Asked +Made\n +1 +${row} *\n$")
+        fail("generate prints a table of the Phases, with a heading and a row matching '${row}'.")
+    endif()
+endfunction()
+
+set(caseDir "${WORK_DIR}/${CASE}")
+if(CASE MATCHES "^generate")
+    file(REMOVE_RECURSE "${caseDir}")
+    file(MAKE_DIRECTORY "${caseDir}")
+endif()
+
 if(CASE STREQUAL "version")
     run_tool(--version)
     if(NOT exitCode STREQUAL "0")
@@ -61,8 +103,8 @@ elseif(CASE STREQUAL "no-arguments")
     endif()
 elseif(CASE STREQUAL "unknown-option")
     run_tool(--no-such-option)
-    if(exitCode STREQUAL "0")
-        fail("An unknown option must not exit with 0.")
+    if(NOT exitCode STREQUAL "1")
+        fail("An unknown option exits with 1.")
     endif()
     if(NOT out STREQUAL "")
         fail("An unknown option prints nothing to stdout.")
@@ -70,6 +112,104 @@ elseif(CASE STREQUAL "unknown-option")
     string(FIND "${err}" "--no-such-option" found)
     if(found EQUAL -1)
         fail("The error on stderr names the unknown option.")
+    endif()
+elseif(CASE STREQUAL "generate-village")
+    foreach(ending png svg)
+        set(plan "${caseDir}/village.${ending}")
+        run_tool(generate --era Pre-industrial --main-buildings 150 --seed 1 --plan "${plan}")
+        # The number made depends on the rules, so only its form is checked.
+        expect_table("Pre-industrial +village +village +150 +[1-9][0-9]*")
+        if(NOT EXISTS "${plan}")
+            fail("--plan ${plan} writes the Plan.")
+        endif()
+        file(SIZE "${plan}" size)
+        if(size LESS 1000)
+            fail("The Plan ${plan} has only ${size} bytes.")
+        endif()
+    endforeach()
+    file(READ "${caseDir}/village.png" signature LIMIT 8 HEX)
+    if(NOT signature STREQUAL "89504e470d0a1a0a")
+        fail("village.png is a PNG file.")
+    endif()
+    # kDefaultPlanSidePx along the longer side: the PNG's width and height, in its IHDR chunk.
+    file(READ "${caseDir}/village.png" size OFFSET 16 LIMIT 8 HEX)
+    if(NOT size MATCHES "^(00001000........|........00001000)$")
+        fail("The PNG's longer side has 4096 pixels, not as in ${size}.")
+    endif()
+    file(READ "${caseDir}/village.svg" start LIMIT 300)
+    expect_in("${start}" "<svg " "village.svg is an SVG file.")
+    expect_in("${start}" "width=\"" "village.svg has a width.")
+    # kDefaultPlanSidePx along the longer side.
+    if(NOT start MATCHES "(width|height)=\"4096\"")
+        fail("The SVG's longer side has 4096 pixels:\n${start}")
+    endif()
+elseif(CASE STREQUAL "generate-phase")
+    run_tool(generate --phase "Pre-industrial:130:grown_town:small_town" --seed 3)
+    expect_table("Pre-industrial +grown_town +small_town +130 +[1-9][0-9]*")
+    run_tool(generate --phase "Pre-industrial:130:planned_town:middle_sized_town" --seed 3)
+    expect_table("Pre-industrial +planned_town +middle_sized_town +130 +[1-9][0-9]*")
+    # An empty District Kind leaves it to the Rule File.
+    run_tool(generate --phase "Pre-industrial:30::village" --seed 3)
+    expect_table("Pre-industrial +village +village +30 +[1-9][0-9]*")
+    # The library makes the same old town centre as a Borough: the Borough rule raises the Rank
+    # only of a later Phase.
+    run_tool(generate --phase "Pre-industrial:130:grown_town:small_town" --seed 3 --borough)
+    expect_table("Pre-industrial +grown_town +small_town +130 +[1-9][0-9]*")
+    # Each --phase is a Phase of its own: the library sees the second, and refuses a village as it.
+    run_tool(generate --phase "Pre-industrial:30" --phase "Pre-industrial:60" --seed 1)
+    expect_mistake("phases[1]" "The second --phase is the Settlement's second Phase.")
+    run_tool(generate --phase "Pre-industrial:130:no_such_kind")
+    expect_mistake("no_such_kind" "An unknown District Kind is named in the message.")
+elseif(CASE STREQUAL "generate-broken-rules")
+    # The built-in Rule File with a mistake on line 3.
+    set(rules "${caseDir}/broken.toml")
+    file(WRITE "${rules}" "format = 1\nera = \"Pre-industrial\"\nthis is no TOML\n")
+    run_tool(generate --rules "${rules}" --era Pre-industrial --main-buildings 150)
+    expect_mistake("${rules}:3:" "The message names the Rule File and the line of its mistake.")
+    run_tool(generate --rules "${caseDir}/missing.toml" --era Pre-industrial --main-buildings 150)
+    expect_mistake("missing.toml" "A Rule File that can't be read is named in the message.")
+    # An empty file can be read, and is a Rule File with mistakes.
+    set(empty "${caseDir}/empty.toml")
+    file(WRITE "${empty}" "")
+    run_tool(generate --rules "${empty}" --era Pre-industrial --main-buildings 150)
+    expect_mistake("${empty}:1:" "An empty Rule File is named with the line of its mistake.")
+elseif(CASE STREQUAL "generate-out-of-range")
+    run_tool(generate --era Pre-industrial --main-buildings 5)
+    expect_mistake("5 Main Buildings" "The message says which setting is out of range.")
+    run_tool(generate --era Nowhere --main-buildings 150)
+    expect_mistake("Nowhere" "An Era without a Rule File is named in the message.")
+    run_tool(generate --seed 1)
+    expect_mistake("--era" "Without a Phase, the message says how to give one.")
+elseif(CASE STREQUAL "generate-bad-phase")
+    run_tool(generate --phase "Pre-industrial:130:grown_town:town")
+    expect_mistake("\"town\" is not a Rank" "An unknown Rank is named in the message.")
+    run_tool(generate --phase "Pre-industrial:many")
+    expect_mistake("\"many\" is not a whole number" "The message says which part is wrong.")
+    run_tool(generate --phase "Pre-industrial")
+    expect_mistake("Era:Main Buildings" "The message says how a Phase is written.")
+    run_tool(generate --phase "Pre-industrial:150" --era Pre-industrial)
+    expect_mistake("--era" "--phase and --era together are a mistake that names them.")
+    # Mistakes that CLI11 finds exit with 1 too.
+    run_tool(generate --era Pre-industrial --main-buildings many)
+    expect_mistake("--main-buildings" "A --main-buildings that is no number is named.")
+    run_tool(generate --era Pre-industrial --main-buildings 150 --seed -1)
+    expect_mistake("--seed" "A negative --seed is named.")
+elseif(CASE STREQUAL "generate-plan-not-written")
+    set(plan "${caseDir}/no-such-folder/village.png")
+    run_tool(generate --era Pre-industrial --main-buildings 20 --plan "${plan}")
+    if(NOT exitCode STREQUAL "1")
+        fail("A Plan that can't be written exits with 1.")
+    endif()
+    expect_in("${err}" "${plan}" "The message names the Plan that can't be written.")
+    # The Settlement is made before its Plan, so its table is there.
+    expect_in("${out}" "Pre-industrial" "The table of the Phases comes before the Plan.")
+elseif(CASE STREQUAL "generate-unknown-plan-ending")
+    set(plan "${caseDir}/village.bmp")
+    run_tool(generate --era Pre-industrial --main-buildings 150 --plan "${plan}")
+    expect_mistake(".png or .svg" "The message says which endings a Plan may have.")
+    expect_in("${err}" "village.bmp" "The message names the file.")
+    if(EXISTS "${plan}")
+        fail("A Plan with an unknown ending is not written.")
     endif()
 else()
     message(FATAL_ERROR "Unknown CASE '${CASE}'")
