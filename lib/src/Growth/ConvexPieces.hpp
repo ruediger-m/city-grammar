@@ -44,7 +44,9 @@ struct NewLand {
 
 /// Who owns an edge of a part of the land: an edge of the land, or a cut.
 struct PartOwner {
+    /// Whether it is an edge of the land, else a cut.
     bool mIsLandEdge = true;
+    /// The index of that edge, as for NewLand::mEdges, or of that cut, in the order they are made.
     std::size_t mIndex = 0;
 
     friend bool operator==(const PartOwner&, const PartOwner&) = default;
@@ -136,9 +138,9 @@ public:
     /// Half the width of the street of `owner`, in grid units; none for an edge without a street.
     [[nodiscard]] std::optional<std::int64_t> HalfWidthGuOf(const PartOwner& owner) const noexcept;
 
-    /// Whether `owner` is an edge of the land on a Main Street, or on the border to the older
-    /// District.
+    /// Whether `owner` is an edge of the land on a Main Street.
     [[nodiscard]] bool IsMainStreet(const PartOwner& owner) const noexcept;
+    /// Whether `owner` is an edge of the land on the border to the older District.
     [[nodiscard]] bool IsBorder(const PartOwner& owner) const noexcept;
 
     /// Records that a new street ends at `point` on the edge of `owner`: the cut then holds it, or,
@@ -156,45 +158,50 @@ public:
     [[nodiscard]] std::vector<LandEdgePoint> EdgePoints() const;
 
 private:
-    // Where a street runs on out of the land beyond an end on an edge without a street, and
-    // whether straight on, so that the end itself needs no point.
+    /// Where a street runs on out of the land beyond an end on an edge without a street, and
+    /// whether straight on, so that the end itself needs no point.
     struct OutEnd {
         GridPoint mPoint = {};
         bool mStraight = false;
     };
 
+    /// A street that cuts the land, from edge to edge.
     struct Cut {
         GridPoint mFrom = {};
         GridPoint mTo = {};
         std::int64_t mHalfWidthGu = 0;
-        // Where it runs on out of the land beyond each end, at an edge without a street.
+        /// Where it runs on out of the land beyond each end, at an edge without a street.
         std::optional<OutEnd> mOutFrom = std::nullopt;
         std::optional<OutEnd> mOutTo = std::nullopt;
         std::vector<GridPoint> mHeld = {};
     };
 
+    /// A cut tried at an inward corner, and how good it is.
     struct Candidate;
 
-    // Cuts `part` at its sharpest inward corner, or gives back none when no cut divides it.
+    /// Cuts `part` at its sharpest inward corner by a street `widthM` wide, or gives back none when
+    /// no cut divides it.
     std::optional<std::array<LandPart, 2>> CutAtCorner(const LandPart& part, double widthM);
 
-    // The best cut from corner `corner` of `part`, whose corners are `corners`.
+    /// The best cut by a street `widthM` wide from the point `at` of `part`, an inward corner,
+    /// whose corners are `corners`; none when no direction tried divides it.
     [[nodiscard]] std::optional<Candidate> BestCut(const LandPart& part,
                                                    std::span<const std::size_t> corners,
                                                    std::size_t at, double widthM) const;
 
-    // Adds a cut from `from` to `to` on the edges of `part`, the ends held by their owners, and
-    // gives back the two parts, the one after `from` first.
+    /// Adds a cut `widthM` wide from `from` to `to` on the edges of `part`, running on out of the
+    /// land at `outFrom` and `outTo`, the ends held by their owners, and gives back the two parts,
+    /// the one after `from` first. Precondition: the cut divides `part` (SplitPart).
     std::array<LandPart, 2> AddCut(const LandPart& part, const RingPoint& from, const RingPoint& to,
                                    std::optional<OutEnd> outFrom, std::optional<OutEnd> outTo,
                                    double widthM);
 
-    // Whether `owner` is an edge of the land without a street.
+    /// Whether `owner` is an edge of the land without a street.
     [[nodiscard]] bool HasNoStreet(const PartOwner& owner) const noexcept;
 
-    // Where a street `widthM` wide that runs along `along` to `end` on the ring of `part` runs on
-    // out of the land: none unless the edge there has no street, nor, at a point of the ring, the
-    // edge before it. Nearly square to the edge, it runs straight on; else it turns square to it.
+    /// Where a street `widthM` wide that runs along `along` to `end` on the ring of `part` runs on
+    /// out of the land: none unless the edge there has no street, nor, at a point of the ring, the
+    /// edge before it. Nearly square to the edge, it runs straight on; else it turns square to it.
     [[nodiscard]] std::optional<OutEnd> OutAt(const LandPart& part, const RingPoint& end,
                                               const Direction& along, double widthM) const;
 
