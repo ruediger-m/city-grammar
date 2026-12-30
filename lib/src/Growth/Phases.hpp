@@ -49,6 +49,11 @@ struct ResolvedPhase {
 [[nodiscard]] FactValues EverywhereFacts(Rank rank, Region region, double mainBuildings,
                                          double settlementMainBuildings);
 
+/// The technique of the streets of `kind` that keeps it to the first Phase, `grown_lanes` or
+/// `parallel_streets`, when a case of its `technique` can give it, as a word or as a result of a
+/// Choice that it names; empty otherwise.
+[[nodiscard]] std::string_view FirstPhaseTechnique(const DistrictKind& kind);
+
 /// One entry for each Phase of `settings`, in their order, with `ruleFiles` the Rule Files read.
 ///
 /// Each Phase's Rank comes first: the one it sets, or big city in a Borough, except for a
@@ -66,11 +71,6 @@ struct ResolvedPhase {
 /// first, or in the first with more or fewer Main Buildings than it allows; and no District Kind
 /// that belongs at the Rank. The first mistake is returned: the total, then a Phase after the first
 /// that asks for too few, then the rest of each Phase in order.
-/// The technique of the streets of `kind` that keeps it to the first Phase, `grown_lanes` or
-/// `parallel_streets`, when a case of its `technique` can give it, as a word or as a result of a
-/// Choice that it names; empty otherwise.
-[[nodiscard]] std::string_view FirstPhaseTechnique(const DistrictKind& kind);
-
 [[nodiscard]] Result<std::vector<ResolvedPhase>>
 ResolvePhases(const SettlementSettings& settings, std::span<const RuleFile> ruleFiles) noexcept;
 
