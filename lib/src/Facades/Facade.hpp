@@ -96,10 +96,11 @@ struct FacadeMesh {
 /// the piece if that is higher.
 ///
 /// The Shapes are those of AddShape in Facades/FacadeShapes.hpp, with the sizes of `look`, at
-/// kTimberOutM, kFrameOutM and kPaneOutM in front of the wall, and `Bay`, which AddBay in
-/// Facades/Bay.hpp makes with the floors of the storeys above the ground floor. Each stays inside
-/// its piece as seen from the front, but the slab of a balcony, which reaches 0.2 m below it, and
-/// the foot of a bay, and in LevelOfDetail::Full its upper strip and roof beside it. `Dormer`,
+/// kTimberOutM, kFrameOutM and kPaneOutM in front of the wall, and `Bay` and `FlatBay`, which
+/// AddBay in Facades/Bay.hpp makes with the floors of the storeys above the ground floor, with
+/// BayRoof::Pointed and BayRoof::Flat. Each stays inside its piece as seen from the front, but the
+/// slab of a balcony, which reaches 0.2 m below it, and the foot of a bay, and in
+/// LevelOfDetail::Full its upper strip and roof beside it. `Dormer`,
 /// `Chimney`, `SolarPanels` and `Plain` give nothing, nor does a Shape that is too small for its
 /// piece. Within a colour, the faces of bays come after those of the other Shapes.
 ///

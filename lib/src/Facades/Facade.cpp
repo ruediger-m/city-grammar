@@ -114,7 +114,9 @@ public:
                                     .mFloorM = std::max(mStoreys.FloorOf(storey), piece.mBottomM),
                                     .mStorey = storey};
         if (shape == "Bay") {
-            AddBay(shapePiece, mUpperFloors, mSettings, mFrameFaces);
+            AddBay(shapePiece, mUpperFloors, mSettings, BayRoof::Pointed, mFrameFaces);
+        } else if (shape == "FlatBay") {
+            AddBay(shapePiece, mUpperFloors, mSettings, BayRoof::Flat, mFrameFaces);
         } else {
             AddShape(shape, shapePiece, mSettings, mFaces);
         }
