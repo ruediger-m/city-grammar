@@ -144,7 +144,6 @@ public:
         Add(lot.mPartner);
         Add(lot.mAmenity);
         Add(lot.mKeptChoices);
-        Add(lot.mDraw);
     }
 
     // Without mPlacedBy and mStoreysFrom, which are part of no hash of the Layout.
@@ -221,12 +220,15 @@ std::uint64_t HashLayout(const Layout& layout) noexcept {
     hasher.Add(layout.mTrees);
     hasher.Add(layout.mFootpaths);
     hasher.Add(layout.mWater);
-    // Corner land and Block::mPartOf only when there is any, so that the hash of every Layout
-    // without them stays as it was before they came. With mPartOf, the list of Corner land goes in
-    // even when it is empty, so that the words after it never read as Corner land.
+    // Corner land, Block::mPartOf and Lot::mDraw only when there is any, so that the hash of every
+    // Layout without them stays as it was before they came. With one of the last two, the list of
+    // Corner land goes in even when it is empty, so that the words after it never read as Corner
+    // land.
     const bool hasPartOf = std::ranges::any_of(
         layout.mBlocks, [](const Block& block) { return block.mPartOf.has_value(); });
-    if (hasPartOf || !layout.mCornerLand.empty()) {
+    const bool hasDraw =
+        std::ranges::any_of(layout.mLots, [](const Lot& lot) { return lot.mDraw.has_value(); });
+    if (hasPartOf || hasDraw || !layout.mCornerLand.empty()) {
         hasher.Add(layout.mCornerLand);
     }
     for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
@@ -234,6 +236,13 @@ std::uint64_t HashLayout(const Layout& layout) noexcept {
             partOf.has_value()) {
             hasher.Add(i);
             hasher.Add(*partOf);
+        }
+    }
+    if (hasDraw) {
+        // No Block has this index, so what follows never reads as another mPartOf.
+        hasher.Add(layout.mBlocks.size());
+        for (const Lot& lot : layout.mLots) {
+            hasher.Add(lot.mDraw);
         }
     }
     return hasher.Finish();

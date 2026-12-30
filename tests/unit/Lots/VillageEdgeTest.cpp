@@ -843,7 +843,7 @@ TEST(VillageEdge, StopsInBothRoundsOfTasksAndChangesNothing) {
 TEST(VillageEdge, LeavesTheLayoutsOfWholeBlockAsTheyWere) {
     const std::optional<RuleFile> file = Contemporary();
     ASSERT_TRUE(file.has_value());
-    const std::array<std::uint64_t, 2> hashes = {0x9e5fa96135f6dac4U, 0xbc3ca658197fea76U};
+    const std::array<std::uint64_t, 2> hashes = {0x1aaf4486874522b7U, 0x1303b32c26643b00U};
     const std::array<std::string_view, 2> kinds = {"apartments", "inner_city"};
     for (std::size_t kind = 0; kind < kinds.size(); ++kind) {
         SCOPED_TRACE(kinds[kind]);

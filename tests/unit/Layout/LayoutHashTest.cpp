@@ -75,7 +75,7 @@ Layout Example() {
 TEST(LayoutHash, GivesTheValuesItIsPinnedTo) {
     EXPECT_EQ(HashLayout(Layout{}), 0x8621A03FE0BBDB7BULL)
         << std::format("{:#018x}", HashLayout(Layout{}));
-    EXPECT_EQ(HashLayout(Example()), 0xE478DA9017D3F3D2ULL)
+    EXPECT_EQ(HashLayout(Example()), 0x353BCB78FD5690F2ULL)
         << std::format("{:#018x}", HashLayout(Example()));
 }
 
@@ -218,6 +218,31 @@ TEST(LayoutHash, TellsBlocksOfOneAmenityWithAndWithoutCornerLandApart) {
     EXPECT_NE(HashLayout(partOf), HashLayout(corner));
     EXPECT_NE(HashLayout(both), HashLayout(partOf));
     EXPECT_NE(HashLayout(both), HashLayout(corner));
+}
+
+// What a Lot was cut for counts only when a Lot has it, as Corner land does, so it has to stay
+// apart from the other parts that do.
+TEST(LayoutHash, TellsLotsCutByDrawsFromCornerLandAndBlocksOfOneAmenity) {
+    const LotDraw draw{.mCutFor = DrawKind::SingleHouse, .mFacing = {.mEast = 1, .mNorth = 0}};
+    Layout twoLots = Example();
+    twoLots.mLots.push_back(twoLots.mLots[0]);
+    Layout first = twoLots;
+    first.mLots[0].mDraw = draw;
+    Layout second = twoLots;
+    second.mLots[1].mDraw = draw;
+    Layout partOf = twoLots;
+    partOf.mBlocks[0].mPartOf = 0;
+    Layout both = partOf;
+    both.mLots[0].mDraw = draw;
+    Layout corner = first;
+    corner.mCornerLand.push_back(
+        {.mKind = CornerLandKind::CutOff, .mArea = {{AtM(0, 0), AtM(3, 0), AtM(0, 3)}}});
+    const std::vector<Layout> layouts = {twoLots, first, second, partOf, both, corner};
+    for (std::size_t i = 0; i < layouts.size(); ++i) {
+        for (std::size_t j = i + 1; j < layouts.size(); ++j) {
+            EXPECT_NE(HashLayout(layouts[i]), HashLayout(layouts[j])) << i << " and " << j;
+        }
+    }
 }
 
 TEST(LayoutDifferences, FindsNoneBetweenTwoCopiesOfALayout) {

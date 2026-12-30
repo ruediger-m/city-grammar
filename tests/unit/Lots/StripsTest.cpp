@@ -683,9 +683,9 @@ TEST(Strips, GivesTheSameLayoutOnEverySystem) {
     const std::optional<RuleFile> file = Gruenderzeit();
     ASSERT_TRUE(file.has_value());
     const std::array<std::array<std::uint64_t, 3>, 3> hashes = {{
-        {0x5b70771387d977a8, 0xa66c4d583bb873ed, 0xc7777bf3a96a9f9d},
-        {0xb0a39cf7197c0971, 0x2ab565637feb76fc, 0xdc6439eb00e1ac6a},
-        {0x1fc237fe3c7e2ef2, 0x1186862aa93027aa, 0x41df719dd65a7708},
+        {0xe6dbbb61ea66e339, 0x4eace2c361277aff, 0xf79c78913e9760a2},
+        {0x3a6751cafa3c791e, 0x032c909ab22ee9d9, 0xb0499e3c73b9fdf4},
+        {0xc11caf09948f432c, 0x1397f62355e58423, 0x91f662de8aaaa5eb},
     }};
     const std::array<std::uint64_t, 3> nets = {3, 5, 8};
     for (std::size_t net = 0; net < nets.size(); ++net) {
