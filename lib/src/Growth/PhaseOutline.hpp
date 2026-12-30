@@ -84,6 +84,10 @@ inline constexpr double kOutsideBorderM = 10.0;
 /// metres.
 inline constexpr double kLedOnM = 40.0;
 
+/// How far the land that comes out may differ from the land asked for, as a share of it, before
+/// no size gives it.
+inline constexpr double kLandWithin = 0.02;
+
 /// What OutlinePhase works out from besides the Main Streets.
 struct OutlineRequest {
     /// How much land the Phase asks for, in square metres, above 0.
@@ -165,9 +169,9 @@ struct PhaseOutline {
 ///   than about kBorderSmoothingM closed, never nearer the old edge than that. Each older street
 ///   that ends at the old edge (OlderEndsAt) and isn't a Main Street now is led on to it, within
 ///   kLedOnM.
-/// Returns the outline, or ErrorCode::OutOfRange when no size gives the land asked for, or there
-/// are fewer than two Main Streets. Preconditions: `mainStreets` was planned for `layout`, and
-/// the land asked for is above 0.
+/// Returns the outline, or ErrorCode::OutOfRange when no size gives the land asked for to within
+/// kLandWithin, or there are fewer than two Main Streets. Preconditions: `mainStreets` was planned
+/// for `layout`, and the land asked for is above 0.
 [[nodiscard]] Result<PhaseOutline> OutlinePhase(const Layout& layout,
                                                 const LaterMainStreets& mainStreets,
                                                 const OutlineRequest& request) noexcept;

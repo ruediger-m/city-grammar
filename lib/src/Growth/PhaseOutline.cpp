@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <limits>
 #include <optional>
 #include <span>
@@ -783,6 +784,13 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
              .mSquareM = shape.mSquareM});
         wedges.push_back(shape.mWedge);
         shapes.push_back(std::move(shape));
+    }
+    // The search may end at a size where the land jumps past what was asked for, as where the
+    // smallest part of a side is already larger: then no size gives it.
+    if (std::abs((outline.mLandSquareM / askedM) - 1.0) > kLandWithin) {
+        return Mistake(std::format("No size of the later Phase gives the land it asks for: {:.0f} "
+                                   "m² instead of {:.0f} m².",
+                                   outline.mLandSquareM, askedM));
     }
     const std::optional<Rings> joined = Boolean(BooleanOperation::Union, wedges, {});
     const std::array<Ring, 1> old = {mainStreets.mOldEdge};

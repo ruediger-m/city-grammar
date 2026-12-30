@@ -254,6 +254,32 @@ TEST(PhaseOutline, TakesOneSideTwoSidesOrPartOfOneWhenAFullRingWouldBeTooThin) {
         1U);
 }
 
+TEST(PhaseOutline, SaysSoWhenNoSizeGivesTheLandAskedFor) {
+    // Main Streets planned for a reach of 250 m run 1600 m out, and no size up to there gives
+    // 2000 ha.
+    const Layout four = CircleLayout(std::array<std::size_t, 4>{0, 6, 12, 18}, {});
+    const auto tooMuch = CityGrammar::Detail::OutlinePhase(
+        four, PlanOn(four, 250.0), {.mLandSquareM = 2000.0 * kHectare, .mSeed = 1, .mPhase = 1});
+    ASSERT_FALSE(tooMuch.has_value());
+    EXPECT_EQ(tooMuch.error().mCode, CityGrammar::ErrorCode::OutOfRange);
+    EXPECT_NE(tooMuch.error().mMessage.find("No size"), std::string::npos);
+    // A part of a side whose land jumps past the 2 ha asked for: the search ends at more than
+    // kLandWithin over it, which is no size that gives it.
+    const std::optional<Layout> village = LaterPhases::Grow(LaterPhases::kFirstPhases[0], 22);
+    ASSERT_TRUE(village.has_value());
+    const LaterPhases::Later jumps =
+        LaterPhases::GrowLater(*village, 22, 2.0 * kHectare, kPlainRowsOutline);
+    ASSERT_FALSE(jumps.mOutline.has_value());
+    EXPECT_EQ(jumps.mOutline.error().mCode, CityGrammar::ErrorCode::OutOfRange);
+    EXPECT_NE(jumps.mOutline.error().mMessage.find("instead of 20000 m²"), std::string::npos);
+    // Asked for 10 ha, the same village gives it.
+    const LaterPhases::Later enough =
+        LaterPhases::GrowLater(*village, 22, 10.0 * kHectare, kPlainRowsOutline);
+    ASSERT_TRUE(enough.mOutline.has_value()) << enough.mOutline.error().mMessage;
+    EXPECT_NEAR(enough.mOutline->mLandSquareM / (10.0 * kHectare), 1.0,
+                CityGrammar::Detail::kLandWithin);
+}
+
 TEST(PhaseOutline, BuildsAThinFullRingInABorough) {
     const Layout layout = CircleLayout(std::array<std::size_t, 4>{0, 6, 12, 18}, {});
     const PhaseOutline borough = OutlineOn(layout, 6.0 * kHectare, 1, true);
@@ -387,7 +413,7 @@ struct CheckKind {
 
 constexpr std::array<CheckKind, 8> kCheckKinds = {{
     {"no size or no Main Streets", "No size", false},
-    {"the land asked for, to 2 %", "land", false},
+    {"the land asked for, to 2 %", "land", true},
     {"the depths of the table", "depth", true},
     {"one connected area", "pieces", false},
     {"meeting only at shared points", "meet", false},
