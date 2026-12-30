@@ -36,10 +36,6 @@ constexpr double kAcrossEndAtPointM = 0.5;
 // streets in a piece do (PieceSketch::AddStreet).
 constexpr double kBeyondEdgeM = 1.0;
 
-// The least cosine between a cut and the outward normal of an edge without a street for the cut
-// to run straight on out of the land, instead of turning square to the edge: about 25 degrees.
-constexpr double kStraightOutCosine = 0.9;
-
 // How far `point` lies left of the line from `a` to `b`, in metres. Precondition: a != b.
 double LeftOfLineM(const PointM& a, const PointM& b, const PointM& point) noexcept {
     const Direction along = DirectionFrom(a, b);
@@ -151,8 +147,8 @@ std::optional<std::array<LandPart, 2>> SplitPart(const LandPart& part, const Rin
 
 struct LandSketch::Candidate {
     RingPoint mTo = {};
-    std::optional<OutEnd> mOutFrom = std::nullopt;
-    std::optional<OutEnd> mOutTo = std::nullopt;
+    std::optional<GridPoint> mOutFrom = std::nullopt;
+    std::optional<GridPoint> mOutTo = std::nullopt;
     // What the cut should avoid, in this order, then how good its sharpest corner is.
     bool mOnePart = true;
     bool mUnconnected = true;
@@ -370,15 +366,12 @@ std::optional<LandSketch::Candidate> LandSketch::BestCut(const LandPart& part,
         const std::size_t before = (index + count - 1) % count;
         const bool cornerWithoutStreet =
             HasNoStreet(part.mOwners[before]) && HasNoStreet(part.mOwners[index]);
-        Candidate tried{
-            .mTo = to, .mOutFrom = std::nullopt, .mOutTo = OutAt(part, to, cut, widthM)};
+        Candidate tried{.mTo = to, .mOutFrom = std::nullopt, .mOutTo = OutAt(part, to, widthM)};
         if (cornerWithoutStreet) {
             // Out of the land between its two edges.
             tried.mOutFrom =
-                OutEnd{.mPoint = ToGrid(
-                           Moved(corner, Normalised(out.mEast - in.mEast, out.mNorth - in.mNorth),
-                                 (widthM / 2.0) + kBeyondEdgeM)),
-                       .mStraight = false};
+                ToGrid(Moved(corner, Normalised(out.mEast - in.mEast, out.mNorth - in.mNorth),
+                             (widthM / 2.0) + kBeyondEdgeM));
         }
         double leastSquareM = 0.0;
         bool shallow = false;
@@ -407,8 +400,8 @@ std::optional<LandSketch::Candidate> LandSketch::BestCut(const LandPart& part,
 }
 
 std::array<LandPart, 2> LandSketch::AddCut(const LandPart& part, const RingPoint& from,
-                                           const RingPoint& to, std::optional<OutEnd> outFrom,
-                                           std::optional<OutEnd> outTo, double widthM) {
+                                           const RingPoint& to, std::optional<GridPoint> outFrom,
+                                           std::optional<GridPoint> outTo, double widthM) {
     const PartOwner owner{.mIsLandEdge = false, .mIndex = mCuts.size()};
     std::optional<std::array<LandPart, 2>> parts = SplitPart(part, from, to, owner);
     CITY_GRAMMAR_ASSERT(parts.has_value(), "a cut divides its part");
@@ -466,17 +459,16 @@ LandSketch::CutAcross(const LandPart& part, const SketchLine& line, double width
     if (!parts.has_value() || !IsSimplePart((*parts)[0]) || !IsSimplePart((*parts)[1])) {
         return std::nullopt;
     }
-    const Direction along = DirectionFrom(ToMetres(toLeft->mPoint), ToMetres(toRight->mPoint));
-    return AddCut(part, *toLeft, *toRight, OutAt(part, *toLeft, Opposite(along), widthM),
-                  OutAt(part, *toRight, along, widthM), widthM);
+    return AddCut(part, *toLeft, *toRight, OutAt(part, *toLeft, widthM),
+                  OutAt(part, *toRight, widthM), widthM);
 }
 
 bool LandSketch::HasNoStreet(const PartOwner& owner) const noexcept {
     return owner.mIsLandEdge && !mLand->mEdges[owner.mIndex].mHalfWidthGu.has_value();
 }
 
-std::optional<LandSketch::OutEnd> LandSketch::OutAt(const LandPart& part, const RingPoint& end,
-                                                    const Direction& along, double widthM) const {
+std::optional<GridPoint> LandSketch::OutAt(const LandPart& part, const RingPoint& end,
+                                           double widthM) const {
     const Ring& ring = part.mRing;
     const std::size_t count = ring.size();
     const std::size_t before = (end.mEdge + count - 1) % count;
@@ -486,17 +478,7 @@ std::optional<LandSketch::OutEnd> LandSketch::OutAt(const LandPart& part, const 
     }
     const Direction outwards = Opposite(
         LeftOf(DirectionFrom(ToMetres(ring[end.mEdge]), ToMetres(ring[(end.mEdge + 1) % count]))));
-    const double cosine = Dot(along, outwards);
-    if (cosine >= kStraightOutCosine) {
-        // Nearly square to the edge: straight on, until its flat end lies kBeyondEdgeM outside.
-        const double sine = std::abs(Cross(along, outwards));
-        return OutEnd{.mPoint = ToGrid(Moved(ToMetres(end.mPoint), along,
-                                             (kBeyondEdgeM + (widthM / 2.0 * sine)) / cosine)),
-                      .mStraight = true};
-    }
-    return OutEnd{.mPoint =
-                      ToGrid(Moved(ToMetres(end.mPoint), outwards, (widthM / 2.0) + kBeyondEdgeM)),
-                  .mStraight = false};
+    return ToGrid(Moved(ToMetres(end.mPoint), outwards, (widthM / 2.0) + kBeyondEdgeM));
 }
 
 std::optional<std::int64_t> LandSketch::HalfWidthGuOf(const PartOwner& owner) const noexcept {
@@ -538,21 +520,16 @@ std::vector<Street> LandSketch::Streets() const {
         });
         const auto repeated = std::ranges::unique(held);
         held.erase(repeated.begin(), repeated.end());
-        // A street that runs straight on out of the land needs no point at the edge, which no
-        // street holds: one there would put a corner of its land on the edge.
+        // Both ends are always points of it, because another cut may end there too.
         Path line;
         if (cut.mOutFrom.has_value()) {
-            line.push_back(cut.mOutFrom->mPoint);
+            line.push_back(*cut.mOutFrom);
         }
-        if (!cut.mOutFrom.has_value() || !cut.mOutFrom->mStraight) {
-            line.push_back(cut.mFrom);
-        }
+        line.push_back(cut.mFrom);
         line.insert(line.end(), held.begin(), held.end());
-        if (!cut.mOutTo.has_value() || !cut.mOutTo->mStraight) {
-            line.push_back(cut.mTo);
-        }
+        line.push_back(cut.mTo);
         if (cut.mOutTo.has_value()) {
-            line.push_back(cut.mOutTo->mPoint);
+            line.push_back(*cut.mOutTo);
         }
         streets.push_back({.mCentreLine = std::move(line),
                            .mHalfWidthGu = cut.mHalfWidthGu,

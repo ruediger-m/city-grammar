@@ -299,6 +299,63 @@ TEST(FillLand, LetsACutGoOnFromAnOlderStreetThatArrivesNearTheInwardCorner) {
     }
 }
 
+namespace {
+
+// A land with two inward corners on its south side, at (300, 100) and (500, 150), and an edge
+// without a street on its north side, at 400 m north. From near each corner an older street runs
+// on towards `endsEastM` metres east on the north edge, so that a cut goes on from it.
+NewLand LandWithTwoCutsToTheNorth(const std::array<double, 2>& endsEastM) {
+    const std::array<PointM, 8> ring = {{{.mEastM = 0.0, .mNorthM = 0.0},
+                                         {.mEastM = 250.0, .mNorthM = 0.0},
+                                         {.mEastM = 300.0, .mNorthM = 100.0},
+                                         {.mEastM = 400.0, .mNorthM = 90.0},
+                                         {.mEastM = 500.0, .mNorthM = 150.0},
+                                         {.mEastM = 800.0, .mNorthM = 0.0},
+                                         {.mEastM = 800.0, .mNorthM = 400.0},
+                                         {.mEastM = 0.0, .mNorthM = 400.0}}};
+    NewLand land = LandOf(ring, 8.0);
+    land.mEdges[6] = {};
+    for (const std::size_t which : {0U, 1U}) {
+        const std::size_t corner = which == 0 ? 2 : 4;
+        const PointM at = CityGrammar::Detail::Moved(
+            ring[corner], DirectionFrom(ring[corner], ring[corner + 1]), 10.0);
+        land.mOlderStreets.push_back(
+            {.mPoint = ToGrid(at),
+             .mArriving =
+                 DirectionFrom(ring[corner], {.mEastM = endsEastM[which], .mNorthM = 400.0}),
+             .mWidthM = 12.0});
+    }
+    return land;
+}
+
+} // namespace
+
+TEST(FillLand, KeepsCutsApartOrGivesThemOnePointWhereTheyEndOnAnEdgeWithoutAStreet) {
+    // Two cuts that end at the same point, the first of them square to the edge, and two that lean
+    // towards each other and end 1.5 m apart, so that running straight on they would cross outside.
+    for (const std::array<double, 2>& endsEastM :
+         {std::array{300.0, 300.0}, std::array{380.0, 381.5}}) {
+        SCOPED_TRACE(endsEastM[1]);
+        const NewLand land = LandWithTwoCutsToTheNorth(endsEastM);
+        const std::array<LandKind, 1> kinds = {LandKindOf(kKinds[0], 1.0)};
+        const FilledLand filled = FillLand(land, kinds, kKey);
+        ASSERT_EQ(filled.mLandCuts, 2U);
+        for (std::size_t cut = 0; cut < 2; ++cut) {
+            const GridPoint end = ToGrid({.mEastM = endsEastM[cut], .mNorthM = 400.0});
+            EXPECT_TRUE(std::ranges::any_of(
+                filled.mStreets[cut].mCentreLine, [&end](const GridPoint& point) {
+                    return CityGrammar::Detail::DistanceM(point, end) < 0.01;
+                }));
+        }
+        EXPECT_TRUE(NewLands::MeetOnlyAtSharedPoints(land, filled));
+        const Layout layout = NewLands::LayoutOf(kKinds[0].mEra, land, filled,
+                                                 NewLands::WholeLand(land, "tenements"));
+        for (const LayoutMistake& mistake : CheckLayout(layout)) {
+            ADD_FAILURE() << Describe(mistake);
+        }
+    }
+}
+
 TEST(FillLand, CutsAPieceLongerThan900MetresAcrossItsMiddle) {
     const std::array<PointM, 4> ring = {{{.mEastM = 0.0, .mNorthM = 0.0},
                                          {.mEastM = 1500.0, .mNorthM = 0.0},
