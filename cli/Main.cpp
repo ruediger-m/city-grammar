@@ -296,11 +296,13 @@ public:
 };
 
 /// Prints `error` on stderr, with the file, line and column it is at, or its key path, and
-/// returns the exit code 1.
+/// returns the exit code 1. `rulesPath` is the --rules file, or empty without one; then a mistake
+/// in a Rule File, which only a built-in one with a bug could have, keeps the name MakeSettlement
+/// gives it.
 int PrintError(const Error& error, std::string_view rulesPath) {
     std::string where;
     std::string message = error.mMessage;
-    if (error.mCode == CityGrammar::ErrorCode::RuleFileInvalid) {
+    if (error.mCode == CityGrammar::ErrorCode::RuleFileInvalid && !rulesPath.empty()) {
         // Only the --rules file can have a mistake: it is the first Rule File, and MakeSettlement
         // names it by its place, which says nothing to a person who gave its path.
         constexpr std::string_view kFirstRuleFile = "Rule File 0: ";
@@ -322,16 +324,19 @@ int PrintError(const Error& error, std::string_view rulesPath) {
 /// Plan. Returns the exit code: 0 when it is made, and 1 after a message on stderr for a mistake
 /// in the settings or in the Rule File, or a Plan that can't be written.
 int Generate(const GenerateOptions& options) {
+    const auto fail = [&](const Error& error) {
+        return PrintError(error, options.mRules);
+    };
     Result<CityGrammar::SettlementSettings> settings = ReadSettings(options);
     if (!settings) {
-        return PrintError(settings.error(), options.mRules);
+        return fail(settings.error());
     }
     std::optional<PlanFormat> planFormat;
     if (!options.mPlan.empty()) {
         // Before the work, so that a wrong ending doesn't cost a Settlement.
         const Result<PlanFormat> format = PlanFormatOf(options.mPlan);
         if (!format) {
-            return PrintError(format.error(), options.mRules);
+            return fail(format.error());
         }
         planFormat = *format;
     }
@@ -340,7 +345,7 @@ int Generate(const GenerateOptions& options) {
     if (!options.mRules.empty()) {
         Result<std::string> text = ReadFile(options.mRules);
         if (!text) {
-            return PrintError(text.error(), options.mRules);
+            return fail(text.error());
         }
         rules = std::move(text).value();
         // MakeSettlement builds each Era with the first Rule File for it, so the --rules file
@@ -356,17 +361,17 @@ int Generate(const GenerateOptions& options) {
     const Result<CityGrammar::Settlement> settlement =
         CityGrammar::MakeSettlement(settings.value(), ruleFiles, &pool, &logSink);
     if (!settlement) {
-        return PrintError(settlement.error(), options.mRules);
+        return fail(settlement.error());
     }
     std::cout << PhaseTable(settlement->Phases()) << std::flush;
     if (planFormat) {
         const Result<std::vector<std::uint8_t>> bytes =
             EncodePlan(settlement.value(), *planFormat, pool, logSink);
         if (!bytes) {
-            return PrintError(bytes.error(), options.mRules);
+            return fail(bytes.error());
         }
         if (const Result<void> written = WriteFile(options.mPlan, bytes.value()); !written) {
-            return PrintError(written.error(), options.mRules);
+            return fail(written.error());
         }
     }
     return EXIT_SUCCESS;
