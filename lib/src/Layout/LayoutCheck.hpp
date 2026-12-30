@@ -105,7 +105,7 @@ struct LayoutMistake {
         /// Footprints mFirst and mSecond overlap by more than rounding to the grid explains.
         BuildingsOverlap,
         /// Lot mFirst runs along the land of the streets for less than kMinStreetFrontM, and isn't
-        /// the Lot of an Amenity on a Block of an Amenity.
+        /// the Lot of an Amenity that takes the whole Block of an Amenity.
         LotAwayFromStreets,
         /// Street mSecond has no connection to street mFirst, the first street of the Layout,
         /// through points that centre lines share. Reported once for each network apart from
@@ -203,9 +203,10 @@ inline constexpr std::int64_t kMaxBlockSquareM = 50'000;
 ///   moves this limit: in trials it lay between 2.2 and 4.3 grid units. The length is estimated as
 ///   half the perimeter of the part of the Lot within that reach, which adds the width of that
 ///   part: a front up to 4 grid units shorter than kMinStreetFrontM passes, and up to 6 in trials
-///   with slanted edges. The Lot of an Amenity on a Block of an Amenity (Lot::mAmenity and
-///   Block::mAmenity), such as a church on the green, needn't reach one: it is reached across the
-///   land of that Amenity.
+///   with slanted edges. The Lot of an Amenity that takes the whole Block of an Amenity
+///   (Lot::mAmenity and Block::mAmenity, with the same mArea), such as a churchyard on the green,
+///   needn't reach one: it is reached across the open land around it. A Lot that takes only a part
+///   of such a Block, such as a town hall on its market square, has to.
 /// - The streets don't connect: they don't form one network through the points their centre lines
 ///   share, or two centre lines cross or touch without such a point.
 /// - A Footprint reaches outside its Lot: the part of it outside the Lot keeps something after it
