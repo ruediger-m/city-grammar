@@ -73,6 +73,8 @@ add_executable(
     unit/Growth/GrowthTest.cpp
     unit/Growth/GrownLanesTest.cpp
     unit/Growth/LanesPhaseTest.cpp
+    unit/Growth/LaterPhaseTest.cpp
+    unit/Growth/LaterPhases.hpp
     unit/Growth/NewLands.hpp
     unit/Growth/ParallelStreetsTest.cpp
     unit/Growth/PhasesTest.cpp

@@ -4,7 +4,7 @@ Growth sketches the Centre, its Main Streets and its lanes in metres, with direc
 
 The techniques that fill one convex piece of land with streets, `grids_between_main_streets`, `cut_in_two` and `plain_rows`, sketch the piece the same way: its streets, and the land of the Blocks between them.
 
-New land of a later Phase is sketched the same way before there is a piece: `FillLand` cuts it into convex pieces and shares them out among the District Kinds.
+New land of a later Phase is sketched the same way before there is a piece: `FillLand` cuts it into convex pieces and shares them out among the District Kinds. So is the land itself: `PlanMainStreets` lets the Main Streets run on beyond the old edge and adds those the gaps need, and `OutlinePhase` works out how far the Phase grows on each side and where the border street runs.
 
 This is an exception to the rule in the [coding conventions](../coding-conventions.md) that geometry is decided exactly. In `lib/src/Growth/`, `double`s may decide only:
 
@@ -12,9 +12,10 @@ This is an exception to the rule in the [coding conventions](../coding-conventio
 - how near a lane or a link comes to a street, a junction or land it keeps out of, such as the churchyard;
 - which street or open end a lane is linked to;
 - how large and how deep the Blocks in the sketch of a piece are, and how pointed. This decides which of its streets are laid out, and which way the long side of its Blocks runs;
-- how new land is cut and shared out: which way a cut runs and which edge it reaches, how large, how deep and how long the parts are, and which of them lie next to each other.
+- how new land is cut and shared out: which way a cut runs and which edge it reaches, how large, how deep and how long the parts are, and which of them lie next to each other;
+- where the Main Streets of a later Phase leave the old edge and run on, how wide the gaps between them are and what fills them, and how far the Phase reaches on each side, which sides it takes and how deep they are.
 
-Only the cutting of new land may use tolerances, each a named constant in metres: `kSlightCornerM` for an inward corner so slight that no street cuts there, `kEndAtPointM` and `kAcrossEndAtPointM` for a cut that ends so near a point of the ring that it ends at that point, `kLeastCutM` for the shortest cut, and `kNeighboursM` for how much of a cut two parts share to be neighbours. They pick between Layouts that are all right. Whether a part is a simple polygon, and whether its corners turn left, is decided exactly.
+Only the cutting of new land and the Main Streets and outline of a later Phase may use tolerances, each a named constant, in metres unless it says otherwise: `kSlightCornerM` for an inward corner so slight that no street cuts there, `kEndAtPointM` and `kAcrossEndAtPointM` for a cut that ends so near a point of the ring that it ends at that point, `kLeastCutM` for the shortest cut, and `kNeighboursM` for how much of a cut two parts share to be neighbours; `kEndsAtEdgeM` for an older street that ends at the old edge, `kLeavesOldEdgeM` for how near where it starts a Main Street may still cross the old edge, `kSameExitM` for two older Main Streets that are one road, `kForkClearM` and `kForkKeepsOffM` for how far a fork keeps from the old edge, `kLedOnM` for how far an older street is led on to the border street, and `kOutsideBorderM` for how far the edge stays outside it. Three are not in metres: `kSameGapDot`, the dot product above which the middles of two gaps are one gap, `kOppositeSum`, how short the sum of two directions is for them to count as opposite, and `kLandWithin`, the share by which the land of a later Phase may differ from the land asked for before no size gives it. They pick between Layouts that are all right. Whether a part is a simple polygon, and whether its corners turn left, is decided exactly, and so is whether an edge of a later Phase meets the border street.
 
 Where a lane crosses a street is decided exactly, on the grid. So is whether a street may be added at all: `StreetNet::TryAdd` takes it only when it meets the others at points that both hold. A wrong guess in the sketch can cost a lane, but never makes a mistake in the Layout.
 

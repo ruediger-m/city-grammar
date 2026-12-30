@@ -97,8 +97,12 @@ target_sources(
         src/Growth/LanesPhase.hpp
         src/Growth/LongSide.cpp
         src/Growth/LongSide.hpp
+        src/Growth/MainStreets.cpp
+        src/Growth/MainStreets.hpp
         src/Growth/ParallelStreets.cpp
         src/Growth/ParallelStreets.hpp
+        src/Growth/PhaseOutline.cpp
+        src/Growth/PhaseOutline.hpp
         src/Growth/Phases.cpp
         src/Growth/Phases.hpp
         src/Growth/PieceStreets.cpp
