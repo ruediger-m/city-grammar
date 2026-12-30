@@ -403,6 +403,65 @@ TEST(CutBlockCorners, LeavesTheCornersOfABlockWithAnAmenity) {
     EXPECT_EQ(layout, before);
 }
 
+TEST(CutBlockCorners, LeavesTheCornersOfABlockWithAHole) {
+    const std::vector<PointM> ring = {{.mEastM = 0.0, .mNorthM = 0.0},
+                                      {.mEastM = 100.0, .mNorthM = 0.0},
+                                      {.mEastM = 100.0, .mNorthM = 60.0},
+                                      {.mEastM = 0.0, .mNorthM = 60.0}};
+    Layout layout = HandMade(ring);
+    Rings area = layout.mBlocks.front().mArea;
+    area.push_back(
+        {ToGrid({.mEastM = 40.0, .mNorthM = 20.0}), ToGrid({.mEastM = 40.0, .mNorthM = 40.0}),
+         ToGrid({.mEastM = 60.0, .mNorthM = 40.0}), ToGrid({.mEastM = 60.0, .mNorthM = 20.0})});
+    CityGrammar::Detail::MakeCanonicalArea(area);
+    ASSERT_EQ(area.size(), 2U);
+    layout.mBlocks.front().mArea = area;
+    const Layout before = layout;
+    CutBlockCorners(layout, 0, kSeed);
+    EXPECT_EQ(layout, before);
+}
+
+TEST(CutBlockCorners, LeavesTheCornersOfABlockThatALotOpenLandOrAWallLineNames) {
+    const std::vector<PointM> ring = {{.mEastM = 0.0, .mNorthM = 0.0},
+                                      {.mEastM = 100.0, .mNorthM = 0.0},
+                                      {.mEastM = 100.0, .mNorthM = 60.0},
+                                      {.mEastM = 0.0, .mNorthM = 60.0}};
+    // Without a name, its corners are cut off.
+    Layout unnamed = HandMade(ring);
+    CutBlockCorners(unnamed, 0, kSeed);
+    EXPECT_EQ(unnamed.mCornerLand.size(), 4U);
+    for (std::size_t name = 0; name < 3; ++name) {
+        SCOPED_TRACE(std::format("name {}", name));
+        Layout layout = HandMade(ring);
+        if (name == 0) {
+            layout.mLots.push_back({.mBlock = 0, .mArea = layout.mBlocks.front().mArea});
+        } else if (name == 1) {
+            layout.mOpenLand.push_back({.mBlock = 0, .mArea = layout.mBlocks.front().mArea});
+        } else {
+            layout.mWalls.push_back({.mBlock = 0, .mLine = {ToGrid(ring[0]), ToGrid(ring[1])}});
+        }
+        const Layout before = layout;
+        CutBlockCorners(layout, 0, kSeed);
+        EXPECT_EQ(layout, before);
+    }
+}
+
+TEST(CutBlockCorners, LeavesTheCornersOfABlockWithAnEdgeBeyondTheLimit) {
+    using CityGrammar::Detail::kLongestCornerEdgeGu;
+    // Just within the limit, the corners are cut off; one grid unit beyond it, they aren't.
+    for (const std::int64_t extraGu : {std::int64_t{0}, std::int64_t{1}}) {
+        SCOPED_TRACE(std::format("{} grid units beyond", extraGu));
+        const double eastM = GuToMetres(kLongestCornerEdgeGu + extraGu);
+        const std::vector<PointM> ring = {{.mEastM = 0.0, .mNorthM = 0.0},
+                                          {.mEastM = eastM, .mNorthM = 0.0},
+                                          {.mEastM = eastM, .mNorthM = 60.0},
+                                          {.mEastM = 0.0, .mNorthM = 60.0}};
+        Layout layout = HandMade(ring);
+        CutBlockCorners(layout, 0, kSeed);
+        EXPECT_EQ(layout.mCornerLand.size(), extraGu == 0 ? 4U : 0U);
+    }
+}
+
 TEST(CutBlockCorners, LeavesTheCornersOfTheBlocksOfAnOlderPhase) {
     const std::vector<PointM> ring = {{.mEastM = 0.0, .mNorthM = 0.0},
                                       {.mEastM = 100.0, .mNorthM = 0.0},
