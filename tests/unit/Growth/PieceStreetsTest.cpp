@@ -604,6 +604,29 @@ TEST(GridStreets, LetsACrossStreetGoOnFromAnOlderStreetButNotFromOneAtTooFlatAnA
     }
 }
 
+TEST(GridStreets, MovesACrossStreetOntoTheNearestOlderStreetWithinReachInAnyOrder) {
+    // tenements in a rectangle of 600 by 400 m: the second cross street is planned at 300 m, up to
+    // 16 m off, and reaches 50.4 m. The older street at 334 m is always within its reach, the one
+    // at 367 m never is, but lies nearer to 334 m than 334 m does to many of the planned places.
+    const Kind& tenements = kKinds[0];
+    const StreetPiece rectangle = Rectangle(600.0, 400.0, 12.0);
+    const auto withBoth = [&rectangle](double firstM, double secondM) {
+        return WithOlder(WithOlder(rectangle, {.mEastM = firstM, .mNorthM = 0.0}, 0.0, 12.0),
+                         {.mEastM = secondM, .mNorthM = 0.0}, 0.0, 12.0);
+    };
+    for (std::uint64_t seed = 0; seed < 20; ++seed) {
+        SCOPED_TRACE(std::format("seed {}", seed));
+        const PieceStreets laidOut = LayOut(tenements, withBoth(334.0, 367.0), kEast, seed);
+        EXPECT_NE(EndingAt(laidOut, ToGrid({.mEastM = 334.0, .mNorthM = 0.0})), nullptr);
+        EXPECT_EQ(EndingAt(laidOut, ToGrid({.mEastM = 367.0, .mNorthM = 0.0})), nullptr);
+        EXPECT_EQ(laidOut.mEdgePoints,
+                  LayOut(tenements, withBoth(367.0, 334.0), kEast, seed).mEdgePoints);
+        // Both within reach, one on each side: the nearer one counts.
+        EXPECT_EQ(LayOut(tenements, withBoth(285.0, 330.0), kEast, seed).mEdgePoints,
+                  LayOut(tenements, withBoth(330.0, 285.0), kEast, seed).mEdgePoints);
+    }
+}
+
 TEST(CutInTwo, LetsACutGoOnFromAnOlderStreetButNotFromOneAtTooFlatAnAngle) {
     // apartments in land of 4 by 2 Blocks: the first cut lies about 234.5 m east.
     const Kind& apartments = kKinds[3];

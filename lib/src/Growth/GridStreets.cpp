@@ -50,7 +50,8 @@ std::vector<PlannedLine> PlanLines(const Extent& extent, const Direction& normal
     for (std::size_t i = 0; i + 1 < blocks; ++i) {
         const double offM = (PieceRandom(key, atRoll, i) - 0.5) * 2.0 * kGridOffShare * stepM;
         const bool wide = PieceRandom(key, wideRoll, i) < kWideStreetShare;
-        PlannedLine line{.mAtM = extent.mLeastM + (stepM * static_cast<double>(i + 1)) + offM,
+        const double plannedAtM = extent.mLeastM + (stepM * static_cast<double>(i + 1)) + offM;
+        PlannedLine line{.mAtM = plannedAtM,
                          .mWidthM = wide ? values.mWideStreetM : values.mSideStreetM};
         std::optional<double> nearestM;
         for (const OlderStreetEnd& older : piece.mOlderStreets) {
@@ -58,7 +59,9 @@ std::vector<PlannedLine> PlanLines(const Extent& extent, const Direction& normal
                 continue;
             }
             const double olderAtM = Along(ToMetres(older.mPoint), normal);
-            const double offOlderM = std::abs(olderAtM - line.mAtM);
+            // From the planned place, not from an older street that the line has moved onto
+            // already.
+            const double offOlderM = std::abs(olderAtM - plannedAtM);
             if (offOlderM < kGridGoesOnShare * sizeM &&
                 (!nearestM.has_value() || offOlderM < *nearestM)) {
                 nearestM = offOlderM;

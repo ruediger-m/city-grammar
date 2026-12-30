@@ -57,9 +57,9 @@ struct GridValues {
 /// - A street is left out where a Block beside it would not be large enough (IsBlockLargeEnough).
 /// - Older streets go on: a new street nearer than kGridGoesOnShare of the Block to where an older
 ///   one arrives, which runs at it with a dot product below kGoesOnDot with its normal, moves onto
-///   that point. It is then as wide as the wider of the two, up to GridValues::mWideStreetM, and is
-///   neither left out nor shifted. Of two new streets nearer each other than 0.4 of the Block, the
-///   second is dropped, unless only it goes on from an older one.
+///   that point, the nearest of several. It is then as wide as the wider of the two, up to
+///   GridValues::mWideStreetM, and is neither left out nor shifted. Of two new streets nearer each
+///   other than 0.4 of the Block, the second is dropped, unless only it goes on from an older one.
 /// The rows are given in PieceStreets::mRows. A piece too small or too narrow for a street gets
 /// none. Preconditions: as for PieceSketch, `longSide` has length 1, and every value is above 0.
 [[nodiscard]] PieceStreets GridStreets(const StreetPiece& piece, const Direction& longSide,
