@@ -454,7 +454,7 @@ std::uint64_t HashLine(std::uint64_t hash, const Line& line) {
 TEST(RiverAndRailway, TheValuesOfTheRiverFollowItsWidthOutsideABorough) {
     struct Expected {
         double mWidthM;
-        double mFarBankM;
+        double mBehindRiverM;
         double mBridgesApartM;
     };
     // Between 12, 45 and 90 m on straight lines, and as they are beyond them.
@@ -470,7 +470,7 @@ TEST(RiverAndRailway, TheValuesOfTheRiverFollowItsWidthOutsideABorough) {
         EXPECT_EQ(values.mBankM, 34.0);
         EXPECT_EQ(values.mBankStreetM, 9.0);
         EXPECT_EQ(values.mHalfLandM, (expected.mWidthM / 2.0) + 34.0);
-        EXPECT_NEAR(values.mFurtherBehindM, expected.mFarBankM, 1e-9);
+        EXPECT_NEAR(values.mFurtherBehindM, expected.mBehindRiverM, 1e-9);
         EXPECT_NEAR(values.mLeastBetweenCrossingsM, expected.mBridgesApartM, 1e-9);
     }
 }

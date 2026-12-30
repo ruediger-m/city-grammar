@@ -155,14 +155,16 @@ struct LineValues {
     double mBankStreetM = 0.0;
     /// From the middle of the line to the Blocks.
     double mHalfLandM = 0.0;
-    /// How much further away the land behind the line counts: the far bank, or behind the railway.
+    /// How much further away the land behind the line counts: behind the river, or behind the
+    /// railway.
     double mFurtherBehindM = 0.0;
     /// The least distance between two bridges, or between two crossings of the railway.
     double mLeastBetweenCrossingsM = 0.0;
 };
 
-/// The values of section 3 of the river's land: in a Borough or not, for the width of the water,
-/// in metres. Outside a Borough, the far bank and the distance between bridges follow the width,
+/// The values of the river's land: in a Borough or not, for the width of the water, in metres.
+/// Outside a Borough, how much further away the land behind it counts and the least distance
+/// between bridges follow the width,
 /// on straight lines between 12, 45 and 90 m, and stay as they are beyond them.
 [[nodiscard]] LineValues RiverValues(bool borough, double waterWidthM) noexcept;
 

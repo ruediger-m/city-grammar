@@ -25,29 +25,32 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// The values of section 3 of the ticket, in metres.
+// The values of the land of the lines, in metres: the Bank and how much of it is a street, half the
+// railway's land, how much further away the land behind a line counts, and the least distance
+// between two bridges or two crossings of the railway.
 constexpr double kBankM = 34.0;
 constexpr double kBankStreetM = 9.0;
 constexpr double kBankInBoroughM = 17.0;
 constexpr double kBankStreetInBoroughM = 13.0;
 constexpr double kRailwayHalfLandM = 16.0;
 constexpr double kRailwayHalfLandInBoroughM = 19.0;
-constexpr double kFarBankInBoroughM = 260.0;
+constexpr double kBehindRiverInBoroughM = 260.0;
 constexpr double kBridgesApartInBoroughM = 330.0;
 constexpr double kBehindRailwayM = 150.0;
 constexpr double kRailwayCrossingsApartM = 260.0;
 
-// Outside a Borough, the far bank and the least distance between bridges follow the width of the
-// water: on straight lines between these widths, and as they are beyond them.
+// Outside a Borough, how much further away the land behind the river counts and the least distance
+// between bridges follow the width of the water: on straight lines between these widths, and as
+// they are beyond them.
 struct WidthStep {
     double mWidthM;
-    double mFarBankM;
+    double mBehindRiverM;
     double mBridgesApartM;
 };
 constexpr std::array<WidthStep, 3> kWidthSteps = {{
-    {.mWidthM = 12.0, .mFarBankM = 60.0, .mBridgesApartM = 260.0},
-    {.mWidthM = 45.0, .mFarBankM = 260.0, .mBridgesApartM = 420.0},
-    {.mWidthM = 90.0, .mFarBankM = 380.0, .mBridgesApartM = 800.0},
+    {.mWidthM = 12.0, .mBehindRiverM = 60.0, .mBridgesApartM = 260.0},
+    {.mWidthM = 45.0, .mBehindRiverM = 260.0, .mBridgesApartM = 420.0},
+    {.mWidthM = 90.0, .mBehindRiverM = 380.0, .mBridgesApartM = 800.0},
 }};
 
 Unexpected Mistake(std::string message) {
@@ -361,7 +364,7 @@ LineValues RiverValues(bool borough, double waterWidthM) noexcept {
                 .mBankM = kBankInBoroughM,
                 .mBankStreetM = kBankStreetInBoroughM,
                 .mHalfLandM = (waterWidthM / 2.0) + kBankInBoroughM,
-                .mFurtherBehindM = kFarBankInBoroughM,
+                .mFurtherBehindM = kBehindRiverInBoroughM,
                 .mLeastBetweenCrossingsM = kBridgesApartInBoroughM};
     }
     WidthStep step = kWidthSteps.front();
@@ -374,7 +377,8 @@ LineValues RiverValues(bool borough, double waterWidthM) noexcept {
             if (waterWidthM <= high.mWidthM) {
                 const double share = (waterWidthM - low.mWidthM) / (high.mWidthM - low.mWidthM);
                 step = {.mWidthM = waterWidthM,
-                        .mFarBankM = low.mFarBankM + ((high.mFarBankM - low.mFarBankM) * share),
+                        .mBehindRiverM =
+                            low.mBehindRiverM + ((high.mBehindRiverM - low.mBehindRiverM) * share),
                         .mBridgesApartM = low.mBridgesApartM +
                                           ((high.mBridgesApartM - low.mBridgesApartM) * share)};
                 break;
@@ -385,7 +389,7 @@ LineValues RiverValues(bool borough, double waterWidthM) noexcept {
             .mBankM = kBankM,
             .mBankStreetM = kBankStreetM,
             .mHalfLandM = (waterWidthM / 2.0) + kBankM,
-            .mFurtherBehindM = step.mFarBankM,
+            .mFurtherBehindM = step.mBehindRiverM,
             .mLeastBetweenCrossingsM = step.mBridgesApartM};
 }
 
