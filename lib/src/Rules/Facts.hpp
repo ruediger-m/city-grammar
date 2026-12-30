@@ -2,6 +2,7 @@
 
 #include <CityGrammar/SettlementSettings.hpp>
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -124,9 +125,11 @@ enum class RoofKind : std::uint8_t {
 /// The name of the roof `kind` in a Rule File, such as "gabled".
 [[nodiscard]] std::string_view RoofName(RoofKind kind) noexcept;
 
-/// The words of the fact `building.part`, such as "side_wing", in the order of the Layout's
-/// BuildingPart.
-[[nodiscard]] std::span<const std::string_view> BuildingPartWords() noexcept;
+/// The words of the fact `building.part`, in the order of the Layout's BuildingPart, which
+/// PartWord() indexes them by. They are in the header so that Layout/FootprintKinds.cpp can check
+/// at compile time that each part has one.
+inline constexpr std::array<std::string_view, 6> kBuildingPartWords = {
+    "main_building", "side_wing", "rear_building", "garage", "shed", "bay"};
 
 /// The words of the fact `rank`, such as "small_town", in the order of Rank.
 [[nodiscard]] std::span<const std::string_view> RankWords() noexcept;
