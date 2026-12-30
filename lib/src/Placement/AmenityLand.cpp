@@ -5,6 +5,7 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Growth/Directions.hpp"
+#include "Growth/PieceStreets.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Placement/PlantTrees.hpp"
@@ -24,32 +25,12 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// The dot product of `point`, as a vector from the origin, with `direction`, in metres.
-double Along(const PointM& point, const Direction& direction) {
-    return (point.mEastM * direction.mEast) + (point.mNorthM * direction.mNorth);
-}
-
 // The point `alongM` along `direction` and `asideM` along its left-hand direction, from the
 // origin.
 PointM PointOf(const Direction& direction, double alongM, double asideM) {
     const Direction left = LeftOf(direction);
     return {.mEastM = (alongM * direction.mEast) + (asideM * left.mEast),
             .mNorthM = (alongM * direction.mNorth) + (asideM * left.mNorth)};
-}
-
-// The least and the greatest extent of `ring` along `direction`, in metres.
-struct Extent {
-    double mFromM = 0.0;
-    double mToM = 0.0;
-};
-
-Extent ExtentAlong(std::span<const PointM> ring, const Direction& direction) {
-    Extent extent{.mFromM = Along(ring.front(), direction), .mToM = Along(ring.front(), direction)};
-    for (const PointM& point : ring) {
-        extent.mFromM = std::min(extent.mFromM, Along(point, direction));
-        extent.mToM = std::max(extent.mToM, Along(point, direction));
-    }
-    return extent;
 }
 
 // Where the line through `through` along `direction` first and last crosses `ring`, in metres
@@ -75,9 +56,9 @@ std::optional<Extent> CrossingsOf(std::span<const PointM> ring, const PointM& th
         const double fromAlong = Along(fromRelative, direction);
         const double atM = Along(through, direction) + fromAlong +
                            (share * (Along(toRelative, direction) - fromAlong));
-        found = found.has_value() ? Extent{.mFromM = std::min(found->mFromM, atM),
-                                           .mToM = std::max(found->mToM, atM)}
-                                  : Extent{.mFromM = atM, .mToM = atM};
+        found = found.has_value() ? Extent{.mLeastM = std::min(found->mLeastM, atM),
+                                           .mLargestM = std::max(found->mLargestM, atM)}
+                                  : Extent{.mLeastM = atM, .mLargestM = atM};
     }
     return found;
 }
@@ -142,10 +123,10 @@ public:
         const Extent along = ExtentAlong(mOuter, mLongest);
         const Extent across = ExtentAlong(mOuter, LeftOf(mLongest));
         for (std::size_t tree = 0; tree < count; ++tree) {
-            const double alongM =
-                along.mFromM + ((along.mToM - along.mFromM) * mPlanter.Draw(tree, TreeRoll::Along));
-            const double acrossM = across.mFromM + ((across.mToM - across.mFromM) *
-                                                    mPlanter.Draw(tree, TreeRoll::Across));
+            const double alongM = along.mLeastM + ((along.mLargestM - along.mLeastM) *
+                                                   mPlanter.Draw(tree, TreeRoll::Along));
+            const double acrossM = across.mLeastM + ((across.mLargestM - across.mLeastM) *
+                                                     mPlanter.Draw(tree, TreeRoll::Across));
             Plant(tree, ToGrid(PointOf(mLongest, alongM, acrossM)), MetresToGu(kParkTreeFromEdgeM));
         }
     }
@@ -226,7 +207,7 @@ void FurnishPark(AmenityBlock& block) {
     const std::optional<Extent> crossings =
         CrossingsOf(block.Outer(), block.Centre(), block.Longest());
     if (crossings.has_value()) {
-        block.AddFootpath(block.Longest(), crossings->mFromM, crossings->mToM);
+        block.AddFootpath(block.Longest(), crossings->mLeastM, crossings->mLargestM);
     }
     const double perTree = block.AreaSquareM() / kParkSquareMPerTree;
     block.PlantScattered(static_cast<std::size_t>(std::floor(perTree + 0.5)));
@@ -235,8 +216,8 @@ void FurnishPark(AmenityBlock& block) {
 void FurnishCemetery(AmenityBlock& block) {
     for (const Direction& direction : {block.Longest(), LeftOf(block.Longest())}) {
         const Extent extent = ExtentAlong(block.Outer(), direction);
-        const double fromM = extent.mFromM + kCemeteryFootpathFromEndM;
-        const double toM = extent.mToM - kCemeteryFootpathFromEndM;
+        const double fromM = extent.mLeastM + kCemeteryFootpathFromEndM;
+        const double toM = extent.mLargestM - kCemeteryFootpathFromEndM;
         if (fromM < toM) {
             block.AddFootpath(direction, fromM, toM);
         }
