@@ -41,6 +41,7 @@ using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::KeptChoice;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutMistake;
+using CityGrammar::Detail::Lot;
 using CityGrammar::Detail::LotPlacement;
 using CityGrammar::Detail::MakeCanonical;
 using CityGrammar::Detail::MakeCanonicalArea;
@@ -164,7 +165,7 @@ Layout SlantedPair(const Ring& first, const Ring& second) {
     MakeCanonicalArea(layout.mDistricts[0].mOutline);
     layout.mLots[0].mArea = {first};
     layout.mLots[1].mArea = {second};
-    for (CityGrammar::Detail::Lot& lot : layout.mLots) {
+    for (Lot& lot : layout.mLots) {
         MakeCanonicalArea(lot.mArea);
     }
     layout.mBlocks[0].mArea =
