@@ -165,8 +165,8 @@ target_sources(
         src/Rules/BuildingLook.hpp
         src/Rules/BuildingValues.cpp
         src/Rules/BuildingValues.hpp
-        src/Rules/CheckRuleFile.cpp
         src/Rules/CaseValues.hpp
+        src/Rules/CheckRuleFile.cpp
         src/Rules/CompleteRuleFile.cpp
         src/Rules/CompleteRuleFile.hpp
         src/Rules/Colours.cpp
