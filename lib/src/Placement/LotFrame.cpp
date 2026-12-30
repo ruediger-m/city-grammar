@@ -292,6 +292,8 @@ std::vector<std::size_t> StreetFront(const Ring& outline, std::span<const std::s
 
 std::optional<LotFrame> FrameOfLot(const Ring& outline, std::span<const std::size_t> streetEdges,
                                    const std::optional<GridPoint>& facing) noexcept {
+    CITY_GRAMMAR_ASSERT(!facing.has_value() || *facing != GridPoint{},
+                        "the Lot faces some way (LotDraw::mFront)");
     const auto direction = [&](std::size_t edge) {
         const GridPoint& from = outline[edge];
         const GridPoint& to = outline[(edge + 1) % outline.size()];
