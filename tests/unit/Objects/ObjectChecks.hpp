@@ -280,6 +280,21 @@ inline std::string WallsFaultOf(const Layout& layout, const BuildingObject& obje
     return "";
 }
 
+/// The outlines of the Footprints of `object`, in the order it lists them, in metres east and north
+/// of the grid's origin.
+inline std::vector<std::vector<MeshChecks::GroundPoint>> OutlinesOf(const Layout& layout,
+                                                                    const BuildingObject& object) {
+    std::vector<std::vector<MeshChecks::GroundPoint>> outlines;
+    for (const std::uint32_t index : object.mFootprints) {
+        std::vector<MeshChecks::GroundPoint>& outline = outlines.emplace_back();
+        for (const CityGrammar::Detail::GridPoint& corner : layout.mFootprints[index].mOutline) {
+            outline.push_back({.mEast = CityGrammar::Detail::GuToMetres(corner.mEast),
+                               .mNorth = CityGrammar::Detail::GuToMetres(corner.mNorth)});
+        }
+    }
+    return outlines;
+}
+
 /// How far a point lies from the outlines of an object, seen from above, and where it is.
 struct Reach {
     /// 0 for a point inside one of its Footprints, else the distance to the nearest edge of one,
@@ -292,14 +307,7 @@ struct Reach {
 /// The point of `object`'s mesh furthest from its outlines, once its zero point and turn are taken
 /// back, the first of equally far ones.
 inline Reach ReachOf(const Layout& layout, const BuildingObject& object) {
-    std::vector<std::vector<MeshChecks::GroundPoint>> outlines;
-    for (const std::uint32_t index : object.mFootprints) {
-        std::vector<MeshChecks::GroundPoint>& outline = outlines.emplace_back();
-        for (const CityGrammar::Detail::GridPoint& corner : layout.mFootprints[index].mOutline) {
-            outline.push_back({.mEast = CityGrammar::Detail::GuToMetres(corner.mEast),
-                               .mNorth = CityGrammar::Detail::GuToMetres(corner.mNorth)});
-        }
-    }
+    const std::vector<std::vector<MeshChecks::GroundPoint>> outlines = OutlinesOf(layout, object);
     Reach furthest;
     for (const auto& meshPoint : object.mMesh.mPoints) {
         const Space place = WholeDistricts::InPlace(object, meshPoint.mPosition);
@@ -434,57 +442,56 @@ inline std::string CornerFaultOf(const Layout& layout, const BuildingObject& obj
     const auto dot = [](const GroundPoint& a, const GroundPoint& b) {
         return (a.mEast * b.mEast) + (a.mNorth * b.mNorth);
     };
-    std::vector<std::vector<GroundPoint>> outlines;
-    for (const std::uint32_t index : object.mFootprints) {
-        std::vector<GroundPoint>& outline = outlines.emplace_back();
-        for (const CityGrammar::Detail::GridPoint& corner : layout.mFootprints[index].mOutline) {
-            outline.push_back({.mEast = CityGrammar::Detail::GuToMetres(corner.mEast),
-                               .mNorth = CityGrammar::Detail::GuToMetres(corner.mNorth)});
-        }
-    }
+    const std::vector<std::vector<GroundPoint>> outlines = OutlinesOf(layout, object);
     const auto eavesAt = [&](const GroundPoint& point) {
         return view.Covers(point) &&
                std::ranges::none_of(outlines, [&](const std::vector<GroundPoint>& outline) {
                    return MeshChecks::Inside(outline, point);
                });
     };
-    for (std::size_t number = 0; number < outlines.size(); ++number) {
+    for (std::size_t index = 0; index < outlines.size(); ++index) {
         const CityGrammar::Detail::Footprint& footprint =
-            layout.mFootprints[object.mFootprints[number]];
-        const std::vector<OutlineEdge> edges = EdgesOf(outlines[number]);
+            layout.mFootprints[object.mFootprints[index]];
+        const std::vector<OutlineEdge> edges = EdgesOf(outlines[index]);
         const std::size_t count = edges.size();
         for (std::size_t tiny = 0; tiny < count; ++tiny) {
-            const OutlineEdge& a = edges[(tiny + count - 1) % count];
-            const OutlineEdge& t = edges[tiny];
-            const OutlineEdge& b = edges[(tiny + 1) % count];
-            if (!(t.mLengthM < kCornerEdgeM) || footprint.mSharedWalls[tiny] ||
-                a.mLengthM < kCornerBackM || b.mLengthM < kCornerBackM ||
-                std::abs(dot(a.mAlong, b.mAlong)) > kCornerMostCos ||
-                (!TurnsBack(a, t) && !TurnsBack(t, b))) {
+            const OutlineEdge& before = edges[(tiny + count - 1) % count];
+            const OutlineEdge& onTiny = edges[tiny];
+            const OutlineEdge& after = edges[(tiny + 1) % count];
+            if (!(onTiny.mLengthM < kCornerEdgeM) || footprint.mSharedWalls[tiny] ||
+                before.mLengthM < kCornerBackM || after.mLengthM < kCornerBackM ||
+                std::abs(dot(before.mAlong, after.mAlong)) > kCornerMostCos ||
+                (!TurnsBack(before, onTiny) && !TurnsBack(onTiny, after))) {
                 continue;
             }
-            // The point `aM` out of the line of `a` and `bM` out of that of `b`.
-            const double turn = (a.mOut.mEast * b.mOut.mNorth) - (a.mOut.mNorth * b.mOut.mEast);
-            const auto outOfBoth = [&](double aM, double bM) {
-                const double fromStartM = bM - dot(b.mOut, plus(a.mStart, b.mStart, -1.0));
-                return plus(a.mStart,
-                            {.mEast = ((aM * b.mOut.mNorth) - (fromStartM * a.mOut.mNorth)) / turn,
-                             .mNorth = ((a.mOut.mEast * fromStartM) - (b.mOut.mEast * aM)) / turn},
-                            1.0);
+            // The point `beforeM` out of the line of `before` and `afterM` out of that of `after`.
+            const double turn =
+                (before.mOut.mEast * after.mOut.mNorth) - (before.mOut.mNorth * after.mOut.mEast);
+            const auto outOfBoth = [&](double beforeM, double afterM) {
+                const double fromStartM =
+                    afterM - dot(after.mOut, plus(before.mStart, after.mStart, -1.0));
+                return plus(
+                    before.mStart,
+                    {.mEast =
+                         ((beforeM * after.mOut.mNorth) - (fromStartM * before.mOut.mNorth)) / turn,
+                     .mNorth =
+                         ((before.mOut.mEast * fromStartM) - (after.mOut.mEast * beforeM)) / turn},
+                    1.0);
             };
             const GroundPoint corner = outOfBoth(0.0, 0.0);
-            if (!eavesAt(plus(plus(corner, a.mAlong, -kCornerBackM), a.mOut, kCornerOutM)) ||
-                !eavesAt(plus(plus(corner, b.mAlong, kCornerBackM), b.mOut, kCornerOutM))) {
+            if (!eavesAt(
+                    plus(plus(corner, before.mAlong, -kCornerBackM), before.mOut, kCornerOutM)) ||
+                !eavesAt(plus(plus(corner, after.mAlong, kCornerBackM), after.mOut, kCornerOutM))) {
                 continue;
             }
             ++checked;
-            for (const auto& [aM, bM] : {std::pair{kCornerOutM, 0.8 * kCornerOutM},
-                                         std::pair{0.8 * kCornerOutM, kCornerOutM}}) {
-                const GroundPoint point = outOfBoth(aM, bM);
+            for (const auto& [beforeM, afterM] : {std::pair{kCornerOutM, 0.8 * kCornerOutM},
+                                                  std::pair{0.8 * kCornerOutM, kCornerOutM}}) {
+                const GroundPoint point = outOfBoth(beforeM, afterM);
                 if (!view.Covers(point)) {
                     return "nothing covers " + std::to_string(point.mEast) + ", " +
                            std::to_string(point.mNorth) + " beside edge " + std::to_string(tiny) +
-                           " of Footprint " + std::to_string(object.mFootprints[number]);
+                           " of Footprint " + std::to_string(object.mFootprints[index]);
                 }
             }
         }
