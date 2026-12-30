@@ -12,6 +12,8 @@ add_executable(
     Messages.hpp
     RuleFileCommands.cpp
     RuleFileCommands.hpp
+    Words.cpp
+    Words.hpp
 )
 # The program's name is set here once, and the tool signs its output with it. The version is set
 # once, in the project() call of the root CMakeLists.txt.

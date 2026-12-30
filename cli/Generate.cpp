@@ -2,6 +2,7 @@
 
 #include "Files.hpp"
 #include "Messages.hpp"
+#include "Words.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Log.hpp>
@@ -38,18 +39,8 @@ constexpr std::array<std::string_view, 4> kRankWords = {"village", "small_town",
 
 } // namespace
 
-/// The words of the fact `rank` as a sentence lists them: "village, small_town, … and big_city".
 std::string RankWordList() {
-    std::string list;
-    for (std::size_t i = 0; i < kRankWords.size(); ++i) {
-        if (i + 1 == kRankWords.size()) {
-            list += " and ";
-        } else if (i > 0) {
-            list += ", ";
-        }
-        list += kRankWords.at(i);
-    }
-    return list;
+    return SentenceList(std::vector<std::string>(kRankWords.begin(), kRankWords.end()));
 }
 
 namespace {
@@ -153,10 +144,9 @@ Result<CityGrammar::SettlementSettings> ReadSettings(const GenerateOptions& opti
 
 /// The format that the ending of the Plan's file name asks for, in any case.
 Result<PlanFormat> PlanFormatOf(std::string_view path) {
-    std::string ending = PathOf(path).extension().string();
-    std::ranges::transform(ending, ending.begin(), [](char letter) {
-        return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
-    });
+    const std::u8string extension = PathOf(path).extension().u8string();
+    const std::string ending = InSmallLetters(
+        std::string_view(reinterpret_cast<const char*>(extension.data()), extension.size()));
     if (ending == ".png") {
         return PlanFormat::Png;
     }
