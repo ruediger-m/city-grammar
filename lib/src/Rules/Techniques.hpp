@@ -12,8 +12,9 @@
 
 namespace CityGrammar::Detail {
 
-/// The section of a District Kind that names a technique.
-enum class TechniqueSection : std::uint8_t {
+/// The table of a District Kind in a Rule File that names a technique. The glossary's Section has
+/// no streets, so this isn't called one.
+enum class TechniqueTable : std::uint8_t {
     /// `streets`: how its streets are laid out.
     Streets,
     /// `lots`: how its Blocks are cut into Lots.
@@ -59,8 +60,8 @@ struct TechniqueKey {
 struct TechniqueDefinition {
     /// Its name, the word of `technique`, such as "strips".
     std::string_view mName;
-    /// The section that names it.
-    TechniqueSection mSection;
+    /// The table that names it.
+    TechniqueTable mTable;
     /// The values it takes besides `technique`, in the order a Rule File usually writes them.
     std::span<const TechniqueKey> mKeys;
     /// Whether its District Kind needs `main_buildings_per_100_m` rather than
@@ -71,18 +72,18 @@ struct TechniqueDefinition {
 /// Every technique, each once: those of `streets`, then those of `lots`.
 [[nodiscard]] std::span<const TechniqueDefinition> Techniques() noexcept;
 
-/// The technique called `name`, in any section, or null when there is none.
+/// The technique called `name`, in any table, or null when there is none.
 [[nodiscard]] const TechniqueDefinition* FindTechnique(std::string_view name) noexcept;
 
 /// The value `key` of `technique`, or null when it takes none called so.
 [[nodiscard]] const TechniqueKey* FindTechniqueKey(const TechniqueDefinition& technique,
                                                    std::string_view key) noexcept;
 
-/// The name of `section` in a Rule File: "streets" or "lots".
-[[nodiscard]] std::string_view SectionName(TechniqueSection section) noexcept;
+/// The name of `table` in a Rule File: "streets" or "lots".
+[[nodiscard]] std::string_view TableName(TechniqueTable table) noexcept;
 
-/// What `section` says, for a message: "how its streets are laid out" or "how its Blocks are cut
+/// What `table` says, for a message: "how its streets are laid out" or "how its Blocks are cut
 /// into Lots".
-[[nodiscard]] std::string_view SectionPurpose(TechniqueSection section) noexcept;
+[[nodiscard]] std::string_view TablePurpose(TechniqueTable table) noexcept;
 
 } // namespace CityGrammar::Detail

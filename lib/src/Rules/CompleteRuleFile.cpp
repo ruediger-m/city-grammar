@@ -47,11 +47,11 @@ std::string OneOf(std::span<const std::string_view> words) {
     return text;
 }
 
-// The names of the techniques of `section`.
-std::vector<std::string_view> TechniqueNames(TechniqueSection section) {
+// The names of the techniques of `table`.
+std::vector<std::string_view> TechniqueNames(TechniqueTable table) {
     std::vector<std::string_view> names;
     for (const TechniqueDefinition& technique : Techniques()) {
-        if (technique.mSection == section) {
+        if (technique.mTable == table) {
             names.push_back(technique.mName);
         }
     }
@@ -87,12 +87,12 @@ const TechniqueValue* TechniqueWord(const Technique& technique) {
     return found == technique.mValues.end() ? nullptr : &*found;
 }
 
-// The technique that `technique` names as one plain word, in `section`, or null.
+// The technique that `technique` names as one plain word, in `table`, or null.
 const TechniqueDefinition* DefinitionOf(const std::optional<Technique>& technique,
-                                        TechniqueSection section) {
+                                        TechniqueTable table) {
     const std::optional<std::string_view> word = PlainWord(CasesOf(technique, "technique"));
     const TechniqueDefinition* found = word.has_value() ? FindTechnique(*word) : nullptr;
-    return found != nullptr && found->mSection == section ? found : nullptr;
+    return found != nullptr && found->mTable == table ? found : nullptr;
 }
 
 class Checker {
@@ -143,14 +143,14 @@ private:
 
     void CheckKind(const DistrictKind& kind) {
         const DistrictKind* base = BaseOf(kind);
-        const auto checkSection = [&](const std::optional<Technique>& technique,
-                                      const std::optional<Technique>* baseTechnique,
-                                      TechniqueSection which) {
-            const std::string_view name = SectionName(which);
+        const auto checkTable = [&](const std::optional<Technique>& technique,
+                                    const std::optional<Technique>* baseTechnique,
+                                    TechniqueTable which) {
+            const std::string_view name = TableName(which);
             if (!technique.has_value()) {
                 Report(kind.mPosition, Join(kind.mName, name),
                        std::format("the District Kind `{}` has no `{}`, which says {}", kind.mName,
-                                   name, SectionPurpose(which)));
+                                   name, TablePurpose(which)));
                 return;
             }
             // Taken over from the base when its first key stands where the base's does. Then a
@@ -163,9 +163,9 @@ private:
                                              (*baseTechnique)->mValues.front().mPosition);
             CheckTechnique(kind, takenOver ? *base : kind, *technique, which);
         };
-        checkSection(kind.mStreets, base != nullptr ? &base->mStreets : nullptr,
-                     TechniqueSection::Streets);
-        checkSection(kind.mLots, base != nullptr ? &base->mLots : nullptr, TechniqueSection::Lots);
+        checkTable(kind.mStreets, base != nullptr ? &base->mStreets : nullptr,
+                   TechniqueTable::Streets);
+        checkTable(kind.mLots, base != nullptr ? &base->mLots : nullptr, TechniqueTable::Lots);
 
         if (kind.mStoreys.empty()) {
             Report(kind.mPosition, Join(kind.mName, "placement.storeys"),
@@ -181,7 +181,7 @@ private:
                                "Yard }}\"`",
                                kind.mName));
         }
-        const TechniqueDefinition* streets = DefinitionOf(kind.mStreets, TechniqueSection::Streets);
+        const TechniqueDefinition* streets = DefinitionOf(kind.mStreets, TechniqueTable::Streets);
         if (!kind.mMainBuildingsFit.has_value()) {
             Report(kind.mPosition, Join(kind.mName, "main_buildings_per_100_m"),
                    std::format("the District Kind `{}` doesn't say how many Main Buildings fit: "
@@ -200,19 +200,19 @@ private:
         }
     }
 
-    // Checks `technique`, the `section` of `kind`, which `owner` writes: `kind` itself, or the
-    // District Kind it is based on when it takes the section over.
+    // Checks `technique`, the `table` of `kind`, which `owner` writes: `kind` itself, or the
+    // District Kind it is based on when it takes the table over.
     void CheckTechnique(const DistrictKind& kind, const DistrictKind& owner,
-                        const Technique& technique, TechniqueSection section) {
-        const std::string_view sectionName = SectionName(section);
-        const std::string path = Join(owner.mName, sectionName);
-        const std::vector<std::string_view> names = TechniqueNames(section);
+                        const Technique& technique, TechniqueTable table) {
+        const std::string_view tableName = TableName(table);
+        const std::string path = Join(owner.mName, tableName);
+        const std::vector<std::string_view> names = TechniqueNames(table);
         const TechniqueValue* named = TechniqueWord(technique);
         if (named == nullptr) {
             Report(owner.mPosition, Join(path, "technique"),
                    std::format("the `{}` of `{}` name no `technique`, such as `technique = "
                                "\"{}\"`",
-                               sectionName, owner.mName, names.front()));
+                               tableName, owner.mName, names.front()));
             return;
         }
         const std::optional<std::string_view> word = PlainWord(&named->mValue);
@@ -221,7 +221,7 @@ private:
                    std::format("`technique` is one plain word, such as `{}`, not a choice or a "
                                "list of cases: which values the `{}` need has to be clear "
                                "without a roll",
-                               names.front(), sectionName));
+                               names.front(), tableName));
             return;
         }
         const FilePosition wordPosition = named->mValue.front().mDo.mPosition;
@@ -229,15 +229,14 @@ private:
         if (definition == nullptr) {
             Report(wordPosition, Join(path, "technique"),
                    WithSuggestion(std::format("no technique of `{}` called `{}`: it is {}",
-                                              sectionName, *word, OneOf(names)),
+                                              tableName, *word, OneOf(names)),
                                   SuggestName(*word, names)));
             return;
         }
-        if (definition->mSection != section) {
+        if (definition->mTable != table) {
             Report(wordPosition, Join(path, "technique"),
                    std::format("`{}` is a technique of `{}`, not of `{}`, whose techniques are {}",
-                               *word, SectionName(definition->mSection), sectionName,
-                               OneOf(names)));
+                               *word, TableName(definition->mTable), tableName, OneOf(names)));
             return;
         }
         const std::vector<std::string_view> keys = KeysOf(*definition);
@@ -269,13 +268,13 @@ private:
             if (!key->mWith.empty() && CasesOf(technique, key->mWith) == nullptr) {
                 Report(value.mPosition, valuePath,
                        std::format("`{}` goes together with `{}`, which the `{}` of `{}` lack",
-                                   key->mKey, key->mWith, sectionName, owner.mName));
+                                   key->mKey, key->mWith, tableName, owner.mName));
             }
             if (!key->mNotWith.empty() && CasesOf(technique, key->mNotWith) != nullptr) {
                 Report(value.mPosition, valuePath,
                        std::format("`{}` can't go with `{}`, which the `{}` of `{}` have too: "
                                    "leave one of them out",
-                                   key->mKey, key->mNotWith, sectionName, owner.mName));
+                                   key->mKey, key->mNotWith, tableName, owner.mName));
             }
         }
         for (const TechniqueKey& key : definition->mKeys) {
@@ -283,7 +282,7 @@ private:
                 Report(named->mPosition, Join(path, key.mKey),
                        std::format("the `{}` of `{}` lack `{}`, which the technique `{}` needs: "
                                    "{}",
-                                   sectionName, owner.mName, key.mKey, definition->mName,
+                                   tableName, owner.mName, key.mKey, definition->mName,
                                    WhatItIs(key)));
             }
         }

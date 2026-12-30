@@ -151,37 +151,31 @@ constexpr std::array<TechniqueKey, 10> kStrips = {{
 
 constexpr std::array<TechniqueDefinition, 8> kTechniques = {{
     {.mName = "grown_lanes",
-     .mSection = TechniqueSection::Streets,
+     .mTable = TechniqueTable::Streets,
      .mKeys = kGrownLanes,
      .mNeedsPer100M = true},
     {.mName = "parallel_streets",
-     .mSection = TechniqueSection::Streets,
+     .mTable = TechniqueTable::Streets,
      .mKeys = kParallelStreets,
      .mNeedsPer100M = true},
     {.mName = "grids_between_main_streets",
-     .mSection = TechniqueSection::Streets,
+     .mTable = TechniqueTable::Streets,
      .mKeys = kGridsBetweenMainStreets,
      .mNeedsPer100M = false},
     {.mName = "cut_in_two",
-     .mSection = TechniqueSection::Streets,
+     .mTable = TechniqueTable::Streets,
      .mKeys = kCutInTwo,
      .mNeedsPer100M = false},
     {.mName = "plain_rows",
-     .mSection = TechniqueSection::Streets,
+     .mTable = TechniqueTable::Streets,
      .mKeys = kPlainRows,
      .mNeedsPer100M = false},
     {.mName = "nearest_front",
-     .mSection = TechniqueSection::Lots,
+     .mTable = TechniqueTable::Lots,
      .mKeys = kNearestFront,
      .mNeedsPer100M = false},
-    {.mName = "strips",
-     .mSection = TechniqueSection::Lots,
-     .mKeys = kStrips,
-     .mNeedsPer100M = false},
-    {.mName = "whole_block",
-     .mSection = TechniqueSection::Lots,
-     .mKeys = {},
-     .mNeedsPer100M = false},
+    {.mName = "strips", .mTable = TechniqueTable::Lots, .mKeys = kStrips, .mNeedsPer100M = false},
+    {.mName = "whole_block", .mTable = TechniqueTable::Lots, .mKeys = {}, .mNeedsPer100M = false},
 }};
 
 } // namespace
@@ -201,13 +195,13 @@ const TechniqueKey* FindTechniqueKey(const TechniqueDefinition& technique,
     return found == technique.mKeys.end() ? nullptr : &*found;
 }
 
-std::string_view SectionName(TechniqueSection section) noexcept {
-    return section == TechniqueSection::Streets ? "streets" : "lots";
+std::string_view TableName(TechniqueTable table) noexcept {
+    return table == TechniqueTable::Streets ? "streets" : "lots";
 }
 
-std::string_view SectionPurpose(TechniqueSection section) noexcept {
-    return section == TechniqueSection::Streets ? "how its streets are laid out"
-                                                : "how its Blocks are cut into Lots";
+std::string_view TablePurpose(TechniqueTable table) noexcept {
+    return table == TechniqueTable::Streets ? "how its streets are laid out"
+                                            : "how its Blocks are cut into Lots";
 }
 
 } // namespace CityGrammar::Detail

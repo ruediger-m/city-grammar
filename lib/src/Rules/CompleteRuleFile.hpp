@@ -16,7 +16,7 @@ namespace CityGrammar::Detail {
 /// 1. It has at least one District Kind, and at least one of them has a `belongs` that isn't
 ///    empty.
 /// 2. Every District Kind has `streets` and `lots`, each with a `technique` that is one plain word,
-///    no choice nor a list of cases, and names a technique of Techniques() of that section.
+///    no choice nor a list of cases, and names a technique of Techniques() of that table.
 /// 3. Every key in `streets` and `lots` is one that the technique takes, every key that it needs
 ///    is there, and so is the key that one has to stand beside (TechniqueKey::mWith), but not the
 ///    key that one can't stand beside (TechniqueKey::mNotWith).

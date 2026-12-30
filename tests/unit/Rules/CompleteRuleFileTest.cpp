@@ -50,7 +50,7 @@ using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::TechniqueDefinition;
 using CityGrammar::Detail::TechniqueKey;
 using CityGrammar::Detail::Techniques;
-using CityGrammar::Detail::TechniqueSection;
+using CityGrammar::Detail::TechniqueTable;
 using CityGrammar::Detail::TechniqueValueKind;
 using RuleFileChecks::BuiltInOfEra;
 using RuleFileChecks::ReadBuiltIn;
@@ -386,7 +386,7 @@ TEST(CompleteRuleFile, GivesTheFirstOfSeveralMistakesInTheFile) {
 
 // A complete `streets` or `lots` of one technique, and the keys it needs.
 struct TechniqueCase {
-    TechniqueSection mSection;
+    TechniqueTable mTable;
     std::string_view mValues;
     std::vector<std::string_view> mNeeded;
 };
@@ -396,41 +396,41 @@ struct TechniqueCase {
 // values can stand together.
 std::vector<TechniqueCase> TechniqueCases() {
     return {
-        {TechniqueSection::Streets,
+        {TechniqueTable::Streets,
          "technique = \"grown_lanes\"\ncentre = \"crossing\"\nmain_street = 12\nlane = 7\n"
          "junctions = 50\nfollow_centre = 50\ndead_ends = 15\n",
          {"centre", "main_street", "lane", "junctions"}},
-        {TechniqueSection::Streets,
+        {TechniqueTable::Streets,
          "technique = \"parallel_streets\"\nrows = 3\nrow_distance = 37\ncross_streets = 84\n"
          "main_street = 8\nlane = 6.2\n",
          {"rows", "row_distance", "cross_streets", "main_street", "lane"}},
-        {TechniqueSection::Streets,
+        {TechniqueTable::Streets,
          "technique = \"grids_between_main_streets\"\nmain_street = 24\nblock_length = 140\n"
          "block_depth = 84\nside_street = 15\nwide_street = 20\n",
          {"main_street", "block_length", "block_depth", "side_street", "wide_street"}},
-        {TechniqueSection::Streets,
+        {TechniqueTable::Streets,
          "technique = \"cut_in_two\"\nstreet = 15\nmain_street = 24\nfirst_streets = 21\n"
          "first_rounds = 2\ngreen_axis = 40\naxis_lean = 30\nblock_length = 98\n"
          "block_depth = 66\n",
          {"street", "main_street", "first_streets", "first_rounds", "green_axis", "axis_lean",
           "block_length", "block_depth"}},
-        {TechniqueSection::Streets,
+        {TechniqueTable::Streets,
          "technique = \"plain_rows\"\nstreet = 8\nmain_street = 12\nblock_length = 125\n",
          {"street", "main_street", "block_length"}},
-        {TechniqueSection::Lots,
+        {TechniqueTable::Lots,
          "technique = \"nearest_front\"\nwidth = 16\ndepth = 34\nvary = 20\ncorner_width = 15\n"
          "leftover = \"green\"\n",
          {"width", "depth", "leftover"}},
-        {TechniqueSection::Lots,
+        {TechniqueTable::Lots,
          "technique = \"strips\"\nwidth = 18\ndepth = 60\ncorner_width = 20\nvary = 14\n"
          "run = 4\nshort_side_depth = 30\nleftover = \"green\"\n",
          {"width", "depth", "leftover"}},
-        {TechniqueSection::Lots,
+        {TechniqueTable::Lots,
          "technique = \"strips\"\nwidth = 18\ndepth = 28\nvary = 13\nsemi_detached = 10\n"
          "semi_detached_share = 22\nsmall_apartment_building = 27\nshort_side_depth = 0\n"
          "leftover = \"join\"\n",
          {"width", "depth", "leftover"}},
-        {TechniqueSection::Lots, "technique = \"whole_block\"\n", {}},
+        {TechniqueTable::Lots, "technique = \"whole_block\"\n", {}},
     };
 }
 
@@ -447,9 +447,9 @@ std::vector<std::string> Lines(std::string_view values) {
 
 // The fifties file with `values` as its streets or lots, and enough Main Buildings per 100 m for
 // any technique.
-std::string FiftiesWith(TechniqueSection section, std::string_view values) {
+std::string FiftiesWith(TechniqueTable table, std::string_view values) {
     return Replaced(Replaced(Fifties(),
-                             section == TechniqueSection::Streets ? kFiftiesStreets : kFiftiesLots,
+                             table == TechniqueTable::Streets ? kFiftiesStreets : kFiftiesLots,
                              values),
                     kFiftiesFit, kPer100M);
 }
@@ -467,7 +467,7 @@ TEST(CompleteRuleFile, CoversEveryTechniqueOfTheTableWithAllItsKeys) {
                 continue;
             }
             ++covered;
-            EXPECT_EQ(each.mSection, technique.mSection);
+            EXPECT_EQ(each.mTable, technique.mTable);
             for (std::size_t i = 1; i < lines.size(); ++i) {
                 keys.insert(lines[i].substr(0, lines[i].find(' ')));
             }
@@ -490,10 +490,10 @@ TEST(CompleteRuleFile, TakesAwayEachKeyOfEachTechniqueAndAddsOneItDoesntHave) {
     std::size_t needed = 0;
     for (const TechniqueCase& technique : TechniqueCases()) {
         const std::vector<std::string> lines = Lines(technique.mValues);
-        const std::string_view section =
-            technique.mSection == TechniqueSection::Streets ? "streets" : "lots";
+        const std::string_view table =
+            technique.mTable == TechniqueTable::Streets ? "streets" : "lots";
         SCOPED_TRACE(lines.front());
-        ExpectComplete(FiftiesWith(technique.mSection, technique.mValues));
+        ExpectComplete(FiftiesWith(technique.mTable, technique.mValues));
         for (std::size_t drop = 1; drop < lines.size(); ++drop) {
             const std::string key = lines[drop].substr(0, lines[drop].find(' '));
             SCOPED_TRACE(key);
@@ -501,11 +501,11 @@ TEST(CompleteRuleFile, TakesAwayEachKeyOfEachTechniqueAndAddsOneItDoesntHave) {
             for (std::size_t i = 0; i < lines.size(); ++i) {
                 values += i == drop ? std::string() : lines[i] + "\n";
             }
-            const std::string text = FiftiesWith(technique.mSection, values);
+            const std::string text = FiftiesWith(technique.mTable, values);
             if (std::ranges::find(technique.mNeeded, key) != technique.mNeeded.end()) {
                 ++needed;
                 ExpectIncomplete(text, Find(text, lines.front()),
-                                 std::format("housing.{}.{}", section, key),
+                                 std::format("housing.{}.{}", table, key),
                                  std::format("lack `{}`, which the technique", key));
             } else if (key == "semi_detached" || key == "semi_detached_share") {
                 const std::string_view other =
@@ -519,8 +519,8 @@ TEST(CompleteRuleFile, TakesAwayEachKeyOfEachTechniqueAndAddsOneItDoesntHave) {
             }
         }
         const std::string added =
-            FiftiesWith(technique.mSection, std::format("{}made_up = 1\n", technique.mValues));
-        ExpectIncomplete(added, Find(added, "made_up"), std::format("housing.{}.made_up", section),
+            FiftiesWith(technique.mTable, std::format("{}made_up = 1\n", technique.mValues));
+        ExpectIncomplete(added, Find(added, "made_up"), std::format("housing.{}.made_up", table),
                          "takes no `made_up`");
     }
     // Every key that a technique needs was taken away once in each of its cases.
@@ -570,15 +570,15 @@ std::optional<Error> AddLotsMistake(const RuleFile& file) {
 TEST(CompleteRuleFile, AgreesWithAddLotsOnWhatTheBuiltTechniquesNeed) {
     // Each with `leftover = "green"`, the only one that AddLots builds.
     const std::vector<TechniqueCase> cases = {
-        {TechniqueSection::Lots,
+        {TechniqueTable::Lots,
          "technique = \"nearest_front\"\nwidth = 18\ndepth = 60\nvary = 14\ncorner_width = 20\n"
          "leftover = \"green\"\n",
          {"width", "depth", "leftover"}},
-        {TechniqueSection::Lots,
+        {TechniqueTable::Lots,
          "technique = \"strips\"\nwidth = 18\ndepth = 60\ncorner_width = 20\nvary = 14\n"
          "run = 4\nshort_side_depth = 30\nleftover = \"green\"\n",
          {"width", "depth", "leftover"}},
-        {TechniqueSection::Lots, "technique = \"whole_block\"\n", {}},
+        {TechniqueTable::Lots, "technique = \"whole_block\"\n", {}},
     };
     std::size_t taken = 0;
     for (const TechniqueCase& technique : cases) {
