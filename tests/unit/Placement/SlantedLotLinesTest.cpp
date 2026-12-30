@@ -253,17 +253,12 @@ double ReachRightGu(const Ring& outline, const GridPoint& from, const GridPoint&
     return reachGu;
 }
 
-// What PairPlaced found: how far the building of each Lot at the line they share reaches beyond
-// it, in grid units.
-struct PairReach {
-    std::array<double, 2> mReachGu = {};
-};
-
 // Places the Lots of `pair` and checks what they get: no mistake that CheckLayout finds, and on
-// each Lot one building of the pair's part. Where `shareWall`, each of the two shares the wall at
-// the line with the other: an edge 5 m long or more lies on the other grown by rounding, as
-// PlaceDistrict finds shared walls, and Footprint::mSharedWalls says so.
-void PlacePair(const PairOfLots& pair, bool shareWall, PairReach& reach) {
+// each Lot one building of the pair's part. `reachGu` gets how far the building of each Lot
+// reaches beyond the line they share, in grid units. Each of the two shares the wall at the line
+// with the other: an edge 5 m long or more lies on the other grown by rounding, as PlaceDistrict
+// finds shared walls, and Footprint::mSharedWalls says so.
+void PlacePair(const PairOfLots& pair, std::array<double, 2>& reachGu) {
     Layout layout = LayoutOf(pair);
     const PlacementSettings settings{.mSeed = 1, .mPhase = 0, .mPhaseFacts = {}, .mCentre = {}};
     const Result<void> placed = PlaceDistrict(layout, 0, std::span(&File(), 1), settings, nullptr);
@@ -282,11 +277,8 @@ void PlacePair(const PairOfLots& pair, bool shareWall, PairReach& reach) {
     ASSERT_NE(buildings[1], nullptr);
     const GridPoint sharedFrom = InLayout(pair, {});
     const GridPoint sharedTo = InLayout(pair, pair.mSharedEnd);
-    reach.mReachGu = {ReachRightGu(buildings[0]->mOutline, sharedFrom, sharedTo),
-                      ReachRightGu(buildings[1]->mOutline, sharedTo, sharedFrom)};
-    if (!shareWall) {
-        return;
-    }
+    reachGu = {ReachRightGu(buildings[0]->mOutline, sharedFrom, sharedTo),
+               ReachRightGu(buildings[1]->mOutline, sharedTo, sharedFrom)};
     for (std::size_t own = 0; own < 2; ++own) {
         const Footprint& building = *buildings.at(own);
         const Rings other = CityGrammar::Detail::GrownByRounding(buildings.at(1 - own)->mOutline);
@@ -321,27 +313,27 @@ constexpr double kMostReachGu = 0.75;
 } // namespace
 
 TEST(SlantedLotLines, LeaveTheSideWingsOfAPairWallToWallWithoutOverlap) {
-    PairReach reach;
-    ASSERT_NO_FATAL_FAILURE(PlacePair(kWings, true, reach));
-    EXPECT_LE(reach.mReachGu[0], kMostReachGu);
-    EXPECT_LE(reach.mReachGu[1], kMostReachGu);
+    std::array<double, 2> reachGu = {};
+    ASSERT_NO_FATAL_FAILURE(PlacePair(kWings, reachGu));
+    EXPECT_LE(reachGu[0], kMostReachGu);
+    EXPECT_LE(reachGu[1], kMostReachGu);
 }
 
 TEST(SlantedLotLines, LeaveTwoGaragesBackToBackWithoutOverlap) {
-    PairReach reach;
-    ASSERT_NO_FATAL_FAILURE(PlacePair(kGarages, true, reach));
-    EXPECT_LE(reach.mReachGu[0], kMostReachGu);
-    EXPECT_LE(reach.mReachGu[1], kMostReachGu);
+    std::array<double, 2> reachGu = {};
+    ASSERT_NO_FATAL_FAILURE(PlacePair(kGarages, reachGu));
+    EXPECT_LE(reachGu[0], kMostReachGu);
+    EXPECT_LE(reachGu[1], kMostReachGu);
 }
 
 TEST(SlantedLotLines, LeaveTheSideWingsOfAPairWallToWallInEachOf1024Directions) {
     double mostGu = -std::numeric_limits<double>::infinity();
     for (std::size_t index = 0; index < kDirections; ++index) {
         SCOPED_TRACE(std::format("direction {}", index));
-        PairReach reach;
+        std::array<double, 2> reachGu = {};
         ASSERT_NO_FATAL_FAILURE(
-            PlacePair(Turned(WithoutKinks(kWings), DirectionOf(index, kDirections)), true, reach));
-        mostGu = std::max({mostGu, reach.mReachGu[0], reach.mReachGu[1]});
+            PlacePair(Turned(WithoutKinks(kWings), DirectionOf(index, kDirections)), reachGu));
+        mostGu = std::max({mostGu, reachGu[0], reachGu[1]});
     }
     std::printf("Side wings reach at most %.2f grid units beyond the line.\n", mostGu);
     EXPECT_LE(mostGu, kMostReachGu);
@@ -351,10 +343,10 @@ TEST(SlantedLotLines, LeaveTwoGaragesBackToBackWithoutOverlapInEachOf1024Directi
     double mostGu = -std::numeric_limits<double>::infinity();
     for (std::size_t index = 0; index < kDirections; ++index) {
         SCOPED_TRACE(std::format("direction {}", index));
-        PairReach reach;
-        ASSERT_NO_FATAL_FAILURE(PlacePair(
-            Turned(WithoutKinks(kGarages), DirectionOf(index, kDirections)), true, reach));
-        mostGu = std::max({mostGu, reach.mReachGu[0], reach.mReachGu[1]});
+        std::array<double, 2> reachGu = {};
+        ASSERT_NO_FATAL_FAILURE(
+            PlacePair(Turned(WithoutKinks(kGarages), DirectionOf(index, kDirections)), reachGu));
+        mostGu = std::max({mostGu, reachGu[0], reachGu[1]});
     }
     std::printf("Garages reach at most %.2f grid units beyond the line.\n", mostGu);
     EXPECT_LE(mostGu, kMostReachGu);
