@@ -220,6 +220,81 @@ BuildingObject EavesAtTinyEdge(bool meet) {
             .mMesh = std::move(mesh)};
 }
 
+// A Footprint of 20 m by 16 m at the grid's origin, with a hipped roof, whose north-west corner is
+// cut off by an edge `cutM` long, edge 3, as the only one of a Layout.
+Layout CutCornerFootprint(double cutM) {
+    const double alongM = cutM / std::sqrt(2.0);
+    Layout layout;
+    Footprint footprint;
+    footprint.mOutline = {{.mEast = 0, .mNorth = 0},
+                          {.mEast = MetresToGu(20.0), .mNorth = 0},
+                          {.mEast = MetresToGu(20.0), .mNorth = MetresToGu(16.0)},
+                          {.mEast = MetresToGu(alongM), .mNorth = MetresToGu(16.0)},
+                          {.mEast = 0, .mNorth = MetresToGu(16.0 - alongM)}};
+    footprint.mSharedWalls.assign(5, false);
+    footprint.mFaces.assign(5, CityGrammar::Detail::WallFace::Courtyard);
+    footprint.mFaces[0] = CityGrammar::Detail::WallFace::Street;
+    footprint.mRoofType = CityGrammar::Detail::RoofType::Hipped;
+    footprint.mRoofPitch = 1.0;
+    footprint.mEavesHeightGu = MetresToGu(5.0);
+    layout.mFootprints.push_back(footprint);
+    return layout;
+}
+
+// The object of the only Footprint of `layout`, whose outline is convex: a roof 5 m up over its
+// outline, and eaves 0.35 m wide along each of its edges but `without`, mitred where they meet.
+// Its zero point is the grid's origin and its front looks south, so that the mesh is neither moved
+// nor turned.
+BuildingObject EavesAround(const Layout& layout, std::size_t without) {
+    const double widthM = 0.35;
+    const double upM = 5.0;
+    std::vector<std::array<double, 2>> corners;
+    for (const CityGrammar::Detail::GridPoint& point : layout.mFootprints.front().mOutline) {
+        corners.push_back({CityGrammar::Detail::GuToMetres(point.mEast),
+                           CityGrammar::Detail::GuToMetres(point.mNorth)});
+    }
+    const std::size_t count = corners.size();
+    // Out of each edge, and the outer corner of the eaves at each corner of the outline.
+    std::vector<std::array<double, 2>> outs;
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::array<double, 2>& from = corners[i];
+        const std::array<double, 2>& to = corners[(i + 1) % count];
+        const double length = std::hypot(to[0] - from[0], to[1] - from[1]);
+        outs.push_back({(to[1] - from[1]) / length, -(to[0] - from[0]) / length});
+    }
+    std::vector<std::array<double, 2>> outer;
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::array<double, 2>& first = outs[(i + count - 1) % count];
+        const std::array<double, 2>& second = outs[i];
+        const double scale = widthM / (1.0 + (first[0] * second[0]) + (first[1] * second[1]));
+        outer.push_back({corners[i][0] + (scale * (first[0] + second[0])),
+                         corners[i][1] + (scale * (first[1] + second[1]))});
+    }
+    const auto at = [&](const std::array<double, 2>& point) {
+        return Space{point[0], upM, -point[1]};
+    };
+    const Space up{0.0, 1.0, 0.0};
+    FacadeMesh mesh;
+    for (std::size_t i = 1; i + 1 < count; ++i) {
+        AddFace(mesh, {at(corners[0]), at(corners[i]), at(corners[i + 1]), at(corners[i + 1])}, up);
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        if (i != without) {
+            const std::size_t next = (i + 1) % count;
+            AddFace(mesh, {at(corners[i]), at(corners[next]), at(outer[next]), at(outer[i])}, up);
+        }
+    }
+    mesh.mParts.push_back({.mColour = 0,
+                           .mFirstPoint = 0,
+                           .mPointCount = mesh.mPoints.size(),
+                           .mFirstTriangle = 0,
+                           .mTriangleCount = mesh.mTriangles.size()});
+    return {.mFootprints = {0},
+            .mZero = {.mEast = 0, .mNorth = 0},
+            .mFacing = {.mEast = 0, .mNorth = -1},
+            .mMesh = std::move(mesh)};
+}
+
 } // namespace
 
 TEST(ObjectChecks, CallsABoxOpenAtTheBottomClosed) {
@@ -356,4 +431,29 @@ TEST(ObjectChecks, CountsAPointAsCoveredUpToAMillimetreBesideATriangle) {
     EXPECT_TRUE(view.Covers({.mEast = 1.0, .mNorth = 1.0}));
     EXPECT_TRUE(view.Covers({.mEast = 1.0, .mNorth = -0.0009}));
     EXPECT_FALSE(view.Covers({.mEast = 1.0, .mNorth = -0.0011}));
+}
+
+TEST(ObjectChecks, FindsAShortEdgeWithoutEaves) {
+    // Only the edge across the corner, 0.3 m long, is short.
+    const Layout layout = CutCornerFootprint(0.3);
+    std::size_t checked = 0;
+    EXPECT_EQ(ObjectChecks::EdgeFaultOf(layout, EavesAround(layout, 5), checked), "");
+    EXPECT_EQ(checked, 1U);
+    EXPECT_NE(
+        ObjectChecks::EdgeFaultOf(layout, EavesAround(layout, 3), checked).find("nothing covers"),
+        std::string::npos);
+    EXPECT_EQ(checked, 2U);
+}
+
+TEST(ObjectChecks, LooksOnlyAtEdgesShorterThanFourMetres) {
+    // Twice kMostMitreReach times kWidestShippedEavesM: an edge of 3.9 m is short, and one of
+    // 4.1 m is not.
+    ASSERT_EQ(2.0 * CityGrammar::Detail::kMostMitreReach * ObjectChecks::kWidestShippedEavesM, 4.0);
+    std::size_t checked = 0;
+    const Layout shorter = CutCornerFootprint(3.9);
+    EXPECT_NE(ObjectChecks::EdgeFaultOf(shorter, EavesAround(shorter, 3), checked), "");
+    EXPECT_EQ(checked, 1U);
+    const Layout longer = CutCornerFootprint(4.1);
+    EXPECT_EQ(ObjectChecks::EdgeFaultOf(longer, EavesAround(longer, 3), checked), "");
+    EXPECT_EQ(checked, 1U);
 }

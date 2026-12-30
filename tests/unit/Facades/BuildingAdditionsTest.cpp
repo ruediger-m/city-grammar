@@ -617,6 +617,51 @@ TEST(BuildingAdditions, KeepsTheEavesUpToATinyEdgeOfASharedWallBesideAVanishedSt
     EXPECT_NEAR(furthestOutM, 0.35, 0.001);
 }
 
+TEST(BuildingAdditions, KeepsTheEavesOfAShortEdgeWhereTheStripsBesideItCannotMeet) {
+    // The corner of a house of a grown town, as rounding to the grid left it: the west side runs
+    // south over 10.76 m, then 19 grid units, then 0.29 m, each turning a little further east, and
+    // the outline turns east after one more grid unit. The ridge runs east, so the strip on the
+    // west side is the gable's, 0.22 m wide, and the others are 0.35 m. The strip on the edge of
+    // 19 grid units vanishes, and that on the west side would meet the one on the edge of 0.29 m
+    // about 1.2 m away, which crosses the ends of the latter's strip. Those beside it, on the west
+    // side and on the edge of one grid unit, are too close to parallel to meet, so the edge of
+    // 0.29 m keeps its strip, and the one on the west side ends where it met the vanished one, as
+    // it would without the join: over part of that of the edge of 0.29 m.
+    const CityGrammar::Detail::Ring outline{
+        GridPoint{.mEast = 405, .mNorth = 0},      GridPoint{.mEast = 10888, .mNorth = 1536},
+        GridPoint{.mEast = 10888, .mNorth = 1537}, GridPoint{.mEast = 9254, .mNorth = 12681},
+        GridPoint{.mEast = 0, .mNorth = 11325},    GridPoint{.mEast = 359, .mNorth = 311},
+        GridPoint{.mEast = 362, .mNorth = 292},    GridPoint{.mEast = 405, .mNorth = 1}};
+    const Building house = WholeBuildings::Make(
+        outline,
+        {EdgeSide::Street, EdgeSide::SharedWall, EdgeSide::SharedWall, EdgeSide::Other,
+         EdgeSide::Other, EdgeSide::Other, EdgeSide::Other, EdgeSide::Other},
+        RoofKind::Gabled, 1.2, 8.25);
+    // Along the edge of 0.29 m, and out of it, to the west.
+    const GridPoint& start = outline[6];
+    const GridPoint& end = outline[7];
+    const double lengthGu = std::hypot(static_cast<double>(end.mEast - start.mEast),
+                                       static_cast<double>(end.mNorth - start.mNorth));
+    const double alongEast = static_cast<double>(end.mEast - start.mEast) / lengthGu;
+    const double alongNorth = static_cast<double>(end.mNorth - start.mNorth) / lengthGu;
+    const double perMetre = static_cast<double>(CityGrammar::Detail::kGridUnitsPerMetre);
+    for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
+        const FacadeMesh mesh = Made(house, Look(), detail);
+        for (int i = 0; i < 8; ++i) {
+            for (int j = 0; j < 8; ++j) {
+                const double alongM = 0.0513 + (static_cast<double>(i) * 0.0261);
+                const double outM = 0.0207 + (static_cast<double>(j) * 0.0389);
+                const double eastM = (static_cast<double>(start.mEast) / perMetre) +
+                                     (alongM * alongEast) + (outM * alongNorth);
+                const double northM = (static_cast<double>(start.mNorth) / perMetre) +
+                                      (alongM * alongNorth) - (outM * alongEast);
+                EXPECT_GE(CoversAt(mesh, eastM, northM), 1U)
+                    << alongM << " along the short edge, " << outM << " out of it";
+            }
+        }
+    }
+}
+
 TEST(BuildingAdditions, GivesNoEavesToAFlatRoofOrWithoutAnOverhang) {
     EXPECT_TRUE(Made(House(RoofKind::Flat), Look(0.35)).mTriangles.empty());
     EXPECT_TRUE(Made(House(), Look(0.0)).mTriangles.empty());

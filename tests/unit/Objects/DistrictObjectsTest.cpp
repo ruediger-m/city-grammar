@@ -45,29 +45,28 @@ std::optional<RuleFile> FileOf(std::string_view kind) {
     return era.has_value() ? WholeDistricts::ShippedFile(*era) : std::nullopt;
 }
 
-// The widest eaves of the shipped Rule Files, in metres, those of `contemporary` and
-// `gruenderzeit`.
-constexpr double kWidestShippedEavesM = 0.5;
-
 // How far any point of a building may lie from its outline, seen from above, in metres: eaves end
 // at most kMostMitreReach times as far from a corner as they are wide, and the slab of a balcony
 // reaches kSlabDepthM out of its wall.
-constexpr double kMostReachM = std::max(CityGrammar::Detail::kMostMitreReach * kWidestShippedEavesM,
-                                        CityGrammar::Detail::kSlabDepthM);
+constexpr double kMostReachM =
+    std::max(CityGrammar::Detail::kMostMitreReach * ObjectChecks::kWidestShippedEavesM,
+             CityGrammar::Detail::kSlabDepthM);
 
 // Checks nets 1 to 5 as Districts of `kind`: every Footprint is in exactly one object, the Main
 // Building first, or alone when it belongs to none; in every level, each building has only good
 // triangles and reaches at most kMostReachM from its outline; in the levels Full and Simpler the
 // eaves have no hole at a corner with edges of a grid unit or two, as CornerFaultOf checks, at
-// `leastCorners` such corners or more in all: the District Kinds that give none have none; in the
-// level WallsAndRoofs each is closed from outside, and its walls stand on its outline to 1 cm once
-// its zero point and turn are taken back.
-void CheckNets(std::string_view kind, std::size_t leastCorners = 0) {
+// `leastCorners` such corners or more in all: the District Kinds that give none have none, and no
+// short edge loses its eaves, as EdgeFaultOf checks, at `leastEdges` such edges or more in all; in
+// the level WallsAndRoofs each is closed from outside, and its walls stand on its outline to 1 cm
+// once its zero point and turn are taken back.
+void CheckNets(std::string_view kind, std::size_t leastCorners = 0, std::size_t leastEdges = 0) {
     const std::optional<RuleFile> file = FileOf(kind);
     ASSERT_TRUE(file.has_value());
     ThreadPool pool(4);
     std::size_t checked = 0;
     std::size_t corners = 0;
+    std::size_t edges = 0;
     for (std::uint64_t net = 1; net <= 5; ++net) {
         const std::optional<Layout> layout = WholeDistricts::Built(kind, net, *file, &pool);
         ASSERT_TRUE(layout.has_value()) << kind << ", net " << net;
@@ -94,6 +93,8 @@ void CheckNets(std::string_view kind, std::size_t leastCorners = 0) {
                 if (detail != LevelOfDetail::WallsAndRoofs) {
                     EXPECT_EQ(ObjectChecks::CornerFaultOf(*layout, object, corners), "")
                         << kind << ", net " << net << ", building " << object.mFootprints.front();
+                    EXPECT_EQ(ObjectChecks::EdgeFaultOf(*layout, object, edges), "")
+                        << kind << ", net " << net << ", building " << object.mFootprints.front();
                 }
                 if (detail == LevelOfDetail::WallsAndRoofs) {
                     EXPECT_EQ(ObjectChecks::ClosedFaultOf(object.mMesh), "")
@@ -110,27 +111,29 @@ void CheckNets(std::string_view kind, std::size_t leastCorners = 0) {
     }
     EXPECT_GT(checked, 100U);
     EXPECT_GE(corners, leastCorners);
+    EXPECT_GE(edges, leastEdges);
 }
 
 } // namespace
 
 TEST(DistrictObjects, MakesEveryBuildingOfVillagesClosed) {
-    CheckNets("village");
+    CheckNets("village", 0, 10);
 }
 
 // Grown towns have the most gabled houses of 5 to 8 corners with edges that are almost parallel,
 // where eaves could end far from their corner or cut a triangle that rounding turns over in the
-// levels Full and Simpler, such as Footprint 150 of net 3.
+// levels Full and Simpler, such as Footprint 150 of net 3, or lose the eaves of a short edge, such
+// as Footprint 289 of net 4.
 TEST(DistrictObjects, GrownTownEavesHaveOnlyGoodTriangles) {
-    CheckNets("grown_town", 500);
+    CheckNets("grown_town", 500, 1000);
 }
 
 TEST(DistrictObjects, MakesEveryBuildingOfTenementsClosed) {
-    CheckNets("tenements", 100);
+    CheckNets("tenements", 100, 20);
 }
 
 TEST(DistrictObjects, MakesEveryBuildingOfRowsClosed) {
-    CheckNets("rows", 1);
+    CheckNets("rows", 1, 300);
 }
 
 TEST(DistrictObjects, MakesEveryBuildingOfVillasClosed) {
