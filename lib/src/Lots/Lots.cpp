@@ -4,6 +4,7 @@
 #include "Basics/Hash.hpp"
 #include "Basics/Logging.hpp"
 #include "Basics/RunTasks.hpp"
+#include "Basics/Stop.hpp"
 #include "Geometry/Bounds.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
@@ -26,6 +27,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -55,6 +57,27 @@ constexpr double kShortestFrontEdgeM = 0.25;
 // How far outside the Block a piece starts, in metres, across its street front.
 constexpr double kOutsideM = 0.5;
 
+// How much shorter than the side the draws may stop, in metres (RollDraws).
+constexpr double kDrawsShortOfSideM = 7.0;
+
+// The least share of a side that its draws, before they are scaled, may be too long for it
+// (ShortenDraws): the side divided by their sum.
+constexpr double kLeastFill = 0.9;
+
+// How deep a pair of semi-detached houses needs the land for itself, in metres, and how far from
+// each of its ends that is measured along the side.
+constexpr double kPairDepthM = 21.0;
+constexpr double kPairEndM = 0.3;
+
+// How far into the Block an edge must lie before it counts as where the Block ends across a side,
+// in metres, so that the side itself, and rounding beside it, doesn't.
+constexpr double kLeastDepthM = 1.0;
+
+// How near the point where the Block ends across a side must lie to a side with Lots, in metres,
+// for that side to count as the one opposite. Rounding and the short edges that a front leaves out
+// (kShortestFrontEdgeM) move a side less than that.
+constexpr double kOppositeWithinM = 1.0;
+
 // A vector in metres, east and north.
 struct OffsetM {
     double mEastM = 0.0;
@@ -77,6 +100,20 @@ double Dot(const OffsetM& a, const OffsetM& b) noexcept {
 OffsetM Between(const GridPoint& from, const GridPoint& to) noexcept {
     return {.mEastM = GuToMetres(to.mEast - from.mEast),
             .mNorthM = GuToMetres(to.mNorth - from.mNorth)};
+}
+
+// The square of the distance from `point` to the edge from `a` to `b`, all from the same point, in
+// square metres.
+double SquaredDistanceToEdgeM(const OffsetM& point, const OffsetM& a, const OffsetM& b) noexcept {
+    const OffsetM edge = {.mEastM = b.mEastM - a.mEastM, .mNorthM = b.mNorthM - a.mNorthM};
+    const OffsetM toPoint = {.mEastM = point.mEastM - a.mEastM,
+                             .mNorthM = point.mNorthM - a.mNorthM};
+    const double lengthSquared = Dot(edge, edge);
+    const double share =
+        lengthSquared > 0.0 ? std::clamp(Dot(toPoint, edge) / lengthSquared, 0.0, 1.0) : 0.0;
+    const OffsetM gap = {.mEastM = toPoint.mEastM - (share * edge.mEastM),
+                         .mNorthM = toPoint.mNorthM - (share * edge.mNorthM)};
+    return Dot(gap, gap);
 }
 
 // `point` moved by `by`, rounded to the grid.
@@ -117,6 +154,14 @@ struct LotsValues {
     const Cases<Value>* mCornerWidth = nullptr;
     const Cases<Value>* mRun = nullptr;
     const Cases<Value>* mShortSideDepth = nullptr;
+    // For `strips` at the village edge: then a side is cut by draws.
+    const Cases<Value>* mSemiDetached = nullptr;
+    const Cases<Value>* mSemiDetachedShare = nullptr;
+    const Cases<Value>* mSmallApartmentBuilding = nullptr;
+    // Whether `leftover` is `join`, else `green`.
+    bool mJoin = false;
+
+    [[nodiscard]] bool ByDraws() const noexcept { return mSemiDetached != nullptr; }
 };
 
 // Whether `name` is a Choice of `kind` that is rolled for each building, Lot or Pair.
@@ -219,12 +264,27 @@ Result<LotsValues> ReadLotsValues(const DistrictKind& kind) {
     }
     const bool strips = values.mTechnique == LotsTechnique::Strips;
     if (strips) {
-        for (const std::string_view key :
-             {"semi_detached", "semi_detached_share", "small_apartment_building"}) {
+        values.mSemiDetached = CasesOf(lots, "semi_detached");
+        values.mSemiDetachedShare = CasesOf(lots, "semi_detached_share");
+        values.mSmallApartmentBuilding = CasesOf(lots, "small_apartment_building");
+    }
+    if ((values.mSemiDetached == nullptr) != (values.mSemiDetachedShare == nullptr)) {
+        return Unexpected(Mistake(std::format(
+            "The lots of the District Kind {} have one of semi_detached and semi_detached_share, "
+            "but each needs the other",
+            kind.mName)));
+    }
+    if (values.mSmallApartmentBuilding != nullptr && values.mSemiDetached == nullptr) {
+        return Unexpected(Mistake(
+            std::format("The lots of the District Kind {} have small_apartment_building, which "
+                        "needs semi_detached",
+                        kind.mName)));
+    }
+    if (values.ByDraws()) {
+        for (const std::string_view key : {"run", "corner_width"}) {
             if (CasesOf(lots, key) != nullptr) {
                 return Unexpected(Mistake(std::format(
-                    "The lots of the District Kind {} have {}, which is for the village edge, "
-                    "and strips can't cut that yet",
+                    "The lots of the District Kind {} have {}, which can't go with semi_detached",
                     kind.mName, key)));
             }
         }
@@ -235,12 +295,13 @@ Result<LotsValues> ReadLotsValues(const DistrictKind& kind) {
             std::format("The lots of the District Kind {} don't say what happens to the leftover",
                         kind.mName)));
     }
-    if (*leftover != "green") {
+    if (*leftover != "green" && *leftover != "join") {
         return Unexpected(Mistake(std::format(
             "The lots of the District Kind {} have leftover = \"{}\", which isn't built: only "
-            "\"green\" is",
+            "\"green\" and \"join\" are",
             kind.mName, *leftover)));
     }
+    values.mJoin = *leftover == "join";
     values.mWidth = CasesOf(lots, "width");
     values.mDepth = CasesOf(lots, "depth");
     values.mVary = CasesOf(lots, "vary");
@@ -257,13 +318,16 @@ Result<LotsValues> ReadLotsValues(const DistrictKind& kind) {
     }
     // `strips` works out all its values once for each side, before its Lots are cut;
     // `nearest_front` only `corner_width`.
-    const std::array<std::pair<const Cases<Value>*, std::string_view>, 6> perSide = {{
+    const std::array<std::pair<const Cases<Value>*, std::string_view>, 9> perSide = {{
         {values.mCornerWidth, "corner_width"},
         {strips ? values.mWidth : nullptr, "width"},
         {strips ? values.mDepth : nullptr, "depth"},
         {strips ? values.mVary : nullptr, "vary"},
         {values.mRun, "run"},
         {values.mShortSideDepth, "short_side_depth"},
+        {values.mSemiDetached, "semi_detached"},
+        {values.mSemiDetachedShare, "semi_detached_share"},
+        {values.mSmallApartmentBuilding, "small_apartment_building"},
     }};
     for (const auto& [cases, key] : perSide) {
         if (cases == nullptr) {
@@ -622,6 +686,9 @@ struct CutLot {
     double mDepthM = 0.0;
     // For a corner Lot of `strips`, the lines of its two sides, which it doesn't reach across.
     std::vector<EndLine> mWithin = {};
+    // Whether it reaches to the edge of the Block at its start or end, down to its depth.
+    bool mOpenStart = false;
+    bool mOpenEnd = false;
 };
 
 // The land that a Lot may take from one edge of its street front, before other Lots claim it.
@@ -638,12 +705,15 @@ struct Piece {
     std::size_t mFront = 0;
     std::size_t mFirstStation = 0;
     std::size_t mLastStation = 0;
+    // Whether it lies beyond the open end of its Lot (CutLot::mOpenStart and mOpenEnd), along the
+    // line of the Lot's edge there, and so beside no other piece.
+    bool mBeyondEnd = false;
 };
 
 // Whether two pieces lie side by side on one front, with a station in common, whose side already
 // parts them.
 bool SideBySide(const Piece& a, const Piece& b) noexcept {
-    return a.mFront == b.mFront &&
+    return !a.mBeyondEnd && !b.mBeyondEnd && a.mFront == b.mFront &&
            (a.mFirstStation == b.mLastStation || a.mLastStation == b.mFirstStation);
 }
 
@@ -714,8 +784,16 @@ void AddPiecesOfFront(const Front& front, std::size_t frontIndex, std::span<cons
         // The index of its Lot in `lots`.
         std::size_t mCut = 0;
     };
+    // An open end of a Lot: the station there, whose step runs at right angles to the Lot's edge,
+    // which is the station's mEdgeAfter, and whether the land beyond lies forward along the front.
+    struct Beyond {
+        Station mStation = {};
+        std::size_t mCut = 0;
+        bool mForward = false;
+    };
     std::vector<Station> stations;
     std::vector<Span> spans;
+    std::vector<Beyond> beyond;
     for (std::size_t lot = 0; lot < lots.size(); ++lot) {
         std::vector<Station> own = {StationAt(front, lots[lot].mFromM)};
         for (std::size_t point = 1; point < front.Edges(); ++point) {
@@ -726,8 +804,24 @@ void AddPiecesOfFront(const Front& front, std::size_t frontIndex, std::span<cons
         own.push_back(StationAt(front, lots[lot].mToM));
         const auto repeats = std::ranges::unique(own, {}, &Station::mPoint);
         own.erase(repeats.begin(), repeats.end());
+        // An open end runs at right angles to the Lot's edge there, and the land beyond it comes
+        // from a piece of its own.
+        if (own.size() > 1 && lots[lot].mOpenStart) {
+            own.front().mStep = LeftNormal(front.mPoints[own.front().mEdgeAfter],
+                                           front.mPoints[own.front().mEdgeAfter + 1]);
+            beyond.push_back(Beyond{.mStation = own.front(), .mCut = lot, .mForward = false});
+        }
+        if (own.size() > 1 && lots[lot].mOpenEnd) {
+            const std::size_t edge = own[own.size() - 2].mEdgeAfter;
+            own.back().mStep = LeftNormal(front.mPoints[edge], front.mPoints[edge + 1]);
+            Station end = own.back();
+            end.mEdgeAfter = edge;
+            beyond.push_back(Beyond{.mStation = end, .mCut = lot, .mForward = true});
+        }
         if (stations.empty() || !(stations.back().mPoint == own.front().mPoint)) {
             stations.push_back(own.front());
+        } else if (lots[lot].mOpenStart) {
+            stations.back().mStep = own.front().mStep;
         }
         for (std::size_t i = 1; i < own.size(); ++i) {
             stations.push_back(own[i]);
@@ -824,6 +918,31 @@ void AddPiecesOfFront(const Front& front, std::size_t frontIndex, std::span<cons
         if (piece.mArea.size() < 3) {
             continue;
         }
+        piece.mBounds = BoundsOf(piece.mArea);
+        pieces.push_back(std::move(piece));
+    }
+    // Beyond an open end, a slanted end of the Block belongs to the Lot down to its depth. A corner
+    // turns by more than 45 degrees, so the Block's edge there lies within the depth along the
+    // front: the piece reaches that far, and the Block cuts it.
+    for (const Beyond& end : beyond) {
+        const Station& station = end.mStation;
+        const OffsetM normal = station.mStep;
+        const double depthM = lots[end.mCut].mDepthM;
+        // Along the front, away from the Lot.
+        const double sign = end.mForward ? 1.0 : -1.0;
+        const OffsetM away = {.mEastM = sign * normal.mNorthM, .mNorthM = -sign * normal.mEastM};
+        const GridPoint far = Moved(station.mPoint, depthM * away);
+        Ring area = {Moved(station.mPoint, -kOutsideM * normal), Moved(far, -kOutsideM * normal),
+                     Moved(far, depthM * normal), Moved(station.mPoint, depthM * normal)};
+        if (!end.mForward) {
+            std::ranges::reverse(area);
+        }
+        Piece piece{.mLot = lots[end.mCut].mLot,
+                    .mArea = std::move(area),
+                    .mOrigin = station.mPoint,
+                    .mNormal = normal,
+                    .mFront = frontIndex,
+                    .mBeyondEnd = true};
         piece.mBounds = BoundsOf(piece.mArea);
         pieces.push_back(std::move(piece));
     }
@@ -935,30 +1054,41 @@ struct SideValues {
     // A percentage.
     double mVary = 0.0;
     std::size_t mRun = 1;
+    // Whether it gets Lots at all: not on a short side whose `short_side_depth` is 0, nor, by
+    // draws, when it is shorter than the narrowest single house.
+    bool mGetsLots = true;
+    // By draws, its values. DrawValues::mSmallApartmentBuildingM is set only on the sides that
+    // AddLots picks for a small apartment building.
+    DrawValues mDraws = {};
+    // By draws, `small_apartment_building`, if there is one.
+    std::optional<double> mSmallApartmentBuildingM = std::nullopt;
 };
 
 // Adds `lot` to `lots`, in two parts where it runs round the start of a front all round of
-// `lengthM`, before 0 or beyond the end.
+// `lengthM`, before 0 or beyond the end. Each part keeps only the open end that it holds.
 void AddAlongFront(std::vector<CutLot>& lots, const CutLot& lot, double lengthM) {
-    if (lot.mFromM < 0.0) {
-        lots.push_back(CutLot{.mLot = lot.mLot,
-                              .mFromM = lot.mFromM + lengthM,
-                              .mToM = lengthM,
-                              .mDepthM = lot.mDepthM,
-                              .mWithin = lot.mWithin});
+    const bool before = lot.mFromM < 0.0;
+    const bool beyond = lot.mToM > lengthM;
+    if (before) {
+        CutLot part = lot;
+        part.mFromM = lot.mFromM + lengthM;
+        part.mToM = lengthM;
+        part.mOpenEnd = false;
+        lots.push_back(std::move(part));
     }
-    if (lot.mToM > lengthM) {
-        lots.push_back(CutLot{.mLot = lot.mLot,
-                              .mFromM = 0.0,
-                              .mToM = lot.mToM - lengthM,
-                              .mDepthM = lot.mDepthM,
-                              .mWithin = lot.mWithin});
+    if (beyond) {
+        CutLot part = lot;
+        part.mFromM = 0.0;
+        part.mToM = lot.mToM - lengthM;
+        part.mOpenStart = false;
+        lots.push_back(std::move(part));
     }
-    lots.push_back(CutLot{.mLot = lot.mLot,
-                          .mFromM = std::max(lot.mFromM, 0.0),
-                          .mToM = std::min(lot.mToM, lengthM),
-                          .mDepthM = lot.mDepthM,
-                          .mWithin = lot.mWithin});
+    CutLot part = lot;
+    part.mFromM = std::max(lot.mFromM, 0.0);
+    part.mToM = std::min(lot.mToM, lengthM);
+    part.mOpenStart = lot.mOpenStart && !before;
+    part.mOpenEnd = lot.mOpenEnd && !beyond;
+    lots.push_back(std::move(part));
 }
 
 // Cuts one Block into Lots.
@@ -972,16 +1102,16 @@ public:
           mPhaseIndex(layout.mDistricts[mBlock.mDistrict].mPhase),
           mEvaluator(file, kindIndex, seed) {}
 
-    // The Lots and green land of the Block, the mistake AddLots returns, or std::nullopt as the
-    // value when Clipper2 fails.
-    Result<std::optional<BlockLots>> Cut(std::span<const Ring> reach) {
+    // Finds the street fronts of the Block, whose edges are at a street where their middle lies
+    // on `reach`, their corners and sides, and for `strips` the values of each side, or returns
+    // the mistake AddLots returns.
+    Result<void> Prepare(std::span<const Ring> reach) {
         const bool strips = mValues.mTechnique == LotsTechnique::Strips;
-        std::vector<Front> fronts = FrontsOf(mBlock.mArea, reach);
-        std::vector<std::vector<CornerRun>> cornersOf(fronts.size());
-        std::vector<FrontSides> sidesOf;
-        for (std::size_t index = 0; index < fronts.size(); ++index) {
-            Front& front = fronts[index];
-            std::vector<CornerRun>& corners = cornersOf[index];
+        mFronts = FrontsOf(mBlock.mArea, reach);
+        mCornersOf.resize(mFronts.size());
+        for (std::size_t index = 0; index < mFronts.size(); ++index) {
+            Front& front = mFronts[index];
+            std::vector<CornerRun>& corners = mCornersOf[index];
             // `strips` needs the corners for its sides, even without corner Lots.
             if (strips || mValues.mCornerWidth != nullptr) {
                 corners = CornersOf(front);
@@ -992,27 +1122,60 @@ public:
                     corners = CornersOf(front);
                 }
             }
-            sidesOf.push_back(SidesOf(front, corners));
+            mSidesOf.push_back(SidesOf(front, corners));
         }
-        std::vector<SideValues> sideValues;
         if (strips) {
-            Result<std::vector<SideValues>> values = StripValues(fronts, sidesOf);
+            Result<std::vector<SideValues>> values = StripValues(mFronts, mSidesOf);
             if (!values.has_value()) {
                 return Unexpected(std::move(values).error());
             }
-            sideValues = std::move(values).value();
+            mSideValues = std::move(values).value();
         }
+        return {};
+    }
+
+    // The sides of the Block, by their numbers in front order, on which a small apartment building
+    // may stand, each with its middle: those that get Lots and are at least twice as long as
+    // `small_apartment_building`.
+    [[nodiscard]] std::vector<std::pair<std::size_t, GridPoint>>
+    SidesForSmallApartmentBuildings() const {
+        std::vector<std::pair<std::size_t, GridPoint>> found;
+        std::size_t number = 0;
+        for (std::size_t index = 0; index < mFronts.size(); ++index) {
+            for (const Side& side : mSidesOf[index].mSides) {
+                const SideValues& values = mSideValues[number];
+                if (values.mGetsLots && values.mSmallApartmentBuildingM.has_value() &&
+                    side.LengthM() >= 2.0 * *values.mSmallApartmentBuildingM) {
+                    found.emplace_back(number,
+                                       PointRound(mFronts[index], (side.mFromM + side.mToM) / 2.0));
+                }
+                ++number;
+            }
+        }
+        return found;
+    }
+
+    // Puts a small apartment building on the first Lot of the side numbered `side` in front order.
+    void PutSmallApartmentBuildingOn(std::size_t side) {
+        mSideValues[side].mDraws.mSmallApartmentBuildingM =
+            mSideValues[side].mSmallApartmentBuildingM;
+    }
+
+    // The Lots and land left over of the Block, once it is prepared (Prepare), the mistake AddLots
+    // returns, or std::nullopt as the value when Clipper2 fails.
+    Result<std::optional<BlockLots>> Cut() {
+        const bool strips = mValues.mTechnique == LotsTechnique::Strips;
         std::vector<Piece> pieces;
         std::size_t firstSide = 0;
-        for (std::size_t index = 0; index < fronts.size(); ++index) {
-            const std::size_t sides = strips ? sidesOf[index].mSides.size() : 0;
+        for (std::size_t index = 0; index < mFronts.size(); ++index) {
+            const std::size_t sides = strips ? mSidesOf[index].mSides.size() : 0;
             Result<std::vector<CutLot>> lots =
-                CutFront(fronts[index], cornersOf[index], sidesOf[index],
-                         std::span(sideValues).subspan(firstSide, sides), firstSide);
+                CutFront(mFronts[index], mCornersOf[index], mSidesOf[index],
+                         std::span(mSideValues).subspan(firstSide, sides), firstSide);
             if (!lots.has_value()) {
                 return Unexpected(std::move(lots).error());
             }
-            AddPiecesOfFront(fronts[index], index, lots.value(), pieces);
+            AddPiecesOfFront(mFronts[index], index, lots.value(), pieces);
             firstSide += sides;
         }
         return Share(pieces);
@@ -1039,15 +1202,17 @@ private:
     }
 
     // A length that `key` gives with `facts` at `place`, or the mistake AddLots returns, which
-    // says that it is `where`, such as "for Lot 3", in the Block.
+    // says that it is `where`, such as "for Lot 3", in the Block. With `zeroToo`, it may be 0.
     Result<double> LengthOf(const Cases<Value>& cases, std::string_view key,
-                            const FactValues& facts, const Place& place, std::string_view where) {
+                            const FactValues& facts, const Place& place, std::string_view where,
+                            bool zeroToo = false) {
         const std::optional<double> lengthM = NumberOf(cases, key, facts, place);
-        if (!lengthM.has_value() || !(*lengthM > 0.0) || !MetresFitGrid(*lengthM)) {
+        if (!lengthM.has_value() || !(*lengthM > 0.0 || (zeroToo && *lengthM == 0.0)) ||
+            !MetresFitGrid(*lengthM)) {
             return Unexpected(Mistake(
-                std::format("The {} of the lots of the District Kind {} gives no length above 0 {} "
-                            "of Block {}",
-                            key, mKind.mName, where, mBlockIndex)));
+                std::format("The {} of the lots of the District Kind {} gives no length {} {} of "
+                            "Block {}",
+                            key, mKind.mName, zeroToo ? "from 0" : "above 0", where, mBlockIndex)));
         }
         return *lengthM;
     }
@@ -1239,17 +1404,24 @@ private:
                 std::optional<double> cornerWidth;
                 std::optional<double> depth;
                 std::optional<double> shortSideDepth;
+                std::optional<double> semiDetached;
+                std::optional<double> smallApartmentBuilding;
                 const std::array<
-                    std::tuple<const Cases<Value>*, std::string_view, std::optional<double>*>, 4>
+                    std::tuple<const Cases<Value>*, std::string_view, std::optional<double>*>, 6>
                     lengths = {{{mValues.mWidth, "width", &width},
                                 {mValues.mCornerWidth, "corner_width", &cornerWidth},
                                 {mValues.mDepth, "depth", &depth},
-                                {mValues.mShortSideDepth, "short_side_depth", &shortSideDepth}}};
+                                {mValues.mShortSideDepth, "short_side_depth", &shortSideDepth},
+                                {mValues.mSemiDetached, "semi_detached", &semiDetached},
+                                {mValues.mSmallApartmentBuilding, "small_apartment_building",
+                                 &smallApartmentBuilding}}};
                 for (const auto& [cases, key, into] : lengths) {
                     if (cases == nullptr) {
                         continue;
                     }
-                    Result<double> lengthM = LengthOf(*cases, key, facts, place, where);
+                    // A short side whose `short_side_depth` is 0 gets no Lots.
+                    Result<double> lengthM =
+                        LengthOf(*cases, key, facts, place, where, into == &shortSideDepth);
                     if (!lengthM.has_value()) {
                         return Unexpected(std::move(lengthM).error());
                     }
@@ -1279,6 +1451,23 @@ private:
                         mKind.mName, kMostLotsInBlock, number, mBlockIndex)));
                 }
                 each.mRun = static_cast<std::size_t>(*run);
+                each.mGetsLots = each.mDepthM > 0.0;
+                if (mValues.ByDraws()) {
+                    const std::optional<double> share =
+                        NumberOf(*mValues.mSemiDetachedShare, "semi_detached_share", facts, place);
+                    if (!share.has_value() || !(*share >= 0.0 && *share <= 100.0)) {
+                        return Unexpected(Mistake(std::format(
+                            "The semi_detached_share of the lots of the District Kind {} gives no "
+                            "percentage from 0 to 100 for side {} of Block {}",
+                            mKind.mName, number, mBlockIndex)));
+                    }
+                    each.mDraws = DrawValues{.mWidthM = each.mWidthM,
+                                             .mVary = each.mVary,
+                                             .mSemiDetachedM = semiDetached.value_or(0.0),
+                                             .mSemiDetachedShare = *share};
+                    each.mSmallApartmentBuildingM = smallApartmentBuilding;
+                    each.mGetsLots = each.mGetsLots && side.LengthM() >= each.mDraws.NarrowestM();
+                }
                 values.push_back(each);
             }
         }
@@ -1343,6 +1532,149 @@ private:
         if (!lots.empty()) {
             lots.back().mToM = toM;
         }
+        return lots;
+    }
+
+    // Where a ray from `from` in the direction of the unit vector `direction` first leaves the
+    // Block, more than kLeastDepthM away: how far, in metres, and at which point; std::nullopt
+    // when it meets no edge.
+    [[nodiscard]] std::optional<std::pair<double, OffsetM>> Exit(const GridPoint& from,
+                                                                 const OffsetM& direction) const {
+        std::optional<std::pair<double, OffsetM>> nearest;
+        for (const Ring& ring : mBlock.mArea) {
+            for (std::size_t i = 0; i < ring.size(); ++i) {
+                const OffsetM a = Between(from, ring[i]);
+                const OffsetM b = Between(from, ring[(i + 1) % ring.size()]);
+                const OffsetM edge = {.mEastM = b.mEastM - a.mEastM,
+                                      .mNorthM = b.mNorthM - a.mNorthM};
+                // from + t direction = a + u edge, by Cramer's rule.
+                const double across =
+                    (direction.mEastM * edge.mNorthM) - (direction.mNorthM * edge.mEastM);
+                if (across == 0.0) {
+                    continue;
+                }
+                const double t = ((a.mEastM * edge.mNorthM) - (a.mNorthM * edge.mEastM)) / across;
+                const double u =
+                    ((a.mEastM * direction.mNorthM) - (a.mNorthM * direction.mEastM)) / across;
+                if (t > kLeastDepthM && u >= 0.0 && u <= 1.0 &&
+                    (!nearest.has_value() || t < nearest->first)) {
+                    nearest = std::pair{t, t * direction};
+                }
+            }
+        }
+        return nearest;
+    }
+
+    // Whether the point `offset` from `from` lies within kOppositeWithinM of a side of the Block
+    // that gets Lots.
+    [[nodiscard]] bool NearSideWithLots(const GridPoint& from, const OffsetM& offset) const {
+        std::size_t number = 0;
+        for (std::size_t index = 0; index < mFronts.size(); ++index) {
+            const Front& front = mFronts[index];
+            for (const Side& side : mSidesOf[index].mSides) {
+                if (!mSideValues[number++].mGetsLots) {
+                    continue;
+                }
+                // The points of the side: its ends and the front's points between them, a second
+                // round on for the last side of a front all round.
+                std::vector<GridPoint> points = {PointRound(front, side.mFromM)};
+                for (std::size_t round = 0; round < 2; ++round) {
+                    for (std::size_t point = 0; point < front.mPoints.size(); ++point) {
+                        const double atM =
+                            front.mAtM[point] + (static_cast<double>(round) * front.LengthM());
+                        if (atM > side.mFromM && atM < side.mToM) {
+                            points.push_back(front.mPoints[point]);
+                        }
+                    }
+                }
+                points.push_back(PointRound(front, side.mToM));
+                for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+                    if (SquaredDistanceToEdgeM(offset, Between(from, points[i]),
+                                               Between(from, points[i + 1])) <=
+                        kOppositeWithinM * kOppositeWithinM) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    // Whether the land at `atM` along `front` is deep enough for a pair of semi-detached houses:
+    // kPairDepthM for itself, so twice that when the side opposite gets Lots too.
+    [[nodiscard]] bool DeepEnoughForAPair(const Front& front, double atM) const {
+        const std::size_t edge = EdgeAt(front, atM);
+        const GridPoint from = PointAt(front, atM);
+        const std::optional<std::pair<double, OffsetM>> exit =
+            Exit(from, LeftNormal(front.mPoints[edge], front.mPoints[edge + 1]));
+        if (!exit.has_value()) {
+            return false;
+        }
+        const double neededM =
+            NearSideWithLots(from, exit->second) ? 2.0 * kPairDepthM : kPairDepthM;
+        return exit->first >= neededM;
+    }
+
+    // Cuts side `s` of `front`, whose sides are `sides` and their values `values`, side number
+    // `number` of the Block, by draws, as AddLots says, numbered from the size of mNumbered, and
+    // adds each Lot to it.
+    Result<std::vector<CutLot>> CutDraws(const Front& front, const FrontSides& sides, std::size_t s,
+                                         std::span<const SideValues> values, std::size_t number) {
+        const Side& side = sides.mSides[s];
+        const SideValues& own = values[s];
+        std::vector<SideDraw> draws =
+            DivideSide(HashPrefix(mSeed, StreamId::LotRun, mPhaseIndex, mBlockIndex, number),
+                       side.LengthM(), own.mDraws);
+        // Step 5: a pair on land that isn't deep enough becomes one Lot for a single house.
+        double atM = side.mFromM;
+        for (SideDraw& draw : draws) {
+            if (draw.mKind == DrawKind::SemiDetached &&
+                (!DeepEnoughForAPair(front, RoundM(front, atM + kPairEndM)) ||
+                 !DeepEnoughForAPair(front, RoundM(front, atM + draw.mWidthM - kPairEndM)))) {
+                draw.mKind = DrawKind::SingleHouse;
+            }
+            atM += draw.mWidthM;
+        }
+        std::size_t count = 0;
+        for (const SideDraw& draw : draws) {
+            count += draw.mKind == DrawKind::SemiDetached ? 2 : 1;
+        }
+        if (count == 0) {
+            return std::vector<CutLot>{};
+        }
+        if (std::optional<Error> mistake = TooMany(mNumbered.size() + count - 1)) {
+            return Unexpected(std::move(*mistake));
+        }
+        // The sides beside it, on the same front; the end of a front has none.
+        const std::size_t sideCount = sides.mSides.size();
+        const bool allRound = sides.mAllRound;
+        const bool beforeHasLots =
+            (s > 0 || allRound) && values[s > 0 ? s - 1 : sideCount - 1].mGetsLots;
+        const bool afterHasLots =
+            (s + 1 < sideCount || allRound) && values[(s + 1) % sideCount].mGetsLots;
+        std::vector<CutLot> lots;
+        atM = side.mFromM;
+        for (const SideDraw& draw : draws) {
+            const bool pair = draw.mKind == DrawKind::SemiDetached;
+            const double widthM = pair ? draw.mWidthM / 2.0 : draw.mWidthM;
+            for (std::size_t half = 0; half < (pair ? 2U : 1U); ++half) {
+                const std::size_t lot = mNumbered.size();
+                NumberedLot numbered;
+                if (pair) {
+                    numbered.mPartner = half == 0 ? lot + 1 : lot - 1;
+                }
+                mNumbered.push_back(std::move(numbered));
+                lots.push_back(CutLot{.mLot = lot,
+                                      .mFromM = atM,
+                                      .mToM = std::min(atM + widthM, side.mToM),
+                                      .mDepthM = own.mDepthM});
+                atM = lots.back().mToM;
+            }
+        }
+        // The last Lot ends at the side's end, whatever the sum rounded.
+        lots.back().mToM = side.mToM;
+        lots.front().mOpenStart = !beforeHasLots;
+        lots.back().mOpenEnd = !afterHasLots;
         return lots;
     }
 
@@ -1451,12 +1783,17 @@ private:
             } else if (!strips) {
                 toM = lengthM;
             }
-            if (!(toM > fromM)) {
+            if (!(toM > fromM) || (strips && !values[s].mGetsLots)) {
                 continue;
             }
-            Result<std::vector<CutLot>> rest =
-                strips ? CutStrips(fromM, toM, values[s], firstSide + s, startCorner && endCorner)
-                       : CutStretch(front, fromM, toM);
+            Result<std::vector<CutLot>> rest = std::vector<CutLot>{};
+            if (mValues.ByDraws()) {
+                rest = CutDraws(front, sides, s, values, firstSide + s);
+            } else if (strips) {
+                rest = CutStrips(fromM, toM, values[s], firstSide + s, startCorner && endCorner);
+            } else {
+                rest = CutStretch(front, fromM, toM);
+            }
             if (!rest.has_value()) {
                 return Unexpected(std::move(rest).error());
             }
@@ -1464,6 +1801,8 @@ private:
                 for (const CutLot& lot : rest.value()) {
                     AddAlongFront(lots, lot, lengthM);
                 }
+            } else if (!cornerLotsToo) {
+                // No corner Lot takes the side instead.
             } else if (strips && side.mStart.has_value() && side.mEnd.has_value()) {
                 // Between two corner Lots, each takes half of the side.
                 const double middleM = (side.mFromM + side.mToM) / 2.0;
@@ -1594,6 +1933,18 @@ private:
         if (!green.has_value()) {
             return std::nullopt;
         }
+        if (mValues.mJoin) {
+            std::vector<Rings> areas;
+            for (Lot& lot : result.mLots) {
+                areas.push_back(std::move(lot.mArea));
+            }
+            if (!JoinLeftover(areas, *green, mBlock.mArea)) {
+                return std::nullopt;
+            }
+            for (std::size_t lot = 0; lot < areas.size(); ++lot) {
+                result.mLots[lot].mArea = std::move(areas[lot]);
+            }
+        }
         for (Rings& piece : *green) {
             result.mGreen.push_back(OpenLand{.mKind = OpenLandKind::Green,
                                              .mBlock = mBlockIndex,
@@ -1614,7 +1965,72 @@ private:
     Evaluator mEvaluator;
     // What each Lot keeps by its number, in the order of the numbers.
     std::vector<NumberedLot> mNumbered = {};
+    // What Prepare finds: the street fronts, their corners and sides, and for `strips` the values
+    // of each side, in front order.
+    std::vector<Front> mFronts = {};
+    std::vector<std::vector<CornerRun>> mCornersOf = {};
+    std::vector<FrontSides> mSidesOf = {};
+    std::vector<SideValues> mSideValues = {};
 };
+
+// The distance from `point` to the nearest edge of `rings`, in metres.
+double DistanceToRingsM(const GridPoint& point, const Rings& rings) noexcept {
+    std::optional<double> nearestSquared;
+    for (const Ring& ring : rings) {
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            const double squared = SquaredDistanceToEdgeM(
+                {}, Between(point, ring[i]), Between(point, ring[(i + 1) % ring.size()]));
+            if (!nearestSquared.has_value() || squared < *nearestSquared) {
+                nearestSquared = squared;
+            }
+        }
+    }
+    return nearestSquared.has_value() ? std::sqrt(*nearestSquared) : 0.0;
+}
+
+// Puts small apartment buildings on the first Lot of two sides of District `district`, whose
+// Blocks `cutters` have prepared, in Block order: of the sides that may have one
+// (BlockCutter::SidesForSmallApartmentBuildings), the two whose middles lie nearest to the
+// Districts of older Phases, or to the Centre if there are none, the first of them in the order of
+// the Blocks and their sides when two are as near.
+void PickSidesForSmallApartmentBuildings(const Layout& layout, std::uint32_t district,
+                                         std::vector<std::optional<BlockCutter>>& cutters) {
+    const std::uint32_t phase = layout.mDistricts[district].mPhase;
+    Rings older;
+    for (const District& each : layout.mDistricts) {
+        if (each.mPhase < phase) {
+            older.insert(older.end(), each.mOutline.begin(), each.mOutline.end());
+        }
+    }
+    // A side that may have a small apartment building, and how near it lies.
+    struct Candidate {
+        double mDistanceM = 0.0;
+        std::size_t mTask = 0;
+        std::size_t mSide = 0;
+    };
+    std::vector<Candidate> sides;
+    for (std::size_t task = 0; task < cutters.size(); ++task) {
+        const std::optional<BlockCutter>& cutter = cutters[task];
+        if (!cutter.has_value()) {
+            continue;
+        }
+        for (const auto& [number, middle] : cutter->SidesForSmallApartmentBuildings()) {
+            const double distanceM =
+                older.empty() ? DistanceM(middle, layout.mCentre) : DistanceToRingsM(middle, older);
+            sides.push_back({.mDistanceM = distanceM, .mTask = task, .mSide = number});
+        }
+    }
+    // A total order: by distance, then by Block and side (ADR 0001).
+    std::ranges::sort(sides, {}, [](const Candidate& side) {
+        return std::tuple{side.mDistanceM, side.mTask, side.mSide};
+    });
+    for (std::size_t i = 0; i < std::min<std::size_t>(sides.size(), 2); ++i) {
+        // Only a Block that was prepared has sides.
+        if (std::optional<BlockCutter>& cutter = cutters[sides[i].mTask]) {
+            cutter->PutSmallApartmentBuildingOn(sides[i].mSide);
+        }
+    }
+}
 
 // The Lots of `whole_block`: each Block of `blocks` without an Amenity, with its rings, as one
 // Lot.
@@ -1627,7 +2043,108 @@ void AddWholeBlocks(Layout& layout, std::span<const std::uint32_t> blocks) {
     }
 }
 
+// How much of a side `draws` take together, in metres.
+double SumOfDrawsM(std::span<const SideDraw> draws) noexcept {
+    double sumM = 0.0;
+    for (const SideDraw& draw : draws) {
+        sumM += draw.mWidthM;
+    }
+    return sumM;
+}
+
+// How long the edge is along which a grown piece of the leftover has `common`, a thin band, in
+// common with a Lot, in metres: half the band's outline. Rounding to the grid changes the band's
+// width by a good part of it, so its area would say too little about its length.
+double SharedEdgeM(const Rings& common) noexcept {
+    double outlineM = 0.0;
+    for (const Ring& ring : common) {
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            outlineM += DistanceM(ring[i], ring[(i + 1) % ring.size()]);
+        }
+    }
+    return outlineM / 2.0;
+}
+
 } // namespace
+
+bool JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const Rings& block) {
+    std::vector<Rings> staying;
+    for (Rings& piece : leftover) {
+        const std::optional<Rings> grown = OffsetRings(piece, kJoinReachGu, OffsetJoin::Mitre);
+        if (!grown.has_value()) {
+            return false;
+        }
+        const Bounds bounds = BoundsOf(grown->empty() ? Ring{} : grown->front());
+        // The Lots it shares an edge with, by how long, the longest first, then by their order.
+        std::vector<std::pair<double, std::size_t>> beside;
+        for (std::size_t lot = 0; lot < lots.size(); ++lot) {
+            if (lots[lot].empty() || !Touch(bounds, BoundsOf(lots[lot].front()))) {
+                continue;
+            }
+            const std::optional<Rings> common =
+                Boolean(BooleanOperation::Intersection, *grown, lots[lot]);
+            if (!common.has_value()) {
+                return false;
+            }
+            const double sharedM = SharedEdgeM(*common);
+            if (sharedM >= kLeastSharedEdgeM) {
+                beside.emplace_back(sharedM, lot);
+            }
+        }
+        std::ranges::sort(beside, [](const auto& a, const auto& b) {
+            return b.first < a.first || (!(a.first < b.first) && a.second < b.second);
+        });
+        bool joined = false;
+        for (const auto& [sharedM, lot] : beside) {
+            Rings others;
+            for (std::size_t other = 0; other < lots.size(); ++other) {
+                if (other != lot) {
+                    others.insert(others.end(), lots[other].begin(), lots[other].end());
+                }
+            }
+            std::optional<Rings> taken = Boolean(BooleanOperation::Intersection, *grown, block);
+            if (taken.has_value()) {
+                taken = Boolean(BooleanOperation::Difference, *taken, others);
+            }
+            if (taken.has_value()) {
+                taken->insert(taken->end(), lots[lot].begin(), lots[lot].end());
+                taken = Boolean(BooleanOperation::Union, *taken, {});
+            }
+            if (!taken.has_value()) {
+                return false;
+            }
+            // Between other Lots, rounding leaves hairs that the grown piece reaches into. Without
+            // this, their specks would keep the piece from the Lot.
+            std::optional<std::vector<Rings>> parts = SmoothedPieces(*taken);
+            if (!parts.has_value()) {
+                return false;
+            }
+            if (parts->size() != 1 || std::ranges::any_of(parts->front(), [](const Ring& ring) {
+                    return ring.size() < 3 || FindDefect(ring).has_value();
+                })) {
+                continue;
+            }
+            // Where the piece closes the Lot round a part of another one, with a neck of only a
+            // grid unit left, SmoothedPieces fills that part in.
+            const std::optional<std::vector<Rings>> onOthers =
+                BooleanAreas(BooleanOperation::Intersection, parts->front(), others);
+            if (!onOthers.has_value()) {
+                return false;
+            }
+            if (!std::ranges::all_of(*onOthers, IsRounding)) {
+                continue;
+            }
+            lots[lot] = std::move(parts->front());
+            joined = true;
+            break;
+        }
+        if (!joined) {
+            staying.push_back(std::move(piece));
+        }
+    }
+    leftover = std::move(staying);
+    return true;
+}
 
 std::vector<StripRun> RollRuns(const HashPrefix& side, std::size_t count, std::size_t run,
                                double vary) {
@@ -1652,6 +2169,88 @@ std::vector<StripRun> RollRuns(const HashPrefix& side, std::size_t count, std::s
     return runs;
 }
 
+std::vector<SideDraw> RollDraws(const HashPrefix& side, double lengthM, const DrawValues& values) {
+    CITY_GRAMMAR_ASSERT(values.mWidthM > 0.0 && values.mSemiDetachedM > 0.0 &&
+                            values.mVary >= 0.0 && values.mVary < 100.0,
+                        "RollDraws takes widths above 0 and a vary from 0 to below 100");
+    const double share = values.mVary / 100.0;
+    std::vector<SideDraw> draws;
+    double sumM = 0.0;
+    while (sumM < lengthM - kDrawsShortOfSideM && draws.size() < kMostLotsInBlock) {
+        const std::size_t number = draws.size();
+        SideDraw draw;
+        if (number == 0 && values.mSmallApartmentBuildingM.has_value()) {
+            draw = {.mKind = DrawKind::SmallApartmentBuilding,
+                    .mWidthM = *values.mSmallApartmentBuildingM};
+        } else if (ToUnitDouble(side.Hash(number, static_cast<std::uint8_t>(StripRoll::IsPair))) *
+                       100.0 <
+                   values.mSemiDetachedShare) {
+            draw = {.mKind = DrawKind::SemiDetached, .mWidthM = 2.0 * values.mSemiDetachedM};
+        } else {
+            // A question of its own, by the draw's number, so that `semi_detached_share` never
+            // rolls the widths of the single houses again.
+            const double roll =
+                ToUnitDouble(side.Hash(number, static_cast<std::uint8_t>(StripRoll::DrawWidth)));
+            draw = {.mKind = DrawKind::SingleHouse,
+                    .mWidthM = values.mWidthM * VariedBy(share, roll)};
+        }
+        sumM += draw.mWidthM;
+        draws.push_back(draw);
+    }
+    return draws;
+}
+
+void ShortenDraws(std::vector<SideDraw>& draws, double lengthM, const DrawValues& values) {
+    while (draws.size() > 1 && lengthM / SumOfDrawsM(draws) < kLeastFill) {
+        if (draws.back().mKind != DrawKind::SingleHouse) {
+            draws.back() = {.mKind = DrawKind::SingleHouse, .mWidthM = values.mWidthM};
+        } else {
+            draws.pop_back();
+        }
+    }
+}
+
+void ScaleDraws(std::vector<SideDraw>& draws, double lengthM) {
+    const double sumM = SumOfDrawsM(draws);
+    CITY_GRAMMAR_ASSERT(sumM > 0.0, "ScaleDraws takes draws whose sum is above 0");
+    for (SideDraw& draw : draws) {
+        draw.mWidthM = draw.mWidthM * lengthM / sumM;
+    }
+}
+
+void DropNarrowSingleHouses(std::vector<SideDraw>& draws, double lengthM,
+                            const DrawValues& values) {
+    const double narrowestM = values.NarrowestM();
+    while (draws.size() > 1) {
+        std::optional<std::size_t> narrowest;
+        for (std::size_t i = 0; i < draws.size(); ++i) {
+            if (draws[i].mKind == DrawKind::SingleHouse &&
+                (!narrowest.has_value() || draws[i].mWidthM < draws[*narrowest].mWidthM)) {
+                narrowest = i;
+            }
+        }
+        if (!narrowest.has_value() || !(draws[*narrowest].mWidthM < narrowestM)) {
+            return;
+        }
+        draws.erase(draws.begin() + static_cast<std::ptrdiff_t>(*narrowest));
+        ScaleDraws(draws, lengthM);
+    }
+}
+
+std::vector<SideDraw> DivideSide(const HashPrefix& side, double lengthM, const DrawValues& values) {
+    if (lengthM < values.NarrowestM()) {
+        return {};
+    }
+    std::vector<SideDraw> draws = RollDraws(side, lengthM, values);
+    if (draws.empty()) {
+        return draws;
+    }
+    ShortenDraws(draws, lengthM, values);
+    ScaleDraws(draws, lengthM);
+    DropNarrowSingleHouses(draws, lengthM, values);
+    return draws;
+}
+
 bool IsShortSide(const GridPoint& longest, const GridPoint& side) noexcept {
     if (longest == GridPoint{} || side == GridPoint{}) {
         return false;
@@ -1670,7 +2269,7 @@ bool IsShortSide(const GridPoint& longest, const GridPoint& side) noexcept {
 
 Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& file,
                      std::uint64_t seed, const PhaseFacts& phase, Executor* executor,
-                     LogSink* logSink) noexcept {
+                     LogSink* logSink, const std::atomic<bool>* stop) noexcept {
     CITY_GRAMMAR_ASSERT(district < layout.mDistricts.size(), "AddLots takes a District's index");
     if (district >= layout.mDistricts.size()) {
         return {};
@@ -1702,6 +2301,9 @@ Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& fil
         AddWholeBlocks(layout, blocks);
         return {};
     }
+    if (IsStopped(stop)) {
+        return Unexpected(StoppedError());
+    }
     const std::optional<Rings> reach = StreetReach(layout);
     if (!reach.has_value()) {
         Log(logSink, LogLevel::Error, LogSource::Settlement,
@@ -1712,23 +2314,52 @@ Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& fil
     const BoundedRings nearReach(*reach);
 
     const auto kindIndex = static_cast<std::size_t>(kind - file.mDistrictKinds.begin());
+    std::vector<std::optional<BlockCutter>> cutters(blocks.size());
     std::vector<std::optional<BlockLots>> results(blocks.size());
     std::vector<std::optional<Error>> mistakes(blocks.size());
+    // Small apartment buildings go on the sides of the whole District, so then every Block is
+    // prepared before any is cut. Otherwise one task does both.
+    const bool smallApartmentBuildings = values.value().mSmallApartmentBuilding != nullptr;
+    const auto cut = [&](std::size_t task) {
+        Result<std::optional<BlockLots>> cutLots = cutters[task]->Cut();
+        if (cutLots.has_value()) {
+            results[task] = std::move(cutLots).value();
+        } else {
+            mistakes[task] = std::move(cutLots).error();
+        }
+    };
     RunTasks(executor, blocks.size(), [&](std::size_t task) {
+        // A stopped task skips its work: what is cut then is thrown away below.
+        if (IsStopped(stop)) {
+            return;
+        }
         const Block& block = layout.mBlocks[blocks[task]];
         if (block.mAmenity.has_value() || block.mArea.empty()) {
             results[task] = BlockLots{};
             return;
         }
-        BlockCutter cutter(layout, blocks[task], file, kindIndex, values.value(), seed, phase);
-        Result<std::optional<BlockLots>> cut =
-            cutter.Cut(nearReach.Near(Grown(BoundsOf(block.mArea.front()), kStreetReachGu)));
-        if (cut.has_value()) {
-            results[task] = std::move(cut).value();
-        } else {
-            mistakes[task] = std::move(cut).error();
+        BlockCutter& cutter = cutters[task].emplace(layout, blocks[task], file, kindIndex,
+                                                    values.value(), seed, phase);
+        const Result<void> prepared =
+            cutter.Prepare(nearReach.Near(Grown(BoundsOf(block.mArea.front()), kStreetReachGu)));
+        if (!prepared.has_value()) {
+            mistakes[task] = prepared.error();
+        } else if (!smallApartmentBuildings) {
+            cut(task);
         }
     });
+    if (smallApartmentBuildings && !IsStopped(stop) &&
+        std::ranges::none_of(mistakes, [](const auto& m) { return m.has_value(); })) {
+        PickSidesForSmallApartmentBuildings(layout, district, cutters);
+        RunTasks(executor, blocks.size(), [&](std::size_t task) {
+            if (!IsStopped(stop) && cutters[task].has_value()) {
+                cut(task);
+            }
+        });
+    }
+    if (IsStopped(stop)) {
+        return Unexpected(StoppedError());
+    }
     for (std::optional<Error>& mistake : mistakes) {
         if (mistake.has_value()) {
             return Unexpected(std::move(*mistake));

@@ -1,0 +1,168 @@
+#pragma once
+
+#include <CityGrammar/Plan.hpp>
+#include <CityGrammar/Result.hpp>
+#include <CityGrammar/SettlementSettings.hpp>
+
+#include <atomic>
+#include <concepts>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <vector>
+
+// Making a Settlement from its settings and the Rule Files, and drawing its Plan.
+
+namespace CityGrammar {
+
+class Executor;
+class LogSink;
+class Settlement;
+
+namespace Detail {
+struct SettlementAccess;
+} // namespace Detail
+
+/// A step of making a Settlement, in the order they run (ADR 0004). Later versions may add steps,
+/// so a host has to cope with one it doesn't know.
+enum class Step : std::uint8_t {
+    /// The Centre, the Main Streets and the District of each Phase.
+    Growth,
+    /// The smaller streets of each District. The first Phase gets them with its Growth.
+    Streets,
+    /// The Blocks between the streets.
+    Blocks,
+    /// The Blocks cut into Lots.
+    Lots,
+    /// The Footprints on the Lots.
+    Placement,
+};
+
+/// The step's name, such as "Growth", for progress bars and logs. A value that is not one of the
+/// steps gives "Unknown".
+[[nodiscard]] std::string_view ToString(Step step) noexcept;
+
+/// How far the work of making a Settlement is. Later versions may add members, such as the Phase
+/// that the step works on, without a change to the hosts that hear it.
+struct Progress {
+    /// The step that is running.
+    Step mStep = Step::Growth;
+    /// How much of the step is done, from 0 to 1.
+    double mShare = 0.0;
+
+    friend constexpr bool operator==(const Progress&, const Progress&) noexcept = default;
+};
+
+/// A reference to what hears the progress of making a Settlement: anything callable as
+/// `void(const Progress& progress)`. Like TaskRef, it doesn't own what it refers to, so it must not
+/// outlive the callable it was made from. One made with no callable hears nothing.
+class ProgressRef final {
+public:
+    /// Refers to nothing: calling it does nothing.
+    ProgressRef() noexcept = default;
+
+    /// Refers to `function`, which is called on the thread that makes the Settlement. It must not
+    /// throw. The conversion is implicit, so a lambda passes straight to MakeSettlement.
+    template <class Function>
+        requires(!std::same_as<std::remove_cvref_t<Function>, ProgressRef> &&
+                 std::invocable<const Function&, const Progress&>)
+    ProgressRef(const Function& function) noexcept
+        : mFunction(std::addressof(function)), mCall(&CallFunction<Function>) {}
+
+    /// Tells the callable how far the work is.
+    void operator()(const Progress& progress) const noexcept {
+        if (mCall != nullptr) {
+            mCall(mFunction, progress);
+        }
+    }
+
+private:
+    template <class Function>
+    static void CallFunction(const void* function, const Progress& progress) noexcept {
+        (*static_cast<const Function*>(function))(progress);
+    }
+
+    const void* mFunction = nullptr;
+    void (*mCall)(const void* function, const Progress& progress) noexcept = nullptr;
+};
+
+/// What a host learns of one Phase of a Settlement.
+struct SettlementPhase {
+    /// The name of its Era, as its Rule File spells it, such as "Pre-industrial".
+    std::string mEra = {};
+    /// The Rank it ends with.
+    Rank mRank = Rank::Village;
+    /// The District Kinds of its Districts, as its Era's Rule File names them, in the order of the
+    /// Districts.
+    std::vector<std::string> mDistrictKinds = {};
+    /// How many Main Buildings it asked for.
+    std::int64_t mMainBuildingsAsked = 0;
+    /// How many Main Buildings it made.
+    std::int64_t mMainBuildingsMade = 0;
+
+    friend bool operator==(const SettlementPhase&, const SettlementPhase&) = default;
+};
+
+/// A Settlement that MakeSettlement made. It keeps its Layout, which no host sees yet, and answers
+/// what a host needs to show of it. It can be moved but not copied. A Settlement that was moved
+/// from has no Phases, and must not be drawn.
+class Settlement final {
+public:
+    ~Settlement();
+    Settlement(Settlement&& other) noexcept;
+    Settlement& operator=(Settlement&& other) noexcept;
+    Settlement(const Settlement&) = delete;
+    Settlement& operator=(const Settlement&) = delete;
+
+    /// Its Phases, oldest first.
+    [[nodiscard]] std::span<const SettlementPhase> Phases() const noexcept;
+
+private:
+    friend struct Detail::SettlementAccess;
+    class Data;
+
+    explicit Settlement(std::unique_ptr<Data> data) noexcept;
+
+    std::unique_ptr<Data> mData;
+};
+
+/// Makes a Settlement from `settings`, with the Rule Files whose texts are `ruleFiles`, such as
+/// the mText of each of BuiltInRuleFiles(), or a host's own.
+///
+/// It reads the Rule Files and resolves the settings, then runs the steps on the first Phase:
+/// Growth, which lays out its streets too, Blocks, Lots and Placement. Then it counts the Main
+/// Buildings that the Phase made. Each step runs its tasks on `executor`, or on the calling thread
+/// when it is null, and the number of threads never changes the Settlement (ADR 0001). The library
+/// starts no threads of its own (ADR 0002).
+///
+/// `progress` hears, on the calling thread, each step with the share 0 when it starts and 1 when it
+/// ends. Today it hears no share in between, but later versions may tell it some. The share never
+/// goes down while a step runs. When the host sets the flag `stop`, from any thread, every step
+/// stops soon, executor tasks skip their work, and MakeSettlement returns ErrorCode::Stopped and
+/// nothing else. It writes one info record for each Settlement made, and a debug record for each
+/// step with its time, under `LogSource::Settlement` to `logSink`, if there is one.
+///
+/// Returns ErrorCode::RuleFileInvalid for the first mistake in a Rule File, with its line, column
+/// and key path as ReadRuleFile gives them, and a message that names the Rule File by its place in
+/// `ruleFiles`, counted from 0. Returns ErrorCode::OutOfRange for a mistake in the settings, with
+/// its key path, such as "phases[0].main_buildings"; for settings with more than one Phase, since
+/// only one Phase can be made yet; and for a mistake that a step finds in the values of a Rule
+/// File, such as a District Kind without `main_buildings_per_100_m`. Returns ErrorCode::Stopped
+/// when it was stopped. Preconditions: it isn't called from inside a task of `executor`, and the
+/// texts of `ruleFiles` stay valid until it returns.
+[[nodiscard]] Result<Settlement> MakeSettlement(const SettlementSettings& settings,
+                                                std::span<const std::string_view> ruleFiles,
+                                                Executor* executor, LogSink* logSink,
+                                                ProgressRef progress = {},
+                                                const std::atomic<bool>* stop = nullptr) noexcept;
+
+/// The Plan of `settlement` in its coloured style, with a scale bar below it. When the land of the
+/// streets can't be worked out, which is our bug, it logs an error under `LogSource::Plan` to
+/// `logSink`, if there is one, and leaves that land out. Precondition: `settlement` was not moved
+/// from.
+[[nodiscard]] Plan MakePlan(const Settlement& settlement, LogSink* logSink = nullptr) noexcept;
+
+} // namespace CityGrammar

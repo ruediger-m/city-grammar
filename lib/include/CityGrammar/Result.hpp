@@ -24,6 +24,8 @@ enum class ErrorCode : std::int32_t {
     /// A Settlement File is not valid TOML, has a mistake in its form, or comes from a version of
     /// City Grammar that this one is too old to open. The line, column and key path say where.
     SettlementFileInvalid = 4,
+    /// The host stopped the work through the flag it passed in, so it made nothing.
+    Stopped = 5,
 };
 
 /// The code's name, such as "OutOfRange", for logs and messages. A value that is not one of the

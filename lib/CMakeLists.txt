@@ -15,6 +15,7 @@ target_sources(
         src/Basics/Result.cpp
         src/Basics/RunTasks.cpp
         src/Basics/RunTasks.hpp
+        src/Basics/Stop.hpp
         src/Basics/ThreadPool.cpp
         src/Blocks/Blocks.cpp
         src/Blocks/Blocks.hpp
@@ -170,6 +171,9 @@ target_sources(
         src/Rules/TomlLibrary.cpp
         src/Rules/Utf8.cpp
         src/Rules/Utf8.hpp
+        src/Settlement/MakeSettlement.cpp
+        src/Settlement/Settlement.cpp
+        src/Settlement/SettlementAccess.hpp
         src/SettlementFile/ReadSettlementFile.cpp
         src/SettlementFile/SettlementFile.cpp
         src/SettlementFile/SettlementFileText.hpp
@@ -186,6 +190,7 @@ target_sources(
             include/CityGrammar/Plan.hpp
             include/CityGrammar/Result.hpp
             include/CityGrammar/RuleFiles.hpp
+            include/CityGrammar/Settlement.hpp
             include/CityGrammar/SettlementFile.hpp
             include/CityGrammar/SettlementSettings.hpp
 )
