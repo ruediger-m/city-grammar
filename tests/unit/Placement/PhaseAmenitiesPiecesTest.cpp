@@ -205,82 +205,91 @@ std::size_t ExpectNoMistakeButOverlapsOfOrdinaryLots(const Layout& layout) {
 
 } // namespace
 
-TEST(PhaseAmenities, LaysOutTheAmenitiesOfRandomPiecesOfEachDistrictKindWithoutAMistake) {
+// The pieces of each District Kind are checked in parts, each a test of its own, so that CTest
+// spreads them over all cores.
+constexpr std::uint64_t kPartsOfAKind = 4;
+static_assert(kPieces % kPartsOfAKind == 0);
+
+class PhaseAmenitiesOnPieces : public testing::TestWithParam<std::size_t> {};
+
+TEST_P(PhaseAmenitiesOnPieces, LaysOutTheAmenitiesOfRandomPiecesWithoutAMistake) {
     ThreadPool pool(4);
     StreetPieces::RandomPieceOptions options;
     options.mLeastSquareM = 100'000.0;
     options.mLargestSquareM = 600'000.0;
-    for (const Kind& kind : kKinds) {
-        SCOPED_TRACE(kind.mName);
-        std::map<std::string, std::size_t> due;
-        std::map<std::string, std::size_t> leftOut;
-        std::map<std::string, std::size_t> withoutBuilding;
-        std::size_t checked = 0;
-        std::size_t overlaps = 0;
-        std::size_t overlapsWithout = 0;
-        for (std::uint64_t index = 0; index < kPieces; ++index) {
-            SCOPED_TRACE(std::format("piece {}", index));
-            const StreetPiece piece = StreetPieces::RandomPiece(index, options);
-            const double pieceSquareM = SquareMetresOf(std::span<const Ring>(&piece.mRing, 1));
-            // About 15 Main Buildings a hectare, of a middle-sized town or a big city.
-            const auto asked = static_cast<std::uint32_t>(pieceSquareM / 10'000.0 * 15.0);
-            Layout layout = PhaseOf(kind, piece, index, asked,
-                                    index % 2 == 0 ? "middle_sized_town" : "big_city");
-            const double blocksBeforeSquareM = BlocksSquareM(layout);
-            RecordingLogSink sink;
-            const SettlementSettings settings = SettingsOf(index);
-            AddPhaseAmenities(layout, 1, Files(), settings, &sink);
+    const Kind& kind = kKinds.at(GetParam() / kPartsOfAKind);
+    SCOPED_TRACE(kind.mName);
+    std::map<std::string, std::size_t> due;
+    std::map<std::string, std::size_t> leftOut;
+    std::map<std::string, std::size_t> withoutBuilding;
+    std::size_t checked = 0;
+    std::size_t overlaps = 0;
+    std::size_t overlapsWithout = 0;
+    for (std::uint64_t index = GetParam() % kPartsOfAKind; index < kPieces;
+         index += kPartsOfAKind) {
+        SCOPED_TRACE(std::format("piece {}", index));
+        const StreetPiece piece = StreetPieces::RandomPiece(index, options);
+        const double pieceSquareM = SquareMetresOf(std::span<const Ring>(&piece.mRing, 1));
+        // About 15 Main Buildings a hectare, of a middle-sized town or a big city.
+        const auto asked = static_cast<std::uint32_t>(pieceSquareM / 10'000.0 * 15.0);
+        Layout layout =
+            PhaseOf(kind, piece, index, asked, index % 2 == 0 ? "middle_sized_town" : "big_city");
+        const double blocksBeforeSquareM = BlocksSquareM(layout);
+        RecordingLogSink sink;
+        const SettlementSettings settings = SettingsOf(index);
+        AddPhaseAmenities(layout, 1, Files(), settings, &sink);
 
-            // The Blocks still cover the land they covered, to rounding.
-            EXPECT_NEAR(BlocksSquareM(layout), blocksBeforeSquareM, blocksBeforeSquareM * 1e-5);
-            // No more than a quarter of the land of the District Kind is taken.
-            double takenSquareM = 0.0;
-            for (const Block& block : layout.mBlocks) {
-                if (block.mAmenity.has_value()) {
-                    takenSquareM += SquareMetresOf(block.mArea);
-                }
+        // The Blocks still cover the land they covered, to rounding.
+        EXPECT_NEAR(BlocksSquareM(layout), blocksBeforeSquareM, blocksBeforeSquareM * 1e-5);
+        // No more than a quarter of the land of the District Kind is taken.
+        double takenSquareM = 0.0;
+        for (const Block& block : layout.mBlocks) {
+            if (block.mAmenity.has_value()) {
+                takenSquareM += SquareMetresOf(block.mArea);
             }
-            EXPECT_LE(takenSquareM, CityGrammar::Detail::kAmenityLandShare *
-                                            SquareMetresOf(layout.mDistricts.front().mOutline) +
-                                        1.0);
+        }
+        EXPECT_LE(takenSquareM, CityGrammar::Detail::kAmenityLandShare *
+                                        SquareMetresOf(layout.mDistricts.front().mOutline) +
+                                    1.0);
 
-            ASSERT_NO_FATAL_FAILURE(LotsAndPlacement(layout, index, &pool));
-            overlaps += ExpectNoMistakeButOverlapsOfOrdinaryLots(layout);
-            // The same piece without its Amenities, for the overlaps that the Lots and Placement
-            // steps make there too.
-            Layout without = PhaseOf(kind, piece, index, asked,
-                                     index % 2 == 0 ? "middle_sized_town" : "big_city");
-            ASSERT_NO_FATAL_FAILURE(LotsAndPlacement(without, index, &pool));
-            overlapsWithout += ExpectNoMistakeButOverlapsOfOrdinaryLots(without);
-            CityGrammar::Detail::WarnOfMissingAmenities(layout, Files(), settings, &sink);
-            const std::vector<RecordingLogSink::Record> records = sink.Records();
-            for (const RecordingLogSink::Record& record : records) {
-                EXPECT_NE(record.mLevel, LogLevel::Error) << record.mMessage;
-            }
-            EXPECT_TRUE(CheckAmenities(layout, Files(), settings, AsLogRecords(records)).empty());
-            for (const auto& amenity :
-                 CityGrammar::Detail::DueAmenities(layout, Files(), settings)) {
-                if (amenity.mPhase == 1) {
-                    due[amenity.mDefinition->mName] += static_cast<std::size_t>(amenity.mCount);
-                }
-            }
-            for (const MissingAmenity& missing : MissingAmenities(layout, Files(), settings)) {
-                if (missing.mPhase == 1) {
-                    ++(missing.mWithoutBuilding ? withoutBuilding : leftOut)[missing.mName];
-                }
-            }
-            ++checked;
+        ASSERT_NO_FATAL_FAILURE(LotsAndPlacement(layout, index, &pool));
+        overlaps += ExpectNoMistakeButOverlapsOfOrdinaryLots(layout);
+        // The same piece without its Amenities, for the overlaps that the Lots and Placement
+        // steps make there too.
+        Layout without =
+            PhaseOf(kind, piece, index, asked, index % 2 == 0 ? "middle_sized_town" : "big_city");
+        ASSERT_NO_FATAL_FAILURE(LotsAndPlacement(without, index, &pool));
+        overlapsWithout += ExpectNoMistakeButOverlapsOfOrdinaryLots(without);
+        CityGrammar::Detail::WarnOfMissingAmenities(layout, Files(), settings, &sink);
+        const std::vector<RecordingLogSink::Record> records = sink.Records();
+        for (const RecordingLogSink::Record& record : records) {
+            EXPECT_NE(record.mLevel, LogLevel::Error) << record.mMessage;
         }
-        EXPECT_EQ(checked, kPieces);
-        std::printf("%s: %zu Footprints overlap on ordinary Lots, %zu without the Amenities\n",
-                    std::string(kind.mName).c_str(), overlaps, overlapsWithout);
-        for (const auto& [name, count] : due) {
-            std::printf("%s: %s due %zu, left out %zu, without its building %zu\n",
-                        std::string(kind.mName).c_str(), name.c_str(), count, leftOut[name],
-                        withoutBuilding[name]);
+        EXPECT_TRUE(CheckAmenities(layout, Files(), settings, AsLogRecords(records)).empty());
+        for (const auto& amenity : CityGrammar::Detail::DueAmenities(layout, Files(), settings)) {
+            if (amenity.mPhase == 1) {
+                due[amenity.mDefinition->mName] += static_cast<std::size_t>(amenity.mCount);
+            }
         }
+        for (const MissingAmenity& missing : MissingAmenities(layout, Files(), settings)) {
+            if (missing.mPhase == 1) {
+                ++(missing.mWithoutBuilding ? withoutBuilding : leftOut)[missing.mName];
+            }
+        }
+        ++checked;
+    }
+    EXPECT_EQ(checked, kPieces / kPartsOfAKind);
+    std::printf("%s: %zu Footprints overlap on ordinary Lots, %zu without the Amenities\n",
+                std::string(kind.mName).c_str(), overlaps, overlapsWithout);
+    for (const auto& [name, count] : due) {
+        std::printf("%s: %s due %zu, left out %zu, without its building %zu\n",
+                    std::string(kind.mName).c_str(), name.c_str(), count, leftOut[name],
+                    withoutBuilding[name]);
     }
 }
+
+INSTANTIATE_TEST_SUITE_P(Part, PhaseAmenitiesOnPieces,
+                         testing::Range(std::size_t{0}, kKinds.size() * kPartsOfAKind));
 
 // ---- Plans
 
