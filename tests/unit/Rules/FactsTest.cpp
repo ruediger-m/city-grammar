@@ -16,6 +16,7 @@ using CityGrammar::Rank;
 using CityGrammar::Region;
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::AmenityNames;
+using CityGrammar::Detail::CutForWords;
 using CityGrammar::Detail::Fact;
 using CityGrammar::Detail::FactKind;
 using CityGrammar::Detail::Facts;
@@ -255,4 +256,14 @@ TEST(Facts, ListTheWordsOfRanksAndRegionsInTheirOrder) {
     for (const Region region : {Region::North, Region::CentreAndSouth}) {
         EXPECT_EQ(RegionWords()[static_cast<std::size_t>(region)], RegionWord(region));
     }
+}
+
+TEST(Facts, AsksWhatALotWasCutForByTheWordsOfCutForWords) {
+    EXPECT_TRUE(std::ranges::equal(
+        CutForWords(), std::vector<std::string_view>{"none", "single_house", "semi_detached",
+                                                     "small_apartment_building"}));
+    const Fact* fact = FindFact("lot.cut_for");
+    ASSERT_NE(fact, nullptr);
+    EXPECT_EQ(fact->mKind, FactKind::Words);
+    EXPECT_TRUE(std::ranges::equal(fact->mWords, CutForWords()));
 }

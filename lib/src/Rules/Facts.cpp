@@ -220,6 +220,10 @@ std::span<const std::string_view> AmenityNames() noexcept {
     return std::span<const std::string_view>(kAmenityWords).subspan(1);
 }
 
+std::span<const std::string_view> CutForWords() noexcept {
+    return kCutForWords;
+}
+
 std::span<const std::string_view> RoofNames() noexcept {
     return kRoofs;
 }

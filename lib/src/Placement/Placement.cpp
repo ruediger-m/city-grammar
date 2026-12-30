@@ -1870,20 +1870,12 @@ CornerLot CornerOf(const Ring& outline, std::span<const std::size_t> streets,
     return added;
 }
 
-// The fact `lot.cut_for` of a Lot whose Draw is `draw`.
+// The fact `lot.cut_for` of a Lot whose Draw is `draw`. CutForWords keeps the words in this order.
+static_assert(static_cast<std::size_t>(DrawKind::SingleHouse) == 0 &&
+              static_cast<std::size_t>(DrawKind::SemiDetached) == 1 &&
+              static_cast<std::size_t>(DrawKind::SmallApartmentBuilding) == 2);
 std::string_view CutForWord(const std::optional<LotDraw>& draw) noexcept {
-    if (!draw.has_value()) {
-        return "none";
-    }
-    switch (draw->mCutFor) {
-    case DrawKind::SingleHouse:
-        return "single_house";
-    case DrawKind::SemiDetached:
-        return "semi_detached";
-    case DrawKind::SmallApartmentBuilding:
-        return "small_apartment_building";
-    }
-    return "none";
+    return CutForWords()[draw.has_value() ? 1 + static_cast<std::size_t>(draw->mCutFor) : 0];
 }
 
 // The whole Lot as green land, for a Lot that no rule can cut.
