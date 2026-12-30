@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <format>
 #include <string>
 #include <string_view>
@@ -99,4 +100,8 @@ TEST(CheckRuleFile, PutsAMistakeInTheLanguageBeforeOneInCompleteness) {
     const std::string text = Replaced(Replaced(ReadTestRules("fifties.toml"), "storeys = 3\n", ""),
                                       "leftover = \"green\"", "leftover = \"meadow\"");
     ExpectMistake(text, 22, 12, "housing.lots.leftover", "`green`, `join` or `cut`");
+}
+
+TEST(CheckRuleFile, GivesMissingDistrictKindsAtTheStartOfTheFile) {
+    ExpectMistake("format = 1\nera = \"1950s\"\n", 1, 1, "", "has no District Kind");
 }
