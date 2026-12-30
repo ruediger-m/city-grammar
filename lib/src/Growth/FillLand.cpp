@@ -11,6 +11,7 @@
 #include "Growth/LongSide.hpp"
 #include "Growth/PieceStreets.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
 
 #include <algorithm>
 #include <array>
@@ -99,7 +100,7 @@ PartPiece PieceOfPart(const LandSketch& sketch, const LandPart& part) {
             const std::vector<SubEdge>& subEdges = made.mSubEdgesOfEachEdge[edge];
             const bool arrives = std::ranges::any_of(subEdges, [&older](const SubEdge& subEdge) {
                 return subEdge.mOwner.mIsLandEdge &&
-                       PointNearerSegment(older.mPoint, subEdge.mFrom, subEdge.mTo, 2);
+                       PointNearerSegment(older.mPoint, subEdge.mFrom, subEdge.mTo, kRoundingGu);
             });
             if (!arrives) {
                 continue;
@@ -174,7 +175,7 @@ GridPoint EndOnRing(LandSketch& sketch, const PartPiece& piece, std::size_t edge
         if (inPiece == end) {
             for (const SubEdge& subEdge : subEdges) {
                 if (subEdge.mOwner.mIsLandEdge &&
-                    PointNearerSegment(real, subEdge.mFrom, subEdge.mTo, 2)) {
+                    PointNearerSegment(real, subEdge.mFrom, subEdge.mTo, kRoundingGu)) {
                     sketch.Hold(subEdge.mOwner, real);
                     return real;
                 }
@@ -233,9 +234,11 @@ GridPoint EndOnRing(LandSketch& sketch, const PartPiece& piece, std::size_t edge
     }
     const SubEdge& subEdge = subEdges[best.value_or(0)];
     GridPoint point = ToGrid(bestPoint);
-    if (DistanceM(point, subEdge.mFrom) < GuToMetres(2)) {
+    // Within rounding of a point of the real ring, the street ends there, decided exactly.
+    constexpr auto kRoundingSquareGu = static_cast<std::uint64_t>(kRoundingGu * kRoundingGu);
+    if (SquaredLength(point, subEdge.mFrom) < kRoundingSquareGu) {
         point = subEdge.mFrom;
-    } else if (DistanceM(point, subEdge.mTo) < GuToMetres(2)) {
+    } else if (SquaredLength(point, subEdge.mTo) < kRoundingSquareGu) {
         point = subEdge.mTo;
     }
     sketch.Hold(subEdge.mOwner, point);
