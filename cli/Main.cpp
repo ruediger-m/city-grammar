@@ -85,7 +85,7 @@ std::filesystem::path PathOf(std::string_view utf8) {
 
 /// The word's Rank, or none when it isn't one of the words of the fact `rank`.
 std::optional<CityGrammar::Rank> RankOfWord(std::string_view word) {
-    const auto* found = std::ranges::find(kRankWords, word);
+    const auto found = std::ranges::find(kRankWords, word);
     if (found == kRankWords.end()) {
         return std::nullopt;
     }
