@@ -52,7 +52,7 @@ Direction DirectionBetween(const Direction& a, const Direction& b, double share)
 }
 
 // How long `points` are along `along`, in metres.
-double LengthAlong(std::span<const PointM> points, const Direction& along) noexcept {
+double LengthAlongM(std::span<const PointM> points, const Direction& along) noexcept {
     const Extent extent = ExtentAlong(points, along);
     return extent.mLargestM - extent.mLeastM;
 }
@@ -95,7 +95,7 @@ double MeanDepthM(std::span<const PointM> points, const Direction& along) noexce
 // and at least as deep on average as a row of `depths` may be.
 bool Fits(std::span<const PointM> points, const Direction& along, const RowDepths& depths) {
     return points.size() >= 3 &&
-           LengthAlong(points, along) >= kLeastPlainBlockLengthM + kRoundingM &&
+           LengthAlongM(points, along) >= kLeastPlainBlockLengthM + kRoundingM &&
            MeanDepthM(points, along) >= depths.mLeastM;
 }
 
@@ -144,7 +144,7 @@ Frame FrameOf(const StreetPiece& piece, const Direction& longSide, const SketchR
             frame.mTop = against;
         }
     }
-    const double alongM = LengthAlong(land.mPoints, longSide);
+    const double alongM = LengthAlongM(land.mPoints, longSide);
     for (std::size_t edge = 0; edge < count; ++edge) {
         if (piece.mHalfWidthGuOfEachEdge[edge].has_value()) {
             continue;
@@ -585,9 +585,9 @@ private:
                     continue;
                 }
                 const PointM point = ToMetres(mPiece.mOlderStreets[*older].mPoint);
-                const double offA = std::abs(Along(point, along) - lines[a].mAtM);
-                const double offB = std::abs(Along(point, along) - lines[b].mAtM);
-                if (offB < offA || (offB == offA && b < a)) {
+                const double offAM = std::abs(Along(point, along) - lines[a].mAtM);
+                const double offBM = std::abs(Along(point, along) - lines[b].mAtM);
+                if (offBM < offAM || (offBM == offAM && b < a)) {
                     lines[a].mOlder.reset();
                 }
             }
@@ -641,7 +641,7 @@ private:
     // Decided on the grid, so that it is exact.
     void JoinNearEnds(PieceStreets& streets) const {
         const std::int64_t joinGu = MetresToGu(kJoinEndsM);
-        const auto squared = static_cast<std::uint64_t>(joinGu * joinGu);
+        const auto joinSquareGu = static_cast<std::uint64_t>(joinGu * joinGu);
         for (const CrossStreet& lower : mCrossStreets) {
             for (const CrossStreet& upper : mCrossStreets) {
                 if (upper.mRow != lower.mRow + 1 || lower.mRow >= mRowStreets.size()) {
@@ -666,7 +666,7 @@ private:
                     shared = shared || endsThere(index);
                 }
                 if (top == bottom || shared || !inside(top) || !inside(bottom) ||
-                    !(SquaredLength(top, bottom) < squared)) {
+                    !(SquaredLength(top, bottom) < joinSquareGu)) {
                     continue;
                 }
                 upperLine.back() = top;
