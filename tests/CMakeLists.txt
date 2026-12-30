@@ -201,8 +201,6 @@ target_include_directories(
 )
 set_source_files_properties(
     unit/Settlement/ExampleSettlementsTest.cpp
-    unit/Settlement/HostQuestionsTest.cpp
-    unit/Settlement/HostSettlements.hpp
     PROPERTIES
         COMPILE_DEFINITIONS
             "TOML_HEADER_ONLY=0;TOML_EXCEPTIONS=0;TOML_ENABLE_FORMATTERS=0;TOML_MAX_NESTED_VALUES=32"
