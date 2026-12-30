@@ -805,7 +805,7 @@ TEST(Placement, KeepsNeighboursApartThatBothReachOverTheirSideByRounding) {
     }
 }
 
-TEST(Placement, PullsARectangleBackOnlyWhenItReachesMoreThan2GridUnitsBeyondItsLot) {
+TEST(Placement, PullsARectangleBackToItsLotWhereverItReachesBeyondIt) {
     const std::optional<RuleFile> file =
         WithPlacement("Lot = \"across from right { rest: Front | 2: Green }\"");
     ASSERT_TRUE(file.has_value());
@@ -823,10 +823,11 @@ TEST(Placement, PullsARectangleBackOnlyWhenItReachesMoreThan2GridUnitsBeyondItsL
         return MetresToGu(8.0) - std::ranges::max(outline, {}, &GridPoint::mEast).mEast;
     };
     EXPECT_EQ(pulledGu(0), 0);
-    EXPECT_EQ(pulledGu(2), 0);
-    // Pulled back until 1 grid unit is left.
-    EXPECT_EQ(pulledGu(3), 2);
-    EXPECT_EQ(pulledGu(4), 3);
+    // Pulled back all the way to the Lot's side at the back, however little it reaches beyond.
+    EXPECT_EQ(pulledGu(1), 1);
+    EXPECT_EQ(pulledGu(2), 2);
+    EXPECT_EQ(pulledGu(3), 3);
+    EXPECT_EQ(pulledGu(4), 4);
 }
 
 TEST(Placement, FitsACutThatIsTooLongByNoMoreThanRounding) {

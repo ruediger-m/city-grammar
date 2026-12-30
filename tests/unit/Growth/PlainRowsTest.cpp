@@ -850,11 +850,10 @@ TEST(PlainRows, GivesTheSameStreetsOnEverySystem) {
 
 // ---- Lots and buildings
 
-// The ticket asks that CheckLayout find no mistake here. It finds Footprints that overlap on two
-// of the pieces: the garages of two neighbouring Lots, back to back on a Lot line that runs at a
-// slant to the grid, overlap by a sliver about 3.5 grid units wide, more than kRoundingGu explains.
-// That comes from Placement, which this technique doesn't change, so the test only reports what
-// it finds, with the numbers that the ticket asks for, and none of them is checked.
+// The ticket asks that CheckLayout find no mistake here. The test reports the other numbers that
+// the ticket asks for, and none of them is checked. Before Placement pulled a rectangle back to its
+// Lot's edge, the garages of two neighbouring Lots on two of the pieces overlapped by a sliver
+// about 3.5 grid units wide along a Lot line at a slant to the grid.
 TEST(PlainRows, ReportsTheLotsAndBuildingsOfRandomPiecesOf2HectaresAndMore) {
     const RuleFile& file = StreetPieces::FileOf(StreetPieces::kContemporary);
     std::size_t pieces = 0;
@@ -874,7 +873,7 @@ TEST(PlainRows, ReportsTheLotsAndBuildingsOfRandomPiecesOf2HectaresAndMore) {
         ASSERT_NO_FATAL_FAILURE(AddLotsAndBuildings(layout, file, index, true));
         const std::vector<LayoutMistake> mistakes = CheckLayout(layout);
         for (const LayoutMistake& mistake : mistakes) {
-            std::printf("piece %zu: %s\n", index, Describe(mistake).c_str());
+            ADD_FAILURE() << Describe(mistake);
         }
         withMistakes += mistakes.empty() ? 0U : 1U;
         ++pieces;
