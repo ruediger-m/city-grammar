@@ -41,17 +41,12 @@ struct Frame {
     bool mFieldAbove = false;
 };
 
-// How far `point` lies left of `line`, in metres.
-double LeftOfLine(const SketchLine& line, const PointM& point) noexcept {
-    return (line.mAlong.mEast * (point.mNorthM - line.mThrough.mNorthM)) -
-           (line.mAlong.mNorth * (point.mEastM - line.mThrough.mEastM));
-}
-
 SketchLine Reversed(const SketchLine& line) noexcept {
     return {.mThrough = line.mThrough, .mAlong = Opposite(line.mAlong)};
 }
 
-Direction Between(const Direction& a, const Direction& b, double share) noexcept {
+// The direction `share` of the way from `a` to `b`, of length 1.
+Direction DirectionBetween(const Direction& a, const Direction& b, double share) noexcept {
     return Normalised(a.mEast + ((b.mEast - a.mEast) * share),
                       a.mNorth + ((b.mNorth - a.mNorth) * share));
 }
@@ -242,8 +237,8 @@ std::vector<EdgeOwner> EndOwners(const SketchRegion& region, const SketchLine& l
     std::vector<EdgeOwner> owners;
     const std::size_t count = region.mPoints.size();
     for (std::size_t i = 0; i < count; ++i) {
-        const bool aLeft = LeftOfLine(line, region.mPoints[i]) > 0.0;
-        const bool bLeft = LeftOfLine(line, region.mPoints[(i + 1) % count]) > 0.0;
+        const bool aLeft = SideOf(line, region.mPoints[i]) > 0.0;
+        const bool bLeft = SideOf(line, region.mPoints[(i + 1) % count]) > 0.0;
         if (aLeft != bLeft) {
             owners.push_back(region.mOwners[i]);
         }
@@ -309,7 +304,7 @@ public:
         for (std::size_t row = 0; row < rows.size(); ++row) {
             LayOutCrossStreets(rows[row], row);
             laidOut.push_back({.mLandM = rows[row].mLand.mPoints,
-                               .mAlong = Between(rows[row].mBelow, rows[row].mAbove, 0.5),
+                               .mAlong = DirectionBetween(rows[row].mBelow, rows[row].mAbove, 0.5),
                                .mIsField = rows[row].mIsField});
         }
         PieceStreets streets = mSketch.Finish();
@@ -357,14 +352,13 @@ private:
             const PointM& a = land.mPoints[i];
             const PointM& b = land.mPoints[(i + 1) % count];
             const SketchLine across{.mThrough = centroid, .mAlong = normal};
-            const double sideA = LeftOfLine(across, a);
-            const double sideB = LeftOfLine(across, b);
+            const double sideA = SideOf(across, a);
+            const double sideB = SideOf(across, b);
             if ((sideA > 0.0) == (sideB > 0.0) || sideA == sideB) {
                 continue;
             }
             const double share = sideA / (sideA - sideB);
-            const PointM crossing{.mEastM = a.mEastM + ((b.mEastM - a.mEastM) * share),
-                                  .mNorthM = a.mNorthM + ((b.mNorthM - a.mNorthM) * share)};
+            const PointM crossing = Between(a, b, share);
             const double atM = Along(crossing, normal) - Along(centroid, normal);
             enterM = enterM.has_value() ? std::min(*enterM, atM) : atM;
             leaveM = leaveM.has_value() ? std::max(*leaveM, atM) : atM;
@@ -399,8 +393,9 @@ private:
             for (std::size_t row = 0; row + 1 < rows; ++row) {
                 atM += (*depths)[row] + (row > 0 ? mValues.mStreetM : 0.0);
                 const double centreM = atM + halfM;
-                lines.push_back({.mThrough = Moved(bottom, normal, centreM),
-                                 .mAlong = Between(frame.mBottom, frame.mTop, centreM / depthM)});
+                lines.push_back(
+                    {.mThrough = Moved(bottom, normal, centreM),
+                     .mAlong = DirectionBetween(frame.mBottom, frame.mTop, centreM / depthM)});
             }
             // Every row, cut from the land, keeps to its depths, and whether its Blocks at both
             // ends are deep enough too.
@@ -414,7 +409,7 @@ private:
                     last ? rest : KeepLeft(rest, Reversed(lines[row]), halfM, landOwner);
                 const Direction above = last ? frame.mTop : lines[row].mAlong;
                 const bool isField = (row == 0 && frame.mFieldBelow) || (last && frame.mFieldAbove);
-                const Direction rowAlong = Between(below, above, 0.5);
+                const Direction rowAlong = DirectionBetween(below, above, 0.5);
                 const RowDepths rowDepths = isField ? kFieldRow : kFullRow;
                 keeps = KeepsDepths(under.mPoints, rowAlong, rowDepths);
                 endsKeep = endsKeep && keeps && EndBlocksFit(under.mPoints, rowAlong, rowDepths);
@@ -451,7 +446,7 @@ private:
         for (std::size_t i = 0; i < mPiece.mOlderStreets.size(); ++i) {
             const OlderStreetEnd& older = mPiece.mOlderStreets[i];
             const PointM point = ToMetres(older.mPoint);
-            const double offM = std::abs(LeftOfLine(line, point));
+            const double offM = std::abs(SideOf(line, point));
             if (!mOlderUsed[i] && std::abs(Dot(older.mArriving, normal)) < kGoesOnDot &&
                 offM < nearestM && (region == nullptr || OnPieceEdge(*region, point))) {
                 nearestM = offM;
@@ -482,7 +477,7 @@ private:
                                  KeepLeft(rest, line, halfM, landOwner));
             };
             const auto rowAlong = [&](const SketchLine& line) {
-                return Between(below, line.mAlong, 0.5);
+                return DirectionBetween(below, line.mAlong, 0.5);
             };
             SketchLine line = planned[number];
             std::optional<std::size_t> older =
@@ -496,8 +491,8 @@ private:
                     nextIsLast ? over
                                : KeepLeft(over, Reversed(planned[number + 1]), halfM, landOwner);
                 const Direction nextAlong =
-                    nextIsLast ? Between(moved.mAlong, frame.mTop, 0.5)
-                               : Between(moved.mAlong, planned[number + 1].mAlong, 0.5);
+                    nextIsLast ? DirectionBetween(moved.mAlong, frame.mTop, 0.5)
+                               : DirectionBetween(moved.mAlong, planned[number + 1].mAlong, 0.5);
                 if (KeepsDepths(under.mPoints, rowAlong(moved), depthsOf(first, false)) &&
                     KeepsDepths(next.mPoints, nextAlong, depthsOf(false, nextIsLast))) {
                     line = moved;
@@ -508,7 +503,7 @@ private:
             auto [under, over] = split(line);
             if (std::ranges::find(mLeftOut.mRowStreets, number) != mLeftOut.mRowStreets.end() ||
                 !Fits(under.mPoints, rowAlong(line), depthsOf(first, false)) ||
-                !Fits(over.mPoints, Between(line.mAlong, frame.mTop, 0.5),
+                !Fits(over.mPoints, DirectionBetween(line.mAlong, frame.mTop, 0.5),
                       depthsOf(false, nextIsLast))) {
                 continue;
             }
@@ -548,7 +543,7 @@ private:
     }
 
     void LayOutCrossStreets(const Row& row, std::size_t order) {
-        const Direction along = Between(row.mBelow, row.mAbove, 0.5);
+        const Direction along = DirectionBetween(row.mBelow, row.mAbove, 0.5);
         const RowDepths depths = row.mIsField ? kFieldRow : kFullRow;
         const Extent extent = ExtentAlong(row.mLand.mPoints, along);
         const double lengthM = extent.mLargestM - extent.mLeastM;

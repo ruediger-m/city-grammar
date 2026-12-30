@@ -230,6 +230,12 @@ private:
     std::vector<SketchEdgePoint> mEdgePoints;
 };
 
+/// How far `point` lies left of `line`, as seen along it, in metres: below 0 on its right.
+[[nodiscard]] double SideOf(const SketchLine& line, const PointM& point) noexcept;
+
+/// The point `share` of the way from `a` to `b`: `a` at 0, `b` at 1.
+[[nodiscard]] PointM Between(const PointM& a, const PointM& b, double share) noexcept;
+
 /// The part of `region` at least `offsetM` metres left of `line`, as seen along it; the new edge
 /// it gets there is owned by `owner`. Empty when less than a ring is left.
 [[nodiscard]] SketchRegion KeepLeft(const SketchRegion& region, const SketchLine& line,

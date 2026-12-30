@@ -42,17 +42,6 @@ double Cross(const PointM& from, const PointM& a, const PointM& b) noexcept {
            ((a.mNorthM - from.mNorthM) * (b.mEastM - from.mEastM));
 }
 
-// How far `point` lies left of `line`, in metres.
-double SideOf(const SketchLine& line, const PointM& point) noexcept {
-    return (line.mAlong.mEast * (point.mNorthM - line.mThrough.mNorthM)) -
-           (line.mAlong.mNorth * (point.mEastM - line.mThrough.mEastM));
-}
-
-PointM Between(const PointM& a, const PointM& b, double share) noexcept {
-    return {.mEastM = a.mEastM + ((b.mEastM - a.mEastM) * share),
-            .mNorthM = a.mNorthM + ((b.mNorthM - a.mNorthM) * share)};
-}
-
 // Where `line` crosses `other`; none when they run parallel.
 std::optional<PointM> Crossing(const SketchLine& line, const SketchLine& other) noexcept {
     const double across =
@@ -76,6 +65,16 @@ void DropRepeated(std::vector<PointM>& points, std::vector<EdgeOwner>& owners) {
 }
 
 } // namespace
+
+double SideOf(const SketchLine& line, const PointM& point) noexcept {
+    return (line.mAlong.mEast * (point.mNorthM - line.mThrough.mNorthM)) -
+           (line.mAlong.mNorth * (point.mEastM - line.mThrough.mEastM));
+}
+
+PointM Between(const PointM& a, const PointM& b, double share) noexcept {
+    return {.mEastM = a.mEastM + ((b.mEastM - a.mEastM) * share),
+            .mNorthM = a.mNorthM + ((b.mNorthM - a.mNorthM) * share)};
+}
 
 SketchRegion KeepLeft(const SketchRegion& region, const SketchLine& line, double offsetM,
                       const EdgeOwner& owner) {
