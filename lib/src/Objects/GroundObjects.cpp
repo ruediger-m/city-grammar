@@ -1,0 +1,519 @@
+#include "Objects/GroundObjects.hpp"
+
+#include "Basics/Assert.hpp"
+#include "Basics/Logging.hpp"
+#include "Basics/RunTasks.hpp"
+#include "Facades/FaceMesh.hpp"
+#include "Geometry/Bounds.hpp"
+#include "Geometry/Clipper.hpp"
+#include "Ground/FlatArea.hpp"
+#include "Ground/GroundMesh.hpp"
+#include "Layout/StreetLand.hpp"
+#include "Rules/Colours.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <numeric>
+#include <optional>
+#include <string_view>
+#include <utility>
+
+namespace CityGrammar::Detail {
+
+namespace {
+
+// The index of the colour called `name` in Colours(), which has it.
+std::size_t ColourIndex(std::string_view name) noexcept {
+    const std::optional<std::size_t> index = FindColour(name);
+    CITY_GRAMMAR_ASSERT(index.has_value(), "a colour of the ground is missing");
+    return index.value_or(0);
+}
+
+// ---------- The walls on open land ----------
+
+// A point or a direction on the ground, in metres east and north.
+struct Flat {
+    double mEast = 0.0;
+    double mNorth = 0.0;
+};
+
+Flat Plus(const Flat& a, const Flat& b) noexcept {
+    return {.mEast = a.mEast + b.mEast, .mNorth = a.mNorth + b.mNorth};
+}
+
+Flat Minus(const Flat& a, const Flat& b) noexcept {
+    return {.mEast = a.mEast - b.mEast, .mNorth = a.mNorth - b.mNorth};
+}
+
+Flat Times(const Flat& a, double factor) noexcept {
+    return {.mEast = a.mEast * factor, .mNorth = a.mNorth * factor};
+}
+
+// A piece of a wall's line that is mitred at each of its inner points, and at every point when it
+// is a loop.
+struct WallRun {
+    std::vector<Flat> mPoints;
+    // Whether its last point joins its first. Then it has no ends.
+    bool mLoop = false;
+    // Whether its first or last end reaches half the thickness beyond its point, where the line
+    // goes on in another piece.
+    bool mSquareStart = false;
+    bool mSquareEnd = false;
+};
+
+// One segment of a wall's line: its direction of unit length, its left normal and its length.
+struct Segment {
+    Flat mDirection;
+    Flat mLeft;
+    double mLengthM = 0.0;
+};
+
+Segment SegmentOf(const Flat& from, const Flat& to) noexcept {
+    const Flat along = Minus(to, from);
+    const double lengthM = std::sqrt((along.mEast * along.mEast) + (along.mNorth * along.mNorth));
+    const Flat direction = Times(along, 1.0 / lengthM);
+    return {.mDirection = direction,
+            .mLeft = {.mEast = -direction.mNorth, .mNorth = direction.mEast},
+            .mLengthM = lengthM};
+}
+
+// The point of the wall's left side at a mitred point between segments `before` and `after`,
+// relative to the point; the right side's is the same the other way round.
+Flat MitreOf(const Segment& before, const Segment& after) noexcept {
+    const double cosine = (before.mDirection.mEast * after.mDirection.mEast) +
+                          (before.mDirection.mNorth * after.mDirection.mNorth);
+    return Times(Plus(before.mLeft, after.mLeft), (kWallThickM / 2.0) / (1.0 + cosine));
+}
+
+// How far the mitre between `before` and `after` reaches along each of them from their point, in
+// metres, or nothing when the turn is too sharp to mitre.
+std::optional<double> MitreReachM(const Segment& before, const Segment& after) noexcept {
+    const double cosine = (before.mDirection.mEast * after.mDirection.mEast) +
+                          (before.mDirection.mNorth * after.mDirection.mNorth);
+    if (cosine < kLeastMitreCosine) {
+        return std::nullopt;
+    }
+    const double sine = (before.mDirection.mEast * after.mDirection.mNorth) -
+                        (before.mDirection.mNorth * after.mDirection.mEast);
+    return (kWallThickM / 2.0) * std::abs(sine) / (1.0 + cosine);
+}
+
+// The pieces of the line `points`, in metres, each mitred at its inner points.
+std::vector<WallRun> RunsOf(std::vector<Flat> points, bool loop) {
+    const std::size_t pointCount = points.size();
+    const std::size_t segmentCount = loop ? pointCount : pointCount - 1;
+    std::vector<Segment> segments;
+    segments.reserve(segmentCount);
+    for (std::size_t i = 0; i < segmentCount; ++i) {
+        segments.push_back(SegmentOf(points[i], points[(i + 1) % pointCount]));
+    }
+    // Which points are mitred, in order: each where the turn allows it and the mitre leaves room
+    // on both segments, with what the mitres decided before reach along them.
+    std::vector<bool> mitred(pointCount, false);
+    std::vector<double> startReachM(segmentCount, 0.0);
+    std::vector<double> endReachM(segmentCount, 0.0);
+    for (std::size_t point = loop ? 0 : 1; point < (loop ? pointCount : pointCount - 1); ++point) {
+        const std::size_t before = (point + segmentCount - 1) % segmentCount;
+        const std::size_t after = point % segmentCount;
+        const std::optional<double> reachM = MitreReachM(segments[before], segments[after]);
+        if (reachM.has_value() && startReachM[before] + *reachM <= segments[before].mLengthM &&
+            *reachM + endReachM[after] <= segments[after].mLengthM) {
+            mitred[point] = true;
+            endReachM[before] = *reachM;
+            startReachM[after] = *reachM;
+        }
+    }
+
+    std::vector<WallRun> runs;
+    if (loop) {
+        const auto split = std::ranges::find(mitred, false);
+        if (split == mitred.end()) {
+            runs.push_back({.mPoints = std::move(points), .mLoop = true});
+            return runs;
+        }
+        // Begin at the first point that isn't mitred, and end there again.
+        std::ranges::rotate(points, points.begin() + (split - mitred.begin()));
+        std::rotate(mitred.begin(), split, mitred.end());
+        points.push_back(points.front());
+        mitred.push_back(false);
+    }
+    WallRun run{.mPoints = {points.front()}, .mSquareStart = loop};
+    for (std::size_t i = 1; i < points.size(); ++i) {
+        run.mPoints.push_back(points[i]);
+        if (i + 1 < points.size() && !mitred[i]) {
+            run.mSquareEnd = true;
+            runs.push_back(std::move(run));
+            run = WallRun{.mPoints = {points[i]}, .mSquareStart = true};
+        }
+    }
+    run.mSquareEnd = loop;
+    runs.push_back(std::move(run));
+    return runs;
+}
+
+// A point of a wall at `upM`, as a mesh has it: x to the east, y up and z to the south.
+std::array<float, 3> PositionOf(const Flat& point, double upM) noexcept {
+    return {static_cast<float>(point.mEast), static_cast<float>(upM),
+            static_cast<float>(-point.mNorth)};
+}
+
+// A normal that lies flat, pointing along `direction`.
+std::array<float, 3> NormalOf(const Flat& direction) noexcept {
+    return {static_cast<float>(direction.mEast), 0.0F, static_cast<float>(-direction.mNorth)};
+}
+
+// Adds the faces of `run` to `faces`: its two sides and its top for each segment, and its ends.
+void AddFacesOf(const WallRun& run, std::size_t colour, std::vector<MeshFace>& faces) {
+    const std::size_t pointCount = run.mPoints.size();
+    const std::size_t segmentCount = run.mLoop ? pointCount : pointCount - 1;
+    std::vector<Segment> segments;
+    segments.reserve(segmentCount);
+    for (std::size_t i = 0; i < segmentCount; ++i) {
+        segments.push_back(SegmentOf(run.mPoints[i], run.mPoints[(i + 1) % pointCount]));
+    }
+    // The wall's left and right sides at each point.
+    std::vector<Flat> left(pointCount);
+    std::vector<Flat> right(pointCount);
+    for (std::size_t i = 0; i < pointCount; ++i) {
+        Flat offset;
+        Flat point = run.mPoints[i];
+        if (run.mLoop || (i > 0 && i + 1 < pointCount)) {
+            offset = MitreOf(segments[(i + segmentCount - 1) % segmentCount],
+                             segments[i % segmentCount]);
+        } else if (i == 0) {
+            offset = Times(segments.front().mLeft, kWallThickM / 2.0);
+            if (run.mSquareStart) {
+                point = Minus(point, Times(segments.front().mDirection, kWallThickM / 2.0));
+            }
+        } else {
+            offset = Times(segments.back().mLeft, kWallThickM / 2.0);
+            if (run.mSquareEnd) {
+                point = Plus(point, Times(segments.back().mDirection, kWallThickM / 2.0));
+            }
+        }
+        left[i] = Plus(point, offset);
+        right[i] = Minus(point, offset);
+    }
+    const auto low = [](const Flat& point) {
+        return PositionOf(point, -kWallDeepM);
+    };
+    const auto high = [](const Flat& point) {
+        return PositionOf(point, kWallHighM);
+    };
+    const std::array<float, 3> up{0.0F, 1.0F, 0.0F};
+    for (std::size_t i = 0; i < segmentCount; ++i) {
+        const std::size_t next = (i + 1) % pointCount;
+        const Flat& leftNormal = segments[i].mLeft;
+        faces.push_back(
+            {.mColour = colour,
+             .mPositions = {low(left[i]), high(left[i]), high(left[next]), low(left[next])},
+             .mNormal = NormalOf(leftNormal)});
+        faces.push_back(
+            {.mColour = colour,
+             .mPositions = {low(right[i]), low(right[next]), high(right[next]), high(right[i])},
+             .mNormal = NormalOf(Times(leftNormal, -1.0))});
+        faces.push_back(
+            {.mColour = colour,
+             .mPositions = {high(left[i]), high(right[i]), high(right[next]), high(left[next])},
+             .mNormal = up});
+    }
+    if (!run.mLoop) {
+        faces.push_back({.mColour = colour,
+                         .mPositions = {low(right.front()), high(right.front()), high(left.front()),
+                                        low(left.front())},
+                         .mNormal = NormalOf(Times(segments.front().mDirection, -1.0))});
+        faces.push_back({.mColour = colour,
+                         .mPositions = {low(left.back()), high(left.back()), high(right.back()),
+                                        low(right.back())},
+                         .mNormal = NormalOf(segments.back().mDirection)});
+    }
+}
+
+// ---------- The ground ----------
+
+// One flat area of the ground: its rings, its height and its colour.
+struct GroundArea {
+    std::span<const Ring> mArea;
+    double mUpM = 0.0;
+    std::size_t mColour = 0;
+};
+
+// The colours of the ground, as indices in Colours().
+struct GroundColours {
+    std::size_t mField = ColourIndex("field");
+    std::size_t mLand = ColourIndex("land");
+    std::size_t mStreet = ColourIndex("street");
+    std::size_t mGarden = ColourIndex("garden");
+    std::size_t mPark = ColourIndex("park");
+    std::size_t mCourtyard = ColourIndex("courtyard");
+    std::size_t mSquare = ColourIndex("square");
+    std::size_t mWater = ColourIndex("water");
+    std::size_t mPath = ColourIndex("path");
+};
+
+std::size_t ColourOf(const Block& block, const GroundColours& colours) noexcept {
+    if (!block.mAmenity.has_value()) {
+        return colours.mLand;
+    }
+    switch (*block.mAmenity) {
+    case AmenityKind::Green:
+    case AmenityKind::Park:
+    case AmenityKind::Cemetery:
+    case AmenityKind::Church:
+    case AmenityKind::RainBasin:
+        return colours.mPark;
+    case AmenityKind::Playground:
+        return colours.mPath;
+    case AmenityKind::MarketSquare:
+    case AmenityKind::TownHall:
+    case AmenityKind::Square:
+    case AmenityKind::School:
+    case AmenityKind::Kindergarten:
+    case AmenityKind::MarketHall:
+    case AmenityKind::Court:
+    case AmenityKind::Station:
+        return colours.mSquare;
+    }
+    return colours.mSquare;
+}
+
+std::size_t ColourOf(const Layout& layout, const OpenLand& land,
+                     const GroundColours& colours) noexcept {
+    switch (land.mKind) {
+    case OpenLandKind::Green: {
+        const bool blockAmenity = layout.mBlocks[land.mBlock].mAmenity.has_value();
+        const bool lotAmenity =
+            land.mLot.has_value() && layout.mLots[*land.mLot].mAmenity.has_value();
+        return blockAmenity || lotAmenity ? colours.mPark : colours.mGarden;
+    }
+    case OpenLandKind::Garden:
+        return colours.mGarden;
+    case OpenLandKind::Courtyard:
+        return colours.mCourtyard;
+    case OpenLandKind::Playground:
+        return colours.mPath;
+    case OpenLandKind::Square:
+        return colours.mSquare;
+    }
+    return colours.mGarden;
+}
+
+// The land that the footpaths cover, each widened by its half width, joined; nothing when Clipper2
+// fails.
+std::optional<std::vector<Rings>> FootpathLand(std::span<const Footpath> footpaths) noexcept {
+    Rings widened;
+    for (const Footpath& footpath : footpaths) {
+        std::optional<Rings> land =
+            WidenPaths(std::span(&footpath.mCentreLine, 1), footpath.mHalfWidthGu,
+                       OffsetJoin::Mitre, PathCap::Butt);
+        if (!land.has_value()) {
+            return std::nullopt;
+        }
+        std::ranges::move(*land, std::back_inserter(widened));
+    }
+    return BooleanAreas(BooleanOperation::Union, widened, {});
+}
+
+// The land of the streets, each piece by itself; nothing when Clipper2 fails.
+std::optional<std::vector<Rings>> StreetPieces(std::span<const Street> streets) noexcept {
+    const std::optional<Rings> land = StreetLand(streets);
+    if (!land.has_value()) {
+        return std::nullopt;
+    }
+    return BooleanAreas(BooleanOperation::Union, *land, {});
+}
+
+// The fields: the rectangle round the Districts and `streets`, kFieldsBeyondM larger on each side,
+// or none without either.
+std::optional<Ring> FieldsOf(const Layout& layout, std::span<const Rings> streets) {
+    std::vector<GridPoint> points;
+    for (const District& district : layout.mDistricts) {
+        for (const Ring& ring : district.mOutline) {
+            points.insert(points.end(), ring.begin(), ring.end());
+        }
+    }
+    for (const Rings& piece : streets) {
+        for (const Ring& ring : piece) {
+            points.insert(points.end(), ring.begin(), ring.end());
+        }
+    }
+    if (points.empty()) {
+        return std::nullopt;
+    }
+    const Bounds bounds = Grown(BoundsOf(points), MetresToGu(kFieldsBeyondM));
+    return Ring{{.mEast = bounds.mWest, .mNorth = bounds.mSouth},
+                {.mEast = bounds.mEast, .mNorth = bounds.mSouth},
+                {.mEast = bounds.mEast, .mNorth = bounds.mNorth},
+                {.mEast = bounds.mWest, .mNorth = bounds.mNorth}};
+}
+
+// Adds `mesh` to `ground`, in the part of `colour`, which is its last part or follows it.
+void AddTo(FacadeMesh& ground, const GroundMesh& mesh, std::size_t colour) {
+    if (ground.mParts.empty() || ground.mParts.back().mColour != colour) {
+        ground.mParts.push_back(FacadePart{.mColour = colour,
+                                           .mFirstPoint = ground.mPoints.size(),
+                                           .mFirstTriangle = ground.mTriangles.size()});
+    }
+    FacadePart& part = ground.mParts.back();
+    const auto first = static_cast<std::uint32_t>(ground.mPoints.size());
+    ground.mPoints.insert(ground.mPoints.end(), mesh.mPoints.begin(), mesh.mPoints.end());
+    for (std::array<std::uint32_t, 3> triangle : mesh.mTriangles) {
+        for (std::uint32_t& index : triangle) {
+            index += first;
+        }
+        ground.mTriangles.push_back(triangle);
+    }
+    part.mPointCount += mesh.mPoints.size();
+    part.mTriangleCount += mesh.mTriangles.size();
+}
+
+// A tree model as a mesh of two parts: its crown in `crownColour`, then its trunk.
+FacadeMesh TreeModelOf(TreeModel model, std::size_t crownColour, std::size_t trunkColour) {
+    const TreeMesh tree = MakeTreeMesh(model);
+    FacadeMesh mesh;
+    AddTo(mesh, tree.mCrown, crownColour);
+    AddTo(mesh, tree.mTrunk, trunkColour);
+    return mesh;
+}
+
+} // namespace
+
+FacadeMesh MakeWallMesh(std::span<const Path> lines, const GridPoint& zero) {
+    const std::size_t colour = ColourIndex("plinth");
+    std::vector<MeshFace> faces;
+    for (const Path& line : lines) {
+        Path points;
+        for (const GridPoint& point : line) {
+            if (points.empty() || points.back() != point) {
+                points.push_back(point);
+            }
+        }
+        const bool loop = points.size() >= 4 && points.front() == points.back();
+        if (loop) {
+            points.pop_back();
+        }
+        if (points.size() < 2) {
+            continue;
+        }
+        std::vector<Flat> flat;
+        flat.reserve(points.size());
+        for (const GridPoint& point : points) {
+            flat.push_back({.mEast = GuToMetres(point.mEast - zero.mEast),
+                            .mNorth = GuToMetres(point.mNorth - zero.mNorth)});
+        }
+        for (const WallRun& run : RunsOf(std::move(flat), loop)) {
+            AddFacesOf(run, colour, faces);
+        }
+    }
+    return MeshOf(std::move(faces));
+}
+
+GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor,
+                                LogSink* logSink) noexcept {
+    const GroundColours colours;
+    GroundObjects objects{.mZero = layout.mCentre};
+
+    std::vector<Rings> streets;
+    if (!layout.mStreets.empty()) {
+        if (std::optional<std::vector<Rings>> pieces = StreetPieces(layout.mStreets)) {
+            streets = std::move(*pieces);
+        } else {
+            Log(logSink, LogLevel::Error, LogSource::Settlement,
+                "The land of {} streets could not be worked out, so the ground leaves it out.",
+                layout.mStreets.size());
+        }
+    }
+    std::vector<Rings> footpaths;
+    if (!layout.mFootpaths.empty()) {
+        if (std::optional<std::vector<Rings>> land = FootpathLand(layout.mFootpaths)) {
+            footpaths = std::move(*land);
+        } else {
+            Log(logSink, LogLevel::Error, LogSource::Settlement,
+                "The land of {} footpaths could not be worked out, so the ground leaves it out.",
+                layout.mFootpaths.size());
+        }
+    }
+    const std::optional<Ring> fields = FieldsOf(layout, streets);
+
+    // Every flat area, from the bottom layer up, each layer in the order of the Layout.
+    std::vector<GroundArea> areas;
+    if (fields.has_value()) {
+        areas.push_back(
+            {.mArea = std::span(&*fields, 1), .mUpM = kFieldsUpM, .mColour = colours.mField});
+    }
+    for (const District& district : layout.mDistricts) {
+        areas.push_back(
+            {.mArea = district.mOutline, .mUpM = kDistrictsUpM, .mColour = colours.mLand});
+    }
+    for (const Rings& piece : streets) {
+        areas.push_back({.mArea = piece, .mUpM = kStreetsUpM, .mColour = colours.mStreet});
+    }
+    for (const Block& block : layout.mBlocks) {
+        areas.push_back(
+            {.mArea = block.mArea, .mUpM = kBlocksUpM, .mColour = ColourOf(block, colours)});
+    }
+    for (const OpenLand& land : layout.mOpenLand) {
+        areas.push_back({.mArea = land.mArea,
+                         .mUpM = kOpenLandUpM,
+                         .mColour = ColourOf(layout, land, colours)});
+    }
+    for (const Rings& water : layout.mWater) {
+        areas.push_back({.mArea = water, .mUpM = kOpenLandUpM, .mColour = colours.mWater});
+    }
+    for (const Rings& piece : footpaths) {
+        areas.push_back({.mArea = piece, .mUpM = kFootpathsUpM, .mColour = colours.mPath});
+    }
+    std::erase_if(areas, [](const GroundArea& area) { return area.mArea.empty(); });
+
+    std::vector<std::optional<GroundMesh>> meshes(areas.size());
+    RunTasks(executor, areas.size(), [&](std::size_t task) {
+        const GroundArea& area = areas[task];
+        meshes[task] = MakeFlatAreaMesh(area.mArea, area.mUpM, layout.mCentre);
+    });
+
+    // One part for each colour, in the order of Colours(), and within it the order of the areas.
+    std::vector<std::size_t> order(areas.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::ranges::stable_sort(order, {}, [&](std::size_t i) { return areas[i].mColour; });
+    std::size_t leftOut = 0;
+    for (const std::size_t i : order) {
+        if (const std::optional<GroundMesh>& mesh = meshes[i]; mesh.has_value()) {
+            AddTo(objects.mGround, *mesh, areas[i].mColour);
+        } else {
+            ++leftOut;
+        }
+    }
+    if (leftOut > 0) {
+        Log(logSink, LogLevel::Warning, LogSource::Settlement,
+            "{} of {} flat areas of the ground could not be cut into triangles, so they are left "
+            "out.",
+            leftOut, areas.size());
+    }
+
+    std::vector<Path> wallLines;
+    wallLines.reserve(layout.mWalls.size());
+    for (const WallLine& wall : layout.mWalls) {
+        wallLines.push_back(wall.mLine);
+    }
+    objects.mWalls = MakeWallMesh(wallLines, layout.mCentre);
+
+    if (!layout.mTrees.empty()) {
+        const std::size_t trunk = ColourIndex("trunk");
+        objects.mTreeModels = {TreeModelOf(TreeModel::Light, ColourIndex("light_leaves"), trunk),
+                               TreeModelOf(TreeModel::Dark, ColourIndex("dark_leaves"), trunk)};
+    }
+    objects.mTrees.reserve(layout.mTrees.size());
+    for (const Tree& tree : layout.mTrees) {
+        objects.mTrees.push_back(
+            {.mPositionM = {GuToMetres(tree.mPlace.mEast - layout.mCentre.mEast), 0.0,
+                            -GuToMetres(tree.mPlace.mNorth - layout.mCentre.mNorth)},
+             .mSize = GuToMetres(tree.mCrownRadiusGu),
+             .mModel = tree.mModel});
+    }
+    return objects;
+}
+
+} // namespace CityGrammar::Detail

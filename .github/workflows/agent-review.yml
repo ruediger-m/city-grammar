@@ -89,7 +89,8 @@ jobs:
   review:
     if: github.event.label.name == 'agent:review'
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    # As in agent-implement.yml: every commit of a fix takes about 10, as its hook runs every check.
+    timeout-minutes: 120
 
     env:
       GH_REPO: ${{ github.repository }}

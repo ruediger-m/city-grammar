@@ -155,8 +155,7 @@ Result<void> PlaceDistrict(Layout& layout, std::uint32_t district, std::span<con
                                                         "Rule File describes",
                                                         district, theDistrict.mEra)});
     }
-    if (std::ranges::find(file->mDistrictKinds, theDistrict.mDistrictKind, &DistrictKind::mName) ==
-        file->mDistrictKinds.end()) {
+    if (DistrictKindNamed(*file, theDistrict.mDistrictKind) == nullptr) {
         return Unexpected(
             Error{.mCode = ErrorCode::OutOfRange,
                   .mMessage = std::format("District {} is of the District Kind {}, which the Rule "

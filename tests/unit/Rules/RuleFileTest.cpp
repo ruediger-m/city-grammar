@@ -29,6 +29,8 @@ using CityGrammar::Detail::Colours;
 using CityGrammar::Detail::ConditionKind;
 using CityGrammar::Detail::CutDirection;
 using CityGrammar::Detail::DistrictKind;
+using CityGrammar::Detail::DistrictKindIndex;
+using CityGrammar::Detail::DistrictKindNamed;
 using CityGrammar::Detail::MainBuildingsPer;
 using CityGrammar::Detail::NameKind;
 using CityGrammar::Detail::ReadRuleFile;
@@ -684,6 +686,26 @@ TEST(RuleFile, RejectsAChoicePerBuildingInAValueOfLots) {
     const std::string calculation = Replace(kSmall, "width = 16", "width = \"height * 8\"");
     ExpectAccepted(calculation);
     ExpectAccepted(Replace(kSmall, "width = 16", "width = \"side\""));
+}
+
+TEST(RuleFile, FindsADistrictKindByItsName) {
+    RuleFile file;
+    file.mDistrictKinds.push_back(DistrictKind{.mName = "town"});
+    file.mDistrictKinds.push_back(DistrictKind{.mName = "suburb"});
+    const DistrictKind* suburb = DistrictKindNamed(file, "suburb");
+    ASSERT_NE(suburb, nullptr);
+    EXPECT_EQ(suburb, &file.mDistrictKinds[1]);
+    EXPECT_EQ(DistrictKindIndex(file, *suburb), 1U);
+    EXPECT_EQ(DistrictKindNamed(file, "town"), &file.mDistrictKinds[0]);
+    EXPECT_EQ(DistrictKindIndex(file, file.mDistrictKinds[0]), 0U);
+}
+
+TEST(RuleFile, FindsNoDistrictKindForANameItLacks) {
+    RuleFile file;
+    EXPECT_EQ(DistrictKindNamed(file, "town"), nullptr);
+    file.mDistrictKinds.push_back(DistrictKind{.mName = "town"});
+    EXPECT_EQ(DistrictKindNamed(file, "Town"), nullptr);
+    EXPECT_EQ(DistrictKindNamed(file, ""), nullptr);
 }
 
 TEST(RuleFile, KeepsOnlyAWordThatIsNoKnownNameAsAPlainWord) {

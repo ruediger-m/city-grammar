@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -164,6 +165,61 @@ FacadeMesh WallsOf(double outM, double bottomM = 0.0) {
     return Box(-4.0 - outM, -3.0 - outM, 4.0 + outM, 3.0 + outM, bottomM, 3.0);
 }
 
+// A Footprint with a right-angled corner at the grid's origin, between an edge from the north-east
+// and one to the south-south-east, with an edge of `tinyGu` east between them, onto which the
+// outline turns back by 162°, as the only one of a Layout. That edge is a shared wall with
+// `sharedTiny`.
+Layout TinyEdgeFootprint(std::int64_t tinyGu = 1, bool sharedTiny = false) {
+    Layout layout;
+    Footprint footprint;
+    const std::int64_t tiny = tinyGu;
+    footprint.mOutline = {{.mEast = 0, .mNorth = 0},
+                          {.mEast = tiny, .mNorth = 0},
+                          {.mEast = tiny + MetresToGu(3.0), .mNorth = MetresToGu(-9.0)},
+                          {.mEast = tiny + MetresToGu(15.0), .mNorth = MetresToGu(-5.0)},
+                          {.mEast = tiny + MetresToGu(12.0), .mNorth = MetresToGu(4.0)}};
+    footprint.mSharedWalls.assign(5, false);
+    footprint.mSharedWalls[0] = sharedTiny;
+    layout.mFootprints.push_back(footprint);
+    return layout;
+}
+
+// The object of the Footprint of TinyEdgeFootprint with strips of eaves 0.35 m wide, 5 m up,
+// along its two long edges at the corner: they meet with `meet`, else each ends straight out of
+// its edge at the corner. Its zero point is the grid's origin and its front looks south, so that
+// the mesh is neither moved nor turned.
+BuildingObject EavesAtTinyEdge(bool meet) {
+    const double root = std::sqrt(10.0);
+    const double widthM = 0.35;
+    const double upM = 5.0;
+    // East and north, out of the edge from the north-east, and out of the one to the
+    // south-south-east.
+    const std::array<double, 2> outFirst{-widthM / root, 3.0 * widthM / root};
+    const std::array<double, 2> outSecond{-3.0 * widthM / root, -widthM / root};
+    const auto at = [&](double east, double north) {
+        return Space{east, upM, -north};
+    };
+    const Space mitre = at(outFirst[0] + outSecond[0], outFirst[1] + outSecond[1]);
+    FacadeMesh mesh;
+    AddFace(mesh,
+            {at(12.0, 4.0), at(12.0 + outFirst[0], 4.0 + outFirst[1]),
+             meet ? mitre : at(outFirst[0], outFirst[1]), at(0.0, 0.0)},
+            {0.0, 1.0, 0.0});
+    AddFace(mesh,
+            {at(0.0, 0.0), meet ? mitre : at(outSecond[0], outSecond[1]),
+             at(3.0 + outSecond[0], -9.0 + outSecond[1]), at(3.0, -9.0)},
+            {0.0, 1.0, 0.0});
+    mesh.mParts.push_back({.mColour = 0,
+                           .mFirstPoint = 0,
+                           .mPointCount = mesh.mPoints.size(),
+                           .mFirstTriangle = 0,
+                           .mTriangleCount = mesh.mTriangles.size()});
+    return {.mFootprints = {0},
+            .mZero = {.mEast = 0, .mNorth = 0},
+            .mFacing = {.mEast = 0, .mNorth = -1},
+            .mMesh = std::move(mesh)};
+}
+
 } // namespace
 
 TEST(ObjectChecks, CallsABoxOpenAtTheBottomClosed) {
@@ -241,4 +297,63 @@ TEST(ObjectChecks, LetsAnObjectReachOnlyAsFarAsTheLimitFromItsOutline) {
     EXPECT_EQ(ObjectChecks::ReachFaultOf(layout, ObjectOf(WallsOf(-1.0)), 0.0), "");
     EXPECT_EQ(ObjectChecks::ReachFaultOf(layout, ObjectOf(WallsOf(1.41)), 2.0), "");
     EXPECT_NE(ObjectChecks::ReachFaultOf(layout, ObjectOf(WallsOf(1.42)), 2.0), "");
+}
+
+TEST(ObjectChecks, FindsStripsOfEavesThatDontMeetBesideATinyEdge) {
+    std::size_t checked = 0;
+    EXPECT_EQ(ObjectChecks::CornerFaultOf(TinyEdgeFootprint(), EavesAtTinyEdge(true), checked), "");
+    EXPECT_EQ(checked, 1U);
+    EXPECT_NE(ObjectChecks::CornerFaultOf(TinyEdgeFootprint(), EavesAtTinyEdge(false), checked)
+                  .find("nothing covers"),
+              std::string::npos);
+    EXPECT_EQ(checked, 2U);
+}
+
+TEST(ObjectChecks, LeavesOutACornerWhoseTinyEdgeIsASharedWall) {
+    std::size_t checked = 0;
+    EXPECT_EQ(
+        ObjectChecks::CornerFaultOf(TinyEdgeFootprint(1, true), EavesAtTinyEdge(false), checked),
+        "");
+    EXPECT_EQ(checked, 0U);
+}
+
+TEST(ObjectChecks, LooksAtTinyEdgesOfUpToTwoGridUnits) {
+    // kCornerEdgeM: an edge of 2 grid units is tiny, and one of 3 is not.
+    std::size_t checked = 0;
+    EXPECT_NE(ObjectChecks::CornerFaultOf(TinyEdgeFootprint(2), EavesAtTinyEdge(false), checked),
+              "");
+    EXPECT_EQ(checked, 1U);
+    EXPECT_EQ(ObjectChecks::CornerFaultOf(TinyEdgeFootprint(3), EavesAtTinyEdge(false), checked),
+              "");
+    EXPECT_EQ(checked, 1U);
+}
+
+TEST(ObjectChecks, FindsStripsOfEavesThatDontMeetBesideARunOfTinyEdges) {
+    // A second tiny edge, of one grid unit to the south, follows the one to the east.
+    Layout layout = TinyEdgeFootprint();
+    Footprint& footprint = layout.mFootprints.front();
+    footprint.mOutline.insert(footprint.mOutline.begin() + 2, {.mEast = 1, .mNorth = -1});
+    footprint.mSharedWalls.assign(6, false);
+    std::size_t checked = 0;
+    EXPECT_EQ(ObjectChecks::CornerFaultOf(layout, EavesAtTinyEdge(true), checked), "");
+    EXPECT_EQ(checked, 1U);
+    EXPECT_NE(
+        ObjectChecks::CornerFaultOf(layout, EavesAtTinyEdge(false), checked).find("nothing covers"),
+        std::string::npos);
+    EXPECT_EQ(checked, 2U);
+    // With a shared wall in the run, the strips beside it needn't meet.
+    footprint.mSharedWalls[1] = true;
+    EXPECT_EQ(ObjectChecks::CornerFaultOf(layout, EavesAtTinyEdge(false), checked), "");
+    EXPECT_EQ(checked, 2U);
+}
+
+TEST(ObjectChecks, CountsAPointAsCoveredUpToAMillimetreBesideATriangle) {
+    // kCoverSlackM: 0.9 mm out of a side is covered, and 1.1 mm is not.
+    ObjectChecks::TopView view;
+    view.mTriangles.push_back({{{.mEast = 0.0, .mNorth = 0.0},
+                                {.mEast = 4.0, .mNorth = 0.0},
+                                {.mEast = 0.0, .mNorth = 3.0}}});
+    EXPECT_TRUE(view.Covers({.mEast = 1.0, .mNorth = 1.0}));
+    EXPECT_TRUE(view.Covers({.mEast = 1.0, .mNorth = -0.0009}));
+    EXPECT_FALSE(view.Covers({.mEast = 1.0, .mNorth = -0.0011}));
 }
