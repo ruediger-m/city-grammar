@@ -327,3 +327,33 @@ TEST(ObjectChecks, LooksAtTinyEdgesOfUpToTwoGridUnits) {
               "");
     EXPECT_EQ(checked, 1U);
 }
+
+TEST(ObjectChecks, FindsStripsOfEavesThatDontMeetBesideARunOfTinyEdges) {
+    // A second tiny edge, of one grid unit to the south, follows the one to the east.
+    Layout layout = TinyEdgeFootprint();
+    Footprint& footprint = layout.mFootprints.front();
+    footprint.mOutline.insert(footprint.mOutline.begin() + 2, {.mEast = 1, .mNorth = -1});
+    footprint.mSharedWalls.assign(6, false);
+    std::size_t checked = 0;
+    EXPECT_EQ(ObjectChecks::CornerFaultOf(layout, EavesAtTinyEdge(true), checked), "");
+    EXPECT_EQ(checked, 1U);
+    EXPECT_NE(
+        ObjectChecks::CornerFaultOf(layout, EavesAtTinyEdge(false), checked).find("nothing covers"),
+        std::string::npos);
+    EXPECT_EQ(checked, 2U);
+    // With a shared wall in the run, the strips beside it needn't meet.
+    footprint.mSharedWalls[1] = true;
+    EXPECT_EQ(ObjectChecks::CornerFaultOf(layout, EavesAtTinyEdge(false), checked), "");
+    EXPECT_EQ(checked, 2U);
+}
+
+TEST(ObjectChecks, CountsAPointAsCoveredUpToAMillimetreBesideATriangle) {
+    // kCoverSlackM: 0.9 mm out of a side is covered, and 1.1 mm is not.
+    ObjectChecks::TopView view;
+    view.mTriangles.push_back({{{.mEast = 0.0, .mNorth = 0.0},
+                                {.mEast = 4.0, .mNorth = 0.0},
+                                {.mEast = 0.0, .mNorth = 3.0}}});
+    EXPECT_TRUE(view.Covers({.mEast = 1.0, .mNorth = 1.0}));
+    EXPECT_TRUE(view.Covers({.mEast = 1.0, .mNorth = -0.0009}));
+    EXPECT_FALSE(view.Covers({.mEast = 1.0, .mNorth = -0.0011}));
+}

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Facades/BuildingAdditions.hpp"
 #include "Facades/Facade.hpp"
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
@@ -336,9 +335,10 @@ inline std::string ReachFaultOf(const Layout& layout, const BuildingObject& obje
            " m from the outline";
 }
 
-/// How far out of the lines of two edges the corner check looks, in metres: inside the narrowest
-/// eaves of the shipped Rule Files, 0.12 m, and beyond the plinth.
-constexpr double kCornerOutM = 0.1;
+/// How far out of the lines of two edges the corner check looks, in metres: beyond the plinth, and
+/// so near that both of its points lie less than 0.12 m from the corner, the narrowest eaves of the
+/// shipped Rule Files. So eaves that a strip on a diagonal tiny edge cuts off there cover them.
+constexpr double kCornerOutM = 0.07;
 /// How far back along each edge from the corner the corner check looks whether that edge has
 /// eaves there, in metres: beyond where they are cut off at the corner, and short of the next one.
 constexpr double kCornerBackM = 0.5;
@@ -348,17 +348,23 @@ constexpr double kCornerEdgeM = 3.0 / static_cast<double>(CityGrammar::Detail::k
 /// The corner check takes corners that turn by 60° to 120° over their tiny edge, as the cosine of
 /// the turn.
 constexpr double kCornerMostCos = 0.5;
+/// How far beside a triangle a point still counts as covered, in metres: meshes match to 1 mm
+/// (ADR 0001), and two strips may leave a slit less wide than that between them.
+constexpr double kCoverSlackM = 0.001;
 
 /// The up-facing triangles of an object's mesh, seen from above once its zero point and turn are
 /// taken back, in metres east and north of the grid's origin.
 struct TopView {
     std::vector<std::array<MeshChecks::GroundPoint, 3>> mTriangles;
 
-    /// Whether `point` lies on one of the triangles, its sides included.
+    /// Whether `point` lies on one of the triangles, or at most kCoverSlackM out of its sides.
     [[nodiscard]] bool Covers(const MeshChecks::GroundPoint& point) const {
         return std::ranges::any_of(mTriangles, [&](const auto& triangle) {
             for (std::size_t k = 0; k < 3; ++k) {
-                if (MeshChecks::TwiceArea(triangle.at(k), triangle.at((k + 1) % 3), point) < 0.0) {
+                const MeshChecks::GroundPoint& from = triangle.at(k);
+                const MeshChecks::GroundPoint& to = triangle.at((k + 1) % 3);
+                const double sideM = std::hypot(to.mEast - from.mEast, to.mNorth - from.mNorth);
+                if (MeshChecks::TwiceArea(from, to, point) < -kCoverSlackM * sideM) {
                     return false;
                 }
             }
@@ -410,27 +416,17 @@ inline std::vector<OutlineEdge> EdgesOf(const std::vector<MeshChecks::GroundPoin
     return edges;
 }
 
-/// Whether the outline turns back on itself from edge `first` to edge `second` so far that the
-/// strips of eaves on them end straight out of each edge, or on the line halfway between them,
-/// rather than at their mitre: as kMostMitreReach decides for strips of equal width.
-inline bool TurnsBack(const OutlineEdge& first, const OutlineEdge& second) {
-    const double eastM = first.mOut.mEast + second.mOut.mEast;
-    const double northM = first.mOut.mNorth + second.mOut.mNorth;
-    // Half the length of the sum of the two ways out is the cosine of half the turn.
-    return std::hypot(eastM, northM) * CityGrammar::Detail::kMostMitreReach < 2.0;
-}
-
 /// What is wrong with the corners of the eaves of `object`, or nothing.
 ///
-/// It looks at the corners where a Footprint of the object has an edge shorter than kCornerEdgeM
-/// that isn't a shared wall, between two edges at least kCornerBackM long whose directions turn by
-/// 60° to 120° (kCornerMostCos), and where the outline TurnsBack at one end of the tiny edge, so
-/// that its strip of eaves vanishes. Where the mesh covers, seen from above, the points kCornerOutM
-/// out of each long edge, kCornerBackM back from where their lines meet, and outside every
-/// Footprint of the object, it also covers the points kCornerOutM out of one line and 0.8 times
-/// that out of the other: the strips of eaves beside the tiny edge meet. The two points lie off the
-/// line from the corner to where strips of equal width, or those of eaves 0.35 m and a gable
-/// 0.22 m wide, meet. Adds the number of corners it looked at so to `checked`.
+/// It looks at the corners where a Footprint of the object has one edge or more in a row, each
+/// shorter than kCornerEdgeM and none a shared wall, between two edges at least kCornerBackM long
+/// whose directions turn by 60° to 120° (kCornerMostCos). Where the mesh covers, seen from above,
+/// the points kCornerOutM out of each long edge, kCornerBackM back from where their lines meet, and
+/// outside every Footprint of the object, it also covers the points kCornerOutM out of one line and
+/// 0.8 times that out of the other: the strips of eaves beside the tiny edges meet, or those on the
+/// tiny edges close the corner. The two points lie off the line from the corner to where strips of
+/// equal width, or those of eaves 0.35 m and a gable 0.22 m wide, meet. Adds the number of corners
+/// it looked at so to `checked`.
 inline std::string CornerFaultOf(const Layout& layout, const BuildingObject& object,
                                  std::size_t& checked) {
     using MeshChecks::GroundPoint;
@@ -454,14 +450,24 @@ inline std::string CornerFaultOf(const Layout& layout, const BuildingObject& obj
             layout.mFootprints[object.mFootprints[index]];
         const std::vector<OutlineEdge> edges = EdgesOf(outlines[index]);
         const std::size_t count = edges.size();
+        const auto isTiny = [&](std::size_t edge) {
+            return edges[edge].mLengthM < kCornerEdgeM && !footprint.mSharedWalls[edge];
+        };
         for (std::size_t tiny = 0; tiny < count; ++tiny) {
-            const OutlineEdge& before = edges[(tiny + count - 1) % count];
-            const OutlineEdge& onTiny = edges[tiny];
-            const OutlineEdge& after = edges[(tiny + 1) % count];
-            if (!(onTiny.mLengthM < kCornerEdgeM) || footprint.mSharedWalls[tiny] ||
-                before.mLengthM < kCornerBackM || after.mLengthM < kCornerBackM ||
-                std::abs(dot(before.mAlong, after.mAlong)) > kCornerMostCos ||
-                (!TurnsBack(before, onTiny) && !TurnsBack(onTiny, after))) {
+            const std::size_t last = (tiny + count - 1) % count;
+            if (!isTiny(tiny) || isTiny(last)) {
+                continue;
+            }
+            // The first edge after the run of tiny ones that starts here. The run ends, because the
+            // edge before it isn't tiny.
+            std::size_t next = (tiny + 1) % count;
+            while (isTiny(next)) {
+                next = (next + 1) % count;
+            }
+            const OutlineEdge& before = edges[last];
+            const OutlineEdge& after = edges[next];
+            if (before.mLengthM < kCornerBackM || after.mLengthM < kCornerBackM ||
+                std::abs(dot(before.mAlong, after.mAlong)) > kCornerMostCos) {
                 continue;
             }
             // The point `beforeM` out of the line of `before` and `afterM` out of that of `after`.
