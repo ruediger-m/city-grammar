@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -331,4 +332,14 @@ TEST(GroundObjects, GivesTheSameOnOneAndOnEightThreadsAndInAnyOrder) {
         EXPECT_TRUE(Same(objects.mGround, alone.mGround));
         EXPECT_TRUE(Same(objects.mWalls, alone.mWalls));
     }
+}
+
+TEST(GroundObjects, MakesNothingMoreWhenTheFlagIsSet) {
+    const std::atomic<bool> stop = true;
+    const GroundObjects objects = MakeGroundObjects(EverythingOnce(), nullptr, nullptr, &stop);
+    EXPECT_TRUE(objects.mGround.mTriangles.empty());
+    EXPECT_TRUE(objects.mTrees.empty());
+    const std::atomic<bool> going = false;
+    EXPECT_FALSE(
+        MakeGroundObjects(EverythingOnce(), nullptr, nullptr, &going).mGround.mTriangles.empty());
 }

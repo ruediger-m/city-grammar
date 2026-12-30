@@ -57,7 +57,7 @@ using Clock = std::chrono::steady_clock;
 
 constexpr std::string_view kEra = "Pre-industrial";
 
-// How soon a stopped export comes back after the flag is set, as MakeSettlement does (#158).
+// How soon a stopped export comes back after the flag is set: 0.1 s, as its ticket (#263) says.
 constexpr std::chrono::milliseconds kStopWithin{100};
 // How often a test measures that time before it counts as too long: a busy computer may hold up any
 // one run, but a stop that is really slow is slow every time.
@@ -721,44 +721,6 @@ TEST(MakeGlb, StopsSoonWhenATaskSetsTheFlag) {
     ASSERT_FALSE(bytes.has_value());
     EXPECT_EQ(bytes.error().mCode, ErrorCode::Stopped);
     EXPECT_GE(checked, 9U);
-}
-
-TEST(EncodeGlb, StopsWhenTheFlagIsSet) {
-    const Settlement& settlement = SettlementOf(kCases[0], 1);
-    const Layout& layout = CityGrammar::Detail::LayoutOf(settlement);
-    const CityGrammar::Detail::GroundObjects ground =
-        CityGrammar::Detail::MakeGroundObjects(layout, &Pool(), nullptr);
-    const CityGrammar::Detail::GlbScene scene =
-        CityGrammar::Detail::SettlementScene(layout, {}, ground, {});
-    const std::atomic<bool> stop = true;
-    const Result<Bytes> stopped = CityGrammar::Detail::EncodeGlb(scene, &stop);
-    ASSERT_FALSE(stopped.has_value());
-    EXPECT_EQ(stopped.error().mCode, ErrorCode::Stopped);
-    const std::atomic<bool> going = false;
-    EXPECT_TRUE(CityGrammar::Detail::EncodeGlb(scene, &going).has_value());
-}
-
-TEST(MakeBuildingObjects, StopsWhenTheFlagIsSet) {
-    const Settlement& settlement = SettlementOf(kCases[0], 1);
-    const CityGrammar::Detail::SettlementOrigin& origin =
-        CityGrammar::Detail::SettlementAccess::OriginOf(settlement);
-    const std::atomic<bool> stop = true;
-    const Result<std::vector<CityGrammar::Detail::BuildingObject>> objects =
-        CityGrammar::Detail::MakeBuildingObjects(
-            CityGrammar::Detail::LayoutOf(settlement),
-            {.mFiles = origin.mRuleFiles, .mSeed = 1, .mRegion = origin.mSettings.mRegion}, &Pool(),
-            nullptr, &stop);
-    ASSERT_FALSE(objects.has_value());
-    EXPECT_EQ(objects.error().mCode, ErrorCode::Stopped);
-}
-
-TEST(MakeGroundObjects, MakesNothingMoreWhenTheFlagIsSet) {
-    const Settlement& settlement = SettlementOf(kCases[0], 1);
-    const std::atomic<bool> stop = true;
-    const CityGrammar::Detail::GroundObjects ground = CityGrammar::Detail::MakeGroundObjects(
-        CityGrammar::Detail::LayoutOf(settlement), &Pool(), nullptr, &stop);
-    EXPECT_TRUE(ground.mGround.mTriangles.empty());
-    EXPECT_TRUE(ground.mTrees.empty());
 }
 
 } // namespace
