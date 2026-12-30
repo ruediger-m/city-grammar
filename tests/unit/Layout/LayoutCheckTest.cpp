@@ -639,6 +639,32 @@ TEST(LayoutCheck, FindsALotFourGridUnitsAwayFromItsStreet) {
     EXPECT_EQ(Mistakes(WithLot4Away(kStreetReachGu)), Lines{"Lot 4 doesn't reach a street"});
 }
 
+// A churchyard on a green: the Lot of an Amenity that takes the whole Block of an Amenity is
+// reached across the land around it. Without either Amenity, the Lot has to reach a street.
+TEST(LayoutCheck, LetsTheLotOfAnAmenityThatTakesItsWholeBlockLieAwayFromTheStreets) {
+    Layout layout = WithLot4Away(MetresToGu(0.1));
+    Block& block = layout.mBlocks[layout.mLots[4].mBlock];
+    block.mArea = layout.mLots[4].mArea;
+    layout.mLots[4].mAmenity = AmenityKind::Church;
+    EXPECT_EQ(Mistakes(layout), Lines{"Lot 4 doesn't reach a street"});
+    block.mAmenity = AmenityKind::Church;
+    EXPECT_EQ(Mistakes(layout), Lines{});
+    layout.mLots[4].mAmenity.reset();
+    EXPECT_EQ(Mistakes(layout), Lines{"Lot 4 doesn't reach a street"});
+}
+
+// A town hall takes only a part of its market square, so it has to stand at a street.
+TEST(LayoutCheck, FindsATownHallAwayFromTheStreetsOnItsMarketSquare) {
+    const auto withTownHall = [](std::int64_t gapGu) {
+        Layout layout = WithLot4Away(gapGu);
+        layout.mLots[4].mAmenity = AmenityKind::TownHall;
+        layout.mBlocks[layout.mLots[4].mBlock].mAmenity = AmenityKind::MarketSquare;
+        return layout;
+    };
+    EXPECT_EQ(Mistakes(withTownHall(kStreetReachGu - 1)), Lines{});
+    EXPECT_EQ(Mistakes(withTownHall(kStreetReachGu)), Lines{"Lot 4 doesn't reach a street"});
+}
+
 TEST(LayoutCheck, MovesTheLimitOfAGapWithTheSlantOfTheStreet) {
     constexpr std::int64_t kFrontSteps = 5 * kGridUnitsPerMetre;
     const Lines away{"Lot 7 doesn't reach a street"};

@@ -1503,7 +1503,8 @@ private:
     // runs along the Lot's longest side, and it is centred on the centroid of the piece's land,
     // else tried smaller and further along the normal to the left of that side, in the order of
     // kTriedSizes and, at each size, of kTriedShiftsM, keeping the middle of its side to the right.
-    // When nothing fits, the piece stays green.
+    // When nothing fits, all of that again with the axis turned a quarter to the left. When nothing
+    // fits then either, the piece stays green.
     void MakeChurch(const Piece& piece, const RuleSource& source) {
         // When Clipper2 fails, which on the grid is our bug, the piece is left out.
         const std::optional<Rings> land = LandOf(piece);
@@ -1519,26 +1520,36 @@ private:
             MakeOpenLand(OpenLandKind::Green, piece);
             return;
         }
-        const LotFrame frame = FrameOfLine(from, to, lotOutline);
         const ChurchSize size = SizeOfChurch(piece);
-        const double centreAcrossM = frame.AcrossOf(*centre);
-        const double sideBackM = frame.BackOf(*centre) - (size.mWidthM / 2.0);
+        // Along the longest side first, then at right angles to it, as across a churchyard whose
+        // long sides follow a bending street in many short edges. The quarter turn is exact.
+        const GridPoint turned{.mEast = from.mEast - (to.mNorth - from.mNorth),
+                               .mNorth = from.mNorth + (to.mEast - from.mEast)};
         std::optional<std::vector<Ring>> outlines;
-        for (std::size_t sizeIndex = 0; sizeIndex < kTriedSizes.size() && !outlines; ++sizeIndex) {
-            const double share = kTriedSizes.at(sizeIndex);
-            const ChurchSize tried{.mWidthM = size.mWidthM * share,
-                                   .mLengthM = size.mLengthM * share};
-            for (std::size_t shiftIndex = 0; shiftIndex < kTriedShiftsM.size() && !outlines;
-                 ++shiftIndex) {
-                const double backM =
-                    sideBackM + kTriedShiftsM.at(shiftIndex) + (tried.mWidthM / 2.0);
-                outlines = ChurchOutlines(frame, centreAcrossM, backM, tried);
-                if (outlines.has_value() &&
-                    !std::ranges::all_of(*outlines, [&](const Ring& outline) {
-                        return OnLand(outline, piece.mFramedLand) && !Overlaps(outline);
-                    })) {
-                    outlines.reset();
+        for (const GridPoint& axisTo : {to, turned}) {
+            const LotFrame frame = FrameOfLine(from, axisTo, lotOutline);
+            const double centreAcrossM = frame.AcrossOf(*centre);
+            const double sideBackM = frame.BackOf(*centre) - (size.mWidthM / 2.0);
+            for (std::size_t sizeIndex = 0; sizeIndex < kTriedSizes.size() && !outlines;
+                 ++sizeIndex) {
+                const double share = kTriedSizes.at(sizeIndex);
+                const ChurchSize tried{.mWidthM = size.mWidthM * share,
+                                       .mLengthM = size.mLengthM * share};
+                for (std::size_t shiftIndex = 0; shiftIndex < kTriedShiftsM.size() && !outlines;
+                     ++shiftIndex) {
+                    const double backM =
+                        sideBackM + kTriedShiftsM.at(shiftIndex) + (tried.mWidthM / 2.0);
+                    outlines = ChurchOutlines(frame, centreAcrossM, backM, tried);
+                    if (outlines.has_value() &&
+                        !std::ranges::all_of(*outlines, [&](const Ring& outline) {
+                            return OnLand(outline, piece.mFramedLand) && !Overlaps(outline);
+                        })) {
+                        outlines.reset();
+                    }
                 }
+            }
+            if (outlines.has_value()) {
+                break;
             }
         }
         if (!outlines.has_value()) {
@@ -1946,18 +1957,8 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     const auto lotRule =
         std::ranges::find(kind->mPlacementRules, std::string_view("Lot"), &RuleDefinition::mName);
     const Ring& outline = theLot.mArea.front();
-    const std::vector<std::size_t> streets = StreetEdges(outline, streetReach);
-    const std::optional<std::pair<std::size_t, std::size_t>> corner = CornerEdges(outline, streets);
-    const bool wholeBlock = TwiceSignedArea(theLot.mArea) == TwiceSignedArea(block.mArea);
-    // On a corner Lot only the street front that turns gives the front edge and measures `back`:
-    // another street, such as one at the back, changes nothing, as on a Lot with streets at its
-    // front and back alone.
-    const std::vector<std::size_t> front =
-        corner.has_value() ? StreetFront(outline, streets, corner->first) : streets;
-    // A whole Block measures from its longest side, wherever its streets are.
-    const std::optional<LotFrame> frame = wholeBlock && !streets.empty()
-                                              ? FrameOfEdge(outline, LongestEdge(outline))
-                                              : FrameOfLot(outline, front);
+    const LotFront front = FrontOfLot(theLot, block, streetReach);
+    const std::optional<LotFrame>& frame = front.mFrame;
     if (lotRule == kind->mPlacementRules.end() || !frame.has_value()) {
         return AllGreen(theLot, lot);
     }
@@ -1985,7 +1986,7 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     facts.Set("lot.area", TwiceAreaToSquareMetres(TwiceSignedArea(theLot.mArea)));
     // Outside a ring of `around`.
     facts.Set("side.number", 0.0);
-    facts.Set("lot.corner", corner.has_value());
+    facts.Set("lot.corner", front.mCorner.has_value());
     facts.Set("lot.amenity",
               theLot.mAmenity.has_value()
                   ? std::string(AmenityNames()[static_cast<std::size_t>(*theLot.mAmenity)])
@@ -1997,23 +1998,24 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
 
     const auto kindIndex = static_cast<std::size_t>(kind - file.mDistrictKinds.begin());
     std::optional<CornerLot> cornerLot;
-    if (corner.has_value() && !wholeBlock) {
-        cornerLot = CornerOf(outline, front, *corner, IsOldTownCentre(file, kindIndex));
+    if (front.mCorner.has_value() && !front.mWholeBlock) {
+        cornerLot =
+            CornerOf(outline, front.mFront, *front.mCorner, IsOldTownCentre(file, kindIndex));
     }
     Placer placer(layout, lot, file, kindIndex, settings, *frame, std::move(facts), place,
-                  std::move(cornerLot), wholeBlock);
+                  std::move(cornerLot), front.mWholeBlock);
     if (std::optional<Error> mistake =
             placer.Run(static_cast<std::size_t>(lotRule - kind->mPlacementRules.begin()))) {
         return Unexpected(std::move(*mistake));
     }
     LotPlacement placement = placer.Finish();
     // The shared courtyard of the Contemporary Era, laid out once the buildings stand.
-    if (wholeBlock && !theLot.mAmenity.has_value() && !placement.mFootprints.empty() &&
+    if (front.mWholeBlock && !theLot.mAmenity.has_value() && !placement.mFootprints.empty() &&
         CutsWholeBlocks(*kind)) {
         AddSharedCourtyard(placement, SharedCourtyardSite{.mLot = lot,
                                                           .mBlock = theLot.mBlock,
                                                           .mArea = theLot.mArea,
-                                                          .mStreetEdges = streets,
+                                                          .mStreetEdges = front.mStreets,
                                                           .mSeed = settings.mSeed});
     }
     return placement;

@@ -1,0 +1,10 @@
+# Example 1: a village of 20 round a green. Beside it, example-1.fingerprint holds the HashLayout
+# of its Layout, made with the built-in Rule Files, and example-1.measures.txt its table of
+# measures. ExampleSettlementsTest fails when either changes, and prints the new content.
+seed = 1
+borough = false
+
+[[phases]]
+era = "Pre-industrial"
+main_buildings = 20
+district_kind = "green_village"

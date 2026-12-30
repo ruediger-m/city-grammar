@@ -119,6 +119,8 @@ target_sources(
         src/Lots/Lots.hpp
         src/Objects/BuildingObjects.cpp
         src/Objects/BuildingObjects.hpp
+        src/Placement/Amenities.cpp
+        src/Placement/Amenities.hpp
         src/Placement/DistrictPlacement.cpp
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
@@ -127,6 +129,8 @@ target_sources(
         src/Placement/LotFrame.hpp
         src/Placement/Placement.cpp
         src/Placement/Placement.hpp
+        src/Placement/PlantTrees.cpp
+        src/Placement/PlantTrees.hpp
         src/Placement/SharedCourtyards.cpp
         src/Placement/SharedCourtyards.hpp
         src/Plan/DrawLayout.cpp

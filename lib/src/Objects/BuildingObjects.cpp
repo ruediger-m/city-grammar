@@ -77,9 +77,8 @@ PhaseFacts PhaseFactsOf(const Layout& layout, std::uint32_t district, Region reg
                       .mSettlementMainBuildings = settlement};
 }
 
-// The facts of Section::Lots that Placement had on Lot `lot`, measured from the front of the Lot,
-// or from its longest side when it is a whole Block. A Lot without an edge at a street, which
-// Placement leaves green, measures from its centroid.
+// The facts of Section::Lots that Placement had on Lot `lot`, measured from its front (FrontOfLot).
+// A Lot without one, which Placement leaves green, measures from its centroid.
 FactValues LotFactsOf(const Layout& layout, std::uint32_t lot, Region region,
                       std::span<const Ring> reach) {
     const Lot& theLot = layout.mLots[lot];
@@ -90,15 +89,7 @@ FactValues LotFactsOf(const Layout& layout, std::uint32_t lot, Region region,
     GridPoint atStreet = inLot;
     if (!theLot.mArea.empty()) {
         const Ring& outline = theLot.mArea.front();
-        const std::vector<std::size_t> streets = StreetEdges(outline, reach);
-        const std::optional<std::pair<std::size_t, std::size_t>> corner =
-            CornerEdges(outline, streets);
-        const bool wholeBlock = TwiceSignedArea(theLot.mArea) == TwiceSignedArea(block.mArea);
-        const std::vector<std::size_t> front =
-            corner.has_value() ? StreetFront(outline, streets, corner->first) : streets;
-        const std::optional<LotFrame> frame = wholeBlock && !streets.empty()
-                                                  ? FrameOfEdge(outline, LongestEdge(outline))
-                                                  : FrameOfLot(outline, front);
+        const std::optional<LotFrame> frame = FrontOfLot(theLot, block, reach).mFrame;
         if (frame.has_value()) {
             const GridPoint& from = outline[frame->mFrontEdge];
             const GridPoint& to = outline[(frame->mFrontEdge + 1) % outline.size()];

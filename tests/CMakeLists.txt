@@ -110,6 +110,7 @@ add_executable(
     unit/Placement/PlacementChecks.hpp
     unit/Placement/PlacementCutSizesTest.cpp
     unit/Placement/PlacementTest.cpp
+    unit/Placement/PlantTreesTest.cpp
     unit/Placement/PreIndustrialPlacementTest.cpp
     unit/Placement/RandomLots.hpp
     unit/Placement/RandomLotsTest.cpp
@@ -141,6 +142,8 @@ add_executable(
     unit/Rules/SlidersTest.cpp
     unit/Rules/SuggestionTest.cpp
     unit/Rules/Utf8Test.cpp
+    unit/Settlement/AmenitiesTest.cpp
+    unit/Settlement/ExampleSettlementsTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
     unit/SpaceVectors.hpp
@@ -172,6 +175,24 @@ target_compile_definitions(
 # The tables of values that tests check Layouts against.
 target_compile_definitions(
     city-grammar-tests PRIVATE CITY_GRAMMAR_TEST_TABLES="${CMAKE_CURRENT_SOURCE_DIR}/tables"
+)
+# The example Settlements, with their fingerprints and tables of measures.
+target_compile_definitions(
+    city-grammar-tests PRIVATE CITY_GRAMMAR_TEST_EXAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/examples"
+)
+# The test of the examples reads their settings with toml++. It takes only its headers, with the
+# settings that the library compiles toml++ with (lib/CMakeLists.txt), and the implementation that
+# the library compiles: linking the port's library as well would define it twice.
+find_package(tomlplusplus CONFIG REQUIRED)
+target_include_directories(
+    city-grammar-tests SYSTEM PRIVATE
+    $<TARGET_PROPERTY:tomlplusplus::tomlplusplus,INTERFACE_INCLUDE_DIRECTORIES>
+)
+set_source_files_properties(
+    unit/Settlement/ExampleSettlementsTest.cpp
+    PROPERTIES
+        COMPILE_DEFINITIONS
+            "TOML_HEADER_ONLY=0;TOML_EXCEPTIONS=0;TOML_ENABLE_FORMATTERS=0;TOML_MAX_NESTED_VALUES=32"
 )
 # Where tests write the pictures they make, for people to look at.
 target_compile_definitions(

@@ -309,4 +309,23 @@ std::optional<LotFrame> FrameOfLot(const Ring& outline,
     return FrameOfEdge(outline, *front);
 }
 
+LotFront FrontOfLot(const Lot& lot, const Block& block, std::span<const Ring> reach) {
+    CITY_GRAMMAR_ASSERT(!lot.mArea.empty(), "the Lot has an area");
+    const Ring& outline = lot.mArea.front();
+    LotFront front;
+    front.mStreets = StreetEdges(outline, reach);
+    front.mCorner = CornerEdges(outline, front.mStreets);
+    // On a corner Lot only the street front that turns gives the front edge and measures `back`:
+    // another street, such as one at the back, changes nothing, as on a Lot with streets at its
+    // front and back alone.
+    front.mFront = front.mCorner.has_value()
+                       ? StreetFront(outline, front.mStreets, front.mCorner->first)
+                       : front.mStreets;
+    front.mWholeBlock = TwiceSignedArea(lot.mArea) == TwiceSignedArea(block.mArea);
+    front.mFrame = front.mWholeBlock && (!front.mStreets.empty() || lot.mAmenity.has_value())
+                       ? FrameOfEdge(outline, LongestEdge(outline))
+                       : FrameOfLot(outline, front.mFront);
+    return front;
+}
+
 } // namespace CityGrammar::Detail

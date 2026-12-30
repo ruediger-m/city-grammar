@@ -233,6 +233,14 @@ std::string_view RankWord(Rank rank) noexcept {
     return kRanks[static_cast<std::size_t>(rank)];
 }
 
+std::optional<Rank> RankOfWord(std::string_view word) noexcept {
+    const auto found = std::ranges::find(kRanks, word);
+    if (found == kRanks.end()) {
+        return std::nullopt;
+    }
+    return static_cast<Rank>(found - kRanks.begin());
+}
+
 std::span<const std::string_view> RegionWords() noexcept {
     return kRegions;
 }
