@@ -71,12 +71,16 @@ A **Lot** at a corner of a **Block**, where its street front turns by more than 
 _Avoid_: End lot, corner plot
 
 **Short side**:
-A side of a **Block**'s street front, between two corners, whose direction turns away from that of the Block's longest side by more than about 53°. It is decided by direction, not by length, and a Block whose front has fewer than four sides has none. The technique `strips` ends its **Lots** there after `short_side_depth`.
+A side of a **Block**'s street front, between two corners, whose direction turns away from that of the Block's longest side by more than about 53°. It is decided by direction, not by length, and a Block whose front has fewer than four sides has none. The technique `strips` ends its **Lots** there after `short_side_depth`, and gives it none where that is 0.
 _Avoid_: End side, narrow side
 
 **Pair**:
 Two neighbouring **Lots** that are mirror images of each other. A **Choice** per Pair is rolled once for both. A Lot without a partner is a Pair by itself.
 _Avoid_: Twin, double lot, semi
+
+**Draw**:
+One step of dividing a side of a **Block** at the village edge into **Lots**: by chance, it gives a single house one Lot, a pair of semi-detached houses two Lots that are a **Pair**, or, first on two sides of the **District**, a small apartment building one wide Lot. Draws go on until they nearly fill the side, and are then scaled to fill it.
+_Avoid_: Roll (for the whole draw), pick
 
 **Main Building**:
 A building in its own right, not a shed, annex, side wing or rear building of another one. Several can share a **Lot**, churches and schools count too, and the size of a **Settlement** is counted in them.

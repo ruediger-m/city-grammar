@@ -87,6 +87,7 @@ add_executable(
     unit/Lots/LotChecks.hpp
     unit/Lots/LotsTest.cpp
     unit/Lots/StripsTest.cpp
+    unit/Lots/VillageEdgeTest.cpp
     unit/Objects/DistrictObjectsTest.cpp
     unit/Objects/HandMadeObjectsTest.cpp
     unit/Objects/ObjectChecks.hpp
