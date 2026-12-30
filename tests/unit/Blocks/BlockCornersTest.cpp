@@ -2,6 +2,7 @@
 
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
 #include "Growth/Directions.hpp"
 #include "Layout/Layout.hpp"
@@ -34,6 +35,7 @@ using CityGrammar::Detail::kMaxCrownRadiusM;
 using CityGrammar::Detail::kMinCrownRadiusM;
 using CityGrammar::Detail::kSmallSquareTreesAt;
 using CityGrammar::Detail::kSmallSquareWidthM;
+using CityGrammar::Detail::kStraightSideGu;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::PointM;
@@ -112,12 +114,35 @@ std::optional<Cut> CutAt(const Layout& layout, const PointM& corner) {
     for (const CornerLand& land : layout.mCornerLand) {
         const Ring& ring = land.mArea.front();
         const auto found = std::ranges::find(ring, at);
-        if (found == ring.end() || ring.size() != 3) {
+        if (found == ring.end()) {
             continue;
         }
+        const std::size_t size = ring.size();
+        // The piece turns sharply only at the corner and at the two ends of the new edge. Any other
+        // point of it is one where rounding bends a side.
+        const auto turnsSharply = [&](std::size_t i) {
+            const GridPoint& before = ring[(i + size - 1) % size];
+            const GridPoint& after = ring[(i + 1) % size];
+            return CityGrammar::Detail::TurnsSharply({.mEast = ring[i].mEast - before.mEast,
+                                                      .mNorth = ring[i].mNorth - before.mNorth},
+                                                     {.mEast = after.mEast - ring[i].mEast,
+                                                      .mNorth = after.mNorth - ring[i].mNorth}) !=
+                   CityGrammar::Detail::SharpTurn::None;
+        };
         const auto index = static_cast<std::size_t>(found - ring.begin());
-        const PointM first = ToMetres(ring[(index + 2) % 3]);
-        const PointM second = ToMetres(ring[(index + 1) % 3]);
+        std::size_t firstAt = (index + size - 1) % size;
+        while (firstAt != index && !turnsSharply(firstAt)) {
+            firstAt = (firstAt + size - 1) % size;
+        }
+        std::size_t secondAt = (index + 1) % size;
+        while (secondAt != index && !turnsSharply(secondAt)) {
+            secondAt = (secondAt + 1) % size;
+        }
+        if (firstAt == index || secondAt == index) {
+            continue;
+        }
+        const PointM first = ToMetres(ring[firstAt]);
+        const PointM second = ToMetres(ring[secondAt]);
         const double edgeM = CityGrammar::Detail::DistanceBetweenM(first, second);
         // Twice the triangle's area over the edge is its height.
         const double twiceSquareM =
@@ -139,14 +164,15 @@ bool BlockKeeps(const Layout& layout, const PointM& corner) {
 }
 
 // Checks that `corner` was cut off as a CutOff piece, `fromCornerM` from it with an edge of
-// `edgeM`, and that the Block lost the point.
-void ExpectCut(const Layout& layout, const PointM& corner, double fromCornerM, double edgeM) {
+// `edgeM`, each to `withinM`, and that the Block lost the point.
+void ExpectCut(const Layout& layout, const PointM& corner, double fromCornerM, double edgeM,
+               double withinM = kRoundingM) {
     SCOPED_TRACE(std::format("corner ({}, {})", corner.mEastM, corner.mNorthM));
     const std::optional<Cut> cut = CutAt(layout, corner);
     ASSERT_TRUE(cut.has_value());
     EXPECT_EQ(cut->mKind, CornerLandKind::CutOff);
-    EXPECT_NEAR(cut->mFromCornerM, fromCornerM, kRoundingM);
-    EXPECT_NEAR(cut->mEdgeM, edgeM, kRoundingM);
+    EXPECT_NEAR(cut->mFromCornerM, fromCornerM, withinM);
+    EXPECT_NEAR(cut->mEdgeM, edgeM, withinM);
     // At right angles to the line that halves the angle: as far along both sides.
     EXPECT_NEAR(cut->mFirstSideM, cut->mSecondSideM, kRoundingM);
     EXPECT_FALSE(BlockKeeps(layout, corner));
@@ -276,6 +302,84 @@ TEST(CutBlockCorners, LeavesACornerAloneWhereASideWouldBecomeShorterThan10Metres
             EXPECT_EQ(layout.mCornerLand.size(), 4U);
         }
     }
+}
+
+TEST(CutBlockCorners, CutsOffACornerWhoseSideOnlyRoundingBends) {
+    // Points 5 m from the first corner on both of its sides, where the ends of two streets met: up
+    // to kStraightSideGu off the straight line they bend no side, and one grid unit more does.
+    const std::vector<PointM> corners = {{.mEastM = 0.0, .mNorthM = 0.0},
+                                         {.mEastM = 100.0, .mNorthM = 0.0},
+                                         {.mEastM = 100.0, .mNorthM = 60.0},
+                                         {.mEastM = 0.0, .mNorthM = 60.0}};
+    for (const std::int64_t offGu : {kStraightSideGu, -kStraightSideGu, kStraightSideGu + 1}) {
+        SCOPED_TRACE(std::format("{} grid units off", offGu));
+        const double offM = GuToMetres(offGu);
+        const std::vector<PointM> ring = {corners[0], {.mEastM = 5.0, .mNorthM = offM},
+                                          corners[1], corners[2],
+                                          corners[3], {.mEastM = offM, .mNorthM = 5.0}};
+        Layout layout = HandMade(ring);
+        ASSERT_NO_FATAL_FAILURE(CutAndCheck(layout));
+        for (const std::size_t corner : {1U, 2U, 3U}) {
+            ExpectCut(layout, corners[corner], 3.0, 6.0);
+        }
+        if (offGu > kStraightSideGu) {
+            ExpectKept(layout, corners[0]);
+        } else {
+            // The cut ends on the Block's edges, which lie off the straight sides by up to offM.
+            ExpectCut(layout, corners[0], 3.0, 6.0, kRoundingM + (2.0 * std::abs(offM)));
+        }
+    }
+}
+
+TEST(CutBlockCorners, CutsThroughAPointWhereOnlyRoundingBendsTheSide) {
+    // The points lie 2 m from the corner, nearer than the cut: they go to the Corner land.
+    const std::vector<PointM> ring = {
+        {.mEastM = 0.0, .mNorthM = 0.0},   {.mEastM = 2.0, .mNorthM = GuToMetres(1)},
+        {.mEastM = 100.0, .mNorthM = 0.0}, {.mEastM = 100.0, .mNorthM = 60.0},
+        {.mEastM = 0.0, .mNorthM = 60.0},  {.mEastM = GuToMetres(-1), .mNorthM = 2.0}};
+    Layout layout = HandMade(ring);
+    ASSERT_NO_FATAL_FAILURE(CutAndCheck(layout));
+    ASSERT_EQ(layout.mCornerLand.size(), 4U);
+    ExpectCut(layout, ring[0], 3.0, 6.0);
+    for (const std::size_t passed : {1U, 5U}) {
+        EXPECT_FALSE(BlockKeeps(layout, ring[passed]));
+        EXPECT_TRUE(std::ranges::any_of(layout.mCornerLand, [&](const CornerLand& land) {
+            const Ring& piece = land.mArea.front();
+            return std::ranges::find(piece, ToGrid(ring[passed])) != piece.end();
+        }));
+    }
+}
+
+TEST(CutBlockCorners, EndsAPointedBlockInASmallSquareWhereOnlyRoundingBendsItsSide) {
+    // 30° at the origin. The point 16 m from it, one grid unit off the side, lies before the cut,
+    // which is 46 m along the side.
+    const std::vector<PointM> ring = {{.mEastM = 0.0, .mNorthM = 0.0},
+                                      {.mEastM = 16.0, .mNorthM = GuToMetres(1)},
+                                      {.mEastM = 200.0, .mNorthM = 0.0},
+                                      Along(200.0, kCos30, 0.5)};
+    Layout layout = HandMade(ring);
+    ASSERT_NO_FATAL_FAILURE(CutAndCheck(layout));
+    const std::optional<Cut> square = CutAt(layout, ring[0]);
+    ASSERT_TRUE(square.has_value());
+    EXPECT_EQ(square->mKind, CornerLandKind::SmallSquare);
+    EXPECT_NEAR(square->mEdgeM, kSmallSquareWidthM, kRoundingM);
+    EXPECT_EQ(layout.mTrees.size(), kSmallSquareTreesAt.size());
+}
+
+TEST(CutBlockCorners, EndsASideWhereItsStreetEnds) {
+    // The first side runs on straight 8 m from the corner, but only those 8 m lie at a street. So
+    // the side there is 8 m long, too short.
+    const std::vector<PointM> ring = {{.mEastM = 0.0, .mNorthM = 0.0},
+                                      {.mEastM = 8.0, .mNorthM = GuToMetres(1)},
+                                      {.mEastM = 100.0, .mNorthM = 0.0},
+                                      {.mEastM = 100.0, .mNorthM = 60.0},
+                                      {.mEastM = 0.0, .mNorthM = 60.0}};
+    Layout layout = HandMade(ring, {true, false, true, true, true});
+    ASSERT_NO_FATAL_FAILURE(CutAndCheck(layout));
+    ExpectKept(layout, ring[0]);
+    ExpectKept(layout, ring[2]);
+    ExpectCut(layout, ring[3], 3.0, 6.0);
+    ExpectCut(layout, ring[4], 3.0, 6.0);
 }
 
 TEST(CutBlockCorners, LeavesACornerAloneWithoutAStreetOnBothSides) {
@@ -446,12 +550,12 @@ TEST(CutBlockCorners, LeavesTheCornersOfABlockThatALotOpenLandOrAWallLineNames) 
     }
 }
 
-TEST(CutBlockCorners, LeavesTheCornersOfABlockWithAnEdgeBeyondTheLimit) {
-    using CityGrammar::Detail::kLongestCornerEdgeGu;
+TEST(CutBlockCorners, LeavesTheCornersOfABlockWithASideBeyondTheLimit) {
+    using CityGrammar::Detail::kLongestCornerSideGu;
     // Just within the limit, the corners are cut off; one grid unit beyond it, they aren't.
     for (const std::int64_t extraGu : {std::int64_t{0}, std::int64_t{1}}) {
         SCOPED_TRACE(std::format("{} grid units beyond", extraGu));
-        const double eastM = GuToMetres(kLongestCornerEdgeGu + extraGu);
+        const double eastM = GuToMetres(kLongestCornerSideGu + extraGu);
         const std::vector<PointM> ring = {{.mEastM = 0.0, .mNorthM = 0.0},
                                           {.mEastM = eastM, .mNorthM = 0.0},
                                           {.mEastM = eastM, .mNorthM = 60.0},

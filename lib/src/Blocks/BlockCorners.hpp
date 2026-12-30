@@ -50,10 +50,15 @@ inline constexpr double kLongestCutEdgeM = 8.5;
 /// The shortest that a side of a Block may become by cutting off its corners, in metres.
 inline constexpr double kShortestCutSideM = 10.0;
 
-/// The longest that an edge of a Block may be along each grid axis, in grid units, about 65 km, so
+/// How far a point of a Block's ring may lie off the straight line of a side that still runs on
+/// past it, in grid units. Where the ends of two streets meet at a Block, rounding to the grid
+/// leaves such points along a straight side, almost all of them within 2 grid units of it.
+inline constexpr std::int64_t kStraightSideGu = 4;
+
+/// The longest that a side of a Block may be along each grid axis, in grid units, about 65 km, so
 /// that the cosines of its corners are compared exactly in Int128. A Block with a longer one keeps
 /// its corners.
-inline constexpr std::int64_t kLongestCornerEdgeGu = std::int64_t{1} << 26;
+inline constexpr std::int64_t kLongestCornerSideGu = std::int64_t{1} << 26;
 
 /// The questions whose answers are drawn for each tree of a small square. The numbers go into
 /// Hash, so each keeps its own, and new ones go at the end (ADR 0001).
@@ -68,8 +73,11 @@ enum class CornerTreeRoll : std::uint8_t {
 /// them, with every random value from `seed`. It changes the outer rings of those Blocks and adds
 /// what they lose to the end of Layout::mCornerLand, and the trees to the end of Layout::mTrees.
 ///
-/// - A side of a Block lies at a street when the middle of its edge lies on the land of the streets
-///   of the Layout grown by kStreetReachGu (StreetReach), Corner land included.
+/// - A side of a Block runs from one corner to the next. It runs on past the points where only
+///   rounding to the grid bends it: while each lies within kStraightSideGu of the straight line
+///   from the side's start to its end, decided exactly, and its edges all lie at a street or none
+///   does. An edge lies at a street when its middle lies on the land of the streets of the Layout
+///   grown by kStreetReachGu (StreetReach), Corner land included.
 /// - A small square: at a corner where both sides lie at a street, which turns towards the Block,
 ///   and whose cosine is at least kSmallSquareCosineAbove / kSmallSquareCosineBelow, compared
 ///   exactly. The cut runs at right angles to the line that halves the angle, where the lines of
@@ -88,14 +96,15 @@ enum class CornerTreeRoll : std::uint8_t {
 ///   where one of its two sides would become shorter than kShortestCutSideM, counting the cut at
 ///   the other end of the side if that corner could be cut too.
 /// - The new points are rounded to the grid: a piece of Corner land and its Block share the new
-///   edge exactly. Where rounding would leave a ring that isn't simple, the Block keeps those
-///   corners.
+///   edge exactly. A piece keeps the points of the ring between the new points and the corner, so
+///   it can have more than three. Where rounding would leave a ring that isn't simple, the Block
+///   keeps those corners.
 /// - The Corner land of a Block comes in the order of its Blocks, the small square first, then the
 ///   cut-off corners in the order of the Block's ring. The rings stay canonical, and the Blocks
 ///   lose the points where their rings run straight on.
 ///
-/// Blocks with an Amenity keep their corners, and so do Blocks with holes, Blocks with an edge
-/// longer than kLongestCornerEdgeGu, and those that a Lot, open land or a wall line names already.
+/// Blocks with an Amenity keep their corners, and so do Blocks with holes, Blocks with a side
+/// longer than kLongestCornerSideGu, and those that a Lot, open land or a wall line names already.
 /// So does every Block when District `district` isn't of the last Phase of the Layout (ADR 0005).
 /// When Clipper2 fails to work out the land of the streets, which on the grid is our bug, it logs
 /// an error under `LogSource::Settlement` to `logSink`, if there is one, and cuts no corner.

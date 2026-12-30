@@ -2,6 +2,7 @@
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
 #include "Growth/Directions.hpp"
 #include "Growth/PieceStreets.hpp"
@@ -57,6 +58,7 @@ using CityGrammar::Detail::PointM;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RingSide;
+using CityGrammar::Detail::SharpTurn;
 using CityGrammar::Detail::StreetPiece;
 using CityGrammar::Detail::ToGrid;
 using CityGrammar::Detail::ToMetres;
@@ -72,6 +74,12 @@ constexpr std::size_t kGruenderzeitKinds = 3;
 
 // How many random pieces the test over many pieces lays out for each District Kind.
 constexpr std::uint64_t kRandomPieces = 200;
+
+// The largest change of the number of Main Buildings on these pieces, as a share, for each District
+// Kind. A corner cut off straight shortens the street front, by about 3 % in all. `tenements` lines
+// its front almost without gaps, so it loses as many Main Buildings, and a few more at the corners.
+// In `rows` and `villas`, fewer Lots stay without one, which makes up for a part of it or for all.
+constexpr std::array<double, kGruenderzeitKinds> kLargestChange = {0.04, 0.03, 0.03};
 
 constexpr std::uint64_t kSeed = 5;
 
@@ -142,9 +150,74 @@ PointM Plus(const PointM& point, const Direction& direction, double lengthM) {
     return CityGrammar::Detail::Moved(point, direction, lengthM);
 }
 
-// Whether the cut-off corner `piece` belongs to a corner Lot: one Lot holds the land just inside
+// Whether point `index` of `ring` turns by more than 45°, and to which side.
+SharpTurn TurnAt(const Ring& ring, std::size_t index) {
+    const GridPoint& before = ring[(index + ring.size() - 1) % ring.size()];
+    const GridPoint& at = ring[index];
+    const GridPoint& after = ring[(index + 1) % ring.size()];
+    return CityGrammar::Detail::TurnsSharply(
+        {.mEast = at.mEast - before.mEast, .mNorth = at.mNorth - before.mNorth},
+        {.mEast = after.mEast - at.mEast, .mNorth = after.mNorth - at.mNorth});
+}
+
+// How far `ring` runs from point `index`, forwards or backwards, along edges at a street until it
+// turns by more than about 2°, in metres.
+double StraightStreetM(const Ring& ring, std::size_t index, bool forwards, const Rings& reach) {
+    const std::size_t step = forwards ? 1 : ring.size() - 1;
+    double lengthM = 0.0;
+    std::size_t from = index;
+    std::optional<Direction> last;
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+        const std::size_t to = (from + step) % ring.size();
+        const Direction direction =
+            CityGrammar::Detail::DirectionFrom(ToMetres(ring[from]), ToMetres(ring[to]));
+        if ((last.has_value() && CityGrammar::Detail::Dot(*last, direction) < 0.9994) ||
+            !CityGrammar::Detail::MiddleOnLand(reach, ring[from], ring[to])) {
+            break;
+        }
+        lengthM += CityGrammar::Detail::DistanceM(ring[from], ring[to]);
+        last = direction;
+        from = to;
+    }
+    return lengthM;
+}
+
+// How many corners of the Blocks of `layout` still turn by more than 45° towards the Block between
+// two sides so long that no cut at their other ends could keep the corner: at least 45 m, since a
+// cut takes less than 17.5 m of a side and at least 10 m stay.
+std::size_t LeftBetweenLongSides(const Layout& layout) {
+    constexpr double kLongM = 45.0;
+    const Rings reach = CityGrammar::Detail::StreetReach(layout).value_or(Rings{});
+    std::size_t left = 0;
+    for (const Block& block : layout.mBlocks) {
+        if (block.mArea.size() != 1) {
+            continue;
+        }
+        const Ring& ring = block.mArea.front();
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            left += TurnAt(ring, i) == SharpTurn::Left &&
+                            StraightStreetM(ring, i, true, reach) >= kLongM &&
+                            StraightStreetM(ring, i, false, reach) >= kLongM
+                        ? 1U
+                        : 0U;
+        }
+    }
+    return left;
+}
+
+// Whether the cut-off corner `land` belongs to a corner Lot: one Lot holds the land just inside
 // the Block 2 m beyond both ends of the new edge along the sides.
-bool AtACornerLot(const Layout& layout, const Ring& piece) {
+bool AtACornerLot(const Layout& layout, const Ring& land) {
+    // The corner and the ends of the new edge, without the points where rounding bends a side.
+    Ring piece;
+    for (std::size_t i = 0; i < land.size(); ++i) {
+        if (TurnAt(land, i) != SharpTurn::None) {
+            piece.push_back(land[i]);
+        }
+    }
+    if (piece.size() != 3) {
+        return false;
+    }
     // The piece runs counter-clockwise from the end of its new edge on the side before the corner,
     // through the corner, to the other end, as the Block's ring did, but canonical, it may start at
     // any of them. The corner lies as far from both ends.
@@ -181,6 +254,9 @@ struct Seen {
     std::size_t mCutOff = 0;
     std::size_t mAtCornerLots = 0;
     std::size_t mSmallSquares = 0;
+    // The corners between two long sides at streets, before cutting and left after it.
+    std::size_t mLongBefore = 0;
+    std::size_t mLongAfter = 0;
     std::size_t mMainBuildingsBefore = 0;
     std::size_t mMainBuildingsAfter = 0;
     std::size_t mOverlapsBefore = 0;
@@ -203,6 +279,8 @@ TEST(CutBlockCorners, CutsTheCornersOfRandomPiecesWithoutAMistakeAndKeepsTheirLa
             Layout before = BlocksOf(kKinds[kind], piece, index);
             Layout after = before;
             CutBlockCorners(after, 0, index);
+            seen.mLongBefore += LeftBetweenLongSides(before);
+            seen.mLongAfter += LeftBetweenLongSides(after);
             // The Blocks and the Corner land cover what the Blocks covered, to rounding.
             double beforeSquareM = 0.0;
             double afterSquareM = 0.0;
@@ -257,18 +335,22 @@ TEST(CutBlockCorners, CutsTheCornersOfRandomPiecesWithoutAMistakeAndKeepsTheirLa
         const double change = (static_cast<double>(seen.mMainBuildingsAfter) -
                                static_cast<double>(seen.mMainBuildingsBefore)) /
                               static_cast<double>(seen.mMainBuildingsBefore);
+        std::printf("%s: %zu corners between long sides, %zu of them left.\n",
+                    std::string(kKinds[kind].mName).c_str(), seen.mLongBefore, seen.mLongAfter);
         std::printf("%s: %zu corners cut off, %.1f %% of them at a corner Lot, %zu small squares, "
                     "%zu Main Buildings before and %zu after, %+.2f %%, %zu overlaps of buildings "
                     "before and %zu after.\n",
                     std::string(kKinds[kind].mName).c_str(), seen.mCutOff, cornerLotShare * 100.0,
                     seen.mSmallSquares, seen.mMainBuildingsBefore, seen.mMainBuildingsAfter,
                     change * 100.0, seen.mOverlapsBefore, seen.mOverlapsAfter);
+        EXPECT_GT(seen.mLongBefore, kRandomPieces);
+        EXPECT_EQ(seen.mLongAfter, 0U);
         EXPECT_GT(seen.mCutOff, kRandomPieces);
         EXPECT_GT(seen.mSmallSquares, 0U);
         if (kKinds[kind].mName != "villas") {
             EXPECT_GE(cornerLotShare, 0.95);
         }
-        EXPECT_LE(std::abs(change), 0.03);
+        EXPECT_LE(std::abs(change), kLargestChange[kind]);
         EXPECT_LE(seen.mOverlapsAfter, seen.mOverlapsBefore);
     }
 }
@@ -324,8 +406,8 @@ TEST(CutBlockCorners, GivesTheSameCornersOnEverySystem) {
     }
     // Pinned: Debug and Release, on Linux and Windows, give these.
     const std::array<std::uint64_t, 2 * kGruenderzeitKinds> pinned = {
-        0x5EB306F43CF50674ULL, 0xC8C0A3BFD42414BAULL, 0xD85BA2ABD0518961ULL,
-        0x639340246930099AULL, 0x9FB243C2423E772CULL, 0xD5E0215C7BEE4E2BULL};
+        0x5EB306F43CF50674ULL, 0x874A5A058041945AULL, 0xD85BA2ABD0518961ULL,
+        0x5E225978E76E0F7EULL, 0x9FB243C2423E772CULL, 0xC3E4E62EA4FBF3A2ULL};
     EXPECT_EQ(hashes, pinned);
 }
 
