@@ -381,7 +381,7 @@ private:
             for (std::size_t i = 0; i < count; ++i) {
                 const std::size_t next = (i + 1) % count;
                 const double turn =
-                    count == 1 ? 4.0 : TurnCounterClockwise(directions[i], directions[next]);
+                    count == 1 ? kWholeTurn : TurnCounterClockwise(directions[i], directions[next]);
                 const bool wide = count == 1 || turn > widestTurn ||
                                   DistanceBetweenM(atReach[i], atReach[next]) > kWidestGapM;
                 if (wide && turn > widestSoFar && !IsBlocked(MiddleOfGap(directions, i))) {
@@ -433,7 +433,7 @@ private:
 
     [[nodiscard]] bool IsBlocked(const Direction& middle) const noexcept {
         return std::ranges::any_of(
-            mBlocked, [&](const Direction& blocked) { return Dot(blocked, middle) > 0.9999; });
+            mBlocked, [&](const Direction& blocked) { return Dot(blocked, middle) > kSameGapDot; });
     }
 
     // Whether the Main Street added last lies in the gap from `a` to `b`, after the crossings
@@ -445,7 +445,7 @@ private:
         const Direction at = AtReach(way);
         const double turn = TurnCounterClockwise(a, at);
         const double gap =
-            a.mEast == b.mEast && a.mNorth == b.mNorth ? 4.0 : TurnCounterClockwise(a, b);
+            a.mEast == b.mEast && a.mNorth == b.mNorth ? kWholeTurn : TurnCounterClockwise(a, b);
         if (!(turn > 0.0 && turn < gap)) {
             return false;
         }
@@ -458,7 +458,7 @@ private:
                (added.mStreet.mStart != MainStreetStart::Fork || KeepsOffOldEdge(way));
     }
 
-    // Whether `way`, after its first kForkClearM, keeps kForkClearM / 2 from the old edge.
+    // Whether `way`, after its first kForkClearM, keeps kForkKeepsOffM from the old edge.
     [[nodiscard]] bool KeepsOffOldEdge(const Path& way) const {
         double leftM = kForkClearM;
         for (std::size_t i = 0; i + 1 < way.size(); ++i) {
@@ -480,7 +480,7 @@ private:
                               DistanceBetweenM(b, NearestOnSegment(b, from, to)),
                               DistanceBetweenM(from, NearestOnSegment(from, a, b)),
                               DistanceBetweenM(to, NearestOnSegment(to, a, b))});
-                if (nearestM < kForkClearM / 2.0 ||
+                if (nearestM < kForkKeepsOffM ||
                     !CrossingsOnSegment(from, to, Ring{edge[k], edge[(k + 1) % edge.size()]})
                          .empty()) {
                     return false;
@@ -502,7 +502,7 @@ private:
             const PointM from = ToMetres(way[i]);
             const PointM to = ToMetres(way[i + 1]);
             for (const double t : CrossingsOnSegment(from, to, *mOldEdge)) {
-                if (DistanceBetweenM(Between(from, to, t), start) > kEndsAtEdgeM + 1.0) {
+                if (DistanceBetweenM(Between(from, to, t), start) > kLeavesOldEdgeM) {
                     return true;
                 }
             }
@@ -690,7 +690,7 @@ Direction MiddleOf(const Direction& from, const Direction& to) noexcept {
     if (turn == 0.0) {
         return Opposite(from);
     }
-    if (std::abs(east) + std::abs(north) < 1e-12) {
+    if (std::abs(east) + std::abs(north) < kOppositeSum) {
         return LeftOf(from);
     }
     const Direction sum = Normalised(east, north);

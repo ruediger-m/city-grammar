@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -212,7 +213,7 @@ public:
         const Direction firstTip = DirectionFrom(mCentre, ToMetres(firstAtStart.back()));
         const double turnToSecond =
             part.has_value()
-                ? 4.0
+                ? kWholeTurn
                 : TurnCounterClockwise(
                       firstTip,
                       DirectionFrom(mCentre,
@@ -288,8 +289,8 @@ public:
         if (part.has_value()) {
             const GridPoint& end = edge.back();
             add(end, noStreet);
-            const std::optional<std::pair<double, BorderAt>> back =
-                RayHit(mCentre, endDirection, mBorder, true, 1e9);
+            const std::optional<std::pair<double, BorderAt>> back = RayHit(
+                mCentre, endDirection, mBorder, true, std::numeric_limits<double>::infinity());
             const BorderAt at =
                 back.has_value() ? back->second : NearestOnBorder(ToMetres(end), mBorder);
             add(at.mPoint, noStreet);

@@ -71,6 +71,24 @@ inline constexpr double kBendAside = 0.25;
 /// How near the old edge an older street has to end, in metres, to end there.
 inline constexpr double kEndsAtEdgeM = 12.0;
 
+/// How far from where it starts a Main Street may still cross the old edge, in metres, without
+/// entering it again.
+inline constexpr double kLeavesOldEdgeM = kEndsAtEdgeM + 1.0;
+
+/// How far from the old edge a fork keeps beyond its first kForkClearM, at least, in metres.
+inline constexpr double kForkKeepsOffM = kForkClearM / 2.0;
+
+/// The dot product of the middles of two gaps above which they are one gap, so that one that
+/// nothing could fill isn't tried again.
+inline constexpr double kSameGapDot = 0.9999;
+
+/// How long the sum of two directions may be at most, east and north added up, for them to count
+/// as opposite in MiddleOf.
+inline constexpr double kOppositeSum = 1e-12;
+
+/// A whole turn, as TurnCounterClockwise counts it.
+inline constexpr double kWholeTurn = 4.0;
+
 /// How near the line of another older Main Street one has to leave the old edge, in metres, for
 /// both to count as one road.
 inline constexpr double kSameExitM = 2.0;
