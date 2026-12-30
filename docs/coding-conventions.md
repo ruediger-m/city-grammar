@@ -25,6 +25,7 @@ Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks th
 
 - `lib/include/CityGrammar/` holds the public headers, in the namespace `CityGrammar`, included as `<CityGrammar/Log.hpp>`. They include only the standard library and each other.
 - `lib/src/` holds the private code, in `CityGrammar::Detail`, included as `"Basics/Hash.hpp"`. Each folder is a layer, and dependencies go one way ([ADR 0002](adr/0002-one-library-that-knows-nothing-about-its-host.md)). A new folder or public header gets its place in `tools/check_dependencies.py`.
+- Helpers that only one `.cpp` file of `lib/src/` uses sit in an unnamed namespace in that file. Where the file defines public functions, that unnamed namespace may stand directly in `CityGrammar` instead of `CityGrammar::Detail`, as in `Basics/ThreadPool.cpp`.
 - `cli/` holds the command-line tool, the program `city-grammar` of the target `city-grammar-cli`. It links `city-grammar`, never `city-grammar-internal`, so it sees only the public headers.
 - `app/src/` holds the Godot app's C++ extension, in `CityGrammar::App`, the target `city-grammar-app`. It is a thin layer: it calls the library and hands the results to Godot. Like the tool, it sees only the public headers. A Godot class that it uses goes into `app/godot_classes.json`, or its header is missing. `app/godot/` holds the Godot project: scenes, GDScript and the `.uid` files that Godot writes next to them.
 - The headers of a library we use stay in `.cpp` files. godot-cpp's may be in the headers of `app/src/`, because a class for Godot derives from one of its classes.
@@ -71,6 +72,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 - A branch that runs only when a library fails because of a bug of our own, such as `AddBlocks` when Clipper2 fails, needs no test and gets no seam for one. It still logs an error or passes the failure on, and the `///` comment of its function says what happens then. The guard around the library, such as `CallClipper`, asserts that the library did not fail, and has a test with a failure. A failure that a valid input or the host can cause has a test.
 - Where systems differ, a test says what each one does. A test for one system is enough when the other can't reach the code.
 - A tolerance in a check is pinned by tests on both sides of its edge.
+- A test has a limit in wall-clock time only when its ticket names one, such as the 0.1 s within which stopped work returns. The limit leaves plenty of room above the time measured in the slowest build that runs the test. A busy computer can hold up any one run, so the shortest of a few tries counts. What the run returned is checked in every try.
 - A check we write ourselves has a test with a known mistake that it must reject, as `dependencies.self-test` does.
 - Where a check of ours scans text and can't tell whether a mention is a use, it counts as one if the false alarm is easy to avoid. For example, `city-grammar-internal` in the text of a `message()` in `cli/CMakeLists.txt` is a mistake, because the message can use other words.
 
