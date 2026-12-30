@@ -189,6 +189,9 @@ void CheckAreas(const Layout& layout, Mistakes& mistakes) {
     for (std::size_t i = 0; i < layout.mWater.size(); ++i) {
         CheckArea(layout.mWater[i], At(LayoutElement::Water, i), mistakes);
     }
+    for (std::size_t i = 0; i < layout.mCornerLand.size(); ++i) {
+        CheckArea(layout.mCornerLand[i].mArea, At(LayoutElement::CornerLand, i), mistakes);
+    }
 }
 
 void CheckWallLines(const Layout& layout, Mistakes& mistakes) {
@@ -310,8 +313,32 @@ void CheckFootprintData(const Layout& layout, Mistakes& mistakes) {
 
 // The geometry.
 
-// Reports each two of `areas`, each one outer ring and any holes or a Footprint's one ring, whose
-// common area keeps something after it has been shrunk by kRoundingGu from every side.
+// Whether the areas `a` and `b`, each one outer ring and any holes or a Footprint's one ring,
+// within the rectangles `boundsA` and `boundsB`, have a common area that keeps something after it
+// has been shrunk by kRoundingGu from every side, or Clipper2 failed, so the check can't show they
+// haven't.
+bool OverlapBeyondRounding(std::span<const Ring> a, std::span<const Ring> b, const Bounds& boundsA,
+                           const Bounds& boundsB) {
+    // The common area lies within the common rectangle. Where that is at most twice kRoundingGu
+    // across, shrinking leaves nothing of it, as for neighbours along a wall.
+    const std::int64_t acrossEastGu =
+        std::min(boundsA.mEast, boundsB.mEast) - std::max(boundsA.mWest, boundsB.mWest);
+    const std::int64_t acrossNorthGu =
+        std::min(boundsA.mNorth, boundsB.mNorth) - std::max(boundsA.mSouth, boundsB.mSouth);
+    if (acrossEastGu <= 2 * kRoundingGu || acrossNorthGu <= 2 * kRoundingGu) {
+        return false;
+    }
+    const std::optional<Rings> common = Boolean(BooleanOperation::Intersection, a, b);
+    if (common.has_value() && common->empty()) {
+        return false;
+    }
+    const std::optional<Rings> beyondRounding =
+        common.has_value() ? OffsetRings(*common, -kRoundingGu, OffsetJoin::Mitre) : std::nullopt;
+    return !beyondRounding.has_value() || !beyondRounding->empty();
+}
+
+// Reports each two of `areas`, each one outer ring and any holes or a Footprint's one ring, that
+// overlap beyond rounding (OverlapBeyondRounding).
 void ReportOverlaps(std::span<const std::span<const Ring>> areas, LayoutElement element, Kind kind,
                     Mistakes& mistakes) {
     std::vector<Bounds> bounds;
@@ -321,24 +348,7 @@ void ReportOverlaps(std::span<const std::span<const Ring>> areas, LayoutElement 
         bounds.push_back(BoundsOf(area.front()));
     }
     for (const auto& [a, b] : TouchingPairs(bounds)) {
-        // The common area lies within the common rectangle. Where that is at most twice
-        // kRoundingGu across, shrinking leaves nothing of it, as for neighbours along a wall.
-        const std::int64_t acrossEastGu =
-            std::min(bounds[a].mEast, bounds[b].mEast) - std::max(bounds[a].mWest, bounds[b].mWest);
-        const std::int64_t acrossNorthGu = std::min(bounds[a].mNorth, bounds[b].mNorth) -
-                                           std::max(bounds[a].mSouth, bounds[b].mSouth);
-        if (acrossEastGu <= 2 * kRoundingGu || acrossNorthGu <= 2 * kRoundingGu) {
-            continue;
-        }
-        const std::optional<Rings> common =
-            Boolean(BooleanOperation::Intersection, areas[a], areas[b]);
-        if (common.has_value() && common->empty()) {
-            continue;
-        }
-        const std::optional<Rings> beyondRounding =
-            common.has_value() ? OffsetRings(*common, -kRoundingGu, OffsetJoin::Mitre)
-                               : std::nullopt;
-        if (!beyondRounding.has_value() || !beyondRounding->empty()) {
+        if (OverlapBeyondRounding(areas[a], areas[b], bounds[a], bounds[b])) {
             Report(mistakes, kind, At(element, a), At(element, b));
         }
     }
@@ -373,10 +383,26 @@ void CheckBlockOverlaps(const Layout& layout, Mistakes& mistakes) {
     ReportAreaOverlaps(layout.mBlocks, LayoutElement::Block, Kind::BlocksOverlap, mistakes);
 }
 
-// Twice `squareM` square metres in square grid units, as TwiceSignedArea gives an area.
-Int128 TwiceSquareGu(std::int64_t squareM) {
-    const std::int64_t metreGu = MetresToGu(1.0);
-    return Int128(2 * squareM) * Int128(metreGu) * Int128(metreGu);
+void CheckCornerLandOverlaps(const Layout& layout, Mistakes& mistakes) {
+    if (layout.mCornerLand.empty()) {
+        return;
+    }
+    std::vector<Bounds> blockBounds;
+    blockBounds.reserve(layout.mBlocks.size());
+    for (const Block& block : layout.mBlocks) {
+        blockBounds.push_back(BoundsOf(block.mArea.front()));
+    }
+    for (std::size_t i = 0; i < layout.mCornerLand.size(); ++i) {
+        const Rings& area = layout.mCornerLand[i].mArea;
+        const Bounds bounds = BoundsOf(area.front());
+        for (std::size_t b = 0; b < layout.mBlocks.size(); ++b) {
+            if (Touch(bounds, blockBounds[b]) &&
+                OverlapBeyondRounding(area, layout.mBlocks[b].mArea, bounds, blockBounds[b])) {
+                Report(mistakes, Kind::CornerLandOverlapsBlock, At(LayoutElement::CornerLand, i),
+                       At(LayoutElement::Block, b));
+            }
+        }
+    }
 }
 
 // Whether the common area of `outline` and `area` is above kMaxBuildingOnLandSquareM, or Clipper2
@@ -385,11 +411,11 @@ bool CoversTooMuch(const Ring& outline, std::span<const Ring> area) {
     const std::optional<Rings> common =
         Boolean(BooleanOperation::Intersection, std::span(&outline, 1), area);
     return !common.has_value() ||
-           TwiceSignedArea(*common) > TwiceSquareGu(kMaxBuildingOnLandSquareM);
+           TwiceSignedArea(*common) > SquareMetresToTwiceArea(kMaxBuildingOnLandSquareM);
 }
 
 void CheckBuildingsOnOthersLand(const Layout& layout, Mistakes& mistakes) {
-    const std::optional<Rings> land = StreetLand(layout.mStreets);
+    const std::optional<Rings> land = StreetLandOf(layout);
     std::optional<BoundedRings> streets;
     if (land.has_value()) {
         streets.emplace(*land);
@@ -491,7 +517,7 @@ void CheckPhasesConnected(const Layout& layout, Mistakes& mistakes) {
 
 bool IsBlockTooLarge(std::span<const Ring> area) {
     // The holes run clockwise, so they count against the outer ring.
-    return TwiceSignedArea(area) > TwiceSquareGu(kMaxBlockSquareM);
+    return TwiceSignedArea(area) > SquareMetresToTwiceArea(kMaxBlockSquareM);
 }
 
 namespace {
@@ -542,7 +568,7 @@ double PerimeterGu(std::span<const Ring> rings) {
 }
 
 void CheckLotsReachStreets(const Layout& layout, Mistakes& mistakes) {
-    const std::optional<Rings> land = StreetLand(layout.mStreets);
+    const std::optional<Rings> land = StreetLandOf(layout);
     std::optional<Rings> grown =
         land.has_value() ? OffsetRings(*land, kStreetReachGu, OffsetJoin::Mitre) : std::nullopt;
     std::optional<BoundedRings> reach;
@@ -661,10 +687,11 @@ constexpr std::array<Check, 9> kDataChecks{&CheckIndices,       &CheckAreas,    
                                            &CheckTrees,         &CheckFootpaths, &CheckCentre};
 
 // The checks of the geometry. A new one goes here.
-constexpr std::array<Check, 9> kGeometryChecks{
-    &CheckOverlaps,         &CheckLotsReachStreets,      &CheckNetwork,
-    &CheckFootprintsInLots, &CheckBuildingsOnOthersLand, &CheckLotOverlaps,
-    &CheckBlockOverlaps,    &CheckPhasesConnected,       &CheckBlockSizes};
+constexpr std::array<Check, 10> kGeometryChecks{
+    &CheckOverlaps,          &CheckLotsReachStreets,      &CheckNetwork,
+    &CheckFootprintsInLots,  &CheckBuildingsOnOthersLand, &CheckLotOverlaps,
+    &CheckBlockOverlaps,     &CheckPhasesConnected,       &CheckBlockSizes,
+    &CheckCornerLandOverlaps};
 
 Mistakes Run(std::span<const Check> checks, const Layout& layout) {
     Mistakes mistakes;
@@ -716,6 +743,9 @@ std::string Name(const ElementIndex& element) {
     case LayoutElement::Centre:
         // There is only one, so it has no number.
         return "the Centre";
+    case LayoutElement::CornerLand:
+        kind = "Corner land";
+        break;
     }
     return std::format("{} {}", kind, element.mIndex);
 }
@@ -752,6 +782,7 @@ std::vector<LayoutMistake> CheckOlderPhasesKept(const Layout& before, const Layo
     compare(LayoutElement::Tree, before.mTrees, after.mTrees);
     compare(LayoutElement::Footpath, before.mFootpaths, after.mFootpaths);
     compare(LayoutElement::Water, before.mWater, after.mWater);
+    compare(LayoutElement::CornerLand, before.mCornerLand, after.mCornerLand);
     if (before.mCentre != after.mCentre) {
         Report(mistakes, Kind::ElementChanged, At(LayoutElement::Centre, 0));
     }
@@ -868,6 +899,8 @@ std::string Describe(const LayoutMistake& mistake) {
         return std::format("{} isn't connected to the Districts of the earlier Phases", first);
     case Kind::BlockTooLarge:
         return std::format("{} is larger than {} m²", first, kMaxBlockSquareM);
+    case Kind::CornerLandOverlapsBlock:
+        return std::format("{} and {} overlap", first, second);
     case Kind::ElementChanged:
         return std::format("{} has changed", first);
     case Kind::ElementMissing:

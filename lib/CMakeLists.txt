@@ -17,6 +17,7 @@ target_sources(
         src/Basics/RunTasks.hpp
         src/Basics/Stop.hpp
         src/Basics/ThreadPool.cpp
+        src/Blocks/BlockCorners.cpp
         src/Blocks/Blocks.cpp
         src/Blocks/Blocks.hpp
         src/Buildings/BuildingMesh.cpp
