@@ -17,7 +17,6 @@
 
 #include <algorithm>
 #include <charconv>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -60,15 +59,14 @@ std::optional<std::uint64_t> SeedOf(std::string_view text) {
 // The Main Buildings of the Layout's first Phase stray further from those asked for than they may.
 std::optional<std::string> StraysTooFar(const CityGrammar::Detail::Layout& layout) {
     const CityGrammar::Detail::Phase& phase = layout.mPhases.front();
-    const double asked = static_cast<double>(phase.mMainBuildingsAsked);
-    const double stray = (static_cast<double>(phase.mMainBuildingsMade) - asked) / asked;
-    if (std::abs(stray) <= SettlementList::AllowedStray(phase.mMainBuildingsAsked)) {
+    if (!SettlementList::StraysBeyondLimit(phase.mMainBuildingsAsked, phase.mMainBuildingsMade)) {
         return std::nullopt;
     }
-    return std::format("Main Buildings: {} made of {} asked, {:+.0f} %, more than the {:.0f} % "
-                       "allowed",
-                       phase.mMainBuildingsMade, phase.mMainBuildingsAsked, 100.0 * stray,
-                       100.0 * SettlementList::AllowedStray(phase.mMainBuildingsAsked));
+    return std::format(
+        "Main Buildings: {} made of {} asked, {:+.0f} %, more than the {:.0f} % allowed",
+        phase.mMainBuildingsMade, phase.mMainBuildingsAsked,
+        100.0 * SettlementList::Stray(phase.mMainBuildingsAsked, phase.mMainBuildingsMade),
+        100.0 * SettlementList::AllowedStray(phase.mMainBuildingsAsked));
 }
 
 int Run(std::uint64_t first, std::uint64_t last, bool sliders) {

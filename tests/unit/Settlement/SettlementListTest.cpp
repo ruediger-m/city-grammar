@@ -317,8 +317,29 @@ void ExpectWithin(std::string_view what, double value, double lowest, double hig
 // The share by which the Main Buildings of `phase` stray from those asked for: negative when it
 // made fewer.
 double StrayOf(const CityGrammar::Detail::Phase& phase) {
-    const double asked = phase.mMainBuildingsAsked;
-    return (static_cast<double>(phase.mMainBuildingsMade) - asked) / asked;
+    return SettlementList::Stray(phase.mMainBuildingsAsked, phase.mMainBuildingsMade);
+}
+
+// The limits of AllowedStray change at 100 and 500 Main Buildings asked for, and a stray of exactly
+// the limit is still within it.
+TEST(SettlementList, TheLimitOfTheStrayHoldsUpToItsEdges) {
+    EXPECT_EQ(SettlementList::AllowedStray(99), 0.30);
+    EXPECT_EQ(SettlementList::AllowedStray(100), 0.25);
+    EXPECT_EQ(SettlementList::AllowedStray(499), 0.25);
+    EXPECT_EQ(SettlementList::AllowedStray(500), 0.10);
+    EXPECT_FALSE(SettlementList::StraysBeyondLimit(50, 65));
+    EXPECT_TRUE(SettlementList::StraysBeyondLimit(50, 66));
+    EXPECT_FALSE(SettlementList::StraysBeyondLimit(50, 35));
+    EXPECT_TRUE(SettlementList::StraysBeyondLimit(50, 34));
+    EXPECT_FALSE(SettlementList::StraysBeyondLimit(100, 125));
+    EXPECT_TRUE(SettlementList::StraysBeyondLimit(100, 126));
+    EXPECT_FALSE(SettlementList::StraysBeyondLimit(100, 75));
+    EXPECT_TRUE(SettlementList::StraysBeyondLimit(100, 74));
+    EXPECT_FALSE(SettlementList::StraysBeyondLimit(500, 550));
+    EXPECT_TRUE(SettlementList::StraysBeyondLimit(500, 551));
+    EXPECT_FALSE(SettlementList::StraysBeyondLimit(500, 450));
+    EXPECT_TRUE(SettlementList::StraysBeyondLimit(500, 449));
+    EXPECT_DOUBLE_EQ(SettlementList::Stray(130, 117), -0.1);
 }
 
 // The test that needs all 200 at once doesn't run under the sanitizers, where only 20 run.
@@ -345,8 +366,8 @@ TEST(SettlementStatistics, MakeAboutAsManyMainBuildingsAsAsked) {
         std::int64_t madeThere = 0;
         for (const CityGrammar::Detail::Phase& phase : made.mLayout.mPhases) {
             const double stray = StrayOf(phase);
-            const bool over =
-                std::abs(stray) > SettlementList::AllowedStray(phase.mMainBuildingsAsked);
+            const bool over = SettlementList::StraysBeyondLimit(phase.mMainBuildingsAsked,
+                                                                phase.mMainBuildingsMade);
             if (phase.mMainBuildingsAsked < 500) {
                 ++under500;
                 overLimitUnder500 += over ? 1U : 0U;
@@ -365,11 +386,7 @@ TEST(SettlementStatistics, MakeAboutAsManyMainBuildingsAsAsked) {
             madeThere += phase.mMainBuildingsMade;
         }
         if (asked >= 500) {
-            overLimitFrom500 +=
-                std::abs(static_cast<double>(madeThere - asked) / static_cast<double>(asked)) >
-                        SettlementList::AllowedStray(asked)
-                    ? 1U
-                    : 0U;
+            overLimitFrom500 += SettlementList::StraysBeyondLimit(asked, madeThere) ? 1U : 0U;
         }
         if (made.mListed->mGroup != SettlementList::kRandomGroup) {
             ofExample[made.mListed->mGroup].push_back(StrayOf(made.mLayout.mPhases.front()));

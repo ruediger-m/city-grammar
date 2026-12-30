@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -268,6 +269,18 @@ private:
         return 0.25;
     }
     return 0.10;
+}
+
+/// The share by which `made` Main Buildings stray from `asked`, which is more than 0: negative when
+/// fewer were made.
+[[nodiscard]] inline double Stray(std::int64_t asked, std::int64_t made) {
+    return static_cast<double>(made - asked) / static_cast<double>(asked);
+}
+
+/// Whether `made` Main Buildings stray from `asked` further than AllowedStray lets them. A stray of
+/// exactly the limit is still within it.
+[[nodiscard]] inline bool StraysBeyondLimit(std::int64_t asked, std::int64_t made) {
+    return std::abs(Stray(asked, made)) > AllowedStray(asked);
 }
 
 /// What one Settlement made and what the checks found in it.
