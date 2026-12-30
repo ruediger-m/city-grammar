@@ -1,0 +1,26 @@
+format = 1
+era = "1950s"
+
+[sliders]
+row_length = { value = 110, min = 80, max = 160, step = 5, unit = "m", label = "Length of a row" }
+
+# The shortest complete Rule File: one District Kind of rows of houses, with green between them.
+[housing]
+belongs = [ { when = "phase.main_buildings > 0", share = 100 } ]
+main_buildings_per_hectare = 30
+
+[housing.streets]
+technique = "plain_rows"
+street = 9
+main_street = 14
+block_length = "row_length"
+
+[housing.lots]
+technique = "strips"
+width = 14
+depth = 32
+leftover = "green"
+
+[housing.placement]
+storeys = 3
+Lot = "back { 6: Green | 10: Front | rest: Green }"

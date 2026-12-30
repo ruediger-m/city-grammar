@@ -78,18 +78,26 @@ target_sources(
         src/Growth/CentreForms.hpp
         src/Growth/CentreLand.cpp
         src/Growth/CentreLand.hpp
+        src/Growth/CutInTwo.cpp
+        src/Growth/CutInTwo.hpp
         src/Growth/Directions.cpp
         src/Growth/Directions.hpp
+        src/Growth/GridStreets.cpp
+        src/Growth/GridStreets.hpp
         src/Growth/Growth.cpp
         src/Growth/Growth.hpp
         src/Growth/GrownLanes.cpp
         src/Growth/GrownLanes.hpp
         src/Growth/LanesPhase.cpp
         src/Growth/LanesPhase.hpp
+        src/Growth/LongSide.cpp
+        src/Growth/LongSide.hpp
         src/Growth/ParallelStreets.cpp
         src/Growth/ParallelStreets.hpp
         src/Growth/Phases.cpp
         src/Growth/Phases.hpp
+        src/Growth/PieceStreets.cpp
+        src/Growth/PieceStreets.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
         src/Layout/Layout.hpp
@@ -105,8 +113,12 @@ target_sources(
         src/Layout/Rounding.hpp
         src/Layout/StreetLand.cpp
         src/Layout/StreetLand.hpp
+        src/Layout/WhatIsHere.cpp
+        src/Layout/WhatIsHere.hpp
         src/Lots/Lots.cpp
         src/Lots/Lots.hpp
+        src/Objects/BuildingObjects.cpp
+        src/Objects/BuildingObjects.hpp
         src/Placement/Amenities.cpp
         src/Placement/Amenities.hpp
         src/Placement/DistrictPlacement.cpp
@@ -148,6 +160,8 @@ target_sources(
         src/Rules/BuildingValues.cpp
         src/Rules/BuildingValues.hpp
         src/Rules/CaseValues.hpp
+        src/Rules/CompleteRuleFile.cpp
+        src/Rules/CompleteRuleFile.hpp
         src/Rules/Colours.cpp
         src/Rules/Colours.hpp
         src/Rules/CutSizes.cpp
@@ -164,6 +178,8 @@ target_sources(
         src/Rules/Sliders.hpp
         src/Rules/Suggestion.cpp
         src/Rules/Suggestion.hpp
+        src/Rules/Techniques.cpp
+        src/Rules/Techniques.hpp
         src/Rules/Tokens.cpp
         src/Rules/Tokens.hpp
         src/Rules/TomlInput.cpp

@@ -275,6 +275,21 @@ constexpr std::array<AmenityWhere, 8> kAmenityWhereValues = {
     AmenityWhere::OuterEdge, AmenityWhere::FieldSide};
 constexpr double kHundred = 100.0;
 
+constexpr std::array kKeysAndWords = {
+    KeysOrWords{.mWhere = "the top of a Rule File", .mNames = kTopKeys},
+    KeysOrWords{.mWhere = "a Slider", .mNames = kSliderKeys},
+    KeysOrWords{.mWhere = "a District Kind", .mNames = kDistrictKindKeys},
+    KeysOrWords{.mWhere = "`placement` besides its rules", .mNames = kPlacementKeys},
+    KeysOrWords{.mWhere = "`buildings` besides its rules", .mNames = kBuildingsKeys},
+    KeysOrWords{.mWhere = "a choice", .mNames = kChoiceKeys},
+    KeysOrWords{.mWhere = "a case", .mNames = kCaseKeys},
+    KeysOrWords{.mWhere = "a case of `belongs`", .mNames = kBelongsKeys},
+    KeysOrWords{.mWhere = "an Amenity", .mNames = kAmenityKeys},
+    KeysOrWords{.mWhere = "a value of `per`", .mNames = kPers},
+    KeysOrWords{.mWhere = "a value of `leftover`", .mNames = kLeftovers},
+    KeysOrWords{.mWhere = "a value of `where`", .mNames = kAmenityWhereWords},
+};
+
 // A rule's name starts with a capital letter, as the names of shapes do. Outside ASCII, only the
 // small letters of Latin-1, such as `ö`, are told apart, and every other character counts as a
 // capital: a name can be in any language, and many have no capitals.
@@ -371,6 +386,7 @@ struct Entry {
 // A District Kind as the file writes it, with its values still unread.
 struct RawDistrictKind {
     std::string mName = {};
+    FilePosition mPosition = {};
     FilePosition mFirst = {};
     std::optional<Entry> mBasedOn = {};
     std::optional<Entry> mBelongs = {};
@@ -752,6 +768,7 @@ private:
 
     RawDistrictKind FindParts(const toml::key& districtKindKey, const toml::table& table) {
         RawDistrictKind districtKind{.mName = std::string(districtKindKey.str()),
+                                     .mPosition = PositionOf(districtKindKey),
                                      .mFirst = Earliest(table, PositionOf(districtKindKey))};
         const std::string& districtKindPath = districtKind.mName;
         const auto entry = [](const toml::key& key, const toml::node& node, std::string path) {
@@ -896,7 +913,7 @@ private:
             return std::nullopt;
         }
         const RawDistrictKind districtKind = base == &own ? own : Merge(own, *base);
-        DistrictKind read{.mName = districtKind.mName};
+        DistrictKind read{.mName = districtKind.mName, .mPosition = districtKind.mPosition};
         if (base != &own) {
             read.mBasedOn = base->mName;
         }
@@ -1364,7 +1381,7 @@ private:
         Technique technique;
         for (const auto& [key, node] : InFileOrder(*entry.mNode->as_table())) {
             const std::string path = Join(entry.mPath, key->str());
-            TechniqueValue value{.mKey = std::string(key->str())};
+            TechniqueValue value{.mKey = std::string(key->str()), .mPosition = PositionOf(*key)};
             if (key->str() == "leftover") {
                 value.mValue =
                     ReadCases<Value>(*node, path, scope,
@@ -1754,6 +1771,10 @@ private:
 
 std::span<const std::string_view> TowerTopNames() noexcept {
     return kTowerTops;
+}
+
+std::span<const KeysOrWords> KeysAndWords() noexcept {
+    return kKeysAndWords;
 }
 
 const Cases<Value>* CasesOf(const Technique& technique, std::string_view key) noexcept {

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 using CityGrammar::Detail::Centroid;
@@ -27,6 +28,8 @@ using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RingSide;
 using CityGrammar::Detail::RingsNearer;
 using CityGrammar::Detail::SegmentsNearer;
+using CityGrammar::Detail::SquaredDistance;
+using CityGrammar::Detail::SquaredDistanceToSegment;
 using CityGrammar::Detail::SquaredLength;
 using CityGrammar::Detail::TwiceSignedArea;
 
@@ -249,6 +252,45 @@ TEST(Polygon, TellsWhetherAPointComesNearerToASegmentThanADistance) {
     // On the segment, nothing is nearer than 0.
     EXPECT_FALSE(PointNearerSegment(At(50, 0), At(0, 0), At(100, 0), 0));
     EXPECT_TRUE(PointNearerSegment(At(50, 0), At(0, 0), At(100, 0), 1));
+}
+
+TEST(Polygon, GivesTheSquaredDistanceFromAPointToASegmentExactly) {
+    const auto value = [](const SquaredDistance& squared) {
+        return std::pair(squared.mNumerator, squared.mDenominator);
+    };
+    // Beyond an end, 30 east and 40 north of it: 50 squared.
+    EXPECT_EQ(value(SquaredDistanceToSegment(At(130, 40), At(0, 0), At(100, 0))),
+              std::pair(Int128(2500), Int128(1)));
+    // Before the start, and to a segment that is a single point.
+    EXPECT_EQ(value(SquaredDistanceToSegment(At(-30, -40), At(0, 0), At(100, 0))),
+              std::pair(Int128(2500), Int128(1)));
+    EXPECT_EQ(value(SquaredDistanceToSegment(At(30, 40), At(0, 0), At(0, 0))),
+              std::pair(Int128(2500), Int128(1)));
+    // Beside the middle of a slanted segment from (0, 0) to (3, 1), which is no whole number:
+    // (1, 2) is |3 * 2 - 1 * 1|^2 / 10 = 25 / 10 away.
+    EXPECT_EQ(value(SquaredDistanceToSegment(At(1, 2), At(0, 0), At(3, 1))),
+              std::pair(Int128(25), Int128(10)));
+}
+
+TEST(Polygon, ComparesSquaredDistancesExactly) {
+    const SquaredDistance fiveHalves{.mNumerator = Int128(25), .mDenominator = Int128(10)};
+    const SquaredDistance twoAndAHalf{.mNumerator = Int128(5), .mDenominator = Int128(2)};
+    const SquaredDistance two{.mNumerator = Int128(2)};
+    EXPECT_FALSE(fiveHalves < twoAndAHalf);
+    EXPECT_FALSE(twoAndAHalf < fiveHalves);
+    EXPECT_TRUE(two < fiveHalves);
+    EXPECT_FALSE(fiveHalves < two);
+    // The same whole part, told apart by the remainders: 7/3 < 12/5.
+    EXPECT_TRUE((SquaredDistance{.mNumerator = Int128(7), .mDenominator = Int128(3)}) <
+                (SquaredDistance{.mNumerator = Int128(12), .mDenominator = Int128(5)}));
+    // Near the bounds, 2^126 over 2^63 and one less over 2^63: products of the numerators and
+    // denominators would not fit.
+    const Int128 twoTo63 = Int128::FromWords(0, std::uint64_t{1} << 63);
+    const SquaredDistance big{.mNumerator = twoTo63 * twoTo63, .mDenominator = twoTo63};
+    const SquaredDistance less{.mNumerator = (twoTo63 * twoTo63) - Int128(1),
+                               .mDenominator = twoTo63};
+    EXPECT_TRUE(less < big);
+    EXPECT_FALSE(big < less);
 }
 
 TEST(Polygon, TellsWhetherTwoSegmentsComeNearerThanADistance) {

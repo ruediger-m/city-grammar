@@ -33,10 +33,14 @@ enum class StreamId : std::uint32_t {
     /// technique `strips`, keyed by the Phase, the Block, the side's number, the run's number and a
     /// StripRoll that names the question.
     LotRun = 8,
+    /// The streets of one convex piece of land, by `grids_between_main_streets` or `cut_in_two`,
+    /// keyed by the Phase, the number of the piece and a PieceRoll that names the question, then
+    /// by the street or the row.
+    PieceStreets = 9,
     /// The trees of a Pre-industrial District in Placement, in orchards, churchyards and on greens,
     /// keyed by a TreeSite, the Lot or Block, the number of the tree and a TreeRoll that names the
     /// question.
-    Trees = 9,
+    Trees = 10,
 };
 
 /// The odd 64-bit constant nearest 2^64 divided by the golden ratio. Adding it is SplitMix64's
