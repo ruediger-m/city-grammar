@@ -97,6 +97,11 @@ add_executable(
     unit/Lots/StripsTest.cpp
     unit/Lots/VillageEdgeTest.cpp
     unit/Objects/DistrictObjectsTest.cpp
+    unit/Objects/GroundChecks.hpp
+    unit/Objects/GroundChecksTest.cpp
+    unit/Objects/GroundLayouts.hpp
+    unit/Objects/GroundObjectsTest.cpp
+    unit/Objects/GroundOfLayoutsTest.cpp
     unit/Objects/HandMadeObjectsTest.cpp
     unit/Objects/ObjectChecks.hpp
     unit/Objects/ObjectChecksTest.cpp
@@ -326,14 +331,28 @@ target_include_directories(city-grammar-whole-buildings-glb PRIVATE "${CMAKE_CUR
 target_link_libraries(city-grammar-whole-buildings-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-whole-buildings-glb)
 
+# Writes a whole Layout into one GLB file: the ground, the walls on open land, the trees and the
+# buildings of one of the four Settlements, or of a bent net of another District Kind, to look at by
+# hand. With `pictures` it draws them from above and from a street as PNG files, and with `stats` it
+# says how many triangles the ground and the walls have and how long they take. Not a test:
+# city-grammar-ground-of-layout-glb <file.glb> [<settlement>] [pictures <beginning>] [stats].
+add_executable(
+    city-grammar-ground-of-layout-glb tools/GroundOfLayoutGlb.cpp tools/FacadeTools.hpp
+        tools/LayoutTools.hpp unit/SpaceVectors.hpp unit/Objects/GroundLayouts.hpp
+        unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp
+)
+target_include_directories(city-grammar-ground-of-layout-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-ground-of-layout-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-ground-of-layout-glb)
+
 # Writes the buildings of a whole District of a Rule File that ships into one GLB file, each Main
 # Building with what belongs to it as one object, over its streets and Blocks, to look at by hand.
 # With `pictures` it draws the District from above and from a street as PNG files, and with `stats`
 # it says how many objects and triangles each level has and how long they take. Not a test:
 # city-grammar-district-glb <file.glb> [<district kind>] [pictures <beginning>] [stats].
 add_executable(
-    city-grammar-district-glb tools/DistrictGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
-        unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp
+    city-grammar-district-glb tools/DistrictGlb.cpp tools/FacadeTools.hpp tools/LayoutTools.hpp
+        unit/SpaceVectors.hpp unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp
 )
 target_include_directories(city-grammar-district-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-district-glb PRIVATE city-grammar-internal)

@@ -125,6 +125,8 @@ target_sources(
         src/Lots/Lots.hpp
         src/Objects/BuildingObjects.cpp
         src/Objects/BuildingObjects.hpp
+        src/Objects/GroundObjects.cpp
+        src/Objects/GroundObjects.hpp
         src/Placement/Amenities.cpp
         src/Placement/Amenities.hpp
         src/Placement/DistrictPlacement.cpp
