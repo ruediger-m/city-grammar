@@ -47,6 +47,9 @@ enum class PieceRoll : std::uint32_t {
     CutSide = 9,
     /// How far a cut in two leans, by the part.
     CutLean = 10,
+    /// How far a cross street of `plain_rows` lies off its place, by the number of the row (the
+    /// planned row street it ends at) and its own.
+    PlainCrossAt = 11,
 };
 
 /// The smallest a Block beside a new street may be, in square metres, how deep between its
@@ -114,6 +117,16 @@ struct GridRow {
     bool mShifted = false;
 };
 
+/// How a row of `plain_rows` was laid out, for the tests of its depths.
+struct PlainRow {
+    /// Its land as sketched, a convex ring in metres, counter-clockwise.
+    std::vector<PointM> mLandM = {};
+    /// Its middle direction, along which its length is measured.
+    Direction mAlong = {};
+    /// Whether it lies beside the field, with houses towards its street only.
+    bool mIsField = false;
+};
+
 /// What a street technique laid out in a piece.
 struct PieceStreets {
     /// The new streets, none of them a Main Street. Each runs from centre line to centre line, or
@@ -127,6 +140,8 @@ struct PieceStreets {
     /// For `grids_between_main_streets`, how each row was laid out, from the one with the least
     /// distance across the long side.
     std::vector<GridRow> mRows = {};
+    /// For `plain_rows`, how each row was laid out, from the first edge along the rows.
+    std::vector<PlainRow> mPlainRows = {};
     /// The land of the Blocks as sketched, each a convex ring in metres, counter-clockwise.
     std::vector<std::vector<PointM>> mBlocksM = {};
 };
@@ -215,10 +230,22 @@ private:
     std::vector<SketchEdgePoint> mEdgePoints;
 };
 
+/// How far `point` lies left of `line`, as seen along it, in metres: below 0 on its right.
+[[nodiscard]] double SideOf(const SketchLine& line, const PointM& point) noexcept;
+
+/// The point `share` of the way from `a` to `b`: `a` at 0, `b` at 1.
+[[nodiscard]] PointM Between(const PointM& a, const PointM& b, double share) noexcept;
+
 /// The part of `region` at least `offsetM` metres left of `line`, as seen along it; the new edge
 /// it gets there is owned by `owner`. Empty when less than a ring is left.
 [[nodiscard]] SketchRegion KeepLeft(const SketchRegion& region, const SketchLine& line,
                                     double offsetM, const EdgeOwner& owner);
+
+/// How near a point has to lie to an edge of a region, in metres, for OnPieceEdge.
+inline constexpr double kOnEdgeM = 1.0;
+
+/// Whether `point` lies within kOnEdgeM of an edge of `region` that is an edge of the piece.
+[[nodiscard]] bool OnPieceEdge(const SketchRegion& region, const PointM& point);
 
 /// The area of `points`, a ring counter-clockwise, in square metres.
 [[nodiscard]] double AreaSquareM(std::span<const PointM> points) noexcept;

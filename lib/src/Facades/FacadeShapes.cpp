@@ -59,7 +59,6 @@ constexpr double kLeastShopM = 1.0;
 // A balcony: its window above the floor, its widest, the slab and the railing.
 constexpr double kBalconyWindowM = 0.1;
 constexpr double kWidestBalconyM = 3.2;
-constexpr double kSlabDepthM = 1.5;
 constexpr double kSlabThicknessM = 0.2;
 constexpr double kRailingBottomM = 0.12;
 constexpr double kRailingTopM = 1.05;

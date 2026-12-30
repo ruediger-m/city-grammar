@@ -2,14 +2,19 @@
 
 Growth sketches the Centre, its Main Streets and its lanes in metres, with directions as vectors of `double`s, and rounds each street to the grid once it is laid out. A lane feels its way: it bends, keeps its distance from other streets, and looks for one to join. None of this has an exact answer to protect, because a lane that turns off a millimetre earlier is just as good. So comparing `double`s decides it, without a tolerance.
 
-The techniques that fill one convex piece of land with streets, `grids_between_main_streets` and `cut_in_two`, sketch the piece the same way: its streets, and the land of the Blocks between them.
+The techniques that fill one convex piece of land with streets, `grids_between_main_streets`, `cut_in_two` and `plain_rows`, sketch the piece the same way: its streets, and the land of the Blocks between them.
+
+New land of a later Phase is sketched the same way before there is a piece: `FillLand` cuts it into convex pieces and shares them out among the District Kinds.
 
 This is an exception to the rule in the [coding conventions](../coding-conventions.md) that geometry is decided exactly. In `lib/src/Growth/`, `double`s may decide only:
 
 - how directions lie to each other;
 - how near a lane or a link comes to a street, a junction or land it keeps out of, such as the churchyard;
 - which street or open end a lane is linked to;
-- how large and how deep the Blocks in the sketch of a piece are, and how pointed. This decides which of its streets are laid out, and which way the long side of its Blocks runs.
+- how large and how deep the Blocks in the sketch of a piece are, and how pointed. This decides which of its streets are laid out, and which way the long side of its Blocks runs;
+- how new land is cut and shared out: which way a cut runs and which edge it reaches, how large, how deep and how long the parts are, and which of them lie next to each other.
+
+Only the cutting of new land may use tolerances, each a named constant in metres: `kSlightCornerM` for an inward corner so slight that no street cuts there, `kEndAtPointM` and `kAcrossEndAtPointM` for a cut that ends so near a point of the ring that it ends at that point, `kLeastCutM` for the shortest cut, and `kNeighboursM` for how much of a cut two parts share to be neighbours. They pick between Layouts that are all right. Whether a part is a simple polygon, and whether its corners turn left, is decided exactly.
 
 Where a lane crosses a street is decided exactly, on the grid. So is whether a street may be added at all: `StreetNet::TryAdd` takes it only when it meets the others at points that both hold. A wrong guess in the sketch can cost a lane, but never makes a mistake in the Layout.
 

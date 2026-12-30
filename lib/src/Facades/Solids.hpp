@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -65,6 +66,22 @@ struct BodyWall {
 /// cut into a fan of triangles from its first corner. Precondition: it has at least three corners
 /// and an area.
 [[nodiscard]] SolidFace ConvexFace(std::size_t colour, std::vector<SpacePoint> corners);
+
+/// How many times as large the smallest triangle of the fan from another corner must be as that of
+/// the fan from the first corner, for FlatFace to start from that other corner. The same face,
+/// turned or moved, rounds a little differently, and should keep the order of its triangles.
+inline constexpr double kBetterFanStart = 2.0;
+
+/// A face of `colour` over the convex polygon `corners`, counter-clockwise as seen from outside,
+/// as ConvexFace makes it, but without the corners that lie less than kLeastFaceSideM after the
+/// corner kept before them, nor a last one that lies so near the first, and cut into a fan from the
+/// corner whose fan has the largest smallest triangle, the first of equal ones, where that is more
+/// than kBetterFanStart times as large as that of the fan from the first corner. Rounding to
+/// `float` loses the direction of so short a side, and could turn over a triangle that cuts off a
+/// corner lying almost on the line of its neighbours. Nothing when fewer than three corners are
+/// left. Precondition: what is left has an area.
+[[nodiscard]] std::optional<SolidFace> FlatFace(std::size_t colour,
+                                                std::span<const SpacePoint> corners);
 
 /// Adds the upright walls of `colour` from `bottomM` to `topM` metres above the ground on every
 /// edge of `base`, a convex ring counter-clockwise as seen from above, to `faces`.

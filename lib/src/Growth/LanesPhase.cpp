@@ -70,14 +70,6 @@ Unexpected Mistake(std::string message) {
     return Unexpected(Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(message)});
 }
 
-std::vector<PointM> InMetres(std::span<const GridPoint> points) {
-    std::vector<PointM> metres;
-    for (const GridPoint& point : points) {
-        metres.push_back(ToMetres(point));
-    }
-    return metres;
-}
-
 // The distance between two segments that don't cross, in metres: that of the nearest ends.
 double SegmentsApartM(const PointM& a, const PointM& b, const PointM& c, const PointM& d) {
     return std::min({DistanceBetweenM(NearestOnSegment(a, c, d), a),

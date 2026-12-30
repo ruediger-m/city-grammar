@@ -1606,6 +1606,44 @@ TEST(Placement, TurnsAChurchWithTheLongestSideOfItsLot) {
     }
 }
 
+TEST(Placement, TurnsAChurchAQuarterWhenItFitsAlongTheLongestSideAtNoSize) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("amenities.toml"));
+    ASSERT_TRUE(file.has_value());
+    // The long sides run in four edges each, as along a bending street, so the south side, 30 m,
+    // is the longest: along it, not even 68 % of 50 m fit. Turned to the north, it fits whole.
+    Layout layout = AmenityLot(kChurch, 30, 56);
+    const Ring split = {AtM(0, 0),   AtM(30, 0), AtM(30, 14), AtM(30, 28), AtM(30, 42),
+                        AtM(30, 56), AtM(0, 56), AtM(0, 42),  AtM(0, 28),  AtM(0, 14)};
+    layout.mLots[0].mArea = {split};
+    layout.mBlocks[0].mArea = {split};
+    const LotPlacement placed = Place(layout, 0, *file, Settings());
+    ASSERT_EQ(placed.mFootprints.size(), 4U);
+    EXPECT_NEAR(ExtentM(placed, true), 26.0, 0.01);
+    EXPECT_NEAR(ExtentM(placed, false), 50.0, 0.01);
+}
+
+TEST(Placement, BuildsAChurchOnAChurchyardThatReachesNoStreet) {
+    const std::optional<RuleFile> file = Read(ReadTestRules("amenities.toml"));
+    ASSERT_TRUE(file.has_value());
+    // A churchyard on a green: the whole Block, 30 m north of the street.
+    Layout layout = AmenityLot(kChurch, 40, 60);
+    layout.mBlocks[0].mArea = {RectangleM(0, 30, 40, 90)};
+    layout.mBlocks[0].mAmenity = kChurch;
+    layout.mLots[0].mArea = layout.mBlocks[0].mArea;
+    const LotPlacement placed = Place(layout, 0, *file, Settings());
+    ASSERT_EQ(placed.mFootprints.size(), 4U);
+    EXPECT_NEAR(ExtentM(placed, true), 26.0, 0.01);
+    EXPECT_NEAR(ExtentM(placed, false), 50.0, 0.01);
+    // Without its Amenity, a Lot that reaches no street stays green. CheckLayout finds such a Lot,
+    // so it is placed without Place's checks.
+    layout.mLots[0].mAmenity.reset();
+    const CityGrammar::Result<LotPlacement> ordinary =
+        CityGrammar::Detail::PlaceLot(layout, 0, *file, Settings());
+    ASSERT_TRUE(ordinary.has_value());
+    EXPECT_TRUE(ordinary->mFootprints.empty());
+    EXPECT_NEAR(LandSquareM(*ordinary), 40.0 * 60.0, 0.05);
+}
+
 TEST(Placement, BuildsAChurch30MetresLongWithoutArms) {
     const LotPlacement placed = ChurchWith("church = { where = \"square\", length = 30 }", 40, 60);
     ASSERT_EQ(placed.mFootprints.size(), 2U);

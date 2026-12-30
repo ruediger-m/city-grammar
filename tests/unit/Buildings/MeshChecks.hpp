@@ -134,6 +134,21 @@ inline double DistanceToSegment(const GroundPoint& p, const GroundPoint& a, cons
     return std::sqrt((dEast * dEast) + (dNorth * dNorth));
 }
 
+/// How far a point lies from the outline, seen from above, in metres: 0 for one inside it, else
+/// the distance to its nearest edge.
+inline double DistanceToOutlineM(const std::vector<GroundPoint>& outline,
+                                 const GroundPoint& point) {
+    if (Inside(outline, point)) {
+        return 0.0;
+    }
+    double nearestM = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        nearestM = std::min(
+            nearestM, DistanceToSegment(point, outline[i], outline[(i + 1) % outline.size()]));
+    }
+    return nearestM;
+}
+
 /// Sample points that the coverage check tries: a lattice over the outline's box, moved by an
 /// odd fraction so that it rarely meets a side.
 constexpr int kLattice = 41;

@@ -4,7 +4,7 @@ City Grammar generates believable towns out of editable rules: from a village of
 
 It will be a C++ library with a command-line tool and a Godot app that shows the plan and the 3D view, and applies rule changes live.
 
-**Status: early.** The library makes villages and old town centres and draws their plans, but the command-line tool and the app don't offer that yet. The open decisions are tracked on the [map](https://github.com/ruediger-m/city-grammar/issues?q=label%3Awayfinder%3Amap), and the terms are defined in [GLOSSARY.md](GLOSSARY.md).
+**Status: early.** The library makes villages and old town centres and draws their plans, and the command-line tool offers that; the app doesn't yet. The open decisions are tracked on the [map](https://github.com/ruediger-m/city-grammar/issues?q=label%3Awayfinder%3Amap), and the terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 [docs/rule-files.md](docs/rule-files.md) is the guide to Rule Files, for people who want to change one or write their own, and [docs/rule-file-prompt.md](docs/rule-file-prompt.md) a prompt that has an AI agent write one.
 
@@ -17,6 +17,14 @@ cmake --workflow --preset windows
 ```
 
 This configures, builds and runs all tests. On Linux the preset is `linux`.
+
+The command-line tool is then `out/build/windows/cli/Debug/city-grammar.exe` (on Linux, `out/build/linux/cli/city-grammar`). It makes a village of 150 Main Buildings and draws its Plan with
+
+```
+city-grammar generate --era Pre-industrial --main-buildings 150 --seed 1 --plan village.png
+```
+
+`--phase "Pre-industrial:130:grown_town:small_town"` asks for an old town centre instead, with a District Kind and a Rank, `--rules <file>` uses a Rule File of your own, and `city-grammar generate --help` lists the rest.
 
 The Godot app builds on Windows only, with the preset `app`. It shows its window with a fixed example so far. [AGENTS.md](AGENTS.md#build-and-test) says what it needs and how to start it.
 

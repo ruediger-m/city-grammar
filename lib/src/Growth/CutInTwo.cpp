@@ -16,9 +16,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// How near an older street's end has to lie to the edge of a part, in metres, to be on it.
-constexpr double kOnEdgeM = 1.0;
-
 // A part of the piece while it is cut: its land, the region between the centre lines round it,
 // its number in the tree of cuts, the root 1 and the parts of part p 2p and 2p + 1, and its round.
 struct CutPart {
@@ -27,19 +24,6 @@ struct CutPart {
     std::uint64_t mNumber = 1;
     std::size_t mRound = 0;
 };
-
-// Whether `point` lies on an edge of `region` that is an edge of the piece.
-bool OnPieceEdge(const SketchRegion& region, const PointM& point) {
-    const std::size_t count = region.mPoints.size();
-    for (std::size_t i = 0; i < count; ++i) {
-        if (region.mOwners[i].mIsPieceEdge &&
-            DistanceBetweenM(point, NearestOnSegment(point, region.mPoints[i],
-                                                     region.mPoints[(i + 1) % count])) < kOnEdgeM) {
-            return true;
-        }
-    }
-    return false;
-}
 
 class Cutter {
 public:

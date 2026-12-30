@@ -226,3 +226,19 @@ TEST(ObjectChecks, FindsTheWallsOfABayAtTheBottomItIsGiven) {
               "");
     EXPECT_NE(ObjectChecks::WallsFaultOf(layout, ObjectOf(WallsOf(0.0)), 0.01, bayBottomsM), "");
 }
+
+TEST(ObjectChecks, FindsAPointFurtherThanTheLimitFromTheOutline) {
+    const Layout layout = OneFootprint();
+    const FacadeMesh stray = Box(10.0, 10.0, 11.0, 11.0, 0.0, 1.0);
+    EXPECT_NE(ObjectChecks::ReachFaultOf(layout, ObjectOf(Joined(WallsOf(0.0), stray)), 2.0)
+                  .find("m from the outline"),
+              std::string::npos);
+}
+
+TEST(ObjectChecks, LetsAnObjectReachOnlyAsFarAsTheLimitFromItsOutline) {
+    // The corners of walls `outM` further out lie √2 times that from the outline.
+    const Layout layout = OneFootprint();
+    EXPECT_EQ(ObjectChecks::ReachFaultOf(layout, ObjectOf(WallsOf(-1.0)), 0.0), "");
+    EXPECT_EQ(ObjectChecks::ReachFaultOf(layout, ObjectOf(WallsOf(1.41)), 2.0), "");
+    EXPECT_NE(ObjectChecks::ReachFaultOf(layout, ObjectOf(WallsOf(1.42)), 2.0), "");
+}

@@ -40,6 +40,7 @@ add_executable(
     unit/Facades/PreIndustrialBuildingsTest.cpp
     unit/Facades/RoofSideTest.cpp
     unit/Facades/ShippedBuildings.hpp
+    unit/Facades/SolidsTest.cpp
     unit/Facades/WholeBuildingTest.cpp
     unit/Facades/WholeBuildings.hpp
     unit/Export/GlbChecks.hpp
@@ -66,12 +67,15 @@ add_executable(
     unit/Ground/TreesTest.cpp
     unit/Growth/CentreFormsTest.cpp
     unit/Growth/DirectionsTest.cpp
+    unit/Growth/FillLandTest.cpp
     unit/Growth/GrowthTest.cpp
     unit/Growth/GrownLanesTest.cpp
     unit/Growth/LanesPhaseTest.cpp
+    unit/Growth/NewLands.hpp
     unit/Growth/ParallelStreetsTest.cpp
     unit/Growth/PhasesTest.cpp
     unit/Growth/PieceStreetsTest.cpp
+    unit/Growth/PlainRowsTest.cpp
     unit/Growth/StreetPieces.hpp
     unit/Growth/StreetNetTest.cpp
     unit/HashTest.cpp
@@ -114,6 +118,7 @@ add_executable(
     unit/Placement/PlacementChecks.hpp
     unit/Placement/PlacementCutSizesTest.cpp
     unit/Placement/PlacementTest.cpp
+    unit/Placement/PlantTreesTest.cpp
     unit/Placement/PreIndustrialPlacementTest.cpp
     unit/Placement/RandomLots.hpp
     unit/Placement/RandomLotsTest.cpp
@@ -145,6 +150,8 @@ add_executable(
     unit/Rules/SlidersTest.cpp
     unit/Rules/SuggestionTest.cpp
     unit/Rules/Utf8Test.cpp
+    unit/Settlement/AmenitiesTest.cpp
+    unit/Settlement/ExampleSettlementsTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
     unit/SpaceVectors.hpp
@@ -176,6 +183,24 @@ target_compile_definitions(
 # The tables of values that tests check Layouts against.
 target_compile_definitions(
     city-grammar-tests PRIVATE CITY_GRAMMAR_TEST_TABLES="${CMAKE_CURRENT_SOURCE_DIR}/tables"
+)
+# The example Settlements, with their fingerprints and tables of measures.
+target_compile_definitions(
+    city-grammar-tests PRIVATE CITY_GRAMMAR_TEST_EXAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/examples"
+)
+# The test of the examples reads their settings with toml++. It takes only its headers, with the
+# settings that the library compiles toml++ with (lib/CMakeLists.txt), and the implementation that
+# the library compiles: linking the port's library as well would define it twice.
+find_package(tomlplusplus CONFIG REQUIRED)
+target_include_directories(
+    city-grammar-tests SYSTEM PRIVATE
+    $<TARGET_PROPERTY:tomlplusplus::tomlplusplus,INTERFACE_INCLUDE_DIRECTORIES>
+)
+set_source_files_properties(
+    unit/Settlement/ExampleSettlementsTest.cpp
+    PROPERTIES
+        COMPILE_DEFINITIONS
+            "TOML_HEADER_ONLY=0;TOML_EXCEPTIONS=0;TOML_ENABLE_FORMATTERS=0;TOML_MAX_NESTED_VALUES=32"
 )
 # Where tests write the pictures they make, for people to look at.
 target_compile_definitions(
@@ -221,12 +246,26 @@ add_test(
 )
 
 # The command-line tool, run as a program.
-foreach(case version help no-arguments unknown-option)
+foreach(
+    case
+    version
+    help
+    no-arguments
+    unknown-option
+    generate-village
+    generate-phase
+    generate-broken-rules
+    generate-out-of-range
+    generate-bad-phase
+    generate-plan-not-written
+    generate-unknown-plan-ending
+)
     add_test(
         NAME cli.${case}
         COMMAND
             "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:city-grammar-cli> -DVERSION=${PROJECT_VERSION}
-            -DCASE=${case} -P "${CMAKE_CURRENT_SOURCE_DIR}/cli/CheckTool.cmake"
+            -DCASE=${case} -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli -P
+            "${CMAKE_CURRENT_SOURCE_DIR}/cli/CheckTool.cmake"
     )
 endforeach()
 

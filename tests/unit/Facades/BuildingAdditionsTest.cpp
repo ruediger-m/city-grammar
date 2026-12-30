@@ -5,6 +5,7 @@
 #include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Rules/BuildingLook.hpp"
+#include "unit/Buildings/MeshChecks.hpp"
 #include "unit/Facades/ExampleAdditions.hpp"
 #include "unit/Facades/ExampleWalls.hpp"
 #include "unit/Facades/FacadeChecks.hpp"
@@ -34,6 +35,7 @@ using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::kEavesMeetM;
+using CityGrammar::Detail::kMostMitreReach;
 using CityGrammar::Detail::kOnWallM;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::MakeBuildingAdditions;
@@ -50,6 +52,7 @@ using ExampleAdditions::Look;
 using ExampleWalls::ColourIndex;
 using FacadeChecks::Distance;
 using FacadeChecks::Turned;
+using SkeletonOutlines::At;
 
 namespace {
 
@@ -236,6 +239,19 @@ std::size_t CoversAt(const FacadeMesh& mesh, double east, double north) {
     return count;
 }
 
+// How far the point of `mesh` furthest from the outline of `building` lies from it, seen from
+// above, in metres: 0 for one inside.
+double FurthestFromOutlineM(const FacadeMesh& mesh, const Building& building) {
+    const std::vector<MeshChecks::GroundPoint> outline = MeshChecks::OutlineOf(building);
+    double furthestM = 0.0;
+    for (const MeshPoint& point : mesh.mPoints) {
+        const Spot spot = SpotOf(point.mPosition);
+        furthestM = std::max(furthestM, MeshChecks::DistanceToOutlineM(
+                                            outline, {.mEast = spot.mEast, .mNorth = spot.mNorth}));
+    }
+    return furthestM;
+}
+
 // The look of the tests with a plinth `heightM` high and without eaves.
 BuildingLook WithPlinth(double heightM) {
     return Look(0.0, heightM);
@@ -417,6 +433,77 @@ TEST(BuildingAdditions, SplitsTheEavesAtACornerWhereTheSlopesAreMoreThanKEavesMe
         const std::size_t faces = FacesOf(MadeFrom(house, mesh, Look()), "red");
         // A split corner gives the lower slope a second face, beyond the mitre.
         EXPECT_EQ(faces, split ? meeting + 2 : meeting) << share;
+    }
+}
+
+TEST(BuildingAdditions, KeepsTheEavesNearACornerWhereTwoEdgesAreAlmostParallel) {
+    // The east side of the house turns by 50 grid units over its upper 4 m, about 1 in 80, and the
+    // edge before or after the turn is a shared wall: the strip of 0.22 m over the gable, or of
+    // 0.35 m under a hipped roof, meets a strip without width. Their outer lines would cross some
+    // 18 or 28 m away. No point may lie further than the corner of eaves 0.35 m wide on both sides
+    // where the outline turns by a little more than a right angle, 0.35 m / cos 45.7°.
+    const double turnM = 50.0 / static_cast<double>(CityGrammar::Detail::kGridUnitsPerMetre);
+    const CityGrammar::Detail::Ring outline{At(0.0, 0.0), At(10.0, 0.0), At(10.0, 4.0),
+                                            At(10.0 + turnM, 8.0), At(0.0, 8.0)};
+    for (const std::size_t shared : {std::size_t{1}, std::size_t{2}}) {
+        std::vector<EdgeSide> sides(5, EdgeSide::Other);
+        sides[0] = EdgeSide::Street;
+        sides[shared] = EdgeSide::SharedWall;
+        for (const RoofKind roof : {RoofKind::Gabled, RoofKind::Hipped}) {
+            const Building house = WholeBuildings::Make(outline, sides, roof, 1.05, 5.0);
+            for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
+                const FacadeMesh mesh = Made(house, Look(), detail);
+                ASSERT_FALSE(mesh.mTriangles.empty());
+                EXPECT_LT(FurthestFromOutlineM(mesh, house), 0.51)
+                    << "shared wall " << shared << ", " << CityGrammar::Detail::NameOf(roof);
+            }
+        }
+    }
+}
+
+TEST(BuildingAdditions, EndsTheEavesAtTheLineOfASharedWallOnlyWithinKMostMitreReachOfTheCorner) {
+    // The street edge, with eaves 0.35 m wide, meets a shared wall that turns from it by 1 in 4.12
+    // or by 1 in 3.93, as the sine of the angle: their mitre lies 4.12 or 3.93 times 0.35 m away.
+    for (const auto [east, north, mitre] :
+         {std::tuple{4.0, 1.0, false}, std::tuple{19.0, 5.0, true}}) {
+        const double reach = std::hypot(east, north) / north;
+        ASSERT_EQ(reach <= kMostMitreReach, mitre) << reach;
+        const double scale = 8.0 / north;
+        const CityGrammar::Detail::Ring outline{At(0.0, 0.0), At(10.0, 0.0),
+                                                At(10.0 + (scale * east), 8.0),
+                                                At(10.0 + (scale * east), 12.0), At(0.0, 12.0)};
+        const Building house =
+            WholeBuildings::Make(outline,
+                                 {EdgeSide::Street, EdgeSide::SharedWall, EdgeSide::Other,
+                                  EdgeSide::Other, EdgeSide::Other},
+                                 RoofKind::Hipped, 1.05, 5.0);
+        // How far east the eaves at the street reach: to the line of the shared wall at their
+        // mitre, which slants back west, else straight out of the street edge at the corner.
+        double eastM = -1e9;
+        for (const std::string_view colour : {"red", "roof_edge"}) {
+            for (const Spot& spot : SpotsOf(Made(house, Look()), colour)) {
+                if (spot.mNorth < -0.3) {
+                    eastM = std::max(eastM, spot.mEast);
+                }
+            }
+        }
+        EXPECT_NEAR(eastM, mitre ? 10.0 - (0.35 * east / north) : 10.0, 0.001) << reach;
+    }
+}
+
+TEST(BuildingAdditions, EndsAStripStraightOutWhereTheOutlineTurnsBackOnItself) {
+    // The east side starts with an edge of one grid unit to the south, from which the outline turns
+    // back to the north: the line halfway between them lies almost along the strips.
+    const CityGrammar::Detail::Ring outline{
+        At(0.0, 0.0), At(10.0, 0.0), GridPoint{.mEast = MetresToGu(10.0), .mNorth = -1},
+        GridPoint{.mEast = MetresToGu(10.0) + 13, .mNorth = MetresToGu(8.0)}, At(0.0, 8.0)};
+    for (const RoofKind roof : {RoofKind::Gabled, RoofKind::Hipped}) {
+        const Building house =
+            WholeBuildings::Make(outline, ExampleBuildings::StreetFirst(5), roof, 1.05, 5.0);
+        const FacadeMesh mesh = Made(house, Look());
+        ASSERT_FALSE(mesh.mTriangles.empty());
+        EXPECT_LT(FurthestFromOutlineM(mesh, house), std::hypot(0.35, 0.35) + 0.001)
+            << CityGrammar::Detail::NameOf(roof);
     }
 }
 

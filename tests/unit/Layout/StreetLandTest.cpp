@@ -27,6 +27,7 @@ using CityGrammar::Detail::NearestStreet;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::Street;
+using CityGrammar::Detail::StreetFrontM;
 using CityGrammar::Detail::StreetLand;
 using CityGrammar::Detail::StreetReach;
 using CityGrammar::Detail::TwiceSignedArea;
@@ -167,6 +168,20 @@ TEST(StreetLand, TellsAMiddleOnLandWithItsEdgesFromOneInsideIt) {
         EXPECT_EQ(MiddleOnLand(land, edge[0], edge[1]), expected.first) << "case " << i;
         EXPECT_EQ(MiddleInsideLand(land, edge[0], edge[1]), expected.second) << "case " << i;
     }
+}
+
+TEST(StreetLand, AddsUpTheEdgesOfAnAreaWhoseMiddlesLieOnTheReach) {
+    // A street of 10 m along the south of a Lot of 6 by 8 m, which reaches 2 m past its east end.
+    Layout layout;
+    layout.mStreets.push_back(StreetM({AtM(0, 0), AtM(10, 0)}, 4.0));
+    const std::optional<Rings> reach = StreetReach(layout);
+    ASSERT_TRUE(reach.has_value());
+    // Only the south edge of 6 m: the middles of the sides lie 4 m north of the street's middle.
+    EXPECT_DOUBLE_EQ(StreetFrontM(Rings{RectangleM(6, 2, 12, 10)}, *reach), 6.0);
+    // A Lot away from the street has no front.
+    EXPECT_DOUBLE_EQ(StreetFrontM(Rings{RectangleM(0, 20, 6, 28)}, *reach), 0.0);
+    // Nor has anything when there is no street.
+    EXPECT_DOUBLE_EQ(StreetFrontM(Rings{RectangleM(6, 2, 12, 10)}, Rings{}), 0.0);
 }
 
 TEST(StreetLand, FindsTheStreetWhoseCentreLineLiesNearest) {

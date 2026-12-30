@@ -23,7 +23,9 @@ inline constexpr double kThinPieceShrinkM = 1.0;
 /// that Growth lays out at the Centre: each connected piece is one Block, its outer ring first and
 /// then its holes, as BooleanAreas gives them, with no point where a ring runs straight on. Where
 /// no street runs along the District's edge, a Block reaches to the outline. A piece of which
-/// nothing is left after shrinking it by kThinPieceShrinkM is too thin to use, and is left out.
+/// nothing is left after shrinking it by kThinPieceShrinkM is too thin to use, and is left out. So
+/// is a sliver that rounding to the grid leaves on a piece where a street crosses the outline, so
+/// that its ring would meet itself.
 /// Where a Block the District already has shares an edge with a street, rounding to the grid can
 /// leave a hair between them. When it joins two Blocks, or a Block's ring meets itself there, the
 /// land within kRoundingGu of both counts as taken, so the two are Blocks of their own. The Blocks

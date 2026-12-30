@@ -12,12 +12,17 @@
 #include <utility>
 #include <vector>
 
+using CityGrammar::Detail::AmenityKind;
+using CityGrammar::Detail::Block;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CornerEdges;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::FrameOfLot;
+using CityGrammar::Detail::FrontOfLot;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::LooksAtStreet;
+using CityGrammar::Detail::Lot;
+using CityGrammar::Detail::LotFront;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::StreetEdges;
@@ -115,6 +120,34 @@ TEST(LotFrame, FindsTheEdgesAtAStreetInRingOrderAndTakesTheLongestAsTheFront) {
     EXPECT_EQ(frame->mFrontEdge, 3U);
     EXPECT_FALSE(FrameOfLot(outline, std::vector<std::size_t>{}).has_value());
     EXPECT_TRUE(StreetEdges(outline, std::vector<Ring>{}).empty());
+}
+
+TEST(LotFrame, MeasuresAWholeBlockFromItsLongestSideAndOneWithoutAStreetOnlyForAnAmenity) {
+    // A Block 18 x 40 m, whose first longest side is edge 1, and a street along its south side.
+    const Block block{.mArea = {RectangleM(0, 0, 18, 40)}};
+    const std::vector<Ring> south{RectangleM(-8, -8, 30, 0)};
+    const std::vector<Ring> none;
+    Lot whole{.mArea = block.mArea};
+    const LotFront atStreet = FrontOfLot(whole, block, south);
+    EXPECT_TRUE(atStreet.mWholeBlock);
+    EXPECT_EQ(atStreet.mStreets, (std::vector<std::size_t>{0}));
+    ASSERT_TRUE(atStreet.mFrame.has_value());
+    EXPECT_EQ(atStreet.mFrame->mFrontEdge, 1U);
+    EXPECT_FALSE(FrontOfLot(whole, block, none).mFrame.has_value());
+    // A churchyard on the green.
+    whole.mAmenity = AmenityKind::Church;
+    const LotFront churchyard = FrontOfLot(whole, block, none);
+    ASSERT_TRUE(churchyard.mFrame.has_value());
+    EXPECT_EQ(churchyard.mFrame->mFrontEdge, 1U);
+
+    // A Lot that is a part of the Block has its front at the street, and none without one, also for
+    // an Amenity.
+    const Lot part{.mArea = {RectangleM(0, 0, 18, 30)}, .mAmenity = AmenityKind::TownHall};
+    const LotFront townHall = FrontOfLot(part, block, south);
+    EXPECT_FALSE(townHall.mWholeBlock);
+    ASSERT_TRUE(townHall.mFrame.has_value());
+    EXPECT_EQ(townHall.mFrame->mFrontEdge, 0U);
+    EXPECT_FALSE(FrontOfLot(part, block, none).mFrame.has_value());
 }
 
 TEST(LotFrame, SeesTheStreetFromAWallAcrossNothingButOpenLandOfItsLot) {

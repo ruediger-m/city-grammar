@@ -4,6 +4,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
+#include <vector>
 
 // Points in metres and directions as vectors of length 1, for sketching the Centre and its Main
 // Streets before they are rounded to the grid. Only + - * / and square roots (ADR 0001): a
@@ -84,5 +86,8 @@ inline constexpr std::size_t kDirectionsRoundCircle = 24;
 
 /// `point` in metres, exactly.
 [[nodiscard]] PointM ToMetres(const GridPoint& point) noexcept;
+
+/// Each of `points` in metres, exactly, in the same order.
+[[nodiscard]] std::vector<PointM> InMetres(std::span<const GridPoint> points);
 
 } // namespace CityGrammar::Detail

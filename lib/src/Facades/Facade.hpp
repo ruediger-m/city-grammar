@@ -21,6 +21,9 @@
 
 namespace CityGrammar::Detail {
 
+/// How far the slab of a balcony reaches out of its wall, in metres.
+inline constexpr double kSlabDepthM = 1.5;
+
 /// How much a wall shows of what stands on it.
 enum class LevelOfDetail : std::uint8_t {
     /// Every frame, pane, shutter, slab and railing.

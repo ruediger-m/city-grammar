@@ -78,10 +78,14 @@ target_sources(
         src/Growth/CentreForms.hpp
         src/Growth/CentreLand.cpp
         src/Growth/CentreLand.hpp
+        src/Growth/ConvexPieces.cpp
+        src/Growth/ConvexPieces.hpp
         src/Growth/CutInTwo.cpp
         src/Growth/CutInTwo.hpp
         src/Growth/Directions.cpp
         src/Growth/Directions.hpp
+        src/Growth/FillLand.cpp
+        src/Growth/FillLand.hpp
         src/Growth/GridStreets.cpp
         src/Growth/GridStreets.hpp
         src/Growth/Growth.cpp
@@ -98,6 +102,8 @@ target_sources(
         src/Growth/Phases.hpp
         src/Growth/PieceStreets.cpp
         src/Growth/PieceStreets.hpp
+        src/Growth/PlainRows.cpp
+        src/Growth/PlainRows.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
         src/Layout/Layout.hpp
@@ -121,6 +127,8 @@ target_sources(
         src/Objects/BuildingObjects.hpp
         src/Objects/GroundObjects.cpp
         src/Objects/GroundObjects.hpp
+        src/Placement/Amenities.cpp
+        src/Placement/Amenities.hpp
         src/Placement/DistrictPlacement.cpp
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
@@ -129,6 +137,8 @@ target_sources(
         src/Placement/LotFrame.hpp
         src/Placement/Placement.cpp
         src/Placement/Placement.hpp
+        src/Placement/PlantTrees.cpp
+        src/Placement/PlantTrees.hpp
         src/Placement/SharedCourtyards.cpp
         src/Placement/SharedCourtyards.hpp
         src/Plan/DrawLayout.cpp

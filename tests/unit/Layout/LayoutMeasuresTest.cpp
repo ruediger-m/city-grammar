@@ -172,6 +172,15 @@ TEST(LayoutMeasures, CountsASquareForTheDistrictOfItsBlockAsLandOfItsOwn) {
     EXPECT_EQ(measures.mSettlement.mSquares.mSquareM, 1220.0);
 }
 
+TEST(LayoutMeasures, CountsAGreenOrAMarketSquareFromTheOpenLandOnItsBlockNeverFromItsAmenity) {
+    // Blocks of the Amenities green and market square, with the open land they had before: the
+    // Amenity adds nothing, so that no land counts twice.
+    Layout layout = ExampleLayout::Example();
+    layout.mBlocks[0].mAmenity = CityGrammar::Detail::AmenityKind::Green;
+    layout.mBlocks[1].mAmenity = CityGrammar::Detail::AmenityKind::MarketSquare;
+    EXPECT_EQ(MeasureChecked(layout), MeasureExample());
+}
+
 TEST(LayoutMeasures, CountsMainBuildingsAndOtherBuildings) {
     const LayoutMeasures measures = MeasureExample();
     ASSERT_EQ(measures.mDistricts.size(), 2U);

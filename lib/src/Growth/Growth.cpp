@@ -654,6 +654,9 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
         }
         const CentreSketch& sketch = sized->mSketch;
         choice.mFactor = sized->mFactor;
+        if (sketch.mGreen.has_value()) {
+            choice.mGreenMiddle = sketch.mGreen->mMiddle;
+        }
         choice.mStreetFrontM = StreetFrontM(sketch);
         centre = sketch.mCentre;
         const std::int64_t halfWidthGu = MetresToGu(values.value().mStreetWidthM / 2.0);
