@@ -135,6 +135,7 @@ add_executable(
     unit/Rules/GruenderzeitRuleFileTest.cpp
     unit/Rules/NotationTest.cpp
     unit/Rules/RuleFileChecks.hpp
+    unit/Rules/RuleFileGuideTest.cpp
     unit/Rules/RuleFileTest.cpp
     unit/Rules/SlidersTest.cpp
     unit/Rules/SuggestionTest.cpp
@@ -154,6 +155,10 @@ target_compile_definitions(
 # The Rule Files that ship, built into the library, which tests compare with their files.
 target_compile_definitions(
     city-grammar-tests PRIVATE CITY_GRAMMAR_RULES="${PROJECT_SOURCE_DIR}/rules"
+)
+# The guide to Rule Files, which a test checks against the code.
+target_compile_definitions(
+    city-grammar-tests PRIVATE CITY_GRAMMAR_DOCS="${PROJECT_SOURCE_DIR}/docs"
 )
 # The version of City Grammar, which the library writes into a Settlement File.
 target_compile_definitions(
@@ -193,6 +198,16 @@ add_test(
 add_test(
     NAME dependencies.self-test
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/check_dependencies.py" --self-test
+)
+# The prompt that has an AI agent write a Rule File is what the guide, its template and the Rule File
+# of the Pre-industrial Era give.
+add_test(
+    NAME rule-file-prompt
+    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/make_rule_file_prompt.py" --check
+)
+add_test(
+    NAME rule-file-prompt.self-test
+    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/make_rule_file_prompt.py" --self-test
 )
 # GitHub runs the check of GLB files itself, because it needs the official glTF checker.
 add_test(
