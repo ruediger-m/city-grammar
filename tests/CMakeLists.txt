@@ -92,6 +92,11 @@ add_executable(
     unit/Lots/LotsTest.cpp
     unit/Lots/StripsTest.cpp
     unit/Lots/VillageEdgeTest.cpp
+    unit/Objects/DistrictObjectsTest.cpp
+    unit/Objects/HandMadeObjectsTest.cpp
+    unit/Objects/ObjectChecks.hpp
+    unit/Objects/ObjectChecksTest.cpp
+    unit/Objects/WholeDistricts.hpp
     unit/OriginValuesTest.cpp
     unit/Placement/BentNetPlacementTest.cpp
     unit/Placement/ContemporaryPlacementTest.cpp
@@ -136,6 +141,7 @@ add_executable(
     unit/Rules/Utf8Test.cpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
+    unit/SpaceVectors.hpp
     unit/SvgTest.cpp
     unit/TempFolder.hpp
     unit/XmlChecks.hpp
@@ -236,7 +242,8 @@ city_grammar_compiler_settings(city-grammar-buildings-glb)
 # long 10,000 walls take. Not a test: city-grammar-facades-glb <file.glb> [pictures <beginning>]
 # [time].
 add_executable(
-    city-grammar-facades-glb tools/FacadesGlb.cpp tools/FacadeTools.hpp unit/Facades/ExampleWalls.hpp
+    city-grammar-facades-glb tools/FacadesGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
+        unit/Facades/ExampleWalls.hpp
 )
 target_include_directories(city-grammar-facades-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-facades-glb PRIVATE city-grammar-internal)
@@ -257,7 +264,7 @@ city_grammar_compiler_settings(city-grammar-map)
 # it says how long 10,000 tenements take, each made whole. Not a test:
 # city-grammar-whole-buildings-glb <file.glb> [pictures <beginning>] [time].
 add_executable(
-    city-grammar-whole-buildings-glb tools/WholeBuildingsGlb.cpp tools/FacadeTools.hpp
+    city-grammar-whole-buildings-glb tools/WholeBuildingsGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
         unit/Facades/WholeBuildings.hpp
         unit/Facades/ExampleWalls.hpp unit/Buildings/ExampleBuildings.hpp
 )
@@ -265,11 +272,24 @@ target_include_directories(city-grammar-whole-buildings-glb PRIVATE "${CMAKE_CUR
 target_link_libraries(city-grammar-whole-buildings-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-whole-buildings-glb)
 
+# Writes the buildings of a whole District of a Rule File that ships into one GLB file, each Main
+# Building with what belongs to it as one object, over its streets and Blocks, to look at by hand.
+# With `pictures` it draws the District from above and from a street as PNG files, and with `stats`
+# it says how many objects and triangles each level has and how long they take. Not a test:
+# city-grammar-district-glb <file.glb> [<district kind>] [pictures <beginning>] [stats].
+add_executable(
+    city-grammar-district-glb tools/DistrictGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
+        unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp
+)
+target_include_directories(city-grammar-district-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-district-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-district-glb)
+
 # Writes the churches of the tests, each with each top, and a town hall with its turret into one
 # GLB file, to look at by hand, and with `pictures` draws them from the front and the side as PNG
 # files. Not a test: city-grammar-churches-glb <file.glb> [pictures <beginning>].
 add_executable(
-    city-grammar-churches-glb tools/ChurchesGlb.cpp tools/FacadeTools.hpp
+    city-grammar-churches-glb tools/ChurchesGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
         unit/Facades/ExampleChurches.hpp unit/Facades/ExampleWalls.hpp
 )
 target_include_directories(city-grammar-churches-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -303,7 +323,7 @@ city_grammar_compiler_settings(city-grammar-what-is-here-speed)
 # files. With `time`, it says how long the additions of 10,000 houses take. Not a test:
 # city-grammar-additions-glb <file.glb> [pictures <beginning>] [time].
 add_executable(
-    city-grammar-additions-glb tools/AdditionsGlb.cpp tools/FacadeTools.hpp
+    city-grammar-additions-glb tools/AdditionsGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
         unit/Facades/ExampleAdditions.hpp unit/Facades/ExampleWalls.hpp
 )
 target_include_directories(city-grammar-additions-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -315,7 +335,8 @@ city_grammar_compiler_settings(city-grammar-additions-glb)
 # from the street and from the courtyard as PNG files. Not a test:
 # city-grammar-old-houses-glb <file.glb> [pictures <beginning>].
 add_executable(
-    city-grammar-old-houses-glb tools/OldHousesGlb.cpp tools/FacadeTools.hpp tools/BuildingRows.hpp
+    city-grammar-old-houses-glb tools/OldHousesGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
+        tools/BuildingRows.hpp
         unit/Facades/PreIndustrialBuildings.hpp unit/Facades/EraBuildings.hpp
         unit/Facades/ShippedBuildings.hpp
         unit/Facades/WholeBuildings.hpp
@@ -329,7 +350,7 @@ city_grammar_compiler_settings(city-grammar-old-houses-glb)
 # file, to look at by hand, and with `pictures` draws them from the street and from the courtyard as
 # PNG files. Not a test: city-grammar-gruenderzeit-houses-glb <file.glb> [pictures <beginning>].
 add_executable(
-    city-grammar-gruenderzeit-houses-glb tools/GruenderzeitHousesGlb.cpp tools/FacadeTools.hpp
+    city-grammar-gruenderzeit-houses-glb tools/GruenderzeitHousesGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
         tools/BuildingRows.hpp unit/Facades/GruenderzeitBuildings.hpp
         unit/Facades/EraBuildings.hpp unit/Facades/ShippedBuildings.hpp
         unit/Facades/WholeBuildings.hpp unit/Facades/ExampleChurches.hpp
@@ -344,7 +365,7 @@ city_grammar_compiler_settings(city-grammar-gruenderzeit-houses-glb)
 # `pictures` draws them from the street and from the courtyard as PNG files. Not a test:
 # city-grammar-contemporary-houses-glb <file.glb> [pictures <beginning>].
 add_executable(
-    city-grammar-contemporary-houses-glb tools/ContemporaryHousesGlb.cpp tools/FacadeTools.hpp
+    city-grammar-contemporary-houses-glb tools/ContemporaryHousesGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
         tools/BuildingRows.hpp unit/Facades/ContemporaryBuildings.hpp
         unit/Facades/ShippedBuildings.hpp unit/Buildings/ExampleBuildings.hpp
 )
