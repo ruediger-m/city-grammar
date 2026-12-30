@@ -88,8 +88,8 @@ TEST(WhatIsHereAgrees, FindsAtAThousandRandomPointsWhatThePrivateFunctionFinds) 
             EXPECT_EQ(found.mOpenLand, expected.mOpenLand) << "point " << i;
             EXPECT_EQ(found.mStreet, expected.mStreet) << "point " << i;
             if (found.mBuilding) {
-                const Result<CityGrammar::AboutBuilding> about = CityGrammar::DescribeBuilding(
-                    *settlement, *found.mBuilding, HostSettlements::ShippedTexts());
+                const Result<CityGrammar::AboutBuilding> about =
+                    CityGrammar::DescribeBuilding(*settlement, *found.mBuilding, {});
                 ASSERT_TRUE(about.has_value());
                 // The outline in metres comes back to the grid exactly, and holds the point.
                 Ring outline;

@@ -53,7 +53,8 @@ namespace {
 constexpr std::string_view kEra = "Pre-industrial";
 
 // Every building of `settlement` described with `texts`: a host learns how many there are by
-// asking until the number names none.
+// asking until the number names none. Each call reads every text, so a test that needs no places
+// gives none, and one that needs them all gives only the text that has them.
 std::vector<AboutBuilding> AllBuildings(const Settlement& settlement,
                                         std::span<const std::string_view> texts) {
     std::vector<AboutBuilding> all;
@@ -215,6 +216,11 @@ std::string Replaced(std::string_view from, std::string_view to) {
     return text;
 }
 
+// The Pre-industrial Rule File that ships, alone.
+std::vector<std::string_view> OnlyPreIndustrial() {
+    return {ShippedText(kEra)};
+}
+
 // The texts that ship, with that of the Pre-industrial Rule File replaced by `preIndustrial`.
 std::vector<std::string_view> WithPreIndustrial(std::string_view preIndustrial) {
     std::vector<std::string_view> texts = ShippedTexts();
@@ -239,7 +245,7 @@ std::uint32_t PlaceOf(std::string_view text) {
 TEST(HostQuestions, FindsTheBuildingAtTheMiddleOfAMainBuildingAndItsDistrict) {
     ASSERT_TRUE(HostSettlements::Village());
     const Settlement& village = *HostSettlements::Village();
-    const std::vector<AboutBuilding> buildings = AllBuildings(village, ShippedTexts());
+    const std::vector<AboutBuilding> buildings = AllBuildings(village, {});
     std::size_t checked = 0;
     for (std::uint32_t i = 0; i < buildings.size(); ++i) {
         const AboutBuilding& about = buildings[i];
@@ -287,12 +293,15 @@ TEST(HostQuestions, LeadsTenBuildingsOfEachToTheTextThatPlacedThem) {
           std::tuple("grown_town", HostSettlements::GrownTown(), "[grown_town.placement]")}) {
         SCOPED_TRACE(name);
         ASSERT_TRUE(settlement);
-        const std::vector<AboutBuilding> buildings = AllBuildings(*settlement, ShippedTexts());
+        const std::vector<AboutBuilding> buildings = AllBuildings(*settlement, {});
         const std::vector<std::uint32_t> ten = TenBuildings(buildings);
         ASSERT_EQ(ten.size(), 10U);
         std::array<std::size_t, 4> kinds{};
         for (const std::uint32_t i : ten) {
-            const AboutBuilding& about = buildings[i];
+            const Result<AboutBuilding> described =
+                DescribeBuilding(*settlement, i, ShippedTexts());
+            ASSERT_TRUE(described.has_value()) << described.error().mMessage;
+            const AboutBuilding& about = *described;
             SCOPED_TRACE(testing::Message() << "building " << i << ", " << about.mPart);
             EXPECT_EQ(about.mEra, kEra);
             EXPECT_EQ(about.mDistrictKind, name);
@@ -327,12 +336,15 @@ TEST(HostQuestions, LeadsTenBuildingsOfEachToTheTextThatPlacedThem) {
 TEST(HostQuestions, LeadsABuildingOfAPlannedTownToTheRuleItTookOverWithBasedOn) {
     ASSERT_TRUE(HostSettlements::PlannedTown());
     const std::vector<std::string> lines = LinesOf(ShippedText(kEra));
-    const std::vector<AboutBuilding> buildings =
-        AllBuildings(*HostSettlements::PlannedTown(), ShippedTexts());
-    const auto house = std::ranges::find_if(buildings, [](const AboutBuilding& about) {
+    const std::vector<AboutBuilding> buildings = AllBuildings(*HostSettlements::PlannedTown(), {});
+    const auto found = std::ranges::find_if(buildings, [](const AboutBuilding& about) {
         return about.mPart == "main_building" && !about.mAmenity;
     });
-    ASSERT_NE(house, buildings.end());
+    ASSERT_NE(found, buildings.end());
+    const Result<AboutBuilding> house =
+        DescribeBuilding(*HostSettlements::PlannedTown(),
+                         static_cast<std::uint32_t>(found - buildings.begin()), ShippedTexts());
+    ASSERT_TRUE(house.has_value()) << house.error().mMessage;
     EXPECT_EQ(house->mDistrictKind, "planned_town");
     ASSERT_TRUE(house->mPlacedBy.has_value());
     EXPECT_EQ(TableAbove(lines, house->mPlacedBy->mLine), "[grown_town.placement]");
@@ -346,8 +358,7 @@ TEST(HostQuestions, LeadsABuildingOfAPlannedTownToTheRuleItTookOverWithBasedOn) 
 
 TEST(HostQuestions, GivesTheWordsOfARuleFileForPartRoofAndAmenity) {
     ASSERT_TRUE(HostSettlements::GrownTown());
-    const std::vector<AboutBuilding> buildings =
-        AllBuildings(*HostSettlements::GrownTown(), ShippedTexts());
+    const std::vector<AboutBuilding> buildings = AllBuildings(*HostSettlements::GrownTown(), {});
     std::vector<std::string> amenities;
     for (const AboutBuilding& about : buildings) {
         EXPECT_TRUE(about.mPart == "main_building" || about.mPart == "side_wing" ||
@@ -366,8 +377,8 @@ TEST(HostQuestions, MovesEveryPlaceDownOneLineWithALineAddedAtTheTop) {
     ASSERT_TRUE(HostSettlements::GrownTown());
     const Settlement& town = *HostSettlements::GrownTown();
     const std::string moved = "# A line added at the top.\n" + std::string(ShippedText(kEra));
-    const std::vector<std::string_view> movedTexts = WithPreIndustrial(moved);
-    const std::vector<AboutBuilding> before = AllBuildings(town, ShippedTexts());
+    const std::vector<std::string_view> movedTexts = {moved};
+    const std::vector<AboutBuilding> before = AllBuildings(town, OnlyPreIndustrial());
     const std::vector<AboutBuilding> after = AllBuildings(town, movedTexts);
     ASSERT_EQ(after.size(), before.size());
     ASSERT_GT(before.size(), 100U);
@@ -380,7 +391,7 @@ TEST(HostQuestions, MovesEveryPlaceDownOneLineWithALineAddedAtTheTop) {
             EXPECT_EQ(to->mColumn, from->mColumn);
         }
     }
-    const Result<AboutDistrict> district = DescribeDistrict(town, 0, ShippedTexts());
+    const Result<AboutDistrict> district = DescribeDistrict(town, 0, OnlyPreIndustrial());
     const Result<AboutDistrict> movedDistrict = DescribeDistrict(town, 0, movedTexts);
     ASSERT_TRUE(district.has_value() && movedDistrict.has_value());
     for (const auto& [from, to] : {std::pair(district->mStreets, movedDistrict->mStreets),
@@ -400,8 +411,9 @@ TEST(HostQuestions, GivesNoPlaceForADeletedRuleAndAnswersTheRest) {
     const std::size_t garden = deleted.find("5.5: ShedRow");
     ASSERT_NE(garden, std::string::npos);
     deleted.replace(garden, 12, "5.5: Green");
-    const std::vector<AboutBuilding> before = AllBuildings(village, ShippedTexts());
-    const std::vector<AboutBuilding> after = AllBuildings(village, WithPreIndustrial(deleted));
+    const std::vector<AboutBuilding> before = AllBuildings(village, OnlyPreIndustrial());
+    const std::vector<AboutBuilding> after =
+        AllBuildings(village, std::vector<std::string_view>{deleted});
     ASSERT_EQ(after.size(), before.size());
     std::size_t sheds = 0;
     for (std::size_t i = 0; i < before.size(); ++i) {
@@ -449,8 +461,9 @@ TEST(HostQuestions, DescribesADistrictWithItsOutlineAndTechniques) {
 TEST(HostQuestions, AnswersTheSameFromSeveralThreadsAtOnce) {
     ASSERT_TRUE(HostSettlements::GrownTown());
     const Settlement& town = *HostSettlements::GrownTown();
-    const std::vector<AboutBuilding> expected = AllBuildings(town, ShippedTexts());
-    const Result<AboutDistrict> district = DescribeDistrict(town, 0, ShippedTexts());
+    const std::vector<std::string_view> texts = OnlyPreIndustrial();
+    const std::vector<AboutBuilding> expected = AllBuildings(town, texts);
+    const Result<AboutDistrict> district = DescribeDistrict(town, 0, texts);
     ASSERT_TRUE(district.has_value());
     const std::string_view text = ShippedTexts().front();
     const Result<RuleFileContents> contents = DescribeRuleFile(text);
@@ -465,11 +478,9 @@ TEST(HostQuestions, AnswersTheSameFromSeveralThreadsAtOnce) {
         threads.emplace_back([&, t] {
             for (std::size_t i = t; i < expected.size(); i += mismatches.size()) {
                 const auto building = static_cast<std::uint32_t>(i);
-                const Result<AboutBuilding> about =
-                    DescribeBuilding(town, building, ShippedTexts());
+                const Result<AboutBuilding> about = DescribeBuilding(town, building, texts);
                 const WhatIsHere here = FindWhatIsHere(town, expected[i].mOutline.front());
-                const Result<AboutDistrict> aboutDistrict =
-                    DescribeDistrict(town, 0, ShippedTexts());
+                const Result<AboutDistrict> aboutDistrict = DescribeDistrict(town, 0, texts);
                 const Result<RuleFileContents> described = DescribeRuleFile(text);
                 const Result<std::string> movedAgain = MoveSlider(text, slider.mName, slider.mMax);
                 const Result<std::string> setBack = SetSliderBack(*moved, slider.mName);
@@ -547,7 +558,7 @@ TEST(HostQuestions, SaysWhichTextHasAMistakeWithItsLineColumnAndKeyPath) {
 TEST(HostQuestions, GivesOutOfRangeForANumberThatNamesNoBuildingOrDistrict) {
     ASSERT_TRUE(HostSettlements::Village());
     const Settlement& village = *HostSettlements::Village();
-    const auto count = static_cast<std::uint32_t>(AllBuildings(village, ShippedTexts()).size());
+    const auto count = static_cast<std::uint32_t>(AllBuildings(village, {}).size());
     for (const std::uint32_t building :
          {count, count + 1, std::numeric_limits<std::uint32_t>::max()}) {
         const Result<AboutBuilding> about = DescribeBuilding(village, building, ShippedTexts());
