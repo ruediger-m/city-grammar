@@ -785,7 +785,14 @@ TEST(RiverAndRailway, LinesAndTheirLandHoldOverManySeedsAndSettlements) {
 }
 
 TEST(RiverAndRailway, RiversOfEveryWidthAndOnEverySideHold) {
+    // Outside a Borough, the lines keep out of a first Phase, a village of 60, one for each seed.
+    const SettlementCase& village = kSettlements[1];
+    std::vector<FirstPhase> phases;
+    for (std::uint64_t seed = 0; seed < kSeedsOfOneCase; ++seed) {
+        phases.push_back(Grow(village.mKind, village.mMainBuildings, village.mRank, seed));
+    }
     Counts counts;
+    std::size_t keptOut = 0;
     for (const double widthM : {8.0, 12.0, 45.0, 90.0, 100.0}) {
         for (const CompassSide side :
              {CompassSide::North, CompassSide::East, CompassSide::South, CompassSide::West}) {
@@ -793,19 +800,18 @@ TEST(RiverAndRailway, RiversOfEveryWidthAndOnEverySideHold) {
                 for (std::uint64_t seed = 0; seed < kSeedsOfOneCase; ++seed) {
                     SCOPED_TRACE(std::format("{} m, side {}, borough {}, seed {}", widthM,
                                              static_cast<int>(side), borough, seed));
-                    LinesInput input{.mSeed = seed,
-                                     .mBorough = borough,
-                                     .mRiver = RiverWish{.mSide = side, .mWidthM = widthM},
-                                     .mRailway = RailwayWish{}};
-                    if (borough) {
-                        input.mKeepOut = {SquareAround({}, kBoroughCentreHalfSideM)};
-                    }
+                    LinesInput input = InputOf(borough ? kSettlements[0] : village, seed,
+                                               borough ? FirstPhase{} : phases[seed]);
+                    input.mRiver = RiverWish{.mSide = side, .mWidthM = widthM};
+                    input.mRailway = RailwayWish{};
+                    keptOut += input.mKeepOut.empty() ? 0U : 1U;
                     static_cast<void>(LayAndCheck(input, counts));
                 }
             }
         }
     }
     EXPECT_EQ(counts.mRivers, kSeedsOfOneCase * 5U * 4U * 2U);
+    EXPECT_EQ(keptOut, kSeedsOfOneCase * 5U * 4U * 2U);
 }
 
 TEST(RiverAndRailway, BothLinesGivenOnTheSameSideHold) {
