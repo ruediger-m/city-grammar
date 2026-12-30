@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -101,6 +102,11 @@ inline constexpr ColouredColours kColoured{
 
 /// The colour of open land of `kind` in the style PlanStyle::Coloured.
 [[nodiscard]] Rgb8 ColouredColourOf(OpenLandKind kind) noexcept;
+
+/// The colour in which a piece of Corner land of `kind` is drawn over the land of the streets in
+/// the style PlanStyle::Coloured: that of open land of the kind OpenLandKind::Square for a small
+/// square, and none for a cut-off corner, which shows as street.
+[[nodiscard]] std::optional<Rgb8> ColouredColourOf(CornerLandKind kind) noexcept;
 
 /// The colour of `block` in the style PlanStyle::Coloured: kColoured.mBlock without an Amenity, and
 /// the colour of its Amenity with one. The spec for exporting a Settlement names colours for a

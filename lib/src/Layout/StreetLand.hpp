@@ -31,6 +31,9 @@ namespace CityGrammar::Detail {
 /// Preconditions: as for StreetLand, and the rings of the Corner land are canonical.
 [[nodiscard]] std::optional<Rings> StreetLandOf(const Layout& layout) noexcept;
 
+/// Whether `layout` has land of the streets at all: a street or a piece of Corner land.
+[[nodiscard]] bool HasStreetLand(const Layout& layout) noexcept;
+
 /// The land of the streets of `layout` (StreetLandOf), Corner land included, grown by
 /// kStreetReachGu, against which a Lot's edges
 /// are found at a street; std::nullopt when Clipper2 fails, which on the grid is our bug.

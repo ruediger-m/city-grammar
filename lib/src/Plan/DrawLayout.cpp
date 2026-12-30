@@ -193,6 +193,16 @@ Rgb8 ColouredColourOf(OpenLandKind kind) noexcept {
     return kColoured.mGreen;
 }
 
+std::optional<Rgb8> ColouredColourOf(CornerLandKind kind) noexcept {
+    switch (kind) {
+    case CornerLandKind::SmallSquare:
+        return ColouredColourOf(OpenLandKind::Square);
+    case CornerLandKind::CutOff:
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
 Rgb8 ColouredColourOf(const Block& block) noexcept {
     if (!block.mAmenity.has_value()) {
         return kColoured.mBlock;
@@ -226,12 +236,13 @@ Rgb8 ColouredColourOf(const Block& block) noexcept {
 
 Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& options) noexcept {
     std::optional<Rings> streetLand;
-    if (!layout.mStreets.empty() || !layout.mCornerLand.empty()) {
+    if (HasStreetLand(layout)) {
         streetLand = StreetLandOf(layout);
         if (!streetLand) {
             Log(logSink, LogLevel::Error, LogSource::Plan,
-                "The land of {} streets could not be worked out, so the Plan leaves it out.",
-                layout.mStreets.size());
+                "The land of {} streets and {} pieces of Corner land could not be worked out, so "
+                "the Plan leaves it out.",
+                layout.mStreets.size(), layout.mCornerLand.size());
         }
     }
 
@@ -260,9 +271,8 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
             builder.AddArea(PlanLayer::Blocks, ColouredColourOf(land.mKind), land.mArea);
         }
         for (const CornerLand& land : layout.mCornerLand) {
-            if (land.mKind == CornerLandKind::SmallSquare) {
-                builder.AddArea(PlanLayer::Blocks, ColouredColourOf(OpenLandKind::Square),
-                                land.mArea);
+            if (const std::optional<Rgb8> colour = ColouredColourOf(land.mKind)) {
+                builder.AddArea(PlanLayer::Blocks, *colour, land.mArea);
             }
         }
         // Each footpath has a width of its own, and a stroke has one width, so each is a shape.

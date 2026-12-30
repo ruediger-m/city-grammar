@@ -187,6 +187,10 @@ std::optional<Rings> StreetLandOf(const Layout& layout) noexcept {
     return land;
 }
 
+bool HasStreetLand(const Layout& layout) noexcept {
+    return !layout.mStreets.empty() || !layout.mCornerLand.empty();
+}
+
 std::optional<Rings> StreetReach(const Layout& layout) noexcept {
     const std::optional<Rings> land = StreetLandOf(layout);
     if (!land.has_value()) {
