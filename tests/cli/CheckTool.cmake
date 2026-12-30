@@ -12,12 +12,21 @@
 # RULES is the folder of the Rule Files that ship, TEST_RULES that of the tests' own. CTest alone
 # cannot tell stdout from stderr, which most cases need.
 
+# Writes `text` into the file `path` with line feeds as line ends. file(WRITE) would write them as
+# carriage returns and line feeds on Windows, and the tool keeps a Rule File's own line ends.
+function(write_text path text)
+    file(CONFIGURE OUTPUT "${path}" CONTENT "${text}" @ONLY NEWLINE_STYLE LF)
+endfunction()
+
+# Runs the tool. It prints UTF-8, which CMake would otherwise read in the code page of the console
+# on Windows.
 function(run_tool)
     execute_process(
         COMMAND "${TOOL}" ${ARGN}
         RESULT_VARIABLE exitCode
         OUTPUT_VARIABLE out
         ERROR_VARIABLE err
+        ENCODING UTF-8
     )
     set(exitCode "${exitCode}" PARENT_SCOPE)
     set(out "${out}" PARENT_SCOPE)
@@ -55,6 +64,7 @@ function(run_tool_into outFile)
         RESULT_VARIABLE exitCode
         OUTPUT_FILE "${outFile}"
         ERROR_VARIABLE err
+        ENCODING UTF-8
     )
     set(exitCode "${exitCode}" PARENT_SCOPE)
     set(out "(in ${outFile})" PARENT_SCOPE)
@@ -223,14 +233,14 @@ elseif(CASE STREQUAL "generate-phase")
 elseif(CASE STREQUAL "generate-broken-rules")
     # The built-in Rule File with a mistake on line 3.
     set(rules "${caseDir}/broken.toml")
-    file(WRITE "${rules}" "format = 1\nera = \"Pre-industrial\"\nthis is no TOML\n")
+    write_text("${rules}" "format = 1\nera = \"Pre-industrial\"\nthis is no TOML\n")
     run_tool(generate --rules "${rules}" --era Pre-industrial --main-buildings 150)
     expect_mistake("${rules}:3:" "The message names the Rule File and the line of its mistake.")
     run_tool(generate --rules "${caseDir}/missing.toml" --era Pre-industrial --main-buildings 150)
     expect_mistake("missing.toml" "A Rule File that can't be read is named in the message.")
     # An empty file can be read, and is a Rule File with mistakes.
     set(empty "${caseDir}/empty.toml")
-    file(WRITE "${empty}" "")
+    write_text("${empty}" "")
     run_tool(generate --rules "${empty}" --era Pre-industrial --main-buildings 150)
     expect_mistake("${empty}:1:" "An empty Rule File is named with the line of its mistake.")
 elseif(CASE STREQUAL "generate-out-of-range")
@@ -275,7 +285,7 @@ elseif(CASE STREQUAL "generate-save-open")
     file(READ "${RULES}/pre_industrial.toml" builtIn)
     replace_first("${builtIn}" "\nlane = 9\n" "\nlane = 12\n" changedText changedLine)
     set(changed "${caseDir}/wider_lanes.toml")
-    file(WRITE "${changed}" "${changedText}")
+    write_text("${changed}" "${changedText}")
     # Once with the built-in Rule File, given and not, and once with the changed one.
     foreach(variant built-in given changed)
         set(rules)
@@ -329,11 +339,11 @@ elseif(CASE STREQUAL "generate-open-mistakes")
     run_tool(generate --open "${caseDir}/missing.citygrammar")
     expect_mistake("--open \"${caseDir}/missing.citygrammar\"" "A missing file is named.")
     set(broken "${caseDir}/broken.citygrammar")
-    file(WRITE "${broken}" "format = 1\nmade_with = \"0.1.0\"\nthis is no TOML\n")
+    write_text("${broken}" "format = 1\nmade_with = \"0.1.0\"\nthis is no TOML\n")
     run_tool(generate --open "${broken}")
     expect_mistake("${broken}:3:" "A broken line is named with the file and its line.")
     set(later "${caseDir}/later.citygrammar")
-    file(WRITE "${later}" "format = 2\nmade_with = \"99.0.0\"\nseed = 1\n")
+    write_text("${later}" "format = 2\nmade_with = \"99.0.0\"\nseed = 1\n")
     run_tool(generate --open "${later}")
     expect_mistake("${later}:2:" "A file from a later version is named with its line.")
     expect_in("${err}" "99.0.0" "The message says which version made the file.")
@@ -344,12 +354,12 @@ elseif(CASE STREQUAL "generate-open-mistakes")
                   brokenLine
     )
     set(changed "${caseDir}/wider_lanes.toml")
-    file(WRITE "${changed}" "${changedText}")
+    write_text("${changed}" "${changedText}")
     set(saved "${caseDir}/broken-rules.citygrammar")
     run_tool(generate ${village} --rules "${changed}" --save "${saved}")
     file(READ "${saved}" savedText)
     replace_first("${savedText}" "${changedText}" "${brokenRules}" brokenSaved ignored)
-    file(WRITE "${saved}" "${brokenSaved}")
+    write_text("${saved}" "${brokenSaved}")
     run_tool(generate --open "${saved}")
     expect_mistake(
         "${saved}: the Rule File of the Era \"Pre-industrial\" in it, at line ${brokenLine}, column 12, counted within that Rule File: village.lots.leftover: "
@@ -424,7 +434,7 @@ elseif(CASE STREQUAL "check-mistakes")
     file(READ "${TEST_RULES}/fifties.toml" fifties)
     # A mistake in the language, at the word.
     replace_first("${fifties}" "leftover = \"green\"" "leftover = \"meadow\"" text line)
-    file(WRITE "${caseDir}/language.toml" "${text}")
+    write_text("${caseDir}/language.toml" "${text}")
     run_tool(check "${caseDir}/language.toml")
     expect_mistake("${caseDir}/language.toml:${line}:12: housing.lots.leftover: "
                    "A mistake in the language is named with its line, column and key path."
@@ -432,7 +442,7 @@ elseif(CASE STREQUAL "check-mistakes")
     # A missing value of a technique, at its `technique`.
     replace_first("${fifties}" "street = 9\n" "" text ignored)
     replace_first("${text}" "technique = \"plain_rows\"" "technique = \"plain_rows\"" text line)
-    file(WRITE "${caseDir}/technique.toml" "${text}")
+    write_text("${caseDir}/technique.toml" "${text}")
     run_tool(check "${caseDir}/technique.toml")
     expect_mistake("${caseDir}/technique.toml:${line}:1: housing.streets.street: "
                    "A missing value of a technique is named at the line of its technique."
@@ -440,7 +450,7 @@ elseif(CASE STREQUAL "check-mistakes")
     # A District Kind without `storeys`, at its name.
     replace_first("${fifties}" "storeys = 3\n" "" text ignored)
     replace_first("${text}" "[housing]" "[housing]" text line)
-    file(WRITE "${caseDir}/storeys.toml" "${text}")
+    write_text("${caseDir}/storeys.toml" "${text}")
     run_tool(check "${caseDir}/storeys.toml")
     expect_mistake("${caseDir}/storeys.toml:${line}:2: housing.placement.storeys: "
                    "A District Kind without storeys is named at the line of its name."
