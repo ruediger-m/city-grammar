@@ -104,8 +104,8 @@ TEST(Clipper, IntersectsAndCutsAwayExactly) {
 // The strips cross at more than 32 places between the same two norths, several of them at the same
 // point after rounding. Clipper2 sorts the crossings by their points alone, and the order of equal
 // ones shows in the ring. std::sort leaves that order open: with it, MSVC's library loses the
-// corner (55, 60), and GCC's puts one at (45, 60) as well. Our port of Clipper2 keeps them in the
-// order found (cmake/ports/clipper2).
+// corner (55, 60), and GCC's puts one at (45, 60) as well, so a Layout would differ between systems
+// (ADR 0001). Our port of Clipper2 keeps them in the order found (cmake/ports/clipper2).
 TEST(Clipper, KeepsCrossingsAtTheSamePointInTheOrderFound) {
     const std::vector<Ring> first{Strip(50, 40), Strip(10, 40), Strip(0, 70)};
     const std::vector<Ring> second{Strip(70, 20), Strip(90, 20)};
