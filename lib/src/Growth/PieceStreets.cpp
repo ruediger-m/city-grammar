@@ -265,6 +265,8 @@ std::optional<std::size_t> PieceSketch::AddStreet(const SketchRegion& region,
             for (const OlderStreetEnd& older : mPiece->mOlderStreets) {
                 if (DistanceBetweenM(ToMetres(older.mPoint), end.mPoint) < kOlderEndNearM) {
                     point.mExact = older.mPoint;
+                    // The older street lies outside the piece there: running out would cover it.
+                    point.mOut.reset();
                 }
             }
             if (!point.mExact.has_value() && !point.mOut.has_value()) {

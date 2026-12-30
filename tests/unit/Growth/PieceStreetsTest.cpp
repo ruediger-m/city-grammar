@@ -645,6 +645,51 @@ TEST(CutInTwo, LetsACutGoOnFromAnOlderStreetButNotFromOneAtTooFlatAnAngle) {
     }
 }
 
+TEST(PieceStreets, EndsAStreetOnTheOlderStreetItGoesOnFromAtAnEdgeWithoutAStreet) {
+    // The south edge has no street, and an older one arrives at it, square to it or leaning, much
+    // narrower than the new street or about as wide. The new street must not run on over it.
+    const std::array<PointM, 4> slantedRing = {{{.mEastM = 0.0, .mNorthM = 0.0},
+                                                {.mEastM = 600.0, .mNorthM = 120.0},
+                                                {.mEastM = 600.0, .mNorthM = 480.0},
+                                                {.mEastM = 0.0, .mNorthM = 480.0}}};
+    const std::array<StreetPiece, 2> pieces = {Rectangle(600.0, 400.0, 12.0),
+                                               StreetPieces::PieceOf(slantedRing, 12.0)};
+    const std::array<PointM, 2> places = {
+        {{.mEastM = 400.0, .mNorthM = 0.0}, {.mEastM = 400.0, .mNorthM = 80.0}}};
+    for (const Kind& kind : kKinds) {
+        SCOPED_TRACE(kind.mName);
+        std::size_t goOn = 0;
+        for (std::size_t shape = 0; shape < pieces.size(); ++shape) {
+            const GridPoint at = ToGrid(places[shape]);
+            for (const double widthM : {8.0, 15.0}) {
+                for (const double tangent : {-0.3, 0.0, 0.3}) {
+                    StreetPiece piece = WithOlder(pieces[shape], places[shape], tangent, widthM);
+                    piece.mHalfWidthGuOfEachEdge[0].reset();
+                    for (std::uint64_t seed = 0; seed < 10; ++seed) {
+                        const PieceStreets laidOut = LayOut(kind, piece, kEast, seed, true);
+                        if (std::ranges::find(laidOut.mEdgePoints, at,
+                                              &CityGrammar::Detail::EdgePoint::mPoint) ==
+                            laidOut.mEdgePoints.end()) {
+                            continue;
+                        }
+                        ++goOn;
+                        SCOPED_TRACE(std::format("shape {}, {} m wide, leaning {}, seed {}", shape,
+                                                 widthM, tangent, seed));
+                        EXPECT_NE(EndingAt(laidOut, at), nullptr);
+                        const Layout layout = LayoutOf(kind, piece, laidOut);
+                        for (const LayoutMistake& mistake : CheckLayout(layout)) {
+                            ADD_FAILURE() << Describe(mistake);
+                        }
+                        EXPECT_EQ(layout.mBlocks.size(), laidOut.mBlocksM.size());
+                    }
+                }
+            }
+        }
+        std::printf("%s: %zu of 120 go on.\n", std::string(kind.mName).c_str(), goOn);
+        EXPECT_GE(goOn, 30U);
+    }
+}
+
 TEST(PieceSketch, EndsAStreetAtAnOlderStreetWithin1MetreOfItButNotFurther) {
     // A street from south to north across a square, 0.9 m and 1.1 m east of where an older street
     // arrives at the south edge.

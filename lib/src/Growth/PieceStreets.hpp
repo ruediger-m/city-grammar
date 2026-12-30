@@ -117,8 +117,8 @@ struct GridRow {
 /// What a street technique laid out in a piece.
 struct PieceStreets {
     /// The new streets, none of them a Main Street. Each runs from centre line to centre line, or
-    /// to an edge without a street and out of the piece there (PieceSketch::AddStreet), and holds
-    /// every point where another new one meets it.
+    /// to an edge without a street and, unless an older street ends there, on out of the piece
+    /// (PieceSketch::AddStreet), and holds every point where another new one meets it.
     std::vector<Street> mStreets = {};
     /// The points on the edges where a new street ends, by edge and then along it.
     std::vector<EdgePoint> mEdgePoints = {};
@@ -168,7 +168,8 @@ public:
     /// narrower that the flat end would leave a wedge of land beside it, the street turns to meet
     /// the edge square for its last `widthM` / 2 metres. At an edge without a street, it
     /// holds the point on the edge and turns there to run straight out of the piece, until its
-    /// flat end lies 1 m outside it, so that the Blocks on its two sides don't join round its end.
+    /// flat end lies 1 m outside it, so that the Blocks on its two sides don't join round its end;
+    /// but where it ends on an older street's point, it stops there, so as not to cover that one.
     /// Returns its index, or none when the line doesn't cross the region.
     std::optional<std::size_t> AddStreet(const SketchRegion& region, const SketchLine& line,
                                          double widthM);
