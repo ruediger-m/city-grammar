@@ -144,6 +144,8 @@ target_sources(
         src/Rules/BuildingValues.cpp
         src/Rules/BuildingValues.hpp
         src/Rules/CaseValues.hpp
+        src/Rules/CompleteRuleFile.cpp
+        src/Rules/CompleteRuleFile.hpp
         src/Rules/Colours.cpp
         src/Rules/Colours.hpp
         src/Rules/CutSizes.cpp
@@ -160,6 +162,8 @@ target_sources(
         src/Rules/Sliders.hpp
         src/Rules/Suggestion.cpp
         src/Rules/Suggestion.hpp
+        src/Rules/Techniques.cpp
+        src/Rules/Techniques.hpp
         src/Rules/Tokens.cpp
         src/Rules/Tokens.hpp
         src/Rules/TomlInput.cpp

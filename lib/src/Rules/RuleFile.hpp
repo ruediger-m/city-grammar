@@ -114,6 +114,8 @@ struct Value {
 struct TechniqueValue {
     /// Its key, such as "width", or "technique" for the technique's name.
     std::string mKey = {};
+    /// Where its key stands.
+    FilePosition mPosition = {};
     /// Its value.
     Cases<Value> mValue = {};
 };
@@ -290,6 +292,8 @@ using Storeys = std::variant<Calculation, Shares>;
 struct DistrictKind {
     /// Its name, such as "tenements".
     std::string mName = {};
+    /// Where its name first stands, as a key of the file.
+    FilePosition mPosition = {};
     /// The name of the District Kind it is based on, or empty.
     std::string mBasedOn = {};
     /// Where it belongs, empty when the file says nothing.
