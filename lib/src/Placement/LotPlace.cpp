@@ -32,6 +32,8 @@ Place PlaceOfLot(const Layout& layout, std::uint32_t lot, std::size_t phase) noe
     CITY_GRAMMAR_ASSERT(lot < layout.mLots.size(), "the Lot exists");
     const Lot& theLot = layout.mLots[lot];
     CITY_GRAMMAR_ASSERT(theLot.mBlock < layout.mBlocks.size(), "the Lot's Block exists");
+    CITY_GRAMMAR_ASSERT(!theLot.mPartner.has_value() || *theLot.mPartner < layout.mLots.size(),
+                        "the Lot's partner exists");
     return Place{.mPhase = phase,
                  .mDistrict = layout.mBlocks[theLot.mBlock].mDistrict,
                  .mBlock = theLot.mBlock,
