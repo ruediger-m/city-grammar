@@ -1,5 +1,6 @@
 #include "Facades/BuildingAdditions.hpp"
 
+#include "Basics/Assert.hpp"
 #include "Buildings/BuildingMesh.hpp"
 #include "Buildings/Gables.hpp"
 #include "Facades/Facade.hpp"
@@ -365,8 +366,12 @@ private:
                 const std::optional<GroundPoint> meeting = MeetingAcross(before, after);
                 if (!meeting.has_value()) {
                     if (!Crosses(edge, mMitreStarts[edge], mMitreEnds[edge])) {
-                        // Moving its start back alone may be enough; else its end goes back too,
-                        // once this join is undone.
+                        // Only joins move the ends of a strip, so one of them moved this one's,
+                        // which didn't cross before. Moving its start back alone may be enough;
+                        // else its end goes back too, once this join is undone.
+                        CITY_GRAMMAR_ASSERT(startMovedBy[edge] != kNoEdge ||
+                                                endMovedBy[edge] != kNoEdge,
+                                            "a strip vanished without a join");
                         const bool startAlone = startMovedBy[edge] != kNoEdge &&
                                                 !Crosses(edge, mMitreStarts[edge], OuterEnd(edge));
                         return startAlone || endMovedBy[edge] == kNoEdge ? startMovedBy[edge]
