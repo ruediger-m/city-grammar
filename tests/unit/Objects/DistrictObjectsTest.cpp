@@ -1,3 +1,4 @@
+#include "Facades/BuildingAdditions.hpp"
 #include "Layout/Layout.hpp"
 #include "Objects/BuildingObjects.hpp"
 #include "Rules/RuleFile.hpp"
@@ -42,13 +43,17 @@ std::optional<RuleFile> FileOf(std::string_view kind) {
     return era.has_value() ? WholeDistricts::ShippedFile(*era) : std::nullopt;
 }
 
+// How far any point of a building may lie from its outline, seen from above, in metres: eaves end
+// at most kMostMitreReach times as far from a corner as they are wide, and the widest of the
+// shipped Rule Files are 0.5 m. Balconies reach 1.5 m.
+constexpr double kMostReachM = CityGrammar::Detail::kMostMitreReach * 0.5;
+
 // Checks nets 1 to 5 as Districts of `kind`: every Footprint is in exactly one object, the Main
 // Building first, or alone when it belongs to none; in every level, each building has only good
-// triangles; in the level WallsAndRoofs each is closed from outside, and its walls stand on its
-// outline to 1 cm once its zero point and turn are taken back. With `eavesLeftOut`, only the level
-// WallsAndRoofs is checked for good triangles, because the eaves of some gabled houses of 5 to 8
-// corners have a corner far away or two at one point (see GrownTownEavesHaveOnlyGoodTriangles).
-void CheckNets(std::string_view kind, bool eavesLeftOut = false) {
+// triangles and reaches at most kMostReachM from its outline; in the level WallsAndRoofs each is
+// closed from outside, and its walls stand on its outline to 1 cm once its zero point and turn are
+// taken back.
+void CheckNets(std::string_view kind) {
     const std::optional<RuleFile> file = FileOf(kind);
     ASSERT_TRUE(file.has_value());
     ThreadPool pool(4);
@@ -72,10 +77,10 @@ void CheckNets(std::string_view kind, bool eavesLeftOut = false) {
                 for (const std::uint32_t footprint : object.mFootprints) {
                     ++times.at(footprint);
                 }
-                if (!eavesLeftOut || detail == LevelOfDetail::WallsAndRoofs) {
-                    EXPECT_EQ(FacadeChecks::FaultOf(object.mMesh), "")
-                        << kind << ", net " << net << ", building " << object.mFootprints.front();
-                }
+                EXPECT_EQ(FacadeChecks::FaultOf(object.mMesh), "")
+                    << kind << ", net " << net << ", building " << object.mFootprints.front();
+                EXPECT_EQ(ObjectChecks::ReachFaultOf(*layout, object, kMostReachM), "")
+                    << kind << ", net " << net << ", building " << object.mFootprints.front();
                 if (detail == LevelOfDetail::WallsAndRoofs) {
                     EXPECT_EQ(ObjectChecks::ClosedFaultOf(object.mMesh), "")
                         << kind << ", net " << net << ", building " << object.mFootprints.front();
@@ -98,14 +103,10 @@ TEST(DistrictObjects, MakesEveryBuildingOfVillagesClosed) {
     CheckNets("village");
 }
 
-TEST(DistrictObjects, MakesEveryBuildingOfGrownTownsClosed) {
-    CheckNets("grown_town", true);
-}
-
-// Fails: MakeBuildingAdditions gives the eaves of some gabled houses in grown towns, such as
-// Footprint 150 of net 3, a corner hundreds of metres away, or a triangle with two corners at one
-// point, which the levels Full and Simpler show. That is a matter of the eaves, not of this step.
-TEST(DistrictObjects, DISABLED_GrownTownEavesHaveOnlyGoodTriangles) {
+// The eaves of some gabled houses in grown towns, such as Footprint 150 of net 3, had a corner
+// hundreds of metres away, or a triangle that rounding turned over, in the levels Full and Simpler.
+// This checks every building of grown towns, as the tests of the other District Kinds do.
+TEST(DistrictObjects, GrownTownEavesHaveOnlyGoodTriangles) {
     CheckNets("grown_town");
 }
 

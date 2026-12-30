@@ -12,6 +12,11 @@ namespace CityGrammar::Detail {
 
 /// How far the roof sticks out over a gable at most, in metres.
 inline constexpr double kMostGableOverhangM = 0.22;
+/// How far from its corner the outer end of a strip of eaves or of the plinth may lie where it
+/// meets the next strip at their mitre, as a multiple of the wider of the two strips. Two almost
+/// parallel edges with strips of different widths would meet far away, so beyond this both end on
+/// the line halfway between the two edges' directions, and their outer lines needn't meet.
+inline constexpr double kMostMitreReach = 4.0;
 /// How thick the roof is in LevelOfDetail::Full, measured straight down, in metres.
 inline constexpr double kRoofThicknessM = 0.14;
 /// How far the plinth stands in front of the wall, in metres. Timber framing, frames and doors lie
@@ -57,16 +62,20 @@ inline constexpr double kEavesMeetM = 0.001;
 ///   most. At a corner the two strips are cut where their outer lines meet, unless their planes
 ///   are more than kEavesMeetM apart there: then the lower of the two planes goes on beyond, at a
 ///   corner that turns outwards, and the higher one at a corner that turns inwards. Beside a
-///   shared wall they end on its line. The top is in `look.mRoofColour`, or `look.mUpperRoofColour`
-///   where it goes on from a PieceKind::SecondSlope or from a side of SteepToStreet that isn't at
-///   the street. LevelOfDetail::Full has a roof kRoofThicknessM thick: a top, an underside and the
-///   rim along the outer edges, the last two in `roof_edge`. LevelOfDetail::Simpler has the top and
-///   an underside in its plane, and LevelOfDetail::WallsAndRoofs no eaves.
+///   shared wall they end on its line. Where that point lies more than kMostMitreReach times the
+///   wider strip from the corner, as where two almost parallel edges have strips of different
+///   widths, each strip ends on the line halfway between the two edges' directions, or straight
+///   out of its own edge beside a shared wall or where the outline almost turns back on itself. The
+///   top is in `look.mRoofColour`, or `look.mUpperRoofColour` where it goes on from a
+///   PieceKind::SecondSlope or from a side of SteepToStreet that isn't at the street.
+///   LevelOfDetail::Full has a roof kRoofThicknessM thick: a top, an underside and the rim along
+///   the outer edges, the last two in `roof_edge`. LevelOfDetail::Simpler has the top and an
+///   underside in its plane, and LevelOfDetail::WallsAndRoofs no eaves.
 /// - **A plinth**, in `plinth`, in LevelOfDetail::Full and LevelOfDetail::Simpler: kPlinthOutM in
 ///   front of every wall that isn't shared, from the bottom of the walls up to
 ///   `look.mPlinthHeightM` above the ground, or to the eaves if they are lower, with a face on top.
-///   The strips meet at corners, and end on the line of a shared wall. None when that top isn't
-///   above the bottom of the walls.
+///   The strips meet at corners as those of the eaves do, and end on the line of a shared wall.
+///   None when that top isn't above the bottom of the walls.
 /// - **A floor that is set back**, with `look.mSetBackFloorM` above 0 and a flat roof, in every
 ///   level. Its outline is the building's, with every edge but shared walls moved inwards by it.
 ///   It is left out where the outline has a corner that turns inwards, as GoesOnAlongLine tells
