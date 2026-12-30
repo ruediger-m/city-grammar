@@ -82,12 +82,14 @@ add_executable(
     unit/Layout/EraNets.hpp
     unit/Layout/ExampleLayout.hpp
     unit/Layout/ExampleLayoutTest.cpp
+    unit/Layout/FootprintKindsTest.cpp
     unit/Layout/LayoutCheckTest.cpp
     unit/Layout/LayoutHashTest.cpp
     unit/Layout/LayoutMeasuresTest.cpp
     unit/Layout/LotsFactsTest.cpp
     unit/Layout/RoundingTest.cpp
     unit/Layout/StoreysCheckTest.cpp
+    unit/Layout/StoreysTable.hpp
     unit/Layout/StreetLandTest.cpp
     unit/Layout/WhatIsHereTest.cpp
     unit/LegendTest.cpp
@@ -97,6 +99,11 @@ add_executable(
     unit/Lots/StripsTest.cpp
     unit/Lots/VillageEdgeTest.cpp
     unit/Objects/DistrictObjectsTest.cpp
+    unit/Objects/GroundChecks.hpp
+    unit/Objects/GroundChecksTest.cpp
+    unit/Objects/GroundLayouts.hpp
+    unit/Objects/GroundObjectsTest.cpp
+    unit/Objects/GroundOfLayoutsTest.cpp
     unit/Objects/HandMadeObjectsTest.cpp
     unit/Objects/ObjectChecks.hpp
     unit/Objects/ObjectChecksTest.cpp
@@ -110,6 +117,7 @@ add_executable(
     unit/Placement/HandMadeLots.hpp
     unit/Placement/JoinLandTest.cpp
     unit/Placement/LotFrameTest.cpp
+    unit/Placement/LotPlaceTest.cpp
     unit/Placement/PhaseAmenitiesPiecesTest.cpp
     unit/Placement/PhaseAmenitiesTest.cpp
     unit/Placement/PlacementChecks.hpp
@@ -150,6 +158,8 @@ add_executable(
     unit/Settlement/AmenitiesTest.cpp
     unit/Settlement/ExampleSettlementsTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
+    unit/Settlement/SettlementList.hpp
+    unit/Settlement/SettlementListTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
     unit/SpaceVectors.hpp
     unit/SvgTest.cpp
@@ -199,6 +209,10 @@ set_source_files_properties(
         COMPILE_DEFINITIONS
             "TOML_HEADER_ONLY=0;TOML_EXCEPTIONS=0;TOML_ENABLE_FORMATTERS=0;TOML_MAX_NESTED_VALUES=32"
 )
+# The list of known mistakes of the 200 Settlements that every build checks.
+target_compile_definitions(
+    city-grammar-tests PRIVATE CITY_GRAMMAR_TEST_SETTLEMENTS="${CMAKE_CURRENT_SOURCE_DIR}/settlements"
+)
 # Where tests write the pictures they make, for people to look at.
 target_compile_definitions(
     city-grammar-tests PRIVATE CITY_GRAMMAR_TEST_OUTPUT="${CMAKE_CURRENT_BINARY_DIR}"
@@ -207,13 +221,17 @@ target_link_libraries(
     city-grammar-tests PRIVATE city-grammar-internal GTest::gtest GTest::gtest_main lodepng
 )
 city_grammar_compiler_settings(city-grammar-tests)
-# Each test runs in a process of its own, except those of LanesPhase and of ParallelStreets: each
-# of the two shares Layouts that take most of their time to grow, so one process runs its tests.
+# Each test runs in a process of its own, except those of LanesPhase, of ParallelStreets and of
+# SettlementStatistics: each of them shares Layouts that take most of their time to make, so one
+# process runs its tests. The list of 200 Settlements runs its eight checks in parts, each a test
+# of its own, so CTest spreads them over all cores.
 gtest_discover_tests(
-    city-grammar-tests DISCOVERY_MODE PRE_TEST TEST_FILTER "-LanesPhase.*:ParallelStreets.*"
+    city-grammar-tests DISCOVERY_MODE PRE_TEST
+    TEST_FILTER "-LanesPhase.*:ParallelStreets.*:SettlementStatistics.*"
 )
 add_test(NAME LanesPhase COMMAND city-grammar-tests --gtest_filter=LanesPhase.*)
 add_test(NAME ParallelStreets COMMAND city-grammar-tests --gtest_filter=ParallelStreets.*)
+add_test(NAME SettlementStatistics COMMAND city-grammar-tests --gtest_filter=SettlementStatistics.*)
 
 # Dependencies inside the library go one way, and the tool and the app use only public headers
 # (ADR 0002).
@@ -328,14 +346,28 @@ target_include_directories(city-grammar-whole-buildings-glb PRIVATE "${CMAKE_CUR
 target_link_libraries(city-grammar-whole-buildings-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-whole-buildings-glb)
 
+# Writes a whole Layout into one GLB file: the ground, the walls on open land, the trees and the
+# buildings of one of the four Settlements, or of a bent net of another District Kind, to look at by
+# hand. With `pictures` it draws them from above and from a street as PNG files, and with `stats` it
+# says how many triangles the ground and the walls have and how long they take. Not a test:
+# city-grammar-ground-of-layout-glb <file.glb> [<settlement>] [pictures <beginning>] [stats].
+add_executable(
+    city-grammar-ground-of-layout-glb tools/GroundOfLayoutGlb.cpp tools/FacadeTools.hpp
+        tools/LayoutTools.hpp unit/SpaceVectors.hpp unit/Objects/GroundLayouts.hpp
+        unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp
+)
+target_include_directories(city-grammar-ground-of-layout-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-ground-of-layout-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-ground-of-layout-glb)
+
 # Writes the buildings of a whole District of a Rule File that ships into one GLB file, each Main
 # Building with what belongs to it as one object, over its streets and Blocks, to look at by hand.
 # With `pictures` it draws the District from above and from a street as PNG files, and with `stats`
 # it says how many objects and triangles each level has and how long they take. Not a test:
 # city-grammar-district-glb <file.glb> [<district kind>] [pictures <beginning>] [stats].
 add_executable(
-    city-grammar-district-glb tools/DistrictGlb.cpp tools/FacadeTools.hpp unit/SpaceVectors.hpp
-        unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp
+    city-grammar-district-glb tools/DistrictGlb.cpp tools/FacadeTools.hpp tools/LayoutTools.hpp
+        unit/SpaceVectors.hpp unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp
 )
 target_include_directories(city-grammar-district-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-district-glb PRIVATE city-grammar-internal)
@@ -351,6 +383,24 @@ add_executable(
 target_include_directories(city-grammar-churches-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-churches-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-churches-glb)
+
+# Runs the eight checks of the list of 200 Settlements for a range of new seeds, and prints each
+# failure with its seed and settings, for the nightly run. With `sliders`, a quarter of them get
+# random Slider positions. Not a test:
+# city-grammar-settlement-checks <first seed> <last seed> [sliders].
+add_executable(
+    city-grammar-settlement-checks tools/SettlementChecks.cpp unit/Settlement/SettlementList.hpp
+        unit/Layout/StoreysTable.hpp fakes/RecordingLogSink.hpp
+)
+target_include_directories(city-grammar-settlement-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(
+    city-grammar-settlement-checks
+    PRIVATE
+        CITY_GRAMMAR_TEST_TABLES="${CMAKE_CURRENT_SOURCE_DIR}/tables"
+        CITY_GRAMMAR_TEST_SETTLEMENTS="${CMAKE_CURRENT_SOURCE_DIR}/settlements"
+)
+target_link_libraries(city-grammar-settlement-checks PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-settlement-checks)
 
 # Says how long Placement takes on one thread for 5,000 random Lots and Blocks of each of the four
 # Rule Files of the Eras. Not a test: city-grammar-placement-speed.
