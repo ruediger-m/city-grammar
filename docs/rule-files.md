@@ -692,6 +692,7 @@ A **Shape** is where a rule ends. Each one belongs to `placement` or `buildings`
 | `TimberWindow` | `buildings` | A window in timber framing. |
 | `TimberWall` | `buildings` | Timber framing without a window. |
 | `Balcony` | `buildings` | A tall window with a balcony in front. |
+| `FlatBay` | `buildings` | A bay window like `Bay`, but under a flat roof at the top of its piece, so that a cornice can run on above it. |
 | `Cornice` | `buildings` | A strip that sticks out under the eaves. |
 | `Band` | `buildings` | A flat strip between two storeys. |
 | `Dormer` | `buildings` | A small window with a roof of its own, on a roof. |
