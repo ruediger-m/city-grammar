@@ -143,9 +143,10 @@ struct Listed {
 
 /// Random values for one case, drawn one after the other from Hash(seed, StreamId::Choice, index,
 /// count), so that each case has coordinates of its own.
-class Draws {
+class RandomValues {
 public:
-    Draws(std::uint64_t seed, std::uint64_t index) : mSeed(seed), mIndex(index) {}
+    /// The values of case `index` of `seed`, from the first on.
+    RandomValues(std::uint64_t seed, std::uint64_t index) : mSeed(seed), mIndex(index) {}
 
     /// The next value as a whole hash.
     std::uint64_t NextHash() { return Hash(mSeed, StreamId::Choice, mIndex, mCount++); }
@@ -168,12 +169,12 @@ private:
 /// Random settings of a Pre-industrial Settlement, case `index` of `seed`: a District Kind of
 /// kKindSizes, Main Buildings within its sizes, a Region and a seed, each equally likely.
 [[nodiscard]] inline SettlementSettings RandomSettings(std::uint64_t seed, std::uint64_t index) {
-    Draws draws(seed, index);
+    RandomValues random(seed, index);
     const KindSizes& kind = kKindSizes[static_cast<std::size_t>(
-        draws.Between(0, static_cast<std::int64_t>(kKindSizes.size()) - 1))];
-    const std::int64_t mainBuildings = draws.Between(kind.mFewest, kind.mMost);
-    const Region region = draws.Between(0, 1) == 0 ? Region::North : Region::CentreAndSouth;
-    const std::uint64_t settlementSeed = draws.NextHash() % 1'000'000;
+        random.Between(0, static_cast<std::int64_t>(kKindSizes.size()) - 1))];
+    const std::int64_t mainBuildings = random.Between(kind.mFewest, kind.mMost);
+    const Region region = random.Between(0, 1) == 0 ? Region::North : Region::CentreAndSouth;
+    const std::uint64_t settlementSeed = random.NextHash() % 1'000'000;
     return PreIndustrial(settlementSeed, kind.mDistrictKind, mainBuildings, region);
 }
 
@@ -325,7 +326,9 @@ public:
         }
     }
 
+    /// Whether the Rule Files and the storeys table could be read, so that Check can run.
     [[nodiscard]] bool Ready() const { return mReady; }
+    /// What went wrong when the checker isn't Ready(); empty otherwise.
     [[nodiscard]] const std::string& Error() const { return mError; }
 
     /// Makes the Settlement of `settings` on one thread and on kManyThreads, and runs the eight
@@ -464,12 +467,12 @@ WithRandomSliders(std::string_view text, std::uint64_t seed, std::uint64_t index
         return CityGrammar::Unexpected(file.error());
     }
     std::string moved(text);
-    Draws draws(seed, index);
+    RandomValues random(seed, index);
     for (const CityGrammar::Detail::SliderDefinition& slider : file->mSliders) {
         const auto steps = static_cast<std::int64_t>((slider.mMax - slider.mMin) / slider.mStep);
         const double value =
             std::min(slider.mMax,
-                     slider.mMin + (static_cast<double>(draws.Between(0, steps)) * slider.mStep));
+                     slider.mMin + (static_cast<double>(random.Between(0, steps)) * slider.mStep));
         CityGrammar::Result<std::string> next =
             CityGrammar::Detail::MoveSlider(moved, slider.mName, value);
         if (!next.has_value()) {

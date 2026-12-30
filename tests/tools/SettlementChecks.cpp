@@ -40,7 +40,7 @@ using SettlementList::Describe;
 // another than that of the list, so that the program finds new Settlements.
 constexpr std::uint64_t kSeedOfRandomSettings = 20'261'231;
 
-// The seed of the draws that pick the Settlements with random Slider positions, and their
+// The seed of the random values that pick the Settlements with random Slider positions, and their
 // positions.
 constexpr std::uint64_t kSeedOfSliders = 20'261'232;
 
@@ -99,7 +99,8 @@ int Run(std::uint64_t first, std::uint64_t last, bool sliders) {
             std::optional<std::string> movedText;
             const std::uint64_t index = (seed * all.size()) + i;
             if (sliders &&
-                SettlementList::Draws(kSeedOfSliders, index).NextHash() % kSliderShare == 0) {
+                SettlementList::RandomValues(kSeedOfSliders, index).NextHash() % kSliderShare ==
+                    0) {
                 CityGrammar::Result<std::string> moved = SettlementList::WithRandomSliders(
                     SettlementList::BuiltInTexts()[*preIndustrial], kSeedOfSliders + 1, index);
                 if (!moved.has_value()) {
