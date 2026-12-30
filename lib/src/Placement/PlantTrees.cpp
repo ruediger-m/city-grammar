@@ -10,6 +10,7 @@
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Placement/LotFrame.hpp"
+#include "Placement/TreePlanter.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -25,118 +26,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// Whether `point` lies inside the land `rings`, outer rings counter-clockwise and holes clockwise,
-// in any order: inside more outer rings than holes, and on no edge. Exact.
-bool InsideLand(std::span<const Ring> rings, const GridPoint& point) {
-    std::int64_t winding = 0;
-    for (const Ring& ring : rings) {
-        if (ring.size() < 3) {
-            continue;
-        }
-        const RingSide side = Locate(ring, point);
-        if (side == RingSide::OnEdge) {
-            return false;
-        }
-        if (side == RingSide::Inside) {
-            winding += TwiceSignedArea(ring).Sign();
-        }
-    }
-    return winding > 0;
-}
-
-// Whether `point` lies less than `distanceGu` from an edge of `rings`. Exact.
-bool NearerEdges(std::span<const Ring> rings, const GridPoint& point, std::int64_t distanceGu) {
-    return std::ranges::any_of(rings, [&](const Ring& ring) {
-        for (std::size_t i = 0; i < ring.size(); ++i) {
-            if (PointNearerSegment(point, ring[i], ring[(i + 1) % ring.size()], distanceGu)) {
-                return true;
-            }
-        }
-        return false;
-    });
-}
-
-// A ring with its rectangle, to skip it quickly where it is far away.
-struct BoundedRing {
-    const Ring* mRing = nullptr;
-    Bounds mBounds = {};
-};
-
-// What a tree must keep clear of, worked out once for the District.
-class Obstacles {
-public:
-    Obstacles(const Layout& layout, Rings streetLand) : mStreetLand(std::move(streetLand)) {
-        for (const Footprint& footprint : layout.mFootprints) {
-            mBuildings.push_back(
-                {.mRing = &footprint.mOutline, .mBounds = BoundsOf(footprint.mOutline)});
-        }
-        for (const Rings& area : layout.mWater) {
-            mWater.insert(mWater.end(), area.begin(), area.end());
-        }
-    }
-
-    // Whether a tree at `point` keeps clear of every building by `fromBuildingGu`, of the water by
-    // kTreeFromWaterM, and of the land of the streets.
-    [[nodiscard]] bool Clear(const GridPoint& point, std::int64_t fromBuildingGu) const {
-        const Bounds near = Grown(BoundsOf(std::span<const GridPoint>(&point, 1)), fromBuildingGu);
-        for (const BoundedRing& building : mBuildings) {
-            if (!Touch(near, building.mBounds)) {
-                continue;
-            }
-            const std::span<const Ring> ring(building.mRing, 1);
-            if (Locate(*building.mRing, point) != RingSide::Outside ||
-                NearerEdges(ring, point, fromBuildingGu)) {
-                return false;
-            }
-        }
-        if (InsideLand(mWater, point) || NearerEdges(mWater, point, MetresToGu(kTreeFromWaterM))) {
-            return false;
-        }
-        return !InsideLand(mStreetLand, point) && !NearerEdges(mStreetLand, point, 1);
-    }
-
-private:
-    Rings mStreetLand;
-    std::vector<BoundedRing> mBuildings;
-    Rings mWater;
-};
-
-// Plants the trees of one site, element `element` of `site`, each at the place `placeOf` gives for
-// it, when that stands on `land`, `fromEdgeGu` inside it and clear of the obstacles by
-// `fromBuildingGu`.
-class Planter {
-public:
-    Planter(std::uint64_t seed, TreeSite site, std::uint32_t element, const Obstacles& obstacles)
-        : mHash(seed, StreamId::Trees, static_cast<std::uint32_t>(site), element),
-          mObstacles(obstacles) {}
-
-    // The draw for `roll` of tree `tree`, from 0 to below 1.
-    [[nodiscard]] double Draw(std::size_t tree, TreeRoll roll) const {
-        return ToUnitDouble(mHash.Hash(tree, static_cast<std::uint32_t>(roll)));
-    }
-
-    // Plants tree `tree` at `place` when it stands there.
-    void Plant(std::vector<Tree>& trees, std::size_t tree, const GridPoint& place,
-               std::span<const Ring> land, std::int64_t fromEdgeGu,
-               std::int64_t fromBuildingGu) const {
-        if (!InsideLand(land, place) || NearerEdges(land, place, fromEdgeGu) ||
-            !mObstacles.Clear(place, fromBuildingGu)) {
-            return;
-        }
-        const double radiusM = kMinCrownRadiusM + (Draw(tree, TreeRoll::CrownRadius) *
-                                                   (kMaxCrownRadiusM - kMinCrownRadiusM));
-        trees.push_back(Tree{.mPlace = place,
-                             .mCrownRadiusGu = MetresToGu(radiusM),
-                             .mModel = Draw(tree, TreeRoll::Model) < kLightTreeShare
-                                           ? TreeModel::Light
-                                           : TreeModel::Dark});
-    }
-
-private:
-    HashPrefix mHash;
-    const Obstacles& mObstacles;
-};
-
 // Whether Lot `lot` is a farm: its kept Choice kFarmChoice is kFarmWord.
 bool IsFarm(const Lot& lot) {
     return std::ranges::any_of(lot.mKeptChoices, [](const KeptChoice& kept) {
@@ -146,7 +35,7 @@ bool IsFarm(const Lot& lot) {
 }
 
 void PlantOrchard(const Layout& layout, std::uint32_t lot, std::span<const Ring> reach,
-                  std::span<const std::size_t> footprints, const Obstacles& obstacles,
+                  std::span<const std::size_t> footprints, const TreeObstacles& obstacles,
                   std::uint64_t seed, std::vector<Tree>& trees) {
     const Lot& theLot = layout.mLots[lot];
     const Ring& outline = theLot.mArea.front();
@@ -166,7 +55,7 @@ void PlantOrchard(const Layout& layout, std::uint32_t lot, std::span<const Ring>
         TwiceAreaToSquareMetres(TwiceSignedArea(theLot.mArea)) / kOrchardSquareMPerTree;
     const auto count =
         std::min(kMostOrchardTrees, static_cast<std::size_t>(std::floor(perTree + 0.5)));
-    const Planter planter(seed, TreeSite::Orchard, lot, obstacles);
+    const TreePlanter planter(seed, TreeSite::Orchard, lot, obstacles);
     const std::int64_t fromBuildingGu = MetresToGu(kOrchardTreeFromBuildingM);
     for (std::size_t tree = 0; tree < count; ++tree) {
         const double share =
@@ -178,14 +67,14 @@ void PlantOrchard(const Layout& layout, std::uint32_t lot, std::span<const Ring>
     }
 }
 
-void PlantChurchyard(const Layout& layout, std::uint32_t block, const Obstacles& obstacles,
+void PlantChurchyard(const Layout& layout, std::uint32_t block, const TreeObstacles& obstacles,
                      std::uint64_t seed, std::vector<Tree>& trees) {
     const Rings& area = layout.mBlocks[block].mArea;
     const std::optional<GridPoint> centre = Centroid(area);
     if (!centre.has_value()) {
         return;
     }
-    const Planter planter(seed, TreeSite::Churchyard, block, obstacles);
+    const TreePlanter planter(seed, TreeSite::Churchyard, block, obstacles);
     for (std::size_t tree = 0; tree < kChurchyardTrees; ++tree) {
         const Direction direction = DirectionRoundCircle(kChurchyardTreeSteps[tree]);
         const GridPoint place{
@@ -197,7 +86,7 @@ void PlantChurchyard(const Layout& layout, std::uint32_t block, const Obstacles&
 }
 
 void PlantGreen(const Layout& layout, std::uint32_t block, std::span<const PointM> middle,
-                const Obstacles& obstacles, std::uint64_t seed, std::vector<Tree>& trees) {
+                const TreeObstacles& obstacles, std::uint64_t seed, std::vector<Tree>& trees) {
     if (middle.size() < 2) {
         return;
     }
@@ -207,7 +96,7 @@ void PlantGreen(const Layout& layout, std::uint32_t block, std::span<const Point
     }
     const double lengthM = startM.back();
     const Rings& area = layout.mBlocks[block].mArea;
-    const Planter planter(seed, TreeSite::Green, block, obstacles);
+    const TreePlanter planter(seed, TreeSite::Green, block, obstacles);
     std::size_t segment = 1;
     for (std::size_t step = 0;; ++step) {
         const double atM = kGreenTreeFromEndM + (kGreenTreeStepM * static_cast<double>(step));
@@ -243,12 +132,12 @@ void PlantTrees(Layout& layout, std::uint32_t district, std::uint64_t seed,
                 std::span<const PointM> greenMiddle) {
     CITY_GRAMMAR_ASSERT(district < layout.mDistricts.size(), "the District exists");
     // When Clipper2 fails, which on the grid is our bug, no tree stands.
-    const std::optional<Rings> streetLand = StreetLand(layout.mStreets);
+    const std::optional<Rings> streetLand = StreetLandOf(layout);
     const std::optional<Rings> reach = StreetReach(layout);
     if (!streetLand.has_value() || !reach.has_value()) {
         return;
     }
-    const Obstacles obstacles(layout, *streetLand);
+    const TreeObstacles obstacles(layout, *streetLand);
     std::vector<std::vector<std::size_t>> footprintsOf(layout.mLots.size());
     for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
         if (layout.mFootprints[i].mLot < footprintsOf.size()) {

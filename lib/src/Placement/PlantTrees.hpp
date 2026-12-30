@@ -24,12 +24,19 @@ enum class TreeSite : std::uint8_t {
     Churchyard = 1,
     /// A green, keyed by its Block.
     Green = 2,
+    /// A square of FurnishAmenityLand, keyed by its Block.
+    Square = 3,
+    /// A park of FurnishAmenityLand, keyed by its Block.
+    Park = 4,
+    /// A cemetery of FurnishAmenityLand, keyed by its Block.
+    Cemetery = 5,
 };
 
 /// The questions whose answers are drawn for each tree of PlantTrees. The numbers go into Hash, so
 /// each keeps its own, and new ones go at the end (ADR 0001).
 enum class TreeRoll : std::uint8_t {
-    /// Where it is tried along the width of its Lot, or across the green.
+    /// Where it is tried along the width of its Lot, across the green, or across the longest edge
+    /// of a park.
     Across = 0,
     /// Where it is tried along the depth of its Lot.
     Back = 1,
@@ -39,10 +46,9 @@ enum class TreeRoll : std::uint8_t {
     CrownRadius = 3,
     /// Its model.
     Model = 4,
+    /// Where it is tried along the longest edge of a park.
+    Along = 5,
 };
-
-/// The share of trees whose model is TreeModel::Light; the others are TreeModel::Dark.
-inline constexpr double kLightTreeShare = 0.5;
 
 /// The Choice per Lot, and its word, that make a Lot a farm, which has an orchard.
 inline constexpr std::string_view kFarmChoice = "use";

@@ -700,3 +700,34 @@ TEST(DrawLayout, ThePictureDoesntDependOnTheLayers) {
     }
     EXPECT_EQ(RasterisePlan(plan, 300), RasterisePlan(plain, 300));
 }
+
+TEST(DrawLayout, DrawsACutOffCornerAsStreetAndASmallSquareInTheColourOfASquare) {
+    using CityGrammar::Detail::CornerLandKind;
+    Layout layout;
+    layout.mDistricts.push_back(District{.mOutline = {RectangleM(0, 0, 100, 100)}});
+    layout.mBlocks.push_back(Block{.mArea = {RectangleM(10, 10, 90, 90)}});
+    // Over the Block's corners, so that each shows which colour it was drawn in.
+    layout.mCornerLand.push_back({.mKind = CornerLandKind::CutOff,
+                                  .mArea = {{ExampleLayout::AtM(10, 10), ExampleLayout::AtM(40, 10),
+                                             ExampleLayout::AtM(10, 40)}}});
+    layout.mCornerLand.push_back({.mKind = CornerLandKind::SmallSquare,
+                                  .mArea = {{ExampleLayout::AtM(90, 60), ExampleLayout::AtM(90, 90),
+                                             ExampleLayout::AtM(60, 90)}}});
+    const Plan plan = DrawLayout(layout, nullptr, kNoScaleBar);
+    const PlanImage image = RasterisePlan(plan, 120);
+    // The Block lies over the land of the streets; the small square over the Block.
+    EXPECT_EQ(ColourAt(plan, image, 85, 85), kSquare);
+    EXPECT_EQ(ColourAt(plan, image, 50, 50), kBlock);
+    EXPECT_EQ(ColourAt(plan, image, 15, 15), kBlock);
+    layout.mBlocks.front().mArea = {{ExampleLayout::AtM(40, 10), ExampleLayout::AtM(90, 10),
+                                     ExampleLayout::AtM(90, 90), ExampleLayout::AtM(10, 90),
+                                     ExampleLayout::AtM(10, 40)}};
+    const Plan cut = DrawLayout(layout, nullptr, kNoScaleBar);
+    EXPECT_EQ(ColourAt(cut, RasterisePlan(cut, 120), 15, 15), kStreetLand);
+    // The Plan by Era draws no open land: both are streets there.
+    const Plan byEra =
+        DrawLayout(layout, nullptr, {.mStyle = PlanStyle::ByEra, .mScaleBar = false});
+    const PlanImage byEraImage = RasterisePlan(byEra, 120);
+    EXPECT_EQ(ColourAt(byEra, byEraImage, 15, 15), CityGrammar::Detail::kByEraStreetLand);
+    EXPECT_EQ(ColourAt(byEra, byEraImage, 85, 85), CityGrammar::Detail::kByEraStreetLand);
+}

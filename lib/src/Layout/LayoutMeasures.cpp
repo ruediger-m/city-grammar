@@ -243,7 +243,7 @@ std::string MeasuresTable(const LayoutMeasures& measures) {
 std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
     std::vector<Sums> districts(layout.mDistricts.size());
 
-    const std::optional<Rings> streetLand = StreetLand(layout.mStreets);
+    const std::optional<Rings> streetLand = StreetLandOf(layout);
     if (!streetLand) {
         return std::nullopt;
     }
