@@ -49,6 +49,11 @@ Ring ClockwiseSquare(std::int64_t east, std::int64_t north, std::int64_t size) {
             At(east, north + size)};
 }
 
+// A strip 10 wide, from east `from` on north 0 to east `to` on north 120.
+Ring Strip(std::int64_t from, std::int64_t to) {
+    return {At(from, 0), At(from + 10, 0), At(to + 10, 120), At(to, 120)};
+}
+
 // How many of `areas` cover the middle of the segment from `from` to `to`.
 int CountAround(const std::vector<Rings>& areas, const GridPoint& from, const GridPoint& to) {
     return static_cast<int>(std::ranges::count_if(areas, [&](const Rings& area) {
@@ -94,6 +99,20 @@ TEST(Clipper, IntersectsAndCutsAwayExactly) {
         Boolean(BooleanOperation::Intersection, a, std::vector<Ring>{ClockwiseSquare(20, 0, 5)});
     ASSERT_TRUE(apart.has_value());
     EXPECT_TRUE(apart->empty());
+}
+
+// The strips cross at more than 32 places between the same two norths, several of them at the same
+// point after rounding. Clipper2 sorts the crossings by their points alone, and the order of equal
+// ones shows in the ring. std::sort leaves that order open: with it, MSVC's library loses the
+// corner (55, 60), and GCC's puts one at (45, 60) as well. Our port of Clipper2 keeps them in the
+// order found (cmake/ports/clipper2).
+TEST(Clipper, KeepsCrossingsAtTheSamePointInTheOrderFound) {
+    const std::vector<Ring> first{Strip(50, 40), Strip(10, 40), Strip(0, 70)};
+    const std::vector<Ring> second{Strip(70, 20), Strip(90, 20)};
+    const std::optional<Rings> rings = Boolean(BooleanOperation::Intersection, first, second);
+    ASSERT_TRUE(rings.has_value());
+    EXPECT_EQ(*rings, (Rings{{At(57, 30), At(55, 60), At(53, 75), At(55, 77), At(37, 108),
+                              At(32, 90), At(38, 75), At(42, 90), At(43, 75), At(40, 70)}}));
 }
 
 TEST(Clipper, BooleanAreasKeepsEachPiecesHolesWithItAndAnIslandApart) {

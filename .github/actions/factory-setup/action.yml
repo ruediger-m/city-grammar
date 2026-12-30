@@ -33,7 +33,7 @@ runs:
     - uses: actions/cache/restore@v6
       with:
         path: .vcpkg-cache
-        key: vcpkg-linux-${{ steps.machine.outputs.image }}-${{ hashFiles('vcpkg.json') }}
+        key: vcpkg-linux-${{ steps.machine.outputs.image }}-${{ hashFiles('vcpkg.json', 'cmake/ports/**') }}
         restore-keys: vcpkg-linux-
 
     - name: Install clang-tidy and the spell checker
