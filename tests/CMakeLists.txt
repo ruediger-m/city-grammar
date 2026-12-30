@@ -82,6 +82,7 @@ add_executable(
     unit/Layout/EraNets.hpp
     unit/Layout/ExampleLayout.hpp
     unit/Layout/ExampleLayoutTest.cpp
+    unit/Layout/FootprintKindsTest.cpp
     unit/Layout/LayoutCheckTest.cpp
     unit/Layout/LayoutHashTest.cpp
     unit/Layout/LayoutMeasuresTest.cpp
@@ -115,6 +116,7 @@ add_executable(
     unit/Placement/HandMadeLots.hpp
     unit/Placement/JoinLandTest.cpp
     unit/Placement/LotFrameTest.cpp
+    unit/Placement/LotPlaceTest.cpp
     unit/Placement/PlacementChecks.hpp
     unit/Placement/PlacementCutSizesTest.cpp
     unit/Placement/PlacementTest.cpp
