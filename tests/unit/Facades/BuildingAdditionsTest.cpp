@@ -35,6 +35,7 @@ using CityGrammar::Detail::EdgeSide;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
 using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::kEavesMeetM;
 using CityGrammar::Detail::kMostMitreReach;
 using CityGrammar::Detail::kOnWallM;
@@ -637,26 +638,31 @@ TEST(BuildingAdditions, KeepsTheEavesOfAShortEdgeWhereTheStripsBesideItCannotMee
         {EdgeSide::Street, EdgeSide::SharedWall, EdgeSide::SharedWall, EdgeSide::Other,
          EdgeSide::Other, EdgeSide::Other, EdgeSide::Other, EdgeSide::Other},
         RoofKind::Gabled, 1.2, 8.25);
-    // Along the edge of 0.29 m, and out of it, to the west.
-    const GridPoint& start = outline[6];
-    const GridPoint& end = outline[7];
-    const double lengthGu = std::hypot(static_cast<double>(end.mEast - start.mEast),
-                                       static_cast<double>(end.mNorth - start.mNorth));
-    const double alongEast = static_cast<double>(end.mEast - start.mEast) / lengthGu;
-    const double alongNorth = static_cast<double>(end.mNorth - start.mNorth) / lengthGu;
-    const double perMetre = static_cast<double>(CityGrammar::Detail::kGridUnitsPerMetre);
+    // Along the edge of 0.29 m, and out of it, to the west; and so along the edge of 19 grid units
+    // before it, whose strip vanishes, so that the corner there stays closed too, as far out as
+    // the gable's strip, 0.22 m.
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
         const FacadeMesh mesh = Made(house, Look(), detail);
-        for (int i = 0; i < 8; ++i) {
-            for (int j = 0; j < 8; ++j) {
-                const double alongM = 0.0513 + (static_cast<double>(i) * 0.0261);
-                const double outM = 0.0207 + (static_cast<double>(j) * 0.0389);
-                const double eastM = (static_cast<double>(start.mEast) / perMetre) +
-                                     (alongM * alongEast) + (outM * alongNorth);
-                const double northM = (static_cast<double>(start.mNorth) / perMetre) +
-                                      (alongM * alongNorth) - (outM * alongEast);
-                EXPECT_GE(CoversAt(mesh, eastM, northM), 1U)
-                    << alongM << " along the short edge, " << outM << " out of it";
+        for (const std::size_t edge : {5U, 6U}) {
+            const GridPoint& start = outline[edge];
+            const GridPoint& end = outline[edge + 1];
+            const double eastM = GuToMetres(end.mEast - start.mEast);
+            const double northM = GuToMetres(end.mNorth - start.mNorth);
+            const double lengthM = std::hypot(eastM, northM);
+            const double widestM = edge == 5 ? 0.21 : 0.3;
+            for (int i = 0; i < 8; ++i) {
+                for (int j = 0; j < 8; ++j) {
+                    const double share = 0.0625 + (static_cast<double>(i) * 0.125);
+                    const double outM = widestM * (0.0625 + (static_cast<double>(j) * 0.125));
+                    EXPECT_GE(
+                        CoversAt(
+                            mesh,
+                            GuToMetres(start.mEast) + (share * eastM) + (outM * northM / lengthM),
+                            GuToMetres(start.mNorth) + (share * northM) - (outM * eastM / lengthM)),
+                        1U)
+                        << share << " of the way along edge " << edge << ", " << outM
+                        << " out of it";
+                }
             }
         }
     }
