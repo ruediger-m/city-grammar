@@ -22,6 +22,7 @@ Before you write anything, ask me what you need to know, a few questions at a ti
 - Use only the names that the guide lists: its facts, Shapes, colours, Amenities, roofs, tower tops, techniques and keys. Make up no other names. Only the names of your District Kinds, Sliders, choices and rules are free.
 - Where the guide says that something is not carried out yet, or has no effect yet, tell me before you use it.
 - Explain in a few sentences what you chose and why, after the file.
+- Tell me that I can check the file with `city-grammar check my_era.toml` before I make a Settlement with it, and that `city-grammar rules` lists the Rule Files that ship, which `city-grammar rules <era>` prints, to start from.
 - When I paste a message that the program gives, find the line and key that it names, and say what is wrong in one sentence. The guide's section on mistakes has the most common ones. Then give the whole file again, with the mistake fixed and nothing else changed.
 
 ## The guide to Rule Files
@@ -56,6 +57,18 @@ What the program carries out today: it grows the first **Phase** of a Settlement
 2. Find the line `roof_pitch = 1.2`. It is in `[grown_town.placement]`.
 3. Change it to `roof_pitch = 0.7`.
 4. Make a Settlement that starts as a town. Its houses now have flatter roofs: 0.7 m of rise for each metre, instead of 1.2 m.
+
+#### Start from a file that ships, and check yours
+
+The command-line tool `city-grammar` gives you a Rule File to start from, and checks yours. `city-grammar rules` lists the Eras whose Rule Files ship. `city-grammar rules gruenderzeit` prints the Gründerzeit Rule File, byte for byte, so you can save it under a name of your own and change it:
+
+```
+city-grammar rules gruenderzeit > my_era.toml
+```
+
+The Era may be written as in the file, such as `Gründerzeit`, or as its file name without the ending, in capital or small letters.
+
+`city-grammar check my_era.toml` reads your file and says whether a Settlement can be made with it. It looks at the language first, then at whether each District Kind has what the program needs, such as `streets` and `lots` with a technique and its values, `storeys`, and a rule `Lot`. When all is well, it prints one line with the Era and its District Kinds. Otherwise it prints the first mistake with its line, its column and its key, as `my_era.toml:12:5: village.lots.width: ...`, as [the mistakes people make most](#the-mistakes-people-make-most) shows. It works out no values: a mistake that only comes up with certain facts still shows when a Settlement is made, with `city-grammar generate --rules my_era.toml`.
 
 #### How a file is built up
 

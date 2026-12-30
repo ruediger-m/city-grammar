@@ -87,6 +87,7 @@ TEST(BuiltInRuleFiles, AreTheFilesInRulesByteForByte) {
     for (std::size_t i = 0; i < files.size(); ++i) {
         SCOPED_TRACE(files[i].string());
         EXPECT_EQ(BuiltInRuleFiles()[i].mText, BytesOf(files[i]));
+        EXPECT_EQ(BuiltInRuleFiles()[i].mFileName, files[i].stem().string());
     }
 }
 

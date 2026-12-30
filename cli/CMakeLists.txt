@@ -1,7 +1,18 @@
 # The command-line tool. Its program is city-grammar, the name the library's target already has, so
 # the target is city-grammar-cli. It links city-grammar, never city-grammar-internal: the tool sees
 # only the public headers (ADR 0002).
-add_executable(city-grammar-cli Main.cpp)
+add_executable(
+    city-grammar-cli
+    Files.cpp
+    Files.hpp
+    Generate.cpp
+    Generate.hpp
+    Main.cpp
+    Messages.cpp
+    Messages.hpp
+    RuleFileCommands.cpp
+    RuleFileCommands.hpp
+)
 # The program's name is set here once, and the tool signs its output with it. The version is set
 # once, in the project() call of the root CMakeLists.txt.
 set(programName city-grammar)
