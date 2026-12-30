@@ -11,9 +11,9 @@
 #include <vector>
 
 // The Layout as data: the Phases, Districts, streets, Blocks, Lots, Footprints, open land, walls,
-// trees, footpaths and water of a Settlement, before anything is 3D. Every generation step reads
-// and writes it, so it holds only what the glossary names. It stays private until the spec decides
-// what a host sees of a Layout.
+// trees, footpaths, water and Corner land of a Settlement, before anything is 3D. Every generation
+// step reads and writes it, so it holds only what the glossary names. It stays private until the
+// spec decides what a host sees of a Layout.
 //
 // The rules every step keeps:
 // - Elements name each other by their index in their list. New ones go at the end of their list,
@@ -270,6 +270,9 @@ inline constexpr double kMinCrownRadiusM = 1.6;
 /// The largest radius of a tree's crown, in metres.
 inline constexpr double kMaxCrownRadiusM = 3.4;
 
+/// The share of trees whose model is TreeModel::Light; the others are TreeModel::Dark.
+inline constexpr double kLightTreeShare = 0.5;
+
 /// A tree.
 struct Tree {
     /// Where its trunk stands.
@@ -293,8 +296,27 @@ struct Footpath {
     friend bool operator==(const Footpath&, const Footpath&) = default;
 };
 
-/// The Phases, Districts, streets, Blocks, Lots, Footprints, open land, walls, trees, footpaths and
-/// water of a Settlement.
+/// What kind of Corner land a piece is.
+enum class CornerLandKind : std::uint8_t {
+    /// A small square at the sharply pointed corner of a Block, with trees.
+    SmallSquare,
+    /// A corner of a Block cut off straight.
+    CutOff,
+};
+
+/// A piece of Corner land: what a corner of a Block lost to the street. It belongs to the land of
+/// the streets from then on, so that the houses beside it face it.
+struct CornerLand {
+    /// What kind it is.
+    CornerLandKind mKind = CornerLandKind::CutOff;
+    /// Its area: one outer ring, then any holes.
+    Rings mArea = {};
+
+    friend bool operator==(const CornerLand&, const CornerLand&) = default;
+};
+
+/// The Phases, Districts, streets, Blocks, Lots, Footprints, open land, walls, trees, footpaths,
+/// water and Corner land of a Settlement.
 struct Layout {
     /// The Phases of its growth, the first one first.
     std::vector<Phase> mPhases = {};
@@ -313,6 +335,8 @@ struct Layout {
     std::vector<Footpath> mFootpaths = {};
     /// The water, such as ponds: each an area of one outer ring, then any holes.
     std::vector<Rings> mWater = {};
+    /// What the corners of Blocks lost to the streets: small squares and cut-off corners.
+    std::vector<CornerLand> mCornerLand = {};
 
     friend bool operator==(const Layout&, const Layout&) = default;
 };

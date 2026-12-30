@@ -45,9 +45,12 @@ enum class StreamId : std::uint32_t {
     /// later Phase: which way round the Centre the shares go, keyed by the Phase and the number of
     /// the side's first piece.
     LandShares = 11,
+    /// The trees of a small square at the pointed corner of a Block (CutBlockCorners), keyed by
+    /// the Block, the number of the tree and a CornerTreeRoll that names the question.
+    BlockCorners = 12,
     /// The Main Streets and the outline of a later Phase in Growth, keyed by the Phase and a
     /// LaterRoll that names the question, then by the element it is asked for.
-    LaterPhase = 12,
+    LaterPhase = 14,
 };
 
 /// The odd 64-bit constant nearest 2^64 divided by the golden ratio. Adding it is SplitMix64's

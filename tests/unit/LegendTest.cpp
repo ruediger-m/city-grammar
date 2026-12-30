@@ -186,6 +186,26 @@ TEST(Legend, NamesTheColourOfABlockWithAnAmenityAndLeavesOutTheBlockWhenEveryOne
     EXPECT_EQ(LegendOf(layout, PlanStyle::Coloured)[0], Area("Square", kColoured.mSquare));
 }
 
+TEST(Legend, NamesTheColourOfASmallSquareAndTheStreetsOfCornerLand) {
+    Layout layout;
+    layout.mDistricts.push_back(District{.mOutline = {RectangleM(0, 0, 50, 50)}});
+    layout.mBlocks.push_back(Block{.mDistrict = 0, .mArea = {RectangleM(2, 2, 48, 48)}});
+    layout.mCornerLand.push_back({.mKind = CityGrammar::Detail::CornerLandKind::CutOff,
+                                  .mArea = {{ExampleLayout::AtM(48, 48), ExampleLayout::AtM(50, 48),
+                                             ExampleLayout::AtM(48, 50)}}});
+    const std::vector<LegendLine> coloured{
+        Area("Street", kColoured.mStreetLand),
+        Area("Block", kColoured.mBlock),
+        Area("District", kColoured.mDistrict),
+        Area("Fields", kColoured.mPaper),
+    };
+    EXPECT_EQ(LegendOf(layout, PlanStyle::Coloured), coloured);
+    EXPECT_EQ(LegendOf(layout, PlanStyle::ByEra),
+              std::vector<LegendLine>{Area("Street", CityGrammar::Detail::kByEraStreetLand)});
+    layout.mCornerLand.front().mKind = CityGrammar::Detail::CornerLandKind::SmallSquare;
+    EXPECT_EQ(LegendOf(layout, PlanStyle::Coloured)[1], Area("Square", kColoured.mSquare));
+}
+
 // Later specs add colours to the Plan. Then this test fails until the legend has a line for them.
 TEST(Legend, HasALineForEveryColourOfThePlanAndNoOther) {
     const Layout layout = EverythingLayout();

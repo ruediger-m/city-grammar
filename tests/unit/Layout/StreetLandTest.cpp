@@ -16,7 +16,9 @@
 #include <utility>
 #include <vector>
 
+using CityGrammar::Detail::CornerLandKind;
 using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::HasStreetLand;
 using CityGrammar::Detail::Int128;
 using CityGrammar::Detail::kStreetReachGu;
 using CityGrammar::Detail::Layout;
@@ -194,4 +196,16 @@ TEST(StreetLand, FindsTheStreetWhoseCentreLineLiesNearest) {
     // As near to both: the first.
     EXPECT_EQ(NearestStreet(streets, AtM(30, 10)), 0U);
     EXPECT_EQ(NearestStreet(std::vector<Street>{}, AtM(0, 0)), std::nullopt);
+}
+
+TEST(StreetLand, ALayoutHasLandOfTheStreetsWithAStreetOrCornerLand) {
+    Layout layout;
+    EXPECT_FALSE(HasStreetLand(layout));
+    layout.mCornerLand.push_back(
+        {.mKind = CornerLandKind::CutOff, .mArea = {{AtM(0, 0), AtM(3, 0), AtM(0, 3)}}});
+    EXPECT_TRUE(HasStreetLand(layout));
+    layout.mCornerLand.clear();
+    layout.mStreets.push_back(
+        Street{.mCentreLine = {AtM(0, 0), AtM(20, 0)}, .mHalfWidthGu = MetresToGu(6.0)});
+    EXPECT_TRUE(HasStreetLand(layout));
 }

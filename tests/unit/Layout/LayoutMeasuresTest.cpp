@@ -21,6 +21,7 @@ using CityGrammar::Detail::MeasureLayout;
 using CityGrammar::Detail::Measures;
 using CityGrammar::Detail::MeasuresTable;
 using CityGrammar::Detail::Spread;
+using ExampleLayout::AtM;
 using ExampleLayout::RectangleM;
 
 namespace {
@@ -106,6 +107,18 @@ TEST(LayoutMeasures, MeasuresTheLandOfTheDistrictAroundIt) {
     ASSERT_EQ(measures.mDistricts.size(), 2U);
     // The green of Block 4 counts as the land of a Block, 66 m by 54 m.
     ExpectLand(measures.mDistricts[1], 57600.0, 5700.0, 17596.0, 1616.0);
+}
+
+TEST(LayoutMeasures, CountsCornerLandAsLandOfTheStreets) {
+    Layout layout = ExampleLayout::Example();
+    // The north-east corner of Block 0 cut off, 3 m along each side: 4.5 m².
+    layout.mBlocks[0].mArea = {{AtM(6, 6), AtM(96, 6), AtM(96, 93), AtM(93, 96), AtM(6, 96)}};
+    layout.mCornerLand.push_back({.mKind = CityGrammar::Detail::CornerLandKind::CutOff,
+                                  .mArea = {{AtM(96, 93), AtM(96, 96), AtM(93, 96)}}});
+    const std::optional<LayoutMeasures> measures = MeasureLayout(layout);
+    ASSERT_TRUE(measures.has_value());
+    ASSERT_EQ(measures->mDistricts.size(), 2U);
+    ExpectLand(measures->mDistricts[0], 10000.0, 1904.5, 8095.5, 1728.0);
 }
 
 TEST(LayoutMeasures, SumsTheDistrictsForTheSettlement) {
