@@ -624,22 +624,40 @@ TEST(RiverAndRailway, TheRiverLiesOnItsSideTurnedByUpToAbout14Degrees) {
 }
 
 TEST(RiverAndRailway, TheRailwayLiesOppositeTheRiverTurnedByUpTo45Degrees) {
+    const std::vector<Direction> mainStreets = {Normalised(1.0, 0.1), Normalised(-0.4, 1.0),
+                                                Normalised(-0.6, -1.0)};
+    const double cosine30 = std::sqrt(3.0) / 2.0;
+    constexpr double kCosine28 = 0.88294759285892694;
+    std::size_t stayed = 0;
     std::size_t turned = 0;
     for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
-        const Result<RiverAndRailway> lines =
-            LayRiverAndRailway({.mSeed = seed,
-                                .mRiver = RiverWish{},
-                                .mRailway = RailwayWish{},
-                                .mMainStreets = {Normalised(1.0, 0.1), Normalised(-0.4, 1.0),
-                                                 Normalised(-0.6, -1.0)}});
+        SCOPED_TRACE(seed);
+        const Result<RiverAndRailway> lines = LayRiverAndRailway({.mSeed = seed,
+                                                                  .mRiver = RiverWish{},
+                                                                  .mRailway = RailwayWish{},
+                                                                  .mMainStreets = mainStreets});
         ASSERT_TRUE(lines.has_value());
         const Direction opposite = CityGrammar::Detail::Opposite(lines->mRiver->mSide);
         const double cosine = CityGrammar::Detail::Dot(opposite, lines->mRailway->mSide);
         // At most 45 degrees, from the table of 7.5 degree steps.
         EXPECT_GE(cosine, std::sqrt(0.5) - 1e-12);
-        turned += cosine < 0.999 ? 1U : 0U;
+        // It stays where it is clear of every Main Street by 30 degrees, and turns where one is
+        // nearer than 28: between them, a step can cost more than it gains.
+        double nearest = -1.0;
+        for (const Direction& street : mainStreets) {
+            nearest = std::max(nearest, CityGrammar::Detail::Dot(opposite, street));
+        }
+        if (nearest <= cosine30) {
+            EXPECT_NEAR(cosine, 1.0, 1e-12);
+            ++stayed;
+        } else if (nearest >= kCosine28) {
+            EXPECT_LT(cosine, 0.999);
+            ++turned;
+        }
     }
-    EXPECT_GT(turned, kSeeds / 2);
+    // Each is nearly half of the circle.
+    EXPECT_GT(stayed, kSeeds / 3);
+    EXPECT_GT(turned, kSeeds / 3);
 }
 
 TEST(RiverAndRailway, TheRailwayStaysOnItsSideWithoutMainStreets) {
