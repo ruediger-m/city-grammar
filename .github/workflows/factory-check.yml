@@ -30,6 +30,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up the machine
+        # Builds everything and runs every check: 9 to 14 minutes, and more on a slow machine.
         timeout-minutes: 25
         uses: ./.github/actions/factory-setup
 
