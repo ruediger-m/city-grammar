@@ -612,7 +612,7 @@ std::optional<std::vector<PartBehind>> CutByLines(const RiverAndRailway& lines,
         }
         for (const Rings& piece : *pieces) {
             if (TwiceAreaToSquareMetres(TwiceSignedArea(std::span<const Ring>(piece))) <
-                kLeastPartSquareM) {
+                kLeastPartBehindSquareM) {
                 continue;
             }
             parts.push_back({.mArea = piece,

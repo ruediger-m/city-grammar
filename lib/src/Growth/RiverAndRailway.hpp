@@ -78,7 +78,7 @@ inline constexpr double kWaterWidthM = 45.0;
 inline constexpr double kWaterWidthInBoroughM = 50.0;
 
 /// Parts that a cut by the lines leaves smaller than this, in square metres, are left out.
-inline constexpr double kLeastPartSquareM = 1000.0;
+inline constexpr double kLeastPartBehindSquareM = 1000.0;
 
 /// How far beyond the ends of a line the land behind it reaches, in metres, away from the Centre.
 inline constexpr double kBehindReachM = 6000.0;
@@ -266,8 +266,8 @@ struct PartBehind {
 /// The parts that the lines of `lines` cut `area` into, without their land. A part lies behind a
 /// line when it is on the far side of it, as seen from the Centre, and within kBehindReachM of its
 /// ends; so the cut holds for an area within about kLineReachM of the Centre. Parts smaller than
-/// kLeastPartSquareM are left out. The parts are in front of both lines first, then behind the
-/// river, behind the railway and behind both, each sorted as BooleanAreas sorts them. Returns
+/// kLeastPartBehindSquareM are left out. The parts are in front of both lines first, then behind
+/// the river, behind the railway and behind both, each sorted as BooleanAreas sorts them. Returns
 /// std::nullopt when Clipper2 fails, which on the grid is our bug. Precondition: `area` is in
 /// canonical form and lies within the grid limit.
 [[nodiscard]] std::optional<std::vector<PartBehind>>

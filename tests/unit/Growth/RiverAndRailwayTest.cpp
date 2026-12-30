@@ -370,7 +370,7 @@ void CheckCut(const RiverAndRailway& lines, const LinesInput& input, Counts& cou
     std::vector<Ring> covered;
     double partsSquareM = 0.0;
     for (const PartBehind& part : *parts) {
-        EXPECT_GE(AreaSquareM(part.mArea), CityGrammar::Detail::kLeastPartSquareM);
+        EXPECT_GE(AreaSquareM(part.mArea), CityGrammar::Detail::kLeastPartBehindSquareM);
         partsSquareM += AreaSquareM(part.mArea);
         covered.insert(covered.end(), part.mArea.begin(), part.mArea.end());
         double furtherM = 0.0;
@@ -400,7 +400,7 @@ void CheckCut(const RiverAndRailway& lines, const LinesInput& input, Counts& cou
     ASSERT_TRUE(missed.has_value());
     double missedSquareM = 0.0;
     for (const Rings& piece : *missed) {
-        EXPECT_LT(AreaSquareM(piece), CityGrammar::Detail::kLeastPartSquareM);
+        EXPECT_LT(AreaSquareM(piece), CityGrammar::Detail::kLeastPartBehindSquareM);
         missedSquareM += AreaSquareM(piece);
     }
     // Nothing is covered twice: the parts, the land and what they miss add up to the area.
