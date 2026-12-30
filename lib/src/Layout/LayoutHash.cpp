@@ -8,8 +8,11 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <variant>
 #include <vector>
@@ -17,6 +20,21 @@
 namespace CityGrammar::Detail {
 
 namespace {
+
+// Adds a line to `lines` when the lists `first` and `second`, called `name`, differ.
+template <class T>
+void CompareLists(std::string_view name, std::span<const T> first, std::span<const T> second,
+                  std::vector<std::string>& lines) {
+    std::size_t index = 0;
+    while (index < first.size() && index < second.size() && first[index] == second[index]) {
+        ++index;
+    }
+    if (index == first.size() && index == second.size()) {
+        return;
+    }
+    lines.push_back(std::format("Their {} differ: {} and {} of them, the first different at {}",
+                                name, first.size(), second.size(), index));
+}
 
 // Mixes the words of a Layout in one after the other.
 class LayoutHasher {
@@ -192,6 +210,33 @@ std::uint64_t HashLayout(const Layout& layout) noexcept {
     hasher.Add(layout.mFootpaths);
     hasher.Add(layout.mWater);
     return hasher.Finish();
+}
+
+std::vector<std::string> LayoutDifferences(const Layout& first, const Layout& second) {
+    std::vector<std::string> lines;
+    const std::uint64_t firstHash = HashLayout(first);
+    const std::uint64_t secondHash = HashLayout(second);
+    if (firstHash != secondHash) {
+        lines.push_back(
+            std::format("Their hashes differ: {:016x} and {:016x}", firstHash, secondHash));
+    }
+    CompareLists<Phase>("Phases", first.mPhases, second.mPhases, lines);
+    if (first.mCentre != second.mCentre) {
+        lines.push_back(std::format("Their Centres differ: ({}, {}) and ({}, {})",
+                                    first.mCentre.mEast, first.mCentre.mNorth, second.mCentre.mEast,
+                                    second.mCentre.mNorth));
+    }
+    CompareLists<District>("Districts", first.mDistricts, second.mDistricts, lines);
+    CompareLists<Street>("streets", first.mStreets, second.mStreets, lines);
+    CompareLists<Block>("Blocks", first.mBlocks, second.mBlocks, lines);
+    CompareLists<Lot>("Lots", first.mLots, second.mLots, lines);
+    CompareLists<Footprint>("Footprints", first.mFootprints, second.mFootprints, lines);
+    CompareLists<OpenLand>("open land", first.mOpenLand, second.mOpenLand, lines);
+    CompareLists<WallLine>("walls", first.mWalls, second.mWalls, lines);
+    CompareLists<Tree>("trees", first.mTrees, second.mTrees, lines);
+    CompareLists<Footpath>("footpaths", first.mFootpaths, second.mFootpaths, lines);
+    CompareLists<Rings>("water", first.mWater, second.mWater, lines);
+    return lines;
 }
 
 } // namespace CityGrammar::Detail

@@ -129,6 +129,7 @@ add_executable(
     unit/Rules/SlidersTest.cpp
     unit/Rules/SuggestionTest.cpp
     unit/Rules/Utf8Test.cpp
+    unit/Settlement/MakeSettlementTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
     unit/SvgTest.cpp
     unit/TempFolder.hpp
