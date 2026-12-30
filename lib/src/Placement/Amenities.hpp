@@ -6,6 +6,7 @@
 #include <CityGrammar/Log.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -29,25 +30,64 @@ inline constexpr double kTownHallLeastShare = 0.95;
 /// before it is cut to the square, in metres, so that the cut, not rounding, gives that edge.
 inline constexpr double kTownHallBeyondEdgeM = 1.0;
 
+/// How far apart the Blocks that one line with `area` takes may lie at most, from centroid to
+/// centroid, in metres: such Blocks of one Phase count as one Amenity.
+inline constexpr double kAreaNextToM = 190.0;
+
+/// The line of `amenities` of one District Kind of a Phase that gives it an Amenity.
+struct AmenityLine {
+    /// The index of the District Kind in RuleFile::mDistrictKinds of the Rule File of its Era.
+    std::size_t mKind = 0;
+    /// The line. It refers to the Rule File, which outlives it.
+    const AmenityDefinition* mDefinition = nullptr;
+};
+
 /// The Amenities of one kind that a Phase is due by one line of `amenities`.
 struct DueAmenity {
-    /// The line of `amenities` of the District Kind. It refers to the Rule File, which outlives it.
+    /// The line of `amenities` of the District Kind, the first of DueAmenity::mLines. It refers to
+    /// the Rule File, which outlives it.
     const AmenityDefinition* mDefinition = nullptr;
+    /// For a Phase after the first, the line of the same name of each District Kind of the Phase
+    /// whose `when` holds, in the order in which the Districts of the Phase name the kinds. For the
+    /// first Phase, only mDefinition.
+    std::vector<AmenityLine> mLines = {};
     /// The index of the Phase in Layout::mPhases.
     std::uint32_t mPhase = 0;
     /// How many of them are due, above 0.
     std::int64_t mCount = 0;
 };
 
-/// The Amenities that each Phase of `layout` is due, by the `amenities` lines of the District Kind
-/// of its first District, in the Rule File of its Era among `files`: each line whose `when` holds,
-/// or that has none, with the facts for everywhere (EverywhereFacts) of the Phase's Rank,
-/// `settings.mRegion` and the Main Buildings it and those before it asked for, and its Choices
-/// rolled with `settings.mSeed`. Without `one_per` and `at_most`, a Phase gets one. With `one_per`,
-/// the whole Settlement gets one for each `one_per` Main Buildings that it and the Phases before
-/// it asked for, rounded down, less what older Phases have. `at_most` limits the whole Settlement.
-/// Phases in order, then lines in their order; a line that comes to none is left out. A Phase
-/// without a District, or whose Era or District Kind no Rule File has, gets nothing.
+/// The Amenities that each Phase of `layout` is due, in the Rule File of its Era among `files`. A
+/// line counts when its `when` holds, or it has none, with the facts for everywhere
+/// (EverywhereFacts) of the Phase's Rank, `settings.mRegion` and the Main Buildings it and those
+/// before it asked for, and its Choices rolled with `settings.mSeed`. What a Phase has of an
+/// Amenity is what MissingAmenities counts as its place; the Blocks that one line with `area`
+/// takes, apart from `centre`, count as one where their centroids lie within kAreaNextToM of the
+/// first.
+///
+/// The first Phase counts by the lines of the District Kind of its first District. Without
+/// `one_per` and `at_most`, it gets one. With `one_per`, one for each `one_per` Main Buildings that
+/// it asked for, rounded down. `at_most` limits it.
+///
+/// A Phase after the first counts by the lines of every District Kind it has Districts of, those
+/// of one name together:
+/// - With `one_per`, each District Kind adds its part: the Main Buildings the Phase asked for,
+///   times the kind's share (BelongsShares) scaled to the kinds of the Phase, divided by `one_per`.
+///   A Phase of one kind gives it all, and kinds without a share share alike. The parts of every
+///   Phase so far, this one included, are added up and rounded, halves up, less what those Phases
+///   have: so what found no room is due again.
+/// - The first Phase adds no part and its Amenities count for nothing when its District Kind's
+///   streets are `grown_lanes` or `parallel_streets` (FirstPhaseTechnique).
+/// - Without `one_per`, the Phase gets one.
+/// - `at_most`, of the first line that has one, limits the whole Settlement, the first Phase always
+///   included.
+/// - A Borough (`settings.mBorough`) gets no town hall.
+/// - A line with `width` and `where = "outer_edge"`, the strip of a park that is taken before
+///   there are streets, which nothing lays out yet, gives none.
+///
+/// Phases in order, then lines in their order, the lines of the first District Kind first; a line
+/// that comes to none is left out. A Phase without a District, or whose Era or District Kind no
+/// Rule File has, gets nothing.
 [[nodiscard]] std::vector<DueAmenity> DueAmenities(const Layout& layout,
                                                    std::span<const RuleFile> files,
                                                    const SettlementSettings& settings);

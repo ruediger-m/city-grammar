@@ -133,6 +133,8 @@ target_sources(
         src/Placement/JoinLand.hpp
         src/Placement/LotFrame.cpp
         src/Placement/LotFrame.hpp
+        src/Placement/PhaseAmenities.cpp
+        src/Placement/PhaseAmenities.hpp
         src/Placement/Placement.cpp
         src/Placement/Placement.hpp
         src/Placement/PlantTrees.cpp

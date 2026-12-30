@@ -93,9 +93,17 @@ struct AmenityCount {
     std::int64_t mBuildings = 0;
 };
 
-// What the Districts of the Phases from `firstPhase` up to below `endPhase` have of `kind`.
+// Whether the Blocks that `amenity` takes count as one: a line with `area`, which takes one to
+// three Blocks, apart from the Amenities at the Centre that Growth lays out.
+bool CountsAsOne(const AmenityDefinition& amenity) {
+    return !amenity.mAreaSquareM.empty() && amenity.mWhere.mValue != AmenityWhere::Centre;
+}
+
+// What the Districts of the Phases from `firstPhase` up to below `endPhase` have of `kind`. With
+// `asOne`, a Block whose centroid lies within kAreaNextToM of that of an earlier one counted of the
+// same Phase counts with it.
 AmenityCount CountOf(const Layout& layout, AmenityKind kind, std::uint32_t firstPhase,
-                     std::uint32_t endPhase) {
+                     std::uint32_t endPhase, bool asOne = false) {
     const auto inPhases = [&](std::uint32_t block) {
         const std::optional<std::uint32_t> phase = PhaseOfBlock(layout, block);
         return phase.has_value() && *phase >= firstPhase && *phase < endPhase;
@@ -119,11 +127,26 @@ AmenityCount CountOf(const Layout& layout, AmenityKind kind, std::uint32_t first
             ++count.mBuildings;
         }
     }
+    // The centroids of the Blocks counted so far, with their Phases.
+    std::vector<std::pair<GridPoint, std::uint32_t>> counted;
     for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
-        if (layout.mBlocks[i].mAmenity == kind && !blockHasLot[i] &&
-            inPhases(static_cast<std::uint32_t>(i))) {
-            ++count.mPlaces;
+        const auto block = static_cast<std::uint32_t>(i);
+        if (layout.mBlocks[i].mAmenity != kind || blockHasLot[i] || !inPhases(block)) {
+            continue;
         }
+        const std::optional<GridPoint> centroid =
+            asOne ? Centroid(layout.mBlocks[i].mArea) : std::nullopt;
+        if (centroid.has_value()) {
+            const std::uint32_t phase = PhaseOfBlock(layout, block).value_or(0);
+            const bool withAnother = std::ranges::any_of(counted, [&](const auto& other) {
+                return other.second == phase && DistanceM(other.first, *centroid) <= kAreaNextToM;
+            });
+            if (withAnother) {
+                continue;
+            }
+            counted.emplace_back(*centroid, phase);
+        }
+        ++count.mPlaces;
     }
     return count;
 }
@@ -266,39 +289,225 @@ const AmenityDefinition* TownHallLine(const Layout& layout, std::span<const DueA
     return nullptr;
 }
 
+// Appends what the first Phase is due by the lines of `kind`, the District Kind of its first
+// District `district`, as DueAmenities says.
+void AppendFirstPhase(const Layout& layout, std::uint32_t district, const KindOf& kind,
+                      const SettlementSettings& settings, std::vector<DueAmenity>& due) {
+    AmenityValues values(layout, district, kind, settings);
+    for (const AmenityDefinition& amenity : kind.mFile->mDistrictKinds[kind.mKind].mAmenities) {
+        if (!values.Holds(amenity)) {
+            continue;
+        }
+        std::int64_t total = 1;
+        if (amenity.mOnePer.has_value()) {
+            total = static_cast<std::int64_t>(
+                std::floor(values.SettlementMainBuildings() / amenity.mOnePer->mValue));
+        }
+        if (amenity.mAtMost.has_value()) {
+            total = std::min(total, amenity.mAtMost->mValue);
+        }
+        if (total > 0) {
+            due.push_back({.mDefinition = &amenity,
+                           .mLines = {{.mKind = kind.mKind, .mDefinition = &amenity}},
+                           .mPhase = 0,
+                           .mCount = total});
+        }
+    }
+}
+
+// The lines of the Phases after the first, as DueAmenities counts them.
+class LaterPhases {
+public:
+    LaterPhases(const Layout& layout, std::span<const RuleFile> files,
+                const SettlementSettings& settings)
+        : mLayout(layout), mFiles(files), mSettings(settings) {
+        for (std::uint32_t phase = 0; phase < layout.mPhases.size(); ++phase) {
+            mPhases.push_back(KindsOf(phase));
+        }
+        // The first Phase counts for nothing when its streets keep it to the first Phase, as an
+        // old town centre's do.
+        if (!mPhases.empty() && !mPhases[0].empty()) {
+            const PhaseKind& first = mPhases[0].front();
+            mFirstLeftOut =
+                !FirstPhaseTechnique(first.mKind.mFile->mDistrictKinds[first.mKind.mKind]).empty();
+        }
+    }
+
+    // Appends what Phase `phase`, after the first, is due.
+    void Append(std::uint32_t phase, std::vector<DueAmenity>& due) {
+        const std::vector<PhaseKind>& kinds = mPhases[phase];
+        if (kinds.empty()) {
+            return;
+        }
+        std::vector<std::string_view> names;
+        for (const PhaseKind& kind : kinds) {
+            for (const AmenityDefinition& amenity :
+                 kind.mKind.mFile->mDistrictKinds[kind.mKind.mKind].mAmenities) {
+                if (std::ranges::find(names, amenity.mName) == names.end()) {
+                    names.push_back(amenity.mName);
+                }
+            }
+        }
+        for (const std::string_view name : names) {
+            const std::vector<AmenityLine> lines = LinesOf(phase, name);
+            if (lines.empty()) {
+                continue;
+            }
+            const AmenityDefinition& first = *lines.front().mDefinition;
+            if (first.mKind == AmenityKind::TownHall && mSettings.mBorough) {
+                continue;
+            }
+            // The park of `apartments` and `inner_city`, a strip that is taken before there are
+            // streets, which nothing lays out yet, so nothing warns that it is missing.
+            if (first.mWhere.mValue == AmenityWhere::OuterEdge && !first.mWidthM.empty()) {
+                continue;
+            }
+            const bool asOne = CountsAsOne(first);
+            const std::uint32_t counted = mFirstLeftOut ? 1 : 0;
+            const std::int64_t have = CountOf(mLayout, first.mKind, counted, phase, asOne).mPlaces;
+            const std::int64_t haveAll = CountOf(mLayout, first.mKind, 0, phase, asOne).mPlaces;
+            std::int64_t count = 1;
+            const bool perMainBuildings = std::ranges::any_of(lines, [](const AmenityLine& line) {
+                return line.mDefinition->mOnePer.has_value();
+            });
+            if (perMainBuildings) {
+                double parts = 0.0;
+                for (std::uint32_t earlier = counted; earlier <= phase; ++earlier) {
+                    parts += PartOf(earlier, name);
+                }
+                count = static_cast<std::int64_t>(std::floor(parts + 0.5)) - have;
+            }
+            const auto limit = std::ranges::find_if(lines, [](const AmenityLine& line) {
+                return line.mDefinition->mAtMost.has_value();
+            });
+            if (limit != lines.end()) {
+                const std::optional<Located<std::int64_t>>& atMost = limit->mDefinition->mAtMost;
+                if (atMost.has_value()) {
+                    count = std::min(count, atMost->mValue - haveAll);
+                }
+            }
+            if (count > 0) {
+                due.push_back(
+                    {.mDefinition = &first, .mLines = lines, .mPhase = phase, .mCount = count});
+            }
+        }
+    }
+
+private:
+    // A District Kind that a Phase has Districts of, with its first District and its share.
+    struct PhaseKind {
+        KindOf mKind = {};
+        std::uint32_t mDistrict = 0;
+        double mShare = 0.0;
+    };
+
+    // The District Kinds of Phase `phase`, in the order in which its Districts name them, with
+    // their shares scaled to them.
+    [[nodiscard]] std::vector<PhaseKind> KindsOf(std::uint32_t phase) const {
+        std::vector<PhaseKind> kinds;
+        for (std::size_t i = 0; i < mLayout.mDistricts.size(); ++i) {
+            const District& district = mLayout.mDistricts[i];
+            if (district.mPhase != phase) {
+                continue;
+            }
+            const std::optional<KindOf> kind = FindKind(mFiles, district);
+            if (!kind.has_value()) {
+                continue;
+            }
+            const bool known = std::ranges::any_of(kinds, [&](const PhaseKind& other) {
+                return other.mKind.mFile == kind->mFile && other.mKind.mKind == kind->mKind;
+            });
+            if (!known) {
+                kinds.push_back({.mKind = *kind, .mDistrict = static_cast<std::uint32_t>(i)});
+            }
+        }
+        if (kinds.empty()) {
+            return kinds;
+        }
+        const Phase& thePhase = mLayout.mPhases[phase];
+        const FactValues facts = EverywhereFacts(
+            RankOfWord(thePhase.mRank).value_or(Rank::Village), mSettings.mRegion,
+            static_cast<double>(thePhase.mMainBuildingsAsked), SettlementMainBuildingsUpTo(phase));
+        double sum = 0.0;
+        for (PhaseKind& kind : kinds) {
+            const std::vector<double> shares = BelongsShares(*kind.mKind.mFile, facts);
+            kind.mShare = kind.mKind.mKind < shares.size() ? shares[kind.mKind.mKind] : 0.0;
+            sum += kind.mShare;
+        }
+        for (PhaseKind& kind : kinds) {
+            kind.mShare = sum > 0.0 ? kind.mShare / sum : 1.0 / static_cast<double>(kinds.size());
+        }
+        return kinds;
+    }
+
+    // The Main Buildings that the Phases up to `phase` asked for.
+    [[nodiscard]] double SettlementMainBuildingsUpTo(std::uint32_t phase) const {
+        double sum = 0.0;
+        for (std::uint32_t i = 0; i <= phase && i < mLayout.mPhases.size(); ++i) {
+            sum += static_cast<double>(mLayout.mPhases[i].mMainBuildingsAsked);
+        }
+        return sum;
+    }
+
+    // The line named `name` of each District Kind of Phase `phase` whose `when` holds.
+    [[nodiscard]] std::vector<AmenityLine> LinesOf(std::uint32_t phase,
+                                                   std::string_view name) const {
+        std::vector<AmenityLine> lines;
+        for (const PhaseKind& kind : mPhases[phase]) {
+            const DistrictKind& districtKind = kind.mKind.mFile->mDistrictKinds[kind.mKind.mKind];
+            const auto line =
+                std::ranges::find(districtKind.mAmenities, name, &AmenityDefinition::mName);
+            if (line == districtKind.mAmenities.end()) {
+                continue;
+            }
+            AmenityValues values(mLayout, kind.mDistrict, kind.mKind, mSettings);
+            if (values.Holds(*line)) {
+                lines.push_back({.mKind = kind.mKind.mKind, .mDefinition = &*line});
+            }
+        }
+        return lines;
+    }
+
+    // What Phase `phase` adds to the Amenities named `name` by the lines with `one_per`.
+    [[nodiscard]] double PartOf(std::uint32_t phase, std::string_view name) const {
+        double part = 0.0;
+        const double asked = static_cast<double>(mLayout.mPhases[phase].mMainBuildingsAsked);
+        for (const AmenityLine& line : LinesOf(phase, name)) {
+            const std::optional<Located<double>>& onePer = line.mDefinition->mOnePer;
+            const auto kind = std::ranges::find(mPhases[phase], line.mKind,
+                                                [](const PhaseKind& k) { return k.mKind.mKind; });
+            if (onePer.has_value() && kind != mPhases[phase].end()) {
+                part += asked * kind->mShare / onePer->mValue;
+            }
+        }
+        return part;
+    }
+
+    const Layout& mLayout;
+    std::span<const RuleFile> mFiles;
+    const SettlementSettings& mSettings;
+    std::vector<std::vector<PhaseKind>> mPhases;
+    bool mFirstLeftOut = false;
+};
+
 } // namespace
 
 std::vector<DueAmenity> DueAmenities(const Layout& layout, std::span<const RuleFile> files,
                                      const SettlementSettings& settings) {
     std::vector<DueAmenity> due;
-    for (std::uint32_t phase = 0; phase < layout.mPhases.size(); ++phase) {
-        const std::optional<std::uint32_t> district = FirstDistrictOf(layout, phase);
-        if (!district.has_value()) {
-            continue;
+    if (layout.mPhases.empty()) {
+        return due;
+    }
+    if (const std::optional<std::uint32_t> district = FirstDistrictOf(layout, 0);
+        district.has_value()) {
+        if (const std::optional<KindOf> kind = FindKind(files, layout.mDistricts[*district]);
+            kind.has_value()) {
+            AppendFirstPhase(layout, *district, *kind, settings, due);
         }
-        const std::optional<KindOf> kind = FindKind(files, layout.mDistricts[*district]);
-        if (!kind.has_value()) {
-            continue;
-        }
-        AmenityValues values(layout, *district, *kind, settings);
-        for (const AmenityDefinition& amenity :
-             kind->mFile->mDistrictKinds[kind->mKind].mAmenities) {
-            if (!values.Holds(amenity)) {
-                continue;
-            }
-            const std::int64_t older = CountOf(layout, amenity.mKind, 0, phase).mPlaces;
-            std::int64_t total = older + 1;
-            if (amenity.mOnePer.has_value()) {
-                total = static_cast<std::int64_t>(
-                    std::floor(values.SettlementMainBuildings() / amenity.mOnePer->mValue));
-            }
-            if (amenity.mAtMost.has_value()) {
-                total = std::min(total, amenity.mAtMost->mValue);
-            }
-            if (total > older) {
-                due.push_back({.mDefinition = &amenity, .mPhase = phase, .mCount = total - older});
-            }
-        }
+    }
+    LaterPhases later(layout, files, settings);
+    for (std::uint32_t phase = 1; phase < layout.mPhases.size(); ++phase) {
+        later.Append(phase, due);
     }
     return due;
 }
@@ -396,7 +605,8 @@ std::vector<MissingAmenity> MissingAmenities(const Layout& layout, std::span<con
     std::vector<MissingAmenity> missing;
     for (const DueAmenity& due : DueAmenities(layout, files, settings)) {
         const AmenityKind kind = due.mDefinition->mKind;
-        const AmenityCount count = CountOf(layout, kind, due.mPhase, due.mPhase + 1);
+        const AmenityCount count =
+            CountOf(layout, kind, due.mPhase, due.mPhase + 1, CountsAsOne(*due.mDefinition));
         const std::int64_t placed = std::min(count.mPlaces, due.mCount);
         for (std::int64_t i = placed; i < due.mCount; ++i) {
             missing.push_back({.mName = due.mDefinition->mName, .mPhase = due.mPhase});

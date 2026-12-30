@@ -55,7 +55,7 @@ How the **Centre** of a village is laid out, as `centre` in the `streets` of its
 _Avoid_: Village type, layout
 
 **Block**:
-The land between streets, always inside one **District**. The railway or the edge of the District can take the place of a street.
+The land between streets, always inside one **District**. The railway or the edge of the District can take the place of a street. An **Amenity** can take a piece of one, right across it, which is then a Block of its own, with no street between it and the rest.
 _Avoid_: City block, superblock
 
 **Bank**:

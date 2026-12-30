@@ -45,6 +45,11 @@ enum class StreamId : std::uint32_t {
     /// later Phase: which way round the Centre the shares go, keyed by the Phase and the number of
     /// the side's first piece.
     LandShares = 11,
+    /// The Amenities of a Phase after the first: the points by chance that a Block gets for an
+    /// Amenity, and at which end a piece of it is cut, keyed by the Block, the AmenityKind, the
+    /// Amenity's number among those of its kind in the Phase and an AmenityRoll that names the
+    /// question.
+    PhaseAmenities = 12,
 };
 
 /// The odd 64-bit constant nearest 2^64 divided by the golden ratio. Adding it is SplitMix64's
