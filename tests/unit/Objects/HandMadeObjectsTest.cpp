@@ -473,6 +473,37 @@ TEST(HandMadeObjects, GivesABuildingAtACornerTheFactAndOneBetweenNeighboursNot) 
     EXPECT_EQ(between, false);
 }
 
+TEST(HandMadeObjects, TakesTheStreetOfAChurchOnAGreenFromTheFrontThatPlacementTook) {
+    // A churchyard on a green: the whole Block, 40 x 60 m, 30 m north of a side street. A Main
+    // Street runs east of it. The middle of its longest side, its east one, lies nearer to the Main
+    // Street, and its centroid nearer to the side street.
+    Layout layout =
+        HandMadeLots::MakeLots({.mCount = 1, .mWidthM = 40, .mDepthM = 90, .mPartners = false});
+    layout.mStreets.push_back(
+        {.mCentreLine = {HandMadeLots::AtM(90, -8), HandMadeLots::AtM(90, 120)},
+         .mHalfWidthGu = CityGrammar::Detail::MetresToGu(8.0),
+         .mIsMainStreet = true});
+    layout.mBlocks[0].mArea = {HandMadeLots::RectangleM(0, 30, 40, 90)};
+    layout.mLots[0].mArea = layout.mBlocks[0].mArea;
+    layout.mFootprints.push_back({.mLot = 0,
+                                  .mOutline = HandMadeLots::RectangleM(14, 40, 26, 70),
+                                  .mSharedWalls = std::vector<bool>(4, false),
+                                  .mPart = BuildingPart::MainBuilding,
+                                  .mFaces = std::vector<CityGrammar::Detail::WallFace>(
+                                      4, CityGrammar::Detail::WallFace::Courtyard)});
+    const CityGrammar::Detail::Rings reach =
+        CityGrammar::Detail::StreetReach(layout).value_or(CityGrammar::Detail::Rings{});
+    const auto onMainStreet = [&] {
+        return std::get<bool>(
+            CityGrammar::Detail::FactsOfBuilding(layout, 0, CityGrammar::Region::North, reach)
+                .Get("street.main"));
+    };
+    // Without its Amenity it has no front, so the facts come from its centroid.
+    EXPECT_FALSE(onMainStreet());
+    layout.mLots[0].mAmenity = AmenityKind::Church;
+    EXPECT_TRUE(onMainStreet());
+}
+
 TEST(HandMadeObjects, MakesTheWallAboveALowerNeighbourABareFireWall) {
     const RuleFile file = Shipped("Gründerzeit");
     std::size_t checked = 0;

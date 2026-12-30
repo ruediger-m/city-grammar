@@ -114,4 +114,27 @@ StreetFront(const Ring& outline, std::span<const std::size_t> edges, std::size_t
 [[nodiscard]] std::optional<LotFrame> FrameOfLot(const Ring& outline,
                                                  std::span<const std::size_t> streetEdges) noexcept;
 
+/// The streets of a Lot and the frame it is built in, which Placement and the 3D buildings share so
+/// that both take the facts of the Lot at the same front. The indices are of the edges of the Lot's
+/// outer ring.
+struct LotFront {
+    /// The edges at a street (StreetEdges).
+    std::vector<std::size_t> mStreets = {};
+    /// The two edges of `lot.corner` (CornerEdges), if there are any.
+    std::optional<std::pair<std::size_t, std::size_t>> mCorner = {};
+    /// On a corner Lot the street front that turns (StreetFront), else all of mStreets.
+    std::vector<std::size_t> mFront = {};
+    /// Whether the Lot is a whole Block: its area equals its Block's.
+    bool mWholeBlock = false;
+    /// The frame, if the Lot has one.
+    std::optional<LotFrame> mFrame = {};
+};
+
+/// The front of `lot`, a Lot of `block`, where `reach` is StreetReach of the Layout. Its frame is
+/// that of the longest edge of mFront (FrameOfLot), and none when there is no edge at a street. A
+/// whole Block with an edge at a street measures from its longest side instead (LongestEdge),
+/// wherever its streets are, and so does one with an Amenity and no edge at a street, such as a
+/// churchyard on the green. Precondition: `lot` has an area.
+[[nodiscard]] LotFront FrontOfLot(const Lot& lot, const Block& block, std::span<const Ring> reach);
+
 } // namespace CityGrammar::Detail

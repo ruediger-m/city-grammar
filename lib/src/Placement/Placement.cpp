@@ -1957,20 +1957,8 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     const auto lotRule =
         std::ranges::find(kind->mPlacementRules, std::string_view("Lot"), &RuleDefinition::mName);
     const Ring& outline = theLot.mArea.front();
-    const std::vector<std::size_t> streets = StreetEdges(outline, streetReach);
-    const std::optional<std::pair<std::size_t, std::size_t>> corner = CornerEdges(outline, streets);
-    const bool wholeBlock = TwiceSignedArea(theLot.mArea) == TwiceSignedArea(block.mArea);
-    // On a corner Lot only the street front that turns gives the front edge and measures `back`:
-    // another street, such as one at the back, changes nothing, as on a Lot with streets at its
-    // front and back alone.
-    const std::vector<std::size_t> front =
-        corner.has_value() ? StreetFront(outline, streets, corner->first) : streets;
-    // A whole Block measures from its longest side, wherever its streets are. That of an Amenity
-    // needs none, as a churchyard on the green has none.
-    const std::optional<LotFrame> frame =
-        wholeBlock && (!streets.empty() || theLot.mAmenity.has_value())
-            ? FrameOfEdge(outline, LongestEdge(outline))
-            : FrameOfLot(outline, front);
+    const LotFront front = FrontOfLot(theLot, block, streetReach);
+    const std::optional<LotFrame>& frame = front.mFrame;
     if (lotRule == kind->mPlacementRules.end() || !frame.has_value()) {
         return AllGreen(theLot, lot);
     }
@@ -1998,7 +1986,7 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     facts.Set("lot.area", TwiceAreaToSquareMetres(TwiceSignedArea(theLot.mArea)));
     // Outside a ring of `around`.
     facts.Set("side.number", 0.0);
-    facts.Set("lot.corner", corner.has_value());
+    facts.Set("lot.corner", front.mCorner.has_value());
     facts.Set("lot.amenity",
               theLot.mAmenity.has_value()
                   ? std::string(AmenityNames()[static_cast<std::size_t>(*theLot.mAmenity)])
@@ -2010,23 +1998,24 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
 
     const auto kindIndex = static_cast<std::size_t>(kind - file.mDistrictKinds.begin());
     std::optional<CornerLot> cornerLot;
-    if (corner.has_value() && !wholeBlock) {
-        cornerLot = CornerOf(outline, front, *corner, IsOldTownCentre(file, kindIndex));
+    if (front.mCorner.has_value() && !front.mWholeBlock) {
+        cornerLot =
+            CornerOf(outline, front.mFront, *front.mCorner, IsOldTownCentre(file, kindIndex));
     }
     Placer placer(layout, lot, file, kindIndex, settings, *frame, std::move(facts), place,
-                  std::move(cornerLot), wholeBlock);
+                  std::move(cornerLot), front.mWholeBlock);
     if (std::optional<Error> mistake =
             placer.Run(static_cast<std::size_t>(lotRule - kind->mPlacementRules.begin()))) {
         return Unexpected(std::move(*mistake));
     }
     LotPlacement placement = placer.Finish();
     // The shared courtyard of the Contemporary Era, laid out once the buildings stand.
-    if (wholeBlock && !theLot.mAmenity.has_value() && !placement.mFootprints.empty() &&
+    if (front.mWholeBlock && !theLot.mAmenity.has_value() && !placement.mFootprints.empty() &&
         CutsWholeBlocks(*kind)) {
         AddSharedCourtyard(placement, SharedCourtyardSite{.mLot = lot,
                                                           .mBlock = theLot.mBlock,
                                                           .mArea = theLot.mArea,
-                                                          .mStreetEdges = streets,
+                                                          .mStreetEdges = front.mStreets,
                                                           .mSeed = settings.mSeed});
     }
     return placement;
