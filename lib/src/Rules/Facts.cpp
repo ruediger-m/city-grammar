@@ -28,6 +28,9 @@ constexpr std::array<std::string_view, 15> kAmenityWords = {
     "none",       "green",    "market_square", "church", "town_hall",
     "square",     "school",   "kindergarten",  "park",   "playground",
     "rain_basin", "cemetery", "market_hall",   "court",  "station"};
+// `none` first, then in the order of DrawKind of Layout/Layout.hpp.
+constexpr std::array<std::string_view, 4> kCutForWords = {"none", "single_house", "semi_detached",
+                                                          "small_apartment_building"};
 
 constexpr Fact Everywhere(std::string_view name, FactKind kind,
                           std::span<const std::string_view> words = {}) {
@@ -109,6 +112,8 @@ constexpr std::array kFacts = {
     InPlacement("street.park", kYesNo),
     // The Amenity the Lot is for, or `none`.
     InPlacement("lot.amenity", kWords, kAmenityWords),
+    // What the Draw of the village edge that gave the Lot gave it, or `none`.
+    InPlacement("lot.cut_for", kWords, kCutForWords),
     InBuildings("building.storeys", kNumber),
     InBuildings("building.eaves_height", kNumber),
     InBuildings("storey.number", kNumber),
@@ -213,6 +218,10 @@ std::vector<std::string> FactsIn(Section section) noexcept {
 
 std::span<const std::string_view> AmenityNames() noexcept {
     return std::span<const std::string_view>(kAmenityWords).subspan(1);
+}
+
+std::span<const std::string_view> CutForWords() noexcept {
+    return kCutForWords;
 }
 
 std::span<const std::string_view> RoofNames() noexcept {

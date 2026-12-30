@@ -304,11 +304,12 @@ solar       = { per = "building", from = "50%: yes | 50%: no" }
 roof_tiles  = { per = "pair", from = "40%: anthracite | 40%: red | 20%: brown" }
 
 [village_edge.placement]
-# A garage always has 1 storey. Lots over 24 m wide hold a small apartment building.
+# A garage always has 1 storey. Only a Lot cut for a small apartment building holds one: a wide Lot
+# for a single house holds a house.
 storeys = [
   { when = "lot.amenity is kindergarten", do = 2 },
-  { when = "lot.width > 24 and rank is village", do = 2 },
-  { when = "lot.width > 24", do = 3 },
+  { when = "lot.cut_for is small_apartment_building and rank is village", do = 2 },
+  { when = "lot.cut_for is small_apartment_building", do = 3 },
   { do = "floors" },
 ]
 roof = [
@@ -322,7 +323,7 @@ storey_height = 2.8
 attic_height = 0
 Lot = [
   { when = "lot.amenity is kindergarten", do = "Kindergarten" },
-  { when = "lot.width > 24", do = "back { 4: Green | 13: FlatsRow | at least 3: Green }" },
+  { when = "lot.cut_for is small_apartment_building", do = "back { 4: Green | 13: FlatsRow | at least 3: Green }" },
   { when = "lot.width < 13", do = "back { 4.5: Green | 11.5: HalfRow | at least 3: Green }" },
   { do = "back { setback: Green | depth: HouseRow | at least 3: Green }" },
 ]

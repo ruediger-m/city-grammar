@@ -36,9 +36,12 @@
 using CityGrammar::Result;
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::BuildingPart;
+using CityGrammar::Detail::DrawKind;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::Layout;
+using CityGrammar::Detail::Lot;
+using CityGrammar::Detail::LotDraw;
 using CityGrammar::Detail::LotPlacement;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::PlacementSettings;
@@ -120,6 +123,8 @@ struct StoreysCase {
     std::int64_t mDepthM;
     // The shares for each Rank, in the order of kRanks.
     std::array<StoreyShares, 4> mShares;
+    // What the Draws cut the Lots for, if anything.
+    std::optional<DrawKind> mCutFor = std::nullopt;
 };
 
 const std::vector<StoreysCase>& StoreysCases() {
@@ -155,7 +160,8 @@ const std::vector<StoreysCase>& StoreysCases() {
          .mCount = 10,
          .mWidthM = 27,
          .mDepthM = 28,
-         .mShares = {{{{2, 100.0}}, {{3, 100.0}}, {{3, 100.0}}, {{3, 100.0}}}}},
+         .mShares = {{{{2, 100.0}}, {{3, 100.0}}, {{3, 100.0}}, {{3, 100.0}}}},
+         .mCutFor = DrawKind::SmallApartmentBuilding},
     };
     return kCases;
 }
@@ -207,7 +213,13 @@ TEST(ContemporaryPlacement, GivesMainBuildingsOnlyTheStoreysOfTheirRankEachNearI
     ASSERT_TRUE(file.has_value());
     constexpr std::size_t kLeast = 2000;
     for (const StoreysCase& each : StoreysCases()) {
-        const Layout layout = Lots(each.mKind, each.mCount, each.mWidthM, each.mDepthM);
+        Layout layout = Lots(each.mKind, each.mCount, each.mWidthM, each.mDepthM);
+        if (each.mCutFor.has_value()) {
+            // Along the street in the south.
+            for (Lot& lot : layout.mLots) {
+                lot.mDraw = LotDraw{.mCutFor = *each.mCutFor, .mFacing = AtM(1.0, 0.0)};
+            }
+        }
         for (std::size_t rank = 0; rank < kRanks.size(); ++rank) {
             SCOPED_TRACE(std::format("{} in a {}", each.mName, kRanks.at(rank)));
             const StoreyShares& expected = each.mShares.at(rank);
@@ -234,6 +246,35 @@ TEST(ContemporaryPlacement, GivesMainBuildingsOnlyTheStoreysOfTheirRankEachNearI
             }
         }
     }
+}
+
+// A Lot of the village edge 28 m wide gets a small apartment building only when it was cut for one
+// (`lot.cut_for`). Cut for a single house, or by hand, it gets a house, as no house is larger than
+// 14 x 12 m (#233).
+TEST(ContemporaryPlacement, PutsASmallApartmentBuildingOnlyOnALotCutForOne) {
+    const std::optional<RuleFile> file = ReadBuiltInOfEra("Contemporary");
+    ASSERT_TRUE(file.has_value());
+    std::size_t checked = 0;
+    for (const std::optional<DrawKind> cutFor :
+         {std::optional(DrawKind::SmallApartmentBuilding), std::optional(DrawKind::SingleHouse),
+          std::optional<DrawKind>()}) {
+        Layout layout = Lots("village_edge", 1, 28, 28);
+        if (cutFor.has_value()) {
+            layout.mLots[0].mDraw = LotDraw{.mCutFor = *cutFor, .mFacing = AtM(1.0, 0.0)};
+        }
+        const bool forOne = cutFor == DrawKind::SmallApartmentBuilding;
+        for (std::uint64_t seed = 0; seed < 20; ++seed) {
+            SCOPED_TRACE(std::format("{} {}", forOne, seed));
+            const std::vector<Footprint> main = OfPart(
+                Place(layout, 0, *file, Settings(seed, "small_town")), BuildingPart::MainBuilding);
+            ASSERT_EQ(main.size(), 1U);
+            EXPECT_EQ(WidthM(main[0].mOutline) * DepthM(main[0].mOutline) > 14.0 * 12.0, forOne);
+            // A house in a small town has 1 or 2 storeys.
+            EXPECT_EQ(main[0].mStoreys == 3, forOne);
+            ++checked;
+        }
+    }
+    EXPECT_EQ(checked, 60U);
 }
 
 TEST(ContemporaryPlacement, GivesBothHalvesOfAPairOfSemiDetachedHousesTheSameStoreys) {

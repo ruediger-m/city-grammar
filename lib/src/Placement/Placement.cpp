@@ -1870,6 +1870,14 @@ CornerLot CornerOf(const Ring& outline, std::span<const std::size_t> streets,
     return added;
 }
 
+// The fact `lot.cut_for` of a Lot whose Draw is `draw`. CutForWords keeps the words in this order.
+static_assert(static_cast<std::size_t>(DrawKind::SingleHouse) == 0 &&
+              static_cast<std::size_t>(DrawKind::SemiDetached) == 1 &&
+              static_cast<std::size_t>(DrawKind::SmallApartmentBuilding) == 2);
+std::string_view CutForWord(const std::optional<LotDraw>& draw) noexcept {
+    return CutForWords()[draw.has_value() ? 1 + static_cast<std::size_t>(draw->mCutFor) : 0];
+}
+
 // The whole Lot as green land, for a Lot that no rule can cut.
 LotPlacement AllGreen(const Lot& lot, std::uint32_t lotIndex) {
     LotPlacement placement;
@@ -1926,6 +1934,7 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
               theLot.mAmenity.has_value()
                   ? std::string(AmenityNames()[static_cast<std::size_t>(*theLot.mAmenity)])
                   : std::string("none"));
+    facts.Set("lot.cut_for", std::string(CutForWord(theLot.mDraw)));
     facts.Set("block.park",
               std::ranges::find(settings.mParkBlocks, theLot.mBlock) != settings.mParkBlocks.end());
     // Parks come with whole Blocks, later.

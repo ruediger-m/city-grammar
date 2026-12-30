@@ -100,6 +100,30 @@ struct KeptChoice {
     friend bool operator==(const KeptChoice&, const KeptChoice&) = default;
 };
 
+/// What a Draw of the village edge gives, for the technique `strips` with `semi_detached`, in the
+/// order of the words of the fact `lot.cut_for` after `none`.
+enum class DrawKind : std::uint8_t {
+    SingleHouse,
+    /// A pair of semi-detached houses, two Lots of equal width.
+    SemiDetached,
+    SmallApartmentBuilding,
+};
+
+/// What the Draw that gave a Lot of the village edge gave it, which a Lot cut otherwise doesn't
+/// have.
+struct LotDraw {
+    /// What the Lot was cut for: the source of the fact `lot.cut_for`. Each of the two Lots of a
+    /// pair of semi-detached houses was cut for DrawKind::SemiDetached.
+    DrawKind mCutFor = DrawKind::SingleHouse;
+    /// Which way the Lot's front faces: the direction of the edge of the street front it was cut
+    /// from, at the middle of the Lot along that front, in grid units. It runs as the Block's ring
+    /// does there, so left to right as seen from the street, like the Lot's own edges at that
+    /// street, and is never zero. Placement takes its front edge by it (FrameOfLot).
+    GridPoint mFacing = {};
+
+    friend bool operator==(const LotDraw&, const LotDraw&) = default;
+};
+
 /// A piece of a Block that is built on as one property.
 struct Lot {
     /// The index of its Block in Layout::mBlocks.
@@ -117,6 +141,9 @@ struct Lot {
     /// the cut Lot, such as another `centre.distance`, a Choice can take another case. Lots made
     /// by hand have none.
     std::vector<KeptChoice> mKeptChoices = {};
+    /// What the Draw that gave it gave, for a Lot cut by Draws (AddLots); std::nullopt for any
+    /// other Lot.
+    std::optional<LotDraw> mDraw = std::nullopt;
 
     friend bool operator==(const Lot&, const Lot&) = default;
 };

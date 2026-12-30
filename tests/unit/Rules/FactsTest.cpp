@@ -16,6 +16,7 @@ using CityGrammar::Rank;
 using CityGrammar::Region;
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::AmenityNames;
+using CityGrammar::Detail::CutForWords;
 using CityGrammar::Detail::Fact;
 using CityGrammar::Detail::FactKind;
 using CityGrammar::Detail::Facts;
@@ -78,11 +79,13 @@ TEST(Facts, HoldTheFactsOfEachSection) {
     EXPECT_TRUE(Contains(lots, "street.width"));
     EXPECT_FALSE(Contains(lots, "lot.width"));
     EXPECT_TRUE(Contains(placement, "side.number"));
+    EXPECT_TRUE(Contains(placement, "lot.cut_for"));
+    EXPECT_FALSE(Contains(lots, "lot.cut_for"));
     EXPECT_FALSE(Contains(placement, "building.storeys"));
     EXPECT_TRUE(Contains(buildings, "wall.faces"));
     EXPECT_FALSE(Contains(buildings, "street.width"));
     EXPECT_EQ(lots.size(), 9U);
-    EXPECT_EQ(placement.size(), 17U);
+    EXPECT_EQ(placement.size(), 18U);
     EXPECT_EQ(buildings.size(), 19U);
     for (const std::string_view height : {"building.base_height", "building.ground_floor_height",
                                           "building.storey_height", "building.depth"}) {
@@ -253,4 +256,14 @@ TEST(Facts, ListTheWordsOfRanksAndRegionsInTheirOrder) {
     for (const Region region : {Region::North, Region::CentreAndSouth}) {
         EXPECT_EQ(RegionWords()[static_cast<std::size_t>(region)], RegionWord(region));
     }
+}
+
+TEST(Facts, AsksWhatALotWasCutForByTheWordsOfCutForWords) {
+    EXPECT_TRUE(std::ranges::equal(
+        CutForWords(), std::vector<std::string_view>{"none", "single_house", "semi_detached",
+                                                     "small_apartment_building"}));
+    const Fact* fact = FindFact("lot.cut_for");
+    ASSERT_NE(fact, nullptr);
+    EXPECT_EQ(fact->mKind, FactKind::Words);
+    EXPECT_TRUE(std::ranges::equal(fact->mWords, CutForWords()));
 }

@@ -499,7 +499,7 @@ Yard = "Courtyard"
 
 ##### The directions of a cut
 
-`back` cuts from the street to the back of a Lot. In this drawing the street is below:
+`back` cuts from the street to the back of a Lot. A Lot's street is the one along its longest edge at a street, but a Lot that `strips` cut by draws faces the street it was cut from, also where it reaches round a corner to a longer edge at a side street. In this drawing the street is below:
 
 ```text
 +-----------------------+
@@ -637,6 +637,7 @@ A **Fact** is something a rule can ask about the place it is applied to. "Everyw
 | `block.park` | Whether the Block is a park. No Block is one yet. | yes or no | Placement |
 | `street.park` | Whether the street runs along a park. It is always no yet. | yes or no | Placement |
 | `lot.amenity` | The Amenity the Lot is for. | `none` or a name from [Amenities](#amenities-1) | Placement |
+| `lot.cut_for` | What the Lot was cut for, at the village edge, where `strips` cuts by draws with `semi_detached`; `none` for every other Lot. Each of the two Lots of a pair of semi-detached houses was cut for `semi_detached`. | `none`, `single_house`, `semi_detached`, `small_apartment_building` | Placement |
 | `building.storeys` | The storeys of the building. | a count | Buildings |
 | `building.eaves_height` | The height of its eaves above the street. | m | Buildings |
 | `storey.number` | The storey of the piece: 1 for the ground floor. | a count | Buildings, not the keys |
