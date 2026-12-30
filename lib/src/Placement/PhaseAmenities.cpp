@@ -52,10 +52,10 @@ constexpr std::array kSquareKinds = {AmenityKind::Square, AmenityKind::MarketSqu
 constexpr double kCutBeyondM = 10.0;
 
 // The roll of StreamId::PhaseAmenities that answers `roll` for the Amenity `kind` with the number
-// `number` on Block `block`, from 0 to below 1.
-double Roll(std::uint64_t seed, std::uint32_t block, AmenityKind kind, std::uint32_t number,
+// `number` on `block`, from 0 to below 1.
+double Roll(std::uint64_t seed, const PhaseBlock& block, AmenityKind kind, std::uint32_t number,
             AmenityRoll roll) {
-    return ToUnitDouble(Hash(seed, StreamId::PhaseAmenities, block,
+    return ToUnitDouble(Hash(seed, StreamId::PhaseAmenities, block.mPhase, block.mNumber,
                              static_cast<std::uint32_t>(kind), number,
                              static_cast<std::uint32_t>(roll)));
 }
@@ -146,9 +146,28 @@ struct Cut {
     Rings mRest = {};
 };
 
+// Whether the cut that left `rest` of `area` left it a side shorter than kLeastSideBesideCutM
+// beside the cut. The ends of the cut are the corners of `rest` that `area` doesn't have.
+bool LeavesAStub(const Rings& area, const Rings& rest) {
+    const auto isNew = [&area](const GridPoint& point) {
+        return std::ranges::none_of(area, [&point](const Ring& ring) {
+            return std::ranges::find(ring, point) != ring.end();
+        });
+    };
+    const Ring& outline = rest.front();
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        const GridPoint& from = outline[i];
+        const GridPoint& to = outline[(i + 1) % outline.size()];
+        if (isNew(from) != isNew(to) && DistanceM(from, to) < kLeastSideBesideCutM) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // The piece `widthM` wide at one end of `area`, along its longest edge, right across it, and the
 // rest: at the far end of the edge's direction when `farEnd` holds. None when either is not one
-// piece; std::nullopt inside when Clipper2 failed.
+// piece, or the cut leaves the rest a stub of a side; std::nullopt inside when Clipper2 failed.
 std::optional<std::optional<Cut>> CutEnd(const Rings& area, double widthM, bool farEnd) {
     const Ring& outline = area.front();
     const LotFrame frame = FrameOfEdge(outline, LongestEdge(outline));
@@ -174,7 +193,7 @@ std::optional<std::optional<Cut>> CutEnd(const Rings& area, double widthM, bool 
     Cut cut{.mPiece = piece->front(), .mRest = rest->front()};
     TidyArea(cut.mPiece);
     TidyArea(cut.mRest);
-    if (cut.mPiece.empty() || cut.mRest.empty()) {
+    if (cut.mPiece.empty() || cut.mRest.empty() || LeavesAStub(area, cut.mRest)) {
         return std::optional<Cut>{};
     }
     return std::optional<Cut>{std::move(cut)};
@@ -307,6 +326,14 @@ public:
             }
             mKindOfDistrict.push_back(kind);
         }
+        std::uint32_t number = 0;
+        for (const Block& block : layout.mBlocks) {
+            mNumberInPhase.push_back(number);
+            if (block.mDistrict < layout.mDistricts.size() &&
+                layout.mDistricts[block.mDistrict].mPhase == phase) {
+                ++number;
+            }
+        }
         if (mFile != nullptr) {
             mLandSquareM.assign(mFile->mDistrictKinds.size(), 0.0);
             mUsedSquareM.assign(mFile->mDistrictKinds.size(), 0.0);
@@ -410,6 +437,11 @@ private:
     [[nodiscard]] std::optional<std::size_t> KindOfBlock(std::uint32_t block) const {
         const std::uint32_t district = mLayout.mBlocks[block].mDistrict;
         return district < mKindOfDistrict.size() ? mKindOfDistrict[district] : std::nullopt;
+    }
+
+    // Block `block`, one that was there before any piece was cut, by its place in the Phase.
+    [[nodiscard]] PhaseBlock InPhase(std::uint32_t block) const {
+        return {.mPhase = mPhase, .mNumber = mNumberInPhase[block]};
     }
 
     // What Block `block` offers, worked out once until it is cut.
@@ -584,7 +616,7 @@ private:
             points -= kSchoolPointsPerM *
                       Nearest(CentroidsOf(kSchools, false), site.mCentroid).value_or(0.0);
         }
-        return points + ChancePoints(mSettings.mSeed, block, kind, number);
+        return points + ChancePoints(mSettings.mSeed, InPhase(block), kind, number);
     }
 
     // The Blocks of this Phase without an Amenity whose kind has a line in `lines`, by their
@@ -752,6 +784,9 @@ private:
             const Site site = SiteOf(block);
             Use(block, site.mAreaSquareM);
             mLayout.mBlocks[block].mAmenity = kind;
+            if (!taken.empty()) {
+                mLayout.mBlocks[block].mPartOf = taken.front();
+            }
             AddOpenLand(block, OpenLandKind::Green, {mLayout.mBlocks[block].mArea});
             taken.push_back(block);
             missingSquareM -= site.mAreaSquareM;
@@ -832,7 +867,8 @@ private:
             Commit(block, kind, std::move(**filled));
             return true;
         }
-        const bool farFirst = Roll(mSettings.mSeed, block, kind, number, AmenityRoll::End) < 0.5;
+        const bool farFirst =
+            Roll(mSettings.mSeed, InPhase(block), kind, number, AmenityRoll::End) < 0.5;
         for (const bool farEnd : {farFirst, !farFirst}) {
             std::optional<std::optional<Cut>> cut = CutEnd(area, *line.mWidthM, farEnd);
             if (!cut.has_value()) {
@@ -874,6 +910,9 @@ private:
     const RuleFile* mFile = nullptr;
     // For each District, its District Kind in mFile when it is one of this Phase.
     std::vector<std::optional<std::size_t>> mKindOfDistrict;
+    // For each Block that was there before any piece was cut, how many Blocks of the Phase stand
+    // before it. The pieces come after them and have an Amenity, so no roll asks for theirs.
+    std::vector<std::uint32_t> mNumberInPhase;
     // For each District Kind of mFile, the land of its Districts in the Phase, and how much of it
     // its Amenities take, in square metres.
     std::vector<double> mLandSquareM;
@@ -886,7 +925,7 @@ private:
 
 } // namespace
 
-double ChancePoints(std::uint64_t seed, std::uint32_t block, AmenityKind kind,
+double ChancePoints(std::uint64_t seed, const PhaseBlock& block, AmenityKind kind,
                     std::uint32_t number) noexcept {
     return kMostChancePoints * Roll(seed, block, kind, number, AmenityRoll::Points);
 }

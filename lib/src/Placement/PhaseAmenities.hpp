@@ -12,7 +12,8 @@
 // The Amenities of a Phase after the first: which Blocks of the Phase they take, the pieces they
 // cut from them, and the Lots and open land they get. It runs after the Blocks of the Phase exist
 // and before the rest is cut into Lots. Every random value comes from
-// Hash(seed, StreamId::PhaseAmenities, Block, AmenityKind, number, AmenityRoll) (ADR 0001).
+// Hash(seed, StreamId::PhaseAmenities, Phase, Block, AmenityKind, number, AmenityRoll) (ADR 0001),
+// with the Block's number among those of its Phase.
 
 namespace CityGrammar::Detail {
 
@@ -26,6 +27,11 @@ inline constexpr double kOuterEdgeWithinM = 15.0;
 /// A Block is cut for a line with `width` only when it is at least as long as `width` and this, in
 /// metres.
 inline constexpr double kCutLongerByM = 45.0;
+
+/// The least length of the sides that a cut leaves the rest of a Block beside it, in metres. A cut
+/// that passes a corner of the Block nearer than that leaves a stub of a side at the street there,
+/// which the Lots step makes a sliver of a Lot of that doesn't reach the street.
+inline constexpr double kLeastSideBesideCutM = 3.0;
 
 /// A Block too short to be cut is taken whole only when it is smaller than `width` times this, in
 /// metres.
@@ -84,6 +90,10 @@ inline constexpr double kAmenityLandShare = 0.25;
 /// square metres: what rounding its corners to the grid takes, never a strip of land it lacks.
 inline constexpr double kLotRoundingSquareM = 1.0;
 
+/// How far from the first Block that a line with `area` takes the others may lie at most, from
+/// centroid to centroid, in metres.
+inline constexpr double kAreaNextToM = 190.0;
+
 /// The most Blocks that a line with `area` takes.
 inline constexpr std::uint32_t kMostAreaBlocks = 3;
 
@@ -95,10 +105,19 @@ enum class AmenityRoll : std::uint8_t {
     End = 1,
 };
 
-/// The points by chance that Block `block` gets for the Amenity `kind` with the number `number`
-/// among those of its kind in the Phase, from 0 to kMostChancePoints:
-/// Hash(seed, StreamId::PhaseAmenities, block, kind, number, AmenityRoll::Points).
-[[nodiscard]] double ChancePoints(std::uint64_t seed, std::uint32_t block, AmenityKind kind,
+/// A Block by its place in its Phase, which stays the same whatever older Phases cut from theirs,
+/// unlike its index in Layout::mBlocks.
+struct PhaseBlock {
+    /// The index of its Phase in Layout::mPhases.
+    std::uint32_t mPhase = 0;
+    /// How many Blocks of that Phase stand before it in Layout::mBlocks.
+    std::uint32_t mNumber = 0;
+};
+
+/// The points by chance that `block` gets for the Amenity `kind` with the number `number` among
+/// those of its kind in the Phase, from 0 to kMostChancePoints: Hash(seed,
+/// StreamId::PhaseAmenities, block.mPhase, block.mNumber, kind, number, AmenityRoll::Points).
+[[nodiscard]] double ChancePoints(std::uint64_t seed, const PhaseBlock& block, AmenityKind kind,
                                   std::uint32_t number) noexcept;
 
 /// Lays out the Amenities that Phase `phase` of `layout` is due (DueAmenities), with the Rule File
@@ -138,7 +157,8 @@ enum class AmenityRoll : std::uint8_t {
 /// What it takes:
 /// - Without `width`, a whole Block. With `width`, a piece `width` wide at one end of the Block,
 ///   along its longest edge, right across it, the end picked by AmenityRoll::End and the other
-///   tried when the first doesn't work. The rest keeps the Block's index, and the piece is a new
+///   tried when the first doesn't work, such as when it leaves the rest a side shorter than
+///   kLeastSideBesideCutM beside the cut. The rest keeps the Block's index, and the piece is a new
 ///   Block at the end of Layout::mBlocks. A Block shorter than `width` and kCutLongerByM is
 ///   taken whole, and only when it is smaller than `width` times kWholeShortBlockDepthM.
 /// - A church with `where = "square"` stands on the first square of the Phase above
@@ -147,7 +167,7 @@ enum class AmenityRoll : std::uint8_t {
 ///   kChurchBlockLeastSquareM to kChurchBlockLargestSquareM of its own, all of it one Lot.
 /// - A line with `area` takes one to three whole Blocks, up to kMostAreaBlocks, until their area
 ///   reaches `area`: the best, then each time the Block nearest the first, centroid to centroid,
-///   within kAreaNextToM.
+///   within kAreaNextToM. The others name the first as Block::mPartOf, so they count as one.
 /// - The Amenities of one District Kind take at most kAmenityLandShare of the land of its
 ///   Districts in the Phase. A Block that goes beyond that, or whose Lot doesn't fit, doesn't work,
 ///   and the next best is tried. When none works, the Amenity is left out; WarnOfMissingAmenities

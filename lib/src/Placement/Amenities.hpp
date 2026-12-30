@@ -30,10 +30,6 @@ inline constexpr double kTownHallLeastShare = 0.95;
 /// before it is cut to the square, in metres, so that the cut, not rounding, gives that edge.
 inline constexpr double kTownHallBeyondEdgeM = 1.0;
 
-/// How far apart the Blocks that one line with `area` takes may lie at most, from centroid to
-/// centroid, in metres: such Blocks of one Phase count as one Amenity.
-inline constexpr double kAreaNextToM = 190.0;
-
 /// The line of `amenities` of one District Kind of a Phase that gives it an Amenity.
 struct AmenityLine {
     /// The index of the District Kind in RuleFile::mDistrictKinds of the Rule File of its Era.
@@ -61,9 +57,7 @@ struct DueAmenity {
 /// line counts when its `when` holds, or it has none, with the facts for everywhere
 /// (EverywhereFacts) of the Phase's Rank, `settings.mRegion` and the Main Buildings it and those
 /// before it asked for, and its Choices rolled with `settings.mSeed`. What a Phase has of an
-/// Amenity is what MissingAmenities counts as its place; the Blocks that one line with `area`
-/// takes, apart from `centre`, count as one where their centroids lie within kAreaNextToM of the
-/// first.
+/// Amenity is what MissingAmenities counts as its place.
 ///
 /// The first Phase counts by the lines of the District Kind of its first District. Without
 /// `one_per` and `at_most`, it gets one. With `one_per`, one for each `one_per` Main Buildings that
@@ -126,7 +120,8 @@ struct MissingAmenity {
 };
 
 /// The Amenities that `layout` is due (DueAmenities) and lacks. Its place is a Lot or a Block with
-/// its AmenityKind in a District of its Phase, a Lot and its Block counting once. Its building, for
+/// its AmenityKind in a District of its Phase, a Lot and its Block counting once, and the Blocks
+/// that one Amenity takes together (Block::mPartOf) counting once. Its building, for
 /// a church and a town hall, is a Main Building on such a Lot. One entry for each that lacks its
 /// place, then for each that has it but lacks its building, in the order of DueAmenities.
 [[nodiscard]] std::vector<MissingAmenity> MissingAmenities(const Layout& layout,

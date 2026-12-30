@@ -87,23 +87,16 @@ std::optional<std::uint32_t> PhaseOfBlock(const Layout& layout, std::uint32_t bl
 
 // What the Districts of some Phases have of an Amenity.
 struct AmenityCount {
-    // Lots and Blocks with it, a Lot and its Block counting once.
+    // Lots and Blocks with it, a Lot and its Block counting once, and so do the Blocks that one
+    // Amenity takes together.
     std::int64_t mPlaces = 0;
     // Lots with it that have a Main Building.
     std::int64_t mBuildings = 0;
 };
 
-// Whether the Blocks that `amenity` takes count as one: a line with `area`, which takes one to
-// three Blocks, apart from the Amenities at the Centre that Growth lays out.
-bool CountsAsOne(const AmenityDefinition& amenity) {
-    return !amenity.mAreaSquareM.empty() && amenity.mWhere.mValue != AmenityWhere::Centre;
-}
-
-// What the Districts of the Phases from `firstPhase` up to below `endPhase` have of `kind`. With
-// `asOne`, a Block whose centroid lies within kAreaNextToM of that of an earlier one counted of the
-// same Phase counts with it.
+// What the Districts of the Phases from `firstPhase` up to below `endPhase` have of `kind`.
 AmenityCount CountOf(const Layout& layout, AmenityKind kind, std::uint32_t firstPhase,
-                     std::uint32_t endPhase, bool asOne = false) {
+                     std::uint32_t endPhase) {
     const auto inPhases = [&](std::uint32_t block) {
         const std::optional<std::uint32_t> phase = PhaseOfBlock(layout, block);
         return phase.has_value() && *phase >= firstPhase && *phase < endPhase;
@@ -127,26 +120,12 @@ AmenityCount CountOf(const Layout& layout, AmenityKind kind, std::uint32_t first
             ++count.mBuildings;
         }
     }
-    // The centroids of the Blocks counted so far, with their Phases.
-    std::vector<std::pair<GridPoint, std::uint32_t>> counted;
     for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
-        const auto block = static_cast<std::uint32_t>(i);
-        if (layout.mBlocks[i].mAmenity != kind || blockHasLot[i] || !inPhases(block)) {
-            continue;
+        const Block& block = layout.mBlocks[i];
+        if (block.mAmenity == kind && !block.mPartOf.has_value() && !blockHasLot[i] &&
+            inPhases(static_cast<std::uint32_t>(i))) {
+            ++count.mPlaces;
         }
-        const std::optional<GridPoint> centroid =
-            asOne ? Centroid(layout.mBlocks[i].mArea) : std::nullopt;
-        if (centroid.has_value()) {
-            const std::uint32_t phase = PhaseOfBlock(layout, block).value_or(0);
-            const bool withAnother = std::ranges::any_of(counted, [&](const auto& other) {
-                return other.second == phase && DistanceM(other.first, *centroid) <= kAreaNextToM;
-            });
-            if (withAnother) {
-                continue;
-            }
-            counted.emplace_back(*centroid, phase);
-        }
-        ++count.mPlaces;
     }
     return count;
 }
@@ -362,10 +341,9 @@ public:
             if (first.mWhere.mValue == AmenityWhere::OuterEdge && !first.mWidthM.empty()) {
                 continue;
             }
-            const bool asOne = CountsAsOne(first);
             const std::uint32_t counted = mFirstLeftOut ? 1 : 0;
-            const std::int64_t have = CountOf(mLayout, first.mKind, counted, phase, asOne).mPlaces;
-            const std::int64_t haveAll = CountOf(mLayout, first.mKind, 0, phase, asOne).mPlaces;
+            const std::int64_t have = CountOf(mLayout, first.mKind, counted, phase).mPlaces;
+            const std::int64_t haveAll = CountOf(mLayout, first.mKind, 0, phase).mPlaces;
             std::int64_t count = 1;
             const bool perMainBuildings = std::ranges::any_of(lines, [](const AmenityLine& line) {
                 return line.mDefinition->mOnePer.has_value();
@@ -605,8 +583,7 @@ std::vector<MissingAmenity> MissingAmenities(const Layout& layout, std::span<con
     std::vector<MissingAmenity> missing;
     for (const DueAmenity& due : DueAmenities(layout, files, settings)) {
         const AmenityKind kind = due.mDefinition->mKind;
-        const AmenityCount count =
-            CountOf(layout, kind, due.mPhase, due.mPhase + 1, CountsAsOne(*due.mDefinition));
+        const AmenityCount count = CountOf(layout, kind, due.mPhase, due.mPhase + 1);
         const std::int64_t placed = std::min(count.mPlaces, due.mCount);
         for (std::int64_t i = placed; i < due.mCount; ++i) {
             missing.push_back({.mName = due.mDefinition->mName, .mPhase = due.mPhase});

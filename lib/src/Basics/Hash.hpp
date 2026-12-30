@@ -46,9 +46,9 @@ enum class StreamId : std::uint32_t {
     /// the side's first piece.
     LandShares = 11,
     /// The Amenities of a Phase after the first: the points by chance that a Block gets for an
-    /// Amenity, and at which end a piece of it is cut, keyed by the Block, the AmenityKind, the
-    /// Amenity's number among those of its kind in the Phase and an AmenityRoll that names the
-    /// question.
+    /// Amenity, and at which end a piece of it is cut, keyed by the Phase, the Block's number among
+    /// those of the Phase, the AmenityKind, the Amenity's number among those of its kind in the
+    /// Phase and an AmenityRoll that names the question.
     PhaseAmenities = 12,
 };
 

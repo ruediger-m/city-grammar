@@ -46,7 +46,10 @@ using CityGrammar::Detail::DueAmenity;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::Lot;
+using CityGrammar::Detail::MissingAmenities;
+using CityGrammar::Detail::MissingAmenity;
 using CityGrammar::Detail::OpenLandKind;
+using CityGrammar::Detail::PhaseBlock;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RuleFile;
@@ -500,8 +503,11 @@ TEST(PhaseAmenities, PutsAMainStreetAmenityOnABlockOnAMainStreet) {
         const std::uint32_t district = PairDistrict(layout);
         const std::uint32_t a = BlockInColumn(layout, district, 0.0, 0).value_or(0);
         const std::uint32_t b = BlockInColumn(layout, district, 0.0, 1).value_or(0);
-        const double chanceA = ChancePoints(seed, a, AmenityKind::Square, 0);
-        const double chanceB = ChancePoints(seed, b, AmenityKind::Square, 0);
+        // The first Phase has no Blocks, so the index of a Block is its number in the second.
+        const double chanceA =
+            ChancePoints(seed, PhaseBlock{.mPhase = 1, .mNumber = a}, AmenityKind::Square, 0);
+        const double chanceB =
+            ChancePoints(seed, PhaseBlock{.mPhase = 1, .mNumber = b}, AmenityKind::Square, 0);
         AddPhaseAmenities(layout, 1, files, SettlementSettings{.mSeed = seed});
         const std::size_t expected = (60.0 + chanceA) < chanceB ? 0 : 1;
         EXPECT_EQ(ColumnsWith(layout, district, AmenityKind::Square),
@@ -573,6 +579,38 @@ TEST(PhaseAmenities, TakesABlockForALotWithALengthOnlyWhenItsFullSizeFits) {
         AddPhaseAmenities(layout, 1, files, SettlementSettings{.mSeed = 1});
         EXPECT_EQ(ColumnsWith(layout, PairDistrict(layout), AmenityKind::TownHall),
                   fits ? std::vector<std::size_t>{0} : std::vector<std::size_t>{});
+    }
+}
+
+TEST(PhaseAmenities, CutsNoPieceThatLeavesTheRestAStubOfASide) {
+    // A Block 140 m long whose north side bends down to the west a little east of where a piece 60
+    // m wide would end. The rest would keep the side from the cut to the bend, 2.8 or 3.1 m long:
+    // the shorter one is a stub, so every seed cuts the east end; with the longer one, some cut the
+    // west.
+    const std::vector<RuleFile> files = Files(R"(school = { where = "main_street", width = 60 })");
+    for (const auto& [bendM, westWorks] : {std::pair{62.3, false}, std::pair{62.5, true}}) {
+        SCOPED_TRACE(bendM);
+        std::size_t west = 0;
+        for (std::uint64_t seed = 0; seed < 12; ++seed) {
+            Layout layout = PairLayout({});
+            const std::uint32_t district = PairDistrict(layout);
+            const std::uint32_t a = BlockInColumn(layout, district, 0.0, 0).value_or(0);
+            const std::uint32_t b = BlockInColumn(layout, district, 0.0, 1).value_or(0);
+            const auto at = [](double east, double north) {
+                return AtM(kHalfStreetM + east, kHalfStreetM + north);
+            };
+            layout.mBlocks[a].mArea = Area(
+                {at(0.0, 0.0), at(140.0, 0.0), at(140.0, 84.0), at(bendM, 84.0), at(0.0, 40.0)});
+            layout.mBlocks[b].mAmenity = AmenityKind::Green;
+            AddPhaseAmenities(layout, 1, files, SettlementSettings{.mSeed = seed});
+            const auto school = std::ranges::find(
+                layout.mBlocks, std::optional<AmenityKind>(AmenityKind::School), &Block::mAmenity);
+            ASSERT_NE(school, layout.mBlocks.end());
+            const std::optional<GridPoint> centroid = CityGrammar::Detail::Centroid(school->mArea);
+            ASSERT_TRUE(centroid.has_value());
+            west += centroid->mEast < at(70.0, 0.0).mEast ? 1U : 0U;
+        }
+        EXPECT_EQ(west > 0, westWorks);
     }
 }
 
@@ -672,7 +710,108 @@ TEST(PhaseAmenities, MovesNoSquareAndNoChurchWhenTheSchoolsOnePerChanges) {
     }
 }
 
+TEST(PhaseAmenities, MovesNoSquareAndNoChurchOfTheNextPhaseWhenAnOlderOneHasMoreSchools) {
+    // Each piece that a school takes adds a Block to the Layout, so the Blocks of the second Phase
+    // come later in the list, but keep their places in their own Phase.
+    const auto twoPhases = [](double schoolOnePer, std::uint64_t seed) {
+        const std::vector<RuleFile> files =
+            Files(std::vformat(kTenementLines, std::make_format_args(schoolOnePer)));
+        Layout layout = BigGrid(schoolOnePer, seed);
+        layout.mPhases.push_back(
+            {.mEra = std::string(kGruenderzeit), .mRank = "big_city", .mMainBuildingsAsked = 1200});
+        const std::array<std::size_t, 2> mains = {1, 4};
+        AddGrid(layout, 2, "tenements", 5000.0, 0.0, 7, 5, mains);
+        AddPhaseAmenities(layout, 2, files, SettlementSettings{.mSeed = seed});
+        return layout;
+    };
+    for (std::uint64_t seed = 0; seed < 6; ++seed) {
+        SCOPED_TRACE(seed);
+        const Layout fewer = twoPhases(300.0, seed);
+        const Layout more = twoPhases(120.0, seed);
+        EXPECT_LT(fewer.mBlocks.size(), more.mBlocks.size());
+        // More squares than the first Phase has alone, so the second has some.
+        EXPECT_GT(AreasOf(fewer, AmenityKind::Square).size(),
+                  AreasOf(BigGrid(300.0, seed), AmenityKind::Square).size());
+        EXPECT_EQ(AreasOf(fewer, AmenityKind::Square), AreasOf(more, AmenityKind::Square));
+        EXPECT_EQ(AreasOf(fewer, AmenityKind::Church), AreasOf(more, AmenityKind::Church));
+    }
+}
+
+namespace {
+
+// A Phase of `asked` tenements after a planned town, a row of `columns` Blocks of 140 by 84 m and
+// land enough elsewhere that all of them can be cemeteries, laid out with `files`.
+Layout CemeteryRow(std::size_t columns, std::uint32_t asked, std::span<const RuleFile> files,
+                   std::uint64_t seed) {
+    Layout layout = PlannedTown();
+    AddPhase(layout, asked, "big_city", {});
+    AddGrid(layout, 1, "tenements", 0.0, 0.0, columns, 1);
+    layout.mDistricts.push_back({.mOutline = Area(RectangleM(5000.0, 0.0, 5900.0, 900.0)),
+                                 .mEra = std::string(kGruenderzeit),
+                                 .mDistrictKind = "tenements",
+                                 .mPhase = 1});
+    AddPhaseAmenities(layout, 1, files, SettlementSettings{.mSeed = seed});
+    return layout;
+}
+
+// How many Amenities `layout` lacks in Phase 1.
+std::ptrdiff_t MissingInPhaseOne(const Layout& layout, std::span<const RuleFile> files,
+                                 std::uint64_t seed) {
+    return std::ranges::count(MissingAmenities(layout, files, SettlementSettings{.mSeed = seed}),
+                              1U, &MissingAmenity::mPhase);
+}
+
+} // namespace
+
+TEST(PhaseAmenities, CountsTheBlocksThatOneCemeteryTakesAsOne) {
+    // 30,000 m² need three Blocks of 11,760 m². They lie 155 m apart, and the outer two 310 m, so
+    // all three are taken only when the middle one comes first.
+    const std::vector<RuleFile> files =
+        Files(R"(cemetery = { one_per = 1000, where = "main_street", area = 30000 })");
+    std::size_t ofThree = 0;
+    for (std::uint64_t seed = 0; seed < 30; ++seed) {
+        SCOPED_TRACE(seed);
+        Layout layout = CemeteryRow(3, 1000, files, seed);
+        const auto isCemetery = [](const Block& block) {
+            return block.mAmenity == AmenityKind::Cemetery;
+        };
+        const auto taken = std::ranges::count_if(layout.mBlocks, isCemetery);
+        ofThree += taken == 3 ? 1U : 0U;
+        // All but the first name it.
+        std::ptrdiff_t firsts = 0;
+        for (const Block& block : layout.mBlocks) {
+            if (!isCemetery(block)) {
+                EXPECT_FALSE(block.mPartOf.has_value());
+            } else if (block.mPartOf.has_value()) {
+                ASSERT_LT(*block.mPartOf, layout.mBlocks.size());
+                EXPECT_TRUE(isCemetery(layout.mBlocks[*block.mPartOf]));
+                EXPECT_FALSE(layout.mBlocks[*block.mPartOf].mPartOf.has_value());
+            } else {
+                ++firsts;
+            }
+        }
+        EXPECT_EQ(firsts, 1);
+        EXPECT_EQ(MissingInPhaseOne(layout, files, seed), 0);
+        // Two are due in all once as many Main Buildings come again, so one more.
+        AddPhase(layout, 1000, "big_city", kTenements);
+        EXPECT_EQ(DueIn(DueAmenities(layout, files, SettlementSettings{.mSeed = seed}), 2),
+                  (std::vector<std::string>{"cemetery x1"}));
+    }
+    EXPECT_GT(ofThree, 0U);
+}
+
+TEST(PhaseAmenities, CountsTwoCemeteriesSideBySideAsTwo) {
+    // Each needs one Block of 11,760 m², and there are only two, 155 m apart.
+    const std::vector<RuleFile> files =
+        Files(R"(cemetery = { one_per = 1000, where = "main_street", area = 11000 })");
+    const Layout layout = CemeteryRow(2, 2000, files, 1);
+    EXPECT_EQ(std::ranges::count(layout.mBlocks, std::optional<AmenityKind>(AmenityKind::Cemetery),
+                                 &Block::mAmenity),
+              2);
+    EXPECT_EQ(MissingInPhaseOne(layout, files, 1), 0);
+}
+
 TEST(PhaseAmenities, GivesTheSameLayoutOnEverySystem) {
     // Pinned: a change here means the Amenities of a later Phase moved, in every build alike.
-    EXPECT_EQ(CityGrammar::Detail::HashLayout(BigGrid(300.0, 11)), 8564784699119680975ULL);
+    EXPECT_EQ(CityGrammar::Detail::HashLayout(BigGrid(300.0, 11)), 12715203954045625547ULL);
 }

@@ -209,6 +209,15 @@ std::uint64_t HashLayout(const Layout& layout) noexcept {
     hasher.Add(layout.mTrees);
     hasher.Add(layout.mFootpaths);
     hasher.Add(layout.mWater);
+    // Last and only where there is one, so that a Layout without any keeps the hash it had before
+    // Block::mPartOf: every list above has its length, so nothing else reads as these words.
+    for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
+        if (const std::optional<std::uint32_t>& partOf = layout.mBlocks[i].mPartOf;
+            partOf.has_value()) {
+            hasher.Add(i);
+            hasher.Add(*partOf);
+        }
+    }
     return hasher.Finish();
 }
 

@@ -103,6 +103,7 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
         [](Layout& layout) { layout.mStreets[0].mCentreLine[1].mNorth += 1; },
         [](Layout& layout) { layout.mBlocks[0].mDistrict = 1; },
         [](Layout& layout) { layout.mBlocks[0].mAmenity = AmenityKind::MarketSquare; },
+        [](Layout& layout) { layout.mBlocks[0].mPartOf = 0; },
         [](Layout& layout) { layout.mLots[1].mBlock = 1; },
         [](Layout& layout) { layout.mLots[0].mPartner.reset(); },
         [](Layout& layout) { layout.mLots[0].mAmenity = AmenityKind::Green; },
