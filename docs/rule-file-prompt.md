@@ -1086,7 +1086,7 @@ town_lot     = { value = 8.7, min = 6, max = 14, step = 0.1, unit = "m", label =
 # ---------- Villages ----------
 [village]
 belongs = [ { when = "rank is village", share = 100 } ]
-main_buildings_per_100_m = 5.3   # a start value, to be tuned
+main_buildings_per_100_m = 2.75   # tuned on the list of 200 Settlements, for a village of 150
 
 [village.choices]
 form       = { per = "district", from = [
@@ -1267,7 +1267,7 @@ church = { where = "centre", width = [ { when = "phase.main_buildings >= 100", d
 # ---------- Old town centres ----------
 [grown_town]
 belongs = [ { when = "not rank is village", share = 50 } ]
-main_buildings_per_100_m = 11   # a start value, to be tuned
+main_buildings_per_100_m = 7.5   # tuned on the list of 200 Settlements, for a town of 130
 
 [grown_town.choices]
 use        = { per = "lot", from = [ { when = "street.main", do = "24%: wide | 76%: narrow" }, { do = "10%: wide | 90%: narrow" } ] }
@@ -1450,6 +1450,7 @@ town_hall     = { where = "square", width = 12, length = 12 }
 [planned_town]
 based_on = "grown_town"
 belongs = [ { when = "not rank is village", share = 50 } ]
+main_buildings_per_100_m = 8   # tuned on the list of 200 Settlements, for a town of 130
 
 [planned_town.streets]
 technique = "parallel_streets"
@@ -1481,6 +1482,7 @@ market_square = { at_most = 1, where = "centre", area = 1435 }
 [green_village]
 based_on = "village"
 belongs = []   # or it would take over the shares of village
+main_buildings_per_100_m = 3.1   # tuned on the list of 200 Settlements, for a village of 20
 
 [green_village.choices]
 form = { per = "district", from = "100%: green" }
