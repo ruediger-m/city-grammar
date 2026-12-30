@@ -297,6 +297,21 @@ TEST(AmenityLand, LeavesALayoutWithoutMistakes) {
     ExpectNoMistakes(turned);
 }
 
+TEST(AmenityLand, RunsTheFootpathOfAParkToTheCornersOnItsLine) {
+    // A park of six corners, whose line through the centroid (50, 20) along its longest edge runs
+    // through its corners (-20, 20) and (120, 20): each is one crossing, decided exactly.
+    Layout layout = AmenityBlocks();
+    layout.mBlocks.resize(kPark + 1);
+    layout.mBlocks[kPark].mArea = {
+        Ring{AtM(0, 0), AtM(100, 0), AtM(120, 20), AtM(100, 40), AtM(0, 40), AtM(-20, 20)}};
+    layout.mBlocks[kSquare].mAmenity.reset();
+    FurnishAmenityLand(layout, 0, kSeed);
+    ASSERT_EQ(layout.mFootpaths.size(), 1U);
+    Path line = layout.mFootpaths[0].mCentreLine;
+    std::ranges::sort(line, {}, &GridPoint::mEast);
+    EXPECT_EQ(line, (Path{AtM(-20, 20), AtM(120, 20)}));
+}
+
 TEST(AmenityLand, RunsTheFootpathOfATurnedParkAlongItsLongestEdge) {
     Layout layout = HandMadeLots::Turned(AmenityBlocks(), 4.0, 3.0, 5.0);
     layout.mFootprints.clear();

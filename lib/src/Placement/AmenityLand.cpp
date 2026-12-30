@@ -3,6 +3,7 @@
 #include "Basics/Assert.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Growth/Directions.hpp"
 #include "Growth/PieceStreets.hpp"
@@ -33,29 +34,31 @@ PointM PointOf(const Direction& direction, double alongM, double asideM) {
             .mNorthM = (alongM * direction.mNorth) + (asideM * left.mNorth)};
 }
 
-// Where the line through `through` along `direction` first and last crosses `ring`, in metres
-// along `direction`, or std::nullopt when it misses it.
-std::optional<Extent> CrossingsOf(std::span<const PointM> ring, const PointM& through,
+// Where the line through `through` along `edge`, the difference of two grid points, first and
+// last crosses `ring`, in metres along `direction`, the direction of `edge`; or std::nullopt when
+// it misses it. On which side of the line each corner lies is decided exactly (ADR 0001): `edge`
+// and each corner's offset from `through` are within ±2^31, so each product is within 2^62 and
+// their difference exact in Int128. Only where an edge crosses it is worked out in metres.
+std::optional<Extent> CrossingsOf(const Ring& ring, const GridPoint& through, const GridPoint& edge,
                                   const Direction& direction) {
-    const Direction left = LeftOf(direction);
+    const auto aside = [&](const GridPoint& point) {
+        return Multiply(edge.mEast, point.mNorth - through.mNorth) -
+               Multiply(edge.mNorth, point.mEast - through.mEast);
+    };
     std::optional<Extent> found;
     for (std::size_t i = 0; i < ring.size(); ++i) {
-        const PointM& from = ring[i];
-        const PointM& to = ring[(i + 1) % ring.size()];
-        const PointM fromRelative{.mEastM = from.mEastM - through.mEastM,
-                                  .mNorthM = from.mNorthM - through.mNorthM};
-        const PointM toRelative{.mEastM = to.mEastM - through.mEastM,
-                                .mNorthM = to.mNorthM - through.mNorthM};
-        const double fromAside = Along(fromRelative, left);
-        const double toAside = Along(toRelative, left);
+        const GridPoint& from = ring[i];
+        const GridPoint& to = ring[(i + 1) % ring.size()];
+        const Int128 fromAside = aside(from);
+        const Int128 toAside = aside(to);
         // Each edge counts with its start but not its end, so a corner on the line counts once.
-        if ((fromAside > 0.0) == (toAside > 0.0)) {
+        if ((fromAside.Sign() > 0) == (toAside.Sign() > 0)) {
             continue;
         }
-        const double share = fromAside / (fromAside - toAside);
-        const double fromAlong = Along(fromRelative, direction);
-        const double atM = Along(through, direction) + fromAlong +
-                           (share * (Along(toRelative, direction) - fromAlong));
+        // The signs differ, so the difference isn't 0.
+        const double share = ToDouble(fromAside) / ToDouble(fromAside - toAside);
+        const double fromAlongM = Along(ToMetres(from), direction);
+        const double atM = fromAlongM + (share * (Along(ToMetres(to), direction) - fromAlongM));
         found = found.has_value() ? Extent{.mLeastM = std::min(found->mLeastM, atM),
                                            .mLargestM = std::max(found->mLargestM, atM)}
                                   : Extent{.mLeastM = atM, .mLargestM = atM};
@@ -73,8 +76,13 @@ public:
           mPlanter(seed, site, block, obstacles), mFootpathsBefore(layout.mFootpaths) {
         const Ring& outer = mArea.front();
         const std::size_t longest = LongestEdge(outer);
-        mLongest = DirectionFrom(mOuter[longest], mOuter[(longest + 1) % mOuter.size()]);
-        mCentre = ToMetres(Centroid(mArea).value_or(outer.front()));
+        const GridPoint& longestFrom = outer[longest];
+        const GridPoint& longestTo = outer[(longest + 1) % outer.size()];
+        mLongestEdge = {.mEast = longestTo.mEast - longestFrom.mEast,
+                        .mNorth = longestTo.mNorth - longestFrom.mNorth};
+        mLongest = DirectionFrom(ToMetres(longestFrom), ToMetres(longestTo));
+        mCentroid = Centroid(mArea).value_or(outer.front());
+        mCentre = ToMetres(mCentroid);
     }
 
     // Adds a footpath through the centroid along `direction`, from `fromM` to `toM` along it.
@@ -147,8 +155,13 @@ public:
     }
 
     [[nodiscard]] const Direction& Longest() const { return mLongest; }
-    [[nodiscard]] const PointM& Centre() const { return mCentre; }
     [[nodiscard]] std::span<const PointM> Outer() const { return mOuter; }
+
+    // Where the line through the centroid along the longest edge first and last crosses the
+    // Block's outer ring, in metres along Longest(), or std::nullopt when it misses it.
+    [[nodiscard]] std::optional<Extent> LongestLineCrossings() const {
+        return CrossingsOf(mArea.front(), mCentroid, mLongestEdge, mLongest);
+    }
     [[nodiscard]] double AreaSquareM() const {
         return TwiceAreaToSquareMetres(TwiceSignedArea(mArea));
     }
@@ -192,7 +205,9 @@ private:
     std::vector<PointM> mOuter;
     TreePlanter mPlanter;
     std::span<const Footpath> mFootpathsBefore;
+    GridPoint mLongestEdge;
     Direction mLongest;
+    GridPoint mCentroid;
     PointM mCentre;
     std::vector<Tree> mTrees;
     std::vector<Footpath> mFootpaths;
@@ -204,8 +219,7 @@ void FurnishSquare(AmenityBlock& block) {
 }
 
 void FurnishPark(AmenityBlock& block) {
-    const std::optional<Extent> crossings =
-        CrossingsOf(block.Outer(), block.Centre(), block.Longest());
+    const std::optional<Extent> crossings = block.LongestLineCrossings();
     if (crossings.has_value()) {
         block.AddFootpath(block.Longest(), crossings->mLeastM, crossings->mLargestM);
     }
