@@ -433,6 +433,25 @@ inline std::vector<OutlineEdge> EdgesOf(const std::vector<MeshChecks::GroundPoin
     return edges;
 }
 
+/// The point `times` times `b` on from `a`, seen from above.
+inline MeshChecks::GroundPoint PlusTimes(const MeshChecks::GroundPoint& a,
+                                         const MeshChecks::GroundPoint& b, double times) {
+    return {.mEast = a.mEast + (times * b.mEast), .mNorth = a.mNorth + (times * b.mNorth)};
+}
+
+/// The dot product of `a` and `b`, seen from above.
+inline double DotOf(const MeshChecks::GroundPoint& a, const MeshChecks::GroundPoint& b) {
+    return (a.mEast * b.mEast) + (a.mNorth * b.mNorth);
+}
+
+/// Whether `point` lies outside every one of `outlines`.
+inline bool OutsideAll(const std::vector<std::vector<MeshChecks::GroundPoint>>& outlines,
+                       const MeshChecks::GroundPoint& point) {
+    return std::ranges::none_of(outlines, [&](const std::vector<MeshChecks::GroundPoint>& outline) {
+        return MeshChecks::Inside(outline, point);
+    });
+}
+
 /// What is wrong with the corners of the eaves of `object`, or nothing.
 ///
 /// It looks at the corners where a Footprint of the object has one edge or more in a row, each
@@ -448,19 +467,9 @@ inline std::string CornerFaultOf(const Layout& layout, const BuildingObject& obj
                                  std::size_t& checked) {
     using MeshChecks::GroundPoint;
     const TopView view = TopViewOf(object);
-    const auto plus = [](const GroundPoint& a, const GroundPoint& b, double times) {
-        return GroundPoint{.mEast = a.mEast + (times * b.mEast),
-                           .mNorth = a.mNorth + (times * b.mNorth)};
-    };
-    const auto dot = [](const GroundPoint& a, const GroundPoint& b) {
-        return (a.mEast * b.mEast) + (a.mNorth * b.mNorth);
-    };
     const std::vector<std::vector<GroundPoint>> outlines = OutlinesOf(layout, object);
     const auto eavesAt = [&](const GroundPoint& point) {
-        return view.Covers(point) &&
-               std::ranges::none_of(outlines, [&](const std::vector<GroundPoint>& outline) {
-                   return MeshChecks::Inside(outline, point);
-               });
+        return view.Covers(point) && OutsideAll(outlines, point);
     };
     for (std::size_t index = 0; index < outlines.size(); ++index) {
         const CityGrammar::Detail::Footprint& footprint =
@@ -484,7 +493,7 @@ inline std::string CornerFaultOf(const Layout& layout, const BuildingObject& obj
             const OutlineEdge& before = edges[last];
             const OutlineEdge& after = edges[next];
             if (before.mLengthM < kCornerBackM || after.mLengthM < kCornerBackM ||
-                std::abs(dot(before.mAlong, after.mAlong)) > kCornerMostCos) {
+                std::abs(DotOf(before.mAlong, after.mAlong)) > kCornerMostCos) {
                 continue;
             }
             // The point `beforeM` out of the line of `before` and `afterM` out of that of `after`.
@@ -492,8 +501,8 @@ inline std::string CornerFaultOf(const Layout& layout, const BuildingObject& obj
                 (before.mOut.mEast * after.mOut.mNorth) - (before.mOut.mNorth * after.mOut.mEast);
             const auto outOfBoth = [&](double beforeM, double afterM) {
                 const double fromStartM =
-                    afterM - dot(after.mOut, plus(before.mStart, after.mStart, -1.0));
-                return plus(
+                    afterM - DotOf(after.mOut, PlusTimes(before.mStart, after.mStart, -1.0));
+                return PlusTimes(
                     before.mStart,
                     {.mEast =
                          ((beforeM * after.mOut.mNorth) - (fromStartM * before.mOut.mNorth)) / turn,
@@ -502,9 +511,10 @@ inline std::string CornerFaultOf(const Layout& layout, const BuildingObject& obj
                     1.0);
             };
             const GroundPoint corner = outOfBoth(0.0, 0.0);
-            if (!eavesAt(
-                    plus(plus(corner, before.mAlong, -kCornerBackM), before.mOut, kCornerOutM)) ||
-                !eavesAt(plus(plus(corner, after.mAlong, kCornerBackM), after.mOut, kCornerOutM))) {
+            if (!eavesAt(PlusTimes(PlusTimes(corner, before.mAlong, -kCornerBackM), before.mOut,
+                                   kCornerOutM)) ||
+                !eavesAt(PlusTimes(PlusTimes(corner, after.mAlong, kCornerBackM), after.mOut,
+                                   kCornerOutM))) {
                 continue;
             }
             ++checked;
@@ -599,13 +609,6 @@ inline std::optional<MeshChecks::GroundPoint>
 OuterMiddleOf(const OutlineEdge& before, double beforeM, const OutlineEdge& on, double widthM,
               const OutlineEdge& after, double afterM, const std::array<bool, 2>& goOn) {
     using MeshChecks::GroundPoint;
-    const auto dot = [](const GroundPoint& a, const GroundPoint& b) {
-        return (a.mEast * b.mEast) + (a.mNorth * b.mNorth);
-    };
-    const auto plus = [](const GroundPoint& a, const GroundPoint& b, double times) {
-        return GroundPoint{.mEast = a.mEast + (times * b.mEast),
-                           .mNorth = a.mNorth + (times * b.mNorth)};
-    };
     // Where the outer line of the strip on `on` ends at `corner`, between `first` and `second`, one
     // of which is `on`: the first with `ownIsFirst`.
     const auto end = [&](const OutlineEdge& first, double firstM, const OutlineEdge& second,
@@ -614,7 +617,7 @@ OuterMiddleOf(const OutlineEdge& before, double beforeM, const OutlineEdge& on, 
             (first.mOut.mEast * second.mOut.mNorth) - (first.mOut.mNorth * second.mOut.mEast);
         const double mostM = CityGrammar::Detail::kMostMitreReach * std::max(firstM, secondM);
         if (!goesOn && turn != 0.0) {
-            const GroundPoint mitre = plus(
+            const GroundPoint mitre = PlusTimes(
                 corner,
                 {.mEast = ((firstM * second.mOut.mNorth) - (secondM * first.mOut.mNorth)) / turn,
                  .mNorth = ((first.mOut.mEast * secondM) - (second.mOut.mEast * firstM)) / turn},
@@ -625,21 +628,59 @@ OuterMiddleOf(const OutlineEdge& before, double beforeM, const OutlineEdge& on, 
         }
         const GroundPoint& out = ownIsFirst ? first.mOut : second.mOut;
         const double otherM = ownIsFirst ? secondM : firstM;
-        const GroundPoint half = plus(first.mOut, second.mOut, 1.0);
+        const GroundPoint half = PlusTimes(first.mOut, second.mOut, 1.0);
         const double length = std::hypot(half.mEast, half.mNorth);
-        const double share = length > 0.0 ? dot(half, out) / length : 0.0;
+        const double share = length > 0.0 ? DotOf(half, out) / length : 0.0;
         if (!(otherM > 0.0) || !(share * CityGrammar::Detail::kMostMitreReach >= 1.0)) {
-            return plus(corner, out, widthM);
+            return PlusTimes(corner, out, widthM);
         }
-        return plus(corner, half, widthM / share / length);
+        return PlusTimes(corner, half, widthM / share / length);
     };
     const GroundPoint start = end(before, beforeM, on, widthM, on.mStart, false, goOn[0]);
     const GroundPoint finish =
-        end(on, widthM, after, afterM, plus(on.mStart, on.mAlong, on.mLengthM), true, goOn[1]);
-    if (!(dot(plus(finish, start, -1.0), on.mAlong) > 0.0)) {
+        end(on, widthM, after, afterM, PlusTimes(on.mStart, on.mAlong, on.mLengthM), true, goOn[1]);
+    if (!(DotOf(PlusTimes(finish, start, -1.0), on.mAlong) > 0.0)) {
         return std::nullopt;
     }
-    return plus(start, plus(finish, start, -1.0), 0.5);
+    return PlusTimes(start, PlusTimes(finish, start, -1.0), 0.5);
+}
+
+/// The point `outM` out of the middle of `edge`, or inside it where that is negative.
+inline MeshChecks::GroundPoint OutOfMiddle(const OutlineEdge& edge, double outM) {
+    return PlusTimes(PlusTimes(edge.mStart, edge.mAlong, edge.mLengthM / 2.0), edge.mOut, outM);
+}
+
+/// The colours of the roof of `object`, an index in Colours() each, whose Footprints have the
+/// outlines `outlines`: those of the parts that, seen from above, cover the middle of an edge that
+/// a slope stands on (EdgeRoofsOf), kEdgeInM inside it.
+inline std::vector<std::size_t>
+RoofColoursOf(const Layout& layout, const BuildingObject& object,
+              const std::vector<std::vector<MeshChecks::GroundPoint>>& outlines) {
+    // Just inside the middle of each edge that a slope stands on.
+    std::vector<MeshChecks::GroundPoint> insides;
+    for (std::size_t index = 0; index < outlines.size(); ++index) {
+        const EdgeRoofs roofs = EdgeRoofsOf(layout.mFootprints[object.mFootprints[index]]);
+        const std::vector<OutlineEdge> edges = EdgesOf(outlines[index]);
+        for (std::size_t edge = 0; edge < edges.size(); ++edge) {
+            if (roofs.mSlope[edge]) {
+                insides.push_back(OutOfMiddle(edges[edge], -kEdgeInM));
+            }
+        }
+    }
+    std::vector<std::size_t> colours;
+    for (const CityGrammar::Detail::FacadePart& part : object.mMesh.mParts) {
+        if (std::ranges::find(colours, part.mColour) != colours.end()) {
+            continue;
+        }
+        const std::array<std::size_t, 1> colour{part.mColour};
+        const TopView view = TopViewOf(object, colour);
+        if (std::ranges::any_of(insides, [&](const MeshChecks::GroundPoint& inside) {
+                return view.Covers(inside);
+            })) {
+            colours.push_back(part.mColour);
+        }
+    }
+    return colours;
 }
 
 /// What is wrong with the eaves along the short edges of `object`, or nothing.
@@ -665,39 +706,13 @@ inline std::string EdgeFaultOf(const Layout& layout, const BuildingObject& objec
                                std::size_t& checked) {
     using MeshChecks::GroundPoint;
     const std::vector<std::vector<GroundPoint>> outlines = OutlinesOf(layout, object);
-    // The colours of the roof: those of the parts that cover the middle of an edge just inside it,
-    // where a slope stands on that edge.
-    std::vector<std::size_t> roofColours;
-    for (std::size_t index = 0; index < outlines.size(); ++index) {
-        const EdgeRoofs roofs = EdgeRoofsOf(layout.mFootprints[object.mFootprints[index]]);
-        const std::vector<OutlineEdge> edges = EdgesOf(outlines[index]);
-        for (const CityGrammar::Detail::FacadePart& part : object.mMesh.mParts) {
-            const std::size_t colour = part.mColour;
-            const std::array<std::size_t, 1> one{colour};
-            const TopView partView = TopViewOf(object, one);
-            for (std::size_t edge = 0; edge < edges.size(); ++edge) {
-                const OutlineEdge& on = edges[edge];
-                const double halfM = on.mLengthM / 2.0;
-                const GroundPoint inside{.mEast = on.mStart.mEast + (halfM * on.mAlong.mEast) -
-                                                  (kEdgeInM * on.mOut.mEast),
-                                         .mNorth = on.mStart.mNorth + (halfM * on.mAlong.mNorth) -
-                                                   (kEdgeInM * on.mOut.mNorth)};
-                if (roofs.mSlope[edge] &&
-                    std::ranges::find(roofColours, colour) == roofColours.end() &&
-                    partView.Covers(inside)) {
-                    roofColours.push_back(colour);
-                }
-            }
-        }
-    }
+    const std::vector<std::size_t> roofColours = RoofColoursOf(layout, object, outlines);
     if (roofColours.empty()) {
         return "";
     }
     const TopView view = TopViewOf(object, roofColours);
     const auto outside = [&](const GroundPoint& point) {
-        return std::ranges::none_of(outlines, [&](const std::vector<GroundPoint>& outline) {
-            return MeshChecks::Inside(outline, point);
-        });
+        return OutsideAll(outlines, point);
     };
     for (std::size_t index = 0; index < outlines.size(); ++index) {
         const CityGrammar::Detail::Footprint& footprint =
@@ -711,13 +726,8 @@ inline std::string EdgeFaultOf(const Layout& layout, const BuildingObject& objec
             continue;
         }
         const EdgeRoofs roofs = EdgeRoofsOf(footprint);
-        // The point `outM` out of the middle of edge `edge`.
         const auto outOfMiddle = [&](std::size_t edge, double outM) {
-            const OutlineEdge& on = edges[edge];
-            const double halfM = on.mLengthM / 2.0;
-            return GroundPoint{
-                .mEast = on.mStart.mEast + (halfM * on.mAlong.mEast) + (outM * on.mOut.mEast),
-                .mNorth = on.mStart.mNorth + (halfM * on.mAlong.mNorth) + (outM * on.mOut.mNorth)};
+            return OutOfMiddle(edges[edge], outM);
         };
         // How far the mesh reaches out of the middle of each edge, and whether it is long.
         std::vector<double> reachesM(count, 0.0);
