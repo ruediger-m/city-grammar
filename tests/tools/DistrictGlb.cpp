@@ -15,7 +15,6 @@
 //     out/build/linux/tests/city-grammar-district-glb district.glb villas pictures /tmp/villas
 
 #include "Export/Glb.hpp"
-#include "Facades/Facade.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Ground/FlatArea.hpp"
@@ -23,29 +22,23 @@
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Objects/BuildingObjects.hpp"
-#include "Rules/Colours.hpp"
-#include "Rules/RuleFile.hpp"
 #include "tools/FacadeTools.hpp"
-#include "unit/Objects/WholeDistricts.hpp"
+#include "tools/LayoutTools.hpp"
 
 #include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Log.hpp>
 #include <CityGrammar/Plan.hpp>
-#include <CityGrammar/Result.hpp>
 
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <chrono>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <limits>
 #include <optional>
-#include <span>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -55,25 +48,18 @@
 namespace {
 
 using CityGrammar::Detail::BuildingObject;
-using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::GlbMesh;
 using CityGrammar::Detail::GlbScene;
 using CityGrammar::Detail::GridPoint;
-using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LevelOfDetail;
 using CityGrammar::Detail::Rings;
-using CityGrammar::Detail::RuleFile;
 using FacadeTools::Camera;
 using FacadeTools::Space;
+using LayoutTools::LayoutToShow;
 
 constexpr std::string_view kProgram = "city-grammar-district-glb";
 constexpr std::string_view kDefaultKind = "tenements";
-constexpr std::uint64_t kNet = 1;
-// The pixels along the longer side of each picture.
-constexpr std::int32_t kPicturePx = 3200;
-// How high a person's eyes are, in metres.
-constexpr double kEyesM = 1.6;
 // How far below the buildings the streets and the Blocks lie, in metres, so that they don't flicker
 // where they meet.
 constexpr double kStreetsDownM = 0.06;
@@ -107,56 +93,6 @@ public:
 private:
     std::size_t mSimplerRoofs = 0;
 };
-
-// The District Kind's District, built, with its file.
-struct District {
-    RuleFile mFile;
-    Layout mLayout;
-};
-
-District Build(std::string_view kind, CityGrammar::Executor* executor) {
-    const std::optional<std::string_view> era = WholeDistricts::EraOf(kind);
-    if (!era.has_value()) {
-        throw std::runtime_error("no District Kind `" + std::string(kind) + "` is shown");
-    }
-    std::optional<RuleFile> file = WholeDistricts::ShippedFile(*era);
-    if (!file.has_value()) {
-        throw std::runtime_error("no Rule File ships for the Era " + std::string(*era));
-    }
-    std::optional<Layout> layout = WholeDistricts::Built(kind, kNet, *file, executor);
-    if (!layout.has_value()) {
-        throw std::runtime_error("the District can't be built");
-    }
-    return {.mFile = std::move(*file), .mLayout = std::move(*layout)};
-}
-
-std::vector<BuildingObject> Objects(const District& district, LevelOfDetail detail,
-                                    CityGrammar::Executor* executor,
-                                    CityGrammar::LogSink* sink = nullptr) {
-    const CityGrammar::Detail::BuildingObjectsSettings settings{
-        .mFiles = std::span(&district.mFile, 1),
-        .mSeed = WholeDistricts::kSeed,
-        .mRegion = CityGrammar::Region::North,
-        .mDetail = detail};
-    CityGrammar::Result<std::vector<BuildingObject>> objects =
-        CityGrammar::Detail::MakeBuildingObjects(district.mLayout, settings, executor, sink);
-    if (!objects.has_value()) {
-        throw std::runtime_error("the buildings can't be made: " + objects.error().mMessage);
-    }
-    return std::move(objects).value();
-}
-
-// A point of the ground in metres, x to the east, y up and z to the south.
-Space SpaceOf(const GridPoint& point, double upM) {
-    return {GuToMetres(point.mEast), upM, -GuToMetres(point.mNorth)};
-}
-
-std::array<float, 3> NormalInPlace(const BuildingObject& object,
-                                   const std::array<float, 3>& normal) {
-    const Space turned = WholeDistricts::InPlace(object, normal, true);
-    return {static_cast<float>(turned[0]), static_cast<float>(turned[1]),
-            static_cast<float>(turned[2])};
-}
 
 // The ground: one mesh for the streets and one for the Blocks, measured from the grid's origin,
 // with `material` and the next one.
@@ -225,25 +161,7 @@ GlbScene SceneOf(std::string_view kind, const Layout& layout,
             {.mName = mesh.mName, .mMesh = scene.mMeshes.size(), .mParent = std::size_t{0}});
         scene.mMeshes.push_back(std::move(mesh));
     }
-    for (const BuildingObject& object : objects) {
-        if (object.mMesh.mTriangles.empty()) {
-            continue;
-        }
-        const std::string name = "building " + std::to_string(object.mFootprints.front());
-        const Space zero = SpaceOf(object.mZero, 0.0);
-        scene.mObjects.push_back(
-            {.mName = name,
-             .mMesh = scene.mMeshes.size(),
-             .mParent = std::size_t{0},
-             .mPositionM = {zero[0], 0.0, zero[2]},
-             .mFacing =
-                 CityGrammar::Detail::GlbFacing{.mEast = static_cast<double>(object.mFacing.mEast),
-                                                .mNorth =
-                                                    static_cast<double>(object.mFacing.mNorth)},
-             .mExtras = {{.mName = "footprints",
-                          .mValue = static_cast<std::int64_t>(object.mFootprints.size())}}});
-        scene.mMeshes.push_back(FacadeTools::GlbMeshOf(name, object.mMesh));
-    }
+    LayoutTools::AddBuildings(scene, objects, GridPoint{});
     return scene;
 }
 
@@ -263,23 +181,7 @@ std::vector<FacadeTools::Seen> SeenFrom(const Camera& camera, const Layout& layo
             FacadeTools::SeeFrom(camera, corners, mesh.mPoints[triangle[0]].mNormal, colour, seen);
         }
     }
-    for (const BuildingObject& object : objects) {
-        const FacadeMesh& mesh = object.mMesh;
-        for (const CityGrammar::Detail::FacadePart& part : mesh.mParts) {
-            for (std::size_t t = part.mFirstTriangle; t < part.mFirstTriangle + part.mTriangleCount;
-                 ++t) {
-                const auto& triangle = mesh.mTriangles[t];
-                std::array<Space, 3> corners{};
-                for (std::size_t k = 0; k < 3; ++k) {
-                    corners.at(k) =
-                        WholeDistricts::InPlace(object, mesh.mPoints[triangle.at(k)].mPosition);
-                }
-                FacadeTools::SeeFrom(camera, corners,
-                                     NormalInPlace(object, mesh.mPoints[triangle[0]].mNormal),
-                                     CityGrammar::Detail::Colours()[part.mColour].mRgb, seen);
-            }
-        }
-    }
+    LayoutTools::SeeBuildings(camera, objects, GridPoint{}, seen);
     return seen;
 }
 
@@ -300,67 +202,22 @@ CityGrammar::PlanImage PictureOf(const std::vector<FacadeTools::Seen>& seen, dou
     const double margin = marginShare * std::max(right - left, top - bottom);
     return FacadeTools::DrawSeen(seen, left - margin, bottom - margin,
                                  right - left + (2.0 * margin), top - bottom + (2.0 * margin),
-                                 kPicturePx);
-}
-
-// The middle of the District's outline, on the ground.
-Space MiddleOf(const Layout& layout) {
-    std::int64_t west = std::numeric_limits<std::int64_t>::max();
-    std::int64_t east = std::numeric_limits<std::int64_t>::min();
-    std::int64_t south = west;
-    std::int64_t north = east;
-    for (const GridPoint& point : layout.mDistricts.at(0).mOutline.at(0)) {
-        west = std::min(west, point.mEast);
-        east = std::max(east, point.mEast);
-        south = std::min(south, point.mNorth);
-        north = std::max(north, point.mNorth);
-    }
-    return SpaceOf({.mEast = west + ((east - west) / 2), .mNorth = south + ((north - south) / 2)},
-                   0.0);
+                                 LayoutTools::kPicturePx);
 }
 
 // From the south-west, high above the District, looking down at it at an angle.
 CityGrammar::PlanImage FromAbove(const Layout& layout, const std::vector<BuildingObject>& objects) {
-    const Space middle = MiddleOf(layout);
     const Camera camera =
-        FacadeTools::LookingAt({middle[0] - 400.0, 420.0, middle[2] + 400.0}, middle, false);
+        LayoutTools::FromAbove(LayoutTools::MiddleOf(layout, GridPoint{}), 400.0, 420.0);
     return PictureOf(SeenFrom(camera, layout, objects), 0.02);
 }
 
-// From the middle of the street nearest the middle of the District, at the height of a person's
-// eyes, looking along it. The picture shows what lies within a quarter turn ahead, wider than high.
+// From the street nearest the middle of the District, at the height of a person's eyes.
 CityGrammar::PlanImage FromStreet(const Layout& layout,
                                   const std::vector<BuildingObject>& objects) {
-    const Space middle = MiddleOf(layout);
-    const GridPoint centre{.mEast = CityGrammar::Detail::MetresToGu(middle[0]),
-                           .mNorth = CityGrammar::Detail::MetresToGu(-middle[2])};
-    const std::optional<std::size_t> street =
-        CityGrammar::Detail::NearestStreet(layout.mStreets, centre);
-    if (!street.has_value()) {
-        throw std::runtime_error("the District has no street");
-    }
-    const CityGrammar::Detail::Path& line = layout.mStreets[*street].mCentreLine;
-    // The segment whose middle lies nearest the middle of the District.
-    std::size_t nearest = 0;
-    double nearestM = std::numeric_limits<double>::infinity();
-    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
-        const Space from = SpaceOf(line[i], kEyesM);
-        const Space to = SpaceOf(line[i + 1], kEyesM);
-        const double east = ((from[0] + to[0]) / 2.0) - middle[0];
-        const double south = ((from[2] + to[2]) / 2.0) - middle[2];
-        const double distanceM = std::sqrt((east * east) + (south * south));
-        if (distanceM < nearestM) {
-            nearest = i;
-            nearestM = distanceM;
-        }
-    }
-    const Space from = SpaceOf(line[nearest], kEyesM);
-    const Space to = SpaceOf(line[nearest + 1], kEyesM);
-    const Space eye{(3.0 * from[0] + to[0]) / 4.0, kEyesM, (3.0 * from[2] + to[2]) / 4.0};
-    const Camera camera = FacadeTools::LookingAt(eye, {to[0], kEyesM + 2.0, to[2]}, true);
-    const std::vector<FacadeTools::Seen> seen = SeenFrom(camera, layout, objects);
-    // A quarter turn wide: tan 45° = 1 to either side, and half as high.
-    return FacadeTools::DrawSeen(seen, -1.0, -0.35, 2.0, 1.0, kPicturePx);
+    const Camera camera =
+        LayoutTools::FromStreet(layout, GridPoint{}, LayoutTools::MiddleOf(layout, GridPoint{}));
+    return LayoutTools::StreetPicture(SeenFrom(camera, layout, objects));
 }
 
 std::size_t TrianglesOf(const std::vector<BuildingObject>& objects) {
@@ -373,7 +230,7 @@ std::size_t TrianglesOf(const std::vector<BuildingObject>& objects) {
 
 // Says for each level how many objects and triangles the District has, how long they take on 1 and
 // on 8 threads, and how many roofs were simpler.
-void Stats(const District& district) {
+void Stats(const LayoutToShow& district) {
     for (const auto& [detail, name] :
          {std::pair{LevelOfDetail::Full, "full"}, std::pair{LevelOfDetail::Simpler, "simpler"},
           std::pair{LevelOfDetail::WallsAndRoofs, "walls_and_roofs"}}) {
@@ -384,7 +241,8 @@ void Stats(const District& district) {
         for (std::size_t i = 0; i < 2; ++i) {
             CityGrammar::ThreadPool pool(i == 0 ? 1 : 8);
             const auto start = std::chrono::steady_clock::now();
-            const std::vector<BuildingObject> made = Objects(district, detail, &pool, &sink);
+            const std::vector<BuildingObject> made =
+                LayoutTools::BuildingsOf(district, detail, &pool, &sink);
             const auto end = std::chrono::steady_clock::now();
             milliseconds.at(i) =
                 std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
@@ -404,8 +262,9 @@ int Run(const std::vector<std::string>& arguments) {
         kind = arguments[next++];
     }
     CityGrammar::ThreadPool pool(8);
-    const District district = Build(kind, &pool);
-    const std::vector<BuildingObject> objects = Objects(district, LevelOfDetail::Full, &pool);
+    const LayoutToShow district = LayoutTools::NetToShow(kind, &pool);
+    const std::vector<BuildingObject> objects =
+        LayoutTools::BuildingsOf(district, LevelOfDetail::Full, &pool);
     const GlbScene scene = SceneOf(kind, district.mLayout, objects);
     const std::size_t triangles = FacadeTools::WriteGlb(scene, arguments[1]);
     std::cout << "Wrote " << objects.size() << " buildings of "

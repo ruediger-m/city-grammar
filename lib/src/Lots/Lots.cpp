@@ -2302,9 +2302,8 @@ Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& fil
         return Unexpected(Mistake(std::format("District {} is of the Era {}, not of the Era {}",
                                               district, theDistrict.mEra, file.mEra)));
     }
-    const auto kind =
-        std::ranges::find(file.mDistrictKinds, theDistrict.mDistrictKind, &DistrictKind::mName);
-    if (kind == file.mDistrictKinds.end()) {
+    const DistrictKind* kind = DistrictKindNamed(file, theDistrict.mDistrictKind);
+    if (kind == nullptr) {
         return Unexpected(Mistake(
             std::format("District {} is of the District Kind {}, which the Rule File of the Era "
                         "{} lacks",
@@ -2336,7 +2335,7 @@ Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& fil
     }
     const BoundedRings nearReach(*reach);
 
-    const auto kindIndex = static_cast<std::size_t>(kind - file.mDistrictKinds.begin());
+    const auto kindIndex = DistrictKindIndex(file, *kind);
     std::vector<std::optional<BlockCutter>> cutters(blocks.size());
     std::vector<std::optional<BlockLots>> results(blocks.size());
     std::vector<std::optional<Error>> mistakes(blocks.size());

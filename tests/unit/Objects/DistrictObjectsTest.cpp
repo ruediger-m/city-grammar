@@ -57,14 +57,17 @@ constexpr double kMostReachM = std::max(CityGrammar::Detail::kMostMitreReach * k
 
 // Checks nets 1 to 5 as Districts of `kind`: every Footprint is in exactly one object, the Main
 // Building first, or alone when it belongs to none; in every level, each building has only good
-// triangles and reaches at most kMostReachM from its outline; in the level WallsAndRoofs each is
-// closed from outside, and its walls stand on its outline to 1 cm once its zero point and turn are
-// taken back.
-void CheckNets(std::string_view kind) {
+// triangles and reaches at most kMostReachM from its outline; in the levels Full and Simpler the
+// eaves have no hole at a corner with edges of a grid unit or two, as CornerFaultOf checks, at
+// `leastCorners` such corners or more in all: the District Kinds that give none have none; in the
+// level WallsAndRoofs each is closed from outside, and its walls stand on its outline to 1 cm once
+// its zero point and turn are taken back.
+void CheckNets(std::string_view kind, std::size_t leastCorners = 0) {
     const std::optional<RuleFile> file = FileOf(kind);
     ASSERT_TRUE(file.has_value());
     ThreadPool pool(4);
     std::size_t checked = 0;
+    std::size_t corners = 0;
     for (std::uint64_t net = 1; net <= 5; ++net) {
         const std::optional<Layout> layout = WholeDistricts::Built(kind, net, *file, &pool);
         ASSERT_TRUE(layout.has_value()) << kind << ", net " << net;
@@ -88,6 +91,10 @@ void CheckNets(std::string_view kind) {
                     << kind << ", net " << net << ", building " << object.mFootprints.front();
                 EXPECT_EQ(ObjectChecks::ReachFaultOf(*layout, object, kMostReachM), "")
                     << kind << ", net " << net << ", building " << object.mFootprints.front();
+                if (detail != LevelOfDetail::WallsAndRoofs) {
+                    EXPECT_EQ(ObjectChecks::CornerFaultOf(*layout, object, corners), "")
+                        << kind << ", net " << net << ", building " << object.mFootprints.front();
+                }
                 if (detail == LevelOfDetail::WallsAndRoofs) {
                     EXPECT_EQ(ObjectChecks::ClosedFaultOf(object.mMesh), "")
                         << kind << ", net " << net << ", building " << object.mFootprints.front();
@@ -102,6 +109,7 @@ void CheckNets(std::string_view kind) {
         }
     }
     EXPECT_GT(checked, 100U);
+    EXPECT_GE(corners, leastCorners);
 }
 
 } // namespace
@@ -114,15 +122,15 @@ TEST(DistrictObjects, MakesEveryBuildingOfVillagesClosed) {
 // where eaves could end far from their corner or cut a triangle that rounding turns over in the
 // levels Full and Simpler, such as Footprint 150 of net 3.
 TEST(DistrictObjects, GrownTownEavesHaveOnlyGoodTriangles) {
-    CheckNets("grown_town");
+    CheckNets("grown_town", 500);
 }
 
 TEST(DistrictObjects, MakesEveryBuildingOfTenementsClosed) {
-    CheckNets("tenements");
+    CheckNets("tenements", 100);
 }
 
 TEST(DistrictObjects, MakesEveryBuildingOfRowsClosed) {
-    CheckNets("rows");
+    CheckNets("rows", 1);
 }
 
 TEST(DistrictObjects, MakesEveryBuildingOfVillasClosed) {
