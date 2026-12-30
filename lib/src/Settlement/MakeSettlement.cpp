@@ -6,8 +6,10 @@
 #include "Layout/Layout.hpp"
 #include "Layout/LotsFacts.hpp"
 #include "Lots/Lots.hpp"
+#include "Placement/Amenities.hpp"
 #include "Placement/DistrictPlacement.hpp"
 #include "Placement/Placement.hpp"
+#include "Placement/PlantTrees.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 #include "Settlement/SettlementAccess.hpp"
@@ -105,7 +107,7 @@ public:
         const Detail::ResolvedPhase& phase = phases.value().front();
         const RuleFile& file = files.value()[phase.mRuleFile];
         Layout layout;
-        Result<void> made = Steps(layout, settings.mSeed, phase, file, files.value());
+        Result<void> made = Steps(layout, settings, phase, file, files.value());
         if (!made.has_value()) {
             return Unexpected(std::move(made).error());
         }
@@ -114,6 +116,7 @@ public:
             return Unexpected(Detail::StoppedError());
         }
         CountMainBuildings(layout);
+        Detail::WarnOfMissingAmenities(layout, files.value(), settings, mLogSink);
         const Detail::Phase& madePhase = layout.mPhases.front();
         Log(mLogSink, LogLevel::Info, LogSource::Settlement,
             "Made a Settlement of the seed {}: {} of {} Main Buildings asked for, of the District "
@@ -125,14 +128,19 @@ public:
 
 private:
     // Growth, Streets, Blocks, Lots and Placement of the first Phase, `phase`, into `layout`.
-    Result<void> Steps(Layout& layout, std::uint64_t seed, const Detail::ResolvedPhase& phase,
-                       const RuleFile& file, std::span<const RuleFile> files) {
+    Result<void> Steps(Layout& layout, const SettlementSettings& settings,
+                       const Detail::ResolvedPhase& phase, const RuleFile& file,
+                       std::span<const RuleFile> files) {
+        const std::uint64_t seed = settings.mSeed;
+        // The trees of the green stand along its middle, which only Growth knows.
+        std::vector<Detail::PointM> greenMiddle;
         Result<void> step = Run(Step::Growth, [&]() -> Result<void> {
-            const Result<Detail::GrowthChoice> grown =
+            Result<Detail::GrowthChoice> grown =
                 Detail::GrowFirstPhase(layout, phase, file, seed, mLogSink, mStop);
             if (!grown.has_value()) {
                 return Unexpected(grown.error());
             }
+            greenMiddle = std::move(grown.value().mGreenMiddle);
             return {};
         });
         if (!step.has_value()) {
@@ -157,9 +165,15 @@ private:
                                        .mMainBuildings = static_cast<double>(phase.mMainBuildings),
                                        .mSettlementMainBuildings =
                                            static_cast<double>(phase.mSettlementMainBuildings)};
-        step = Run(Step::Lots, [&]() {
-            return Detail::AddLots(layout, kFirstDistrict, file, seed, facts, mExecutor, mLogSink,
-                                   mStop);
+        step = Run(Step::Lots, [&]() -> Result<void> {
+            Result<void> lots = Detail::AddLots(layout, kFirstDistrict, file, seed, facts,
+                                                mExecutor, mLogSink, mStop);
+            if (!lots.has_value()) {
+                return lots;
+            }
+            // The Blocks of the Amenities at the Centre, which AddLots leaves alone.
+            Detail::AddAmenityLots(layout, kFirstDistrict, file, settings, mLogSink);
+            return {};
         });
         if (!step.has_value()) {
             return step;
@@ -169,9 +183,14 @@ private:
                                                   .mPhaseFacts = facts,
                                                   .mCentre = layout.mCentre,
                                                   .mParkBlocks = {}};
-        return Run(Step::Placement, [&]() {
-            return Detail::PlaceDistrict(layout, kFirstDistrict, files, placement, mExecutor,
-                                         mStop);
+        return Run(Step::Placement, [&]() -> Result<void> {
+            Result<void> placed =
+                Detail::PlaceDistrict(layout, kFirstDistrict, files, placement, mExecutor, mStop);
+            if (!placed.has_value()) {
+                return placed;
+            }
+            Detail::PlantTrees(layout, kFirstDistrict, seed, greenMiddle);
+            return {};
         });
     }
 

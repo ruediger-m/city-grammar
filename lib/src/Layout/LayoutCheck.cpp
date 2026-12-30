@@ -551,7 +551,16 @@ void CheckLotsReachStreets(const Layout& layout, Mistakes& mistakes) {
     }
     const double minFrontGu = static_cast<double>(MetresToGu(kMinStreetFrontM));
     for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
-        const Rings& area = layout.mLots[i].mArea;
+        const Lot& lot = layout.mLots[i];
+        // The Lot of an Amenity that takes the whole Block of an Amenity, such as a churchyard on
+        // the green, is reached across the open land around it. One that takes a part, such as a
+        // town hall on its market square, was cut at a street and has to reach it.
+        if (lot.mAmenity.has_value() && lot.mBlock < layout.mBlocks.size() &&
+            layout.mBlocks[lot.mBlock].mAmenity.has_value() &&
+            lot.mArea == layout.mBlocks[lot.mBlock].mArea) {
+            continue;
+        }
+        const Rings& area = lot.mArea;
         std::optional<Rings> band;
         if (reach.has_value()) {
             // The rings away from the Lot don't change the land on it. The giant ring around a

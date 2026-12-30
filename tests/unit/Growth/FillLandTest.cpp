@@ -689,7 +689,7 @@ TEST(FillLand, GivesTheSameStreetsOnEverySystem) {
                     static_cast<unsigned long long>(hashes[set]));
     }
     // Pinned: Debug and Release, on Linux and Windows, give these.
-    const std::array<std::uint64_t, 2> pinned = {0xAA21DD328018B73AULL, 0x3708AED410AA3AFAULL};
+    const std::array<std::uint64_t, 2> pinned = {0x20F05354CD8A5EAFULL, 0x01C0A987D7BD5EE2ULL};
     EXPECT_EQ(hashes, pinned);
 }
 

@@ -23,6 +23,7 @@ using CityGrammar::Detail::FactsIn;
 using CityGrammar::Detail::FindFact;
 using CityGrammar::Detail::FindRoof;
 using CityGrammar::Detail::FindShape;
+using CityGrammar::Detail::RankOfWord;
 using CityGrammar::Detail::RankWord;
 using CityGrammar::Detail::RankWords;
 using CityGrammar::Detail::RegionWord;
@@ -233,6 +234,14 @@ TEST(Facts, EachRankAndRegionIsAWordOfItsFact) {
     EXPECT_EQ(RankWord(Rank::BigCity), "big_city");
     EXPECT_EQ(RegionWord(Region::North), "north");
     EXPECT_EQ(RegionWord(Region::CentreAndSouth), "centre_and_south");
+}
+
+TEST(Facts, FindsTheRankOfEachWordAndNoneForAnotherWord) {
+    for (const Rank rank : {Rank::Village, Rank::SmallTown, Rank::MiddleSizedTown, Rank::BigCity}) {
+        EXPECT_EQ(RankOfWord(RankWord(rank)), rank);
+    }
+    EXPECT_EQ(RankOfWord("town"), std::nullopt);
+    EXPECT_EQ(RankOfWord(""), std::nullopt);
 }
 
 TEST(Facts, ListTheWordsOfRanksAndRegionsInTheirOrder) {

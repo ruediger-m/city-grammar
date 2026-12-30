@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -69,14 +70,12 @@ namespace Detail {
 std::vector<SettlementPhase> PhasesOf(const Layout& layout) {
     std::vector<SettlementPhase> phases;
     for (const Phase& phase : layout.mPhases) {
-        const std::span<const std::string_view> ranks = RankWords();
-        const auto rank = std::ranges::find(ranks, phase.mRank);
-        CITY_GRAMMAR_ASSERT(rank != ranks.end(), "a Phase's Rank is a word of the fact rank");
-        phases.push_back(
-            {.mEra = phase.mEra,
-             .mRank = static_cast<Rank>(rank == ranks.end() ? 0 : rank - ranks.begin()),
-             .mMainBuildingsAsked = phase.mMainBuildingsAsked,
-             .mMainBuildingsMade = phase.mMainBuildingsMade});
+        const std::optional<Rank> rank = RankOfWord(phase.mRank);
+        CITY_GRAMMAR_ASSERT(rank.has_value(), "a Phase's Rank is a word of the fact rank");
+        phases.push_back({.mEra = phase.mEra,
+                          .mRank = rank.value_or(Rank::Village),
+                          .mMainBuildingsAsked = phase.mMainBuildingsAsked,
+                          .mMainBuildingsMade = phase.mMainBuildingsMade});
     }
     for (const District& district : layout.mDistricts) {
         CITY_GRAMMAR_ASSERT(district.mPhase < phases.size(), "a District names a Phase");

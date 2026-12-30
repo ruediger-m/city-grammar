@@ -133,8 +133,12 @@ private:
 /// the mText of each of BuiltInRuleFiles(), or a host's own.
 ///
 /// It reads the Rule Files and resolves the settings, then runs the steps on the first Phase:
-/// Growth, which lays out its streets too, Blocks, Lots and Placement. Then it counts the Main
-/// Buildings that the Phase made. Each step runs its tasks on `executor`, or on the calling thread
+/// Growth, which lays out its streets too and the land of the Amenities at its Centre, Blocks, Lots
+/// and Placement. Lots also gives the churchyard and the town hall their Lots, and the green and
+/// the rest of the market square their open land. Placement builds on every Lot, the church and the
+/// town hall too, and then plants the trees: orchards on the farms, and trees in the churchyard and
+/// on the green. Then it counts the Main Buildings that the Phase made, the church and the town
+/// hall among them. Each step runs its tasks on `executor`, or on the calling thread
 /// when it is null, and the number of threads never changes the Settlement (ADR 0001). The library
 /// starts no threads of its own (ADR 0002).
 ///
@@ -143,7 +147,8 @@ private:
 /// goes down while a step runs. When the host sets the flag `stop`, from any thread, every step
 /// stops soon, executor tasks skip their work, and MakeSettlement returns ErrorCode::Stopped and
 /// nothing else. It writes one info record for each Settlement made, and a debug record for each
-/// step with its time, under `LogSource::Settlement` to `logSink`, if there is one.
+/// step with its time, under `LogSource::Settlement` to `logSink`, if there is one, and a warning
+/// that names each Amenity that is due but found no room, or no room for its building.
 ///
 /// Returns ErrorCode::RuleFileInvalid for the first mistake in a Rule File, with its line, column
 /// and key path as ReadRuleFile gives them, and a message that names the Rule File by its place in

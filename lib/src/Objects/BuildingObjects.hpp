@@ -68,7 +68,7 @@ struct BuildingObject {
 ///   District, the second from Phase::mMainBuildingsAsked of that Phase and the third from those of
 ///   it and all Phases before it. `region` is `region`.
 /// - `centre.distance` and `street.main` are those that Placement had for its Lot, from the front
-///   of the Lot (FrameOfLot), or from the Lot's longest side when it is a whole Block.
+///   that both take (FrontOfLot).
 /// - `building.storeys`, `building.eaves_height`, `building.roof`, `building.part` and the three
 ///   heights come from the Footprint, `building.amenity` from Lot::mAmenity, and `building.depth`
 ///   is the depth of RidgeOf, rounded to the grid.
