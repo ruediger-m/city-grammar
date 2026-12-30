@@ -44,6 +44,7 @@ Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks th
 These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md), and cover all code in `lib/src/`.
 
 - Every random value comes from `Hash(seed, StreamId, …)`, never from `<random>`, `rand()` or `std::hash`. Each step has a `StreamId` of its own. New ones go at the end, and none is reused.
+- No multiplication and addition are merged into one step, which rounds once instead of twice. `cmake/CompilerSettings.cmake` turns that off for our code, and `cmake/triplets/x64-linux-exact.cmake` for the libraries that vcpkg builds on Linux, Clipper2 above all. A new Linux preset takes that triplet.
 - Of `<cmath>`, use only `sqrt` and the exact functions, such as `floor` and `abs`. clang-tidy rejects the others. No `long double`, and no code that depends on the processor.
 - At most one argument of a call may change something, such as draw the next random value: compilers evaluate arguments in different orders.
 - Every sort and queue has a total order: ties are broken by a stable id, never by an address or a hash table's order.
