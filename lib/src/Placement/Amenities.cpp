@@ -34,9 +34,12 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// The words that LeftOutMessage puts after the Amenity and its Phase, which CheckAmenities looks
-// for.
-constexpr std::string_view kFoundNoRoom = "found no room";
+// The start of LeftOutMessage, up to the words "found no room", which CheckAmenities looks for.
+// Phases count from 1 for people, as the other messages about Phases do.
+std::string LeftOutStart(const MissingAmenity& missing) {
+    return std::format("The Amenity {} of Phase {} found no room", missing.mName,
+                       missing.mPhase + 1);
+}
 
 // The District Kind of a District, found in the Rule File of its Era among `files`.
 struct KindOf {
@@ -90,7 +93,7 @@ std::optional<std::uint32_t> PhaseOfBlock(const Layout& layout, std::uint32_t bl
     return layout.mDistricts[district].mPhase;
 }
 
-// What the Districts of Phase `phase` have of an Amenity.
+// What the Districts of some Phases have of an Amenity.
 struct AmenityCount {
     // Lots and Blocks with it, a Lot and its Block counting once.
     std::int64_t mPlaces = 0;
@@ -255,8 +258,8 @@ std::optional<Rings> TownHallLot(const Rings& area, std::span<const Ring> reach,
     return Rings{};
 }
 
-// The town hall line of the District Kind `kind` that District `district` is due at `square`, if
-// there is one.
+// The line of `amenities` among `due` that gives District `district`'s Phase a town hall at
+// `square`, if there is one.
 const AmenityDefinition* TownHallLine(const Layout& layout, std::span<const DueAmenity> due,
                                       std::uint32_t district) {
     for (const DueAmenity& amenity : due) {
@@ -416,11 +419,8 @@ std::vector<MissingAmenity> MissingAmenities(const Layout& layout, std::span<con
 }
 
 std::string LeftOutMessage(const MissingAmenity& missing) {
-    return missing.mWithoutBuilding
-               ? std::format("The Amenity {} of Phase {} {} for its building, so it has none.",
-                             missing.mName, missing.mPhase, kFoundNoRoom)
-               : std::format("The Amenity {} of Phase {} {}, so it is left out.", missing.mName,
-                             missing.mPhase, kFoundNoRoom);
+    return LeftOutStart(missing) + (missing.mWithoutBuilding ? " for its building, so it has none."
+                                                             : ", so it is left out.");
 }
 
 void WarnOfMissingAmenities(const Layout& layout, std::span<const RuleFile> files,
@@ -435,8 +435,7 @@ std::vector<std::string> CheckAmenities(const Layout& layout, std::span<const Ru
                                         std::span<const LogRecord> records) {
     std::vector<std::string> mistakes;
     for (const MissingAmenity& missing : MissingAmenities(layout, files, settings)) {
-        const std::string start = std::format("The Amenity {} of Phase {} {}", missing.mName,
-                                              missing.mPhase, kFoundNoRoom);
+        const std::string start = LeftOutStart(missing);
         const bool said = std::ranges::any_of(records, [&start](const LogRecord& record) {
             return record.mLevel == LogLevel::Warning && record.mSource == LogSource::Settlement &&
                    record.mMessage.starts_with(start);
@@ -444,7 +443,8 @@ std::vector<std::string> CheckAmenities(const Layout& layout, std::span<const Ru
         if (!said) {
             mistakes.push_back(std::format(
                 "The Amenity {} of Phase {} is due but has no {}, and the log doesn't say why",
-                missing.mName, missing.mPhase, missing.mWithoutBuilding ? "building" : "place"));
+                missing.mName, missing.mPhase + 1,
+                missing.mWithoutBuilding ? "building" : "place"));
         }
     }
     return mistakes;

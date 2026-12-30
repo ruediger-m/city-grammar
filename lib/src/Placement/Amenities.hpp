@@ -93,8 +93,9 @@ struct MissingAmenity {
                                                            std::span<const RuleFile> files,
                                                            const SettlementSettings& settings);
 
-/// The warning that says that `missing` was left out, such as "The Amenity town_hall of Phase 0
+/// The warning that says that `missing` was left out, such as "The Amenity town_hall of Phase 1
 /// found no room, so it is left out.", or "… found no room for its building, so it has none.".
+/// It counts Phases from 1, as the other messages about Phases do.
 [[nodiscard]] std::string LeftOutMessage(const MissingAmenity& missing);
 
 /// Logs a warning under `LogSource::Settlement` to `logSink`, if there is one, for each Amenity

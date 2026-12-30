@@ -408,7 +408,7 @@ TEST(Amenities, CheckFourRejectsAChurchRemovedWithoutAWarning) {
     withoutChurch.mLots[churches.front()].mAmenity.reset();
     EXPECT_EQ(CheckAmenities(withoutChurch, files, settings, records),
               std::vector<std::string>{
-                  "The Amenity church of Phase 0 is due but has no place, and the log doesn't "
+                  "The Amenity church of Phase 1 is due but has no place, and the log doesn't "
                   "say why"});
 
     Layout withoutBuilding = LayoutOf(*made);
@@ -418,7 +418,7 @@ TEST(Amenities, CheckFourRejectsAChurchRemovedWithoutAWarning) {
     }
     EXPECT_EQ(CheckAmenities(withoutBuilding, files, settings, records),
               std::vector<std::string>{
-                  "The Amenity church of Phase 0 is due but has no building, and the log doesn't "
+                  "The Amenity church of Phase 1 is due but has no building, and the log doesn't "
                   "say why"});
 
     // With the warning that says why, it passes.
@@ -463,7 +463,7 @@ TEST(Amenities, WarnsWhenAnAmenityFindsNoRoom) {
         }
     }
     EXPECT_EQ(warnings, std::vector<std::string>{
-                            "The Amenity town_hall of Phase 0 found no room, so it is left out."});
+                            "The Amenity town_hall of Phase 1 found no room, so it is left out."});
     // The market square is still there, all of it open land of the kind Square.
     EXPECT_EQ(BlocksOf(LayoutOf(*made), AmenityKind::MarketSquare), 1U);
     const std::vector<RuleFile> files = ReadAll(views);
