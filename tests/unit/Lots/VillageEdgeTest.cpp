@@ -1134,8 +1134,10 @@ Built Count(const Layout& layout) {
             if (std::ranges::any_of(footprint.mSharedWalls, [](bool shared) { return shared; })) {
                 ++built.mSemiDetached;
             }
-        } else if (AreaSquareM(Rings{footprint.mOutline}) > 200.0) {
-            // A small apartment building is 21 x 13 m, and the largest house 14 x 12 m.
+        } else if (CutForSmallApartmentBuilding(lot) ||
+                   AreaSquareM(Rings{footprint.mOutline}) > 200.0) {
+            // A small apartment building is 21 x 13 m, or down to 68 % of that where it doesn't fit
+            // its Lot, and the largest house 14 x 12 m.
             ++built.mSmallApartmentBuildings;
             if (CutForSmallApartmentBuilding(lot)) {
                 ++built.mSmallApartmentBuildingsOnTheirLots;
@@ -1181,9 +1183,9 @@ TEST(VillageEdge, LetsPlaceDistrictPlaceEveryKindOfHouseAndDrawsPlans) {
         EXPECT_GT(built.mSemiDetached, 2U);
         EXPECT_GT(built.mGarages, 10U);
         EXPECT_EQ(built.mLotsForSmallApartmentBuildings, 2U);
-        EXPECT_EQ(built.mSmallApartmentBuildings, built.mSmallApartmentBuildingsOnTheirLots);
+        EXPECT_EQ(built.mSmallApartmentBuildings, 2U);
+        EXPECT_EQ(built.mSmallApartmentBuildingsOnTheirLots, 2U);
     }
-    EXPECT_EQ(rows.mSmallApartmentBuildings, 2U);
 }
 
 // Over many seeds, on rows of straight Blocks, only the Lots cut for a small apartment building get
@@ -1266,13 +1268,16 @@ TEST(VillageEdge, PutsAHouseOnAWideLotForASingleHouse) {
 }
 
 // On bent nets 1 to 10, cut and placed, CheckLayout finds no mistake, and only the Lots cut for a
-// small apartment building get one.
+// small apartment building get one. Two of these 20 Lots stay without: they are at slanted ends of
+// their Blocks, where the building, in the middle of the Lot's whole width, doesn't fit. Lots
+// without a house are #248, and no more of these may be lost until then.
 TEST(VillageEdge, CutsAndPlacesNetsOneToTenWithoutAMistake) {
     const std::optional<RuleFile> file = Contemporary();
     ASSERT_TRUE(file.has_value());
     ThreadPool pool(8);
     std::size_t lots = 0;
     std::size_t without = 0;
+    std::size_t lost = 0;
     for (std::uint64_t net = 1; net <= 10; ++net) {
         SCOPED_TRACE(net);
         Layout layout = Bent(net);
@@ -1283,9 +1288,14 @@ TEST(VillageEdge, CutsAndPlacesNetsOneToTenWithoutAMistake) {
         ExpectNoMistake(layout);
         const Built built = Count(layout);
         EXPECT_EQ(built.mSmallApartmentBuildings, built.mSmallApartmentBuildingsOnTheirLots);
+        EXPECT_EQ(built.mLotsForSmallApartmentBuildings, 2U);
         lots += built.mLots;
         without += built.mLotsWithout;
+        lost += built.mLotsForSmallApartmentBuildings - built.mSmallApartmentBuildingsOnTheirLots;
     }
     EXPECT_GT(lots, 500U);
-    std::cout << std::format("Nets 1 to 10: {} Lots, {} without a house\n", lots, without);
+    EXPECT_LE(lost, 2U);
+    std::cout << std::format("Nets 1 to 10: {} Lots, {} without a house, {} of them cut for a "
+                             "small apartment building\n",
+                             lots, without, lost);
 }
