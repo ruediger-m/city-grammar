@@ -37,7 +37,7 @@ using SettlementList::Describe;
 
 // The seed that the random settings of the program are drawn from, with each seed as the index:
 // another than that of the list, so that the program finds new Settlements.
-constexpr std::uint64_t kSeedOfRandomSettings = 20'261'231;
+constexpr std::uint64_t kSeedOfNewSettings = 20'261'231;
 
 // The seed of the random values that pick the Settlements with random Slider positions, and their
 // positions.
@@ -90,7 +90,7 @@ int Run(std::uint64_t first, std::uint64_t last, bool sliders) {
             all.push_back(
                 SettlementList::PreIndustrial(seed, example.mDistrictKind, example.mMainBuildings));
         }
-        all.push_back(SettlementList::RandomSettings(kSeedOfRandomSettings, seed));
+        all.push_back(SettlementList::RandomSettings(kSeedOfNewSettings, seed));
         for (std::size_t i = 0; i < all.size(); ++i) {
             const CityGrammar::SettlementSettings& settings = all[i];
             std::string label = Describe(settings);
@@ -106,7 +106,7 @@ int Run(std::uint64_t first, std::uint64_t last, bool sliders) {
                     return EXIT_FAILURE;
                 }
                 movedText = std::move(moved).value();
-                label += ", Sliders at random " + std::to_string(index);
+                label += std::format(", Sliders at random {}", index);
                 ++withSliders;
             }
             Checked checked;
