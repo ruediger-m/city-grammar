@@ -3,6 +3,7 @@
 #include "Basics/Assert.hpp"
 #include "Basics/Logging.hpp"
 #include "Basics/RunTasks.hpp"
+#include "Basics/Stop.hpp"
 #include "Buildings/BuildingMesh.hpp"
 #include "Buildings/Gables.hpp"
 #include "Buildings/Triangulate.hpp"
@@ -30,6 +31,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -726,8 +728,8 @@ FactValues FactsOfBuilding(const Layout& layout, std::uint32_t footprint, Region
 
 Result<std::vector<BuildingObject>> MakeBuildingObjects(const Layout& layout,
                                                         const BuildingObjectsSettings& settings,
-                                                        Executor* executor,
-                                                        LogSink* logSink) noexcept {
+                                                        Executor* executor, LogSink* logSink,
+                                                        const std::atomic<bool>* stop) noexcept {
     const std::vector<std::vector<std::uint32_t>> groups = GroupsOf(layout);
     std::vector<KindOf> kinds;
     kinds.reserve(groups.size());
@@ -753,13 +755,23 @@ Result<std::vector<BuildingObject>> MakeBuildingObjects(const Layout& layout,
         }
         kinds.push_back(KindOf{.mFile = &*file, .mKind = DistrictKindIndex(*file, *kind)});
     }
+    if (IsStopped(stop)) {
+        return Unexpected(StoppedError());
+    }
     // When Clipper2 fails, which on the grid is our bug, no edge is at a street, as in Placement.
     const Rings reach = StreetReach(layout).value_or(Rings{});
     std::vector<std::optional<Result<Made>>> made(groups.size());
     RunTasks(executor, groups.size(), [&](std::size_t task) {
+        if (IsStopped(stop)) {
+            return;
+        }
         ObjectMaker maker(layout, settings, reach, kinds[task], groups[task]);
         made[task] = maker.Make();
     });
+    // Tasks that saw the flag made nothing.
+    if (IsStopped(stop)) {
+        return Unexpected(StoppedError());
+    }
     std::vector<BuildingObject> objects;
     objects.reserve(groups.size());
     std::size_t simplerRoofs = 0;

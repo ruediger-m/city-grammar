@@ -9,6 +9,7 @@
 #include <CityGrammar/Log.hpp>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -115,7 +116,12 @@ struct GroundObjects {
 /// Layout gives no ground, no walls and no trees. Preconditions: every point of the Layout lies
 /// within kFlatAreaReachGu of its Centre, east and north, with the fields; and it must not be
 /// called from inside a task of `executor`.
+///
+/// When the host sets the flag `stop`, from any thread, the tasks that haven't begun skip their
+/// work, and it returns soon with what it has made so far, which is incomplete, and logs nothing
+/// more. The caller tells that from the flag.
 [[nodiscard]] GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor,
-                                              LogSink* logSink) noexcept;
+                                              LogSink* logSink,
+                                              const std::atomic<bool>* stop = nullptr) noexcept;
 
 } // namespace CityGrammar::Detail

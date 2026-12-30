@@ -22,11 +22,14 @@ namespace CityGrammar {
 
 class Settlement::Data {
 public:
-    explicit Data(Detail::Layout layout)
-        : mPhases(Detail::PhasesOf(layout)), mLayout(std::move(layout)) {}
+    Data(Detail::Layout layout, Detail::SettlementOrigin origin)
+        : mPhases(Detail::PhasesOf(layout)), mLayout(std::move(layout)),
+          mOrigin(std::move(origin)) {}
 
     std::vector<SettlementPhase> mPhases;
     Detail::Layout mLayout;
+    // Beside the Layout, not in it, so that the Layout and its hash stay as they are.
+    Detail::SettlementOrigin mOrigin;
 };
 
 Settlement::Settlement(std::unique_ptr<Data> data) noexcept : mData(std::move(data)) {}
@@ -56,6 +59,12 @@ std::string_view ToString(Step step) noexcept {
         return "Lots";
     case Step::Placement:
         return "Placement";
+    case Step::Buildings:
+        return "Buildings";
+    case Step::Ground:
+        return "Ground";
+    case Step::Encoding:
+        return "Encoding";
     }
     return "Unknown";
 }
@@ -86,13 +95,18 @@ std::vector<SettlementPhase> PhasesOf(const Layout& layout) {
     return phases;
 }
 
-Settlement SettlementAccess::Make(Layout layout) {
-    return Settlement(std::make_unique<Settlement::Data>(std::move(layout)));
+Settlement SettlementAccess::Make(Layout layout, SettlementOrigin origin) {
+    return Settlement(std::make_unique<Settlement::Data>(std::move(layout), std::move(origin)));
 }
 
 const Layout& SettlementAccess::LayoutOf(const Settlement& settlement) noexcept {
     CITY_GRAMMAR_ASSERT(settlement.mData != nullptr, "the Settlement was not moved from");
     return settlement.mData->mLayout;
+}
+
+const SettlementOrigin& SettlementAccess::OriginOf(const Settlement& settlement) noexcept {
+    CITY_GRAMMAR_ASSERT(settlement.mData != nullptr, "the Settlement was not moved from");
+    return settlement.mData->mOrigin;
 }
 
 } // namespace Detail
