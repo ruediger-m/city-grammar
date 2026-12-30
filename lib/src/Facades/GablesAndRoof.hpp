@@ -48,8 +48,8 @@ inline constexpr double kGableMarginM = 0.1;
 ///   PieceKind::WallAboveEaves. It starts as a rectangle as wide as the edge, from the eaves to the
 ///   gable's highest point. `up` cuts from the eaves up, `across` from left to right as seen from
 ///   outside. The Shapes are those of MakeFacade, with the floor of a piece at its bottom, but
-///   `Bay` and the Shapes of a roof give nothing. A Shape stays plain unless it lies inside the
-///   gable with kGableMarginM to spare, but for the timber framing of `TimberWall` and
+///   `Bay`, `FlatBay` and the Shapes of a roof give nothing. A Shape stays plain unless it lies
+///   inside the gable with kGableMarginM to spare, but for the timber framing of `TimberWall` and
 ///   `TimberWindow`, which is cut off along the gable's edges.
 /// - `StreetRoof` applies to the side of the roof above an edge at the street, and `CourtyardRoof`
 ///   to the side above every other edge: its pieces of PieceKind::FirstSlope and
