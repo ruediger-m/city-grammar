@@ -32,7 +32,9 @@
 // The ends of a strip on a tiny edge, as rounding to the grid leaves at a corner, may cross, so
 // that it vanishes. The strips before and after it then meet each other as at a corner without
 // it, at the point as far out of each of their lines as each is wide, and a triangle from the
-// vanished strip's edge to that point closes the gap between their inner ends.
+// vanished strip's edge to that point closes the gap between their inner ends. Beside an edge
+// without a strip, such as a shared wall, the other strip ends where it met the vanished one: the
+// edge without one may be tiny too, and its direction then says nothing about the wall.
 // The points of the mesh are in metres and not on the grid, so the sign of a `double` decides, as
 // for the mesh of a building.
 
@@ -262,7 +264,7 @@ public:
         return strip;
     }
 
-    // Where the strip on edge `edge` vanished and the strips beside it meet across it, the
+    // Where the strip on edge `edge` vanished and two strips beside it meet across it, the
     // triangle between its ends and the point where they meet, all its edges kInside: it closes
     // the gap that the outline leaves between their inner ends. Nothing for any other edge, or
     // where the triangle has no area.
@@ -270,8 +272,12 @@ public:
         if (!mJoined[edge]) {
             return std::nullopt;
         }
+        const auto [before, after] = BesideWedge(edge);
+        if (!BothHaveStrips(before, after)) {
+            return std::nullopt;
+        }
         Polygon wedge{{.mAt = mEdges[edge].mStart, .mTag = kInside},
-                      {.mAt = OuterEnd(BesideWedge(edge)[0]), .mTag = kInside},
+                      {.mAt = OuterEnd(before), .mTag = kInside},
                       {.mAt = mEdges[edge].mEnd, .mTag = kInside}};
         if (!(TwiceAreaOf(wedge) > 0.0)) {
             return std::nullopt;
@@ -279,8 +285,8 @@ public:
         return wedge;
     }
 
-    // The edges whose strips meet across the vanished strip on edge `edge`: the last one before
-    // it and the first one after it whose strips didn't vanish.
+    // The edges beside the vanished strip on edge `edge`, whose strips meet across it if both have
+    // one: the last one before it and the first one after it whose strips didn't vanish.
     [[nodiscard]] std::array<std::size_t, 2> BesideWedge(std::size_t edge) const noexcept {
         std::size_t before = mBefore[edge];
         while (mJoined[before]) {
@@ -290,6 +296,11 @@ public:
     }
 
 private:
+    // Whether the strips on edges `before` and `after` both have a width.
+    [[nodiscard]] bool BothHaveStrips(std::size_t before, std::size_t after) const noexcept {
+        return mWidthsM[before] > 0.0 && mWidthsM[after] > 0.0;
+    }
+
     // Whether the ends of the outer line of the strip on edge `edge` cross, so that it vanishes.
     [[nodiscard]] bool EndsCross(std::size_t edge) const noexcept {
         return !(Dot(Minus(OuterEnd(edge), OuterStart(edge)), mEdges[edge].mAlong) > 0.0);
@@ -300,7 +311,8 @@ private:
     // as far out of each of their lines as each is wide. The ends of the strips before and after
     // it may vanish then too, and so on. Where that point would lie further than kMostMitreReach
     // times the wider strip from the ends of the edges between, as where they are almost
-    // parallel, the strips end where they met the vanished one.
+    // parallel, the strips end where they met the vanished one. So does the only strip beside an
+    // edge without one, but that edge is Before or After it then, so its end is open.
     void JoinAcrossVanished() {
         const std::size_t count = Count();
         // Edges whose strips vanished but whose neighbours can't meet across them.
@@ -314,34 +326,37 @@ private:
                 const std::size_t before = mBefore[edge];
                 const std::size_t after = mAfter[edge];
                 const std::optional<GroundPoint> meeting = MeetingAcross(before, after);
-                if (!meeting.has_value()) {
+                if (!meeting.has_value() && BothHaveStrips(before, after)) {
                     stays[edge] = true;
                     continue;
                 }
                 mJoined[edge] = true;
                 mAfter[before] = after;
                 mBefore[after] = before;
+                changed = true;
+                if (!meeting.has_value()) {
+                    continue;
+                }
                 mOuterEnds[before] = *meeting;
                 mOuterStarts[after] = *meeting;
                 const Edge& first = mEdges[before];
                 const Edge& second = mEdges[after];
                 mMeetAt[after] = OutOfBoth(first, 0.0, second, 0.0).value_or(second.mStart);
-                changed = true;
             }
         }
     }
 
     // Where the strips on edges `before` and `after` meet across the vanished strips between
-    // them, or nothing where that is further than kMostMitreReach allows, or where neither has a
-    // strip or only one edge is left.
+    // them, or nothing where that is further than kMostMitreReach allows, where one of them has no
+    // strip, or where only one edge is left.
     [[nodiscard]] std::optional<GroundPoint> MeetingAcross(std::size_t before,
                                                            std::size_t after) const noexcept {
+        if (before == after || !BothHaveStrips(before, after)) {
+            return std::nullopt;
+        }
         const double beforeM = mWidthsM[before];
         const double afterM = mWidthsM[after];
         const double mostM = kMostMitreReach * std::max(beforeM, afterM);
-        if (before == after || !(mostM > 0.0)) {
-            return std::nullopt;
-        }
         const Edge& first = mEdges[before];
         const Edge& second = mEdges[after];
         const std::optional<GroundPoint> meeting = OutOfBoth(first, beforeM, second, afterM);
@@ -402,7 +417,8 @@ private:
     std::vector<std::size_t> mBefore;
     std::vector<std::size_t> mAfter;
     std::vector<GroundPoint> mMeetAt;
-    // Whether the strip of each edge vanished and those beside it meet across it.
+    // Whether the strip of each edge vanished and is left out, so that the edges beside it are each
+    // other's Before and After.
     std::vector<bool> mJoined;
 };
 

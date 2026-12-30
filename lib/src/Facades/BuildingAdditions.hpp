@@ -73,7 +73,8 @@ inline constexpr double kEavesMeetM = 0.001;
 ///   each other as at a corner without it, where their outer lines meet, unless that point lies
 ///   more than kMostMitreReach times the wider of them from an end of the edges between; a face
 ///   from those edges to that point, which goes on from the slope of the strip before, closes the
-///   gap. The top is in `look.mRoofColour`, or `look.mUpperRoofColour` where it goes on from a
+///   gap. Beside a vanished strip next to a shared wall, a strip ends where it met the vanished
+///   one. The top is in `look.mRoofColour`, or `look.mUpperRoofColour` where it goes on from a
 ///   PieceKind::SecondSlope or from a side of SteepToStreet that isn't at the street.
 ///   LevelOfDetail::Full has a roof kRoofThicknessM thick: a top, an underside and the rim along
 ///   the outer edges, the last two in `roof_edge`. LevelOfDetail::Simpler has the top and an

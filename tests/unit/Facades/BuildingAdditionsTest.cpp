@@ -574,6 +574,49 @@ TEST(BuildingAdditions, MeetsTheStripsBesideAVanishedOneAsAtACornerWithoutIt) {
     }
 }
 
+TEST(BuildingAdditions, KeepsTheEavesUpToATinyEdgeOfASharedWallBesideAVanishedStrip) {
+    // Rounding to the grid leaves two edges of one grid unit each way between the shared wall in
+    // the west and the street edge, which falls by 1 in 100: one of the shared wall, to the
+    // south-east, and one to the east, whose strip vanishes. The direction of the first says
+    // nothing about the shared wall, so the eaves aren't cut along its line, which would take a
+    // triangle of 0.35 m by 0.35 m off them, and end with a rim where the wall is.
+    const CityGrammar::Detail::Ring outline{
+        GridPoint{.mEast = 0, .mNorth = 0},
+        GridPoint{.mEast = MetresToGu(10.0), .mNorth = MetresToGu(-0.1)},
+        At(10.0, 8.0),
+        GridPoint{.mEast = -2, .mNorth = MetresToGu(8.0)},
+        GridPoint{.mEast = -2, .mNorth = 1},
+        GridPoint{.mEast = -1, .mNorth = 0}};
+    const Building house =
+        WholeBuildings::Make(outline,
+                             {EdgeSide::Street, EdgeSide::Other, EdgeSide::Other,
+                              EdgeSide::SharedWall, EdgeSide::SharedWall, EdgeSide::Street},
+                             RoofKind::Hipped, 1.05, 5.0);
+    for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
+        const FacadeMesh mesh = Made(house, Look(), detail);
+        for (int i = 0; i < 20; ++i) {
+            for (int j = 0; j < 16; ++j) {
+                const double eastM = 0.0107 + (static_cast<double>(i) * 0.0213);
+                const double outM = 0.0111 + (static_cast<double>(j) * 0.0209);
+                EXPECT_EQ(CoversAt(mesh, eastM, (-0.01 * eastM) - outM), 1U)
+                    << eastM << " east of the wall, " << outM << " out of the street edge";
+            }
+        }
+    }
+    // The rim at the end of the eaves looks west.
+    const FacadeMesh full = Made(house, Look());
+    const FacadePart* rims = PartOf(full, "roof_edge");
+    ASSERT_NE(rims, nullptr);
+    double furthestOutM = 0.0;
+    for (std::size_t p = rims->mFirstPoint; p < rims->mFirstPoint + rims->mPointCount; ++p) {
+        const Spot spot = SpotOf(full.mPoints[p].mPosition);
+        if (full.mPoints[p].mNormal[0] < -0.99F && std::fabs(spot.mEast) < 0.01) {
+            furthestOutM = std::max(furthestOutM, -spot.mNorth);
+        }
+    }
+    EXPECT_NEAR(furthestOutM, 0.35, 0.001);
+}
+
 TEST(BuildingAdditions, GivesNoEavesToAFlatRoofOrWithoutAnOverhang) {
     EXPECT_TRUE(Made(House(RoofKind::Flat), Look(0.35)).mTriangles.empty());
     EXPECT_TRUE(Made(House(), Look(0.0)).mTriangles.empty());
