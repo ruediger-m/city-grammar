@@ -355,8 +355,8 @@ int Generate(const GenerateOptions& options) {
 }
 
 /// Reads the arguments and answers them. Returns the exit code: 0 for help, the version and a
-/// Settlement made; 1 for a mistake in the settings or a Rule File; and CLI11's code for an
-/// argument it does not know, after an error on stderr that names it.
+/// Settlement made; 1, after a message on stderr, for a mistake in the arguments, the settings or a
+/// Rule File.
 int RunTool(int argc, char** argv) {
     CLI::App app{"Generates Settlements from rules that differ by Era.", kProgramName};
     app.set_version_flag("--version", std::string{kProgramName} + " " + CITY_GRAMMAR_VERSION);
@@ -397,8 +397,10 @@ int RunTool(int argc, char** argv) {
     try {
         app.parse(argc, argv);
     } catch (const CLI::ParseError& error) {
-        // Help and the version come as ParseErrors too, and exit with 0.
-        return app.exit(error);
+        // Help and the version come as ParseErrors too, and exit with 0. Every other one is a
+        // mistake in the settings, such as a --seed that is no number, and exits with 1 as the
+        // mistakes that the tool finds itself do, not with CLI11's own code for it.
+        return app.exit(error) == EXIT_SUCCESS ? EXIT_SUCCESS : EXIT_FAILURE;
     }
     if (generate->parsed()) {
         return Generate(options);
