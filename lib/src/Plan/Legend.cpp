@@ -22,13 +22,18 @@ bool HasPart(const Layout& layout, BuildingPart part) {
                                [&](const Footprint& footprint) { return footprint.mPart == part; });
 }
 
-// Whether a Block or a piece of open land shows in `colour` in the style PlanStyle::Coloured.
+// Whether a Block, a piece of open land or a small square of the Corner land shows in `colour` in
+// the style PlanStyle::Coloured.
 bool HasLand(const Layout& layout, Rgb8 colour) {
     return std::ranges::any_of(
                layout.mBlocks,
                [&](const Block& block) { return ColouredColourOf(block) == colour; }) ||
-           std::ranges::any_of(layout.mOpenLand, [&](const OpenLand& land) {
-               return ColouredColourOf(land.mKind) == colour;
+           std::ranges::any_of(
+               layout.mOpenLand,
+               [&](const OpenLand& land) { return ColouredColourOf(land.mKind) == colour; }) ||
+           std::ranges::any_of(layout.mCornerLand, [&](const CornerLand& land) {
+               return land.mKind == CornerLandKind::SmallSquare &&
+                      ColouredColourOf(OpenLandKind::Square) == colour;
            });
 }
 
@@ -59,7 +64,7 @@ std::vector<LegendLine> ColouredLegend(const Layout& layout) {
     add(HasPart(layout, BuildingPart::RearBuilding), "Rear building", kColoured.mRearBuilding);
     add(HasPart(layout, BuildingPart::Garage) || HasPart(layout, BuildingPart::Shed),
         "Garage or shed", kColoured.mGarageOrShed);
-    add(!layout.mStreets.empty(), "Street", kColoured.mStreetLand);
+    add(!layout.mStreets.empty() || !layout.mCornerLand.empty(), "Street", kColoured.mStreetLand);
     add(HasLand(layout, kColoured.mCourtyard), "Courtyard", kColoured.mCourtyard);
     add(HasLand(layout, kColoured.mGreen), "Garden or green", kColoured.mGreen);
     add(HasLand(layout, kColoured.mPlayground), "Playground", kColoured.mPlayground);
@@ -127,7 +132,7 @@ std::vector<LegendLine> ByEraLegend(const Layout& layout) {
                              .mColour = era.mColours.mBuilding});
         }
     }
-    if (!layout.mStreets.empty()) {
+    if (!layout.mStreets.empty() || !layout.mCornerLand.empty()) {
         lines.push_back({.mName = "Street", .mColour = kByEraStreetLand});
     }
     return lines;

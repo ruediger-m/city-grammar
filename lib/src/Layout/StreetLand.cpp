@@ -165,8 +165,30 @@ std::optional<Rings> StreetLand(std::span<const Street> streets) noexcept {
     return land;
 }
 
+std::optional<Rings> StreetLandOf(const Layout& layout) noexcept {
+    std::optional<Rings> land = StreetLand(layout.mStreets);
+    if (!land.has_value() || layout.mCornerLand.empty()) {
+        return land;
+    }
+    // A hole of a piece, read with the non-zero fill rule, takes off only what its own outer ring
+    // adds.
+    std::vector<Ring> corners;
+    for (const CornerLand& piece : layout.mCornerLand) {
+        corners.insert(corners.end(), piece.mArea.begin(), piece.mArea.end());
+    }
+    land = Boolean(BooleanOperation::Union, *land, corners);
+    if (land) {
+        for (Ring& ring : *land) {
+            // As in StreetLand, so that how the land was joined doesn't show.
+            DropStraightPoints(ring);
+        }
+        MakeCanonical(*land);
+    }
+    return land;
+}
+
 std::optional<Rings> StreetReach(const Layout& layout) noexcept {
-    const std::optional<Rings> land = StreetLand(layout.mStreets);
+    const std::optional<Rings> land = StreetLandOf(layout);
     if (!land.has_value()) {
         return std::nullopt;
     }

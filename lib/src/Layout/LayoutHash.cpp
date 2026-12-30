@@ -183,6 +183,11 @@ public:
         Add(footpath.mHalfWidthGu);
     }
 
+    void Add(const CornerLand& land) noexcept {
+        Add(land.mKind);
+        Add(land.mArea);
+    }
+
     // The state with the number of words mixed in last.
     [[nodiscard]] std::uint64_t Finish() const noexcept {
         return MixBits(mState ^ (mWords * kGoldenGamma));
@@ -209,6 +214,11 @@ std::uint64_t HashLayout(const Layout& layout) noexcept {
     hasher.Add(layout.mTrees);
     hasher.Add(layout.mFootpaths);
     hasher.Add(layout.mWater);
+    // Only when there is any, so that the hash of every Layout without Corner land stays as it was
+    // before the list came.
+    if (!layout.mCornerLand.empty()) {
+        hasher.Add(layout.mCornerLand);
+    }
     return hasher.Finish();
 }
 
@@ -236,6 +246,7 @@ std::vector<std::string> LayoutDifferences(const Layout& first, const Layout& se
     CompareLists<Tree>("trees", first.mTrees, second.mTrees, lines);
     CompareLists<Footpath>("footpaths", first.mFootpaths, second.mFootpaths, lines);
     CompareLists<Rings>("water", first.mWater, second.mWater, lines);
+    CompareLists<CornerLand>("pieces of Corner land", first.mCornerLand, second.mCornerLand, lines);
     return lines;
 }
 

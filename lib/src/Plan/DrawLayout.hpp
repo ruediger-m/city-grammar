@@ -165,8 +165,10 @@ inline constexpr double kLayoutMarginM = 10.0;
 /// A Plan of `layout` in the style of `options`, each shape in its layer, from the bottom up.
 ///
 /// PlanStyle::Coloured draws one area for each District (layer `districts`), one for the land of
-/// all streets (StreetLand, layer `streets`), one for each Block and one for each piece of open
-/// land in the colour of its kind, each Block in the colour that ColouredColourOf gives it, then
+/// all streets with the Corner land (StreetLandOf, layer `streets`), one for each Block and one for
+/// each piece of open land in the colour of its kind, each Block in the colour that
+/// ColouredColourOf gives it, one for each small square of the Corner land in the colour of open
+/// land of the kind OpenLandKind::Square, then
 /// one stroke for each footpath, as wide as it is (layer `blocks`), one stroke with the
 /// borders of all Lots and one with all wall lines (layer `lots`), one area for each piece of water
 /// (layer `water-and-railway`), then one area for each Footprint, in the colour of its
@@ -184,10 +186,10 @@ inline constexpr double kLayoutMarginM = 10.0;
 /// kLayoutMarginM around them, so an empty Layout shows 20 m × 20 m around the origin. With
 /// `options.mScaleBar`, AddScaleBar then adds a scale bar below it (layer `scale-bar`).
 ///
-/// When StreetLand fails, which is our bug, it logs an error under `LogSource::Plan` to `logSink`,
-/// if there is one, and leaves the streets' land out. Preconditions: the Layout's streets meet
-/// StreetLand's preconditions and each Footprint names a Lot of the Layout; for PlanStyle::ByEra,
-/// each Lot also names a Block of the Layout, and each Block a District.
+/// When StreetLandOf fails, which is our bug, it logs an error under `LogSource::Plan` to
+/// `logSink`, if there is one, and leaves the streets' land out. Preconditions: the Layout's
+/// streets meet StreetLand's preconditions and each Footprint names a Lot of the Layout; for
+/// PlanStyle::ByEra, each Lot also names a Block of the Layout, and each Block a District.
 [[nodiscard]] Plan DrawLayout(const Layout& layout, LogSink* logSink = nullptr,
                               const DrawOptions& options = {}) noexcept;
 

@@ -24,7 +24,15 @@ namespace CityGrammar::Detail {
 /// every half width is above 0, and every point lies within the grid limit with the widening.
 [[nodiscard]] std::optional<Rings> StreetLand(std::span<const Street> streets) noexcept;
 
-/// The land of `layout`'s streets (StreetLand) grown by kStreetReachGu, against which a Lot's edges
+/// The land of the streets of a finished Layout: that of `layout`'s streets (StreetLand) and its
+/// Corner land (Layout::mCornerLand) together, as canonical rings as StreetLand gives them. Without
+/// Corner land it is StreetLand alone, to the last point. Growth, which lays out streets, uses
+/// StreetLand instead. Returns std::nullopt when Clipper2 fails, which on the grid is our bug.
+/// Preconditions: as for StreetLand, and the rings of the Corner land are canonical.
+[[nodiscard]] std::optional<Rings> StreetLandOf(const Layout& layout) noexcept;
+
+/// The land of the streets of `layout` (StreetLandOf), Corner land included, grown by
+/// kStreetReachGu, against which a Lot's edges
 /// are found at a street; std::nullopt when Clipper2 fails, which on the grid is our bug.
 [[nodiscard]] std::optional<Rings> StreetReach(const Layout& layout) noexcept;
 

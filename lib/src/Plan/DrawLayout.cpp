@@ -226,8 +226,8 @@ Rgb8 ColouredColourOf(const Block& block) noexcept {
 
 Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& options) noexcept {
     std::optional<Rings> streetLand;
-    if (!layout.mStreets.empty()) {
-        streetLand = StreetLand(layout.mStreets);
+    if (!layout.mStreets.empty() || !layout.mCornerLand.empty()) {
+        streetLand = StreetLandOf(layout);
         if (!streetLand) {
             Log(logSink, LogLevel::Error, LogSource::Plan,
                 "The land of {} streets could not be worked out, so the Plan leaves it out.",
@@ -258,6 +258,12 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
         }
         for (const OpenLand& land : layout.mOpenLand) {
             builder.AddArea(PlanLayer::Blocks, ColouredColourOf(land.mKind), land.mArea);
+        }
+        for (const CornerLand& land : layout.mCornerLand) {
+            if (land.mKind == CornerLandKind::SmallSquare) {
+                builder.AddArea(PlanLayer::Blocks, ColouredColourOf(OpenLandKind::Square),
+                                land.mArea);
+            }
         }
         // Each footpath has a width of its own, and a stroke has one width, so each is a shape.
         for (const Footpath& footpath : layout.mFootpaths) {
