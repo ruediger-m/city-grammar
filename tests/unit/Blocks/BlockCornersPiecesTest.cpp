@@ -259,8 +259,6 @@ struct Seen {
     std::size_t mLongAfter = 0;
     std::size_t mMainBuildingsBefore = 0;
     std::size_t mMainBuildingsAfter = 0;
-    std::size_t mOverlapsBefore = 0;
-    std::size_t mOverlapsAfter = 0;
 };
 
 } // namespace
@@ -306,20 +304,10 @@ TEST(CutBlockCorners, CutsTheCornersOfRandomPiecesWithoutAMistakeAndKeepsTheirLa
             }
             ASSERT_NO_FATAL_FAILURE(LotsAndBuildings(kKinds[kind], before, &pool));
             ASSERT_NO_FATAL_FAILURE(LotsAndBuildings(kKinds[kind], after, &pool));
-            // Placement lets the side wings of two Lots of a Pair overlap now and then, beyond
-            // rounding, on these pieces with and without Corner land: those are counted, and the
-            // Corner land may not add to them. Every other mistake fails.
-            for (const auto& [layout, overlaps] :
-                 {std::pair<const Layout&, std::size_t&>(before, seen.mOverlapsBefore),
-                  std::pair<const Layout&, std::size_t&>(after, seen.mOverlapsAfter)}) {
-                for (const LayoutMistake& mistake : CheckLayout(layout)) {
-                    if (mistake.mKind == LayoutMistake::Kind::BuildingsOverlap) {
-                        ++overlaps;
-                        std::printf("piece %llu: %s\n", static_cast<unsigned long long>(index),
-                                    Describe(mistake).c_str());
-                    } else {
-                        ADD_FAILURE() << Describe(mistake);
-                    }
+            for (const Layout* layout : {&before, &after}) {
+                SCOPED_TRACE(layout == &before ? "without Corner land" : "with Corner land");
+                for (const LayoutMistake& mistake : CheckLayout(*layout)) {
+                    ADD_FAILURE() << Describe(mistake);
                 }
             }
             for (const CornerLand& land : after.mCornerLand) {
@@ -338,11 +326,10 @@ TEST(CutBlockCorners, CutsTheCornersOfRandomPiecesWithoutAMistakeAndKeepsTheirLa
         std::printf("%s: %zu corners between long sides, %zu of them left.\n",
                     std::string(kKinds[kind].mName).c_str(), seen.mLongBefore, seen.mLongAfter);
         std::printf("%s: %zu corners cut off, %.1f %% of them at a corner Lot, %zu small squares, "
-                    "%zu Main Buildings before and %zu after, %+.2f %%, %zu overlaps of buildings "
-                    "before and %zu after.\n",
+                    "%zu Main Buildings before and %zu after, %+.2f %%.\n",
                     std::string(kKinds[kind].mName).c_str(), seen.mCutOff, cornerLotShare * 100.0,
                     seen.mSmallSquares, seen.mMainBuildingsBefore, seen.mMainBuildingsAfter,
-                    change * 100.0, seen.mOverlapsBefore, seen.mOverlapsAfter);
+                    change * 100.0);
         EXPECT_GT(seen.mLongBefore, kRandomPieces);
         EXPECT_EQ(seen.mLongAfter, 0U);
         EXPECT_GT(seen.mCutOff, kRandomPieces);
@@ -351,7 +338,6 @@ TEST(CutBlockCorners, CutsTheCornersOfRandomPiecesWithoutAMistakeAndKeepsTheirLa
             EXPECT_GE(cornerLotShare, 0.95);
         }
         EXPECT_LE(std::abs(change), kLargestChange[kind]);
-        EXPECT_LE(seen.mOverlapsAfter, seen.mOverlapsBefore);
     }
 }
 
