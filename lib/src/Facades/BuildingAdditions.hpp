@@ -75,10 +75,10 @@ inline constexpr double kEavesMeetM = 0.001;
 ///   from those edges to that point, which goes on from the slope of the strip before, closes the
 ///   gap. Beside a vanished strip next to a shared wall, a strip ends where it met the vanished
 ///   one. A join never takes away the strip of an edge that had one, unless the strips beside it
-///   then meet across it: where they can't, that join is left out, and the strips end where they
-///   met the vanished one. The top is in `look.mRoofColour`, or `look.mUpperRoofColour` where it
-///   goes on from a PieceKind::SecondSlope or from a side of SteepToStreet that isn't at the
-///   street.
+///   then meet across it: where they can't, that join is left out, and the strips beside the
+///   vanished one end where they did without it. The top is in `look.mRoofColour`, or
+///   `look.mUpperRoofColour` where it goes on from a PieceKind::SecondSlope or from a side of
+///   SteepToStreet that isn't at the street.
 ///   LevelOfDetail::Full has a roof kRoofThicknessM thick: a top, an underside and the rim along
 ///   the outer edges, the last two in `roof_edge`. LevelOfDetail::Simpler has the top and an
 ///   underside in its plane, and LevelOfDetail::WallsAndRoofs no eaves.
