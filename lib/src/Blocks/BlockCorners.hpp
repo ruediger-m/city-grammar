@@ -31,10 +31,6 @@ inline constexpr std::int64_t kSmallSquareLeastRestSquareM = 2'500;
 /// from the corner to the cut.
 inline constexpr std::array<double, 2> kSmallSquareTreesAt = {0.45, 0.75};
 
-/// The share of the trees of a small square whose model is TreeModel::Light; the others are
-/// TreeModel::Dark.
-inline constexpr double kSmallSquareLightTreeShare = 0.5;
-
 /// How far a corner is cut off, along the line that halves its angle, in metres: kCutCornerM, at a
 /// corner whose cosine is above kSharpCornerCosineAbove / kSharpCornerCosineBelow, about 66° or
 /// sharper, kCutSharpCornerM, and at one whose cosine is above kSharperCornerCosineAbove /
@@ -83,7 +79,7 @@ enum class CornerTreeRoll : std::uint8_t {
 ///   hold, the first of them in its ring if two are as sharp. Its two trees stand on the line that
 ///   halves the angle, at kSmallSquareTreesAt of the way from the corner to the cut, their crown
 ///   radii drawn from kMinCrownRadiusM to kMaxCrownRadiusM, and their models TreeModel::Light for
-///   kSmallSquareLightTreeShare of them, else TreeModel::Dark.
+///   kLightTreeShare of them, else TreeModel::Dark.
 /// - Cut-off corners: then every corner of the Block, the two that a small square leaves
 ///   included, that turns by more than 45° towards the Block (TurnsSharply), with streets on both
 ///   sides, is cut off straight, at right angles to the line that halves its angle, kCutCornerM,

@@ -338,11 +338,10 @@ void CutBlockCorners(Layout& layout, std::uint32_t district, std::uint64_t seed,
                      (kMaxCrownRadiusM - kMinCrownRadiusM));
                 const double model = ToUnitDouble(
                     hash.Hash(tree, static_cast<std::uint32_t>(CornerTreeRoll::Model)));
-                layout.mTrees.push_back({.mPlace = square->mTrees[tree],
-                                         .mCrownRadiusGu = MetresToGu(radiusM),
-                                         .mModel = model < kSmallSquareLightTreeShare
-                                                       ? TreeModel::Light
-                                                       : TreeModel::Dark});
+                layout.mTrees.push_back(
+                    {.mPlace = square->mTrees[tree],
+                     .mCrownRadiusGu = MetresToGu(radiusM),
+                     .mModel = model < kLightTreeShare ? TreeModel::Light : TreeModel::Dark});
             }
         }
         CutCorners cut = CutOff(outline);

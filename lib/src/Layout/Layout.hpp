@@ -270,6 +270,9 @@ inline constexpr double kMinCrownRadiusM = 1.6;
 /// The largest radius of a tree's crown, in metres.
 inline constexpr double kMaxCrownRadiusM = 3.4;
 
+/// The share of trees whose model is TreeModel::Light; the others are TreeModel::Dark.
+inline constexpr double kLightTreeShare = 0.5;
+
 /// A tree.
 struct Tree {
     /// Where its trunk stands.
