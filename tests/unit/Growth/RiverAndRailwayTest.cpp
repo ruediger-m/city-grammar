@@ -395,29 +395,38 @@ void CheckCut(const RiverAndRailway& lines, const LinesInput& input, Counts& cou
     EXPECT_LT(AreaSquareM(*beyond), kCutRoundingSquareM);
 }
 
-// Lays out the lines of `input` and checks them all; returns what it laid out.
-std::optional<RiverAndRailway> LayAndCheck(const LinesInput& input, Counts& counts) {
-    const Result<RiverAndRailway> lines = LayRiverAndRailway(input);
-    EXPECT_TRUE(lines.has_value()) << (lines.has_value() ? "" : lines.error().mMessage);
-    if (!lines.has_value()) {
-        return std::nullopt;
-    }
-    EXPECT_EQ(lines->mRiver.has_value(), input.mRiver.has_value());
-    EXPECT_EQ(lines->mRailway.has_value(), input.mRailway.has_value());
-    for (const std::optional<Line>* line : {&lines->mRiver, &lines->mRailway}) {
+// Checks the lines of `lines`, laid out for `input`, the crossings between them and a cut by them.
+void CheckLines(const RiverAndRailway& lines, const LinesInput& input, Counts& counts) {
+    EXPECT_EQ(lines.mRiver.has_value(), input.mRiver.has_value());
+    EXPECT_EQ(lines.mRailway.has_value(), input.mRailway.has_value());
+    for (const std::optional<Line>* line : {&lines.mRiver, &lines.mRailway}) {
         if (line->has_value()) {
             SCOPED_TRACE((*line)->mKind == CityGrammar::Detail::LineKind::River ? "river"
                                                                                 : "railway");
-            CheckLine(**line, input, counts);
+            ASSERT_NO_FATAL_FAILURE(CheckLine(**line, input, counts));
         }
     }
     const bool sameSide = input.mRiver.has_value() && input.mRailway.has_value() &&
                           input.mRiver->mSide.has_value() &&
                           input.mRiver->mSide == input.mRailway->mSide;
     if (!sameSide) {
-        EXPECT_LE(lines->mCrossings.size(), 1U);
+        EXPECT_LE(lines.mCrossings.size(), 1U);
     }
-    CheckCut(*lines, input, counts);
+    ASSERT_NO_FATAL_FAILURE(CheckCut(lines, input, counts));
+}
+
+// Lays out the lines of `input` and checks them all; returns what it laid out, or nothing when a
+// check could not go on.
+std::optional<RiverAndRailway> LayAndCheck(const LinesInput& input, Counts& counts) {
+    const Result<RiverAndRailway> lines = LayRiverAndRailway(input);
+    EXPECT_TRUE(lines.has_value()) << (lines.has_value() ? "" : lines.error().mMessage);
+    if (!lines.has_value()) {
+        return std::nullopt;
+    }
+    CheckLines(*lines, input, counts);
+    if (testing::Test::HasFatalFailure()) {
+        return std::nullopt;
+    }
     return *lines;
 }
 
