@@ -590,11 +590,16 @@ TEST(SettlementScene, GivesADistrictWithoutBuildingsItsObject) {
 
 TEST(MakeGlb, SaysWhenTheRuleFileIsNotTheOneThatShips) {
     const std::string shipped = ShippedText(kEra);
+    // One other number, whatever the one that ships is tuned to.
+    const std::string_view key = "main_buildings_per_100_m = ";
+    const std::size_t found = shipped.find(key);
+    ASSERT_NE(found, std::string::npos);
+    const std::size_t number = found + key.size();
+    const std::size_t end = shipped.find_first_not_of("0123456789.", number);
+    ASSERT_NE(end, std::string::npos);
     std::string changed = shipped;
-    const std::string_view from = "main_buildings_per_100_m = 5.3";
-    const std::size_t at = changed.find(from);
-    ASSERT_NE(at, std::string::npos);
-    changed.replace(at, from.size(), "main_buildings_per_100_m = 5.4");
+    changed.replace(number, end - number, "3.21");
+    ASSERT_NE(changed, shipped);
 
     for (const bool isChanged : {false, true}) {
         SCOPED_TRACE(isChanged ? "changed" : "shipped");
