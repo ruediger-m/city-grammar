@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <span>
 #include <string>
@@ -406,12 +407,15 @@ Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept {
     if (input.mRiver.has_value() &&
         (!inRange(input.mRiver->mDistanceM, kLeastDistanceM, kMostDistanceM) ||
          !inRange(input.mRiver->mWidthM, kLeastWaterWidthM, kMostWaterWidthM))) {
-        return Mistake("The distance of the river must be from 150 to 1500 m, and its width "
-                       "from 8 to 100 m.");
+        return Mistake(std::format("The distance of the river must be from {} to {} m, and its "
+                                   "width from {} to {} m.",
+                                   kLeastDistanceM, kMostDistanceM, kLeastWaterWidthM,
+                                   kMostWaterWidthM));
     }
     if (input.mRailway.has_value() &&
         !inRange(input.mRailway->mDistanceM, kLeastDistanceM, kMostDistanceM)) {
-        return Mistake("The distance of the railway must be from 150 to 1500 m.");
+        return Mistake(std::format("The distance of the railway must be from {} to {} m.",
+                                   kLeastDistanceM, kMostDistanceM));
     }
     const PointM centre = ToMetres(input.mCentre);
     const auto halfOf = [](double apartM) {

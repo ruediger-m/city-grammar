@@ -554,6 +554,8 @@ TEST(RiverAndRailway, RejectsADistanceOrAWidthOutOfRange) {
             LayRiverAndRailway({.mRiver = RiverWish{.mWidthM = widthM}});
         ASSERT_FALSE(lines.has_value());
         EXPECT_EQ(lines.error().mCode, CityGrammar::ErrorCode::OutOfRange);
+        EXPECT_EQ(lines.error().mMessage, "The distance of the river must be from 150 to 1500 m, "
+                                          "and its width from 8 to 100 m.");
     }
     for (const double distanceM : {150.0, 1500.0}) {
         EXPECT_TRUE(
