@@ -197,9 +197,14 @@ Result<PlanFormat> PlanFormatOf(std::string_view path) {
 /// The whole text of the file at `path`, byte for byte.
 Result<std::string> ReadFile(const std::string& path) {
     std::ifstream file(PathOf(path), std::ios::binary);
+    // peek() turns an error in reading, such as of a folder, into badbit. An empty file is a Rule
+    // File with mistakes, which MakeSettlement names, though `text << file.rdbuf()` fails for it.
+    const bool empty = file.peek() == std::ifstream::traits_type::eof();
     std::ostringstream text;
-    text << file.rdbuf();
-    if (!file || !text) {
+    if (!empty) {
+        text << file.rdbuf();
+    }
+    if (!file.is_open() || file.bad() || !text) {
         return SettingsMistake(std::format("--rules \"{}\": the file can't be read.", path));
     }
     return std::move(text).str();
