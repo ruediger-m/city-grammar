@@ -102,11 +102,6 @@ std::vector<LandKind> LandKindsOf(const KindSet& set) {
     return kinds;
 }
 
-// The land of the streets cut into pieces, the number of cuts, and how many pieces.
-std::size_t CountCuts(const FilledLand& filled) {
-    return filled.mLandCuts;
-}
-
 // Whether `ring` is convex, counter-clockwise, with no three points on a line, exactly.
 bool IsConvex(const Ring& ring) {
     if (ring.size() < 3) {
@@ -213,7 +208,7 @@ TEST(FillLand, CutsAnLShapedLandIntoTwoConvexPiecesByOneStreet) {
     const std::array<LandKind, 1> kinds = {LandKindOf(kKinds[0], 1.0)};
     const FilledLand filled = FillLand(land, kinds, kKey);
     ASSERT_EQ(filled.mPieces.size(), 2U);
-    EXPECT_EQ(CountCuts(filled), 1U);
+    EXPECT_EQ(filled.mLandCuts, 1U);
     EXPECT_TRUE(filled.mGreen.empty());
     // It starts at the inward corner, as wide as `side_street` of tenements.
     const Street& cut = filled.mStreets.front();
@@ -253,7 +248,7 @@ TEST(FillLand, LeavesASlightInwardCornerWithoutAStreetButEndsTheStreetsOnTheReal
         const FilledLand filled = FillLand(land, kinds, kKey);
         if (bendM < CityGrammar::Detail::kSlightCornerM) {
             ASSERT_EQ(filled.mPieces.size(), 1U);
-            EXPECT_EQ(CountCuts(filled), 0U);
+            EXPECT_EQ(filled.mLandCuts, 0U);
             EXPECT_EQ(filled.mPieces.front().mRing.size(), 4U);
             // A street of the piece ends on the bent edge, at a point it holds.
             const bool onBentEdge = std::ranges::any_of(filled.mEdgePoints, [](const auto& point) {
@@ -262,7 +257,7 @@ TEST(FillLand, LeavesASlightInwardCornerWithoutAStreetButEndsTheStreetsOnTheReal
             EXPECT_TRUE(onBentEdge);
         } else {
             EXPECT_EQ(filled.mPieces.size(), 2U);
-            EXPECT_EQ(CountCuts(filled), 1U);
+            EXPECT_EQ(filled.mLandCuts, 1U);
         }
         EXPECT_TRUE(NewLands::MeetOnlyAtSharedPoints(land, filled));
         const Layout layout = NewLands::LayoutOf(kKinds[0].mEra, land, filled,
@@ -289,7 +284,7 @@ TEST(FillLand, LetsACutGoOnFromAnOlderStreetThatArrivesNearTheInwardCorner) {
                                       .mWidthM = 12.0});
         const std::array<LandKind, 1> kinds = {LandKindOf(kKinds[0], 1.0)};
         const FilledLand filled = FillLand(land, kinds, kKey);
-        ASSERT_EQ(CountCuts(filled), 1U);
+        ASSERT_EQ(filled.mLandCuts, 1U);
         const Path& line = filled.mStreets.front().mCentreLine;
         const Direction cut = DirectionFrom(ToMetres(line.front()), ToMetres(line.back()));
         const double across = std::abs(CityGrammar::Detail::Cross(cut, arriving));
@@ -312,7 +307,7 @@ TEST(FillLand, CutsAPieceLongerThan900MetresAcrossItsMiddle) {
     const NewLand land = LandOf(ring, 7.5);
     const std::array<LandKind, 1> kinds = {LandKindOf(kKinds[3], 1.0)};
     const FilledLand filled = FillLand(land, kinds, kKey);
-    ASSERT_EQ(CountCuts(filled), 1U);
+    ASSERT_EQ(filled.mLandCuts, 1U);
     EXPECT_EQ(filled.mPieces.size(), 2U);
     const Street& cut = filled.mStreets.front();
     EXPECT_EQ(cut.mHalfWidthGu, MetresToGu(CityGrammar::Detail::kLongPieceCutM / 2.0));
@@ -324,7 +319,7 @@ TEST(FillLand, CutsAPieceLongerThan900MetresAcrossItsMiddle) {
                                             {.mEastM = 900.0, .mNorthM = 0.0},
                                             {.mEastM = 900.0, .mNorthM = 300.0},
                                             {.mEastM = 0.0, .mNorthM = 300.0}}};
-    EXPECT_EQ(CountCuts(FillLand(LandOf(shorter, 7.5), kinds, kKey)), 0U);
+    EXPECT_EQ(FillLand(LandOf(shorter, 7.5), kinds, kKey).mLandCuts, 0U);
     EXPECT_TRUE(NewLands::MeetOnlyAtSharedPoints(land, filled));
 }
 
@@ -340,7 +335,7 @@ TEST(FillLand, LeavesAPieceGreenThatIsTooSmallOrTooShallowForStreets) {
     const NewLand land = LandOf(ring, 7.5);
     const std::array<LandKind, 1> kinds = {LandKindOf(kKinds[0], 1.0)};
     const FilledLand filled = FillLand(land, kinds, kKey);
-    EXPECT_EQ(CountCuts(filled), 1U);
+    EXPECT_EQ(filled.mLandCuts, 1U);
     EXPECT_EQ(filled.mPieces.size(), 1U);
     ASSERT_EQ(filled.mGreen.size(), 1U);
     EXPECT_NEAR(SquareMOf(filled.mGreen.front()), 30.0 * 340.0, 1.0);
@@ -641,8 +636,8 @@ TEST(FillLand, GivesTheSameStreetsOnEverySystem) {
     EXPECT_EQ(hashes, pinned);
 }
 
-TEST(FillLand, SaysHowLongALandOf60HectaresTakes) {
-    // The largest of the first random lands.
+TEST(FillLand, SaysHowLongALandOfNearly60HectaresTakes) {
+    // The largest of the first random lands, above 55 ha.
     std::uint64_t largest = 0;
     double largestSquareM = 0.0;
     for (std::uint64_t index = 0; index < 60; ++index) {
