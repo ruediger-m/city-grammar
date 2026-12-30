@@ -118,8 +118,10 @@ struct LotPlacement {
 /// lie at the church's first applying `tower_height` that is above 0 on the grid, else at twice the
 /// nave's. A church that doesn't lie on its piece's land, or overlaps another building, is tried at
 /// 90, 80 and 68 % of B and L, keeping the middle of its side at -n, and at each size also its
-/// own, 1.5, 3 and 5 m further along n. Its nave is at least 2 m long. When nothing fits, its land
-/// stays green, and so does the land of its piece that it leaves.
+/// own, 1.5, 3 and 5 m further along n. When nothing fits, all of that is tried again with u turned
+/// a quarter to the left, exactly, as on a churchyard whose long sides follow a bending street in
+/// many short edges. Its nave is at least 2 m long. When nothing fits then either, its land stays
+/// green, and so does the land of its piece that it leaves.
 ///
 /// `Bay` makes a building as other Shapes do, but with the part BuildingPart::Bay, on the first
 /// other building, in the order they were placed, that it touches, which needn't be placed before
@@ -160,9 +162,10 @@ struct LotPlacement {
 /// Lot gets one.
 ///
 /// A Lot with no edge at a street, or whose District Kind has no rule `Lot`, stays green as a
-/// whole. When Clipper2 fails, which on the grid is our bug, the piece it worked on is left out,
-/// and when it fails to grow the land of the streets, no edge is at a street and the whole Lot
-/// stays green.
+/// whole, except a Lot of an Amenity that is a whole Block, such as a churchyard on the green: it
+/// measures from its longest side as any whole Block does. When Clipper2 fails, which on the grid
+/// is our bug, the piece it worked on is left out, and when it fails to grow the land of the
+/// streets, no edge is at a street and the whole Lot stays green.
 ///
 /// Returns ErrorCode::RuleFileInvalid, with the position and key path of a rule's case, when rules
 /// call each other more than kMostRuleLevels deep or make more than kMostPartsOnLot parts.

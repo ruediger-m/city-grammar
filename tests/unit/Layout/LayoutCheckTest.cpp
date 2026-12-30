@@ -639,6 +639,18 @@ TEST(LayoutCheck, FindsALotFourGridUnitsAwayFromItsStreet) {
     EXPECT_EQ(Mistakes(WithLot4Away(kStreetReachGu)), Lines{"Lot 4 doesn't reach a street"});
 }
 
+// A churchyard on a green: the Lot of an Amenity on a Block of an Amenity is reached across that
+// land. Without either Amenity, the Lot has to reach a street.
+TEST(LayoutCheck, LetsTheLotOfAnAmenityOnTheLandOfAnAmenityLieAwayFromTheStreets) {
+    Layout layout = WithLot4Away(MetresToGu(0.1));
+    layout.mLots[4].mAmenity = CityGrammar::Detail::AmenityKind::Church;
+    EXPECT_EQ(Mistakes(layout), Lines{"Lot 4 doesn't reach a street"});
+    layout.mBlocks[layout.mLots[4].mBlock].mAmenity = CityGrammar::Detail::AmenityKind::Green;
+    EXPECT_EQ(Mistakes(layout), Lines{});
+    layout.mLots[4].mAmenity.reset();
+    EXPECT_EQ(Mistakes(layout), Lines{"Lot 4 doesn't reach a street"});
+}
+
 TEST(LayoutCheck, MovesTheLimitOfAGapWithTheSlantOfTheStreet) {
     constexpr std::int64_t kFrontSteps = 5 * kGridUnitsPerMetre;
     const Lines away{"Lot 7 doesn't reach a street"};

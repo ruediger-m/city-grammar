@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Growth/CentreForms.hpp"
+#include "Growth/Directions.hpp"
 #include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
 #include "Rules/RuleFile.hpp"
@@ -12,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 // The Growth step, the first of the six (ADR 0004): the Centre, the Main Streets and the District
 // of a Phase. Only the first Phase is built: a village without lanes, up to
@@ -63,6 +65,9 @@ struct GrowthChoice {
     std::size_t mLanes = 0;
     /// How many rows there are, `rows`, for a Phase with `parallel_streets`; else 0.
     std::size_t mRows = 0;
+    /// The middle of the green, from one end to the other, in metres, for the form `green`, as it
+    /// was sketched; else empty. The trees of the green stand along it (Placement/PlantTrees.hpp).
+    std::vector<PointM> mGreenMiddle = {};
 };
 
 /// Grows the first Phase, `phase`, whose Era's Rule File is `file`, into `layout`, which is empty,

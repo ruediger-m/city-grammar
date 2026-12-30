@@ -1503,7 +1503,8 @@ private:
     // runs along the Lot's longest side, and it is centred on the centroid of the piece's land,
     // else tried smaller and further along the normal to the left of that side, in the order of
     // kTriedSizes and, at each size, of kTriedShiftsM, keeping the middle of its side to the right.
-    // When nothing fits, the piece stays green.
+    // When nothing fits, all of that again with the axis turned a quarter to the left. When nothing
+    // fits then either, the piece stays green.
     void MakeChurch(const Piece& piece, const RuleSource& source) {
         // When Clipper2 fails, which on the grid is our bug, the piece is left out.
         const std::optional<Rings> land = LandOf(piece);
@@ -1519,26 +1520,36 @@ private:
             MakeOpenLand(OpenLandKind::Green, piece);
             return;
         }
-        const LotFrame frame = FrameOfLine(from, to, lotOutline);
         const ChurchSize size = SizeOfChurch(piece);
-        const double centreAcrossM = frame.AcrossOf(*centre);
-        const double sideBackM = frame.BackOf(*centre) - (size.mWidthM / 2.0);
+        // Along the longest side first, then at right angles to it, as across a churchyard whose
+        // long sides follow a bending street in many short edges. The quarter turn is exact.
+        const GridPoint turned{.mEast = from.mEast - (to.mNorth - from.mNorth),
+                               .mNorth = from.mNorth + (to.mEast - from.mEast)};
         std::optional<std::vector<Ring>> outlines;
-        for (std::size_t sizeIndex = 0; sizeIndex < kTriedSizes.size() && !outlines; ++sizeIndex) {
-            const double share = kTriedSizes.at(sizeIndex);
-            const ChurchSize tried{.mWidthM = size.mWidthM * share,
-                                   .mLengthM = size.mLengthM * share};
-            for (std::size_t shiftIndex = 0; shiftIndex < kTriedShiftsM.size() && !outlines;
-                 ++shiftIndex) {
-                const double backM =
-                    sideBackM + kTriedShiftsM.at(shiftIndex) + (tried.mWidthM / 2.0);
-                outlines = ChurchOutlines(frame, centreAcrossM, backM, tried);
-                if (outlines.has_value() &&
-                    !std::ranges::all_of(*outlines, [&](const Ring& outline) {
-                        return OnLand(outline, piece.mFramedLand) && !Overlaps(outline);
-                    })) {
-                    outlines.reset();
+        for (const GridPoint& axisTo : {to, turned}) {
+            const LotFrame frame = FrameOfLine(from, axisTo, lotOutline);
+            const double centreAcrossM = frame.AcrossOf(*centre);
+            const double sideBackM = frame.BackOf(*centre) - (size.mWidthM / 2.0);
+            for (std::size_t sizeIndex = 0; sizeIndex < kTriedSizes.size() && !outlines;
+                 ++sizeIndex) {
+                const double share = kTriedSizes.at(sizeIndex);
+                const ChurchSize tried{.mWidthM = size.mWidthM * share,
+                                       .mLengthM = size.mLengthM * share};
+                for (std::size_t shiftIndex = 0; shiftIndex < kTriedShiftsM.size() && !outlines;
+                     ++shiftIndex) {
+                    const double backM =
+                        sideBackM + kTriedShiftsM.at(shiftIndex) + (tried.mWidthM / 2.0);
+                    outlines = ChurchOutlines(frame, centreAcrossM, backM, tried);
+                    if (outlines.has_value() &&
+                        !std::ranges::all_of(*outlines, [&](const Ring& outline) {
+                            return OnLand(outline, piece.mFramedLand) && !Overlaps(outline);
+                        })) {
+                        outlines.reset();
+                    }
                 }
+            }
+            if (outlines.has_value()) {
+                break;
             }
         }
         if (!outlines.has_value()) {
@@ -1954,10 +1965,12 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     // front and back alone.
     const std::vector<std::size_t> front =
         corner.has_value() ? StreetFront(outline, streets, corner->first) : streets;
-    // A whole Block measures from its longest side, wherever its streets are.
-    const std::optional<LotFrame> frame = wholeBlock && !streets.empty()
-                                              ? FrameOfEdge(outline, LongestEdge(outline))
-                                              : FrameOfLot(outline, front);
+    // A whole Block measures from its longest side, wherever its streets are. That of an Amenity
+    // needs none, as a churchyard on the green has none.
+    const std::optional<LotFrame> frame =
+        wholeBlock && (!streets.empty() || theLot.mAmenity.has_value())
+            ? FrameOfEdge(outline, LongestEdge(outline))
+            : FrameOfLot(outline, front);
     if (lotRule == kind->mPlacementRules.end() || !frame.has_value()) {
         return AllGreen(theLot, lot);
     }
