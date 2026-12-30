@@ -48,7 +48,7 @@ A **District Kind** is one pattern that an Era builds, such as villages or dense
 
 A Rule File is a [TOML](https://toml.io) file: plain text, with a name, `=` and a value on each line. Any text editor opens it. A `#` starts a comment, which the program skips. The rules themselves are short texts in quotation marks, in a small notation of their own: [The notation of the rules](#the-notation-of-the-rules) explains it.
 
-What the program carries out today: it grows the first **Phase** of a Settlement, with the techniques `grown_lanes` and `parallel_streets` for its streets. So only the Pre-industrial Rule File makes a whole Settlement yet. The other two are read and checked, and their Lots, Placement and Buildings work, but the program can't lay out their streets yet. The Lots of `village_edge` don't work either: [Techniques](#techniques) says why.
+What the program carries out today: it grows the first **Phase** of a Settlement, with the techniques `grown_lanes` and `parallel_streets` for its streets. So only the Pre-industrial Rule File makes a whole Settlement yet. The other two are read and checked, and their Lots, Placement and Buildings work, but the program can't lay out their streets yet.
 
 #### A first change
 
@@ -768,10 +768,10 @@ Their values:
 | `corner_width` | `nearest_front`, `strips` | With it, the corners of a Block get a **Corner Lot**, which takes this much of each street. |
 | `run` | `strips` | Lots come in runs of 1 to this many of the same width. |
 | `short_side_depth` | `strips` | How deep a Lot reaches on a **Short side** of the Block, in m. |
-| `semi_detached` | `strips` | Not carried out yet: `strips` refuses it. |
-| `semi_detached_share` | `strips` | Not carried out yet: `strips` refuses it. |
-| `small_apartment_building` | `strips` | Not carried out yet: `strips` refuses it. |
-| `leftover` | `nearest_front`, `strips` | What happens to land that no Lot takes: `green`, `join` or `cut`. Only `green` is carried out: it leaves the land as green open land. It is needed. |
+| `semi_detached` | `strips` | The width of each of the two Lots of a pair of semi-detached houses, in m. With it, `strips` mixes such pairs with single houses, and `width` and `vary` count for the single houses only. It needs `semi_detached_share`, and can't go with `run` or `corner_width`. |
+| `semi_detached_share` | `strips` | How often a pair of semi-detached houses comes instead of a single house, in percent. It needs `semi_detached`. |
+| `small_apartment_building` | `strips` | The width of the Lot of a small apartment building, in m. A District gets two at most. It needs `semi_detached`. |
+| `leftover` | `nearest_front`, `strips` | What happens to land that no Lot takes. `green` leaves it as green open land. `join` gives each piece to the Lot it shares the longest edge with, and leaves it green if it touches none. `cut` is not carried out yet: the program refuses it. It is needed. |
 
 `corner_width`, and with `strips` every value, is worked out before the Lots are cut. So it can't name a choice per `building`, `lot` or `pair`, and can't have a `chance`.
 
