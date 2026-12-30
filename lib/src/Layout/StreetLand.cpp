@@ -181,6 +181,20 @@ bool MiddleOnLand(std::span<const Ring> reach, const GridPoint& from,
     return MiddleOnArea(reach, from, to, true);
 }
 
+double StreetFrontM(std::span<const Ring> area, std::span<const Ring> reach) noexcept {
+    double frontM = 0.0;
+    for (const Ring& ring : area) {
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            const GridPoint& from = ring[i];
+            const GridPoint& to = ring[(i + 1) % ring.size()];
+            if (MiddleOnLand(reach, from, to)) {
+                frontM += DistanceM(from, to);
+            }
+        }
+    }
+    return frontM;
+}
+
 bool MiddleInsideLand(std::span<const Ring> land, const GridPoint& from,
                       const GridPoint& to) noexcept {
     return MiddleOnArea(land, from, to, false);

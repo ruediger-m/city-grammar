@@ -6,6 +6,7 @@
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
 #include "Layout/LayoutHash.hpp"
 #include "Layout/Rounding.hpp"
 #include "Layout/StreetLand.hpp"
@@ -58,6 +59,8 @@ using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Boolean;
 using CityGrammar::Detail::BooleanAreas;
 using CityGrammar::Detail::BooleanOperation;
+using CityGrammar::Detail::CheckLayout;
+using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::DrawLayout;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
@@ -66,6 +69,7 @@ using CityGrammar::Detail::HashLayout;
 using CityGrammar::Detail::KeptChoice;
 using CityGrammar::Detail::kRoundingGu;
 using CityGrammar::Detail::Layout;
+using CityGrammar::Detail::LayoutMistake;
 using CityGrammar::Detail::Locate;
 using CityGrammar::Detail::Lot;
 using CityGrammar::Detail::MetresToGu;
@@ -471,6 +475,82 @@ TEST(Lots, LeavesNoNeedleBetweenTwoLotsThatTakeLandFromAThird) {
     EXPECT_NEAR(LongestNeedleM({AtM(0.0, 0.0), AtM(10.0, 0.0), AtM(10.0, 5.0), AtM(17.0, 5.0),
                                 AtM(10.0, 5.004), AtM(10.0, 10.0), AtM(0.0, 10.0)}),
                 7.0, 0.01);
+}
+
+namespace {
+
+// A Block with a front of 16 m along a street at its south, from AtM(4, 0) to AtM(20, 0), and one
+// of 14 m along a Main Street that starts at AtM(22, 1) and runs north-north-east. A short edge
+// between them lies at neither street, so the two fronts end there.
+Layout FrontRoundTheCorner() {
+    // The direction of the Main Street, and the normal out of the Block.
+    const double alongEast = 1.0 / std::sqrt(5.0);
+    const double alongNorth = 2.0 / std::sqrt(5.0);
+    const double outEast = alongNorth;
+    const double outNorth = -alongEast;
+    const double endEastM = 22.0 + (14.0 * alongEast);
+    const double endNorthM = 1.0 + (14.0 * alongNorth);
+    const Ring outline = {AtM(4.0, 0.0),   AtM(20.0, 0.0), AtM(22.0, 1.0), AtM(endEastM, endNorthM),
+                          AtM(28.0, 44.0), AtM(4.0, 44.0)};
+    const double offEastM = kHalfWidthM * outEast;
+    const double offNorthM = kHalfWidthM * outNorth;
+    // The Main Street runs on for 20 m beyond the Block, and a third street leads from there round
+    // to the west end of the south street, far from the Block, so that they make one network.
+    const GridPoint beyond =
+        AtM(endEastM + offEastM + (20.0 * alongEast), endNorthM + offNorthM + (20.0 * alongNorth));
+    const double beyondNorthM = GuToMetres(beyond.mNorth);
+    return GrownTown(
+        outline, {Street{.mCentreLine = {AtM(4.0, -kHalfWidthM), AtM(20.0, -kHalfWidthM)},
+                         .mHalfWidthGu = MetresToGu(kHalfWidthM)},
+                  Street{.mCentreLine = {AtM(22.0 + offEastM, 1.0 + offNorthM),
+                                         AtM(endEastM + offEastM, endNorthM + offNorthM), beyond},
+                         .mHalfWidthGu = MetresToGu(kHalfWidthM),
+                         .mIsMainStreet = true},
+                  Street{.mCentreLine = {beyond, AtM(70.0, beyondNorthM), AtM(70.0, -50.0),
+                                         AtM(-10.0, -50.0), AtM(-10.0, -kHalfWidthM),
+                                         AtM(4.0, -kHalfWidthM)},
+                         .mHalfWidthGu = MetresToGu(kHalfWidthM)}});
+}
+
+// The Lot of `layout` that `point` lies inside, or nullptr.
+const Lot* LotAt(const Layout& layout, const GridPoint& point) {
+    const auto found = std::ranges::find_if(layout.mLots, [&](const Lot& lot) {
+        return Locate(lot.mArea.front(), point) == RingSide::Inside;
+    });
+    return found == layout.mLots.end() ? nullptr : &*found;
+}
+
+} // namespace
+
+// The Lot of the Main Street in FrontRoundTheCorner is 14 m wide and 40 m deep. Its land is
+// nearer to its own front than to the south one across the middle of the east Lot of the south
+// front, which falls into a front at the street and a larger back. The east Lot keeps its front,
+// and the back becomes leftover.
+TEST(Lots, KeepsThePartAtTheStreetOfALotThatANeighbourCutsInTwo) {
+    const std::optional<RuleFile> file = GrownTownWith(
+        "width = [ { when = \"street.main\", do = 14 }, { do = 8 } ]\ndepth = 40\nvary = 5");
+    ASSERT_TRUE(file.has_value());
+    Layout layout = FrontRoundTheCorner();
+    ASSERT_EQ(layout.mBlocks.size(), 1U);
+    ASSERT_TRUE(CutAll(layout, *file));
+    WritePlan(layout, "lots-cut-in-two.png");
+    EXPECT_EQ(layout.mLots.size(), 3U);
+    const std::optional<Rings> reach = StreetReach(layout);
+    ASSERT_TRUE(reach.has_value());
+    // The east Lot of the south front holds its front, not its back.
+    const Lot* east = LotAt(layout, AtM(19.0, 1.0));
+    ASSERT_NE(east, nullptr);
+    EXPECT_EQ(LotAt(layout, AtM(16.0, 34.0)), nullptr);
+    EXPECT_GT(FrontM(east->mArea, *reach), 7.0);
+    // Between the two lies the land the Main Street's Lot takes.
+    const Lot* main = LotAt(layout, AtM(18.0, 12.0));
+    ASSERT_NE(main, nullptr);
+    EXPECT_NE(main, east);
+    // The back is leftover, green.
+    EXPECT_TRUE(std::ranges::any_of(layout.mOpenLand, [](const OpenLand& open) {
+        return Locate(open.mArea.front(), AtM(16.0, 34.0)) == RingSide::Inside;
+    }));
+    ExpectNoMistake(layout);
 }
 
 // On nets where rounding once left Lots whose rings met themselves: RoundingTest has two of them.
@@ -1434,4 +1514,42 @@ TEST(Lots, CutsAsBeforeStripsAndWholeBlockWereBuilt) {
     ASSERT_TRUE(CutAll(handMade, *file));
     EXPECT_EQ(HashLayout(handMade), 0x734535698ed4e3b0U)
         << std::format("{:#018x}", HashLayout(handMade));
+}
+
+// #234: where the land of a Lot round the corner cut a Lot in two, it kept its back, away from the
+// street. On bent nets 1 to 100, each with the seed 11 + net, no Lot of the village edge (`strips`
+// by draws), of the Gründerzeit (`strips`) or of the shipped Pre-industrial file
+// (`nearest_front`) lies away from the streets.
+TEST(Lots, LeavesNoLotAwayFromTheStreetsOnBentNetsOneToAHundred) {
+    struct Kind {
+        std::string_view mEra;
+        std::string_view mDistrictKind;
+        double mMainBuildings = 0.0;
+    };
+    ThreadPool pool(8);
+    std::size_t lots = 0;
+    for (const Kind& kind : std::array<Kind, 7>{{{"Contemporary", "village_edge", 200.0},
+                                                 {"Gründerzeit", "tenements", 400.0},
+                                                 {"Gründerzeit", "rows", 400.0},
+                                                 {"Gründerzeit", "villas", 400.0},
+                                                 {"Pre-industrial", "village", 400.0},
+                                                 {"Pre-industrial", "grown_town", 400.0},
+                                                 {"Pre-industrial", "planned_town", 400.0}}}) {
+        const std::optional<RuleFile> file = RuleFileChecks::ReadBuiltInOfEra(kind.mEra);
+        ASSERT_TRUE(file.has_value());
+        const PhaseFacts facts{
+            .mRank = "small_town", .mRegion = "north", .mMainBuildings = kind.mMainBuildings};
+        for (std::uint64_t net = 1; net <= 100; ++net) {
+            SCOPED_TRACE(std::format("net {} of {}", net, kind.mDistrictKind));
+            Layout layout = BentNet::District(kind.mEra, kind.mDistrictKind, net);
+            const Result<void> added = AddLots(layout, 0, *file, 11 + net, facts, &pool);
+            ASSERT_TRUE(added.has_value()) << added.error().mMessage;
+            for (const LayoutMistake& mistake : CheckLayout(layout)) {
+                EXPECT_NE(mistake.mKind, LayoutMistake::Kind::LotAwayFromStreets)
+                    << Describe(mistake);
+            }
+            lots += layout.mLots.size();
+        }
+    }
+    EXPECT_GT(lots, 7U * 100U * 20U);
 }
