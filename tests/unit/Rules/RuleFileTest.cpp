@@ -29,6 +29,7 @@ using CityGrammar::Detail::Colours;
 using CityGrammar::Detail::ConditionKind;
 using CityGrammar::Detail::CutDirection;
 using CityGrammar::Detail::DistrictKind;
+using CityGrammar::Detail::DistrictKindIndex;
 using CityGrammar::Detail::DistrictKindNamed;
 using CityGrammar::Detail::MainBuildingsPer;
 using CityGrammar::Detail::NameKind;
@@ -694,8 +695,9 @@ TEST(RuleFile, FindsADistrictKindByItsName) {
     const DistrictKind* suburb = DistrictKindNamed(file, "suburb");
     ASSERT_NE(suburb, nullptr);
     EXPECT_EQ(suburb, &file.mDistrictKinds[1]);
-    EXPECT_EQ(suburb - file.mDistrictKinds.data(), 1);
+    EXPECT_EQ(DistrictKindIndex(file, *suburb), 1U);
     EXPECT_EQ(DistrictKindNamed(file, "town"), &file.mDistrictKinds[0]);
+    EXPECT_EQ(DistrictKindIndex(file, file.mDistrictKinds[0]), 0U);
 }
 
 TEST(RuleFile, FindsNoDistrictKindForANameItLacks) {

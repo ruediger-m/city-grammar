@@ -265,7 +265,7 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
                                            asked.mEra, *asked.mDistrictKind),
                                PhaseKey(phase, "district_kind"));
             }
-            kind = static_cast<std::size_t>(named - file->mDistrictKinds.data());
+            kind = DistrictKindIndex(*file, *named);
         } else {
             Result<std::size_t> picked =
                 PickDistrictKind(settings, phase, *file, rank, mainBuildingsSoFar);

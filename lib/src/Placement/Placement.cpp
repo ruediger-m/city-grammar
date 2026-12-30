@@ -1995,7 +1995,7 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     // Parks come with whole Blocks, later.
     facts.Set("street.park", false);
 
-    const auto kindIndex = static_cast<std::size_t>(kind - file.mDistrictKinds.data());
+    const auto kindIndex = DistrictKindIndex(file, *kind);
     std::optional<CornerLot> cornerLot;
     if (front.mCorner.has_value() && !front.mWholeBlock) {
         cornerLot =

@@ -751,9 +751,7 @@ Result<std::vector<BuildingObject>> MakeBuildingObjects(const Layout& layout,
                                         "which District {} is",
                                         district.mEra, district.mDistrictKind, districtIndex)});
         }
-        kinds.push_back(
-            KindOf{.mFile = &*file,
-                   .mKind = static_cast<std::size_t>(kind - file->mDistrictKinds.data())});
+        kinds.push_back(KindOf{.mFile = &*file, .mKind = DistrictKindIndex(*file, *kind)});
     }
     // When Clipper2 fails, which on the grid is our bug, no edge is at a street, as in Placement.
     const Rings reach = StreetReach(layout).value_or(Rings{});

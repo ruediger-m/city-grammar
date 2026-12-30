@@ -56,8 +56,7 @@ std::optional<KindOf> FindKind(std::span<const RuleFile> files, const District& 
         if (kind == nullptr) {
             return std::nullopt;
         }
-        return KindOf{.mFile = &file,
-                      .mKind = static_cast<std::size_t>(kind - file.mDistrictKinds.data())};
+        return KindOf{.mFile = &file, .mKind = DistrictKindIndex(file, *kind)};
     }
     return std::nullopt;
 }
