@@ -1248,10 +1248,7 @@ private:
     // back: two neighbours that each reach over the side they share by all that rounding explains
     // would overlap by twice as much.
     [[nodiscard]] std::optional<Ring> RectangleOnLand(const Piece& piece) const {
-        const Ring rectangle = RectangleOf(piece, false);
-        const std::optional<Rings> outside = Boolean(BooleanOperation::Difference, One(rectangle),
-                                                     mFramedLands[piece.mFramedLand].mLand);
-        if (!outside.has_value() || !IsRounding(*outside)) {
+        if (!OnLand(RectangleOf(piece, false), piece.mFramedLand)) {
             return std::nullopt;
         }
         const std::array<double, 4> beyondM = BeyondLandM(piece);
