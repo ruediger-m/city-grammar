@@ -153,11 +153,6 @@ std::optional<std::uint32_t> RuleFileOf(std::span<const RuleFile> ruleFiles,
     return std::nullopt;
 }
 
-const DistrictKind* KindOf(const RuleFile& file, std::string_view name) noexcept {
-    const auto found = std::ranges::find(file.mDistrictKinds, name, &DistrictKind::mName);
-    return found != file.mDistrictKinds.end() ? &*found : nullptr;
-}
-
 // Where the `do` of case `caseNumber` of `cases` stands, or the plain value, which is one case.
 template <class T>
 std::optional<FilePosition> PositionOfCase(const Cases<T>& cases,
@@ -171,7 +166,7 @@ std::optional<FilePosition> PositionOfCase(const Cases<T>& cases,
 // Where the case of the rule that `source` names stands in `file`.
 std::optional<FilePosition> PositionOfRule(const RuleFile& file,
                                            const RuleSource& source) noexcept {
-    const DistrictKind* kind = KindOf(file, source.mDistrictKind);
+    const DistrictKind* kind = DistrictKindNamed(file, source.mDistrictKind);
     if (kind == nullptr) {
         return std::nullopt;
     }
@@ -289,7 +284,7 @@ AboutDistrict DescribeDistrict(const Layout& layout, std::uint32_t district,
     if (!file.has_value()) {
         return about;
     }
-    const DistrictKind* kind = KindOf(ruleFiles[*file], described.mDistrictKind);
+    const DistrictKind* kind = DistrictKindNamed(ruleFiles[*file], described.mDistrictKind);
     if (kind == nullptr) {
         return about;
     }

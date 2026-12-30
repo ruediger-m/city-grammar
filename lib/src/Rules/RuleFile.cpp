@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <functional>
 #include <initializer_list>
 #include <limits>
 #include <optional>
@@ -1785,6 +1786,20 @@ const Cases<Value>* CasesOf(const Technique& technique, std::string_view key) no
 const Cases<Value>* CasesOf(const std::optional<Technique>& technique,
                             std::string_view key) noexcept {
     return technique.has_value() ? CasesOf(*technique, key) : nullptr;
+}
+
+const DistrictKind* DistrictKindNamed(const RuleFile& file, std::string_view name) noexcept {
+    const auto found = std::ranges::find(file.mDistrictKinds, name, &DistrictKind::mName);
+    return found == file.mDistrictKinds.end() ? nullptr : &*found;
+}
+
+std::size_t DistrictKindIndex(const RuleFile& file, const DistrictKind& kind) noexcept {
+    const std::span<const DistrictKind> kinds = file.mDistrictKinds;
+    // std::less orders any two pointers, so the check itself is defined for a stray `kind`.
+    CITY_GRAMMAR_ASSERT(!kinds.empty() && !std::less<>{}(&kind, kinds.data()) &&
+                            !std::less<>{}(&kinds.back(), &kind),
+                        "the District Kind is one of the file");
+    return static_cast<std::size_t>(&kind - kinds.data());
 }
 
 std::optional<std::string_view> PlainWord(const Cases<Value>* cases) noexcept {

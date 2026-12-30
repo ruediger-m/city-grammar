@@ -136,9 +136,7 @@ private:
         if (kind.mBasedOn.empty()) {
             return nullptr;
         }
-        const auto found =
-            std::ranges::find(mFile.mDistrictKinds, kind.mBasedOn, &DistrictKind::mName);
-        return found == mFile.mDistrictKinds.end() ? nullptr : &*found;
+        return DistrictKindNamed(mFile, kind.mBasedOn);
     }
 
     void CheckKind(const DistrictKind& kind) {

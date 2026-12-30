@@ -1948,10 +1948,9 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     const Block& block = layout.mBlocks[theLot.mBlock];
     CITY_GRAMMAR_ASSERT(block.mDistrict < layout.mDistricts.size(), "the Block's District exists");
     const District& district = layout.mDistricts[block.mDistrict];
-    const auto kind =
-        std::ranges::find(file.mDistrictKinds, district.mDistrictKind, &DistrictKind::mName);
-    CITY_GRAMMAR_ASSERT(kind != file.mDistrictKinds.end(), "the Rule File has the District Kind");
-    if (kind == file.mDistrictKinds.end() || theLot.mArea.empty()) {
+    const DistrictKind* kind = DistrictKindNamed(file, district.mDistrictKind);
+    CITY_GRAMMAR_ASSERT(kind != nullptr, "the Rule File has the District Kind");
+    if (kind == nullptr || theLot.mArea.empty()) {
         return AllGreen(theLot, lot);
     }
     const auto lotRule =
@@ -1996,7 +1995,7 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     // Parks come with whole Blocks, later.
     facts.Set("street.park", false);
 
-    const auto kindIndex = static_cast<std::size_t>(kind - file.mDistrictKinds.begin());
+    const auto kindIndex = DistrictKindIndex(file, *kind);
     std::optional<CornerLot> cornerLot;
     if (front.mCorner.has_value() && !front.mWholeBlock) {
         cornerLot =
