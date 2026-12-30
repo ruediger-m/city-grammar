@@ -566,9 +566,10 @@ TEST(DueAmenities, GivesOnePerPhaseOnePerMainBuildingsUpToAtMostAndOnlyWhenTheWh
     EXPECT_EQ(DueNames(DueAmenities(VillagePhases(kOnePhase), std::span(&file, 1), settings)),
               (std::vector<std::string>{"0 church x1", "0 school x2", "0 park x3"}));
 
-    // A second Phase of 150 more: 400 in the Settlement. What the first has is taken off: each
-    // Phase gets a church of its own, the schools come to 4 less the 1 there is, and the parks
-    // stay at 3, which the first already has.
+    // A second Phase of 150 more. The first Phase's streets are `grown_lanes`, so it adds no part
+    // and what it has counts for nothing but `at_most`: each Phase gets a church of its own, the
+    // schools come to 150 / 100, rounded halves up, and the parks stay at 3, which the first
+    // already has.
     constexpr std::array<std::uint32_t, 2> kTwoPhases = {250, 150};
     Layout layout = VillagePhases(kTwoPhases);
     layout.mBlocks.push_back({.mDistrict = 0, .mAmenity = AmenityKind::School});
@@ -578,7 +579,7 @@ TEST(DueAmenities, GivesOnePerPhaseOnePerMainBuildingsUpToAtMostAndOnlyWhenTheWh
     layout.mBlocks.push_back({.mDistrict = 0, .mAmenity = AmenityKind::Church});
     EXPECT_EQ(DueNames(DueAmenities(layout, std::span(&file, 1), settings)),
               (std::vector<std::string>{"0 church x1", "0 school x2", "0 park x3", "1 church x1",
-                                        "1 school x3"}));
+                                        "1 school x2"}));
 }
 
 // The town hall line of `grown_town`.
