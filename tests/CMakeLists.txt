@@ -9,6 +9,8 @@ add_executable(
     fakes/RecordingLogSink.hpp
     unit/AssertTest.cpp
     unit/Blocks/BentNet.hpp
+    unit/Blocks/BlockCornersPiecesTest.cpp
+    unit/Blocks/BlockCornersTest.cpp
     unit/Blocks/BlocksTest.cpp
     unit/Buildings/BuildingMeshTest.cpp
     unit/Buildings/ExampleBuildings.hpp

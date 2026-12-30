@@ -132,7 +132,7 @@ void PlantTrees(Layout& layout, std::uint32_t district, std::uint64_t seed,
                 std::span<const PointM> greenMiddle) {
     CITY_GRAMMAR_ASSERT(district < layout.mDistricts.size(), "the District exists");
     // When Clipper2 fails, which on the grid is our bug, no tree stands.
-    const std::optional<Rings> streetLand = StreetLand(layout.mStreets);
+    const std::optional<Rings> streetLand = StreetLandOf(layout);
     const std::optional<Rings> reach = StreetReach(layout);
     if (!streetLand.has_value() || !reach.has_value()) {
         return;

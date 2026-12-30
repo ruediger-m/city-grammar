@@ -50,9 +50,6 @@ enum class TreeRoll : std::uint8_t {
     Along = 5,
 };
 
-/// The share of trees whose model is TreeModel::Light; the others are TreeModel::Dark.
-inline constexpr double kLightTreeShare = 0.5;
-
 /// The Choice per Lot, and its word, that make a Lot a farm, which has an orchard.
 inline constexpr std::string_view kFarmChoice = "use";
 inline constexpr std::string_view kFarmWord = "farm";
