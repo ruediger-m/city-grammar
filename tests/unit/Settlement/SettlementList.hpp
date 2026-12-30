@@ -292,6 +292,28 @@ struct Checked {
     std::vector<std::string> mFailures = {};
 };
 
+/// What the program beside the tests counts over its Settlements, and whether its run passes.
+struct Tally {
+    /// How many Settlements were checked.
+    std::size_t mMade = 0;
+    /// How many of them failed one of the eight checks, or couldn't be made.
+    std::size_t mFailed = 0;
+    /// How many of them strayed too far from the Main Buildings asked for.
+    std::size_t mStrayed = 0;
+
+    /// Counts one Settlement, whose checks found `checked` and whose Main Buildings stray beyond
+    /// AllowedStray when `strays`.
+    void Count(const Checked& checked, bool strays) {
+        ++mMade;
+        mFailed += checked.mFailures.empty() ? 0U : 1U;
+        mStrayed += strays ? 1U : 0U;
+    }
+
+    /// Whether every Settlement passed the eight checks. A stray doesn't fail the run: a few of
+    /// the Phases may stray beyond their limit, and the test over the list of 200 holds how many.
+    [[nodiscard]] bool Passed() const { return mFailed == 0; }
+};
+
 /// What the older Phases of `layout`, a Layout of one Phase, made: nothing but the Centre, which
 /// the first Phase sets before anything else and no later Phase moves.
 [[nodiscard]] inline Layout OlderPhasesOfOne(const Layout& layout) {

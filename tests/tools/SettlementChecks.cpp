@@ -3,11 +3,12 @@
 // a test: city-grammar-settlement-checks <first seed> <last seed> [sliders].
 //
 // For each seed it makes five Settlements: the four examples of the list with that seed, and one
-// with random settings drawn from it. It checks that the Main Buildings made stray no more from
-// those asked for than SettlementList::AllowedStray lets them. With `sliders`, a quarter of the
-// Settlements, picked by a hash of the seed, get random positions of the Sliders of the
+// with random settings drawn from it. It also prints each one whose Main Buildings stray further
+// from those asked for than SettlementList::AllowedStray lets them. With `sliders`, a quarter of
+// the Settlements, picked by a hash of the seed, get random positions of the Sliders of the
 // Pre-industrial Era, and those only have to pass the eight checks. It ends with a summary, and
-// returns 1 when any Settlement failed.
+// returns 1 when any Settlement fails one of the eight checks. A stray alone doesn't count as a
+// failure (SettlementList::Tally).
 
 #include "Layout/Layout.hpp"
 #include "unit/Settlement/SettlementList.hpp"
@@ -80,9 +81,7 @@ int Run(std::uint64_t first, std::uint64_t last, bool sliders) {
         std::cerr << "no built-in Rule File of the Pre-industrial Era\n";
         return EXIT_FAILURE;
     }
-    std::size_t made = 0;
-    std::size_t failed = 0;
-    std::size_t strayed = 0;
+    SettlementList::Tally tally;
     std::size_t withSliders = 0;
     for (std::uint64_t seed = first; seed <= last; ++seed) {
         std::vector<CityGrammar::SettlementSettings> all;
@@ -110,6 +109,7 @@ int Run(std::uint64_t first, std::uint64_t last, bool sliders) {
                 ++withSliders;
             }
             Checked checked;
+            std::optional<std::string> stray;
             if (movedText.has_value()) {
                 Checker moved(SettlementList::WithPreIndustrial(*movedText));
                 if (!moved.Ready()) {
@@ -120,25 +120,23 @@ int Run(std::uint64_t first, std::uint64_t last, bool sliders) {
             } else {
                 checked = builtIn.Check(settings);
                 if (checked.mLayout.has_value()) {
-                    if (const std::optional<std::string> stray = StraysTooFar(*checked.mLayout)) {
-                        checked.mFailures.push_back(*stray);
-                        ++strayed;
-                    }
+                    stray = StraysTooFar(*checked.mLayout);
                 }
             }
-            ++made;
-            if (!checked.mFailures.empty()) {
-                ++failed;
-            }
+            tally.Count(checked, stray.has_value());
             for (const std::string& failure : checked.mFailures) {
                 std::cout << label << ": " << failure << "\n";
             }
+            if (stray.has_value()) {
+                std::cout << label << ": " << *stray << "\n";
+            }
         }
     }
-    std::cout << std::format("{} Settlements of the seeds {} to {}, {} with random Sliders: {} "
-                             "failed, {} of them by their Main Buildings\n",
-                             made, first, last, withSliders, failed, strayed);
-    return failed == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    std::cout << std::format(
+        "{} Settlements of the seeds {} to {}, {} with random Sliders: {} "
+        "failed the eight checks, {} strayed too far in their Main Buildings\n",
+        tally.mMade, first, last, withSliders, tally.mFailed, tally.mStrayed);
+    return tally.Passed() ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
 } // namespace

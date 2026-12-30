@@ -188,6 +188,20 @@ TEST(SettlementList, TheChecksPassAGoodSettlementAndCheckSixSeesAMovedCentre) {
                      .empty());
 }
 
+// A run of the program beside the tests fails when a Settlement fails one of the eight checks, not
+// when its Main Buildings only stray too far.
+TEST(SettlementList, TheTallyFailsForTheEightChecksButNotForAStray) {
+    SettlementList::Tally tally;
+    tally.Count(Checked{}, false);
+    tally.Count(Checked{}, true);
+    EXPECT_TRUE(tally.Passed());
+    tally.Count(Checked{.mFailures = {"check 1: a mistake"}}, false);
+    EXPECT_FALSE(tally.Passed());
+    EXPECT_EQ(tally.mMade, 3U);
+    EXPECT_EQ(tally.mFailed, 1U);
+    EXPECT_EQ(tally.mStrayed, 1U);
+}
+
 // ---------- The eight checks, part by part ----------
 
 // What the test over the list reports of `listed`, whose eight checks found `failures`: each of
@@ -277,9 +291,12 @@ std::string MiddleStrayName(const SettlementList::Example& example) {
 
 // The values over the list that miss their limits, after main_buildings_per_100_m was tuned for
 // the middle of each example (#160). The owner decides on them.
-// - 13 of the 200 Phases stray beyond their limit, all with too few Main Buildings: villages round
-//   a green of 36 to 44 and villages of 328 to 336. Growth can't lay out the street front they ask
-//   for, because its largest size factor, kLargestSize, already falls short (Growth/Growth.hpp).
+// - 13 of the 200 Phases stray beyond their limit, all with too few Main Buildings. For 10 of them,
+//   nine villages round a green of 36 to 44 and another village of 44, the largest size factor of
+//   Growth without lanes falls short, kLargestSize (Growth/Growth.hpp). A larger one lets some
+//   greens grow beyond the 5 ha of a Block. The other 3 are villages of 328 to 336, which grow
+//   lanes: there kLanesLargestSize (Growth/LanesPhase.hpp) is the limit, and a larger one alone
+//   doesn't bring all of them within theirs.
 // - The villages have fewer Main Buildings on a hectare than the prototype, the larger ones a
 //   smaller built share, and the Blocks of every District Kind differ in size from the prototype's.
 constexpr std::array<Miss, 9> kMisses = {
