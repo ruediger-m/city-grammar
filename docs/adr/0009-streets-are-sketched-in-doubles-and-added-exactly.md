@@ -2,7 +2,7 @@
 
 Growth sketches the Centre, its Main Streets and its lanes in metres, with directions as vectors of `double`s, and rounds each street to the grid once it is laid out. A lane feels its way: it bends, keeps its distance from other streets, and looks for one to join. None of this has an exact answer to protect, because a lane that turns off a millimetre earlier is just as good. So comparing `double`s decides it, without a tolerance.
 
-The techniques that fill one convex piece of land with streets, `grids_between_main_streets` and `cut_in_two`, sketch the piece the same way: its streets, and the land of the Blocks between them.
+The techniques that fill one convex piece of land with streets, `grids_between_main_streets`, `cut_in_two` and `plain_rows`, sketch the piece the same way: its streets, and the land of the Blocks between them.
 
 This is an exception to the rule in the [coding conventions](../coding-conventions.md) that geometry is decided exactly. In `lib/src/Growth/`, `double`s may decide only:
 

@@ -42,17 +42,6 @@ double Cross(const PointM& from, const PointM& a, const PointM& b) noexcept {
            ((a.mNorthM - from.mNorthM) * (b.mEastM - from.mEastM));
 }
 
-// How far `point` lies left of `line`, in metres.
-double SideOf(const SketchLine& line, const PointM& point) noexcept {
-    return (line.mAlong.mEast * (point.mNorthM - line.mThrough.mNorthM)) -
-           (line.mAlong.mNorth * (point.mEastM - line.mThrough.mEastM));
-}
-
-PointM Between(const PointM& a, const PointM& b, double share) noexcept {
-    return {.mEastM = a.mEastM + ((b.mEastM - a.mEastM) * share),
-            .mNorthM = a.mNorthM + ((b.mNorthM - a.mNorthM) * share)};
-}
-
 // Where `line` crosses `other`; none when they run parallel.
 std::optional<PointM> Crossing(const SketchLine& line, const SketchLine& other) noexcept {
     const double across =
@@ -76,6 +65,16 @@ void DropRepeated(std::vector<PointM>& points, std::vector<EdgeOwner>& owners) {
 }
 
 } // namespace
+
+double SideOf(const SketchLine& line, const PointM& point) noexcept {
+    return (line.mAlong.mEast * (point.mNorthM - line.mThrough.mNorthM)) -
+           (line.mAlong.mNorth * (point.mEastM - line.mThrough.mEastM));
+}
+
+PointM Between(const PointM& a, const PointM& b, double share) noexcept {
+    return {.mEastM = a.mEastM + ((b.mEastM - a.mEastM) * share),
+            .mNorthM = a.mNorthM + ((b.mNorthM - a.mNorthM) * share)};
+}
 
 SketchRegion KeepLeft(const SketchRegion& region, const SketchLine& line, double offsetM,
                       const EdgeOwner& owner) {
@@ -110,6 +109,18 @@ SketchRegion KeepLeft(const SketchRegion& region, const SketchLine& line, double
         return {};
     }
     return kept;
+}
+
+bool OnPieceEdge(const SketchRegion& region, const PointM& point) {
+    const std::size_t count = region.mPoints.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        if (region.mOwners[i].mIsPieceEdge &&
+            DistanceBetweenM(point, NearestOnSegment(point, region.mPoints[i],
+                                                     region.mPoints[(i + 1) % count])) < kOnEdgeM) {
+            return true;
+        }
+    }
+    return false;
 }
 
 double AreaSquareM(std::span<const PointM> points) noexcept {
