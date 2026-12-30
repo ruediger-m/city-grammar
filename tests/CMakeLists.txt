@@ -71,6 +71,8 @@ add_executable(
     unit/Growth/LanesPhaseTest.cpp
     unit/Growth/ParallelStreetsTest.cpp
     unit/Growth/PhasesTest.cpp
+    unit/Growth/PieceStreetsTest.cpp
+    unit/Growth/StreetPieces.hpp
     unit/Growth/StreetNetTest.cpp
     unit/HashTest.cpp
     unit/Layout/ExampleLayout.hpp
