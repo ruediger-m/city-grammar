@@ -1105,9 +1105,10 @@ public:
     // Finds the street fronts of the Block, whose edges are at a street where their middle lies
     // on `reach`, their corners and sides, and for `strips` the values of each side, or returns
     // the mistake AddLots returns.
-    Result<void> Prepare(std::span<const Ring> reach) {
+    Result<void> Prepare(Rings reach) {
         const bool strips = mValues.mTechnique == LotsTechnique::Strips;
-        mFronts = FrontsOf(mBlock.mArea, reach);
+        mReach = std::move(reach);
+        mFronts = FrontsOf(mBlock.mArea, mReach);
         mCornersOf.resize(mFronts.size());
         for (std::size_t index = 0; index < mFronts.size(); ++index) {
             Front& front = mFronts[index];
@@ -1833,6 +1834,30 @@ private:
         return lots;
     }
 
+    // Whether each of `parts` is at a street: its edges whose middles lie on mReach are together
+    // at least kMinStreetFrontM long, as CheckLayout asks of a Lot. Only worked out when there
+    // are two or more parts.
+    [[nodiscard]] std::vector<bool> AtStreet(std::span<const Rings> parts) const {
+        std::vector<bool> atStreet(parts.size(), true);
+        if (parts.size() < 2) {
+            return atStreet;
+        }
+        for (std::size_t part = 0; part < parts.size(); ++part) {
+            double frontM = 0.0;
+            for (const Ring& ring : parts[part]) {
+                for (std::size_t i = 0; i < ring.size(); ++i) {
+                    const GridPoint& from = ring[i];
+                    const GridPoint& to = ring[(i + 1) % ring.size()];
+                    if (MiddleOnLand(mReach, from, to)) {
+                        frontM += DistanceM(from, to);
+                    }
+                }
+            }
+            atStreet[part] = frontM >= kMinStreetFrontM;
+        }
+        return atStreet;
+    }
+
     // Shares the Block among the Lots of `pieces`, as AddLots says, with what mNumbered keeps
     // for each Lot; std::nullopt when Clipper2 fails.
     std::optional<BlockLots> Share(const std::vector<Piece>& pieces) {
@@ -1896,11 +1921,20 @@ private:
             if (parts->empty()) {
                 continue;
             }
-            // The first of the largest.
-            Rings area =
-                std::move(*std::ranges::max_element(*parts, [](const Rings& a, const Rings& b) {
-                    return TwiceSignedArea(a) < TwiceSignedArea(b);
-                }));
+            // The first of the largest parts at a street, or of all when none is: a neighbour's
+            // land across the middle of a Lot leaves its back without a street (#234).
+            const std::vector<bool> atStreet = AtStreet(*parts);
+            const bool anyAtStreet = std::ranges::find(atStreet, true) != atStreet.end();
+            std::size_t kept = parts->size();
+            for (std::size_t part = 0; part < parts->size(); ++part) {
+                if ((anyAtStreet && !atStreet[part]) ||
+                    (kept < parts->size() &&
+                     TwiceSignedArea((*parts)[part]) <= TwiceSignedArea((*parts)[kept]))) {
+                    continue;
+                }
+                kept = part;
+            }
+            Rings area = std::move((*parts)[kept]);
             allLots.insert(allLots.end(), area.begin(), area.end());
             indexOf[lot] = result.mLots.size();
             result.mLots.push_back(Lot{.mBlock = mBlockIndex,
@@ -1965,6 +1999,8 @@ private:
     Evaluator mEvaluator;
     // What each Lot keeps by its number, in the order of the numbers.
     std::vector<NumberedLot> mNumbered = {};
+    // The land of the streets grown by kStreetReachGu near the Block, which Prepare gets.
+    Rings mReach = {};
     // What Prepare finds: the street fronts, their corners and sides, and for `strips` the values
     // of each side, in front order.
     std::vector<Front> mFronts = {};

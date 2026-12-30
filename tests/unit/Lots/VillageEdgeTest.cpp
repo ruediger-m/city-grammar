@@ -706,6 +706,24 @@ TEST(VillageEdge, CutsNetsOneToTenWithoutAMistake) {
     EXPECT_GT(lots, 500U);
 }
 
+// #234: on net 166, a Lot of a pair lost a strip across its middle to the Lot round the corner, and
+// kept the back, away from the street, with 6 of these 20 seeds. LotsTest.cpp has the same made by
+// hand.
+TEST(VillageEdge, CutsNet166WithSeeds170To189WithoutAMistake) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    ThreadPool pool(8);
+    std::size_t lots = 0;
+    for (std::uint64_t seed = 170; seed < 190; ++seed) {
+        SCOPED_TRACE(seed);
+        Layout layout = Bent(166);
+        ASSERT_TRUE(Cut(layout, *file, &pool, seed));
+        ExpectNoMistake(layout);
+        lots += layout.mLots.size();
+    }
+    EXPECT_GT(lots, 20U * 50U);
+}
+
 TEST(VillageEdge, GivesTheSameLayoutWithOneAndEightThreads) {
     const std::optional<RuleFile> file = Contemporary();
     ASSERT_TRUE(file.has_value());
