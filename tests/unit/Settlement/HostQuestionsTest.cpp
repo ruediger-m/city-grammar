@@ -337,6 +337,11 @@ TEST(HostQuestions, LeadsABuildingOfAPlannedTownToTheRuleItTookOverWithBasedOn) 
     ASSERT_TRUE(house->mPlacedBy.has_value());
     EXPECT_EQ(TableAbove(lines, house->mPlacedBy->mLine), "[grown_town.placement]");
     EXPECT_NE(ValueAt(lines, *house->mPlacedBy).find("Front"), std::string::npos);
+    // Its storeys come from a rule of their own, which it took over too.
+    ASSERT_TRUE(house->mStoreysFrom.has_value());
+    EXPECT_NE(house->mStoreysFrom, house->mPlacedBy);
+    EXPECT_EQ(TableAbove(lines, house->mStoreysFrom->mLine), "[grown_town.placement]");
+    EXPECT_EQ(KeyAbove(lines, house->mStoreysFrom->mLine), "storeys");
 }
 
 TEST(HostQuestions, GivesTheWordsOfARuleFileForPartRoofAndAmenity) {
