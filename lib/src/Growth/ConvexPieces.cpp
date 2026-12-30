@@ -76,12 +76,7 @@ double MeanDepthM(const LandPart& part, double areaSquareM) {
     const std::size_t longest = LongestEdge(ring);
     const Direction along =
         DirectionFrom(ToMetres(ring[longest]), ToMetres(ring[(longest + 1) % ring.size()]));
-    std::vector<PointM> points;
-    points.reserve(ring.size());
-    for (const GridPoint& point : ring) {
-        points.push_back(ToMetres(point));
-    }
-    const Extent extent = ExtentAlong(points, along);
+    const Extent extent = ExtentAlong(InMetres(ring), along);
     const double lengthM = extent.mLargestM - extent.mLeastM;
     return lengthM > 0.0 ? areaSquareM / lengthM : 0.0;
 }

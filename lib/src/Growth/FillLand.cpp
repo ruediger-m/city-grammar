@@ -54,15 +54,6 @@ struct PartPiece {
     std::vector<std::pair<GridPoint, GridPoint>> mOlderPoints = {};
 };
 
-std::vector<PointM> InMetres(std::span<const GridPoint> ring) {
-    std::vector<PointM> points;
-    points.reserve(ring.size());
-    for (const GridPoint& point : ring) {
-        points.push_back(ToMetres(point));
-    }
-    return points;
-}
-
 // The convex `part` as a piece: its corners, and for each edge the widest street of the stretches
 // it stands for.
 PartPiece PieceOfPart(const LandSketch& sketch, const LandPart& part) {

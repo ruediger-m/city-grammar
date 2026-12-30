@@ -8,6 +8,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <span>
+#include <vector>
 
 namespace CityGrammar::Detail {
 
@@ -132,6 +134,15 @@ GridPoint ToGrid(const PointM& point) noexcept {
 
 PointM ToMetres(const GridPoint& point) noexcept {
     return {.mEastM = GuToMetres(point.mEast), .mNorthM = GuToMetres(point.mNorth)};
+}
+
+std::vector<PointM> InMetres(std::span<const GridPoint> points) {
+    std::vector<PointM> metres;
+    metres.reserve(points.size());
+    for (const GridPoint& point : points) {
+        metres.push_back(ToMetres(point));
+    }
+    return metres;
 }
 
 } // namespace CityGrammar::Detail
