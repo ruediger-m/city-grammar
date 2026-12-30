@@ -166,13 +166,13 @@ FacadeMesh WallsOf(double outM, double bottomM = 0.0) {
 }
 
 // A Footprint with a right-angled corner at the grid's origin, between an edge from the north-east
-// and one to the south-south-east, with an edge of one grid unit east between them, onto which the
+// and one to the south-south-east, with an edge of `tinyGu` east between them, onto which the
 // outline turns back by 162°, as the only one of a Layout. That edge is a shared wall with
 // `sharedTiny`.
-Layout TinyEdgeFootprint(bool sharedTiny = false) {
+Layout TinyEdgeFootprint(std::int64_t tinyGu = 1, bool sharedTiny = false) {
     Layout layout;
     Footprint footprint;
-    const std::int64_t tiny = 1;
+    const std::int64_t tiny = tinyGu;
     footprint.mOutline = {{.mEast = 0, .mNorth = 0},
                           {.mEast = tiny, .mNorth = 0},
                           {.mEast = tiny + MetresToGu(3.0), .mNorth = MetresToGu(-9.0)},
@@ -311,7 +311,19 @@ TEST(ObjectChecks, FindsStripsOfEavesThatDontMeetBesideATinyEdge) {
 
 TEST(ObjectChecks, LeavesOutACornerWhoseTinyEdgeIsASharedWall) {
     std::size_t checked = 0;
-    EXPECT_EQ(ObjectChecks::CornerFaultOf(TinyEdgeFootprint(true), EavesAtTinyEdge(false), checked),
-              "");
+    EXPECT_EQ(
+        ObjectChecks::CornerFaultOf(TinyEdgeFootprint(1, true), EavesAtTinyEdge(false), checked),
+        "");
     EXPECT_EQ(checked, 0U);
+}
+
+TEST(ObjectChecks, LooksAtTinyEdgesOfUpToTwoGridUnits) {
+    // kCornerEdgeM: an edge of 2 grid units is tiny, and one of 3 is not.
+    std::size_t checked = 0;
+    EXPECT_NE(ObjectChecks::CornerFaultOf(TinyEdgeFootprint(2), EavesAtTinyEdge(false), checked),
+              "");
+    EXPECT_EQ(checked, 1U);
+    EXPECT_EQ(ObjectChecks::CornerFaultOf(TinyEdgeFootprint(3), EavesAtTinyEdge(false), checked),
+              "");
+    EXPECT_EQ(checked, 1U);
 }
