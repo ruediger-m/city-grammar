@@ -191,8 +191,9 @@ std::vector<PointM> Smoothed(std::vector<PointM> points) {
     return points;
 }
 
-// `points` without those that lie closer than `toleranceM` to the straight line between the
-// points kept around them (Douglas and Peucker). The ends stay.
+} // namespace
+
+// Douglas and Peucker.
 std::vector<PointM> Thinned(std::span<const PointM> points, double toleranceM) {
     std::vector<std::uint8_t> kept(points.size(), 0);
     kept.front() = 1;
@@ -225,6 +226,8 @@ std::vector<PointM> Thinned(std::span<const PointM> points, double toleranceM) {
     }
     return thinned;
 }
+
+namespace {
 
 // `points` on the grid, without two the same one after the other.
 Path OnGrid(std::span<const PointM> points) {

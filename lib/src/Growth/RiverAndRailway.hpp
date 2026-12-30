@@ -32,10 +32,10 @@ inline constexpr double kRailwayBendM = 26.0;
 /// How often the corners of a line are cut off, each time at a quarter of both sides.
 inline constexpr int kLineSmoothings = 3;
 
-/// The tolerances of thinning a line, in metres (ADR 0009): a point that lies closer than this to
-/// the straight line between the points kept around it is left out. kCentreLineThinM for the
-/// centre line, the others for the line the edge of the land follows, so that the Blocks there get
-/// long straight sides.
+/// The tolerances of thinning a line, in metres (ADR 0009): a point that lies no farther than this
+/// from the straight line between the points kept around it is left out (Thinned). kCentreLineThinM
+/// for the centre line, the others for the line the edge of the land follows, so that the Blocks
+/// there get long straight sides.
 inline constexpr double kCentreLineThinM = 0.4;
 inline constexpr double kRiverLandThinM = 7.0;
 inline constexpr double kRailwayLandThinM = 3.0;
@@ -205,6 +205,11 @@ struct RiverAndRailway {
     /// river; empty when they don't, or when one is missing.
     std::vector<GridPoint> mCrossings = {};
 };
+
+/// `points` without those that lie no farther than `toleranceM`, in metres, from the straight line
+/// between the points kept around them: kCentreLineThinM, kRiverLandThinM or kRailwayLandThinM.
+/// The ends stay. Precondition: `points` has at least two points.
+[[nodiscard]] std::vector<PointM> Thinned(std::span<const PointM> points, double toleranceM);
 
 /// Whether `land` touches `keepOut`: they overlap, or an edge of one meets an edge of the other,
 /// decided exactly. Returns std::nullopt when Clipper2 fails, which on the grid is our bug.

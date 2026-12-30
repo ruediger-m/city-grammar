@@ -728,6 +728,26 @@ TEST(RiverAndRailway, SwitchingTheRailwayOnLeavesTheRiverAlone) {
     }
 }
 
+TEST(RiverAndRailway, ThinningLeavesOutAPointJustWithinItsToleranceAndKeepsOneJustBeyond) {
+    using CityGrammar::Detail::PointM;
+    for (const double toleranceM :
+         {CityGrammar::Detail::kCentreLineThinM, CityGrammar::Detail::kRiverLandThinM,
+          CityGrammar::Detail::kRailwayLandThinM}) {
+        for (const auto& [offM, kept] :
+             {std::pair{toleranceM - 0.001, false}, std::pair{toleranceM, false},
+              std::pair{toleranceM + 0.001, true}}) {
+            SCOPED_TRACE(std::format("{} m, {} m off", toleranceM, offM));
+            const std::array<PointM, 3> points = {{{.mEastM = 0.0, .mNorthM = 0.0},
+                                                   {.mEastM = 50.0, .mNorthM = offM},
+                                                   {.mEastM = 100.0, .mNorthM = 0.0}}};
+            const std::vector<PointM> thinned = CityGrammar::Detail::Thinned(points, toleranceM);
+            EXPECT_EQ(thinned.size(), kept ? 3U : 2U);
+            EXPECT_EQ(thinned.front().mEastM, 0.0);
+            EXPECT_EQ(thinned.back().mEastM, 100.0);
+        }
+    }
+}
+
 TEST(RiverAndRailway, TheLinesReachFarOnBothSidesAndBend) {
     std::size_t bent = 0;
     for (std::uint64_t seed = 0; seed < kSeedsOfOneCase; ++seed) {
