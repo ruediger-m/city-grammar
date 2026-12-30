@@ -52,6 +52,7 @@ add_executable(
     unit/Export/ExampleMaps.hpp
     unit/Export/JsonTest.cpp
     unit/Export/MapTest.cpp
+    unit/Export/SettlementGlbTest.cpp
     unit/Export/XmlTree.hpp
     unit/Export/XmlTreeTest.cpp
     unit/FloatingPointTest.cpp
@@ -378,6 +379,19 @@ add_executable(
 target_include_directories(city-grammar-ground-of-layout-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-ground-of-layout-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-ground-of-layout-glb)
+
+# Writes a village of 60 into one GLB file by the public function MakeGlb alone, so that
+# tools/check_glb.py runs the official glTF checker over what MakeGlb writes. With `stats` it says
+# for a grown_town of 200 and a village of 350 how large the file is in each detail, how many triangles it has, how long
+# it takes and how soon it stops, and with `pictures` it draws the village and the town from above as
+# PNG files. Not a test: city-grammar-settlement-glb <file.glb> [stats] [pictures <beginning>].
+add_executable(
+    city-grammar-settlement-glb tools/SettlementGlb.cpp tools/FacadeTools.hpp tools/LayoutTools.hpp
+        unit/SpaceVectors.hpp unit/Export/GlbChecks.hpp unit/Export/Json.hpp
+)
+target_include_directories(city-grammar-settlement-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-settlement-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-settlement-glb)
 
 # Writes the buildings of a whole District of a Rule File that ships into one GLB file, each Main
 # Building with what belongs to it as one object, over its streets and Blocks, to look at by hand.

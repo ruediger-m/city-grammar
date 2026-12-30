@@ -1,6 +1,7 @@
 #include "Export/Glb.hpp"
 
 #include "Basics/Assert.hpp"
+#include "Basics/Stop.hpp"
 #include "Buildings/BuildingMesh.hpp"
 #include "Rules/Utf8.hpp"
 
@@ -8,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
 #include <charconv>
 #include <cmath>
@@ -245,7 +247,7 @@ std::optional<std::string> ObjectProblem(const GlbScene& scene, std::size_t inde
 }
 
 // What is wrong with the scene, or nothing when it can be written.
-std::optional<std::string> SceneProblem(const GlbScene& scene) {
+std::optional<std::string> SceneProblem(const GlbScene& scene, const std::atomic<bool>* stop) {
     std::optional<std::string> problem = NamesProblem(scene.mMaterials, "material", "materials");
     if (!problem) {
         problem = NamesProblem(scene.mMeshes, "mesh", "meshes");
@@ -256,7 +258,8 @@ std::optional<std::string> SceneProblem(const GlbScene& scene) {
     for (std::size_t i = 0; !problem && i < scene.mMaterials.size(); ++i) {
         problem = MaterialProblem(scene.mMaterials[i]);
     }
-    for (std::size_t i = 0; !problem && i < scene.mMeshes.size(); ++i) {
+    // The meshes hold nearly all the work, so they look at the flag. A stopped check finds nothing.
+    for (std::size_t i = 0; !problem && i < scene.mMeshes.size() && !IsStopped(stop); ++i) {
         problem = MeshProblem(scene.mMeshes[i], scene.mMaterials.size());
     }
     for (std::size_t i = 0; !problem && i < scene.mObjects.size(); ++i) {
@@ -309,9 +312,13 @@ std::uint64_t RoundUpTo4(std::uint64_t bytes) {
     return (bytes + 3) / 4 * 4;
 }
 
-BufferPlan PlanBuffer(const GlbScene& scene) {
+// The plan of the buffer, or part of it when the host stopped the work.
+BufferPlan PlanBuffer(const GlbScene& scene, const std::atomic<bool>* stop) {
     BufferPlan plan;
     for (const GlbMesh& mesh : scene.mMeshes) {
+        if (IsStopped(stop)) {
+            break;
+        }
         std::vector<std::size_t> materials;
         for (const GlbPiece& piece : mesh.mPieces) {
             if (piece.mTriangleCount > 0) {
@@ -724,8 +731,13 @@ private:
     std::size_t mAt = 0;
 };
 
-void WriteBuffer(ByteWriter& writer, const GlbScene& scene, const BufferPlan& plan) {
+// Writes the buffer, or stops part of the way when the host stopped the work.
+void WriteBuffer(ByteWriter& writer, const GlbScene& scene, const BufferPlan& plan,
+                 const std::atomic<bool>* stop) {
     for (std::size_t m = 0; m < scene.mMeshes.size(); ++m) {
+        if (IsStopped(stop)) {
+            return;
+        }
         const GlbMesh& mesh = scene.mMeshes[m];
         for (const Primitive& primitive : plan.mMeshes[m].mPrimitives) {
             for (const std::size_t p : primitive.mPieces) {
@@ -739,6 +751,9 @@ void WriteBuffer(ByteWriter& writer, const GlbScene& scene, const BufferPlan& pl
         }
     }
     for (std::size_t m = 0; m < scene.mMeshes.size(); ++m) {
+        if (IsStopped(stop)) {
+            return;
+        }
         const GlbMesh& mesh = scene.mMeshes[m];
         for (const Primitive& primitive : plan.mMeshes[m].mPrimitives) {
             // The primitive's points are its pieces' points, one piece after the other.
@@ -766,17 +781,27 @@ void WriteBuffer(ByteWriter& writer, const GlbScene& scene, const BufferPlan& pl
     }
 }
 
-Result<std::vector<std::uint8_t>> Encode(const GlbScene& scene) {
-    if (std::optional<std::string> problem = SceneProblem(scene)) {
+Result<std::vector<std::uint8_t>> Encode(const GlbScene& scene, const std::atomic<bool>* stop) {
+    std::optional<std::string> problem = SceneProblem(scene, stop);
+    if (IsStopped(stop)) {
+        return Unexpected(StoppedError());
+    }
+    if (problem) {
         return Malformed(std::move(*problem));
     }
-    const BufferPlan plan = PlanBuffer(scene);
+    const BufferPlan plan = PlanBuffer(scene, stop);
+    if (IsStopped(stop)) {
+        return Unexpected(StoppedError());
+    }
     const std::uint64_t binaryBytes = plan.mPointBytes + plan.mIndexBytes;
     // Before the JSON is written, so that a scene far too large stops early.
     if (Result<std::uint32_t> bytes = GlbFileBytes(0, binaryBytes); !bytes) {
         return Unexpected(std::move(bytes).error());
     }
     const std::string json = MakeJson(scene, plan);
+    if (IsStopped(stop)) {
+        return Unexpected(StoppedError());
+    }
     Result<std::uint32_t> fileBytes = GlbFileBytes(json.size(), binaryBytes);
     if (!fileBytes) {
         return Unexpected(std::move(fileBytes).error());
@@ -796,7 +821,10 @@ Result<std::vector<std::uint8_t>> Encode(const GlbScene& scene) {
     if (binaryBytes > 0) {
         writer.Put32(static_cast<std::uint32_t>(binaryBytes));
         writer.Put32(kBinaryChunkType);
-        WriteBuffer(writer, scene, plan);
+        WriteBuffer(writer, scene, plan, stop);
+        if (IsStopped(stop)) {
+            return Unexpected(StoppedError());
+        }
     }
     CITY_GRAMMAR_ASSERT(writer.At() == glb.size(), "the file is as long as its header says");
     return glb;
@@ -854,9 +882,10 @@ Result<std::uint32_t> GlbFileBytes(std::uint64_t jsonBytes, std::uint64_t binary
     return static_cast<std::uint32_t>(total);
 }
 
-Result<std::vector<std::uint8_t>> EncodeGlb(const GlbScene& scene) noexcept {
+Result<std::vector<std::uint8_t>> EncodeGlb(const GlbScene& scene,
+                                            const std::atomic<bool>* stop) noexcept {
     try {
-        return Encode(scene);
+        return Encode(scene, stop);
     } catch (...) {
         return Malformed("There was not enough memory to write the GLB file");
     }

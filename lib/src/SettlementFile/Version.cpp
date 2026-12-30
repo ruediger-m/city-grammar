@@ -12,6 +12,13 @@
 
 namespace CityGrammar::Detail {
 
+Version ThisVersion() noexcept {
+    // lib/CMakeLists.txt sets these numbers for this file only.
+    return {.mMajor = CITY_GRAMMAR_VERSION_MAJOR,
+            .mMinor = CITY_GRAMMAR_VERSION_MINOR,
+            .mPatch = CITY_GRAMMAR_VERSION_PATCH};
+}
+
 std::optional<Version> ParseVersion(std::string_view text) noexcept {
     std::array<std::uint32_t, 3> numbers = {};
     const char* at = text.data();

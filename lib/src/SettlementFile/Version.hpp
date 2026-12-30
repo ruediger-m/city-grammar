@@ -28,6 +28,9 @@ struct Version {
 /// digits 0 to 9 only and at most 4,294,967,295. std::nullopt for any other text.
 [[nodiscard]] std::optional<Version> ParseVersion(std::string_view text) noexcept;
 
+/// This version of City Grammar, from project() in the top CMakeLists.txt.
+[[nodiscard]] Version ThisVersion() noexcept;
+
 /// The version as text, such as "1.2.0".
 [[nodiscard]] std::string VersionText(Version version);
 

@@ -28,8 +28,11 @@ target_sources(
         src/Buildings/Triangulate.hpp
         src/Export/Glb.cpp
         src/Export/Glb.hpp
+        src/Export/MakeGlb.cpp
         src/Export/Map.cpp
         src/Export/Map.hpp
+        src/Export/SettlementGlb.cpp
+        src/Export/SettlementGlb.hpp
         src/Facades/Bay.cpp
         src/Facades/Bay.hpp
         src/Facades/BuildingAdditions.cpp
@@ -228,6 +231,7 @@ target_sources(
         FILES
             include/CityGrammar/Colour.hpp
             include/CityGrammar/Executor.hpp
+            include/CityGrammar/Export.hpp
             include/CityGrammar/Log.hpp
             include/CityGrammar/Plan.hpp
             include/CityGrammar/Result.hpp
@@ -289,14 +293,14 @@ set_source_files_properties(
     PROPERTIES COMPILE_DEFINITIONS "${toml_definitions};TOML_IMPLEMENTATION"
 )
 # The version of City Grammar, from project() at the top, which a Settlement File keeps as
-# `made_with`.
+# `made_with`, and a GLB file among its values.
 set(version_definitions
     CITY_GRAMMAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
     CITY_GRAMMAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
     CITY_GRAMMAR_VERSION_PATCH=${PROJECT_VERSION_PATCH}
 )
 set_source_files_properties(
-    src/SettlementFile/SettlementFile.cpp PROPERTIES COMPILE_DEFINITIONS "${version_definitions}"
+    src/SettlementFile/Version.cpp PROPERTIES COMPILE_DEFINITIONS "${version_definitions}"
 )
 target_link_libraries(
     city-grammar PRIVATE Threads::Threads Clipper2::Clipper2 earcut_hpp::earcut_hpp lodepng

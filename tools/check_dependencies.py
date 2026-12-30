@@ -57,6 +57,7 @@ LAYERS = [
 PUBLIC_HEADERS = {
     "Colour.hpp": "Basics",
     "Executor.hpp": "Basics",
+    "Export.hpp": "Export",
     "Log.hpp": "Basics",
     "Plan.hpp": "Plan",
     "Result.hpp": "Basics",
