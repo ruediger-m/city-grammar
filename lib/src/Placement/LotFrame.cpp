@@ -296,7 +296,7 @@ std::vector<std::size_t> StreetFront(const Ring& outline, std::span<const std::s
 std::optional<LotFrame> FrameOfLot(const Ring& outline, std::span<const std::size_t> streetEdges,
                                    const std::optional<GridPoint>& facing) noexcept {
     CITY_GRAMMAR_ASSERT(!facing.has_value() || *facing != GridPoint{},
-                        "the Lot faces some way (LotDraw::mFront)");
+                        "the Lot faces some way (LotDraw::mFacing)");
     // The longest of the edges that `faces` lets count, the first of them when two are as long.
     const auto longest = [&](auto faces) {
         std::optional<std::size_t> front;
@@ -346,7 +346,7 @@ LotFront FrontOfLot(const Lot& lot, const Block& block, std::span<const Ring> re
         front.mWholeBlock && (!front.mStreets.empty() || lot.mAmenity.has_value())
             ? FrameOfEdge(outline, LongestEdge(outline))
             : FrameOfLot(outline, front.mFront,
-                         lot.mDraw.has_value() ? std::optional<GridPoint>(lot.mDraw->mFront)
+                         lot.mDraw.has_value() ? std::optional<GridPoint>(lot.mDraw->mFacing)
                                                : std::nullopt);
     return front;
 }

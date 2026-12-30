@@ -115,7 +115,7 @@ struct LotDraw {
     /// from, at the middle of the Lot along that front, in grid units. It runs as the Block's ring
     /// does there, so left to right as seen from the street, like the Lot's own edges at that
     /// street, and is never zero. Placement takes its front edge by it (FrameOfLot).
-    GridPoint mFront = {};
+    GridPoint mFacing = {};
 
     friend bool operator==(const LotDraw&, const LotDraw&) = default;
 };

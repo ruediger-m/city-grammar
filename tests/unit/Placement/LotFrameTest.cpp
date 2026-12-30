@@ -153,7 +153,7 @@ TEST(LotFrame, TakesTheFrontOfALotCutByDrawsByTheWayItFaces) {
     const LotFront longest = FrontOfLot(lot, block, reach);
     ASSERT_TRUE(longest.mFrame.has_value());
     EXPECT_EQ(longest.mFrame->mFrontEdge, 3U);
-    lot.mDraw = LotDraw{.mCutFor = DrawKind::SingleHouse, .mFront = AtM(5, 0)};
+    lot.mDraw = LotDraw{.mCutFor = DrawKind::SingleHouse, .mFacing = AtM(5, 0)};
     const LotFront faced = FrontOfLot(lot, block, reach);
     ASSERT_TRUE(faced.mFrame.has_value());
     EXPECT_EQ(faced.mFrame->mFrontEdge, 0U);

@@ -1690,7 +1690,7 @@ private:
         // where it reaches round to a side street with a longer edge.
         for (const CutLot& lot : lots) {
             if (std::optional<LotDraw>& drawn = mNumbered[lot.mLot].mDraw) {
-                drawn->mFront = DirectionAt(front, (lot.mFromM + lot.mToM) / 2.0);
+                drawn->mFacing = DirectionAt(front, (lot.mFromM + lot.mToM) / 2.0);
             }
         }
         lots.front().mOpenStart = !beforeHasLots;

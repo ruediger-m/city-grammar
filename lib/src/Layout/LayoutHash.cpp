@@ -134,7 +134,7 @@ public:
 
     void Add(const LotDraw& draw) noexcept {
         Add(draw.mCutFor);
-        Add(draw.mFront);
+        Add(draw.mFacing);
     }
 
     void Add(const Lot& lot) noexcept {

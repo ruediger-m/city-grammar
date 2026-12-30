@@ -217,7 +217,7 @@ TEST(ContemporaryPlacement, GivesMainBuildingsOnlyTheStoreysOfTheirRankEachNearI
         if (each.mCutFor.has_value()) {
             // Along the street in the south.
             for (Lot& lot : layout.mLots) {
-                lot.mDraw = LotDraw{.mCutFor = *each.mCutFor, .mFront = AtM(1.0, 0.0)};
+                lot.mDraw = LotDraw{.mCutFor = *each.mCutFor, .mFacing = AtM(1.0, 0.0)};
             }
         }
         for (std::size_t rank = 0; rank < kRanks.size(); ++rank) {
@@ -260,7 +260,7 @@ TEST(ContemporaryPlacement, PutsASmallApartmentBuildingOnlyOnALotCutForOne) {
           std::optional<DrawKind>()}) {
         Layout layout = Lots("village_edge", 1, 28, 28);
         if (cutFor.has_value()) {
-            layout.mLots[0].mDraw = LotDraw{.mCutFor = *cutFor, .mFront = AtM(1.0, 0.0)};
+            layout.mLots[0].mDraw = LotDraw{.mCutFor = *cutFor, .mFacing = AtM(1.0, 0.0)};
         }
         const bool forOne = cutFor == DrawKind::SmallApartmentBuilding;
         for (std::uint64_t seed = 0; seed < 20; ++seed) {

@@ -117,7 +117,7 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
         },
         [](Layout& layout) {
             layout.mLots[0].mDraw =
-                LotDraw{.mCutFor = DrawKind::SingleHouse, .mFront = {.mEast = 1, .mNorth = 0}};
+                LotDraw{.mCutFor = DrawKind::SingleHouse, .mFacing = {.mEast = 1, .mNorth = 0}};
         },
         [](Layout& layout) { layout.mFootprints[0].mLot = 1; },
         [](Layout& layout) { layout.mFootprints[0].mOutline[2].mEast += 1; },
@@ -167,12 +167,12 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
 TEST(LayoutHash, ChangesWithWhatALotWasCutForAndWhichWayItFaces) {
     Layout drawn = Example();
     drawn.mLots[0].mDraw =
-        LotDraw{.mCutFor = DrawKind::SingleHouse, .mFront = {.mEast = 1, .mNorth = 0}};
+        LotDraw{.mCutFor = DrawKind::SingleHouse, .mFacing = {.mEast = 1, .mNorth = 0}};
     const std::vector<std::function<void(LotDraw&)>> changes = {
         [](LotDraw& draw) { draw.mCutFor = DrawKind::SemiDetached; },
         [](LotDraw& draw) { draw.mCutFor = DrawKind::SmallApartmentBuilding; },
-        [](LotDraw& draw) { draw.mFront.mEast = 2; },
-        [](LotDraw& draw) { draw.mFront.mNorth = 1; },
+        [](LotDraw& draw) { draw.mFacing.mEast = 2; },
+        [](LotDraw& draw) { draw.mFacing.mNorth = 1; },
     };
     const std::uint64_t plain = HashLayout(drawn);
     for (std::size_t i = 0; i < changes.size(); ++i) {

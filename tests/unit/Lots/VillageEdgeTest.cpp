@@ -637,7 +637,7 @@ TEST(VillageEdge, KeepsWhatEachLotWasCutForAndTheWayItsFrontFaces) {
             } else {
                 EXPECT_EQ(kind, DrawKind::SingleHouse);
             }
-            const GridPoint front = lot.mDraw->mFront;
+            const GridPoint front = lot.mDraw->mFacing;
             EXPECT_EQ(front.mNorth, 0);
             const LongSides sides = LongSidesOf(layout, lot.mBlock);
             const GridPoint middle = *CityGrammar::Detail::Centroid(lot.mArea);
