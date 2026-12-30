@@ -110,9 +110,9 @@ TEST(DistrictObjects, MakesEveryBuildingOfVillagesClosed) {
     CheckNets("village");
 }
 
-// The eaves of some gabled houses in grown towns, such as Footprint 150 of net 3, had a corner
-// hundreds of metres away, or a triangle that rounding turned over, in the levels Full and Simpler.
-// This checks every building of grown towns, as the tests of the other District Kinds do.
+// Grown towns have the most gabled houses of 5 to 8 corners with edges that are almost parallel,
+// where eaves could end far from their corner or cut a triangle that rounding turns over in the
+// levels Full and Simpler, such as Footprint 150 of net 3.
 TEST(DistrictObjects, GrownTownEavesHaveOnlyGoodTriangles) {
     CheckNets("grown_town");
 }
