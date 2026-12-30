@@ -11,12 +11,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
-#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <span>
 #include <string>
+#include <string_view>
 
 // The Lots and buildings of whole pieces of land filled with streets, exactly, on every system
 // (ADR 0001).
@@ -71,39 +72,53 @@ void LayOutPiece(const Kind& kind, std::uint64_t index, Hashes& hashes) {
     hashes.mBuildings = HashLayout(layout);
 }
 
+// The District Kind called `name`, one of kKinds.
+const Kind& KindNamed(std::string_view name) {
+    return *std::ranges::find(kKinds, name, &Kind::mName);
+}
+
 } // namespace
 
 // On these pieces a Clipper2 that merged multiplications and additions into one step moved corners
 // of Lots, and on that of `rows` it even made one more Main Building. The small case made by hand
 // is Clipper.FindsACrossingOnAGridPointWithoutMergedOperations.
 TEST(PieceLayouts, GiveTheSameLotsAndBuildingsOnEverySystem) {
-    constexpr std::array<std::uint64_t, 3> kPieces = {8, 115, 14};
-    std::array<Hashes, kPieces.size()> hashes{};
-    for (std::size_t kind = 0; kind < kPieces.size(); ++kind) {
-        SCOPED_TRACE(kKinds[kind].mName);
-        ASSERT_NO_FATAL_FAILURE(LayOutPiece(kKinds[kind], kPieces[kind], hashes[kind]));
-        std::printf("%s: 0x%016llXULL, 0x%016llXULL, 0x%016llXULL\n",
-                    std::string(kKinds[kind].mName).c_str(),
-                    static_cast<unsigned long long>(hashes[kind].mBlocks),
-                    static_cast<unsigned long long>(hashes[kind].mLots),
-                    static_cast<unsigned long long>(hashes[kind].mBuildings));
-    }
-    // Pinned: every system gives these, with the Blocks first to show which step differs.
-    const std::array<Hashes, kPieces.size()> pinned = {{
-        {.mBlocks = 0x295968B0FF77EEE0ULL,
-         .mLots = 0x798CB7E8D32F7858ULL,
-         .mBuildings = 0x8661D7DEB2C0E5A3ULL},
-        {.mBlocks = 0x4A90E01DAE600CA6ULL,
-         .mLots = 0xDF546DDE96E37DD3ULL,
-         .mBuildings = 0xDAA66938BB2D0B06ULL},
-        {.mBlocks = 0x52AA348E04F8A652ULL,
-         .mLots = 0xA1207DAB1CB2F031ULL,
-         .mBuildings = 0x960FBA77DC5235AFULL},
+    // Each piece with the District Kind on it, and the hashes that every system gives, with the
+    // Blocks first to show which step differs.
+    struct Pinned {
+        std::string_view mKind;
+        std::uint64_t mPiece = 0;
+        Hashes mHashes;
+    };
+    const std::array<Pinned, 3> pinned = {{
+        {.mKind = "tenements",
+         .mPiece = 8,
+         .mHashes = {.mBlocks = 0x295968B0FF77EEE0ULL,
+                     .mLots = 0x798CB7E8D32F7858ULL,
+                     .mBuildings = 0x8661D7DEB2C0E5A3ULL}},
+        {.mKind = "rows",
+         .mPiece = 115,
+         .mHashes = {.mBlocks = 0x4A90E01DAE600CA6ULL,
+                     .mLots = 0xDF546DDE96E37DD3ULL,
+                     .mBuildings = 0xDAA66938BB2D0B06ULL}},
+        {.mKind = "villas",
+         .mPiece = 14,
+         .mHashes = {.mBlocks = 0x52AA348E04F8A652ULL,
+                     .mLots = 0xA1207DAB1CB2F031ULL,
+                     .mBuildings = 0x960FBA77DC5235AFULL}},
     }};
-    for (std::size_t kind = 0; kind < kPieces.size(); ++kind) {
-        SCOPED_TRACE(kKinds[kind].mName);
-        EXPECT_EQ(hashes[kind].mBlocks, pinned[kind].mBlocks);
-        EXPECT_EQ(hashes[kind].mLots, pinned[kind].mLots);
-        EXPECT_EQ(hashes[kind].mBuildings, pinned[kind].mBuildings);
+    for (const Pinned& expected : pinned) {
+        const Kind& kind = KindNamed(expected.mKind);
+        SCOPED_TRACE(kind.mName);
+        Hashes hashes;
+        ASSERT_NO_FATAL_FAILURE(LayOutPiece(kind, expected.mPiece, hashes));
+        std::printf("%s: 0x%016llXULL, 0x%016llXULL, 0x%016llXULL\n",
+                    std::string(kind.mName).c_str(),
+                    static_cast<unsigned long long>(hashes.mBlocks),
+                    static_cast<unsigned long long>(hashes.mLots),
+                    static_cast<unsigned long long>(hashes.mBuildings));
+        EXPECT_EQ(hashes.mBlocks, expected.mHashes.mBlocks);
+        EXPECT_EQ(hashes.mLots, expected.mHashes.mLots);
+        EXPECT_EQ(hashes.mBuildings, expected.mHashes.mBuildings);
     }
 }
