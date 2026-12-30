@@ -499,13 +499,8 @@ Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept {
 
 std::optional<std::vector<PartBehind>> CutByLines(const RiverAndRailway& lines,
                                                   std::span<const Ring> area) noexcept {
-    struct Zone {
-        Rings mArea;
-        bool mBehindRiver = false;
-        bool mBehindRailway = false;
-        double mFurtherM = 0.0;
-    };
-    std::vector<Zone> zones{{.mArea = Rings(area.begin(), area.end())}};
+    // Each zone is one or more parts, until BooleanAreas splits them at the end.
+    std::vector<PartBehind> zones{{.mArea = Rings(area.begin(), area.end())}};
     for (const std::optional<Line>* line : {&lines.mRiver, &lines.mRailway}) {
         if (!line->has_value()) {
             continue;
@@ -513,8 +508,8 @@ std::optional<std::vector<PartBehind>> CutByLines(const RiverAndRailway& lines,
         const Line& one = **line;
         const Ring behind = BehindOf(one);
         const std::span<const Ring> behindRings(&behind, 1);
-        std::vector<Zone> split;
-        for (const Zone& zone : zones) {
+        std::vector<PartBehind> split;
+        for (const PartBehind& zone : zones) {
             const std::optional<Rings> front =
                 Boolean(BooleanOperation::Difference, zone.mArea, behindRings);
             const std::optional<Rings> back =
@@ -528,7 +523,7 @@ std::optional<std::vector<PartBehind>> CutByLines(const RiverAndRailway& lines,
                 if (!rest.has_value()) {
                     return std::nullopt;
                 }
-                Zone part = zone;
+                PartBehind part = zone;
                 part.mArea = *rest;
                 if (isBehind) {
                     (one.mKind == LineKind::River ? part.mBehindRiver : part.mBehindRailway) = true;
@@ -540,14 +535,14 @@ std::optional<std::vector<PartBehind>> CutByLines(const RiverAndRailway& lines,
         zones = std::move(split);
     }
     // In front of both first, then behind the river, the railway and both.
-    std::ranges::stable_sort(zones, [](const Zone& a, const Zone& b) {
-        const auto key = [](const Zone& zone) {
+    std::ranges::stable_sort(zones, [](const PartBehind& a, const PartBehind& b) {
+        const auto key = [](const PartBehind& zone) {
             return (zone.mBehindRailway ? 2 : 0) + (zone.mBehindRiver ? 1 : 0);
         };
         return key(a) < key(b);
     });
     std::vector<PartBehind> parts;
-    for (const Zone& zone : zones) {
+    for (const PartBehind& zone : zones) {
         const std::optional<std::vector<Rings>> pieces =
             BooleanAreas(BooleanOperation::Union, zone.mArea, {});
         if (!pieces.has_value()) {
