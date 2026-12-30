@@ -24,6 +24,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -71,48 +72,36 @@ public:
         const Detail::Layout& layout = Detail::SettlementAccess::LayoutOf(settlement);
         const Detail::SettlementOrigin& origin = Detail::SettlementAccess::OriginOf(settlement);
 
-        std::vector<Detail::BuildingObject> buildings;
-        Result<void> step = Run(Step::Buildings, [&]() -> Result<void> {
-            const Detail::BuildingObjectsSettings settings{.mFiles = origin.mRuleFiles,
-                                                           .mSeed = origin.mSettings.mSeed,
-                                                           .mRegion = origin.mSettings.mRegion,
-                                                           .mDetail = *level};
-            Result<std::vector<Detail::BuildingObject>> made =
-                Detail::MakeBuildingObjects(layout, settings, mExecutor, mLogSink, mStop);
-            if (!made.has_value()) {
-                return Unexpected(std::move(made).error());
-            }
-            buildings = std::move(made).value();
-            return {};
+        Result<std::vector<Detail::BuildingObject>> buildings = Run(Step::Buildings, [&] {
+            return Detail::MakeBuildingObjects(layout,
+                                               {.mFiles = origin.mRuleFiles,
+                                                .mSeed = origin.mSettings.mSeed,
+                                                .mRegion = origin.mSettings.mRegion,
+                                                .mDetail = *level},
+                                               mExecutor, mLogSink, mStop);
         });
-        if (!step.has_value()) {
-            return Unexpected(std::move(step).error());
+        if (!buildings.has_value()) {
+            return Unexpected(std::move(buildings).error());
         }
-        Detail::GroundObjects ground;
-        step = Run(Step::Ground, [&]() -> Result<void> {
-            ground = Detail::MakeGroundObjects(layout, mExecutor, mLogSink, mStop);
-            return {};
+        Result<Detail::GroundObjects> ground = Run(Step::Ground, [&] {
+            return Result<Detail::GroundObjects>(
+                Detail::MakeGroundObjects(layout, mExecutor, mLogSink, mStop));
         });
-        if (!step.has_value()) {
-            return Unexpected(std::move(step).error());
+        if (!ground.has_value()) {
+            return Unexpected(std::move(ground).error());
         }
-        std::vector<std::uint8_t> bytes;
-        step = Run(Step::Encoding, [&]() -> Result<void> {
-            const std::vector<OriginValue> values = OriginValuesOf(settlement);
-            const Detail::GlbScene scene =
-                Detail::SettlementScene(layout, buildings, ground, values, mStop);
-            if (IsStopped(mStop)) {
-                return Unexpected(StoppedError());
-            }
-            Result<std::vector<std::uint8_t>> encoded = Detail::EncodeGlb(scene, mStop);
-            if (!encoded.has_value()) {
-                return Unexpected(std::move(encoded).error());
-            }
-            bytes = std::move(encoded).value();
-            return {};
-        });
-        if (!step.has_value()) {
-            return Unexpected(std::move(step).error());
+        Result<std::vector<std::uint8_t>> bytes =
+            Run(Step::Encoding, [&]() -> Result<std::vector<std::uint8_t>> {
+                const std::vector<OriginValue> values = OriginValuesOf(settlement);
+                const Detail::GlbScene scene =
+                    Detail::SettlementScene(layout, *buildings, *ground, values, mStop);
+                if (IsStopped(mStop)) {
+                    return Unexpected(StoppedError());
+                }
+                return Detail::EncodeGlb(scene, mStop);
+            });
+        if (!bytes.has_value()) {
+            return bytes;
         }
         // The host may stop the work while it hears that the last step has ended.
         if (IsStopped(mStop)) {
@@ -120,16 +109,16 @@ public:
         }
         Detail::Log(mLogSink, LogLevel::Info, LogSource::Settlement,
                     "Made a GLB file of {} bytes with {} buildings and {} trees in {:.0f} ms.",
-                    bytes.size(), buildings.size(), ground.mTrees.size(), whole.ElapsedMs());
+                    bytes->size(), buildings->size(), ground->mTrees.size(), whole.ElapsedMs());
         return bytes;
     }
 
 private:
-    // Runs `work`, one step, between its progress of 0 and of 1, and logs its time. Returns
-    // ErrorCode::Stopped when the host has stopped the work, before the step or during it, and
-    // else the step's mistake, if any.
+    // Runs `work`, one step that returns a Result, between its progress of 0 and of 1, and logs its
+    // time. Returns ErrorCode::Stopped when the host has stopped the work, before the step or
+    // during it, and else what the step returns.
     template <class Work>
-    Result<void> Run(Step step, const Work& work) {
+    std::invoke_result_t<const Work&> Run(Step step, const Work& work) {
         if (IsStopped(mStop)) {
             return Unexpected(StoppedError());
         }
@@ -138,7 +127,7 @@ private:
             return Unexpected(StoppedError());
         }
         const Detail::Stopwatch stopwatch(Detail::Wants(mLogSink, LogLevel::Debug));
-        Result<void> done = work();
+        std::invoke_result_t<const Work&> done = work();
         // A step that was stopped may still have finished, or have found a mistake on the way:
         // either way the host asked for nothing more.
         if (IsStopped(mStop)) {
@@ -150,7 +139,7 @@ private:
         Detail::Log(mLogSink, LogLevel::Debug, LogSource::Settlement, "{} took {:.1f} ms.",
                     ToString(step), stopwatch.ElapsedMs());
         mProgress({.mStep = step, .mShare = 1.0});
-        return {};
+        return done;
     }
 
     Executor* mExecutor;
