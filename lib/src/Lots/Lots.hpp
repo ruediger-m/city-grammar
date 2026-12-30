@@ -224,7 +224,8 @@ inline constexpr double kLeastSharedEdgeM = 0.5;
 ///   (PartsWhereItMeetsItself), keeps its largest piece at a street, the first of them if two are
 ///   as large, and only when no piece is at a street the largest of all. A piece is at a street
 ///   when its edges whose middles lie on the land of the streets grown by kStreetReachGu are
-///   together at least kMinStreetFrontM long, as CheckLayout asks of a Lot. So where the land of
+///   together at least kMinStreetFrontM long (StreetFrontM), about what CheckLayout asks of a Lot,
+///   which measures the piece cut down to that land instead. So where the land of
 ///   a Lot round the corner cuts across the middle of a Lot, it keeps its front, not its back.
 ///   One with nothing left is left out. The pieces it doesn't keep go to `leftover`.
 /// - `leftover` says what happens to the land that no Lot takes. `green` leaves it as open land of

@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <format>
 #include <iterator>
+#include <numeric>
 #include <optional>
 #include <span>
 #include <string>
@@ -1834,28 +1835,27 @@ private:
         return lots;
     }
 
-    // Whether each of `parts` is at a street: its edges whose middles lie on mReach are together
-    // at least kMinStreetFrontM long, as CheckLayout asks of a Lot. Only worked out when there
-    // are two or more parts.
-    [[nodiscard]] std::vector<bool> AtStreet(std::span<const Rings> parts) const {
-        std::vector<bool> atStreet(parts.size(), true);
+    // The index of the part of a Lot that it keeps, as AddLots says: the first of the largest
+    // parts at a street, or of all when none is. A part is at a street when its StreetFrontM on
+    // mReach is at least kMinStreetFrontM. A neighbour's land across the middle of a Lot leaves
+    // its back without a street (#234).
+    [[nodiscard]] std::size_t KeptPart(std::span<const Rings> parts) const {
         if (parts.size() < 2) {
-            return atStreet;
+            return 0;
         }
+        std::vector<std::size_t> atStreet;
         for (std::size_t part = 0; part < parts.size(); ++part) {
-            double frontM = 0.0;
-            for (const Ring& ring : parts[part]) {
-                for (std::size_t i = 0; i < ring.size(); ++i) {
-                    const GridPoint& from = ring[i];
-                    const GridPoint& to = ring[(i + 1) % ring.size()];
-                    if (MiddleOnLand(mReach, from, to)) {
-                        frontM += DistanceM(from, to);
-                    }
-                }
+            if (StreetFrontM(parts[part], mReach) >= kMinStreetFrontM) {
+                atStreet.push_back(part);
             }
-            atStreet[part] = frontM >= kMinStreetFrontM;
         }
-        return atStreet;
+        if (atStreet.empty()) {
+            atStreet.resize(parts.size());
+            std::iota(atStreet.begin(), atStreet.end(), std::size_t{0});
+        }
+        // max_element gives the first of equals.
+        return *std::ranges::max_element(
+            atStreet, {}, [&](std::size_t part) { return TwiceSignedArea(parts[part]); });
     }
 
     // Shares the Block among the Lots of `pieces`, as AddLots says, with what mNumbered keeps
@@ -1921,20 +1921,7 @@ private:
             if (parts->empty()) {
                 continue;
             }
-            // The first of the largest parts at a street, or of all when none is: a neighbour's
-            // land across the middle of a Lot leaves its back without a street (#234).
-            const std::vector<bool> atStreet = AtStreet(*parts);
-            const bool anyAtStreet = std::ranges::find(atStreet, true) != atStreet.end();
-            std::size_t kept = parts->size();
-            for (std::size_t part = 0; part < parts->size(); ++part) {
-                if ((anyAtStreet && !atStreet[part]) ||
-                    (kept < parts->size() &&
-                     TwiceSignedArea((*parts)[part]) <= TwiceSignedArea((*parts)[kept]))) {
-                    continue;
-                }
-                kept = part;
-            }
-            Rings area = std::move((*parts)[kept]);
+            Rings area = std::move((*parts)[KeptPart(*parts)]);
             allLots.insert(allLots.end(), area.begin(), area.end());
             indexOf[lot] = result.mLots.size();
             result.mLots.push_back(Lot{.mBlock = mBlockIndex,
