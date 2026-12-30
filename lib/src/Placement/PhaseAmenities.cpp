@@ -237,7 +237,8 @@ std::optional<std::optional<LotAndGreen>> StreetLot(const Rings& land, const Rea
     }
     // A total order: ties keep the ring order (ADR 0001).
     std::ranges::stable_sort(edges, {}, &Edge::mKey);
-    const double leastSquareM = kTownHallLeastShare * widthM * lengthM;
+    // The full size: the ticket lets the Block fail rather than take a smaller Lot.
+    const double leastSquareM = (widthM * lengthM) - kLotRoundingSquareM;
     for (const Edge& edge : edges) {
         const LotFrame frame = FrameOfEdge(outline, edge.mIndex);
         const double edgeM = frame.AcrossOf(outline[(edge.mIndex + 1) % outline.size()]);

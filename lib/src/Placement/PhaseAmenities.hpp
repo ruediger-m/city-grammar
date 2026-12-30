@@ -80,6 +80,10 @@ inline constexpr double kMostChancePoints = 80.0;
 /// Amenities take.
 inline constexpr double kAmenityLandShare = 0.25;
 
+/// How much of `width` times `length` the Lot of a line with `length` may lack and still fit, in
+/// square metres: what rounding its corners to the grid takes, never a strip of land it lacks.
+inline constexpr double kLotRoundingSquareM = 1.0;
+
 /// The most Blocks that a line with `area` takes.
 inline constexpr std::uint32_t kMostAreaBlocks = 3;
 
@@ -151,8 +155,8 @@ enum class AmenityRoll : std::uint8_t {
 ///
 /// What it gets: a square open land of the kind OpenLandKind::Square, unless a church takes it; a
 /// park or a cemetery open land of the kind OpenLandKind::Green; a line with `length`, such as a
-/// town hall, a court or a kindergarten, a Lot `width` wide and `length` deep at a street, at least
-/// kTownHallLeastShare of that area, and the rest of its Block green: the town hall at the edge
+/// town hall, a court or a kindergarten, a Lot `width` wide and `length` deep at a street, all of
+/// that area but kLotRoundingSquareM, and the rest of its Block green: the town hall at the edge
 /// nearest the nearest square, a court at a corner on a Main Street, a kindergarten at a street
 /// that is no Main Street; any other, such as a school or a market hall, one Lot with all of the
 /// Block. Each Block it takes has the Amenity (Block::mAmenity).

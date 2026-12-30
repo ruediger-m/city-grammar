@@ -552,6 +552,30 @@ TEST(PhaseAmenities, PutsAnOuterEdgeAmenityOnlyOnABlockAtTheOuterEdge) {
     EXPECT_TRUE(AllAre(taken, 0, 12)) << ::testing::PrintToString(taken);
 }
 
+TEST(PhaseAmenities, TakesABlockForALotWithALengthOnlyWhenItsFullSizeFits) {
+    // A town hall 100 m wide fits only along a long side of a Block of 140 by 84 m. As deep as
+    // the Block, but for a strip that lacks less than kLotRoundingSquareM, it fits; a strip that
+    // lacks more, and the Block doesn't work, though the Lot would have almost all of its size.
+    constexpr double kWidthM = 100.0;
+    const Layout made = PairLayout({.mMainA = true});
+    const std::uint32_t a = BlockInColumn(made, PairDistrict(made), 0.0, 0).value_or(0);
+    const double depthM = CityGrammar::Detail::TwiceAreaToSquareMetres(
+                              CityGrammar::Detail::TwiceSignedArea(made.mBlocks[a].mArea)) /
+                          (kAlongM - (2.0 * kHalfStreetM));
+    for (const auto& [lacksSquareM, fits] :
+         {std::pair{CityGrammar::Detail::kLotRoundingSquareM - 0.25, true},
+          std::pair{CityGrammar::Detail::kLotRoundingSquareM + 0.25, false}}) {
+        SCOPED_TRACE(lacksSquareM);
+        const std::vector<RuleFile> files =
+            Files(std::format(R"(town_hall = {{ where = "main_street", width = {}, length = {} }})",
+                              kWidthM, depthM + (lacksSquareM / kWidthM)));
+        Layout layout = PairLayout({.mMainA = true});
+        AddPhaseAmenities(layout, 1, files, SettlementSettings{.mSeed = 1});
+        EXPECT_EQ(ColumnsWith(layout, PairDistrict(layout), AmenityKind::TownHall),
+                  fits ? std::vector<std::size_t>{0} : std::vector<std::size_t>{});
+    }
+}
+
 TEST(PhaseAmenities, GivesFivePhasesOfTenementsAndRowsTwoSchoolsAndTwoSquares) {
     // A planned town of 130, then five Phases of 140 tenements and rows of a small town, with the
     // values that ship: a school is 140 * (0.6 / 300 + 0.4 / 700) = 0.36 a Phase, 1.8 in all, and
