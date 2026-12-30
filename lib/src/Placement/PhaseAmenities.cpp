@@ -315,11 +315,10 @@ public:
                     if (file.mEra != district.mEra) {
                         continue;
                     }
-                    const auto found = std::ranges::find(
-                        file.mDistrictKinds, district.mDistrictKind, &DistrictKind::mName);
-                    if (found != file.mDistrictKinds.end()) {
+                    if (const DistrictKind* found = DistrictKindNamed(file, district.mDistrictKind);
+                        found != nullptr) {
                         mFile = &file;
-                        kind = static_cast<std::size_t>(found - file.mDistrictKinds.begin());
+                        kind = DistrictKindIndex(file, *found);
                     }
                     break;
                 }
