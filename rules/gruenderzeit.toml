@@ -222,23 +222,41 @@ Gable = [
 GableWindows = "across { repeat 2.7: Window }"
 GableTop     = "across { rest: Plain | 2.7: Window | rest: Plain }"
 
-# A row of dormers, one above each window on a mansard and one above every second window on other
-# roofs, and a chimney near the ridge, on each side of the roof of a front. A roof that is steep to
-# the street has dormers only at the street. The public buildings have chimneys, side wings and rear
-# buildings nothing.
+# A row of dormers, one above each window on a mansard and on a roof steep to the street, and one
+# above every second window on other roofs, and a chimney near the ridge, on each side of the roof of
+# a front. A roof that is steep to the street has its dormers only at the street, and its chimneys
+# only at the courtyard. The public buildings have chimneys, side wings and rear buildings nothing.
 StreetRoof = [
   { when = "not building.amenity is none", do = "ChimneyRow" },
   { when = "building.part is side_wing or building.part is rear_building", do = "Plain" },
+  { when = "building.roof is steep_to_street", do = "SteepStreetRoof" },
   { do = "up { rest: Dormers | 1.4: ChimneyRow }" },
+]
+# The side at the street of a roof steep to the street is about 1.6 m deep, too little for a chimney
+# behind the dormers. Between them it would push them off the windows, so the chimneys stand right
+# behind the ridge. The cuts are those of UpperFront, so that each dormer stands above a window, a
+# bay or a balcony: change them together.
+SteepStreetRoof = [
+  { when = "bays is yes", do = "across { 2.7: Dormer | 2.9: Dormer | at least 3.81: Dormers | 2.9: Dormer | 2.7: Dormer }" },
+  { when = "bays is yes", do = "across { at least 2: Dormers | 2.9: Dormer | at least 2: Dormers }" },
+  { when = "bays is no and balconies is yes and building.storeys >= 3", do = "across { 2.7: Dormer | 2.7: Dormer | at least 3.3: Dormers | 2.7: Dormer | 2.7: Dormer }" },
+  { do = "Dormers" },
+]
+# A corner house along both streets has two sides at the courtyard, and a short one has room for one
+# chimney only.
+SteepCourtyardRoof = [
+  { do = "across { at least 3: Plain | 1: Chimney | at least 3: Plain | 1: Chimney | at least 3: Plain }" },
+  { do = "across { rest: Plain | 1: Chimney | rest: Plain }" },
 ]
 CourtyardRoof = [
   { when = "not building.amenity is none", do = "ChimneyRow" },
   { when = "building.part is side_wing or building.part is rear_building", do = "Plain" },
-  { when = "building.roof is steep_to_street", do = "ChimneyRow" },
+  { when = "building.roof is steep_to_street", do = "SteepCourtyardRoof" },
   { do = "up { rest: Dormers | 1.4: ChimneyRow }" },
 ]
 Dormers = [
-  { when = "building.roof is mansard", do = "across { repeat 2.7: Dormer }" },
+  { when = "building.roof is mansard or building.roof is steep_to_street", do = "across { repeat 2.7: Dormer }" },
+  { when = "building.roof is steep_to_street", do = "Dormer" },
   { do = "across { repeat 5.4: Dormer }" },
 ]
 # A hipped roof and the roof of a corner house have more sides than two: only the two longest get a
@@ -439,8 +457,8 @@ StreetGroundFloor = [
 # and balconies stand in line with the windows. A wall longer than 15 m has two bays, near its
 # ends: the 0.01 m in the first cut keep them off a wall of exactly 15 m.
 UpperFront = [
-  { when = "bays is yes", do = "across { 2.5: Column | 2.9: Bay | at least 4.21: Columns | 2.9: Bay | 2.5: Column }" },
-  { when = "bays is yes", do = "across { at least 2: Columns | 2.9: Bay | at least 2: Columns }" },
+  { when = "bays is yes", do = "across { 2.5: Column | 2.9: BayColumn | at least 4.21: Columns | 2.9: BayColumn | 2.5: Column }" },
+  { when = "bays is yes", do = "across { at least 2: Columns | 2.9: BayColumn | at least 2: Columns }" },
   # Balconies in the second and the third storey, at the second window from each end of a wall
   # longer than 14 m, which only a house at a corner has.
   { when = "bays is no and balconies is yes and building.storeys >= 3", do = "across { 2.5: Column | 2.5: BalconyColumn | at least 4.1: Columns | 2.5: BalconyColumn | 2.5: Column }" },
@@ -448,6 +466,9 @@ UpperFront = [
 ]
 Columns = [ { do = "across { repeat 2.5: Column }" }, { do = "Column" } ]
 Column = "up { rest: Floors | 0.45: Cornice }"
+# The cornice lies right above the top storey, with no wall between, so the bay ends flat under it
+# and keeps the window of that storey, and the cornice runs on above it.
+BayColumn = "up { rest: FlatBay | 0.45: Cornice }"
 BalconyColumn = "up { rest: BalconyFloors | 0.45: Cornice }"
 BalconyFloors = [
   { do = "up { repeat building.storey_height: BalconyFloor | rest: BalconyFloor }" },
@@ -698,8 +719,8 @@ StreetGroundFloor = [
 # longer than 15 m, near its ends: the 0.01 m in the first cut keep them off a wall of exactly 15 m,
 # as wide as every fourth villa.
 UpperFront = [
-  { do = "across { 2.7: Column | 2.9: Bay | at least 3.81: Columns | 2.9: Bay | 2.7: Column }" },
-  { do = "across { at least 2: Columns | 2.9: Bay | at least 2: Columns }" },
+  { do = "across { 2.7: Column | 2.9: BayColumn | at least 3.81: Columns | 2.9: BayColumn | 2.7: Column }" },
+  { do = "across { at least 2: Columns | 2.9: BayColumn | at least 2: Columns }" },
   { do = "Columns" },
 ]
 Columns = [ { do = "across { repeat 2.7: Column }" }, { do = "Column" } ]
@@ -709,6 +730,12 @@ Columns = [ { do = "across { repeat 2.7: Column }" }, { do = "Column" } ]
 Column = [
   { when = "building.roof is hipped and building.storey_height > 3.55", do = "up { rest: Floors | 0.3: Cornice | 0.3: Plain }" },
   { do = "up { rest: Floors | 0.3: Cornice }" },
+]
+# Under a mansard the bay ends flat right under the cornice, which runs on above it. Under a hipped
+# roof it reaches up to the eaves and takes the place of the cornice.
+BayColumn = [
+  { when = "building.roof is hipped", do = "Bay" },
+  { do = "up { rest: FlatBay | 0.3: Cornice }" },
 ]
 
 # The storeys above the ground floor. The last, shorter piece is the top storey under a cornice, or
