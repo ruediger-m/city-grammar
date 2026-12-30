@@ -280,8 +280,7 @@ set(version_definitions
     CITY_GRAMMAR_VERSION_PATCH=${PROJECT_VERSION_PATCH}
 )
 set_source_files_properties(
-    src/SettlementFile/SettlementFile.cpp src/Export/MakeGlb.cpp
-    PROPERTIES COMPILE_DEFINITIONS "${version_definitions}"
+    src/SettlementFile/Version.cpp PROPERTIES COMPILE_DEFINITIONS "${version_definitions}"
 )
 target_link_libraries(
     city-grammar PRIVATE Threads::Threads Clipper2::Clipper2 earcut_hpp::earcut_hpp lodepng

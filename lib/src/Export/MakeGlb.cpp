@@ -8,6 +8,7 @@
 #include "Objects/GroundObjects.hpp"
 #include "Rules/Facts.hpp"
 #include "Settlement/SettlementAccess.hpp"
+#include "SettlementFile/Version.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Export.hpp>
@@ -32,11 +33,6 @@ namespace {
 
 using Detail::IsStopped;
 using Detail::StoppedError;
-
-// The version of City Grammar, from project() in the top CMakeLists.txt.
-constexpr std::uint32_t kMajor = CITY_GRAMMAR_VERSION_MAJOR;
-constexpr std::uint32_t kMinor = CITY_GRAMMAR_VERSION_MINOR;
-constexpr std::uint32_t kPatch = CITY_GRAMMAR_VERSION_PATCH;
 
 std::optional<Detail::LevelOfDetail> LevelOf(GlbDetail detail) noexcept {
     switch (detail) {
@@ -169,7 +165,7 @@ std::vector<OriginValue> OriginValuesOf(const Settlement& settlement) noexcept {
     const Detail::SettlementOrigin& origin = Detail::SettlementAccess::OriginOf(settlement);
     const SettlementSettings& settings = origin.mSettings;
     std::vector<OriginValue> values = {
-        {.mName = "City Grammar", .mValue = std::format("{}.{}.{}", kMajor, kMinor, kPatch)},
+        {.mName = "City Grammar", .mValue = Detail::VersionText(Detail::ThisVersion())},
         {.mName = "Seed", .mValue = std::format("{}", settings.mSeed)},
         {.mName = "Borough", .mValue = settings.mBorough ? "yes" : "no"},
         {.mName = "Region", .mValue = std::string(Detail::RegionWord(settings.mRegion))}};
