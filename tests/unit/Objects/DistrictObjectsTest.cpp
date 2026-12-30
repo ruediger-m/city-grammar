@@ -1,4 +1,5 @@
 #include "Facades/BuildingAdditions.hpp"
+#include "Facades/Facade.hpp"
 #include "Layout/Layout.hpp"
 #include "Objects/BuildingObjects.hpp"
 #include "Rules/RuleFile.hpp"
@@ -12,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -43,10 +45,15 @@ std::optional<RuleFile> FileOf(std::string_view kind) {
     return era.has_value() ? WholeDistricts::ShippedFile(*era) : std::nullopt;
 }
 
+// The widest eaves of the shipped Rule Files, in metres, those of `contemporary` and
+// `gruenderzeit`.
+constexpr double kWidestShippedEavesM = 0.5;
+
 // How far any point of a building may lie from its outline, seen from above, in metres: eaves end
-// at most kMostMitreReach times as far from a corner as they are wide, and the widest of the
-// shipped Rule Files are 0.5 m. Balconies reach 1.5 m.
-constexpr double kMostReachM = CityGrammar::Detail::kMostMitreReach * 0.5;
+// at most kMostMitreReach times as far from a corner as they are wide, and the slab of a balcony
+// reaches kSlabDepthM out of its wall.
+constexpr double kMostReachM = std::max(CityGrammar::Detail::kMostMitreReach * kWidestShippedEavesM,
+                                        CityGrammar::Detail::kSlabDepthM);
 
 // Checks nets 1 to 5 as Districts of `kind`: every Footprint is in exactly one object, the Main
 // Building first, or alone when it belongs to none; in every level, each building has only good
