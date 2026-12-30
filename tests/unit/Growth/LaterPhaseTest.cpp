@@ -183,6 +183,35 @@ TEST(LaterMainStreets, ForkOffANeighbourIntoAGapUnder125Degrees) {
     EXPECT_EQ(forks, 18U);
 }
 
+TEST(LaterMainStreets, ForkAtTheSamePlaceWhateverOtherGapIsFilledBefore) {
+    // The gap from the first Main Street to the second is the same in both, 120 degrees wide. In
+    // the second Layout the rest is one gap of 240 degrees, which is filled before it.
+    const Layout three = CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {});
+    const Layout two = CircleLayout(std::array<std::size_t, 2>{0, 8}, {});
+    const Direction middle = DirectionRoundCircle(4);
+    // The fork that heads for the middle of that gap.
+    const auto forkInGap = [&](const LaterMainStreets& planned) {
+        return std::ranges::find_if(planned.mStreets, [&](const LaterMainStreet& street) {
+            return street.mStart == MainStreetStart::Fork && Dot(street.mAtReach, middle) > 0.9;
+        });
+    };
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+        const LaterMainStreets ofThree = PlanOn(three, 250.0, seed);
+        const LaterMainStreets ofTwo = PlanOn(two, 250.0, seed);
+        EXPECT_EQ(CountOf(ofThree, MainStreetStart::NewRoad), 0U);
+        EXPECT_EQ(CountOf(ofTwo, MainStreetStart::NewRoad), 1U);
+        const auto inThree = forkInGap(ofThree);
+        const auto inTwo = forkInGap(ofTwo);
+        ASSERT_NE(inThree, ofThree.mStreets.end());
+        ASSERT_NE(inTwo, ofTwo.mStreets.end());
+        // Another fork off the same Main Street puts a point on the grid into its way, which can
+        // move this one by a grid unit.
+        EXPECT_LT(DistanceBetweenM(ToMetres(inThree->mWay.front()), ToMetres(inTwo->mWay.front())),
+                  0.01)
+            << "seed " << seed;
+    }
+}
+
 TEST(LaterMainStreets, RunStraightAwayFromTheCentreWhereTheirWaysWouldCross) {
     // Two Main Streets that leave the old edge 30 degrees apart, their roads through the fields
     // bending towards each other.
@@ -424,13 +453,15 @@ std::vector<std::string> MistakesOf(const LaterPhases::FirstPhase& first, std::u
         std::optional<Layout> second;
         if (under.mOutline.has_value()) {
             second = LaterPhases::WithPhase(*layout, *under.mOutline);
-        } else {
-            mistakes.push_back(
-                std::format("{} seed {} {}: no first later Phase", first.mName, seed, column));
         }
         for (const double hectares : kAskedHectares) {
             for (const bool onTop : {false, true}) {
                 if (onTop && !second.has_value()) {
+                    // Without the first later Phase there is none on top of it either.
+                    ++checked;
+                    mistakes.push_back(std::format("{} seed {} {} {} ha on top: No size of the "
+                                                   "first later Phase gives its land",
+                                                   first.mName, seed, column, hectares));
                     continue;
                 }
                 const Outcome outcome =

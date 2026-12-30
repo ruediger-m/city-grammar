@@ -21,9 +21,9 @@ namespace CityGrammar::Detail {
 enum class LaterRoll : std::uint32_t {
     /// How far a Main Street that runs on bends to its left or right, by the older street.
     Bend = 0,
-    /// Which neighbour a fork leaves, by the number of Main Streets added before it.
+    /// Which neighbour a fork leaves, by the names of the two neighbours of the gap it fills.
     ForkSide = 1,
-    /// How far outside the old edge a fork leaves, by the number of Main Streets added before it.
+    /// How far outside the old edge a fork leaves, by the names of the two neighbours of its gap.
     ForkAt = 2,
     /// The direction that the first side of a Phase of some sides is looked for in.
     FirstSide = 3,
@@ -32,6 +32,9 @@ enum class LaterRoll : std::uint32_t {
     EdgePoint = 4,
     /// How far the tip on a Main Street moves in or out, by the Main Street.
     Tip = 5,
+    /// Not a random value, but the name of a fork or a new road, by the names of the two neighbours
+    /// of the gap it fills.
+    AddedName = 6,
 };
 
 /// The widest gap between two neighbouring Main Streets at the reach of the Phase, as the direction

@@ -59,7 +59,17 @@ struct Draft {
     Direction mBent = {};
     /// The number it was planned as.
     std::size_t mNumber = 0;
+    /// What names it in the random values of the gaps beside it: the older street and its end that
+    /// it goes on from, or the gap it was added to. It never depends on the order in which the gaps
+    /// are filled.
+    std::uint64_t mName = 0;
 };
+
+// The name of a Main Street that goes on from `end`, 0 for the first point or 1 for the last, of
+// the older street `street`.
+std::uint64_t NameOfOlder(std::size_t street, std::size_t end) noexcept {
+    return (2 * static_cast<std::uint64_t>(street)) + end;
+}
 
 class Planner {
 public:
@@ -80,7 +90,7 @@ public:
         mUsedEnds.assign(mEnds.size(), false);
         AddThoseThatGoOn();
         std::size_t added = 0;
-        while (added < kMostAddedMainStreets && FillWidestGap(added)) {
+        while (added < kMostAddedMainStreets && FillWidestGap()) {
             ++added;
         }
         FixCrossings();
@@ -184,6 +194,7 @@ private:
             Draft draft;
             draft.mStreet.mStart = MainStreetStart::GoesOn;
             draft.mStreet.mOlder = index;
+            draft.mName = NameOfOlder(index, 1);
             if (*lastIn == last) {
                 if (Locate(edge, line[last]) != RingSide::OnEdge) {
                     continue;
@@ -357,16 +368,23 @@ private:
         }
     }
 
-    // Fills the widest gap that is too wide, numbered `added`; false when none is left that can
-    // be filled.
-    bool FillWidestGap(std::size_t added) {
+    // The name of a Main Street added to the gap from the one named `first` to the one named
+    // `second`.
+    [[nodiscard]] std::uint64_t NameOfAdded(std::uint64_t first,
+                                            std::uint64_t second) const noexcept {
+        return Hash(mRequest.mSeed, StreamId::LaterPhase, mRequest.mPhase,
+                    static_cast<std::uint32_t>(LaterRoll::AddedName), first, second);
+    }
+
+    // Fills the widest gap that is too wide; false when none is left that can be filled.
+    bool FillWidestGap() {
         const Direction east{};
         for (;;) {
             FixCrossings();
             SortRound();
             const std::size_t count = mDrafts.size();
             if (count == 0) {
-                AddNewRoad(east);
+                AddNewRoad(east, NameOfAdded(0, 0));
                 return true;
             }
             std::vector<PointM> atReach;
@@ -413,10 +431,10 @@ private:
                 return true;
             }
             if (count >= 2 && widestSoFar < TurnCounterClockwise(east, kWidestForkGap) &&
-                keeps(TryFork(first, second, middle, added))) {
+                keeps(TryFork(first, second, middle))) {
                 return true;
             }
-            AddNewRoad(middle);
+            AddNewRoad(middle, NameOfAdded(mDrafts[first].mName, mDrafts[second].mName));
             if (keeps(true)) {
                 return true;
             }
@@ -531,19 +549,22 @@ private:
         mUsedEnds[*best] = true;
         const OlderEnd& end = mEnds[*best];
         const Path& line = mLayout->mStreets[end.mStreet].mCentreLine;
+        const std::size_t lineEnd = end.mPoint == line.back() ? 1 : 0;
         Draft draft;
+        draft.mName = NameOfOlder(end.mStreet, lineEnd);
         draft.mStreet.mStart = MainStreetStart::Lane;
         draft.mStreet.mOlder = end.mStreet;
         draft.mFixed = {end.mPoint};
-        draft.mBent = BentOutwards(end.mArriving, ToMetres(end.mPoint),
-                                   AsideOf(end.mStreet, end.mPoint == line.back() ? 1 : 0));
+        draft.mBent =
+            BentOutwards(end.mArriving, ToMetres(end.mPoint), AsideOf(end.mStreet, lineEnd));
         Add(std::move(draft));
         return true;
     }
 
-    bool TryFork(std::size_t first, std::size_t second, const Direction& middle,
-                 std::size_t added) {
-        const bool takeFirst = Roll(mRequest, LaterRoll::ForkSide, added) < 0.5;
+    bool TryFork(std::size_t first, std::size_t second, const Direction& middle) {
+        const std::uint64_t firstName = mDrafts[first].mName;
+        const std::uint64_t secondName = mDrafts[second].mName;
+        const bool takeFirst = Roll(mRequest, LaterRoll::ForkSide, firstName, secondName) < 0.5;
         std::size_t parent = takeFirst ? first : second;
         if (mDrafts[parent].mStreet.mStart == MainStreetStart::Fork) {
             parent = takeFirst ? second : first;
@@ -553,7 +574,7 @@ private:
         }
         Draft& from = mDrafts[parent];
         const double alongM =
-            kForkFromM + (kForkSpreadM * Roll(mRequest, LaterRoll::ForkAt, added));
+            kForkFromM + (kForkSpreadM * Roll(mRequest, LaterRoll::ForkAt, firstName, secondName));
         // Walk the way of the parent that far from where it starts.
         const Path way = WayOf(from);
         double leftM = alongM;
@@ -589,6 +610,7 @@ private:
         const double headsM =
             std::max(mRequest.mReachM, DistanceBetweenM(forkM, mCentre) + kForkHeadsBeyondM);
         Draft draft;
+        draft.mName = NameOfAdded(firstName, secondName);
         draft.mStreet.mStart = MainStreetStart::Fork;
         draft.mStreet.mForkOf = from.mNumber;
         draft.mFixed = {*fork};
@@ -597,9 +619,10 @@ private:
         return true;
     }
 
-    void AddNewRoad(const Direction& direction) {
+    void AddNewRoad(const Direction& direction, std::uint64_t name) {
         const double outM = RayOutM(mCentre, direction, *mOldEdge);
         Draft draft;
+        draft.mName = name;
         draft.mStreet.mStart = MainStreetStart::NewRoad;
         draft.mFixed = {ToGrid(Moved(mCentre, direction, outM))};
         draft.mBent = direction;
