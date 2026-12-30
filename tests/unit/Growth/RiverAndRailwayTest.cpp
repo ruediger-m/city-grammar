@@ -33,6 +33,7 @@
 #include <ios>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -274,6 +275,21 @@ bool CrossesItself(const Path& line) {
         }
     }
     return false;
+}
+
+// At how many points `a` and `b` cross or touch, exactly.
+std::size_t CountCrossings(const Path& a, const Path& b) {
+    std::set<std::pair<std::int64_t, std::int64_t>> points;
+    for (std::size_t i = 0; i + 1 < a.size(); ++i) {
+        for (std::size_t j = 0; j + 1 < b.size(); ++j) {
+            const auto meet =
+                CityGrammar::Detail::IntersectSegments(a[i], a[i + 1], b[j], b[j + 1]);
+            if (meet.mContact != SegmentContact::None) {
+                points.emplace(meet.mPoint.mEast, meet.mPoint.mNorth);
+            }
+        }
+    }
+    return points.size();
 }
 
 // The distance from `point` to the segment from `a` to `b`, in metres.
@@ -647,6 +663,38 @@ TEST(RiverAndRailway, TheRailwayTurnsToTheMiddleBetweenTwoMainStreets) {
     EXPECT_NEAR(lines->mRailway->mSide.mNorth, -0.5, 1e-12);
 }
 
+TEST(RiverAndRailway, TheRailwayGivesUpItsBestTurnOnlyWhereItWouldCrossTheRiverMoreThanOnce) {
+    // Both 400 m to the north: without Main Streets the railway's best turn is none, nearly along
+    // the river, which is itself turned by up to 14 degrees.
+    std::size_t kept = 0;
+    std::size_t givenUp = 0;
+    for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
+        SCOPED_TRACE(seed);
+        const RailwayWish wish{.mSide = CompassSide::North, .mDistanceM = 400.0};
+        const Result<RiverAndRailway> alone = LayRiverAndRailway({.mSeed = seed, .mRailway = wish});
+        const Result<RiverAndRailway> both = LayRiverAndRailway(
+            {.mSeed = seed,
+             .mRiver = RiverWish{.mSide = CompassSide::North, .mDistanceM = 400.0},
+             .mRailway = wish});
+        ASSERT_TRUE(alone.has_value());
+        ASSERT_TRUE(both.has_value());
+        // Alone, the railway always takes its best turn.
+        ASSERT_EQ(alone->mRailway->mSide.mNorth, 1.0);
+        const std::size_t bestCrosses =
+            CountCrossings(both->mRiver->mCentreLine, alone->mRailway->mCentreLine);
+        if (bestCrosses <= 1) {
+            EXPECT_EQ(both->mRailway->mCentreLine, alone->mRailway->mCentreLine);
+            ++kept;
+        } else {
+            EXPECT_LT(both->mRailway->mSide.mNorth, 1.0);
+            EXPECT_LE(both->mCrossings.size(), 1U);
+            ++givenUp;
+        }
+    }
+    EXPECT_GT(kept, kSeedsOfOneCase);
+    EXPECT_GT(givenUp, kSeedsOfOneCase);
+}
+
 TEST(RiverAndRailway, LandTouchesWhenItOverlapsOrOnlyMeetsAnEdgeOrACorner) {
     const Ring square = SquareAround({}, 10.0);
     const std::span<const Ring> land(&square, 1);
@@ -711,6 +759,28 @@ TEST(RiverAndRailway, ANewWidthLeavesTheCentreLineAlone) {
         EXPECT_EQ(narrow->mRiver->mCentreLine, wide->mRiver->mCentreLine);
         EXPECT_EQ(narrow->mRiver->mLandLine, wide->mRiver->mLandLine);
         EXPECT_NE(narrow->mRiver->mLand, wide->mRiver->mLand);
+    }
+}
+
+TEST(RiverAndRailway, BesideAFirstPhaseANewWidthMovesTheCentreLineByHalfTheChangeAndNoMore) {
+    // The land starts at four fifths of the first Phase at every width, so the middle moves.
+    const Ring outline = SquareAround({}, 300.0);
+    for (std::uint64_t seed = 0; seed < kSeedsOfOneCase; ++seed) {
+        SCOPED_TRACE(seed);
+        const Result<RiverAndRailway> narrow = LayRiverAndRailway(
+            {.mSeed = seed, .mRiver = RiverWish{.mWidthM = 12.0}, .mFirstPhase = {outline}});
+        const Result<RiverAndRailway> wide = LayRiverAndRailway(
+            {.mSeed = seed, .mRiver = RiverWish{.mWidthM = 90.0}, .mFirstPhase = {outline}});
+        ASSERT_TRUE(narrow.has_value());
+        ASSERT_TRUE(wide.has_value());
+        EXPECT_NEAR(wide->mRiver->mDistanceM - narrow->mRiver->mDistanceM, 39.0, 1e-9);
+        // At the distance of the wide one, the narrow one has the same centre line, point by point.
+        const Result<RiverAndRailway> moved = LayRiverAndRailway(
+            {.mSeed = seed,
+             .mRiver = RiverWish{.mDistanceM = wide->mRiver->mDistanceM, .mWidthM = 12.0},
+             .mFirstPhase = {outline}});
+        ASSERT_TRUE(moved.has_value());
+        EXPECT_EQ(moved->mRiver->mCentreLine, wide->mRiver->mCentreLine);
     }
 }
 

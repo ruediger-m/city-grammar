@@ -14,7 +14,7 @@
 // bends, the land it takes, and what lies behind it. The lines are sketched in metres, with
 // doubles, and rounded to the grid once they are laid out (ADR 0009). Every random value comes
 // from Hash(seed, StreamId::RiverAndRailway, line, LineRoll, ...) (ADR 0001), so that giving the
-// width of the river moves none of its points, and switching the railway on doesn't move the river.
+// width of the river changes no random value, and switching the railway on doesn't move the river.
 
 namespace CityGrammar::Detail {
 
@@ -229,7 +229,10 @@ struct RiverAndRailway {
 /// - The distance from the Centre to its middle: the given one, or for the river in a Borough
 ///   kRiverDistanceInBoroughM, else where its land starts kRiverLandStartShare of the way to the
 ///   farthest point of the first Phase in its direction, or kRiverDistanceWithoutPhaseM without a
-///   first Phase; for the railway kRailwayDistanceInBoroughM or kRailwayDistanceM.
+///   first Phase; for the railway kRailwayDistanceInBoroughM or kRailwayDistanceM. Where the first
+///   Phase decides, it fixes the near edge of the land, so a wider river lies further out by half
+///   of what it gains. Everywhere else a new width leaves the centre line alone, unless the land
+///   then touches `mKeepOut`.
 /// - The points: one every kRiverPointsApartM or kRailwayPointsApartM, at right angles to its
 ///   direction, out to at least kLineReachM on both sides, each but the middle one moved by chance
 ///   towards the Centre or away by up to kRiverBendM or kRailwayBendM. The corners are cut off
