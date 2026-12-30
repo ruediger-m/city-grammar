@@ -2,6 +2,7 @@
 
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
+#include "Objects/GroundObjects.hpp"
 #include "Plan/OriginValues.hpp"
 #include "Rules/Colours.hpp"
 #include "Rules/Facts.hpp"
@@ -564,6 +565,27 @@ TEST(MakeGlb, PutsTheDistrictsBuildingsGroundWallsAndTreesInATree) {
     ASSERT_NE(asset, nullptr);
     EXPECT_EQ(TextOf(ExtraOf(*asset, "Seed")), "1");
     EXPECT_EQ(TextOf(ExtraOf(*asset, "Phase 1 District Kinds")), "village");
+}
+
+TEST(SettlementScene, GivesADistrictWithoutBuildingsItsObject) {
+    const Layout& layout = CityGrammar::Detail::LayoutOf(SettlementOf(kCases[0], 1));
+    ASSERT_FALSE(layout.mDistricts.empty());
+    const CityGrammar::Detail::GlbScene scene =
+        CityGrammar::Detail::SettlementScene(layout, {}, CityGrammar::Detail::GroundObjects{}, {});
+    std::vector<std::string> districts;
+    for (const CityGrammar::Detail::GlbObject& object : scene.mObjects) {
+        EXPECT_FALSE(IsBuildingName(object.mName)) << object.mName;
+        if (object.mName.find("_district_") != std::string::npos) {
+            EXPECT_EQ(object.mParent, std::optional<std::size_t>(0)) << object.mName;
+            districts.push_back(object.mName);
+        }
+    }
+    std::vector<std::string> expected;
+    for (std::size_t i = 0; i < layout.mDistricts.size(); ++i) {
+        expected.push_back(
+            std::format("{}_district_{:02}", NamePart(layout.mDistricts[i].mDistrictKind), i + 1));
+    }
+    EXPECT_EQ(districts, expected);
 }
 
 TEST(MakeGlb, SaysWhenTheRuleFileIsNotTheOneThatShips) {
