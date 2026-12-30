@@ -217,6 +217,30 @@ TEST(LaterMainStreets, RunStraightAwayFromTheCentreWhereTheirWaysWouldCross) {
     EXPECT_EQ(LaterPhases::GapMistake(planned), "");
 }
 
+TEST(LaterMainStreets, CountAnOlderStreetThatEndsWithinTwelveMetresOfTheOldEdgeAsEndingThere) {
+    // Lanes due north and due south that end beyond a corner of the old edge, where the corner is
+    // the nearest point of it: one just within kEndsAtEdgeM, one just beyond.
+    using CityGrammar::Detail::kEndsAtEdgeM;
+    Layout layout = CircleLayout(std::array<std::size_t, 2>{0, 12}, {});
+    for (const auto& [step, beyondM] : {std::pair{std::size_t{6}, kEndsAtEdgeM - 0.1},
+                                        std::pair{std::size_t{18}, kEndsAtEdgeM + 0.1}}) {
+        const Direction way = DirectionRoundCircle(step);
+        layout.mStreets.push_back(
+            {.mCentreLine = {CityGrammar::Detail::ToGrid(CityGrammar::Detail::Moved({}, way, 50.0)),
+                             CityGrammar::Detail::ToGrid(CityGrammar::Detail::Moved(
+                                 {}, way, LaterPhases::kRadiusM + beyondM))},
+             .mHalfWidthGu = CityGrammar::Detail::MetresToGu(3.0),
+             .mIsMainStreet = false});
+    }
+    const std::vector<CityGrammar::Detail::OlderEnd> ends =
+        CityGrammar::Detail::OlderEndsAt(layout, CityGrammar::Detail::OldEdgeOf(layout));
+    ASSERT_EQ(ends.size(), 1U);
+    EXPECT_EQ(ends.front().mStreet, 2U);
+    EXPECT_EQ(ends.front().mPoint, layout.mStreets[2].mCentreLine.back());
+    EXPECT_GT(ends.front().mArriving.mNorth, 0.999);
+    EXPECT_NEAR(ends.front().mWidthM, 6.0, 1e-9);
+}
+
 // ---- The outline
 
 TEST(PhaseOutline, BuildsAFullRingWhenItIsDeepEnough) {
