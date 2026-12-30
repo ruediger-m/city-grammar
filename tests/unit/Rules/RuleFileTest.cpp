@@ -1428,7 +1428,7 @@ TEST(RuleFile, NamesTheTowerTopsInTheOrderOfTowerTop) {
 TEST(RuleFile, AcceptsEveryPartOfWallsAndRoofsInBuildings) {
     const std::vector<std::string_view> parts = {
         "Plain",   "Door", "Gateway", "ShutteredWindow", "TimberWindow", "TimberWall", "Balcony",
-        "Cornice", "Band", "Dormer",  "Chimney",         "SolarPanels",  "Bay"};
+        "Cornice", "Band", "Dormer",  "Chimney",         "SolarPanels",  "Bay",        "FlatBay"};
     for (const std::string_view part : parts) {
         const std::string changed =
             Replace(kSmall, "Floor = \"across { repeat 2.5: Window }\"",

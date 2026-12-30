@@ -588,3 +588,130 @@ TEST(GruenderzeitPlacement, PlacesTheSameWithAndWithoutTheSectionsOfBuildings) {
     }
     EXPECT_GE(ExpectSamePlacement(files->mWith, files->mWithout, layouts, settings), 300U);
 }
+
+// ---- The roof of a corner tenement --------------------------------------------------------------
+
+namespace {
+
+// Two Lots of `kind`, `widthM` x `depthM`; Lot 0 is a corner Lot, its west side on a second street.
+Layout CornerRow(std::string kind, double widthM, double depthM, double leanM) {
+    return WithWestStreet(RowOfLots(std::move(kind), 2, widthM, depthM, false), widthM, depthM,
+                          leanM);
+}
+
+// The Rule File of the Gründerzeit as it was before corner Lots had a roof of their own: one case
+// for every Main Building of `tenements`.
+std::optional<RuleFile> WithoutCornerRoof() {
+    const CityGrammar::BuiltInRuleFile* builtIn = RuleFileChecks::BuiltInOfEra("Gründerzeit");
+    if (builtIn == nullptr) {
+        return std::nullopt;
+    }
+    std::string text(builtIn->mText);
+    RuleFileChecks::ReplaceOnce(
+        text,
+        "  { when = \"building.part is main_building and (lot.amenity is church or (lot.amenity is "
+        "none and not lot.corner))\", do = \"50%: mansard | 25%: steep_to_street | 25%: gabled\" "
+        "},\n  { when = \"building.part is main_building and lot.amenity is none and "
+        "lot.corner\", do = \"67%: mansard | 33%: steep_to_street\" },\n",
+        "  { when = \"building.part is main_building and (lot.amenity is none or lot.amenity is "
+        "church)\", do = \"50%: mansard | 25%: steep_to_street | 25%: gabled\" },\n");
+    const Result<RuleFile> read = ReadRuleFile(text);
+    if (!read.has_value()) {
+        ADD_FAILURE() << read.error().mMessage;
+        return std::nullopt;
+    }
+    return read.value();
+}
+
+} // namespace
+
+// A tenement on a corner Lot stands along both streets, as an L. One gable over the whole depth of
+// its Lot would rise almost as high as the house below it, so it gets a mansard or a roof steep to
+// the street, in the shares that the two have on other Lots: two to one.
+TEST(GruenderzeitPlacement, GivesATenementOnACornerLotAMansardOrARoofSteepToTheStreet) {
+    std::map<RoofType, std::size_t> counts;
+    std::size_t mains = 0;
+    // A corner Lot of tenements is 1.15 times as wide as the others. Neither the Rank nor the lean
+    // takes part in the roll, so each seed comes once.
+    const std::array layouts = {CornerRow("tenements", 1.15 * 18.0, 42.0, 0.0),
+                                CornerRow("tenements", 1.15 * 18.0, 42.0, 7.0)};
+    for (std::uint64_t seed = 0; seed < 2'000; ++seed) {
+        const std::string_view rank = kRanks.at(seed % kRanks.size());
+        SCOPED_TRACE(std::string(rank) + " " + std::to_string(seed));
+        const LotPlacement placed =
+            Place(layouts.at(seed % 2), 0, Gruenderzeit(), Settings(seed, std::string(rank)));
+        const std::vector<Footprint> found = OfPart(placed, BuildingPart::MainBuilding);
+        ASSERT_EQ(found.size(), 1U);
+        ++counts[found.front().mRoofType];
+        ++mains;
+    }
+    ASSERT_EQ(mains, 2'000U);
+    EXPECT_EQ(counts[RoofType::Gabled], 0U);
+    EXPECT_EQ(counts[RoofType::Mansard] + counts[RoofType::SteepToStreet], mains);
+    const auto share = [&](RoofType roof) {
+        return 100.0 * static_cast<double>(counts[roof]) / static_cast<double>(mains);
+    };
+    EXPECT_NEAR(share(RoofType::Mansard), 67.0, 4.0);
+    EXPECT_NEAR(share(RoofType::SteepToStreet), 33.0, 4.0);
+}
+
+// Every building that is not the Main Building of a house on a corner Lot keeps the roof it had:
+// those on the other Lot next to the corner, those of an ordinary row, and the church on a corner
+// Lot, in all three District Kinds.
+TEST(GruenderzeitPlacement, GivesEveryOtherBuildingTheRoofItHadBeforeCornerLotsHadTheirOwn) {
+    const std::optional<RuleFile> before = WithoutCornerRoof();
+    ASSERT_TRUE(before.has_value());
+    std::vector<std::pair<Layout, std::vector<std::uint32_t>>> cases;
+    for (const LotSize& size : kLotSizes) {
+        cases.emplace_back(CornerRow(std::string(size.mKind), size.mWidthM, size.mDepthM, 0.0),
+                           std::vector<std::uint32_t>{1});
+        cases.emplace_back(RowOfLots(std::string(size.mKind), 4, size.mWidthM, size.mDepthM),
+                           std::vector<std::uint32_t>{0, 1, 2, 3});
+        Layout church = WithWestStreet(
+            AmenityLot(std::string(size.mKind), AmenityKind::Church, 26, 50), 26, 50, 0.0);
+        cases.emplace_back(std::move(church), std::vector<std::uint32_t>{0, 1});
+    }
+    std::map<RoofType, std::size_t> mains;
+    std::size_t buildings = 0;
+    for (std::size_t index = 0; index < cases.size(); ++index) {
+        const auto& [layout, lots] = cases[index];
+        for (std::uint64_t seed = 0; seed < 60; ++seed) {
+            for (const std::uint32_t lot : lots) {
+                SCOPED_TRACE(std::to_string(index) + " " + std::to_string(seed) + " " +
+                             std::to_string(lot));
+                const LotPlacement now =
+                    Place(layout, lot, Gruenderzeit(), Settings(seed, "middle_sized_town"));
+                const LotPlacement then =
+                    Place(layout, lot, *before, Settings(seed, "middle_sized_town"));
+                EXPECT_EQ(now.mFootprints, then.mFootprints);
+                EXPECT_EQ(now.mOpenLand, then.mOpenLand);
+                for (const Footprint& footprint : OfPart(now, BuildingPart::MainBuilding)) {
+                    ++mains[footprint.mRoofType];
+                }
+                buildings += now.mFootprints.size();
+            }
+        }
+    }
+    EXPECT_GT(buildings, 1'500U);
+    // Gabled Main Buildings are among them: the roof that corner Lots lose.
+    EXPECT_GT(mains[RoofType::Gabled], 100U);
+    EXPECT_GT(mains[RoofType::Mansard], 100U);
+    EXPECT_GT(mains[RoofType::SteepToStreet], 50U);
+}
+
+// A corner Lot of rows is too narrow for a house along both streets, so it has no Main Building,
+// and rows need no roof of their own for one.
+TEST(GruenderzeitPlacement, LeavesACornerLotOfRowsWithoutAMainBuilding) {
+    for (const double leanM : {0.0, 7.0}) {
+        // A corner Lot of rows is 1.6 times as wide as the others.
+        const Layout layout = CornerRow("rows", 1.6 * 8.0, 40.0, leanM);
+        for (const std::string_view rank : kRanks) {
+            for (std::uint64_t seed = 0; seed < 50; ++seed) {
+                SCOPED_TRACE(std::string(rank) + " " + std::to_string(seed));
+                const LotPlacement placed =
+                    Place(layout, 0, Gruenderzeit(), Settings(seed, std::string(rank)));
+                EXPECT_TRUE(OfPart(placed, BuildingPart::MainBuilding).empty());
+            }
+        }
+    }
+}

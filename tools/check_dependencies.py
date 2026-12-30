@@ -29,9 +29,10 @@ ROOT = Path(__file__).resolve().parent.parent
 # From the bottom up. Rules reads the notation of a Rule File and needs only Basics. It also holds
 # what every reader of TOML shares. SettlementFile writes and reads the text of a Settlement File,
 # and needs Rules for its TOML, words and suggestions. The generation steps follow Layout in their
-# order (ADR 0004), then Objects, the buildings of a whole Layout in 3D, then Plan, and export
-# at the end. Ground meshes the flat areas and trees beside the buildings, and Facades what stands
-# on their walls. They are also the private folders of the library, in lib/src/.
+# order (ADR 0004), then Objects, the buildings of a whole Layout in 3D, then Plan, Settlement,
+# which runs the steps and draws its Plan, and export at the end. Ground meshes the flat areas and
+# trees beside the buildings, and Facades what stands on their walls. They are also the private
+# folders of the library, in lib/src/.
 LAYERS = [
     "Basics",
     "Rules",
@@ -48,6 +49,7 @@ LAYERS = [
     "Placement",
     "Objects",
     "Plan",
+    "Settlement",
     "Export",
 ]
 
@@ -59,6 +61,7 @@ PUBLIC_HEADERS = {
     "Plan.hpp": "Plan",
     "Result.hpp": "Basics",
     "RuleFiles.hpp": "Basics",
+    "Settlement.hpp": "Settlement",
     "SettlementFile.hpp": "SettlementFile",
     "SettlementSettings.hpp": "Basics",
 }

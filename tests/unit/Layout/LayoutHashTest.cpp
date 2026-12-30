@@ -19,6 +19,7 @@ using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::HashLayout;
 using CityGrammar::Detail::KeptChoice;
 using CityGrammar::Detail::Layout;
+using CityGrammar::Detail::LayoutDifferences;
 using CityGrammar::Detail::OpenLand;
 using CityGrammar::Detail::OpenLandKind;
 using CityGrammar::Detail::RoofType;
@@ -155,4 +156,39 @@ TEST(LayoutHash, ChangesWithEveryOtherPartOfTheLayout) {
         changes[i](changed);
         EXPECT_NE(HashLayout(changed), plain) << "change " << i;
     }
+}
+
+TEST(LayoutDifferences, FindsNoneBetweenTwoCopiesOfALayout) {
+    EXPECT_TRUE(LayoutDifferences(Example(), Example()).empty());
+}
+
+// The known mistake that the check of the same Layout on 1 and on 8 threads must reject: two
+// Layouts that differ.
+TEST(LayoutDifferences, ReportsTwoDifferentLayouts) {
+    Layout moved = Example();
+    moved.mFootprints[0].mOutline[1].mEast += 1;
+    moved.mCentre.mNorth += 2;
+    const std::vector<std::string> differences = LayoutDifferences(Example(), moved);
+    ASSERT_EQ(differences.size(), 3U);
+    EXPECT_TRUE(differences[0].starts_with("Their hashes differ: ")) << differences[0];
+    EXPECT_TRUE(differences[1].starts_with("Their Centres differ: ")) << differences[1];
+    EXPECT_EQ(differences[2], "Their Footprints differ: 1 and 1 of them, the first different at 0");
+
+    Layout shorter = Example();
+    shorter.mLots.pop_back();
+    EXPECT_EQ(
+        LayoutDifferences(Example(), shorter),
+        (std::vector<std::string>{std::format("Their hashes differ: {:016x} and {:016x}",
+                                              HashLayout(Example()), HashLayout(shorter)),
+                                  "Their Lots differ: 2 and 1 of them, the first different at 1"}));
+}
+
+// What the hash leaves out, `==` still sees.
+TEST(LayoutDifferences, ReportsADifferenceThatTheHashLeavesOut) {
+    Layout named = Example();
+    named.mFootprints[0].mPlacedBy = RuleSource{
+        .mDistrictKind = "tenements", .mSection = Section::Placement, .mName = "Lot", .mCase = 2};
+    EXPECT_EQ(LayoutDifferences(Example(), named),
+              std::vector<std::string>{
+                  "Their Footprints differ: 1 and 1 of them, the first different at 0"});
 }

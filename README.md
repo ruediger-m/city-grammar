@@ -4,7 +4,7 @@ City Grammar generates believable towns out of editable rules: from a village of
 
 It will be a C++ library with a command-line tool and a Godot app that shows the plan and the 3D view, and applies rule changes live.
 
-**Status: planning.** The build and some general code are in place, but nothing is generated yet. The open decisions are tracked on the [map](https://github.com/ruediger-m/city-grammar/issues?q=label%3Awayfinder%3Amap), and the terms are defined in [GLOSSARY.md](GLOSSARY.md).
+**Status: early.** The library makes villages and old town centres and draws their plans, but the command-line tool and the app don't offer that yet. The open decisions are tracked on the [map](https://github.com/ruediger-m/city-grammar/issues?q=label%3Awayfinder%3Amap), and the terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ## Building
 
