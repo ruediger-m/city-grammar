@@ -48,6 +48,11 @@ enum class StreamId : std::uint32_t {
     /// The trees of a small square at the pointed corner of a Block (CutBlockCorners), keyed by
     /// the Block, the number of the tree and a CornerTreeRoll that names the question.
     BlockCorners = 12,
+    /// The Amenities of a Phase after the first: the points by chance that a Block gets for an
+    /// Amenity, and at which end a piece of it is cut, keyed by the Phase, the Block's number among
+    /// those of the Phase, the AmenityKind, the Amenity's number among those of its kind in the
+    /// Phase and an AmenityRoll that names the question.
+    PhaseAmenities = 13,
 };
 
 /// The odd 64-bit constant nearest 2^64 divided by the golden ratio. Adding it is SplitMix64's

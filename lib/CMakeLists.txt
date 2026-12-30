@@ -140,6 +140,8 @@ target_sources(
         src/Placement/LotFrame.hpp
         src/Placement/LotPlace.cpp
         src/Placement/LotPlace.hpp
+        src/Placement/PhaseAmenities.cpp
+        src/Placement/PhaseAmenities.hpp
         src/Placement/Placement.cpp
         src/Placement/Placement.hpp
         src/Placement/PlantTrees.cpp

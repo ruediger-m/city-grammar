@@ -62,6 +62,11 @@ void CheckIndices(const Layout& layout, Mistakes& mistakes) {
             Report(mistakes, Kind::IndexOutOfRange, At(LayoutElement::Block, i),
                    At(LayoutElement::District, layout.mBlocks[i].mDistrict));
         }
+        const std::optional<std::uint32_t> partOf = layout.mBlocks[i].mPartOf;
+        if (partOf.has_value() && *partOf >= layout.mBlocks.size()) {
+            Report(mistakes, Kind::IndexOutOfRange, At(LayoutElement::Block, i),
+                   At(LayoutElement::Block, *partOf));
+        }
     }
     for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
         if (layout.mLots[i].mBlock >= layout.mBlocks.size()) {

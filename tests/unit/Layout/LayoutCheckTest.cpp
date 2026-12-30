@@ -323,7 +323,9 @@ TEST(LayoutCheck, FindsAnIndexOutsideItsList) {
     layout.mFootprints[2].mLot = 99;
     layout.mLots[5].mBlock = 5;
     layout.mBlocks[1].mDistrict = 2;
+    layout.mBlocks[2].mPartOf = 99;
     EXPECT_EQ(Mistakes(layout), (Lines{"Block 1 names District 2, which isn't in the Layout",
+                                       "Block 2 names Block 99, which isn't in the Layout",
                                        "Lot 5 names Block 5, which isn't in the Layout",
                                        "Footprint 2 names Lot 99, which isn't in the Layout"}));
 }
