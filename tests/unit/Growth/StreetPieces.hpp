@@ -84,9 +84,8 @@ inline const RuleFile& FileOf(std::string_view era) {
     return era == kGruenderzeit ? gruenderzeit : contemporary;
 }
 
-/// The number that `key` of the `streets` of `kind` gives, worked out for a big city.
-inline double StreetsNumber(const Kind& kind, std::string_view key) {
-    const RuleFile& file = FileOf(kind.mEra);
+/// The number that `key` of the `streets` of `kind` in `file` gives, worked out for a big city.
+inline double StreetsNumber(const RuleFile& file, const Kind& kind, std::string_view key) {
     const auto found = std::ranges::find(file.mDistrictKinds, kind.mName,
                                          &CityGrammar::Detail::DistrictKind::mName);
     EXPECT_NE(found, file.mDistrictKinds.end()) << kind.mName;
@@ -112,6 +111,11 @@ inline double StreetsNumber(const Kind& kind, std::string_view key) {
     const double* number = result.has_value() ? std::get_if<double>(&*result) : nullptr;
     EXPECT_NE(number, nullptr) << kind.mName << " " << key;
     return number != nullptr ? *number : 0.0;
+}
+
+/// The number that `key` of the `streets` of `kind` gives, worked out for a big city.
+inline double StreetsNumber(const Kind& kind, std::string_view key) {
+    return StreetsNumber(FileOf(kind.mEra), kind, key);
 }
 
 inline GridValues GridValuesOf(const Kind& kind) {
@@ -194,10 +198,23 @@ inline bool IsGoodRing(const Ring& ring, double shortestM) {
 /// How far an older street runs outside its piece in a Layout, in metres.
 inline constexpr double kOlderLengthM = 30.0;
 
-/// Random convex piece `index`: 1 to 20 ha, 3 to 8 corners, streets of one half width from 3 to
-/// 12 m on its edges but, in one piece of six, one, and up to three older streets that end at its
-/// edges.
-inline StreetPiece RandomPiece(std::uint64_t index) {
+/// What RandomPiece varies.
+struct RandomPieceOptions {
+    /// The least and the largest area of a piece, in square metres.
+    double mLeastSquareM = 10'000.0;
+    double mLargestSquareM = 200'000.0;
+    /// The share of the pieces with an edge without a street, and of those with at least four
+    /// corners and a second one, next to it.
+    double mWithoutStreetShare = 1.0 / 6.0;
+    double mSecondWithoutStreetShare = 0.0;
+    /// The half widths of the streets of the edges, in metres, one picked for each piece.
+    std::array<double, 4> mHalfWidthsM = {12.0, 7.5, 10.0, 3.0};
+};
+
+/// Random convex piece `index`: by default 1 to 20 ha, 3 to 8 corners, streets of one half width
+/// from 3 to 12 m on its edges but, in one piece of six, one, and up to three older streets that
+/// end at its edges.
+inline StreetPiece RandomPiece(std::uint64_t index, const RandomPieceOptions& options = {}) {
     using CityGrammar::Detail::PickDirection;
     using CityGrammar::Detail::Turn;
     for (std::uint64_t attempt = 0;; ++attempt) {
@@ -205,7 +222,8 @@ inline StreetPiece RandomPiece(std::uint64_t index) {
             return Roll(index, attempt, question);
         };
         const std::size_t corners = 3 + static_cast<std::size_t>(roll(0) * 6.0);
-        const double areaSquareM = 10'000.0 + (roll(1) * 190'000.0);
+        const double areaSquareM =
+            options.mLeastSquareM + (roll(1) * (options.mLargestSquareM - options.mLeastSquareM));
         const double stretch = 1.0 + (roll(2) * 1.5);
         const Direction along = PickDirection(roll(3), 24);
         // Land between streets: a quadrilateral, a rectangle whose corners lie a little off their
@@ -264,17 +282,21 @@ inline StreetPiece RandomPiece(std::uint64_t index) {
         }
         // One half width for all edges, so that the streets of two edges meet at a corner
         // without a notch, which StreetLand would leave between streets of different widths.
-        const std::array<double, 4> halfWidthsM = {12.0, 7.5, 10.0, 3.0};
         const std::int64_t halfWidthGu =
-            MetresToGu(halfWidthsM[static_cast<std::size_t>(roll(30) * 4.0)]);
+            MetresToGu(options.mHalfWidthsM[static_cast<std::size_t>(roll(30) * 4.0)]);
         for (std::size_t edge = 0; edge < corners; ++edge) {
             piece.mHalfWidthGuOfEachEdge[edge] = halfWidthGu;
         }
-        if (roll(4) < 1.0 / 6.0) {
-            piece
-                .mHalfWidthGuOfEachEdge[static_cast<std::size_t>(roll(5) *
-                                                                 static_cast<double>(corners))]
-                .reset();
+        if (roll(4) < options.mWithoutStreetShare) {
+            const auto first = static_cast<std::size_t>(roll(5) * static_cast<double>(corners));
+            piece.mHalfWidthGuOfEachEdge[first].reset();
+            if (corners >= 4 && options.mSecondWithoutStreetShare > 0.0 &&
+                roll(8) < options.mSecondWithoutStreetShare) {
+                // The next edge, round a corner: the streets of the other edges stay one chain,
+                // which the new streets need not join. Not in a triangle, where the one edge left
+                // with a street may be too short for any new street to reach.
+                piece.mHalfWidthGuOfEachEdge[(first + 1) % corners].reset();
+            }
         }
         const std::size_t older = static_cast<std::size_t>(roll(6) * 4.0);
         for (std::size_t i = 0; i < older; ++i) {

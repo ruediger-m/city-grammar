@@ -112,6 +112,18 @@ SketchRegion KeepLeft(const SketchRegion& region, const SketchLine& line, double
     return kept;
 }
 
+bool OnPieceEdge(const SketchRegion& region, const PointM& point) {
+    const std::size_t count = region.mPoints.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        if (region.mOwners[i].mIsPieceEdge &&
+            DistanceBetweenM(point, NearestOnSegment(point, region.mPoints[i],
+                                                     region.mPoints[(i + 1) % count])) < kOnEdgeM) {
+            return true;
+        }
+    }
+    return false;
+}
+
 double AreaSquareM(std::span<const PointM> points) noexcept {
     double twiceSquareM = 0.0;
     for (std::size_t i = 0; i < points.size(); ++i) {

@@ -96,6 +96,8 @@ target_sources(
         src/Growth/ParallelStreets.hpp
         src/Growth/Phases.cpp
         src/Growth/Phases.hpp
+        src/Growth/PlainRows.cpp
+        src/Growth/PlainRows.hpp
         src/Growth/PieceStreets.cpp
         src/Growth/PieceStreets.hpp
         src/Growth/StreetNet.cpp
