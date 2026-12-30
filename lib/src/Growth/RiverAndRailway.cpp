@@ -397,6 +397,87 @@ Ring BehindOf(const Line& line) {
     return behind;
 }
 
+// How many points a line has on each side of its middle one, `apartM` apart, to reach kLineReachM.
+std::int64_t PointsOnEachSide(double apartM) noexcept {
+    return static_cast<std::int64_t>(std::ceil(kLineReachM / apartM));
+}
+
+// The river of `input`, as `wish` gives it.
+Result<Line> LayRiver(const LinesInput& input, const RiverWish& wish) {
+    const Direction side = wish.mSide.has_value()
+                               ? DirectionOf(*wish.mSide)
+                               : PickDirection(Roll(input.mSeed, LineKind::River, LineRoll::Side),
+                                               kDirectionsRoundCircle);
+    const double turn = (Roll(input.mSeed, LineKind::River, LineRoll::Turn) - 0.5) * 2.0;
+    const double widthM =
+        wish.mWidthM.value_or(input.mBorough ? kWaterWidthInBoroughM : kWaterWidthM);
+    const LineSketch sketch{.mKind = LineKind::River,
+                            .mSide = Turn(side, turn * kRiverTurnTangent),
+                            .mApartM = kRiverPointsApartM,
+                            .mBendsM = Bends(input.mSeed, LineKind::River,
+                                             PointsOnEachSide(kRiverPointsApartM), kRiverBendM),
+                            .mLandThinM = kRiverLandThinM,
+                            .mWidthM = widthM,
+                            .mValues = RiverValues(input.mBorough, widthM)};
+    double distanceM = kRiverDistanceWithoutPhaseM;
+    if (wish.mDistanceM.has_value()) {
+        distanceM = *wish.mDistanceM;
+    } else if (input.mBorough) {
+        distanceM = kRiverDistanceInBoroughM;
+    } else if (const std::optional<double> reachM =
+                   ReachOf(input.mFirstPhase, ToMetres(input.mCentre), sketch.mSide);
+               reachM.has_value()) {
+        distanceM = (*reachM * kRiverLandStartShare) + sketch.mValues.mHalfLandM;
+    }
+    return PlaceLine(sketch, input.mCentre, distanceM, input.mKeepOut);
+}
+
+// The railway of `input`, as `wish` gives it, beside `river` if there is one.
+Result<Line> LayRailway(const LinesInput& input, const RailwayWish& wish,
+                        const std::optional<Line>& river) {
+    Direction side;
+    if (wish.mSide.has_value()) {
+        side = DirectionOf(*wish.mSide);
+    } else if (river.has_value()) {
+        side = Opposite(river->mSide);
+    } else {
+        side = PickDirection(Roll(input.mSeed, LineKind::Railway, LineRoll::Side),
+                             kDirectionsRoundCircle);
+    }
+    const LineValues values = RailwayValues(input.mBorough);
+    const double distanceM =
+        wish.mDistanceM.value_or(input.mBorough ? kRailwayDistanceInBoroughM : kRailwayDistanceM);
+    const std::vector<double> bendsM = Bends(input.mSeed, LineKind::Railway,
+                                             PointsOnEachSide(kRailwayPointsApartM), kRailwayBendM);
+    const auto lay = [&](const Direction& direction) {
+        return PlaceLine({.mKind = LineKind::Railway,
+                          .mSide = direction,
+                          .mApartM = kRailwayPointsApartM,
+                          .mBendsM = bendsM,
+                          .mLandThinM = kRailwayLandThinM,
+                          .mWidthM = 2.0 * values.mHalfLandM,
+                          .mValues = values},
+                         input.mCentre, distanceM, input.mKeepOut);
+    };
+    // Nearly along the river, the bends would let it cross the river more than once.
+    const auto crossesOnce = [&](const Line& railway) {
+        return !river.has_value() || Crossings(river->mCentreLine, railway.mCentreLine).size() <= 1;
+    };
+    const std::vector<Direction> directions = RailwayDirections(side, input.mMainStreets);
+    Result<Line> best = lay(directions.front());
+    if (!best.has_value() || crossesOnce(*best)) {
+        return best;
+    }
+    for (std::size_t i = 1; i < directions.size(); ++i) {
+        Result<Line> railway = lay(directions[i]);
+        if (!railway.has_value() || crossesOnce(*railway)) {
+            return railway;
+        }
+    }
+    // Every turn crosses the river more than once: the best one is taken.
+    return best;
+}
+
 } // namespace
 
 LineValues RiverValues(bool borough, double waterWidthM) noexcept {
@@ -457,83 +538,20 @@ Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept {
         return Mistake(std::format("The distance of the railway must be from {} to {} m.",
                                    kLeastDistanceM, kMostDistanceM));
     }
-    const PointM centre = ToMetres(input.mCentre);
-    const auto halfOf = [](double apartM) {
-        return static_cast<std::int64_t>(std::ceil(kLineReachM / apartM));
-    };
     RiverAndRailway lines;
     if (input.mRiver.has_value()) {
-        const RiverWish& wish = *input.mRiver;
-        const Direction side =
-            wish.mSide.has_value()
-                ? DirectionOf(*wish.mSide)
-                : PickDirection(Roll(input.mSeed, LineKind::River, LineRoll::Side),
-                                kDirectionsRoundCircle);
-        const double turn = (Roll(input.mSeed, LineKind::River, LineRoll::Turn) - 0.5) * 2.0;
-        const double widthM =
-            wish.mWidthM.value_or(input.mBorough ? kWaterWidthInBoroughM : kWaterWidthM);
-        const LineSketch sketch{
-            .mKind = LineKind::River,
-            .mSide = Turn(side, turn * kRiverTurnTangent),
-            .mApartM = kRiverPointsApartM,
-            .mBendsM = Bends(input.mSeed, LineKind::River, halfOf(kRiverPointsApartM), kRiverBendM),
-            .mLandThinM = kRiverLandThinM,
-            .mWidthM = widthM,
-            .mValues = RiverValues(input.mBorough, widthM)};
-        double distanceM = kRiverDistanceWithoutPhaseM;
-        if (wish.mDistanceM.has_value()) {
-            distanceM = *wish.mDistanceM;
-        } else if (input.mBorough) {
-            distanceM = kRiverDistanceInBoroughM;
-        } else if (const std::optional<double> reachM =
-                       ReachOf(input.mFirstPhase, centre, sketch.mSide);
-                   reachM.has_value()) {
-            distanceM = (*reachM * kRiverLandStartShare) + sketch.mValues.mHalfLandM;
-        }
-        Result<Line> river = PlaceLine(sketch, input.mCentre, distanceM, input.mKeepOut);
+        Result<Line> river = LayRiver(input, *input.mRiver);
         if (!river.has_value()) {
             return Unexpected(std::move(river).error());
         }
         lines.mRiver = std::move(river).value();
     }
     if (input.mRailway.has_value()) {
-        const RailwayWish& wish = *input.mRailway;
-        Direction side;
-        if (wish.mSide.has_value()) {
-            side = DirectionOf(*wish.mSide);
-        } else if (lines.mRiver.has_value()) {
-            side = Opposite(lines.mRiver->mSide);
-        } else {
-            side = PickDirection(Roll(input.mSeed, LineKind::Railway, LineRoll::Side),
-                                 kDirectionsRoundCircle);
+        Result<Line> railway = LayRailway(input, *input.mRailway, lines.mRiver);
+        if (!railway.has_value()) {
+            return Unexpected(std::move(railway).error());
         }
-        const LineValues values = RailwayValues(input.mBorough);
-        const double distanceM = wish.mDistanceM.value_or(
-            input.mBorough ? kRailwayDistanceInBoroughM : kRailwayDistanceM);
-        const std::vector<double> bendsM =
-            Bends(input.mSeed, LineKind::Railway, halfOf(kRailwayPointsApartM), kRailwayBendM);
-        for (const Direction& direction : RailwayDirections(side, input.mMainStreets)) {
-            const LineSketch sketch{.mKind = LineKind::Railway,
-                                    .mSide = direction,
-                                    .mApartM = kRailwayPointsApartM,
-                                    .mBendsM = bendsM,
-                                    .mLandThinM = kRailwayLandThinM,
-                                    .mWidthM = 2.0 * values.mHalfLandM,
-                                    .mValues = values};
-            Result<Line> railway = PlaceLine(sketch, input.mCentre, distanceM, input.mKeepOut);
-            if (!railway.has_value()) {
-                return Unexpected(std::move(railway).error());
-            }
-            // Nearly along the river, the bends would let it cross the river more than once.
-            if (!lines.mRiver.has_value() ||
-                Crossings(lines.mRiver->mCentreLine, railway->mCentreLine).size() <= 1) {
-                lines.mRailway = std::move(railway).value();
-                break;
-            }
-            if (!lines.mRailway.has_value()) {
-                lines.mRailway = std::move(railway).value();
-            }
-        }
+        lines.mRailway = std::move(railway).value();
     }
     if (lines.mRiver.has_value() && lines.mRailway.has_value()) {
         lines.mCrossings = Crossings(lines.mRiver->mCentreLine, lines.mRailway->mCentreLine);
