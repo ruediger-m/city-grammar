@@ -22,6 +22,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace CityGrammar::Detail {
@@ -32,8 +33,12 @@ namespace {
 constexpr double kRoughness = 0.85;
 constexpr double kGlassRoughness = 0.2;
 
+// The number of tree models, as GroundObjects has them.
+constexpr std::size_t kTreeModelCount = std::tuple_size_v<decltype(GroundObjects::mTreeModels)>;
+
 // The names of the tree models' meshes, in the order of TreeModel.
-constexpr std::array<std::string_view, 2> kTreeModelNames = {"light_tree_01", "dark_tree_01"};
+constexpr std::array<std::string_view, kTreeModelCount> kTreeModelNames = {"light_tree_01",
+                                                                           "dark_tree_01"};
 
 bool IsNameCharacter(char character) noexcept {
     return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
@@ -74,7 +79,7 @@ public:
             if (IsStopped(mStop)) {
                 return std::move(mScene);
             }
-            AddBuilding(buildings[i], i, firstDistrict);
+            AddBuilding(buildings[i], i + 1, firstDistrict);
         }
         AddObject("ground_01", mGround.mGround, 0);
         AddObject("walls_01", mGround.mWalls, 0);
@@ -139,6 +144,7 @@ private:
         mScene.mObjects.push_back({.mName = name, .mMesh = meshIndex, .mParent = parent});
     }
 
+    // Adds the building that is the `number`th of the Settlement, counted from 1.
     void AddBuilding(const BuildingObject& building, std::size_t number,
                      std::size_t firstDistrict) {
         CITY_GRAMMAR_ASSERT(!building.mFootprints.empty(), "a building has a Main Building");
@@ -148,9 +154,10 @@ private:
             mLayout.mBlocks[mLayout.mLots[main.mLot].mBlock].mDistrict;
         const District& district = mLayout.mDistricts[districtIndex];
         const std::optional<AmenityKind> amenity = AmenityOfBuilding(mLayout, mainIndex);
-        const std::string_view word =
-            amenity.has_value() ? AmenityNames()[static_cast<std::size_t>(*amenity)] : "building";
-        std::string name = std::format("{}_{:05}", word, number + 1);
+        const std::optional<std::string_view> amenityWord =
+            amenity.has_value() ? std::optional(AmenityNames()[static_cast<std::size_t>(*amenity)])
+                                : std::nullopt;
+        std::string name = std::format("{}_{:05}", amenityWord.value_or("building"), number);
         GlbObject object{.mName = name,
                          .mMesh = AddMesh(name, building.mMesh),
                          .mParent = firstDistrict + districtIndex,
@@ -161,19 +168,17 @@ private:
                          .mExtras = {{.mName = "Era", .mValue = district.mEra},
                                      {.mName = "District Kind", .mValue = district.mDistrictKind},
                                      {.mName = "Storeys", .mValue = std::int64_t{main.mStoreys}}}};
-        if (amenity.has_value()) {
-            object.mExtras.push_back(
-                {.mName = "Amenity",
-                 .mValue = std::string(AmenityNames()[static_cast<std::size_t>(*amenity)])});
+        if (amenityWord.has_value()) {
+            object.mExtras.push_back({.mName = "Amenity", .mValue = std::string(*amenityWord)});
         }
         mScene.mObjects.push_back(std::move(object));
     }
 
     void AddTrees() {
-        const std::size_t trees = mScene.mObjects.size();
+        const std::size_t treesObject = mScene.mObjects.size();
         mScene.mObjects.push_back({.mName = "trees_01", .mParent = std::size_t{0}});
         // Each model that a tree has, once.
-        std::array<std::optional<std::size_t>, 2> models{};
+        std::array<std::optional<std::size_t>, kTreeModelCount> models{};
         for (std::size_t i = 0; i < mGround.mTrees.size(); ++i) {
             const PlacedTree& tree = mGround.mTrees[i];
             const auto model = static_cast<std::size_t>(tree.mModel);
@@ -183,7 +188,7 @@ private:
             }
             mScene.mObjects.push_back({.mName = std::format("tree_{:05}", i + 1),
                                        .mMesh = models.at(model),
-                                       .mParent = trees,
+                                       .mParent = treesObject,
                                        .mPositionM = tree.mPositionM,
                                        .mSize = tree.mSize});
         }
