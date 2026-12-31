@@ -50,6 +50,16 @@ windows-build)
     configure out/b '-DCMAKE_VS_GLOBALS=UseMultiToolTask=true;EnforceProcessCountAcrossBuilds=true'
     timed build-parallel cmake --build out/b --config Release --parallel
     ;;
+sanitizer-options)
+    configure out/a '-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O1 -gline-tables-only'; timed build cmake --build out/a --target city-grammar-tests
+    some='Part/PhaseAmenitiesOnPieces.*/0:Lots.CutsNetsOneToTen*:PhaseOutline.GivesTheLand*:FillLand.FillsRandomLands*:HostQuestions.*'
+    TIMEFORMAT='wall %R user %U sys %S'
+    for o in default malloc_context_size=10 malloc_context_size=5 malloc_context_size=1 quarantine_size_mb=64 quarantine_size_mb=16 \
+        max_malloc_fill_size=0 malloc_context_size=5:quarantine_size_mb=64 thread_local_quarantine_size_kb=8192 detect_leaks=0 default; do
+        printf 'ALONE %s: ' "$o"
+        time ASAN_OPTIONS=${o/default/} out/a/tests/city-grammar-tests --gtest_filter="$some" >/dev/null 2>&1
+    done 2>&1
+    ;;
 windows-ccache)
     curl -sSfL --retry 3 -o "$RUNNER_TEMP/ccache.zip" https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-windows-x86_64.zip
     echo "e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e *$RUNNER_TEMP/ccache.zip" | sha256sum --check

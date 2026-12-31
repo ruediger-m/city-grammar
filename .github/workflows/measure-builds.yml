@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: measure-builds-3
+  group: measure-builds-4
   cancel-in-progress: true
 
 jobs:
@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { what: windows-ccache, runner: windows-2025, preset: windows-release }
+          - { what: sanitizer-options, runner: ubuntu-26.04, preset: linux-sanitizers }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
