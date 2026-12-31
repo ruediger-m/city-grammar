@@ -19,7 +19,7 @@ set(entries "")
 set(index 0)
 string(REPLACE "|" ";" FILES "${FILES}")
 foreach(file IN LISTS FILES)
-    file_bytes("${file}" textBytes size)
+    file_char_array("kText${index}" "${file}" textArray)
     file(READ "${file}" text)
     if(NOT text MATCHES "(^|\n)era = \"([^\"\n]*)\"")
         message(FATAL_ERROR "${file} has no line era = \"...\" at its top level")
@@ -27,19 +27,14 @@ foreach(file IN LISTS FILES)
     set(era "${CMAKE_MATCH_2}")
     # The Era's bytes, read again from the text, which may hold letters such as ü.
     string(HEX "${era}" eraHex)
-    string(LENGTH "${eraHex}" eraDigits)
-    math(EXPR eraSize "${eraDigits} / 2")
-    bytes_of("${eraHex}" eraBytes)
+    char_array("kEra${index}" "${eraHex}" eraArray)
     cmake_path(GET file FILENAME name)
     # The file name goes in as a string literal, so it may only hold the letters that one keeps.
     cmake_path(GET file STEM stem)
     if(NOT stem MATCHES "^[a-z0-9_]+$")
         message(FATAL_ERROR "${file}: a Rule File's name has only small letters, digits and _")
     endif()
-    string(APPEND arrays
-        "// ${name}\n"
-        "constexpr std::array<char, ${eraSize}> kEra${index} = {\n    ${eraBytes}\n};\n"
-        "constexpr std::array<char, ${size}> kText${index} = {\n    ${textBytes}\n};\n\n")
+    string(APPEND arrays "// ${name}\n" "${eraArray}" "${textArray}" "\n")
     string(APPEND entries
         "    BuiltInRuleFile{.mEra = std::string_view(kEra${index}.data(), kEra${index}.size()),\n"
         "                    .mText = std::string_view(kText${index}.data(), kText${index}.size()),\n"

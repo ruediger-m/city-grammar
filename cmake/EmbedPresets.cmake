@@ -18,11 +18,9 @@ set(entries "")
 set(index 0)
 string(REPLACE "|" ";" FILES "${FILES}")
 foreach(file IN LISTS FILES)
-    file_bytes("${file}" textBytes size)
+    file_char_array("kText${index}" "${file}" textArray)
     cmake_path(GET file FILENAME name)
-    string(APPEND arrays
-        "// ${name}\n"
-        "constexpr std::array<char, ${size}> kText${index} = {\n    ${textBytes}\n};\n\n")
+    string(APPEND arrays "// ${name}\n" "${textArray}" "\n")
     string(APPEND entries "    std::string_view(kText${index}.data(), kText${index}.size()),\n")
     math(EXPR index "${index} + 1")
 endforeach()
