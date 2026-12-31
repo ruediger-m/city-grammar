@@ -62,6 +62,10 @@ inline constexpr double kForkSpreadM = 60.0;
 /// metres, where that Main Street runs along the old edge.
 inline constexpr double kForkClearM = 25.0;
 
+/// How much nearer the Centre than the reach the point where a fork leaves its Main Street lies
+/// at least, in metres, so that the fork has turned off it where it crosses the reach.
+inline constexpr double kForkWithinReachM = 25.0;
+
 /// How much further from the Centre than the reach a fork heads for the middle of its gap, at
 /// least, in metres beyond where it leaves.
 inline constexpr double kForkHeadsBeyondM = 180.0;
@@ -244,17 +248,22 @@ struct RingPlace {
 ///   it does, taking the points of its road through the fields beyond. After them it runs on
 ///   straight, bent outwards: kBendOutwards of the direction away from the Centre is added to its
 ///   own, and up to kBendAside of its left-hand direction to either side. Two where one leaves
-///   within kSameExitM of the other's centre line are one road, as a Main Street of a later Phase
-///   and the road through the fields it took over are: the one that runs further on, from the
-///   place further along it where one of them leaves.
+///   within kSameExitM of the other's centre line, but not within kSameExitM of where that one
+///   starts, as a fork does on the road it parts from, are one road, as a Main Street of a later
+///   Phase and the road through the fields it took over are: the one that runs further on, from
+///   the place further along it where one of them leaves.
 /// - Gaps: where two neighbours are more than kWidestGap or kWidestGapM apart at the reach, the
 ///   widest gap gets one more, until none is that wide, at most kMostAddedMainStreets: an older
 ///   street that ends at the old edge (OlderEndsAt) within a quarter of the gap of its middle, the
 ///   nearest, which runs on as a Main Street bent outwards; else, in a gap under kWidestForkGap, a
 ///   fork off one of the two neighbours that isn't a fork, picked by chance, kForkFromM to
-///   kForkFromM + kForkSpreadM outside the old edge along it and at least kForkClearM from it,
-///   which heads for the middle of the gap at the reach, or kForkHeadsBeyondM beyond where it
-///   leaves; else a new road from the old edge outwards, in the middle of the gap. A Main Street
+///   kForkFromM + kForkSpreadM outside the old edge along it, or at the nearer end of that
+///   segment where it lies on the road through the fields that the neighbour takes over, so that
+///   the older street holds the point too; at least kForkClearM from the old edge and at least
+///   kForkWithinReachM nearer the Centre than the reach, since nearer it the fork still lies on
+///   its neighbour at the reach; which
+///   heads for the middle of the gap at the reach, or kForkHeadsBeyondM beyond where it leaves;
+///   else a new road from the old edge outwards, in the middle of the gap. A Main Street
 ///   added is kept only when, once the crossings are fixed, it lies in the gap, crosses no other
 ///   and doesn't cross the old edge again; else the next way is tried, and a gap that none fills
 ///   stays as it is.

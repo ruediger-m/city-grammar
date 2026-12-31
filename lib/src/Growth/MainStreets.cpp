@@ -230,8 +230,7 @@ private:
                 }
                 const Path& lineI = mLayout->mStreets[*exits[i].mDraft.mStreet.mOlder].mCentreLine;
                 const Path& lineJ = mLayout->mStreets[*exits[j].mDraft.mStreet.mOlder].mCentreLine;
-                if (NearestOn(lineJ, exits[i].mStart).mDistanceM > kSameExitM &&
-                    NearestOn(lineI, exits[j].mStart).mDistanceM > kSameExitM) {
+                if (!LeavesOn(lineJ, exits[i].mStart) && !LeavesOn(lineI, exits[j].mStart)) {
                     continue;
                 }
                 const bool keepJ = exits[j].mRunsOnM > exits[i].mRunsOnM;
@@ -288,6 +287,13 @@ private:
             alongM += DistanceBetweenM(a, b);
         }
         return best;
+    }
+
+    // Whether a street that leaves the old edge at `exit` leaves it on `line`: within kSameExitM
+    // of it, but not where it starts, as a fork starts on the road of its Main Street.
+    static bool LeavesOn(const Path& line, const PointM& exit) {
+        return NearestOn(line, exit).mDistanceM <= kSameExitM &&
+               DistanceBetweenM(exit, ToMetres(line.front())) > kSameExitM;
     }
 
     void Add(Draft draft) {
@@ -591,7 +597,31 @@ private:
             }
             leftM -= lengthM;
         }
-        if (!fork.has_value() || NearOldEdge(ToMetres(*fork), kForkClearM)) {
+        if (!fork.has_value()) {
+            return false;
+        }
+        // On the road through the fields that the parent takes over, the fork leaves at a point of
+        // that road, so that the older street holds it too.
+        if (from.mStreet.mOlder.has_value() && segment < from.mStreet.mTakenPoints) {
+            const Path& older = mLayout->mStreets[*from.mStreet.mOlder].mCentreLine;
+            const PointM at = ToMetres(*fork);
+            std::optional<GridPoint> snapped;
+            for (const std::size_t end : {segment, segment + 1}) {
+                const GridPoint& point = way[end];
+                if (std::ranges::find(older, point) != older.end() &&
+                    (!snapped.has_value() || DistanceBetweenM(at, ToMetres(point)) <
+                                                 DistanceBetweenM(at, ToMetres(*snapped)))) {
+                    snapped = point;
+                }
+            }
+            if (snapped.has_value()) {
+                fork = snapped;
+            }
+        }
+        // A fork that parts near or beyond the reach lies on its Main Street there, so it doesn't
+        // split the gap.
+        if (NearOldEdge(ToMetres(*fork), kForkClearM) ||
+            DistanceBetweenM(ToMetres(*fork), mCentre) + kForkWithinReachM > mRequest.mReachM) {
             return false;
         }
         // The parent holds the point: within its fixed points, or as their new last one.
