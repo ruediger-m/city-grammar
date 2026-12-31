@@ -1,10 +1,12 @@
 #include "Rules/Facts.hpp"
 #include "Rules/Suggestion.hpp"
 #include "Rules/TomlInput.hpp"
+#include "Rules/Utf8.hpp"
 #include "SettlementFile/CompassSides.hpp"
 #include "SettlementFile/SettlementFileText.hpp"
 #include "SettlementFile/Version.hpp"
 
+#include <CityGrammar/Presets.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/SettlementFile.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
@@ -32,6 +34,11 @@ namespace {
 
 constexpr std::array<std::string_view, 9> kTopKeys = {
     "format", "made_with", "seed", "borough", "region", "river", "railway", "phases", "rule_files"};
+// A Preset's keys: those of a Settlement File and its `title`. Its `rule_files` is a mistake of its
+// own, which says why.
+constexpr std::array<std::string_view, 10> kPresetTopKeys = {
+    "format", "made_with", "title",   "seed",   "borough",
+    "region", "river",     "railway", "phases", "rule_files"};
 constexpr std::array<std::string_view, 3> kRiverKeys = {"side", "distance", "width"};
 constexpr std::array<std::string_view, 2> kRailwayKeys = {"side", "distance"};
 constexpr std::array<std::string_view, 4> kPhaseKeys = {"era", "main_buildings", "district_kind",
@@ -96,21 +103,38 @@ std::string OneOf(std::span<const std::string_view> words) {
     return text;
 }
 
+// What a text is read as.
+enum class FileKind : std::uint8_t {
+    SettlementFile,
+    // A Settlement File with a `title` and no `[[rule_files]]`.
+    Preset,
+};
+
 class FileReader {
 public:
-    FileReader(const toml::table& root, Version thisVersion)
-        : mRoot(root), mThisVersion(thisVersion) {}
+    FileReader(const toml::table& root, Version thisVersion, FileKind kind)
+        : mRoot(root), mThisVersion(thisVersion), mKind(kind),
+          mTopKeys(kind == FileKind::Preset ? std::span<const std::string_view>(kPresetTopKeys)
+                                            : std::span<const std::string_view>(kTopKeys)) {}
 
-    Result<SettlementFile> Read() {
+    // The file, and for a Preset its title in `title`.
+    Result<SettlementFile> Read(std::string& title) {
         SettlementFile file;
         // A file that this version is too old to open is refused before any other mistake: a file
         // from a later version may mean anything.
         if (std::optional<Error> refusal = ReadTop(file)) {
             return Unexpected(std::move(*refusal));
         }
-        CheckKeys(mRoot, "", kTopKeys);
+        CheckKeys(mRoot, "", mTopKeys);
+        if (mKind == FileKind::Preset) {
+            title = ReadTitle();
+        }
         ReadSettings(file.mSettings);
-        ReadRuleFiles(file.mRuleFiles);
+        if (mKind == FileKind::Preset) {
+            RefuseRuleFiles();
+        } else {
+            ReadRuleFiles(file.mRuleFiles);
+        }
         if (mUnknown.First().has_value() && mMadeWith > mThisVersion) {
             const Error& unknown = *mUnknown.First();
             return Unexpected(Mistake({unknown.mLine, unknown.mColumn}, unknown.mKeyPath,
@@ -159,7 +183,7 @@ private:
 
     // Reports that the top of the file has no `key`, unless it is misspelt.
     void ReportMissingAtTop(const std::string& key, std::string message) {
-        if (!IsMisspelt(mRoot, key, kTopKeys)) {
+        if (!IsMisspelt(mRoot, key, mTopKeys)) {
             Report(kStart, key, std::move(message));
         }
     }
@@ -284,7 +308,7 @@ private:
     // ---- The settings
 
     void ReadSettings(SettlementSettings& settings) {
-        if (const toml::node* seed = Required(mRoot, "seed", kTopKeys, "", kStart, "the file")) {
+        if (const toml::node* seed = Required(mRoot, "seed", mTopKeys, "", kStart, "the file")) {
             const toml::value<std::int64_t>* number = seed->as_integer();
             if (number == nullptr || number->get() < 0) {
                 Report(PositionOf(*seed), "seed",
@@ -424,6 +448,43 @@ private:
         return phase;
     }
 
+    // ---- The Preset
+
+    // The title of a Preset, or empty after reporting a mistake.
+    std::string ReadTitle() {
+        const toml::node* node = mRoot.get("title");
+        if (node == nullptr) {
+            ReportMissingAtTop("title", "a Preset needs a `title`, the name it is listed by");
+            return {};
+        }
+        std::optional<std::string> title = ReadText(*node, "title", "title");
+        if (!title.has_value()) {
+            return {};
+        }
+        // The reader of TOML has made sure that the text is valid UTF-8.
+        const std::size_t characters = DecodeUtf8(*title).mCodePoints.size();
+        if (characters == 0) {
+            Report(PositionOf(*node), "title", "the `title` of a Preset may not be empty");
+            return {};
+        }
+        if (characters > kMostPresetTitleCharacters) {
+            Report(PositionOf(*node), "title",
+                   std::format("the `title` of a Preset has at most {} characters, not {}",
+                               kMostPresetTitleCharacters, characters));
+            return {};
+        }
+        return std::move(*title);
+    }
+
+    // Reports `rule_files` in a Preset.
+    void RefuseRuleFiles() {
+        if (const toml::node* node = mRoot.get("rule_files")) {
+            Report(PositionOf(*node), "rule_files",
+                   "a Preset holds no rules, so it has no `[[rule_files]]`: the Rule Files in use "
+                   "apply to it");
+        }
+    }
+
     // ---- The Rule Files
 
     void ReadRuleFiles(std::vector<RuleFileText>& ruleFiles) {
@@ -475,6 +536,9 @@ private:
 
     const toml::table& mRoot;
     Version mThisVersion;
+    FileKind mKind;
+    // The keys of the top of the file: kTopKeys, or kPresetTopKeys for a Preset.
+    std::span<const std::string_view> mTopKeys;
     // The version that made the file, once ReadTop has read it.
     Version mMadeWith;
     FirstMistake mMistakes;
@@ -482,9 +546,9 @@ private:
     FirstMistake mUnknown;
 };
 
-} // namespace
-
-Result<SettlementFile> ReadSettlementFile(std::string_view text, Version thisVersion) noexcept {
+// Reads `text` as `kind`, and for a Preset its title into `title`.
+Result<SettlementFile> ReadFile(std::string_view text, Version thisVersion, FileKind kind,
+                                std::string& title) {
     const TomlInput input = GuardToml(text);
     const toml::parse_result parsed = toml::parse(input.mText);
     std::optional<TomlMistake> parseMistake;
@@ -497,7 +561,23 @@ Result<SettlementFile> ReadSettlementFile(std::string_view text, Version thisVer
     if (std::optional<TomlMistake> mistake = FirstTomlMistake(input, std::move(parseMistake))) {
         return Unexpected(Mistake(mistake->mPosition, "", std::move(mistake->mMessage)));
     }
-    return FileReader(parsed.table(), thisVersion).Read();
+    return FileReader(parsed.table(), thisVersion, kind).Read(title);
+}
+
+} // namespace
+
+Result<SettlementFile> ReadSettlementFile(std::string_view text, Version thisVersion) noexcept {
+    std::string title;
+    return ReadFile(text, thisVersion, FileKind::SettlementFile, title);
+}
+
+Result<Preset> ReadPreset(std::string_view text, Version thisVersion) noexcept {
+    std::string title;
+    Result<SettlementFile> file = ReadFile(text, thisVersion, FileKind::Preset, title);
+    if (!file.has_value()) {
+        return Unexpected(std::move(file).error());
+    }
+    return Preset{.mTitle = std::move(title), .mSettings = std::move(file->mSettings)};
 }
 
 } // namespace CityGrammar::Detail

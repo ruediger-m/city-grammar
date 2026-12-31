@@ -3,6 +3,7 @@
 #include "Exports.hpp"
 #include "Files.hpp"
 #include "Messages.hpp"
+#include "PresetCommands.hpp"
 #include "Words.hpp"
 
 #include <CityGrammar/Executor.hpp>
@@ -296,7 +297,8 @@ struct Source {
     std::vector<RuleFileText> mRuleFiles = {};
 };
 
-/// The Settlement File of --open, read, or the settings and the --rules file of `options`.
+/// The Settlement File of --open, read, or the settings or the Preset of `options`, with its
+/// --rules file.
 Result<Source> ReadSource(const GenerateOptions& options) {
     if (!options.mOpen.empty()) {
         Result<std::string> text = ReadFile(options.mOpen, "--open");
@@ -310,7 +312,8 @@ Result<Source> ReadSource(const GenerateOptions& options) {
         return Source{.mSettings = std::move(file->mSettings),
                       .mRuleFiles = std::move(file->mRuleFiles)};
     }
-    Result<SettlementSettings> settings = ReadSettings(options);
+    Result<SettlementSettings> settings =
+        options.mPreset.empty() ? ReadSettings(options) : SettingsOfPreset(options.mPreset);
     if (!settings) {
         return Unexpected(std::move(settings).error());
     }

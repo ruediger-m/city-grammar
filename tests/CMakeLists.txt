@@ -181,6 +181,7 @@ add_executable(
     unit/Settlement/SettlementList.hpp
     unit/Settlement/SettlementListTest.cpp
     unit/Settlement/WhatIsHereAgreesTest.cpp
+    unit/SettlementFile/PresetsTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
     unit/SpaceVectors.hpp
     unit/SvgTest.cpp
@@ -333,6 +334,10 @@ foreach(
     generate-save-no-folder
     generate-lines-not-yet
     generate-bad-lines
+    generate-preset
+    generate-preset-mistakes
+    generate-preset-save-open
+    presets
     rules
     rules-unknown
     check-accepts

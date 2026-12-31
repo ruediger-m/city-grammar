@@ -4,35 +4,23 @@
 # and again whenever one of the files changes. The files are apart by `|`, not by `;` as in a CMake
 # list, because a command line splits its arguments at each `;`.
 #
-# Each text goes in as a list of bytes, not as a string literal: a compiler turns the line ends of
-# a string literal into its own, and Visual Studio limits how long one may be. So the text stays the
-# file's, byte for byte. Each file's Era is its line `era = "..."`, which ReadRuleFile then also
-# reads. Its file name without the ending, such as gruenderzeit, is how a host may name it too.
+# Each text goes in as a list of bytes, as cmake/EmbedBytes.cmake says. Each file's Era is its line
+# `era = "..."`, which ReadRuleFile then also reads. Its file name without the ending, such as
+# gruenderzeit, is how a host may name it too.
 
 if(NOT DEFINED OUTPUT)
     message(FATAL_ERROR "EmbedRuleFiles.cmake needs OUTPUT, the C++ file to write")
 endif()
 
-# The bytes of the hexadecimal digits `hex`, two for each, as a list of char literals.
-function(bytes_of hex out)
-    # Lines of 12 bytes, so that the file stays readable. CMake's expressions can't count.
-    string(REPEAT "[0-9a-f][0-9a-f]" 12 line)
-    string(REGEX REPLACE "(${line})" "\\1\n" hex "${hex}")
-    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "'\\\\x\\1', " literals "${hex}")
-    string(REPLACE ", \n" ",\n    " literals "${literals}")
-    string(REGEX REPLACE ",[ \n]*$" "," literals "${literals}")
-    set(${out} "${literals}" PARENT_SCOPE)
-endfunction()
+include("${CMAKE_CURRENT_LIST_DIR}/EmbedBytes.cmake")
 
 set(arrays "")
 set(entries "")
 set(index 0)
 string(REPLACE "|" ";" FILES "${FILES}")
 foreach(file IN LISTS FILES)
-    file(READ "${file}" hex HEX)
+    file_bytes("${file}" textBytes size)
     file(READ "${file}" text)
-    string(LENGTH "${hex}" digits)
-    math(EXPR size "${digits} / 2")
     if(NOT text MATCHES "(^|\n)era = \"([^\"\n]*)\"")
         message(FATAL_ERROR "${file} has no line era = \"...\" at its top level")
     endif()
@@ -41,7 +29,6 @@ foreach(file IN LISTS FILES)
     string(HEX "${era}" eraHex)
     string(LENGTH "${eraHex}" eraDigits)
     math(EXPR eraSize "${eraDigits} / 2")
-    bytes_of("${hex}" textBytes)
     bytes_of("${eraHex}" eraBytes)
     cmake_path(GET file FILENAME name)
     # The file name goes in as a string literal, so it may only hold the letters that one keeps.
