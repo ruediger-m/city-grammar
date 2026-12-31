@@ -2,8 +2,8 @@
 
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LotFrame.hpp"
 #include "Layout/LotsFacts.hpp"
-#include "Placement/LotFrame.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/Notation.hpp"
 #include "Rules/RuleFile.hpp"

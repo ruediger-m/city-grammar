@@ -5,10 +5,9 @@
 #include "Basics/Stop.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
-#include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
-#include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
+#include "Growth/BesideOlderRoads.hpp"
 #include "Growth/CentreForms.hpp"
 #include "Growth/ConvexPieces.hpp"
 #include "Growth/CutInTwo.hpp"
@@ -17,11 +16,13 @@
 #include "Growth/GridStreets.hpp"
 #include "Growth/MainStreets.hpp"
 #include "Growth/PhaseOutline.hpp"
+#include "Growth/PhaseStreets.hpp"
 #include "Growth/Phases.hpp"
 #include "Growth/PieceStreets.hpp"
+#include "Growth/SeparateAreas.hpp"
+#include "Growth/StreetNet.hpp"
 #include "Growth/StreetsValues.hpp"
 #include "Layout/Layout.hpp"
-#include "Layout/Rounding.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/Facts.hpp"
@@ -52,14 +53,6 @@
 namespace CityGrammar::Detail {
 
 namespace {
-
-// How often the place where a street or an edge of land gets kShortOfOlderM off an older road is
-// halved while it is looked for.
-constexpr int kWalkSteps = 50;
-
-// The least area of a part of a District, in square metres: what is smaller is a sliver that
-// rounding left where Clipper2 joined pieces.
-constexpr double kLeastDistrictPartSquareM = 1.0;
 
 // How far an area that no piece covers is grown to measure the edge it shares with each District,
 // in metres: the common area is about that edge's length times this.
@@ -205,43 +198,6 @@ Result<std::vector<PhaseKind>> ReadKinds(const ResolvedPhase& phase, const RuleF
     return kinds;
 }
 
-// The first segment of `line` whose points are `a` and `b`, either way, by the index of its first
-// point; none when they don't follow each other on it.
-std::optional<std::size_t> SegmentBetween(const Path& line, const GridPoint& a,
-                                          const GridPoint& b) {
-    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
-        if ((line[i] == a && line[i + 1] == b) || (line[i] == b && line[i + 1] == a)) {
-            return i;
-        }
-    }
-    return std::nullopt;
-}
-
-// Whether `a` and `b` follow each other on `line`, either way.
-bool FollowEachOther(const Path& line, const GridPoint& a, const GridPoint& b) {
-    return SegmentBetween(line, a, b).has_value();
-}
-
-bool Holds(const Path& line, const GridPoint& point) {
-    return std::ranges::find(line, point) != line.end();
-}
-
-// The segment of `line` nearest `point`, the first of those as near, by the index of its first
-// point, and how far it lies from `point`, in metres. Precondition: `line` has 2 points at least.
-std::pair<std::size_t, double> NearestSegment(const Path& line, const PointM& point) {
-    std::size_t nearest = 0;
-    double nearestM = -1.0;
-    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
-        const double distanceM = DistanceBetweenM(
-            point, NearestOnSegment(point, ToMetres(line[i]), ToMetres(line[i + 1])));
-        if (nearestM < 0.0 || distanceM < nearestM) {
-            nearest = i;
-            nearestM = distanceM;
-        }
-    }
-    return {nearest, nearestM};
-}
-
 // The road through the fields of a Main Street whose built part is `line`: from its last point on
 // along `way`, kFieldRoadM long.
 Path FieldRoad(const Path& line, const Path& way) {
@@ -270,18 +226,6 @@ Path FieldRoad(const Path& line, const Path& way) {
     return whole;
 }
 
-// The stretch of a Main Street of the Phase that lies on the road through the fields of an older
-// one, which the older one keeps.
-struct OlderStretch {
-    // The points of the Main Street's line there, up to the last point of the older road where the
-    // Phase reaches it.
-    Path mLine = {};
-    // The older street.
-    std::size_t mOlder = 0;
-    // The last point of the older road, where the new Main Street starts, when it is written.
-    std::optional<GridPoint> mNewFrom = std::nullopt;
-};
-
 // What Growth writes of a later Phase besides the Phase itself.
 struct PhaseWrite {
     std::vector<District> mDistricts = {};
@@ -309,78 +253,6 @@ std::vector<Ring> Flattened(const std::vector<Rings>& areas) {
 
 double SquareMOf(std::span<const Ring> rings) {
     return TwiceAreaToSquareMetres(TwiceSignedArea(rings));
-}
-
-// Splits `ring` where it passes a point twice, as Clipper2 leaves two parts that touch at a point,
-// and where rounding to the grid makes it meet itself, into simple rings, and adds those of at
-// least kLeastDistrictPartSquareM to `out`: a smaller one is a sliver that rounding left.
-void SplitRing(const Ring& ring, std::vector<Ring>& out) {
-    for (std::size_t i = 0; i < ring.size(); ++i) {
-        for (std::size_t j = i + 1; j < ring.size(); ++j) {
-            if (ring[i] != ring[j]) {
-                continue;
-            }
-            const Ring loop(ring.begin() + static_cast<std::ptrdiff_t>(i),
-                            ring.begin() + static_cast<std::ptrdiff_t>(j));
-            Ring rest(ring.begin(), ring.begin() + static_cast<std::ptrdiff_t>(i));
-            rest.insert(rest.end(), ring.begin() + static_cast<std::ptrdiff_t>(j), ring.end());
-            SplitRing(loop, out);
-            SplitRing(rest, out);
-            return;
-        }
-    }
-    if (ring.size() < 3) {
-        return;
-    }
-    // Rounding to the grid can also leave a corner on another edge, or two edges just across each
-    // other. The functions for that take a ring counter-clockwise, and a hole runs clockwise.
-    const bool isHole = TwiceSignedArea(ring) < Int128{0};
-    Ring simple = ring;
-    if (isHole) {
-        std::ranges::reverse(simple);
-    }
-    CutRoundingLoops(simple);
-    for (Ring& part : PartsWhereItMeetsItself(simple)) {
-        if (TwiceAreaToSquareMetres(TwiceSignedArea(part)) < kLeastDistrictPartSquareM) {
-            continue;
-        }
-        if (isHole) {
-            std::ranges::reverse(part);
-        }
-        out.push_back(std::move(part));
-    }
-}
-
-// `area` as areas whose rings pass no point twice: each outer ring with the holes inside it.
-std::vector<Rings> Separated(const Rings& area) {
-    std::vector<Ring> rings;
-    for (const Ring& ring : area) {
-        SplitRing(ring, rings);
-    }
-    std::vector<Rings> areas;
-    std::vector<Ring> holes;
-    for (Ring& ring : rings) {
-        if (TwiceSignedArea(ring) > Int128{0}) {
-            areas.push_back({std::move(ring)});
-        } else {
-            holes.push_back(std::move(ring));
-        }
-    }
-    for (Ring& hole : holes) {
-        for (Rings& outer : areas) {
-            const auto inside = std::ranges::find_if(hole, [&](const GridPoint& point) {
-                return Locate(outer.front(), point) != RingSide::OnEdge;
-            });
-            if (inside != hole.end() && Locate(outer.front(), *inside) == RingSide::Inside) {
-                outer.push_back(std::move(hole));
-                break;
-            }
-        }
-    }
-    for (Rings& outer : areas) {
-        MakeCanonicalArea(outer);
-    }
-    return areas;
 }
 
 // The Districts of the Phase, as GrowLaterPhase says.
@@ -478,7 +350,7 @@ public:
                 return std::nullopt;
             }
             for (const Rings& area : *joined) {
-                for (Rings& part : Separated(area)) {
+                for (Rings& part : SeparateAreas(area)) {
                     districts.push_back({.mKind = kind, .mArea = std::move(part)});
                 }
             }
@@ -532,7 +404,7 @@ public:
               const PhaseOutline& outline, std::span<const PhaseKind> kinds, const RuleFile& file,
               std::uint64_t seed, std::size_t phase)
         : mLayout(&layout), mMain(&mainStreets), mOutline(&outline), mKinds(kinds), mFile(&file),
-          mSeed(seed), mPhase(phase) {}
+          mSeed(seed), mPhase(phase), mOlder(layout.mStreets) {}
 
     // What it writes; none when Clipper2 failed.
     std::optional<PhaseWrite> Make() {
@@ -548,11 +420,13 @@ public:
         CutNewRoads(borderEnds);
         mRound.insert(mRound.end(), mOutline->mLedOn.begin(), mOutline->mLedOn.end());
         for (Street& street : mRound) {
-            MoveEndsBeside(street.mCentreLine);
+            mOlder.MoveEndsBeside(street.mCentreLine);
         }
         FillSides();
         HoldEdgePoints();
         LinkToOlder();
+        MergeNearPoints(mLayout->mStreets, mRound, mFill);
+        CutCrossingRunOuts(mLayout->mStreets, mRound, mFill, mOutline->mOutline);
         return Districts();
     }
 
@@ -581,7 +455,7 @@ private:
                 if (line.size() >= 2) {
                     stretch.mNewFrom = last;
                 }
-                mStretches.push_back(std::move(stretch));
+                mOlder.Add(std::move(stretch));
             }
             if (line.size() < 2) {
                 continue;
@@ -609,139 +483,9 @@ private:
         }
     }
 
-    // The stretch that holds `point`, if any.
-    [[nodiscard]] const OlderStretch* StretchOf(const GridPoint& point) const {
-        for (const OlderStretch& stretch : mStretches) {
-            if (Holds(stretch.mLine, point)) {
-                return &stretch;
-            }
-        }
-        return nullptr;
-    }
-
-    // The stretch along which the edge from `a` to `b` runs, if any.
-    [[nodiscard]] const OlderStretch* StretchAlong(const GridPoint& a, const GridPoint& b) const {
-        for (const OlderStretch& stretch : mStretches) {
-            if (FollowEachOther(stretch.mLine, a, b)) {
-                return &stretch;
-            }
-        }
-        return nullptr;
-    }
-
-    // Whether `point` stays where it is on a stretch: where the new Main Street starts.
-    [[nodiscard]] bool StaysOn(const GridPoint& point) const {
-        return std::ranges::any_of(
-            mStretches, [&](const OlderStretch& stretch) { return stretch.mNewFrom == point; });
-    }
-
-    // The segment of the older street of `stretch` nearest `point`, the first of those as near.
-    [[nodiscard]] std::size_t OlderSegment(const OlderStretch& stretch,
-                                           const GridPoint& point) const {
-        return NearestSegment(mLayout->mStreets[stretch.mOlder].mCentreLine, ToMetres(point)).first;
-    }
-
-    // `point`, on the older road of `stretch`, moved kShortOfOlderM off it, to its left as the
-    // road runs when `left` is set, else to its right.
-    [[nodiscard]] GridPoint Beside(const GridPoint& point, const OlderStretch& stretch,
-                                   bool left) const {
-        const Path& older = mLayout->mStreets[stretch.mOlder].mCentreLine;
-        const std::size_t segment = OlderSegment(stretch, point);
-        const Direction along =
-            DirectionFrom(ToMetres(older[segment]), ToMetres(older[segment + 1]));
-        const Direction off = left ? LeftOf(along) : Opposite(LeftOf(along));
-        return ToGrid(Moved(ToMetres(point), off, kShortOfOlderM));
-    }
-
-    // How far `point` lies from the older road of `stretch`, in metres.
-    [[nodiscard]] double OffM(const PointM& point, const OlderStretch& stretch) const {
-        return NearestSegment(mLayout->mStreets[stretch.mOlder].mCentreLine, point).second;
-    }
-
-    // Where `chain`, which starts on the older road of `stretch`, first lies kShortOfOlderM off
-    // it, and how many of its points after the first lie nearer; none when it never does.
-    [[nodiscard]] std::optional<std::pair<GridPoint, std::size_t>>
-    WalkOff(std::span<const GridPoint> chain, const OlderStretch& stretch) const {
-        for (std::size_t k = 1; k < chain.size(); ++k) {
-            const PointM to = ToMetres(chain[k]);
-            if (OffM(to, stretch) < kShortOfOlderM) {
-                continue;
-            }
-            const PointM from = ToMetres(chain[k - 1]);
-            double low = 0.0;
-            double high = 1.0;
-            for (int step = 0; step < kWalkSteps; ++step) {
-                const double middle = (low + high) / 2.0;
-                (OffM(Between(from, to, middle), stretch) < kShortOfOlderM ? low : high) = middle;
-            }
-            return std::pair{ToGrid(Between(from, to, high)), k - 1};
-        }
-        return std::nullopt;
-    }
-
-    // `line` from its first point on, that point moved along the line until it lies kShortOfOlderM
-    // off the older road when it lies on a stretch, but where no new Main Street starts, as the
-    // land beside it moves (Beside): where it starts then, and how many of the points after its
-    // first one it passes.
-    [[nodiscard]] std::pair<GridPoint, std::size_t> StartBeside(const Path& line) const {
-        const OlderStretch* stretch = StretchOf(line.front());
-        if (line.size() < 2 || stretch == nullptr || StaysOn(line.front())) {
-            return {line.front(), 0};
-        }
-        const auto walked = WalkOff(line, *stretch);
-        if (walked.has_value()) {
-            return *walked;
-        }
-        const Path& older = mLayout->mStreets[stretch->mOlder].mCentreLine;
-        const std::size_t segment = OlderSegment(*stretch, line.front());
-        return {Beside(line.front(), *stretch,
-                       Orientation(older[segment], older[segment + 1], line[1]) > 0),
-                0};
-    }
-
-    // Moves both ends of `line` beside older roads (StartBeside), each along the line as it was, so
-    // that they end where the corners of the land do.
-    void MoveEndsBeside(Path& line) const {
-        const Path reversed(line.rbegin(), line.rend());
-        const auto [front, passedFront] = StartBeside(line);
-        const auto [back, passedBack] = StartBeside(reversed);
-        if (passedFront + passedBack + 2 > line.size()) {
-            return;
-        }
-        Path moved = {front};
-        moved.insert(moved.end(), line.begin() + 1 + static_cast<std::ptrdiff_t>(passedFront),
-                     line.end() - 1 - static_cast<std::ptrdiff_t>(passedBack));
-        if (moved.back() != back) {
-            moved.push_back(back);
-        }
-        if (moved.size() >= 2) {
-            line = std::move(moved);
-        }
-    }
-
-    // A street that links `beside`, a street beside the older road of `stretch`, to that road: from
-    // the end of `beside` further out on to the next point that the road holds, on the road's own
-    // land.
-    [[nodiscard]] Street LinkOn(const Path& beside, const OlderStretch& stretch) const {
-        const Street& road = mLayout->mStreets[stretch.mOlder];
-        const Path& older = road.mCentreLine;
-        const PointM inner = ToMetres(stretch.mLine.front());
-        const PointM outer = ToMetres(stretch.mLine.back());
-        const bool frontIsOuter = DistanceBetweenM(ToMetres(beside.front()), outer) <
-                                  DistanceBetweenM(ToMetres(beside.back()), outer);
-        const GridPoint& from = frontIsOuter ? beside.front() : beside.back();
-        const std::size_t segment = OlderSegment(stretch, from);
-        const bool runsOut =
-            Dot(DirectionFrom(ToMetres(older[segment]), ToMetres(older[segment + 1])),
-                DirectionFrom(inner, outer)) > 0.0;
-        return Street{.mCentreLine = {from, older[runsOut ? segment + 1 : segment]},
-                      .mHalfWidthGu = road.mHalfWidthGu - MetresToGu(kShortOfOlderM),
-                      .mIsMainStreet = false};
-    }
-
-    // Adds the links (LinkOn) that the new streets need so that each connects to the older ones
-    // through points they share: where a new street beside an older road has no connection yet, its
-    // link, in their order.
+    // Adds the links (StreetBeside::mLink) that the new streets need so that each connects to the
+    // older ones through points they share: where a new street beside an older road has no
+    // connection yet, its link, in their order.
     void LinkToOlder() {
         // The streets by the network they are in, each named by its first street, and one for the
         // older ones together.
@@ -779,119 +523,6 @@ private:
         }
     }
 
-    // `land` with its edges along older roads moved kShortOfOlderM beside them. Each run of them is
-    // a street of its own, which mRound gets, and mLinks its link to the road. A point between two
-    // such edges moves square to the road; one at the end of a run moves along its other edge, as
-    // the street there moves (MoveEndsBeside), and the points it passes go.
-    NewLand Beside(const NewLand& land) {
-        const std::size_t count = land.mRing.size();
-        std::vector<bool> along(count, false);
-        for (std::size_t i = 0; i < count; ++i) {
-            along[i] = StretchAlong(land.mRing[i], land.mRing[(i + 1) % count]) != nullptr &&
-                       land.mEdges[i].mHalfWidthGu.has_value();
-        }
-        // In each run of such edges, the first point between two of them that the older road
-        // holds stays on it, so that the street beside the road meets it there.
-        std::vector<bool> stays(count, false);
-        for (std::size_t i = 0; i < count; ++i) {
-            if (!along[i] || along[(i + count - 1) % count]) {
-                continue;
-            }
-            for (std::size_t step = 1; step < count && along[(i + step) % count]; ++step) {
-                const GridPoint& point = land.mRing[(i + step) % count];
-                const OlderStretch* stretch = StretchOf(point);
-                // Its neighbours move, so that the street beside the road runs along it nowhere.
-                if (stretch != nullptr &&
-                    Holds(mLayout->mStreets[stretch->mOlder].mCentreLine, point) &&
-                    !StaysOn(land.mRing[(i + step - 1) % count]) &&
-                    !StaysOn(land.mRing[(i + step + 1) % count])) {
-                    stays[(i + step) % count] = true;
-                    break;
-                }
-            }
-        }
-        std::vector<GridPoint> ring = land.mRing;
-        std::vector<bool> gone(count, false);
-        for (std::size_t i = 0; i < count; ++i) {
-            const GridPoint& point = land.mRing[i];
-            const OlderStretch* stretch = StretchOf(point);
-            const std::size_t before = (i + count - 1) % count;
-            if (stretch == nullptr || StaysOn(point) || stays[i] || (!along[i] && !along[before])) {
-                continue;
-            }
-            if (along[i] != along[before]) {
-                // Along the other edge, away from the road.
-                std::vector<GridPoint> chain;
-                for (std::size_t step = 0; step < count; ++step) {
-                    const std::size_t j =
-                        along[i] ? (i + count - step) % count : (i + step) % count;
-                    chain.push_back(land.mRing[j]);
-                    // As far as the next run, whose first corner ends the last edge, as it ends
-                    // the street along it (MoveEndsBeside).
-                    if (step > 0 && (along[j] || along[(j + count - 1) % count])) {
-                        break;
-                    }
-                }
-                const auto walked = WalkOff(chain, *stretch);
-                if (walked.has_value()) {
-                    ring[i] = walked->first;
-                    for (std::size_t step = 1; step <= walked->second; ++step) {
-                        gone[along[i] ? (i + count - step) % count : (i + step) % count] = true;
-                    }
-                    continue;
-                }
-            }
-            const Path& older = mLayout->mStreets[stretch->mOlder].mCentreLine;
-            const std::size_t segment = OlderSegment(*stretch, point);
-            // The land lies to the left of its ring.
-            const GridPoint& from = along[i] ? point : land.mRing[before];
-            const GridPoint& to = along[i] ? land.mRing[(i + 1) % count] : point;
-            const Direction road =
-                DirectionFrom(ToMetres(older[segment]), ToMetres(older[segment + 1]));
-            ring[i] = Beside(point, *stretch,
-                             Dot(DirectionFrom(ToMetres(from), ToMetres(to)), road) > 0.0);
-        }
-        const std::int64_t halfGu = mMainHalfGu - MetresToGu(kShortOfOlderM);
-        NewLand moved{.mRing = {}, .mEdges = {}, .mOlderStreets = land.mOlderStreets};
-        std::vector<bool> movedAlong;
-        // The stretch along which each edge of `moved` runs, if any.
-        std::vector<const OlderStretch*> stretches;
-        for (std::size_t i = 0; i < count; ++i) {
-            if (gone[i]) {
-                continue;
-            }
-            moved.mRing.push_back(ring[i]);
-            moved.mEdges.push_back(land.mEdges[i]);
-            if (along[i]) {
-                moved.mEdges.back().mHalfWidthGu = halfGu;
-            }
-            movedAlong.push_back(along[i]);
-            stretches.push_back(along[i] ? StretchAlong(land.mRing[i], land.mRing[(i + 1) % count])
-                                         : nullptr);
-        }
-        // Each run of edges beside an older road is a street.
-        const std::size_t left = moved.mRing.size();
-        for (std::size_t i = 0; i < left; ++i) {
-            if (!movedAlong[i] || movedAlong[(i + left - 1) % left]) {
-                continue;
-            }
-            Path line = {moved.mRing[i]};
-            for (std::size_t j = i; movedAlong[j % left] && line.size() <= left; ++j) {
-                const GridPoint& next = moved.mRing[(j + 1) % left];
-                if (next != line.back()) {
-                    line.push_back(next);
-                }
-            }
-            if (line.size() >= 2) {
-                mLinks.push_back(LinkOn(line, *stretches[i]));
-                mRound.push_back({.mCentreLine = std::move(line),
-                                  .mHalfWidthGu = halfGu,
-                                  .mIsMainStreet = false});
-            }
-        }
-        return moved;
-    }
-
     // Fills the sides in order round the Centre.
     void FillSides() {
         const std::size_t count = mMain->mStreets.size();
@@ -920,7 +551,13 @@ private:
         double sideStart = 0.0;
         std::size_t firstPiece = 0;
         for (const SideLand* side : order) {
-            const NewLand land = Beside(side->mLand);
+            LandBeside beside =
+                mOlder.Beside(side->mLand, mMainHalfGu - MetresToGu(kShortOfOlderM));
+            for (StreetBeside& street : beside.mStreets) {
+                mRound.push_back(std::move(street.mStreet));
+                mLinks.push_back(std::move(street.mLink));
+            }
+            const NewLand& land = beside.mLand;
             const double sideEnd = sideStart + side->mSquareM;
             std::vector<LandKind> landKinds;
             std::vector<std::size_t> kindOf;
@@ -1096,7 +733,7 @@ private:
                 if (shrunk->empty()) {
                     continue;
                 }
-                for (Rings& part : Separated(piece)) {
+                for (Rings& part : SeparateAreas(piece)) {
                     write.mGreen.emplace_back(*best, std::move(part));
                 }
             }
@@ -1124,7 +761,8 @@ private:
     std::vector<std::size_t> mNewRoads;
     // The streets of the sides.
     std::vector<Street> mFill;
-    std::vector<OlderStretch> mStretches;
+    // The older roads that Main Streets of the Phase take over.
+    OlderRoads mOlder;
     // For each street beside an older road, the one that would link it to the road.
     std::vector<Street> mLinks;
     // Half the width of a Main Street of the Phase, in grid units.

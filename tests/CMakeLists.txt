@@ -69,6 +69,7 @@ add_executable(
     unit/Ground/FlatAreaChecksTest.cpp
     unit/Ground/FlatAreaTest.cpp
     unit/Ground/TreesTest.cpp
+    unit/Growth/BesideOlderRoadsTest.cpp
     unit/Growth/CentreFormsTest.cpp
     unit/Growth/DirectionsTest.cpp
     unit/Growth/FillLandTest.cpp
@@ -76,15 +77,18 @@ add_executable(
     unit/Growth/GrowLaterPhaseTest.cpp
     unit/Growth/GrownLanesTest.cpp
     unit/Growth/LanesPhaseTest.cpp
+    unit/Growth/LaterPhaseSeedsTest.cpp
     unit/Growth/LaterPhaseTest.cpp
     unit/Growth/LaterPhases.hpp
     unit/Growth/LinesVillages.hpp
     unit/Growth/NewLands.hpp
     unit/Growth/ParallelStreetsTest.cpp
+    unit/Growth/PhaseStreetsTest.cpp
     unit/Growth/PhasesTest.cpp
     unit/Growth/PieceStreetsTest.cpp
     unit/Growth/PlainRowsTest.cpp
     unit/Growth/RiverAndRailwayTest.cpp
+    unit/Growth/SeparateAreasTest.cpp
     unit/Growth/StreetPieces.hpp
     unit/Growth/StreetNetTest.cpp
     unit/HashTest.cpp
@@ -95,6 +99,7 @@ add_executable(
     unit/Layout/LayoutCheckTest.cpp
     unit/Layout/LayoutHashTest.cpp
     unit/Layout/LayoutMeasuresTest.cpp
+    unit/Layout/LotFrameTest.cpp
     unit/Layout/LotsFactsTest.cpp
     unit/Layout/PassagesTest.cpp
     unit/Layout/RoundingTest.cpp
@@ -124,6 +129,9 @@ add_executable(
     unit/Objects/LinesObjectsTest.cpp
     unit/Objects/ObjectChecks.hpp
     unit/Objects/ObjectChecksTest.cpp
+    unit/Objects/PartChecks.hpp
+    unit/Objects/PartsOfBuildingsTest.cpp
+    unit/Objects/SettlementPartsTest.cpp
     unit/Objects/WholeDistricts.hpp
     unit/OriginValuesTest.cpp
     unit/Placement/AmenityLandTest.cpp
@@ -136,7 +144,6 @@ add_executable(
     unit/Placement/HandMadeDistricts.hpp
     unit/Placement/HandMadeLots.hpp
     unit/Placement/JoinLandTest.cpp
-    unit/Placement/LotFrameTest.cpp
     unit/Placement/LotPlaceTest.cpp
     unit/Placement/PhaseAmenitiesPiecesTest.cpp
     unit/Placement/PhaseAmenitiesTest.cpp
@@ -188,6 +195,7 @@ add_executable(
     unit/Settlement/SettlementList.hpp
     unit/Settlement/SettlementListTest.cpp
     unit/Settlement/WhatIsHereAgreesTest.cpp
+    unit/SettlementFile/PresetsTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
     unit/SpaceVectors.hpp
     unit/SvgTest.cpp
@@ -340,6 +348,10 @@ foreach(
     generate-save-no-folder
     generate-lines-not-yet
     generate-bad-lines
+    generate-preset
+    generate-preset-mistakes
+    generate-preset-save-open
+    presets
     rules
     rules-unknown
     check-accepts

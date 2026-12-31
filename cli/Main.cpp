@@ -1,5 +1,6 @@
 #include "Generate.hpp"
 #include "Messages.hpp"
+#include "PresetCommands.hpp"
 #include "RuleFileCommands.hpp"
 
 #include <CityGrammar/SettlementSettings.hpp>
@@ -116,12 +117,28 @@ int RunTool(int argc, char** argv) {
     generate->add_option("--save", options.mSave,
                          "Writes the Settlement File to this file, such as town.citygrammar, with "
                          "the --rules file in it unless it is the built-in one.");
+    CLI::Option* open =
+        generate
+            ->add_option("--open", options.mOpen,
+                         "Makes the Settlement of this Settlement File, in place of --era, "
+                         "--main-buildings, --phase, --seed, --borough, --river, --railway and "
+                         "--rules. Its Rule Files "
+                         "take the place of the built-in ones for their Eras.")
+            ->excludes(era)
+            ->excludes(mainBuildings)
+            ->excludes(phase)
+            ->excludes(seed)
+            ->excludes(borough)
+            ->excludes(river)
+            ->excludes(railway)
+            ->excludes(rules);
     generate
-        ->add_option("--open", options.mOpen,
-                     "Makes the Settlement of this Settlement File, in place of --era, "
-                     "--main-buildings, --phase, --seed, --borough, --river, --railway and "
-                     "--rules. Its Rule Files "
-                     "take the place of the built-in ones for their Eras.")
+        ->add_option("--preset", options.mPreset,
+                     "Makes the Settlement of this Preset, by its title in capital or small "
+                     "letters, such as \"Small town\", in place of --era, --main-buildings, "
+                     "--phase, --seed, --borough, --river and --railway. `city-grammar presets` "
+                     "lists them. It goes with --rules, --save and the exports, and --save writes "
+                     "its settings as an ordinary Settlement File.")
         ->excludes(era)
         ->excludes(mainBuildings)
         ->excludes(phase)
@@ -129,7 +146,12 @@ int RunTool(int argc, char** argv) {
         ->excludes(borough)
         ->excludes(river)
         ->excludes(railway)
-        ->excludes(rules);
+        ->excludes(open);
+
+    CLI::App* presets = app.add_subcommand(
+        "presets", "Lists the Presets, ready-made Settlements to start from: the title of each, "
+                   "and how many Main Buildings its Phases ask for together. `city-grammar "
+                   "generate --preset \"Small town\"` makes one.");
 
     std::optional<std::string> ruleFileEra;
     CLI::App* printRules = app.add_subcommand(
@@ -161,6 +183,9 @@ int RunTool(int argc, char** argv) {
             options.mRailway = railwayText;
         }
         return CityGrammar::Cli::Generate(options);
+    }
+    if (presets->parsed()) {
+        return CityGrammar::Cli::PrintPresets();
     }
     if (printRules->parsed()) {
         return CityGrammar::Cli::PrintRules(ruleFileEra);

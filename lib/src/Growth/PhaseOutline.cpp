@@ -11,6 +11,7 @@
 #include "Growth/PieceStreets.hpp"
 #include "Growth/StreetNet.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
 
 #include <CityGrammar/Result.hpp>
 
@@ -182,13 +183,19 @@ struct LedOn {
     std::int64_t mHalfWidthGu = 0;
 };
 
+// The last segment of an older street: from the point before its end to its end.
+struct LastSegment {
+    GridPoint mBefore = {};
+    GridPoint mEnd = {};
+};
+
 class OutlineSketch {
 public:
     OutlineSketch(const Layout& layout, const LaterMainStreets& mainStreets,
                   const OutlineRequest& request)
         : mMain(&mainStreets), mRequest(request), mCentre(ToMetres(mainStreets.mCentre)) {
         mValid = mainStreets.mStreets.size() >= 2 && mainStreets.mOldEdge.size() >= 3 &&
-                 MakeBorder(layout) && MakeLines() && MakeFrames(layout);
+                 MakeBorder(layout) && MakeLines(layout) && MakeFrames(layout);
     }
 
     [[nodiscard]] bool IsValid() const noexcept { return mValid; }
@@ -505,12 +512,25 @@ private:
     }
 
     // Where each Main Street crosses the border street.
-    bool MakeLines() {
+    bool MakeLines(const Layout& layout) {
         const std::vector<LaterMainStreet>& streets = mMain->mStreets;
         mLines.resize(streets.size());
         for (std::size_t i = 0; i < streets.size(); ++i) {
-            if (streets[i].mStart != MainStreetStart::Fork) {
-                mLines[i] = LineOf(streets[i].mWay);
+            if (streets[i].mStart == MainStreetStart::Fork) {
+                continue;
+            }
+            const Path& way = streets[i].mWay;
+            mLines[i] = LineOf(way);
+            const std::optional<std::size_t> olderIndex = streets[i].mOlder;
+            if (Locate(mBorder, way.front()) != RingSide::Outside || !olderIndex.has_value()) {
+                continue;
+            }
+            // It goes on from an older street that ends beyond the border street.
+            const Path& older = layout.mStreets[*olderIndex].mCentreLine;
+            if (older.back() == way.front()) {
+                mBentThrough.push_back({.mBefore = older[older.size() - 2], .mEnd = way.front()});
+            } else if (older.front() == way.front()) {
+                mBentThrough.push_back({.mBefore = older[1], .mEnd = way.front()});
             }
         }
         for (std::size_t i = 0; i < streets.size(); ++i) {
@@ -539,9 +559,12 @@ private:
     [[nodiscard]] StreetLine LineOf(const Path& way) const {
         StreetLine line;
         if (Locate(mBorder, way.front()) == RingSide::Outside) {
-            // It starts outside the border street: it holds the nearest point of it.
+            // It starts outside the border street, as one that goes on from an older street that
+            // ends there: the border street bends out through its start, at the nearest place.
             line.mFull = way;
-            line.mCrossing.fill(NearestOnBorder(ToMetres(way.front()), mBorder));
+            BorderAt nearest = NearestOnBorder(ToMetres(way.front()), mBorder);
+            nearest.mPoint = way.front();
+            line.mCrossing.fill(nearest);
             return line;
         }
         // Each point where it crosses the border street, in order along it.
@@ -657,9 +680,33 @@ private:
             if (taken) {
                 continue;
             }
+            const Path& line = layout.mStreets[end.mStreet].mCentreLine;
+            const GridPoint& before = line.back() == end.mPoint ? line[line.size() - 2] : line[1];
+            // A street that runs on out of its land, as the streets of a later Phase do at its
+            // outline, may end beyond the border street: the border street bends out through its
+            // end, so that the two share that point.
+            const std::optional<std::pair<double, BorderAt>> behind =
+                RayHit(ToMetres(end.mPoint), Opposite(end.mArriving), mBorder, false,
+                       DistanceBetweenM(ToMetres(before), ToMetres(end.mPoint)));
+            if (behind.has_value()) {
+                BorderAt at = behind->second;
+                at.mPoint = end.mPoint;
+                mLedOn.push_back({.mEnd = {.mPoint = end.mPoint,
+                                           .mArriving = end.mArriving,
+                                           .mWidthM = end.mWidthM},
+                                  .mAt = at,
+                                  .mFrom = end.mPoint,
+                                  .mHalfWidthGu = layout.mStreets[end.mStreet].mHalfWidthGu});
+                mBentThrough.push_back({.mBefore = before, .mEnd = end.mPoint});
+                continue;
+            }
             const std::optional<std::pair<double, BorderAt>> hit =
                 RayHit(ToMetres(end.mPoint), end.mArriving, mBorder, false, kLedOnM);
-            if (hit.has_value()) {
+            // One that would meet another older street on the way, as one beside an older road
+            // that bends towards it, isn't led on: it ends where it did.
+            if (hit.has_value() &&
+                !SegmentMeetsStreets(end.mPoint, hit->second.mPoint, layout.mStreets,
+                                     &layout.mStreets[end.mStreet])) {
                 mLedOn.push_back({.mEnd = {.mPoint = hit->second.mPoint,
                                            .mArriving = end.mArriving,
                                            .mWidthM = end.mWidthM},
@@ -769,7 +816,14 @@ private:
         std::vector<std::pair<double, GridPoint>> between;
         for (std::size_t i = 0; i < mBorder.size(); ++i) {
             const double place = past(static_cast<double>(i));
-            if (place > 0.0 && place < end) {
+            // A point of the border street on the last segment of an older street that ends
+            // beyond it would touch that street where it holds no point: the border street bends
+            // through its end instead.
+            const bool onOlder = std::ranges::any_of(mBentThrough, [&](const LastSegment& segment) {
+                return mBorder[i] != segment.mEnd &&
+                       PointNearerSegment(mBorder[i], segment.mBefore, segment.mEnd, kRoundingGu);
+            });
+            if (place > 0.0 && place < end && !onOlder) {
                 between.emplace_back(place, mBorder[i]);
             }
         }
@@ -821,6 +875,9 @@ private:
     std::vector<StreetLine> mLines;
     std::vector<SideFrame> mFrames;
     std::vector<LedOn> mLedOn;
+    // The last segments of the older streets that end beyond the border street, through whose
+    // ends it bends.
+    std::vector<LastSegment> mBentThrough;
     bool mValid = false;
 };
 
