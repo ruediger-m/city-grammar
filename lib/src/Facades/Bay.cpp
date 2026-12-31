@@ -3,6 +3,7 @@
 #include "Basics/Assert.hpp"
 #include "Facades/Facade.hpp"
 #include "Facades/FacadeShapes.hpp"
+#include "Rules/Colours.hpp"
 
 #include <algorithm>
 #include <array>
@@ -262,9 +263,9 @@ private:
     // The faces of a window over `window` on `wall`, as AddWindowAt makes them on a wall of its
     // own, turned onto the bay's wall.
     void AddWindow(const BayWall& wall, const BayWindow& window) {
-        std::vector<WallFace> made;
+        std::vector<ShapeFace> made;
         AddWindowAt(window.mLeftM, window.mRightM, window.mBottomM, window.mTopM, mSettings, made);
-        for (const WallFace& face : made) {
+        for (const ShapeFace& face : made) {
             CITY_GRAMMAR_ASSERT(face.mSide == FaceSide::Front, "a window only looks out");
             std::vector<WallPoint> corners;
             for (const WallPoint& corner : face.mCorners) {

@@ -8,6 +8,7 @@
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Predicates.hpp"
 #include "Growth/Directions.hpp"
+#include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/Passages.hpp"
 
@@ -390,17 +391,6 @@ std::vector<GridPoint> Crossings(const Path& a, const Path& b) {
     return crossings;
 }
 
-// The land behind `line`, as seen from the Centre: from its centre line out kBehindReachM beyond
-// its ends.
-Ring BehindOf(const Line& line) {
-    Ring behind = line.mLandLine;
-    const PointM last = ToMetres(behind.back());
-    const PointM first = ToMetres(behind.front());
-    behind.push_back(ToGrid(Moved(last, line.mSide, kBehindReachM)));
-    behind.push_back(ToGrid(Moved(first, line.mSide, kBehindReachM)));
-    return behind;
-}
-
 // How many points a line has on each side of its middle one, `apartM` apart, to reach kLineReachM.
 std::int64_t PointsOnEachSide(double apartM) noexcept {
     return static_cast<std::int64_t>(std::ceil(kLineReachM / apartM));
@@ -484,6 +474,15 @@ Result<Line> LayRailway(const LinesInput& input, const RailwaySettings& wish,
 
 } // namespace
 
+Ring LandBehind(const Line& line) {
+    Ring behind = line.mLandLine;
+    const PointM last = ToMetres(behind.back());
+    const PointM first = ToMetres(behind.front());
+    behind.push_back(ToGrid(Moved(last, line.mSide, kBehindReachM)));
+    behind.push_back(ToGrid(Moved(first, line.mSide, kBehindReachM)));
+    return behind;
+}
+
 LineValues RiverValues(bool borough, double waterWidthM) noexcept {
     if (borough) {
         return {.mWaterWidthM = waterWidthM,
@@ -557,19 +556,39 @@ Result<void> CheckLineSettings(const std::optional<RiverSettings>& river,
     return {};
 }
 
-Result<void> CheckLinesToMake(const SettlementSettings& settings) {
+Result<void> CheckLinesToMake(const SettlementSettings& settings,
+                              std::span<const ResolvedPhase> phases) {
     if (Result<void> checked = CheckLineSettings(settings.mRiver, settings.mRailway);
         !checked.has_value()) {
         return checked;
     }
-    if (settings.mRiver.has_value() || settings.mRailway.has_value()) {
-        const bool river = settings.mRiver.has_value();
-        return Unexpected(Error{
-            .mCode = ErrorCode::OutOfRange,
-            .mMessage = std::format("The settings have a {}, but a Settlement with a river or a "
-                                    "railway can't be made yet",
-                                    river ? "river" : "railway"),
-            .mKeyPath = river ? "river" : "railway"});
+    const auto notYet = [](std::string message, std::string_view keyPath) -> Result<void> {
+        return Unexpected(Error{.mCode = ErrorCode::OutOfRange,
+                                .mMessage = std::move(message),
+                                .mKeyPath = std::string(keyPath)});
+    };
+    if (settings.mRiver.has_value()) {
+        // As long as MakeSettlement makes only one Phase, it says so before it comes here. Once it
+        // makes several, this keeps a river out of the later ones until Growth can lay them out.
+        if (phases.size() > 1) {
+            return notYet(std::format("The settings have a river and {} Phases, but a Settlement "
+                                      "with a river can be made yet only of one Phase of the Era "
+                                      "{}",
+                                      phases.size(), kPreIndustrial),
+                          "river");
+        }
+        if (!phases.empty() && phases.front().mEra != kPreIndustrial) {
+            return notYet(std::format("The settings have a river, but a Settlement with a river "
+                                      "can be made yet only of one Phase of the Era {}, not of the "
+                                      "Era {}",
+                                      kPreIndustrial, phases.front().mEra),
+                          "river");
+        }
+    }
+    if (settings.mRailway.has_value()) {
+        return notYet("The settings have a railway, but a Settlement with a railway can't be made "
+                      "yet",
+                      "railway");
     }
     return {};
 }
@@ -638,7 +657,7 @@ std::optional<std::vector<PartBehind>> CutByLines(const RiverAndRailway& lines,
             continue;
         }
         const Line& one = **line;
-        const Ring behind = BehindOf(one);
+        const Ring behind = LandBehind(one);
         const std::span<const Ring> behindRings(&behind, 1);
         std::vector<PartBehind> split;
         for (const PartBehind& zone : zones) {

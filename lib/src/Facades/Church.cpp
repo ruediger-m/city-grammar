@@ -10,6 +10,7 @@
 #include "Geometry/Int128.hpp"
 #include "Geometry/Predicates.hpp"
 #include "Roofs/RoofProfiles.hpp"
+#include "Rules/Colours.hpp"
 #include "Rules/RuleFile.hpp"
 
 #include <algorithm>

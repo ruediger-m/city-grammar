@@ -1,6 +1,5 @@
 #include "Objects/GroundObjects.hpp"
 
-#include "Basics/Assert.hpp"
 #include "Basics/Logging.hpp"
 #include "Basics/RunTasks.hpp"
 #include "Basics/Stop.hpp"
@@ -10,6 +9,8 @@
 #include "Ground/FlatArea.hpp"
 #include "Ground/GroundMesh.hpp"
 #include "Layout/StreetLand.hpp"
+#include "Objects/AreaPieces.hpp"
+#include "Objects/LinesObjects.hpp"
 #include "Rules/Colours.hpp"
 
 #include <algorithm>
@@ -20,19 +21,11 @@
 #include <iterator>
 #include <numeric>
 #include <optional>
-#include <string_view>
 #include <utility>
 
 namespace CityGrammar::Detail {
 
 namespace {
-
-// The index of the colour called `name` in Colours(), which has it.
-std::size_t ColourIndex(std::string_view name) noexcept {
-    const std::optional<std::size_t> index = FindColour(name);
-    CITY_GRAMMAR_ASSERT(index.has_value(), "a colour of the ground is missing");
-    return index.value_or(0);
-}
 
 // ---------- The walls on open land ----------
 
@@ -236,12 +229,63 @@ void AddFacesOf(const WallRun& run, std::size_t colour, std::vector<MeshFace>& f
 
 // ---------- The ground ----------
 
-// One flat area of the ground: its rings, its height and its colour.
+// One flat area of the ground: its rings, its height, its colour, and the land that it leaves out.
 struct GroundArea {
     std::span<const Ring> mArea;
     double mUpM = 0.0;
     std::size_t mColour = 0;
+    std::span<const Ring> mWithout = {};
 };
+
+// The meshes of one flat area, and how many pieces of it could not be cut into triangles.
+struct AreaMeshes {
+    std::vector<GroundMesh> mPieces;
+    std::size_t mLeftOut = 0;
+};
+
+// Whether the rectangles round `a` and `b` have a point in common.
+bool MayTouch(std::span<const Ring> a, std::span<const Ring> b) {
+    const auto boundsOf = [](std::span<const Ring> rings) {
+        std::vector<GridPoint> points;
+        for (const Ring& ring : rings) {
+            points.insert(points.end(), ring.begin(), ring.end());
+        }
+        return BoundsOf(points);
+    };
+    if (a.empty() || b.empty()) {
+        return false;
+    }
+    const Bounds first = boundsOf(a);
+    const Bounds second = boundsOf(b);
+    return first.mWest <= second.mEast && second.mWest <= first.mEast &&
+           first.mSouth <= second.mNorth && second.mSouth <= first.mNorth;
+}
+
+// The meshes of `area`: one of the whole area, as the Layout has it, unless it leaves out land.
+AreaMeshes MeshesOf(const GroundArea& area, const GridPoint& zero) {
+    AreaMeshes meshes;
+    const auto add = [&](std::span<const Ring> piece) {
+        if (std::optional<GroundMesh> mesh = MakeFlatAreaMesh(piece, area.mUpM, zero)) {
+            meshes.mPieces.push_back(std::move(*mesh));
+        } else {
+            ++meshes.mLeftOut;
+        }
+    };
+    if (!MayTouch(area.mArea, area.mWithout)) {
+        add(area.mArea);
+        return meshes;
+    }
+    const std::optional<std::vector<Rings>> pieces =
+        PiecesOf(BooleanOperation::Difference, area.mArea, area.mWithout);
+    if (!pieces.has_value()) {
+        ++meshes.mLeftOut;
+        return meshes;
+    }
+    for (const Rings& piece : *pieces) {
+        add(piece);
+    }
+    return meshes;
+}
 
 // The colours of the ground, as indices in Colours().
 struct GroundColours {
@@ -326,6 +370,41 @@ std::optional<std::vector<Rings>> StreetPieces(std::span<const Street> streets) 
         return std::nullopt;
     }
     return BooleanAreas(BooleanOperation::Union, *land, {});
+}
+
+// The river and the railway of `layout` within `fields`, or none without either or when Clipper2
+// fails.
+LinesObjects LinesOf(const Layout& layout, std::span<const Rings> streets, const Ring& fields,
+                     Executor* executor, LogSink* logSink, const std::atomic<bool>* stop) {
+    if (!layout.mRiver.has_value() && !layout.mRailway.has_value()) {
+        return {};
+    }
+    std::optional<LinesObjects> lines =
+        MakeLinesObjects(layout, Flattened(streets), fields, executor, stop);
+    if (!lines.has_value()) {
+        Log(logSink, LogLevel::Error, LogSource::Settlement,
+            "The land of the river and the railway could not be worked out, so the ground leaves "
+            "them out.");
+        return {};
+    }
+    if (lines->mLeftOut > 0 && !IsStopped(stop)) {
+        Log(logSink, LogLevel::Warning, LogSource::Settlement,
+            "{} flat pieces of the river and the railway could not be cut into triangles, so they "
+            "are left out.",
+            lines->mLeftOut);
+    }
+    return std::move(*lines);
+}
+
+// The land at the height of the Districts that they leave out: the cut, the Bank and the land of
+// the railway.
+Rings NotDistrictLand(const LinesObjects& lines) {
+    Rings land = lines.mCut;
+    for (const std::vector<Rings>* pieces :
+         {&lines.mGreenBank, &lines.mQuay, &lines.mRailwayLand}) {
+        std::ranges::move(Flattened(*pieces), std::back_inserter(land));
+    }
+    return land;
 }
 
 // The fields: the rectangle round the Districts and `streets`, kFieldsBeyondM larger on each side,
@@ -446,43 +525,61 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
     }
     const std::optional<Ring> fields = FieldsOf(layout, streets);
 
+    LinesObjects lines;
+    if (fields.has_value()) {
+        lines = LinesOf(layout, streets, *fields, executor, logSink, stop);
+    }
+    if (IsStopped(stop)) {
+        return objects;
+    }
+    const Rings notDistricts = NotDistrictLand(lines);
+
     // Every flat area, from the bottom layer up, each layer in the order of the Layout.
     std::vector<GroundArea> areas;
+    const auto add = [&](std::span<const Ring> area, double upM, std::size_t colour) {
+        areas.push_back({.mArea = area, .mUpM = upM, .mColour = colour, .mWithout = lines.mCut});
+    };
+    // What already leaves out the cut.
+    const auto addPieces = [&](std::span<const Rings> pieces, std::size_t colour) {
+        for (const Rings& piece : pieces) {
+            areas.push_back({.mArea = piece, .mUpM = kDistrictsUpM, .mColour = colour});
+        }
+    };
     if (fields.has_value()) {
-        areas.push_back(
-            {.mArea = std::span(&*fields, 1), .mUpM = kFieldsUpM, .mColour = colours.mField});
+        add(std::span(&*fields, 1), kFieldsUpM, colours.mField);
     }
     for (const District& district : layout.mDistricts) {
-        areas.push_back(
-            {.mArea = district.mOutline, .mUpM = kDistrictsUpM, .mColour = colours.mLand});
+        areas.push_back({.mArea = district.mOutline,
+                         .mUpM = kDistrictsUpM,
+                         .mColour = colours.mLand,
+                         .mWithout = notDistricts});
     }
+    addPieces(lines.mGreenBank, colours.mPark);
+    addPieces(lines.mQuay, colours.mSquare);
+    addPieces(lines.mRailwayLand, colours.mLand);
     for (const Rings& piece : streets) {
-        areas.push_back({.mArea = piece, .mUpM = kStreetsUpM, .mColour = colours.mStreet});
+        add(piece, kStreetsUpM, colours.mStreet);
     }
     for (const Block& block : layout.mBlocks) {
-        areas.push_back(
-            {.mArea = block.mArea, .mUpM = kBlocksUpM, .mColour = ColourOf(block, colours)});
+        add(block.mArea, kBlocksUpM, ColourOf(block, colours));
     }
     for (const OpenLand& land : layout.mOpenLand) {
-        areas.push_back({.mArea = land.mArea,
-                         .mUpM = kOpenLandUpM,
-                         .mColour = ColourOf(layout, land, colours)});
+        add(land.mArea, kOpenLandUpM, ColourOf(layout, land, colours));
     }
     for (const Rings& water : layout.mWater) {
-        areas.push_back({.mArea = water, .mUpM = kOpenLandUpM, .mColour = colours.mWater});
+        add(water, kOpenLandUpM, colours.mWater);
     }
     for (const Rings& piece : footpaths) {
-        areas.push_back({.mArea = piece, .mUpM = kFootpathsUpM, .mColour = colours.mPath});
+        add(piece, kFootpathsUpM, colours.mPath);
     }
     std::erase_if(areas, [](const GroundArea& area) { return area.mArea.empty(); });
 
-    std::vector<std::optional<GroundMesh>> meshes(areas.size());
+    std::vector<AreaMeshes> meshes(areas.size());
     RunTasks(executor, areas.size(), [&](std::size_t task) {
         if (IsStopped(stop)) {
             return;
         }
-        const GroundArea& area = areas[task];
-        meshes[task] = MakeFlatAreaMesh(area.mArea, area.mUpM, layout.mCentre);
+        meshes[task] = MeshesOf(areas[task], layout.mCentre);
     });
     // Areas that a stopped task skipped aren't left out by a failure, so nothing is logged.
     if (IsStopped(stop)) {
@@ -495,11 +592,10 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
     std::ranges::stable_sort(order, {}, [&](std::size_t i) { return areas[i].mColour; });
     std::size_t leftOut = 0;
     for (const std::size_t i : order) {
-        if (const std::optional<GroundMesh>& mesh = meshes[i]; mesh.has_value()) {
-            AddTo(objects.mGround, *mesh, areas[i].mColour);
-        } else {
-            ++leftOut;
+        for (const GroundMesh& mesh : meshes[i].mPieces) {
+            AddTo(objects.mGround, mesh, areas[i].mColour);
         }
+        leftOut += meshes[i].mLeftOut;
     }
     if (leftOut > 0) {
         Log(logSink, LogLevel::Warning, LogSource::Settlement,
@@ -507,6 +603,9 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
             "out.",
             leftOut, areas.size());
     }
+
+    objects.mRiver = std::move(lines.mRiver);
+    objects.mRailway = std::move(lines.mRailway);
 
     std::vector<Path> wallLines;
     wallLines.reserve(layout.mWalls.size());

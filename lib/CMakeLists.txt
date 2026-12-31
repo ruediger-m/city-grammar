@@ -121,12 +121,16 @@ target_sources(
         src/Growth/PlainRows.hpp
         src/Growth/RiverAndRailway.cpp
         src/Growth/RiverAndRailway.hpp
+        src/Growth/RiverBank.cpp
+        src/Growth/RiverBank.hpp
         src/Growth/SeparateAreas.cpp
         src/Growth/SeparateAreas.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
         src/Growth/StreetsValues.cpp
         src/Growth/StreetsValues.hpp
+        src/Layout/Bank.cpp
+        src/Layout/Bank.hpp
         src/Layout/FootprintKinds.cpp
         src/Layout/FootprintKinds.hpp
         src/Layout/Layout.hpp
@@ -150,10 +154,18 @@ target_sources(
         src/Layout/WhatIsHere.hpp
         src/Lots/Lots.cpp
         src/Lots/Lots.hpp
+        src/Objects/AreaPieces.cpp
+        src/Objects/AreaPieces.hpp
         src/Objects/BuildingObjects.cpp
         src/Objects/BuildingObjects.hpp
+        src/Objects/CutSheet.cpp
+        src/Objects/CutSheet.hpp
         src/Objects/GroundObjects.cpp
         src/Objects/GroundObjects.hpp
+        src/Objects/LineBeside.cpp
+        src/Objects/LineBeside.hpp
+        src/Objects/LinesObjects.cpp
+        src/Objects/LinesObjects.hpp
         src/Objects/PartsOfBuildings.cpp
         src/Objects/PartsOfBuildings.hpp
         src/Placement/Amenities.cpp

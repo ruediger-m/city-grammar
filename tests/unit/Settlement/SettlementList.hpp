@@ -315,10 +315,13 @@ struct Tally {
 };
 
 /// What the older Phases of `layout`, a Layout of one Phase, made: nothing but the Centre, which
-/// the first Phase sets before anything else and no later Phase moves.
+/// the first Phase sets before anything else and no later Phase moves, and the river, which is
+/// there before the first Phase, with whether it lies in a Borough.
 [[nodiscard]] inline Layout OlderPhasesOfOne(const Layout& layout) {
     Layout older;
     older.mCentre = layout.mCentre;
+    older.mRiver = layout.mRiver;
+    older.mLinesInBorough = layout.mRiver.has_value() && layout.mLinesInBorough;
     return older;
 }
 
