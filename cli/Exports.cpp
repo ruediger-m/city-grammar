@@ -79,14 +79,25 @@ std::optional<Error> NeedsFile(bool given, std::string_view option,
 }
 
 /// The file at `path` as one path that every other spelling of it gives too, as far as the
-/// system can tell before it is written.
+/// system can tell before it is written. On Windows, which tells no capitals from small letters
+/// in file names, `A.png` and `a.png` give the same path, for the letters A to Z.
 std::filesystem::path SamePathOf(const std::string& path) {
     std::error_code error;
-    std::filesystem::path canonical = std::filesystem::weakly_canonical(PathOf(path), error);
+    std::filesystem::path same = std::filesystem::weakly_canonical(PathOf(path), error);
     if (error) {
-        return PathOf(path).lexically_normal();
+        same = PathOf(path).lexically_normal();
     }
-    return canonical;
+#ifdef _WIN32
+    // weakly_canonical keeps the letters of a part that doesn't exist yet as they are spelt.
+    std::wstring small = same.native();
+    for (wchar_t& letter : small) {
+        if (letter >= L'A' && letter <= L'Z') {
+            letter = static_cast<wchar_t>(letter - L'A' + L'a');
+        }
+    }
+    same = small;
+#endif
+    return same;
 }
 
 /// Writes `bytes` to the file of `file`.
