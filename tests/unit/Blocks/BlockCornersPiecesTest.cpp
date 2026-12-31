@@ -261,85 +261,92 @@ struct Seen {
     std::size_t mMainBuildingsAfter = 0;
 };
 
+class CutBlockCornersOfKind : public testing::TestWithParam<std::size_t> {};
+
 } // namespace
 
-TEST(CutBlockCorners, CutsTheCornersOfRandomPiecesWithoutAMistakeAndKeepsTheirLand) {
+// Each District Kind is a test of its own, so that CTest spreads them over all cores and machines.
+TEST_P(CutBlockCornersOfKind, CutsTheCornersOfRandomPiecesWithoutAMistakeAndKeepsTheirLand) {
+    const std::size_t kind = GetParam();
     CityGrammar::ThreadPool pool;
     StreetPieces::RandomPieceOptions options;
     options.mLeastSquareM = 20'000.0;
     options.mLargestSquareM = 200'000.0;
-    for (std::size_t kind = 0; kind < kGruenderzeitKinds; ++kind) {
-        SCOPED_TRACE(kKinds[kind].mName);
-        Seen seen;
-        for (std::uint64_t index = 0; index < kRandomPieces; ++index) {
-            SCOPED_TRACE(std::format("piece {}", index));
-            const StreetPiece piece = StreetPieces::RandomPiece(index, options);
-            Layout before = BlocksOf(kKinds[kind], piece, index);
-            Layout after = before;
-            CutBlockCorners(after, 0, index);
-            seen.mLongBefore += LeftBetweenLongSides(before);
-            seen.mLongAfter += LeftBetweenLongSides(after);
-            // The Blocks and the Corner land cover what the Blocks covered, to rounding.
-            double beforeSquareM = 0.0;
-            double afterSquareM = 0.0;
-            for (const Block& block : before.mBlocks) {
-                beforeSquareM += SquareMetresOf(block.mArea);
-            }
-            for (const Block& block : after.mBlocks) {
-                afterSquareM += SquareMetresOf(block.mArea);
-            }
-            for (const CornerLand& land : after.mCornerLand) {
-                afterSquareM += SquareMetresOf(land.mArea);
-                seen.mCutOff += land.mKind == CornerLandKind::CutOff ? 1U : 0U;
-                seen.mSmallSquares += land.mKind == CornerLandKind::SmallSquare ? 1U : 0U;
-            }
-            // Each new point lies up to half a grid unit off the side it was on, each way, which
-            // turns the rest of the side: at most that times the side's length.
-            EXPECT_NEAR(afterSquareM, beforeSquareM, kRoundingWidthM * PerimeterM(before.mBlocks));
-            for (std::size_t a = 0; a < after.mCornerLand.size(); ++a) {
-                for (std::size_t b = a + 1; b < after.mCornerLand.size(); ++b) {
-                    EXPECT_FALSE(Overlap(after.mCornerLand[a].mArea, after.mCornerLand[b].mArea))
-                        << a << " " << b;
-                }
-            }
-            ASSERT_NO_FATAL_FAILURE(LotsAndBuildings(kKinds[kind], before, &pool));
-            ASSERT_NO_FATAL_FAILURE(LotsAndBuildings(kKinds[kind], after, &pool));
-            for (const Layout* layout : {&before, &after}) {
-                SCOPED_TRACE(layout == &before ? "without Corner land" : "with Corner land");
-                for (const LayoutMistake& mistake : CheckLayout(*layout)) {
-                    ADD_FAILURE() << Describe(mistake);
-                }
-            }
-            for (const CornerLand& land : after.mCornerLand) {
-                if (land.mKind == CornerLandKind::CutOff) {
-                    seen.mAtCornerLots += AtACornerLot(after, land.mArea.front()) ? 1U : 0U;
-                }
-            }
-            seen.mMainBuildingsBefore += MainBuildings(before);
-            seen.mMainBuildingsAfter += MainBuildings(after);
+    Seen seen;
+    for (std::uint64_t index = 0; index < kRandomPieces; ++index) {
+        SCOPED_TRACE(std::format("piece {}", index));
+        const StreetPiece piece = StreetPieces::RandomPiece(index, options);
+        Layout before = BlocksOf(kKinds[kind], piece, index);
+        Layout after = before;
+        CutBlockCorners(after, 0, index);
+        seen.mLongBefore += LeftBetweenLongSides(before);
+        seen.mLongAfter += LeftBetweenLongSides(after);
+        // The Blocks and the Corner land cover what the Blocks covered, to rounding.
+        double beforeSquareM = 0.0;
+        double afterSquareM = 0.0;
+        for (const Block& block : before.mBlocks) {
+            beforeSquareM += SquareMetresOf(block.mArea);
         }
-        const double cornerLotShare =
-            static_cast<double>(seen.mAtCornerLots) / static_cast<double>(seen.mCutOff);
-        const double change = (static_cast<double>(seen.mMainBuildingsAfter) -
-                               static_cast<double>(seen.mMainBuildingsBefore)) /
-                              static_cast<double>(seen.mMainBuildingsBefore);
-        std::printf("%s: %zu corners between long sides, %zu of them left.\n",
-                    std::string(kKinds[kind].mName).c_str(), seen.mLongBefore, seen.mLongAfter);
-        std::printf("%s: %zu corners cut off, %.1f %% of them at a corner Lot, %zu small squares, "
-                    "%zu Main Buildings before and %zu after, %+.2f %%.\n",
-                    std::string(kKinds[kind].mName).c_str(), seen.mCutOff, cornerLotShare * 100.0,
-                    seen.mSmallSquares, seen.mMainBuildingsBefore, seen.mMainBuildingsAfter,
-                    change * 100.0);
-        EXPECT_GT(seen.mLongBefore, kRandomPieces);
-        EXPECT_EQ(seen.mLongAfter, 0U);
-        EXPECT_GT(seen.mCutOff, kRandomPieces);
-        EXPECT_GT(seen.mSmallSquares, 0U);
-        if (kKinds[kind].mName != "villas") {
-            EXPECT_GE(cornerLotShare, 0.95);
+        for (const Block& block : after.mBlocks) {
+            afterSquareM += SquareMetresOf(block.mArea);
         }
-        EXPECT_LE(std::abs(change), kLargestChange[kind]);
+        for (const CornerLand& land : after.mCornerLand) {
+            afterSquareM += SquareMetresOf(land.mArea);
+            seen.mCutOff += land.mKind == CornerLandKind::CutOff ? 1U : 0U;
+            seen.mSmallSquares += land.mKind == CornerLandKind::SmallSquare ? 1U : 0U;
+        }
+        // Each new point lies up to half a grid unit off the side it was on, each way, which
+        // turns the rest of the side: at most that times the side's length.
+        EXPECT_NEAR(afterSquareM, beforeSquareM, kRoundingWidthM * PerimeterM(before.mBlocks));
+        for (std::size_t a = 0; a < after.mCornerLand.size(); ++a) {
+            for (std::size_t b = a + 1; b < after.mCornerLand.size(); ++b) {
+                EXPECT_FALSE(Overlap(after.mCornerLand[a].mArea, after.mCornerLand[b].mArea))
+                    << a << " " << b;
+            }
+        }
+        ASSERT_NO_FATAL_FAILURE(LotsAndBuildings(kKinds[kind], before, &pool));
+        ASSERT_NO_FATAL_FAILURE(LotsAndBuildings(kKinds[kind], after, &pool));
+        for (const Layout* layout : {&before, &after}) {
+            SCOPED_TRACE(layout == &before ? "without Corner land" : "with Corner land");
+            for (const LayoutMistake& mistake : CheckLayout(*layout)) {
+                ADD_FAILURE() << Describe(mistake);
+            }
+        }
+        for (const CornerLand& land : after.mCornerLand) {
+            if (land.mKind == CornerLandKind::CutOff) {
+                seen.mAtCornerLots += AtACornerLot(after, land.mArea.front()) ? 1U : 0U;
+            }
+        }
+        seen.mMainBuildingsBefore += MainBuildings(before);
+        seen.mMainBuildingsAfter += MainBuildings(after);
     }
+    const double cornerLotShare =
+        static_cast<double>(seen.mAtCornerLots) / static_cast<double>(seen.mCutOff);
+    const double change = (static_cast<double>(seen.mMainBuildingsAfter) -
+                           static_cast<double>(seen.mMainBuildingsBefore)) /
+                          static_cast<double>(seen.mMainBuildingsBefore);
+    std::printf("%s: %zu corners between long sides, %zu of them left.\n",
+                std::string(kKinds[kind].mName).c_str(), seen.mLongBefore, seen.mLongAfter);
+    std::printf("%s: %zu corners cut off, %.1f %% of them at a corner Lot, %zu small squares, "
+                "%zu Main Buildings before and %zu after, %+.2f %%.\n",
+                std::string(kKinds[kind].mName).c_str(), seen.mCutOff, cornerLotShare * 100.0,
+                seen.mSmallSquares, seen.mMainBuildingsBefore, seen.mMainBuildingsAfter,
+                change * 100.0);
+    EXPECT_GT(seen.mLongBefore, kRandomPieces);
+    EXPECT_EQ(seen.mLongAfter, 0U);
+    EXPECT_GT(seen.mCutOff, kRandomPieces);
+    EXPECT_GT(seen.mSmallSquares, 0U);
+    if (kKinds[kind].mName != "villas") {
+        EXPECT_GE(cornerLotShare, 0.95);
+    }
+    EXPECT_LE(std::abs(change), kLargestChange[kind]);
 }
+
+INSTANTIATE_TEST_SUITE_P(BlockCorners, CutBlockCornersOfKind,
+                         testing::Range<std::size_t>(0, kGruenderzeitKinds),
+                         [](const testing::TestParamInfo<std::size_t>& kind) {
+                             return std::string(kKinds[kind.param].mName);
+                         });
 
 namespace {
 
