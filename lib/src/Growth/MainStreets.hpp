@@ -257,16 +257,15 @@ struct RingPlace {
 ///   street that ends at the old edge (OlderEndsAt) within a quarter of the gap of its middle, the
 ///   nearest, which runs on as a Main Street bent outwards; else, in a gap under kWidestForkGap, a
 ///   fork off one of the two neighbours that isn't a fork, picked by chance, kForkFromM to
-///   kForkFromM + kForkSpreadM outside the old edge along it, or at the nearer end of that
-///   segment where it lies on the road through the fields that the neighbour takes over, so that
-///   the older street holds the point too; at least kForkClearM from the old edge and at least
-///   kForkWithinReachM nearer the Centre than the reach, since nearer it the fork still lies on
-///   its neighbour at the reach; which
-///   heads for the middle of the gap at the reach, or kForkHeadsBeyondM beyond where it leaves;
-///   else a new road from the old edge outwards, in the middle of the gap. A Main Street
-///   added is kept only when, once the crossings are fixed, it lies in the gap, crosses no other
-///   and doesn't cross the old edge again; else the next way is tried, and a gap that none fills
-///   stays as it is.
+///   kForkFromM + kForkSpreadM outside the old edge along it; where that lies on the road through
+///   the fields that the neighbour takes over, it moves to the nearer of the two ends of its
+///   segment that the older street holds, so that the older street holds the point too. It parts
+///   at least kForkClearM from the old edge and at least kForkWithinReachM nearer the Centre than
+///   the reach, since nearer the reach the fork still lies on its neighbour there. It heads for
+///   the middle of the gap at the reach, or kForkHeadsBeyondM beyond where it leaves; else a new
+///   road from the old edge outwards, in the middle of the gap. A Main Street added is kept only
+///   when, once the crossings are fixed, it lies in the gap, crosses no other and doesn't cross
+///   the old edge again; else the next way is tried, and a gap that none fills stays as it is.
 /// - Where the way of one, after the points it takes over, would cross another, it runs straight
 ///   away from the Centre instead.
 /// Each way reaches at least 4 times the reach plus 600 m from the Centre. A fork and the Main

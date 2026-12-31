@@ -180,7 +180,8 @@ struct PhaseOutline {
 ///   the border street at the crossing furthest counter-clockwise along it, the other side at
 ///   the one furthest clockwise.
 /// - A fork that is built without its Main Street starts where it parts: its Main Street is built
-///   up to there, so that no two streets run along the same road.
+///   up to there, so that no two streets run along the same road. Where the fork's line ends
+///   before it parts, its Main Street takes that line, and the fork isn't built.
 /// Returns the outline, or ErrorCode::OutOfRange when no size gives the land asked for to within
 /// kLandWithin, or there are fewer than two Main Streets. Preconditions: `mainStreets` was planned
 /// for `layout`, and the land asked for is above 0.
