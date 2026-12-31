@@ -1,6 +1,5 @@
 #include "Facades/FacadeShapes.hpp"
 
-#include "Basics/Assert.hpp"
 #include "Facades/Facade.hpp"
 #include "Rules/Colours.hpp"
 
@@ -109,7 +108,7 @@ const PartColours& PartColoursOf() noexcept {
 // Makes the faces of one wall's Shapes.
 class ShapeMaker {
 public:
-    ShapeMaker(const ShapeSettings& settings, std::vector<WallFace>& faces) noexcept
+    ShapeMaker(const ShapeSettings& settings, std::vector<ShapeFace>& faces) noexcept
         : mSettings(settings), mFaces(faces) {}
 
     void Make(std::string_view shape, const ShapePiece& piece) {
@@ -162,12 +161,12 @@ private:
         if (!HasArea(rect)) {
             return;
         }
-        mFaces.push_back(WallFace{.mColour = colour,
-                                  .mSide = FaceSide::Front,
-                                  .mCorners = {WallPoint{rect.mLeftM, rect.mBottomM, outM},
-                                               WallPoint{rect.mRightM, rect.mBottomM, outM},
-                                               WallPoint{rect.mRightM, rect.mTopM, outM},
-                                               WallPoint{rect.mLeftM, rect.mTopM, outM}}});
+        mFaces.push_back(ShapeFace{.mColour = colour,
+                                   .mSide = FaceSide::Front,
+                                   .mCorners = {WallPoint{rect.mLeftM, rect.mBottomM, outM},
+                                                WallPoint{rect.mRightM, rect.mBottomM, outM},
+                                                WallPoint{rect.mRightM, rect.mTopM, outM},
+                                                WallPoint{rect.mLeftM, rect.mTopM, outM}}});
     }
 
     // A box of `colour` over `rect`, from `backM` to `frontM` in front of the wall: a front, a
@@ -181,22 +180,22 @@ private:
         const double bottomM = rect.mBottomM;
         const double topM = rect.mTopM;
         AddFront(colour, rect, frontM);
-        mFaces.push_back(WallFace{
+        mFaces.push_back(ShapeFace{
             .mColour = colour,
             .mSide = FaceSide::Top,
             .mCorners = {WallPoint{leftM, topM, backM}, WallPoint{leftM, topM, frontM},
                          WallPoint{rightM, topM, frontM}, WallPoint{rightM, topM, backM}}});
-        mFaces.push_back(WallFace{
+        mFaces.push_back(ShapeFace{
             .mColour = colour,
             .mSide = FaceSide::Bottom,
             .mCorners = {WallPoint{leftM, bottomM, backM}, WallPoint{rightM, bottomM, backM},
                          WallPoint{rightM, bottomM, frontM}, WallPoint{leftM, bottomM, frontM}}});
-        mFaces.push_back(WallFace{
+        mFaces.push_back(ShapeFace{
             .mColour = colour,
             .mSide = FaceSide::Left,
             .mCorners = {WallPoint{leftM, bottomM, backM}, WallPoint{leftM, bottomM, frontM},
                          WallPoint{leftM, topM, frontM}, WallPoint{leftM, topM, backM}}});
-        mFaces.push_back(WallFace{
+        mFaces.push_back(ShapeFace{
             .mColour = colour,
             .mSide = FaceSide::Right,
             .mCorners = {WallPoint{rightM, bottomM, backM}, WallPoint{rightM, topM, backM},
@@ -332,12 +331,12 @@ private:
             return;
         }
         mFaces.push_back(
-            WallFace{.mColour = mColours.mTimber,
-                     .mSide = FaceSide::Front,
-                     .mCorners = {WallPoint{inner.mLeftM, inner.mBottomM, kTimberOutM},
-                                  WallPoint{inner.mLeftM + levelM, inner.mBottomM, kTimberOutM},
-                                  WallPoint{inner.mRightM, inner.mTopM, kTimberOutM},
-                                  WallPoint{inner.mRightM - levelM, inner.mTopM, kTimberOutM}}});
+            ShapeFace{.mColour = mColours.mTimber,
+                      .mSide = FaceSide::Front,
+                      .mCorners = {WallPoint{inner.mLeftM, inner.mBottomM, kTimberOutM},
+                                   WallPoint{inner.mLeftM + levelM, inner.mBottomM, kTimberOutM},
+                                   WallPoint{inner.mRightM, inner.mTopM, kTimberOutM},
+                                   WallPoint{inner.mRightM - levelM, inner.mTopM, kTimberOutM}}});
     }
 
     // A door or, with `gateway`, a gateway at most `widestM` wide in `piece`, or nothing when it is
@@ -442,16 +441,10 @@ private:
 
     const PartColours& mColours = PartColoursOf();
     const ShapeSettings& mSettings;
-    std::vector<WallFace>& mFaces;
+    std::vector<ShapeFace>& mFaces;
 };
 
 } // namespace
-
-std::size_t ColourIndex(std::string_view name) noexcept {
-    const std::optional<std::size_t> index = FindColour(name);
-    CITY_GRAMMAR_ASSERT(index.has_value(), "the colour exists");
-    return index.value_or(0);
-}
 
 WallPoint DirectionOf(FaceSide side) noexcept {
     switch (side) {
@@ -470,12 +463,12 @@ WallPoint DirectionOf(FaceSide side) noexcept {
 }
 
 void AddShape(std::string_view shape, const ShapePiece& piece, const ShapeSettings& settings,
-              std::vector<WallFace>& faces) {
+              std::vector<ShapeFace>& faces) {
     ShapeMaker(settings, faces).Make(shape, piece);
 }
 
 void AddWindowAt(double leftM, double rightM, double bottomM, double topM,
-                 const ShapeSettings& settings, std::vector<WallFace>& faces) {
+                 const ShapeSettings& settings, std::vector<ShapeFace>& faces) {
     ShapeMaker(settings, faces).MakeWindow(Rect{leftM, rightM, bottomM, topM});
 }
 

@@ -133,11 +133,7 @@ inline constexpr LineColours kLineColours{
     .mTrack = HexColour(0x4f4a42),
 };
 
-/// How far beyond the half width of the river's land a District makes its Bank a quay, in metres.
-inline constexpr double kQuayBeyondHalfLandM = 4.0;
-
-/// The tracks: how far apart their middles are, and how wide each is drawn, in metres.
-inline constexpr double kTracksApartM = 4.5;
+/// How wide each track is drawn, in metres. How far apart their middles are is kTracksApartM.
 inline constexpr double kTrackWidthM = 1.3;
 
 /// The width of the lines along both edges of the embankment, in metres.
@@ -164,7 +160,7 @@ struct LinesOnPlan {
     /// and the quay.
     Rings mBank = {};
     /// The Bank that is a quay: with LinesLook::mQuay, the part of the Bank within the half width
-    /// of the river's land plus kQuayBeyondHalfLandM of a District.
+    /// of the river's land plus kQuayBeyondHalfLandM of a District (BankOf).
     Rings mQuay = {};
     /// The river's water.
     Rings mWater = {};

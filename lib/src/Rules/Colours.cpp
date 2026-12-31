@@ -1,5 +1,7 @@
 #include "Rules/Colours.hpp"
 
+#include "Basics/Assert.hpp"
+
 #include <CityGrammar/Colour.hpp>
 
 #include <array>
@@ -86,6 +88,12 @@ std::optional<std::size_t> FindColour(std::string_view name) noexcept {
         }
     }
     return std::nullopt;
+}
+
+std::size_t ColourIndex(std::string_view name) noexcept {
+    const std::optional<std::size_t> index = FindColour(name);
+    CITY_GRAMMAR_ASSERT(index.has_value(), "the colour exists");
+    return index.value_or(0);
 }
 
 std::vector<std::string_view> ColourNames(ColourUse use) noexcept {

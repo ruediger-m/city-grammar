@@ -60,10 +60,11 @@ inline std::vector<std::string_view> ShippedTexts() {
     return texts;
 }
 
-/// The Settlement `settlement` with the seed `seed`, made by MakeSettlement with the Rule Files
-/// that ship, or its mistake.
+/// The Settlement `settlement` with the seed `seed`, and with `river` if it is given, made by
+/// MakeSettlement with the Rule Files that ship, or its mistake.
 inline CityGrammar::Result<CityGrammar::Settlement>
-MakeOne(const SettlementCase& settlement, std::uint64_t seed, CityGrammar::Executor* executor) {
+MakeOne(const SettlementCase& settlement, std::uint64_t seed, CityGrammar::Executor* executor,
+        std::optional<CityGrammar::RiverSettings> river = std::nullopt) {
     std::optional<std::string> kind;
     if (settlement.mDistrictKind.has_value()) {
         kind = std::string(*settlement.mDistrictKind);
@@ -72,6 +73,7 @@ MakeOne(const SettlementCase& settlement, std::uint64_t seed, CityGrammar::Execu
         .mSeed = seed,
         .mBorough = false,
         .mRegion = kRegion,
+        .mRiver = river,
         .mPhases = {CityGrammar::PhaseSettings{.mEra = std::string(kEra),
                                                .mMainBuildings = settlement.mMainBuildings,
                                                .mDistrictKind = std::move(kind)}}};

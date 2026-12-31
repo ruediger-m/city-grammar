@@ -12,6 +12,7 @@
 #include <vector>
 
 using CityGrammar::Rgb8;
+using CityGrammar::Detail::ColourIndex;
 using CityGrammar::Detail::ColourNames;
 using CityGrammar::Detail::Colours;
 using CityGrammar::Detail::ColourUse;
@@ -120,4 +121,10 @@ TEST(Colours, FindsAColourByItsName) {
     EXPECT_EQ(FindColour("cream"), std::optional<std::size_t>(0));
     EXPECT_EQ(FindColour("Cream"), std::nullopt);
     EXPECT_EQ(FindColour("purple"), std::nullopt);
+}
+
+TEST(Colours, GivesTheIndexOfEachColourByItsName) {
+    for (std::size_t i = 0; i < Colours().size(); ++i) {
+        EXPECT_EQ(ColourIndex(Colours()[i].mName), i) << Colours()[i].mName;
+    }
 }

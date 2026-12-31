@@ -123,7 +123,7 @@ public:
     }
 
     // The faces of the Shapes, but those of bays.
-    [[nodiscard]] const std::vector<WallFace>& Faces() const noexcept { return mFaces; }
+    [[nodiscard]] const std::vector<ShapeFace>& Faces() const noexcept { return mFaces; }
     // The faces of the bays.
     [[nodiscard]] const std::vector<FrameFace>& FrameFaces() const noexcept { return mFrameFaces; }
 
@@ -137,17 +137,17 @@ private:
     Storeys mStoreys;
     std::vector<double> mUpperFloors;
     std::string_view mWallFaces;
-    std::vector<WallFace> mFaces = {};
+    std::vector<ShapeFace> mFaces = {};
     std::vector<FrameFace> mFrameFaces = {};
 };
 
 // The mesh of `faces` and `frameFaces`, joined by colour in the order of Colours(): within a colour
 // first `faces` and then `frameFaces`, each in their own order.
-FacadeMesh MeshOf(const std::vector<WallFace>& faces, const std::vector<FrameFace>& frameFaces,
+FacadeMesh MeshOf(const std::vector<ShapeFace>& faces, const std::vector<FrameFace>& frameFaces,
                   const WallFrame& frame) {
     std::vector<MeshFace> meshFaces;
     meshFaces.reserve(faces.size() + frameFaces.size());
-    for (const WallFace& face : faces) {
+    for (const ShapeFace& face : faces) {
         meshFaces.push_back(MeshFace{
             .mColour = face.mColour,
             .mPositions = {frame.PositionOf(face.mCorners[0]), frame.PositionOf(face.mCorners[1]),

@@ -22,9 +22,9 @@ using CityGrammar::Detail::Colours;
 using CityGrammar::Detail::FaceSide;
 using CityGrammar::Detail::kLimitRoundingM;
 using CityGrammar::Detail::LevelOfDetail;
+using CityGrammar::Detail::ShapeFace;
 using CityGrammar::Detail::ShapePiece;
 using CityGrammar::Detail::ShapeSettings;
-using CityGrammar::Detail::WallFace;
 using CityGrammar::Detail::WallPoint;
 using ExampleWalls::ColourIndex;
 using ExampleWalls::Look;
@@ -58,9 +58,9 @@ ShapeSettings Settings(LevelOfDetail detail = LevelOfDetail::Full, bool atStreet
     return {.mDetail = detail, .mAtStreet = atStreet, .mLook = look, .mGroundFloorHeightM = 3.9};
 }
 
-std::vector<WallFace> Faces(std::string_view shape, const ShapePiece& piece,
-                            const ShapeSettings& settings = Settings()) {
-    std::vector<WallFace> faces;
+std::vector<ShapeFace> Faces(std::string_view shape, const ShapePiece& piece,
+                             const ShapeSettings& settings = Settings()) {
+    std::vector<ShapeFace> faces;
     AddShape(shape, piece, settings, faces);
     return faces;
 }
@@ -75,7 +75,7 @@ struct Box {
     double mFrontM = 0.0;
 };
 
-Box BoxOf(const WallFace& face) {
+Box BoxOf(const ShapeFace& face) {
     Box box{1e9, -1e9, 1e9, -1e9, 1e9, -1e9};
     for (const WallPoint& corner : face.mCorners) {
         box.mLeftM = std::min(box.mLeftM, corner.mAlongM);
@@ -90,9 +90,9 @@ Box BoxOf(const WallFace& face) {
 
 // The boxes of the faces that look out in the colour called `colour`, from left to right and then
 // from the bottom up.
-std::vector<Box> Fronts(const std::vector<WallFace>& faces, std::string_view colour) {
+std::vector<Box> Fronts(const std::vector<ShapeFace>& faces, std::string_view colour) {
     std::vector<Box> boxes;
-    for (const WallFace& face : faces) {
+    for (const ShapeFace& face : faces) {
         if (face.mSide == FaceSide::Front && face.mColour == ColourIndex(colour)) {
             boxes.push_back(BoxOf(face));
         }
@@ -104,9 +104,9 @@ std::vector<Box> Fronts(const std::vector<WallFace>& faces, std::string_view col
 }
 
 // The names of the colours of `faces`, each once, in the order of Colours().
-std::vector<std::string_view> ColoursOf(const std::vector<WallFace>& faces) {
+std::vector<std::string_view> ColoursOf(const std::vector<ShapeFace>& faces) {
     std::vector<std::size_t> indices;
-    for (const WallFace& face : faces) {
+    for (const ShapeFace& face : faces) {
         indices.push_back(face.mColour);
     }
     std::ranges::sort(indices);
@@ -131,10 +131,10 @@ void ExpectBox(const Box& box, double leftM, double rightM, double bottomM, doub
 
 // Whether the faces of a box over `left` to `right` and `bottom` to `top`, from `back` to `front`,
 // are among `faces` in `colour`: a front, a top, a bottom and two sides, and no back.
-void ExpectSolid(const std::vector<WallFace>& faces, std::string_view colour, double leftM,
+void ExpectSolid(const std::vector<ShapeFace>& faces, std::string_view colour, double leftM,
                  double rightM, double bottomM, double topM, double backM, double frontM) {
     std::array<int, 5> sides{};
-    for (const WallFace& face : faces) {
+    for (const ShapeFace& face : faces) {
         if (face.mColour != ColourIndex(colour)) {
             continue;
         }
@@ -157,7 +157,7 @@ void ExpectSolid(const std::vector<WallFace>& faces, std::string_view colour, do
 // ---- Window
 
 TEST(FacadeShapes, PutsAWindowInTheMiddleOfItsPieceWithItsSillAboveTheFloor) {
-    const std::vector<WallFace> faces = Faces("Window", Upper());
+    const std::vector<ShapeFace> faces = Faces("Window", Upper());
     EXPECT_EQ(ColoursOf(faces), (std::vector<std::string_view>{"white_frame", "glass"}));
     // 1.15 m wide in the middle of 3 m, from 4.8 + 0.85 m up to 2.1 m higher.
     const std::vector<Box> frames = Fronts(faces, "white_frame");
@@ -174,26 +174,27 @@ TEST(FacadeShapes, PutsAWindowInTheMiddleOfItsPieceWithItsSillAboveTheFloor) {
 }
 
 TEST(FacadeShapes, GivesAWindowTwoPanesWhenItIsLowAndOneWhenItIsNarrowWithDarkFrames) {
-    const std::vector<WallFace> low = Faces(
+    const std::vector<ShapeFace> low = Faces(
         "Window", Upper(), Settings(LevelOfDetail::Full, true, Look("white_frame", 1.15, 1.6)));
     EXPECT_EQ(Fronts(low, "glass").size(), 2U);
-    const std::vector<WallFace> dark =
+    const std::vector<ShapeFace> dark =
         Faces("Window", Upper(), Settings(LevelOfDetail::Full, true, Look("dark_frame")));
     EXPECT_EQ(Fronts(dark, "dark_frame").size(), 1U);
     ASSERT_EQ(Fronts(dark, "glass").size(), 1U);
     ExpectBox(Fronts(dark, "glass")[0], 1.015, 1.985, 5.74, 7.66, 0.09);
     // Wide and dark: two panes, not cut again.
-    const std::vector<WallFace> wide =
+    const std::vector<ShapeFace> wide =
         Faces("Window", Upper(), Settings(LevelOfDetail::Full, true, Look("dark_frame", 2.0, 2.1)));
     EXPECT_EQ(Fronts(wide, "glass").size(), 2U);
 }
 
 TEST(FacadeShapes, GivesASimplerWindowOneFrameAndOnePaneAtTheStreetAndElsewhereOnlyThePane) {
-    const std::vector<WallFace> street = Faces("Window", Upper(), Settings(LevelOfDetail::Simpler));
+    const std::vector<ShapeFace> street =
+        Faces("Window", Upper(), Settings(LevelOfDetail::Simpler));
     ASSERT_EQ(street.size(), 2U);
     ExpectBox(Fronts(street, "white_frame").at(0), 0.855, 2.145, 5.58, 7.82, 0.06);
     ExpectBox(Fronts(street, "glass").at(0), 1.015, 1.985, 5.74, 7.66, 0.09);
-    const std::vector<WallFace> yard =
+    const std::vector<ShapeFace> yard =
         Faces("Window", Upper(), Settings(LevelOfDetail::Simpler, false));
     ASSERT_EQ(yard.size(), 1U);
     ExpectBox(Fronts(yard, "glass").at(0), 1.015, 1.985, 5.74, 7.66, 0.09);
@@ -201,7 +202,7 @@ TEST(FacadeShapes, GivesASimplerWindowOneFrameAndOnePaneAtTheStreetAndElsewhereO
 
 TEST(FacadeShapes, NarrowsAWindowToLeave35CentimetresFreeAndLeavesOneNarrowerThan45Plain) {
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
-        const std::vector<WallFace> fits = Faces("Window", Upper(0.801), Settings(detail));
+        const std::vector<ShapeFace> fits = Faces("Window", Upper(0.801), Settings(detail));
         ASSERT_FALSE(Fronts(fits, "white_frame").empty());
         const Box frame = Fronts(fits, "white_frame")[0];
         EXPECT_NEAR(frame.mRightM - frame.mLeftM, 0.451 + 0.14, kNear);
@@ -212,7 +213,7 @@ TEST(FacadeShapes, NarrowsAWindowToLeave35CentimetresFreeAndLeavesOneNarrowerTha
 TEST(FacadeShapes, MovesAWindowDownBelowTheTopOfItsPieceButNotBelowItsBottom) {
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
         // 4.8 + 0.85 + 2.1 = 7.75 is above 7.6 - 0.1, so it moves down by 0.25 m.
-        const std::vector<WallFace> moved = Faces("Window", Upper(3.0, 7.6), Settings(detail));
+        const std::vector<ShapeFace> moved = Faces("Window", Upper(3.0, 7.6), Settings(detail));
         ASSERT_FALSE(Fronts(moved, "white_frame").empty());
         EXPECT_NEAR(Fronts(moved, "white_frame")[0].mTopM, 7.5 + 0.07, kNear);
         // It fits when the piece is 0.1 + 2.1 + 0.1 m high.
@@ -226,7 +227,7 @@ TEST(FacadeShapes, MovesAWindowDownBelowTheTopOfItsPieceButNotBelowItsBottom) {
 TEST(FacadeShapes, PutsAShutterOnEachSideOfAWindowWhenTheyFit) {
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
         // The window and two shutters of half its width, 0.05 m away: 2.4 m.
-        const std::vector<WallFace> faces =
+        const std::vector<ShapeFace> faces =
             Faces("ShutteredWindow", Upper(2.401), Settings(detail));
         const std::vector<Box> shutters = Fronts(faces, "shutter");
         ASSERT_EQ(shutters.size(), 2U);
@@ -237,7 +238,7 @@ TEST(FacadeShapes, PutsAShutterOnEachSideOfAWindowWhenTheyFit) {
                   0.09);
         EXPECT_EQ(Fronts(faces, "glass").size(), detail == LevelOfDetail::Full ? 4U : 1U);
         // Without room for the shutters, the window stays.
-        const std::vector<WallFace> narrow =
+        const std::vector<ShapeFace> narrow =
             Faces("ShutteredWindow", Upper(2.399), Settings(detail));
         EXPECT_TRUE(Fronts(narrow, "shutter").empty());
         EXPECT_FALSE(Fronts(narrow, "glass").empty());
@@ -250,7 +251,7 @@ TEST(FacadeShapes, PutsAShutterOnEachSideOfAWindowWhenTheyFit) {
 
 TEST(FacadeShapes, FramesATimberWallWithPostsBeamsARailAndABrace) {
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
-        const std::vector<WallFace> faces = Faces("TimberWall", Upper(2.0), Settings(detail));
+        const std::vector<ShapeFace> faces = Faces("TimberWall", Upper(2.0), Settings(detail));
         EXPECT_EQ(ColoursOf(faces), (std::vector<std::string_view>{"timber"}));
         ASSERT_EQ(faces.size(), 6U);
         const std::vector<Box> timber = Fronts(faces, "timber");
@@ -288,7 +289,7 @@ TEST(FacadeShapes, LeavesTimberFramingPlainWhenItsPostsAndBeamsLeaveNoRoom) {
 
 TEST(FacadeShapes, PutsAWindowInTimberFramingWithoutABraceAndStopsTheRailAtIt) {
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
-        const std::vector<WallFace> faces = Faces("TimberWindow", Upper(2.0), Settings(detail));
+        const std::vector<ShapeFace> faces = Faces("TimberWindow", Upper(2.0), Settings(detail));
         const std::vector<Box> timber = Fronts(faces, "timber");
         // Two posts, two beams and the rail in two pieces, no brace.
         ASSERT_EQ(timber.size(), 6U);
@@ -299,7 +300,7 @@ TEST(FacadeShapes, PutsAWindowInTimberFramingWithoutABraceAndStopsTheRailAtIt) {
         ExpectBox(Fronts(faces, "white_frame")[0], 0.355, 1.645, 5.58, 7.82, 0.06);
         EXPECT_EQ(Fronts(faces, "glass").size(), detail == LevelOfDetail::Full ? 4U : 1U);
         // Too narrow for the window: the framing stays, its rail all the way.
-        const std::vector<WallFace> narrow = Faces("TimberWindow", Upper(0.799), Settings(detail));
+        const std::vector<ShapeFace> narrow = Faces("TimberWindow", Upper(0.799), Settings(detail));
         EXPECT_TRUE(Fronts(narrow, "glass").empty());
         EXPECT_EQ(Fronts(narrow, "timber").size(), 5U);
         EXPECT_EQ(Fronts(Faces("TimberWindow", Upper(0.801), Settings(detail)), "glass").empty(),
@@ -310,7 +311,7 @@ TEST(FacadeShapes, PutsAWindowInTimberFramingWithoutABraceAndStopsTheRailAtIt) {
 // ---- Door and Gateway
 
 TEST(FacadeShapes, PutsADoorWithAFrameALeafAndGlassAtTheBottomOfItsPiece) {
-    const std::vector<WallFace> faces = Faces("Door", Ground());
+    const std::vector<ShapeFace> faces = Faces("Door", Ground());
     EXPECT_EQ(ColoursOf(faces), (std::vector<std::string_view>{"light_trim", "glass", "door"}));
     // 1.6 m wide, from 0.05 m up to three quarters of the ground floor's 3.9 m above that.
     const double topM = 0.05 + (0.75 * 3.9);
@@ -319,22 +320,22 @@ TEST(FacadeShapes, PutsADoorWithAFrameALeafAndGlassAtTheBottomOfItsPiece) {
     ExpectBox(Fronts(faces, "door").at(0), 0.7, 2.3, 0.05, glassM, 0.09);
     ExpectBox(Fronts(faces, "glass").at(0), 0.7, 2.3, glassM, topM, 0.09);
     // Simpler: a frame and a leaf at the street, elsewhere only the leaf.
-    const std::vector<WallFace> street = Faces("Door", Ground(), Settings(LevelOfDetail::Simpler));
+    const std::vector<ShapeFace> street = Faces("Door", Ground(), Settings(LevelOfDetail::Simpler));
     EXPECT_EQ(ColoursOf(street), (std::vector<std::string_view>{"light_trim", "door"}));
     ExpectBox(Fronts(street, "door").at(0), 0.7, 2.3, 0.05, topM, 0.09);
-    const std::vector<WallFace> yard =
+    const std::vector<ShapeFace> yard =
         Faces("Door", Ground(), Settings(LevelOfDetail::Simpler, false));
     ASSERT_EQ(yard.size(), 1U);
     ExpectBox(Fronts(yard, "door").at(0), 0.7, 2.3, 0.05, topM, 0.09);
 }
 
 TEST(FacadeShapes, MakesAGatewayAsADoorAllInTheColourOfDoors) {
-    const std::vector<WallFace> faces = Faces("Gateway", Ground(5.0));
+    const std::vector<ShapeFace> faces = Faces("Gateway", Ground(5.0));
     EXPECT_EQ(ColoursOf(faces), (std::vector<std::string_view>{"door"}));
     // Up to 3.2 m wide.
     ExpectBox(Fronts(faces, "door").at(0), 0.9 - 0.14, 4.1 + 0.14, 0.05, 2.975 + 0.14, 0.06);
     EXPECT_EQ(Fronts(faces, "door").size(), 3U);
-    const std::vector<WallFace> simpler =
+    const std::vector<ShapeFace> simpler =
         Faces("Gateway", Ground(5.0), Settings(LevelOfDetail::Simpler));
     EXPECT_EQ(ColoursOf(simpler), (std::vector<std::string_view>{"door"}));
     EXPECT_EQ(simpler.size(), 2U);
@@ -355,7 +356,7 @@ TEST(FacadeShapes, LeavesADoorPlainWhenItIsNarrowerThan45OrLowerThan180Centimetr
 // ---- Shops
 
 TEST(FacadeShapes, FillsAPieceWithAShopWindowOfPanesAtMost280Wide) {
-    const std::vector<WallFace> faces = Faces("Shops", Ground(8.0));
+    const std::vector<ShapeFace> faces = Faces("Shops", Ground(8.0));
     EXPECT_EQ(ColoursOf(faces), (std::vector<std::string_view>{"white_frame", "glass"}));
     // From 0.3 m above the floor at 0.9 m to 0.4 m below the top.
     ExpectBox(Fronts(faces, "white_frame").at(0), 0.25, 7.75, 1.2, 4.4, 0.06);
@@ -366,11 +367,11 @@ TEST(FacadeShapes, FillsAPieceWithAShopWindowOfPanesAtMost280Wide) {
         const double leftM = 0.35 + (static_cast<double>(i) * (paneM + 0.1));
         ExpectBox(panes[i], leftM, leftM + paneM, 1.3, 4.3, 0.09);
     }
-    const std::vector<WallFace> street =
+    const std::vector<ShapeFace> street =
         Faces("Shops", Ground(8.0), Settings(LevelOfDetail::Simpler));
     ASSERT_EQ(street.size(), 2U);
     ExpectBox(Fronts(street, "glass").at(0), 0.35, 7.65, 1.3, 4.3, 0.09);
-    const std::vector<WallFace> yard =
+    const std::vector<ShapeFace> yard =
         Faces("Shops", Ground(8.0), Settings(LevelOfDetail::Simpler, false));
     ASSERT_EQ(yard.size(), 1U);
     EXPECT_EQ(ColoursOf(yard), (std::vector<std::string_view>{"glass"}));
@@ -389,7 +390,7 @@ TEST(FacadeShapes, LeavesAShopWindowUnder1MetreEitherWayPlain) {
 // ---- Balcony
 
 TEST(FacadeShapes, PutsASlabAndARailingInFrontOfATallWindow) {
-    const std::vector<WallFace> faces = Faces("Balcony", Upper());
+    const std::vector<ShapeFace> faces = Faces("Balcony", Upper());
     EXPECT_EQ(ColoursOf(faces),
               (std::vector<std::string_view>{"concrete", "white_frame", "glass", "railing"}));
     // The window reaches from 0.1 m above the floor to where a `Window` ends.
@@ -400,12 +401,13 @@ TEST(FacadeShapes, PutsASlabAndARailingInFrontOfATallWindow) {
     ExpectSolid(faces, "railing", 2.94, 3.0, 4.92, 5.85, 0.0, 1.44);
     EXPECT_EQ(faces.size(), 1U + 4U + (5U * 4U));
     // At most 3.2 m wide.
-    const std::vector<WallFace> wide = Faces("Balcony", Upper(5.0));
+    const std::vector<ShapeFace> wide = Faces("Balcony", Upper(5.0));
     ExpectSolid(wide, "concrete", 0.9, 4.1, 4.6, 4.8, 0.0, 1.5);
 }
 
 TEST(FacadeShapes, GivesASimplerBalconyOneBoxInsteadOfSlabAndRailing) {
-    const std::vector<WallFace> faces = Faces("Balcony", Upper(), Settings(LevelOfDetail::Simpler));
+    const std::vector<ShapeFace> faces =
+        Faces("Balcony", Upper(), Settings(LevelOfDetail::Simpler));
     EXPECT_EQ(ColoursOf(faces), (std::vector<std::string_view>{"white_frame", "glass", "railing"}));
     ExpectSolid(faces, "railing", 0.0, 3.0, 4.6, 5.85, 0.0, 1.5);
     EXPECT_EQ(faces.size(), 2U + 5U);
@@ -413,7 +415,7 @@ TEST(FacadeShapes, GivesASimplerBalconyOneBoxInsteadOfSlabAndRailing) {
 
 TEST(FacadeShapes, MakesABalconyInTheGroundFloorOnlyItsWindow) {
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
-        const std::vector<WallFace> faces = Faces("Balcony", Ground(), Settings(detail));
+        const std::vector<ShapeFace> faces = Faces("Balcony", Ground(), Settings(detail));
         EXPECT_TRUE(Fronts(faces, "railing").empty());
         EXPECT_TRUE(Fronts(faces, "concrete").empty());
         ASSERT_FALSE(Fronts(faces, "white_frame").empty());
@@ -432,9 +434,9 @@ TEST(FacadeShapes, MakesABalconyOnlyItsWindowWhenItsRailingWouldReachAboveThePie
                           .mStorey = 2};
     };
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
-        const std::vector<WallFace> fits = Faces("Balcony", piece(5.551), Settings(detail));
+        const std::vector<ShapeFace> fits = Faces("Balcony", piece(5.551), Settings(detail));
         EXPECT_FALSE(Fronts(fits, "railing").empty());
-        const std::vector<WallFace> above = Faces("Balcony", piece(5.549), Settings(detail));
+        const std::vector<ShapeFace> above = Faces("Balcony", piece(5.549), Settings(detail));
         EXPECT_TRUE(Fronts(above, "railing").empty());
         EXPECT_TRUE(Fronts(above, "concrete").empty());
         EXPECT_FALSE(Fronts(above, "glass").empty());
@@ -453,7 +455,7 @@ TEST(FacadeShapes, LeavesABalconyPlainWhenItsWindowDoesNotFit) {
 TEST(FacadeShapes, MakesACorniceABoxThatSticksOutAsFarAsItIsHighAtMost60Centimetres) {
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
         const ShapePiece low{.mLeftM = 2.0, .mRightM = 9.0, .mBottomM = 15.0, .mTopM = 15.45};
-        const std::vector<WallFace> faces = Faces("Cornice", low, Settings(detail));
+        const std::vector<ShapeFace> faces = Faces("Cornice", low, Settings(detail));
         EXPECT_EQ(faces.size(), 5U);
         ExpectSolid(faces, "light_trim", 2.0, 9.0, 15.0, 15.45, 0.0, 0.45);
         const ShapePiece high{.mLeftM = 2.0, .mRightM = 9.0, .mBottomM = 15.0, .mTopM = 16.0};
@@ -465,7 +467,7 @@ TEST(FacadeShapes, MakesACorniceABoxThatSticksOutAsFarAsItIsHighAtMost60Centimet
 TEST(FacadeShapes, MakesABandABoxThatSticksOut14Centimetres) {
     for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
         const ShapePiece piece{.mLeftM = 2.0, .mRightM = 9.0, .mBottomM = 4.8, .mTopM = 5.1};
-        const std::vector<WallFace> faces = Faces("Band", piece, Settings(detail));
+        const std::vector<ShapeFace> faces = Faces("Band", piece, Settings(detail));
         EXPECT_EQ(faces.size(), 5U);
         ExpectSolid(faces, "light_trim", 2.0, 9.0, 4.8, 5.1, 0.0, 0.14);
     }
@@ -499,7 +501,7 @@ TEST(FacadeShapes, KeepsEveryShapeInsideItsPieceButTheSlabOfABalcony) {
           "Balcony", "Cornice", "Band"}) {
         for (const LevelOfDetail detail : {LevelOfDetail::Full, LevelOfDetail::Simpler}) {
             for (const ShapePiece& piece : {Upper(), Upper(0.9, 7.2), Ground(), Ground(1.2, 2.3)}) {
-                for (const WallFace& face : Faces(shape, piece, Settings(detail))) {
+                for (const ShapeFace& face : Faces(shape, piece, Settings(detail))) {
                     const Box box = BoxOf(face);
                     const bool below = face.mColour == ColourIndex("concrete") ||
                                        face.mColour == ColourIndex("railing");
@@ -541,7 +543,7 @@ TEST(FacadeShapes, DecidesEveryLimitAlikeWhereverThePieceLies) {
         std::string_view mColour;
         std::size_t mAtLimit = 0;
         std::size_t mPastLimit = 0;
-        std::function<std::vector<WallFace>(int i, double beyondM)> mFaces;
+        std::function<std::vector<ShapeFace>(int i, double beyondM)> mFaces;
     };
     const std::vector<Limit> limits = {
         {"a window 0.45 wide", "white_frame", 1, 0,

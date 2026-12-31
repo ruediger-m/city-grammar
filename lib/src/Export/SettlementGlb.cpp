@@ -82,6 +82,12 @@ public:
             AddBuilding(buildings[i], i + 1, firstDistrict);
         }
         AddObject("ground_01", mGround.mGround, 0);
+        if (mLayout.mRiver.has_value()) {
+            AddObject("river_01", mGround.mRiver, 0);
+        }
+        if (mLayout.mRailway.has_value()) {
+            AddObject("railway_01", mGround.mRailway, 0);
+        }
         AddObject("walls_01", mGround.mWalls, 0);
         AddTrees();
         return std::move(mScene);
@@ -101,6 +107,8 @@ private:
             use(building.mMesh);
         }
         use(mGround.mGround);
+        use(mGround.mRiver);
+        use(mGround.mRailway);
         use(mGround.mWalls);
         for (const PlacedTree& tree : mGround.mTrees) {
             use(mGround.mTreeModels.at(static_cast<std::size_t>(tree.mModel)));
