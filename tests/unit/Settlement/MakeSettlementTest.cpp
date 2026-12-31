@@ -7,6 +7,7 @@
 #include "fakes/RecordingLogSink.hpp"
 
 #include <CityGrammar/Executor.hpp>
+#include <CityGrammar/Export.hpp>
 #include <CityGrammar/Log.hpp>
 #include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
@@ -442,6 +443,90 @@ TEST(MakeSettlement, LogsOneInfoRecordForEachPhaseAndOneForTheSettlement) {
               std::string::npos)
         << info[2];
     EXPECT_EQ(steps, 10U);
+}
+
+// For each call k of the progress function in the steps of the second Phase, a run that sets the
+// flag in the k-th call comes back stopped, and goes on to no other step.
+TEST(MakeSettlement, StopsInEveryStepOfALaterPhase) {
+    ThreadPool pool(8);
+    constexpr std::size_t kCallsOfAPhase = 10;
+    for (std::size_t k = kCallsOfAPhase; k < 2 * kCallsOfAPhase; ++k) {
+        SCOPED_TRACE(std::format("stopped in call {}", k));
+        std::atomic<bool> stop = false;
+        std::size_t call = 0;
+        const auto stopping = [&](const Progress&) {
+            if (call == k) {
+                stop = true;
+            }
+            ++call;
+        };
+        const Result<Settlement> made =
+            MakeSettlement(TwoPhases(), BuiltInTexts(), &pool, nullptr, stopping, &stop);
+        ASSERT_FALSE(made.has_value());
+        EXPECT_EQ(made.error().mCode, ErrorCode::Stopped);
+        EXPECT_EQ(call, k + 1) << "no step goes on to the next once stopped";
+    }
+}
+
+// The built-in Rule Files, with that of `era` replaced by `text`, which comes last.
+std::vector<std::string_view> TextsWithLast(std::string_view era, std::string_view text) {
+    std::vector<std::string_view> texts;
+    for (const BuiltInRuleFile& file : CityGrammar::BuiltInRuleFiles()) {
+        if (file.mEra != era) {
+            texts.push_back(file.mText);
+        }
+    }
+    texts.push_back(text);
+    return texts;
+}
+
+TEST(MakeSettlement, SaysWhichRuleFileOfALaterPhaseHasAMistakeThatOnlyItsRulesShow) {
+    // The rule Lot of every District Kind of the Gründerzeit calls itself without end, which only
+    // Placement of the second Phase finds; what it was stays as a rule of another name.
+    std::string endless;
+    for (const BuiltInRuleFile& file : CityGrammar::BuiltInRuleFiles()) {
+        if (file.mEra == "Gründerzeit") {
+            endless = file.mText;
+        }
+    }
+    std::size_t replaced = 0;
+    for (const std::string_view rule : {"\nLot  = [", "\nLot   = ["}) {
+        for (std::size_t at = endless.find(rule); at != std::string::npos;
+             at = endless.find(rule, at + 1)) {
+            endless.replace(at, rule.size(), "\nLot = \"across { rest: Lot }\"\nWasLot = [");
+            ++replaced;
+        }
+    }
+    ASSERT_EQ(replaced, 3U);
+    ASSERT_TRUE(CityGrammar::Detail::ReadRuleFile(endless).has_value());
+    const std::vector<std::string_view> texts = TextsWithLast("Gründerzeit", endless);
+
+    const Result<Settlement> made = MakeSettlement(TwoPhases(), texts, nullptr, nullptr);
+    ASSERT_FALSE(made.has_value());
+    EXPECT_EQ(made.error().mCode, ErrorCode::RuleFileInvalid);
+    EXPECT_TRUE(made.error().mKeyPath.ends_with(".placement.Lot")) << made.error().mKeyPath;
+    EXPECT_EQ(made.error().mRuleFile, texts.size() - 1);
+}
+
+// Each Phase says on its own whether its Rule File is the one that ships: a changed one of the
+// Gründerzeit marks the second Phase only.
+TEST(MakeSettlement, KeepsForEachPhaseWhetherItsRuleFileIsTheOneThatShips) {
+    std::string changed;
+    for (const BuiltInRuleFile& file : CityGrammar::BuiltInRuleFiles()) {
+        if (file.mEra == "Gründerzeit") {
+            changed = std::string(file.mText) + "\n# changed\n";
+        }
+    }
+    const Result<Settlement> made =
+        MakeSettlement(TwoPhases(), TextsWithLast("Gründerzeit", changed), nullptr, nullptr);
+    ASSERT_TRUE(made.has_value()) << made.error().mMessage;
+    const std::vector<CityGrammar::OriginValue> values = CityGrammar::OriginValuesOf(*made);
+    const auto valueOf = [&values](std::string_view name) -> std::optional<std::string> {
+        const auto found = std::ranges::find(values, name, &CityGrammar::OriginValue::mName);
+        return found == values.end() ? std::nullopt : std::optional(found->mValue);
+    };
+    EXPECT_EQ(valueOf("Phase 1 Rule File"), std::nullopt);
+    EXPECT_EQ(valueOf("Phase 2 Rule File"), std::optional<std::string>("changed"));
 }
 
 // The mistake that MakeSettlement returns for `settings` with the built-in Rule Files, or
