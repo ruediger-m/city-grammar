@@ -92,18 +92,20 @@ jobs:
           echo "$folder" >> "$GITHUB_PATH"
 
       # Each push to main saves a new cache, and the latest one is taken here.
+      # Without `commit`, linux would also take the cache of linux-sanitizers, whose name begins the same.
       - &restore-compiled
         uses: actions/cache/restore@v6
         with:
           path: .ccache
-          key: ccache-${{ env.PRESET }}-${{ github.sha }}
-          restore-keys: ccache-${{ env.PRESET }}-
+          key: ccache-${{ env.PRESET }}-commit-${{ github.sha }}
+          restore-keys: ccache-${{ env.PRESET }}-commit-
 
       - &build-linux
         name: Configure and build
         env:
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
+          ccache --zero-stats
           cmake --preset "$PRESET"
           cmake --build --preset "$PRESET"
 
@@ -115,11 +117,11 @@ jobs:
           ccache --show-stats
 
       - &save-compiled
-        if: github.event_name == 'push' && env.PART == '1'
+        if: env.PART == '1' # Temporary: also for this pull request, to measure a full cache
         uses: actions/cache/save@v6
         with:
           path: .ccache
-          key: ccache-${{ env.PRESET }}-${{ github.sha }}
+          key: ccache-${{ env.PRESET }}-commit-${{ github.sha }}
 
       # Every PARTS-th test from number PART on, so the parts together run each test once. Eight at a
       # time are as fast as all at once on these machines with four cores, and no test waits so long
@@ -223,6 +225,7 @@ jobs:
       # cl.exe that is ccache, one file at a time, which is all that ccache can take.
       - name: Configure and build
         run: |
+          ccache --zero-stats
           folder=$(cygpath -m "$RUNNER_TEMP/ccache/cl")
           cmake --preset "$PRESET" "-DCMAKE_VS_GLOBALS=CLToolExe=cl.exe;CLToolPath=$folder;TrackFileAccess=false;UseMultiToolTask=true;EnforceProcessCountAcrossBuilds=true"
           cmake --build --preset "$PRESET" --parallel
