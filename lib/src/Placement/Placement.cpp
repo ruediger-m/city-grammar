@@ -1953,12 +1953,8 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     }
 
     // A Lot cut by draws is built on along its street front, which at the slanted end of a Block
-    // can be much narrower than its frame (#299). Other Lots keep their whole frame: the street
-    // front that their Districts lay out counts on the buildings that frame gives.
-    const std::pair<double, double> frontAcrossM =
-        theLot.mDraw.has_value() && !front.mCorner.has_value() && !front.mWholeBlock
-            ? FrontAcrossM(outline, *frame, front.mFront)
-            : std::pair{frame->mLeftM, frame->mRightM};
+    // can be much narrower than its frame (#299).
+    const std::pair<double, double> frontAcrossM = RulesAcrossM(theLot, front);
     const Place place = PlaceOfLot(layout, lot, settings.mPhase);
     FactValues facts = LotsFactsOfLot(layout, lot, frame, settings.mPhaseFacts, settings.mCentre);
     facts.Set("lot.width", frontAcrossM.second - frontAcrossM.first);

@@ -275,12 +275,12 @@ JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const Rings
 ///   and then beyond, down to their depth, where the side beside them on the front gets no Lots or
 ///   the front ends.
 /// - Once the Lots of a Block are cut, and before its leftover is joined or left green, a Lot too
-///   shallow for a house is taken out: one less than 15.5 m deep at the middle of its street front
-///   (FrontAcrossM), where Placement puts its house, along `back` of the frame that Placement finds
-///   for it (FrontOfLot). That is the shallowest house of the village edge, 3.5 m behind the
-///   street, 9 m deep and 3 m in front of the back (#299). The land of each, in Lot order, is
-///   joined to a Lot of the Block that stays (JoinLeftover), but only to one that isn't too
-///   shallow then, and is left over where none takes it. The leftover then joins only Lots that
+///   shallow for a house is taken out: one less than 15.5 m deep at the middle of where its rules
+///   cut it (RulesAcrossM), where Placement puts its house, along `back` of the frame that
+///   Placement finds for it (FrontOfLot). That is the shallowest house of the village edge, 3.5 m
+///   behind the street, 9 m deep and 3 m in front of the back (#299). The land of each, in Lot
+///   order, is joined to a Lot of the Block that stays (JoinLeftover), but only to one that isn't
+///   too shallow then, and is left over where none takes it. The leftover then joins only Lots that
 ///   aren't too shallow afterwards either. A Lot whose partner is taken out is cut for a single
 ///   house and is a Pair by itself.
 /// - With `small_apartment_building`, the first draw of two sides of the District gives a small

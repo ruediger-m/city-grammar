@@ -55,7 +55,6 @@ using CityGrammar::Detail::DrawValues;
 using CityGrammar::Detail::DropNarrowSingleHouses;
 using CityGrammar::Detail::FindDefect;
 using CityGrammar::Detail::Footprint;
-using CityGrammar::Detail::FrontAcrossM;
 using CityGrammar::Detail::FrontOfLot;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GuToMetres;
@@ -77,6 +76,7 @@ using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RollDraws;
 using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::RulesAcrossM;
 using CityGrammar::Detail::ScaleDraws;
 using CityGrammar::Detail::ShortenDraws;
 using CityGrammar::Detail::SideDraw;
@@ -562,9 +562,8 @@ double DepthAtFrontMiddleM(const Layout& layout, const Lot& lot, const Rings& re
         ADD_FAILURE() << "a Lot without a frame";
         return 0.0;
     }
-    const Ring& outline = lot.mArea.front();
-    const auto [leftM, rightM] = FrontAcrossM(outline, *front.mFrame, front.mFront);
-    return DepthAtM(*front.mFrame, outline, (leftM + rightM) / 2.0);
+    const auto [leftM, rightM] = RulesAcrossM(lot, front);
+    return DepthAtM(*front.mFrame, lot.mArea.front(), (leftM + rightM) / 2.0);
 }
 
 // The shallowest house of the village edge: 3.5 m behind the street, 9 m deep, and 3 m behind it.

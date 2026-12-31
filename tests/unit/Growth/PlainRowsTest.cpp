@@ -867,10 +867,10 @@ std::size_t LotsWithoutAHouse(const Layout& layout) {
 } // namespace
 
 // On two of these pieces, the garages of two neighbouring Lots stand back to back along the line
-// the Lots share, at a slant to the grid, and once overlapped. At most 5.5 % of the Lots stay
+// the Lots share, at a slant to the grid, and once overlapped. At most 4.7 % of the Lots stay
 // without a house. Before #299, 4,621 of 28,674 did, 16.1 %, at slanted ends of Blocks: Lots too
 // shallow for a house, and Lots much wider behind than at the street, whose buildings stood in the
-// middle of the whole width. Now 1,253 of 25,389 do, 4.9 %.
+// middle of the whole width. Now 1,067 of 25,384 do, 4.2 %.
 TEST(PlainRows, HasNoLayoutMistakeOnRandomPiecesOf2HectaresAndMore) {
     const RuleFile& file = StreetPieces::FileOf(StreetPieces::kContemporary);
     std::size_t pieces = 0;
@@ -920,7 +920,7 @@ TEST(PlainRows, HasNoLayoutMistakeOnRandomPiecesOf2HectaresAndMore) {
                 static_cast<double>(smallApartmentBuildings) / static_cast<double>(pieces),
                 withMistakes);
     EXPECT_GT(pieces, kRandomPieces / 2);
-    EXPECT_LE(lotsWithoutHouse * 1'000, lots * 55);
+    EXPECT_LE(lotsWithoutHouse * 1'000, lots * 47);
 }
 
 // The Blocks of a rectangle with streets all round are rectangles too, so every Lot of a row is

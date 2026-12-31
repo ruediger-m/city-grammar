@@ -163,4 +163,13 @@ struct LotFront {
 /// churchyard on the green. Precondition: `lot` has an area.
 [[nodiscard]] LotFront FrontOfLot(const Lot& lot, const Block& block, std::span<const Ring> reach);
 
+/// Where the rules of `lot`, whose front is `front` (FrontOfLot), cut it along `across`, in metres,
+/// and so where its building stands in the middle and how wide `lot.width` is: on a Lot cut by
+/// Draws that is neither a corner Lot nor a whole Block, its street front (FrontAcrossM), and on
+/// any other Lot the whole frame (LotFrame::mLeftM, LotFrame::mRightM). The Lots step measures a
+/// Lot's depth for a house at the same place as Placement builds it (#299). Precondition:
+/// `front.mFrame` has a value, and `lot` has an area.
+[[nodiscard]] std::pair<double, double> RulesAcrossM(const Lot& lot,
+                                                     const LotFront& front) noexcept;
+
 } // namespace CityGrammar::Detail

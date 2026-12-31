@@ -2012,17 +2012,17 @@ private:
     }
 
     // Whether `lot`, a Lot of the Block cut by draws, is too shallow for a house: less than
-    // kLeastHouseDepthM deep at the middle of its street front (FrontAcrossM), where Placement puts
-    // its house, in the frame that Placement finds for it (FrontOfLot). A Lot without a frame
-    // isn't.
+    // kLeastHouseDepthM deep at the middle of where its rules cut it (RulesAcrossM), where
+    // Placement puts its house, in the frame that Placement finds for it (FrontOfLot). A Lot
+    // without a frame isn't.
     [[nodiscard]] bool TooShallowForAHouse(const Lot& lot) const {
         const LotFront front = FrontOfLot(lot, mBlock, mReach);
         if (!front.mFrame.has_value()) {
             return false;
         }
-        const Ring& outline = lot.mArea.front();
-        const auto [leftM, rightM] = FrontAcrossM(outline, *front.mFrame, front.mFront);
-        return DepthAtM(*front.mFrame, outline, (leftM + rightM) / 2.0) < kLeastHouseDepthM;
+        const auto [leftM, rightM] = RulesAcrossM(lot, front);
+        return DepthAtM(*front.mFrame, lot.mArea.front(), (leftM + rightM) / 2.0) <
+               kLeastHouseDepthM;
     }
 
     // For JoinLeftover on the areas of `lots`, the Block's Lots cut by draws: whether Lot `lot`

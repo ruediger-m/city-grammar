@@ -380,4 +380,16 @@ LotFront FrontOfLot(const Lot& lot, const Block& block, std::span<const Ring> re
     return front;
 }
 
+std::pair<double, double> RulesAcrossM(const Lot& lot, const LotFront& front) noexcept {
+    CITY_GRAMMAR_ASSERT(front.mFrame.has_value(), "the Lot has a frame");
+    CITY_GRAMMAR_ASSERT(!lot.mArea.empty(), "the Lot has an area");
+    const LotFrame& frame = *front.mFrame;
+    // Other Lots keep their whole frame: the street front that their Districts lay out counts on
+    // the buildings that frame gives.
+    if (!lot.mDraw.has_value() || front.mCorner.has_value() || front.mWholeBlock) {
+        return {frame.mLeftM, frame.mRightM};
+    }
+    return FrontAcrossM(lot.mArea.front(), frame, front.mFront);
+}
+
 } // namespace CityGrammar::Detail
