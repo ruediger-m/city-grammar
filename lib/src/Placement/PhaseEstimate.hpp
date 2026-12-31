@@ -1,0 +1,41 @@
+#pragma once
+
+#include "Layout/Layout.hpp"
+#include "Rules/RuleFile.hpp"
+
+#include <CityGrammar/Executor.hpp>
+#include <CityGrammar/Log.hpp>
+#include <CityGrammar/SettlementSettings.hpp>
+
+#include <cstdint>
+#include <span>
+
+// How many Main Buildings a Phase after the first will hold, worked out from its Blocks and
+// Amenities without Lots, so that Growth can hit the number it asks for (Growth/LaterPhase.hpp).
+
+namespace CityGrammar::Detail {
+
+/// The least area of a Block without an Amenity that counts in the estimate, in square metres.
+inline constexpr double kLeastEstimatedBlockSquareM = 900.0;
+
+/// The Main Buildings that Phase `phase` of `layout` will hold, about, after it adds the Blocks of
+/// the Phase's Districts (AddBlocks), in their order, and its Amenities (AddPhaseAmenities) to
+/// `layout`. The sum of:
+/// - one for each Amenity of the Phase that has a Main Building: church, school, town hall, court,
+///   market hall and kindergarten, each Block of them that isn't part of another
+///   (Block::mPartOf);
+/// - for each Block of the Phase without an Amenity of at least kLeastEstimatedBlockSquareM, by
+///   the District Kind of its District: the length of the edges of its outer ring whose middles
+///   lie on the land of the streets (StreetReach) times `main_buildings_per_100_m` / 100, or its
+///   area times `main_buildings_per_hectare` / 10000.
+/// It never looks at Lots. A District Kind that the Rule Files lack, or that doesn't say how many
+/// Main Buildings fit, counts nothing. `executor` isn't used: the steps it calls run on the calling
+/// thread. When Clipper2 fails, which on the grid is our bug, they log an error under
+/// `LogSource::Settlement` to `logSink`, if there is one, and the Blocks count no street front.
+/// Matches PhaseEstimate (Growth/LaterPhase.hpp). Preconditions: as for AddPhaseAmenities.
+[[nodiscard]] double EstimatePhaseMainBuildings(Layout& layout, std::uint32_t phase,
+                                                std::span<const RuleFile> files,
+                                                const SettlementSettings& settings,
+                                                Executor* executor, LogSink* logSink);
+
+} // namespace CityGrammar::Detail
