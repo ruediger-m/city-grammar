@@ -229,25 +229,6 @@ Result<Source> ReadSource(const GenerateOptions& options) {
     return source;
 }
 
-/// The place in the list of Rule Files that MakeSettlement names a Rule File with a mistake by, at
-/// the start of `message`, such as "Rule File 0: ", taken out of it. None, and `message` stays as
-/// it is, when it starts otherwise.
-std::optional<std::size_t> TakePlaceOfRuleFile(std::string& message) {
-    constexpr std::string_view kStart = "Rule File ";
-    if (!message.starts_with(kStart)) {
-        return std::nullopt;
-    }
-    std::size_t place = 0;
-    const char* const first = message.data() + kStart.size();
-    const char* const last = message.data() + message.size();
-    const auto [end, error] = std::from_chars(first, last, place);
-    if (error != std::errc{} || std::string_view(end, last).substr(0, 2) != ": ") {
-        return std::nullopt;
-    }
-    message.erase(0, static_cast<std::size_t>(end - message.data()) + 2);
-    return place;
-}
-
 /// Prints `error` on stderr, with the file, line and column it is at, or its key path, and
 /// returns the exit code 1. A mistake in a Rule File or a Settlement File names the file by the
 /// path that `options` give it, and one in a Rule File of the Settlement File names its Era.
@@ -260,24 +241,23 @@ int PrintGenerateError(const Error& error, const GenerateOptions& options,
     if (error.mCode != ErrorCode::RuleFileInvalid) {
         return PrintError(error);
     }
-    Error named = error;
-    const std::optional<std::size_t> place = TakePlaceOfRuleFile(named.mMessage);
-    if (!place) {
+    if (!error.mRuleFile) {
         // CheckRuleFile's mistake in the --rules file, which --save checks first.
         return PrintError(error, PlaceInFile(options.mRules, error));
     }
-    if (*place >= ruleFiles.size()) {
-        // A built-in Rule File, which only a bug can give a mistake: it keeps its name.
-        return PrintError(error);
+    const std::uint32_t place = *error.mRuleFile;
+    if (place >= ruleFiles.size()) {
+        // A built-in Rule File, which only a bug can give a mistake: it is named by its place.
+        return PrintError(error, std::format("{}Rule File {}: ", KeyPathOf(error), place));
     }
     if (options.mOpen.empty()) {
-        return PrintError(named, PlaceInFile(options.mRules, named));
+        return PrintError(error, PlaceInFile(options.mRules, error));
     }
     const std::string where = std::format(
         "{}: the Rule File of the Era \"{}\" in it, at line {}, column {}, counted "
         "within that Rule File: {}",
-        options.mOpen, ruleFiles[*place].mEra, named.mLine, named.mColumn, KeyPathOf(named));
-    return PrintError(named, where);
+        options.mOpen, ruleFiles[place].mEra, error.mLine, error.mColumn, KeyPathOf(error));
+    return PrintError(error, where);
 }
 
 } // namespace

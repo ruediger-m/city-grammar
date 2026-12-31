@@ -534,8 +534,8 @@ TEST(HostQuestions, SaysWhichTextHasAMistakeWithItsLineColumnAndKeyPath) {
     ASSERT_FALSE(contents.has_value());
     for (const CityGrammar::Error& error : {building.error(), district.error()}) {
         EXPECT_EQ(error.mCode, ErrorCode::RuleFileInvalid);
-        EXPECT_TRUE(error.mMessage.starts_with("Rule File " + std::to_string(file) + ": "))
-            << error.mMessage;
+        EXPECT_EQ(error.mRuleFile, file);
+        EXPECT_EQ(error.mMessage, contents.error().mMessage);
         EXPECT_EQ(error.mKeyPath, contents.error().mKeyPath);
         EXPECT_EQ(error.mLine, contents.error().mLine);
         EXPECT_EQ(error.mColumn, contents.error().mColumn);

@@ -125,8 +125,8 @@ struct AboutDistrict {
 /// Returns ErrorCode::OutOfRange when `building` names no building of `settlement`, such as one
 /// that a host asks about late, after the Settlement it clicked was replaced. Returns the error of
 /// the first text with a mistake, ErrorCode::RuleFileInvalid with its line, column and key path,
-/// and a message that names the text by its place in `ruleFiles`, counted from 0. Preconditions:
-/// `settlement` was not moved from, and the texts stay valid until it returns.
+/// and the text's place in `ruleFiles` as Error::mRuleFile. Preconditions: `settlement` was not
+/// moved from, and the texts stay valid until it returns.
 [[nodiscard]] Result<AboutBuilding>
 DescribeBuilding(const Settlement& settlement, std::uint32_t building,
                  std::span<const std::string_view> ruleFiles) noexcept;
