@@ -373,14 +373,18 @@ TEST(GrowLaterPhase, OneThreadAndSeveralGrowTheSameLayout) {
     }
 }
 
-TEST(GrowLaterPhase, ADistrictKindWithoutAMainStreetIsOutOfRangeAndLeavesTheLayoutAsItWas) {
+namespace {
+
+// Grows a Phase of 900 onto the grown town with the built-in Rule Files, `from` replaced by `to`
+// in them, and checks that GrowLaterPhase returns ErrorCode::OutOfRange, with a message that says
+// `says`, and leaves the Layout as it was.
+void ExpectOutOfRange(std::string_view from, std::string_view to, std::string_view says) {
     std::vector<std::string> texts = Texts();
-    const std::string mainStreet = "main_street = 24, block_length = \"tenement_block\"";
     bool changed = false;
     for (std::string& text : texts) {
-        const std::size_t at = text.find(mainStreet);
+        const std::size_t at = text.find(from);
         if (at != std::string::npos) {
-            text.replace(at, mainStreet.size(), "block_length = \"tenement_block\"");
+            text.replace(at, from.size(), to);
             changed = true;
         }
     }
@@ -396,5 +400,26 @@ TEST(GrowLaterPhase, ADistrictKindWithoutAMainStreetIsOutOfRangeAndLeavesTheLayo
         GrowLaterPhase(layout, phases->back(), files, settings, &EstimatePhaseMainBuildings);
     ASSERT_FALSE(choice.has_value());
     EXPECT_EQ(choice.error().mCode, CityGrammar::ErrorCode::OutOfRange);
+    EXPECT_NE(choice.error().mMessage.find(says), std::string::npos) << choice.error().mMessage;
     EXPECT_TRUE(layout == before);
+}
+
+} // namespace
+
+TEST(GrowLaterPhase, ADistrictKindWithoutAMainStreetIsOutOfRangeAndLeavesTheLayoutAsItWas) {
+    ExpectOutOfRange("main_street = 24, block_length = \"tenement_block\"",
+                     "block_length = \"tenement_block\"", "lack main_street");
+}
+
+TEST(GrowLaterPhase, AnotherStreetTechniqueIsOutOfRangeAndLeavesTheLayoutAsItWas) {
+    ExpectOutOfRange("technique = \"grids_between_main_streets\", main_street = 24, "
+                     "block_length = \"tenement_block\"",
+                     "technique = \"plain_rows\", main_street = 24, "
+                     "block_length = \"tenement_block\"",
+                     "lays out its streets as plain_rows");
+}
+
+TEST(GrowLaterPhase, ADistrictKindWithoutACountIsOutOfRangeAndLeavesTheLayoutAsItWas) {
+    ExpectOutOfRange("main_buildings_per_100_m = 4.3\n", "",
+                     "doesn't say how many Main Buildings fit");
 }
