@@ -8,7 +8,8 @@
 # generate-bad-phase, generate-plan-not-written, generate-plan-gone, generate-every-export,
 # generate-export-mistakes, generate-no-private-names, generate-save-open, generate-open-mistakes
 # and generate-save-no-folder; those of the command rules: rules and rules-unknown; those of the
-# command check: check-accepts and check-mistakes; and umlaut-paths. WORK_DIR is a folder for the
+# command check: check-accepts and check-mistakes; check-export-rejects, for the program that checks
+# the exports; and umlaut-paths. WORK_DIR is a folder for the
 # files the cases write; each case empties its own folder in it first. CHECK_EXPORT is the program
 # city-grammar-check-export, which checks a GLB file and the XML of a Map. RULES is the folder of
 # the Rule Files that ship, TEST_RULES that of the tests' own. CTest alone cannot tell stdout from
@@ -608,6 +609,22 @@ elseif(CASE STREQUAL "check-mistakes")
     )
     run_tool(check "${caseDir}/missing.toml")
     expect_mistake("check \"${caseDir}/missing.toml\"" "A file that can't be read is named.")
+elseif(CASE STREQUAL "check-export-rejects")
+    # city-grammar-check-export is a check of our own, so it has to reject a known mistake: a file
+    # that starts like a GLB file and like XML, but is neither.
+    set(broken "${caseDir}/broken")
+    write_text("${broken}" "glTF<map>")
+    foreach(kind glb xml)
+        execute_process(COMMAND "${CHECK_EXPORT}" ${kind} "${broken}" RESULT_VARIABLE checkResult
+                        ERROR_VARIABLE checkErr)
+        if(NOT checkResult STREQUAL "1")
+            fail("The check of ${kind} exits with 1 for a broken file, not ${checkResult}.")
+        endif()
+        expect_in("${checkErr}" "${broken}: " "The check of ${kind} names the broken file.")
+        if(checkErr MATCHES "can't be read")
+            fail("The check of ${kind} reads the broken file: ${checkErr}")
+        endif()
+    endforeach()
 elseif(CASE STREQUAL "umlaut-paths")
     set(folder "${caseDir}/Gründerzeit-Straße")
     file(MAKE_DIRECTORY "${folder}")

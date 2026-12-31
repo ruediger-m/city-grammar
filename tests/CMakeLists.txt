@@ -308,6 +308,7 @@ foreach(
     rules-unknown
     check-accepts
     check-mistakes
+    check-export-rejects
     umlaut-paths
 )
     add_test(
