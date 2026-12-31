@@ -12,6 +12,7 @@
 #include "Layout/Passages.hpp"
 
 #include <CityGrammar/Result.hpp>
+#include <CityGrammar/SettlementSettings.hpp>
 
 #include <algorithm>
 #include <array>
@@ -552,6 +553,23 @@ Result<void> CheckLineSettings(const std::optional<RiverSettings>& river,
     if (railway.has_value()) {
         return check(railway->mDistanceM, kLeastLineDistanceM, kMostLineDistanceM,
                      "railway.distance", "The distance of the railway");
+    }
+    return {};
+}
+
+Result<void> CheckLinesToMake(const SettlementSettings& settings) {
+    if (Result<void> checked = CheckLineSettings(settings.mRiver, settings.mRailway);
+        !checked.has_value()) {
+        return checked;
+    }
+    if (settings.mRiver.has_value() || settings.mRailway.has_value()) {
+        const bool river = settings.mRiver.has_value();
+        return Unexpected(Error{
+            .mCode = ErrorCode::OutOfRange,
+            .mMessage = std::format("The settings have a {}, but a Settlement with a river or a "
+                                    "railway can't be made yet",
+                                    river ? "river" : "railway"),
+            .mKeyPath = river ? "river" : "railway"});
     }
     return {};
 }

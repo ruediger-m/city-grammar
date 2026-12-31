@@ -196,6 +196,12 @@ struct RiverAndRailway {
 [[nodiscard]] Result<void> CheckLineSettings(const std::optional<RiverSettings>& river,
                                              const std::optional<RailwaySettings>& railway);
 
+/// Checks the river and the railway of `settings` before a Settlement is made: returns the mistake
+/// of CheckLineSettings, else, as long as Growth can't build around them, ErrorCode::OutOfRange for
+/// a Settlement with a river or a railway, with the key path `river`, or `railway` when it has no
+/// river.
+[[nodiscard]] Result<void> CheckLinesToMake(const SettlementSettings& settings);
+
 /// Works out the course of the river and the railway of `input`, each if it is there:
 /// - The side: the river's middle lies in the direction of its side, or one picked by chance,
 ///   turned by chance by up to kRiverTurnTangent. The railway's side is the given one, else the
