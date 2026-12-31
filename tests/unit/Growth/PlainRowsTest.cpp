@@ -866,9 +866,10 @@ std::size_t LotsWithoutAHouse(const Layout& layout) {
 
 } // namespace
 
-// The ticket asks that CheckLayout find no mistake here. The test also reports the other numbers
-// that the ticket asks for, without checking them. On two of the pieces, the garages of two
-// neighbouring Lots stand back to back along the line the Lots share, at a slant to the grid.
+// On two of these pieces, the garages of two neighbouring Lots stand back to back along the line
+// the Lots share, at a slant to the grid, and once overlapped. The test also reports how many Lots
+// stay without a house, without checking it: the Blocks of random pieces have every shape, and
+// only on the rectangle below is 1 in 100 asked for.
 TEST(PlainRows, HasNoLayoutMistakeOnRandomPiecesOf2HectaresAndMore) {
     const RuleFile& file = StreetPieces::FileOf(StreetPieces::kContemporary);
     std::size_t pieces = 0;
@@ -922,9 +923,9 @@ TEST(PlainRows, HasNoLayoutMistakeOnRandomPiecesOf2HectaresAndMore) {
 
 // The Blocks of a rectangle with streets all round are rectangles too, so every Lot of a row is
 // large enough for its house. Before Lots faced the street they were cut for (#285), the Lot at
-// each end of a row took the side street as its front, where it was about 25 m wide and only 9 to
-// 19 m deep: wider than 24 m asked for a small apartment building, which needs 20 m, and 802 of
-// these 6,035 Lots stayed without a house.
+// each end of a row took the side street as its front. There it was about 25 m wide and only 9 to
+// 19 m deep. A Lot wider than 24 m asks for a small apartment building, which needs 20 m of depth,
+// so 802 of these 6,035 Lots stayed without a house.
 TEST(PlainRows, LeavesAtMost1In100LotsOfARectangleWithoutAHouse) {
     const RuleFile& file = StreetPieces::FileOf(StreetPieces::kContemporary);
     const StreetPiece piece = Rectangle(420.0, 240.0);
