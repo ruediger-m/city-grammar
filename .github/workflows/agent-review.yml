@@ -266,6 +266,9 @@ jobs:
         # Runs when the time ran out, and whenever else the run broke with work that is not pushed.
         # `cancelled()` covers the job's own limit and a run that somebody cancels. It holds no
         # token, because git can run filters that the agent set up. Nothing here runs a hook.
+        # agent-implement.yml has the same step, so change both. It is no action or script of
+        # its own, because that would come from the checkout: the agent can have changed it, or a
+        # pull request can be older than it.
         id: save
         if: (failure() || cancelled()) && steps.agent.outcome != 'skipped' && steps.push.outcome != 'success'
         env:
@@ -292,22 +295,29 @@ jobs:
           git add --all --ignore-errors || echo "::warning::Some files could not be saved."
           tree=$(git write-tree)
 
-          # The agent may stand on an older commit, or beside the branch. Keep both.
-          parents=(-p "$head")
-          git merge-base --is-ancestor "$branch" "$head" || parents+=(-p "$branch")
+          commit=$head
           if [ "$tree" != "$(git rev-parse 'HEAD^{tree}')" ]; then
-            commit=$(git commit-tree "$tree" "${parents[@]}" \
+            commit=$(git commit-tree "$tree" -p "$head" \
               -m "Unchecked: what the agent had not committed when its run ended" \
               -m "Saved by $RUN_URL. The commit hook did not run on it.")
             echo "unchecked=true" >> "$GITHUB_OUTPUT"
             git diff --stat HEAD "$commit"
-          elif git merge-base --is-ancestor "$branch" "$head"; then
-            commit=$head
-          elif git merge-base --is-ancestor "$head" "$branch"; then
+          fi
+
+          # The agent may stand on an older commit, or beside the branch. Then merge the two, so
+          # that the changes of both are in the files. Where they conflict, the files get conflict
+          # markers. merge-tree ends with 1 then, and with more when it could not merge at all.
+          if git merge-base --is-ancestor "$commit" "$branch"; then
             commit=$branch
-          else
-            commit=$(git commit-tree "$tree" "${parents[@]}" \
-              -m "Keep the commits beside the branch, too" -m "Saved by $RUN_URL.")
+          elif ! git merge-base --is-ancestor "$branch" "$commit"; then
+            merged=$(git merge-tree --write-tree --allow-unrelated-histories --name-only --no-messages \
+              "$branch" "$commit") || [ $? -eq 1 ]
+            conflicts=$(tail -n +2 <<< "$merged")
+            commit=$(git commit-tree "$(head -n 1 <<< "$merged")" -p "$branch" -p "$commit" \
+              -m "Unchecked: merge what the agent left beside the branch" \
+              -m "Saved by $RUN_URL. The commit hook did not run on it." \
+              -m "Files with conflicts: ${conflicts:-none}")
+            echo "unchecked=true" >> "$GITHUB_OUTPUT"
           fi
 
           if [ "$commit" = "$BASE" ]; then
@@ -392,7 +402,7 @@ jobs:
               if [ "$SAVED" = "success" ]; then
                 echo "The run's fixes so far are on the branch \`$FALLBACK_BRANCH\`, and not on this pull request."
                 if [ "$UNCHECKED" = "true" ]; then
-                  echo "The last commit there is what the agent had not committed yet, so it has not passed the checks."
+                  echo "The last commit there is made of what the agent left behind. It has not passed the checks, and may have conflict markers in it."
                 fi
                 echo "To keep them, look through them and merge that branch into \`$BRANCH\`. Then add \`agent:review\` again. To do without them, only add the label."
               elif [ "$SAVE" = "failure" ] || [ -n "$SAVED_COMMIT" ]; then
