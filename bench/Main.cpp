@@ -45,7 +45,9 @@ bool AsksForAnotherFormat(int argc, char** argv) {
 
 int Run(int argc, char** argv) {
     if (!kWhyTimesMeanNothing.empty()) {
-        std::cout << "This is " << kWhyTimesMeanNothing
+        // On the error stream, before the context that Google Benchmark writes there, so that it is
+        // the first line, and the output stays valid JSON with --benchmark_format=json.
+        std::cerr << "This is " << kWhyTimesMeanNothing
                   << ", so its times mean nothing. Measure with the preset linux or "
                      "windows-release.\n"
                   << std::flush;
