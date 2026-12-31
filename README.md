@@ -21,8 +21,10 @@ This configures, builds and runs all tests. On Linux the preset is `linux`.
 The command-line tool is then `out/build/windows/cli/Debug/city-grammar.exe` (on Linux, `out/build/linux/cli/city-grammar`). It makes a village of 150 Main Buildings and draws its Plan with
 
 ```
-city-grammar generate --era Pre-industrial --main-buildings 150 --seed 1 --plan village.png
+city-grammar generate --era Pre-industrial --main-buildings 150 --seed 1 --png village.png
 ```
+
+One run can write every export beside the others: `--png village.png` and `--svg village.svg` the Plan, `--map village.html` a Map to print, with a legend and a scale bar, and `--glb village.glb` the Settlement in 3D, for Blender or Godot. The option says what a file is, whatever its name ends in. `--style` colours the Plan and the Map `coloured`, the default, as a `black_plan` or `by_era`, and `--no-scale-bar` leaves the scale bar out of the Plan. The Map takes a `--title`, which is the kind of place, such as `Village`, without one, and a `--paper` from `A4` to `A0`, `A3` by default. `--detail simpler`, `walls_and_roofs` or `full` says how much each building of the GLB file shows. Each file holds the values that say how the Settlement was made, such as its seed, and never a path.
 
 `--phase "Pre-industrial:130:grown_town:small_town"` asks for an old town centre instead, with a District Kind and a Rank, `--rules <file>` uses a Rule File of your own, and `city-grammar generate --help` lists the rest. `--save town.citygrammar` keeps the Settlement in a Settlement File, with your Rule File in it, and `--open town.citygrammar` makes it again.
 

@@ -21,7 +21,7 @@ namespace CityGrammar::Cli {
 /// Writes `bytes` into the file at `path`, replacing what was there. It writes a file beside it
 /// first and then renames that, so that a failure leaves no half-written file, and an existing
 /// one stays as it was. Returns ErrorCode::FileWriteFailed with a message that names `option`,
-/// such as "--plan", and the path when the file can't be written.
+/// such as "--png", and the path when the file can't be written.
 [[nodiscard]] Result<void> WriteFile(const std::string& path, std::string_view option,
                                      std::string_view bytes);
 

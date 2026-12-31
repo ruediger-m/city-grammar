@@ -51,6 +51,7 @@ add_executable(
     unit/Export/Json.hpp
     unit/Export/ExampleMaps.hpp
     unit/Export/JsonTest.cpp
+    unit/Export/MakeMapTest.cpp
     unit/Export/MapTest.cpp
     unit/Export/SettlementGlbTest.cpp
     unit/Export/XmlTree.hpp
@@ -171,6 +172,7 @@ add_executable(
     unit/Settlement/ExampleSettlementsTest.cpp
     unit/Settlement/HostQuestionsTest.cpp
     unit/Settlement/HostSettlements.hpp
+    unit/Settlement/MakePlanTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/Settlement/SettlementList.hpp
     unit/Settlement/SettlementListTest.cpp
@@ -275,6 +277,15 @@ add_test(
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/check_glb.py" --self-test
 )
 
+# Checks a GLB file or the XML of a Map that the command-line tool wrote, for its tests below:
+# city-grammar-check-export <glb|xml> <file>.
+add_executable(
+    city-grammar-check-export tools/CheckExport.cpp unit/Export/GlbChecks.hpp unit/Export/Json.hpp
+        unit/Export/XmlTree.hpp
+)
+target_include_directories(city-grammar-check-export PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+city_grammar_compiler_settings(city-grammar-check-export)
+
 # The command-line tool, run as a program.
 foreach(
     case
@@ -288,7 +299,12 @@ foreach(
     generate-out-of-range
     generate-bad-phase
     generate-plan-not-written
-    generate-unknown-plan-ending
+    generate-plan-gone
+    generate-every-export
+    generate-export-mistakes
+    generate-export-over-input
+    generate-export-not-made
+    generate-no-private-names
     generate-save-open
     generate-open-mistakes
     generate-save-no-folder
@@ -296,6 +312,7 @@ foreach(
     rules-unknown
     check-accepts
     check-mistakes
+    check-export-rejects
     umlaut-paths
 )
     add_test(
@@ -303,6 +320,7 @@ foreach(
         COMMAND
             "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:city-grammar-cli> -DVERSION=${PROJECT_VERSION}
             -DCASE=${case} -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli
+            -DCHECK_EXPORT=$<TARGET_FILE:city-grammar-check-export>
             -DRULES=${PROJECT_SOURCE_DIR}/rules -DTEST_RULES=${CMAKE_CURRENT_SOURCE_DIR}/rules -P
             "${CMAKE_CURRENT_SOURCE_DIR}/cli/CheckTool.cmake"
     )

@@ -21,23 +21,17 @@ namespace CityGrammar::Detail {
             .mBlue = static_cast<std::uint8_t>(hex & 0xffU)};
 }
 
-/// How DrawLayout colours a Plan. It stays private until the spec decides what a host sees.
-enum class PlanStyle : std::uint8_t {
-    /// Every element of the Layout in a colour of its kind.
-    Coloured,
-    /// Only the buildings, black on white.
-    BlackPlan,
-    /// The land of the streets and the buildings, each building in the colour of its Era.
-    ByEra,
-};
+using CityGrammar::PlanStyle;
 
-/// What DrawLayout draws. It stays private until the spec decides what a host sees.
-struct DrawOptions {
-    /// How it colours the Plan.
-    PlanStyle mStyle = PlanStyle::Coloured;
-    /// Whether it adds a scale bar below the drawing, as AddScaleBar does.
-    bool mScaleBar = true;
-};
+/// What DrawLayout draws: the options of MakePlan.
+using DrawOptions = PlanOptions;
+
+/// Whether `style` is one of the values of PlanStyle, and not some other number cast to it, as a
+/// host may pass.
+[[nodiscard]] constexpr bool IsPlanStyle(PlanStyle style) noexcept {
+    return style == PlanStyle::Coloured || style == PlanStyle::BlackPlan ||
+           style == PlanStyle::ByEra;
+}
 
 /// The colours of the style PlanStyle::Coloured.
 struct ColouredColours {

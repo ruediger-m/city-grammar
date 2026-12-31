@@ -27,7 +27,9 @@ int RunTool(int argc, char** argv) {
 
     CityGrammar::Cli::GenerateOptions options;
     CLI::App* generate = app.add_subcommand(
-        "generate", "Makes a Settlement, prints a table of its Phases and writes its Plan.");
+        "generate", "Makes a Settlement, prints a table of its Phases and writes the files asked "
+                    "for: its Settlement File, its Plan, its Map and its GLB file. Any file name "
+                    "works: the option says what the file is.");
     CLI::Option* era = generate->add_option("--era", options.mEra,
                                             "The Era of the one Phase, such as Pre-industrial.");
     CLI::Option* mainBuildings =
@@ -51,8 +53,34 @@ int RunTool(int argc, char** argv) {
         "--borough", options.mBorough, "The Settlement is a Borough, a piece of a larger city.");
     CLI::Option* rules = generate->add_option(
         "--rules", options.mRules, "A Rule File in place of the built-in one for its Era.");
-    generate->add_option("--plan", options.mPlan,
-                         "Writes the Plan to this file, a .png or a .svg.");
+    CityGrammar::Cli::ExportOptions& exports = options.mExports;
+    generate->add_option("--svg", exports.mSvg,
+                         "Writes the Plan to this file as an SVG, such as town.svg, with the "
+                         "values that say how the Settlement was made in it.");
+    generate->add_option("--png", exports.mPng,
+                         "Writes the Plan to this file as a PNG, such as town.png, with the "
+                         "values that say how the Settlement was made in it.");
+    generate->add_option("--map", exports.mMap,
+                         "Writes the Map to this file, an HTML file to print, such as town.html.");
+    generate->add_option(
+        "--glb", exports.mGlb,
+        "Writes the Settlement in 3D to this file as a GLB file, such as town.glb.");
+    generate->add_option("--style", exports.mStyle,
+                         "The style of the Plan and of the Map: coloured, black_plan or by_era. "
+                         "Default: coloured.");
+    generate->add_flag("--no-scale-bar", exports.mNoScaleBar,
+                       "Leaves the scale bar out of --svg and --png. Default: with a scale bar.");
+    generate->add_option("--title", exports.mTitle,
+                         "The title of the Map. Default: the kind of place, such as Village or "
+                         "Borough.");
+    generate->add_option("--paper", exports.mPaper,
+                         "The paper of the Map, always landscape: A4, A3, A2, A1 or A0. Default: "
+                         "A3.");
+    generate->add_option("--detail", exports.mDetail,
+                         "How much each building of the GLB file shows: simpler, walls_and_roofs "
+                         "or full. Default: simpler.");
+    // Gone, and hidden from the help: the tool only says what took its place.
+    generate->add_option("--plan", exports.mPlan)->group("");
     generate->add_option("--save", options.mSave,
                          "Writes the Settlement File to this file, such as town.citygrammar, with "
                          "the --rules file in it unless it is the built-in one.");
