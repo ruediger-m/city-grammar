@@ -220,4 +220,77 @@ TEST(CutAtRiver, LeavesOutNeedlesAlongTheBank) {
     EXPECT_EQ(left->mStreets, streets);
 }
 
+// A tongue of the District along the Bank as wide as `widthM`, in metres, west of a river 300 m
+// east: whether any of it is left after the cut.
+bool TongueStays(double widthM) {
+    const RiverAndRailway lines = RiverEast(300.0);
+    EXPECT_TRUE(lines.mRiver.has_value());
+    if (!lines.mRiver.has_value()) {
+        return false;
+    }
+    const double half = widthM / 2.0;
+    const Rings outline = {{At(-200.0, -200.0), At(150.0, -200.0), At(150.0, -half),
+                            At(240.0, -half), At(240.0, half), At(150.0, half), At(150.0, 200.0),
+                            At(-200.0, 200.0)}};
+    const std::vector<Street> streets = {
+        {.mCentreLine = {At(-200.0, 100.0), At(100.0, 100.0)}, .mHalfWidthGu = MetresToGu(4.0)}};
+    const std::optional<BesideRiver> left =
+        CutAtRiver(*lines.mRiver, outline, streets, GridPoint{});
+    EXPECT_TRUE(left.has_value());
+    if (!left.has_value()) {
+        return false;
+    }
+    return std::ranges::any_of(left->mOutline, [](const Ring& ring) {
+        return std::ranges::any_of(
+            ring, [](const GridPoint& point) { return point.mEast > At(200.0, 0.0).mEast; });
+    });
+}
+
+// The edge of kBankSliverM: a tongue narrower than twice it goes, a wider one stays.
+TEST(CutAtRiver, KeepsATongueAlongTheBankOnlyWhenItIsTwiceKBankSliverMWide) {
+    EXPECT_FALSE(TongueStays((2.0 * CityGrammar::Detail::kBankSliverM) - 1.0));
+    EXPECT_TRUE(TongueStays((2.0 * CityGrammar::Detail::kBankSliverM) + 1.0));
+}
+
+// The piece of a street from `lengthM` metres before the land it keeps out of, running east into
+// the river 300 m east: whether a piece is left after the cut.
+bool StreetPieceStays(double lengthM) {
+    const RiverAndRailway lines = RiverEast(300.0);
+    EXPECT_TRUE(lines.mRiver.has_value());
+    if (!lines.mRiver.has_value()) {
+        return false;
+    }
+    const std::int64_t halfGu = MetresToGu(3.0);
+    // Where a street along the east axis first meets the land it keeps out of.
+    const Ring behind = CityGrammar::Detail::LandBehind(*lines.mRiver);
+    const std::optional<Rings> given =
+        Boolean(BooleanOperation::Union, lines.mRiver->mLand, std::span<const Ring>(&behind, 1));
+    EXPECT_TRUE(given.has_value());
+    const std::optional<Rings> keepOut = CityGrammar::Detail::OffsetRings(
+        given.value_or(Rings{}), halfGu + MetresToGu(CityGrammar::Detail::kStreetClearOfBankM),
+        CityGrammar::Detail::OffsetJoin::Mitre);
+    EXPECT_TRUE(keepOut.has_value());
+    const std::vector<Path> probe =
+        PathPieces({At(0.0, 0.0), At(1000.0, 0.0)}, keepOut.value_or(Rings{}), false);
+    EXPECT_FALSE(probe.empty());
+    if (probe.empty()) {
+        return false;
+    }
+    const GridPoint edge = probe.front().back();
+    const std::vector<Street> streets = {
+        {.mCentreLine = {{.mEast = edge.mEast - MetresToGu(lengthM), .mNorth = 0},
+                         {.mEast = edge.mEast + MetresToGu(100.0), .mNorth = 0}},
+         .mHalfWidthGu = halfGu}};
+    const std::optional<BesideRiver> left =
+        CutAtRiver(*lines.mRiver, {Square(100.0)}, streets, GridPoint{});
+    EXPECT_TRUE(left.has_value());
+    return left.has_value() && !left->mStreets.empty();
+}
+
+// The edge of kLeastStreetPieceM: a piece a little shorter goes, a little longer stays.
+TEST(CutAtRiver, LeavesOutStreetPiecesShorterThanKLeastStreetPieceM) {
+    EXPECT_FALSE(StreetPieceStays(CityGrammar::Detail::kLeastStreetPieceM - 0.1));
+    EXPECT_TRUE(StreetPieceStays(CityGrammar::Detail::kLeastStreetPieceM + 0.1));
+}
+
 } // namespace
