@@ -142,18 +142,20 @@ private:
 ///
 /// It reads the Rule Files and resolves the settings, then runs the steps on each Phase, oldest
 /// first. On the first Phase: Growth, which lays out its streets too and the land of the Amenities
-/// at its Centre, Blocks, Lots and Placement. Lots also gives the churchyard and the town hall
-/// their Lots, and the green and the rest of the market square their open land. Placement builds on
-/// every Lot, the church and the town hall too, and then plants the trees: orchards on the farms,
-/// and trees in the churchyard and on the green. On each later Phase: Growth, which lays out its
-/// Main Streets, its outline, its streets and its Districts, and takes as much land as the Main
-/// Buildings it asks for need; Blocks, which also gives its Amenities their Blocks and Lots and
-/// cuts off the corners of its Blocks; Lots; and Placement, which builds on every Lot, plants the
-/// trees and furnishes the squares, parks and cemeteries. No Phase changes what an older one made
-/// (ADR 0005). After each Phase it counts the Main Buildings that the Phase made, those of its
-/// Amenities among them. Each step runs its tasks on `executor`, or on the calling thread when it
-/// is null, and the number of threads never changes the Settlement (ADR 0001). The library starts
-/// no threads of its own (ADR 0002).
+/// at its Centre, Blocks, Lots and Placement. With a river, Growth lays it out too: the first Phase
+/// gives up the land of the river and what lies behind it, and grows larger in return, and an info
+/// record says so when the river had to move outwards, away from the Amenities at the Centre. Lots
+/// also gives the churchyard and the town hall their Lots, and the green and the rest of the market
+/// square their open land. Placement builds on every Lot, the church and the town hall too, and
+/// then plants the trees: orchards on the farms, and trees in the churchyard and on the green. On
+/// each later Phase: Growth, which lays out its Main Streets, its outline, its streets and its
+/// Districts, and takes as much land as the Main Buildings it asks for need; Blocks, which also
+/// gives its Amenities their Blocks and Lots and cuts off the corners of its Blocks; Lots; and
+/// Placement, which builds on every Lot, plants the trees and furnishes the squares, parks and
+/// cemeteries. No Phase changes what an older one made (ADR 0005). After each Phase it counts the
+/// Main Buildings that the Phase made, those of its Amenities among them. Each step runs its tasks
+/// on `executor`, or on the calling thread when it is null, and the number of threads never changes
+/// the Settlement (ADR 0001). The library starts no threads of its own (ADR 0002).
 ///
 /// `progress` hears, on the calling thread, each step of each Phase with the share 0 when it starts
 /// and 1 when it ends. Today it hears no share in between, but later versions may tell it some.
@@ -169,10 +171,11 @@ private:
 /// Error::mRuleFile. Its message doesn't name the Rule File. Returns ErrorCode::OutOfRange for a
 /// mistake in the settings, with its key path, such as "phases[0].main_buildings"; for a distance
 /// or width of the river or the railway outside its limits, with the key path "river.distance",
-/// "river.width" or "railway.distance"; for settings with a river or a railway, which can't be made
-/// yet, with the key path "river" or "railway"; and for a mistake that a step finds in the values
-/// of a Rule File, such as a District Kind without `main_buildings_per_100_m`, or when no size of a
-/// later Phase gives the land it asks for.
+/// "river.width" or "railway.distance"; for settings with a river and more than one Phase, or a
+/// first Phase of another Era than the Pre-industrial, with the key path "river", and with a
+/// railway, with the key path "railway", which can't be made yet; and for a mistake that a step
+/// finds in the values of a Rule File, such as a District Kind without
+/// `main_buildings_per_100_m`, or when no size of a later Phase gives the land it asks for.
 /// Returns ErrorCode::Stopped when it was stopped. Preconditions: it isn't called from inside a
 /// task of `executor`, and the texts of `ruleFiles` stay valid until it returns.
 [[nodiscard]] Result<Settlement> MakeSettlement(const SettlementSettings& settings,

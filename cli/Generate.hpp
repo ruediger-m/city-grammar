@@ -39,6 +39,8 @@ struct GenerateOptions {
     /// The Settlement File to make the Settlement from, in place of the settings and --rules, or
     /// empty.
     std::string mOpen;
+    /// The title of the Preset to make the Settlement from, in place of the settings, or empty.
+    std::string mPreset;
 };
 
 /// Makes the Settlement that `options` ask for, prints the table of its Phases, and writes its

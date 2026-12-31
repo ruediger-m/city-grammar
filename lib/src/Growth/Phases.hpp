@@ -18,6 +18,9 @@
 
 namespace CityGrammar::Detail {
 
+/// The name of the Pre-industrial Era, as the Rule Files spell it.
+inline constexpr std::string_view kPreIndustrial = "Pre-industrial";
+
 /// A Phase of the settings, resolved.
 struct ResolvedPhase {
     /// The name of its Era, as its Rule File spells it.

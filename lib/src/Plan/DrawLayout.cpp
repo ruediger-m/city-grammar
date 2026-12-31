@@ -5,6 +5,7 @@
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Growth/RiverAndRailway.hpp"
+#include "Layout/Bank.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/Passages.hpp"
 #include "Layout/StreetLand.hpp"
@@ -269,26 +270,13 @@ std::optional<LinesOnPlan> LinesWithin(const Layout& layout, const Rings& street
     };
     if (layout.mRiver.has_value()) {
         const River& river = *layout.mRiver;
-        const Rings bank = within(
-            boolean(BooleanOperation::Difference,
-                    boolean(BooleanOperation::Difference, river.mLand, river.mWater), streetLand));
-        if (look.mQuay) {
-            std::vector<Ring> districts;
-            for (const District& district : layout.mDistricts) {
-                districts.insert(districts.end(), district.mOutline.begin(),
-                                 district.mOutline.end());
-            }
-            const double halfLandM =
-                RiverValues(layout.mLinesInBorough, GuToMetres(river.mWaterWidthGu)).mHalfLandM;
-            const std::optional<Rings> near =
-                OffsetRings(boolean(BooleanOperation::Union, districts, {}),
-                            MetresToGu(halfLandM + kQuayBeyondHalfLandM), OffsetJoin::Mitre);
-            failed = failed || !near.has_value();
-            const Rings nearRings = near.value_or(Rings{});
-            lines.mQuay = boolean(BooleanOperation::Intersection, bank, nearRings);
-            lines.mBank = boolean(BooleanOperation::Difference, bank, nearRings);
-        } else {
-            lines.mBank = bank;
+        const double halfLandM =
+            RiverValues(layout.mLinesInBorough, GuToMetres(river.mWaterWidthGu)).mHalfLandM;
+        std::optional<Bank> bank = BankOf(layout, streetLand, halfLandM, area);
+        failed = failed || !bank.has_value();
+        if (bank.has_value()) {
+            lines.mBank = std::move(bank->mGreen);
+            lines.mQuay = std::move(bank->mQuay);
         }
         lines.mWater = within(river.mWater);
     }

@@ -6,6 +6,7 @@
 #include "Facades/FacadeShapes.hpp"
 #include "Facades/Solids.hpp"
 #include "Roofs/RoofProfiles.hpp"
+#include "Rules/Colours.hpp"
 
 #include <algorithm>
 #include <array>

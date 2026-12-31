@@ -2,6 +2,7 @@
 
 #include "Geometry/Grid.hpp"
 #include "Growth/Directions.hpp"
+#include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -196,11 +197,13 @@ struct RiverAndRailway {
 [[nodiscard]] Result<void> CheckLineSettings(const std::optional<RiverSettings>& river,
                                              const std::optional<RailwaySettings>& railway);
 
-/// Checks the river and the railway of `settings` before a Settlement is made: returns the mistake
-/// of CheckLineSettings, else, as long as Growth can't build around them, ErrorCode::OutOfRange for
-/// a Settlement with a river or a railway, with the key path `river`, or `railway` when it has no
-/// river.
-[[nodiscard]] Result<void> CheckLinesToMake(const SettlementSettings& settings);
+/// Checks the river and the railway of `settings`, whose Phases resolved as `phases`, before a
+/// Settlement is made: returns the mistake of CheckLineSettings, else, as long as Growth can't
+/// build around them, ErrorCode::OutOfRange with the key path `river` for a river with more than
+/// one Phase, or with a first Phase of another Era than the Pre-industrial, and with the key path
+/// `railway` for a railway, in this order.
+[[nodiscard]] Result<void> CheckLinesToMake(const SettlementSettings& settings,
+                                            std::span<const ResolvedPhase> phases);
 
 /// Works out the course of the river and the railway of `input`, each if it is there:
 /// - The side: the river's middle lies in the direction of its side, or one picked by chance,
@@ -243,6 +246,11 @@ struct RiverAndRailway {
 /// that `layout` has already is the one of `lines`, and its streets meet FindPassages'
 /// preconditions.
 [[nodiscard]] bool TakeOverLines(Layout& layout, const RiverAndRailway& lines) noexcept;
+
+/// The land behind `line`, as seen from the Centre, as CutByLines takes it: a ring from the line
+/// that the edge of its land follows (Line::mLandLine) out kBehindReachM beyond its ends, in the
+/// direction of its side. It runs either way round, and may cross itself where the line bends.
+[[nodiscard]] Ring LandBehind(const Line& line);
 
 /// A part of an area that the river and the railway cut it into.
 struct PartBehind {

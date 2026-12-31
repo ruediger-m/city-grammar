@@ -18,6 +18,9 @@ inline constexpr double kRailwayOnGroundWidthM = 12.0;
 /// The width of the railway on an embankment, in metres, which streets pass under.
 inline constexpr double kEmbankmentWidthM = 26.0;
 
+/// How far apart the middles of the railway's two tracks are, in metres.
+inline constexpr double kTracksApartM = 4.5;
+
 /// How the river and the railway of a Layout look.
 struct LinesLook {
     /// Whether the Bank is a quay, where it lies near a District; else it is a green strip.

@@ -80,6 +80,7 @@ add_executable(
     unit/Growth/LaterPhaseSeedsTest.cpp
     unit/Growth/LaterPhaseTest.cpp
     unit/Growth/LaterPhases.hpp
+    unit/Growth/LinesVillages.hpp
     unit/Growth/NewLands.hpp
     unit/Growth/ParallelStreetsTest.cpp
     unit/Growth/PhaseStreetsTest.cpp
@@ -87,6 +88,7 @@ add_executable(
     unit/Growth/PieceStreetsTest.cpp
     unit/Growth/PlainRowsTest.cpp
     unit/Growth/RiverAndRailwayTest.cpp
+    unit/Growth/RiverBankTest.cpp
     unit/Growth/SeparateAreasTest.cpp
     unit/Growth/StreetPieces.hpp
     unit/Growth/StreetNetTest.cpp
@@ -113,6 +115,8 @@ add_executable(
     unit/Lots/LotsTest.cpp
     unit/Lots/StripsTest.cpp
     unit/Lots/VillageEdgeTest.cpp
+    unit/Objects/AreaPiecesTest.cpp
+    unit/Objects/CutSheetTest.cpp
     unit/Objects/DistrictObjectsTest.cpp
     unit/Objects/GroundChecks.hpp
     unit/Objects/GroundChecksTest.cpp
@@ -120,8 +124,15 @@ add_executable(
     unit/Objects/GroundObjectsTest.cpp
     unit/Objects/GroundOfLayoutsTest.cpp
     unit/Objects/HandMadeObjectsTest.cpp
+    unit/Objects/LinesChecks.hpp
+    unit/Objects/LinesLayouts.hpp
+    unit/Objects/LineBesideTest.cpp
+    unit/Objects/LinesObjectsTest.cpp
     unit/Objects/ObjectChecks.hpp
     unit/Objects/ObjectChecksTest.cpp
+    unit/Objects/PartChecks.hpp
+    unit/Objects/PartsOfBuildingsTest.cpp
+    unit/Objects/SettlementPartsTest.cpp
     unit/Objects/WholeDistricts.hpp
     unit/OriginValuesTest.cpp
     unit/Placement/AmenityLandTest.cpp
@@ -182,9 +193,11 @@ add_executable(
     unit/Settlement/HostSettlements.hpp
     unit/Settlement/MakePlanTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
+    unit/Settlement/RiverSettlementsTest.cpp
     unit/Settlement/SettlementList.hpp
     unit/Settlement/SettlementListTest.cpp
     unit/Settlement/WhatIsHereAgreesTest.cpp
+    unit/SettlementFile/PresetsTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
     unit/SpaceVectors.hpp
     unit/SvgTest.cpp
@@ -247,9 +260,10 @@ target_link_libraries(
 )
 city_grammar_compiler_settings(city-grammar-tests)
 # Each test runs in a process of its own, except those of GrowLaterPhase, of LanesPhase, of
-# ParallelStreets and of SettlementStatistics: each of them shares Layouts that take most of their
-# time to make, so one process runs its tests. The list of 200 Settlements runs its eight checks in
-# parts, each a test of its own, so CTest spreads them over all cores.
+# ParallelStreets, of SettlementStatistics and of RiverStatistics: each of them shares Layouts that
+# take most of their time to make, so one process runs its tests. The list of 200 Settlements, and
+# that of 240 with a river, run their eight checks in parts, each a test of its own, so CTest
+# spreads them over all cores.
 #
 # The tests in `timedTests` have a limit in wall-clock time, 100 ms from a stop flag to the return.
 # They run alone: most presets start all other tests at once, and then a process may wait longer
@@ -264,7 +278,7 @@ string(
 )
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
-    TEST_FILTER "-GrowLaterPhase.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*:${timedTests}"
+    TEST_FILTER "-GrowLaterPhase.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*:RiverStatistics.*:${timedTests}"
 )
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
@@ -276,6 +290,7 @@ add_test(NAME GrowLaterPhase COMMAND city-grammar-tests --gtest_filter=GrowLater
 add_test(NAME LanesPhase COMMAND city-grammar-tests --gtest_filter=LanesPhase.*)
 add_test(NAME ParallelStreets COMMAND city-grammar-tests --gtest_filter=ParallelStreets.*)
 add_test(NAME SettlementStatistics COMMAND city-grammar-tests --gtest_filter=SettlementStatistics.*)
+add_test(NAME RiverStatistics COMMAND city-grammar-tests --gtest_filter=RiverStatistics.*)
 
 # Dependencies inside the library go one way, and the tool and the app use only public headers
 # (ADR 0002).
@@ -336,7 +351,12 @@ foreach(
     generate-open-mistakes
     generate-save-no-folder
     generate-lines-not-yet
+    generate-river
     generate-bad-lines
+    generate-preset
+    generate-preset-mistakes
+    generate-preset-save-open
+    presets
     rules
     rules-unknown
     check-accepts
@@ -419,13 +439,16 @@ city_grammar_compiler_settings(city-grammar-whole-buildings-glb)
 
 # Writes a whole Layout into one GLB file: the ground, the walls on open land, the trees and the
 # buildings of one of the four Settlements, or of a bent net of another District Kind, to look at by
-# hand. With `pictures` it draws them from above and from a street as PNG files, and with `stats` it
-# says how many triangles the ground and the walls have and how long they take. Not a test:
-# city-grammar-ground-of-layout-glb <file.glb> [<settlement>] [pictures <beginning>] [stats].
+# hand, or a village with a river and a railway. With `pictures` it draws them from above and from a
+# street as PNG files, and the river and the railway where they are crossed, and with `stats` it says
+# how many triangles the ground, the walls, the river and the railway have and how long they take.
+# Not a test: city-grammar-ground-of-layout-glb <file.glb> [<settlement>] [pictures <beginning>]
+# [stats].
 add_executable(
     city-grammar-ground-of-layout-glb tools/GroundOfLayoutGlb.cpp tools/FacadeTools.hpp
         tools/LayoutTools.hpp unit/SpaceVectors.hpp unit/Objects/GroundLayouts.hpp
-        unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp
+        unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp unit/Growth/LinesVillages.hpp
+        unit/Objects/LinesLayouts.hpp
 )
 target_include_directories(city-grammar-ground-of-layout-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-ground-of-layout-glb PRIVATE city-grammar-internal)

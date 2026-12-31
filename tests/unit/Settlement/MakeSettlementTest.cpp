@@ -1,3 +1,5 @@
+#include "Growth/Phases.hpp"
+#include "Growth/RiverAndRailway.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 #include "Layout/LayoutHash.hpp"
@@ -554,34 +556,120 @@ SettlementSettings WithLines(std::optional<CityGrammar::RiverSettings> river,
     return settings;
 }
 
-TEST(MakeSettlement, ReturnsThatASettlementWithARiverOrARailwayCantBeMadeYet) {
+// A railway, with or without a river, and a river with more than one Phase or with a first Phase of
+// another Era can't be made yet, each with its key path.
+TEST(MakeSettlement, ReturnsWhichSettlementsWithARiverOrARailwayCantBeMadeYet) {
     using CityGrammar::RailwaySettings;
     using CityGrammar::RiverSettings;
+    const std::string railwayNotYet =
+        "The settings have a railway, but a Settlement with a railway can't be made yet";
     const auto expectNotYet = [](const SettlementSettings& settings, std::string_view keyPath,
-                                 std::string_view line) {
+                                 std::string_view message) {
         const CityGrammar::Error error = MistakeOf(settings);
         EXPECT_EQ(error.mCode, ErrorCode::OutOfRange);
         EXPECT_EQ(error.mKeyPath, keyPath);
-        EXPECT_EQ(error.mMessage,
-                  std::format("The settings have a {}, but a Settlement with a river or a "
-                              "railway can't be made yet",
-                              line));
+        EXPECT_EQ(error.mMessage, message);
         EXPECT_FALSE(error.mRuleFile.has_value());
     };
-    expectNotYet(WithLines(RiverSettings{}, std::nullopt), "river", "river");
-    expectNotYet(WithLines(std::nullopt, RailwaySettings{}), "railway", "railway");
-    expectNotYet(WithLines(RiverSettings{}, RailwaySettings{}), "river", "river");
+    expectNotYet(WithLines(std::nullopt, RailwaySettings{}), "railway", railwayNotYet);
+    expectNotYet(WithLines(RiverSettings{}, RailwaySettings{}), "railway", railwayNotYet);
     // Each value just inside its limits gets as far.
     for (const double distanceM : {150.0, 1500.0}) {
-        expectNotYet(WithLines(RiverSettings{.mSide = CityGrammar::CompassSide::West,
-                                             .mDistanceM = distanceM,
-                                             .mWidthM = 8.0},
-                               std::nullopt),
-                     "river", "river");
         expectNotYet(WithLines(std::nullopt, RailwaySettings{.mDistanceM = distanceM}), "railway",
-                     "railway");
+                     railwayNotYet);
     }
-    expectNotYet(WithLines(RiverSettings{.mWidthM = 100.0}, RailwaySettings{}), "river", "river");
+    expectNotYet(WithLines(RiverSettings{.mWidthM = 100.0}, RailwaySettings{}), "railway",
+                 railwayNotYet);
+
+    SettlementSettings otherEra = WithLines(RiverSettings{}, std::nullopt);
+    otherEra.mPhases = {{.mEra = "Gründerzeit", .mMainBuildings = 600}};
+    expectNotYet(otherEra, "river",
+                 "The settings have a river, but a Settlement with a river can be made yet only "
+                 "of one Phase of the Era Pre-industrial, not of the Era Gründerzeit");
+    // Without the river, the same settings get past the lines, to the steps.
+    otherEra.mRiver = std::nullopt;
+    std::size_t steps = 0;
+    const auto count = [&steps](const Progress&) {
+        ++steps;
+    };
+    const Result<Settlement> withoutRiver =
+        MakeSettlement(otherEra, BuiltInTexts(), nullptr, nullptr, count);
+    EXPECT_GT(steps, 0U);
+    EXPECT_TRUE(withoutRiver.has_value() || withoutRiver.error().mKeyPath != "river");
+
+    SettlementSettings twoPhases = TwoPhases();
+    twoPhases.mRiver = RiverSettings{};
+    expectNotYet(twoPhases, "river",
+                 "The settings have a river and 2 Phases, but a Settlement with a river can be "
+                 "made yet only of one Phase of the Era Pre-industrial");
+    twoPhases.mRailway = RailwaySettings{};
+    EXPECT_EQ(MistakeOf(twoPhases).mKeyPath, "river");
+    twoPhases.mRiver = std::nullopt;
+    expectNotYet(twoPhases, "railway", railwayNotYet);
+    // A value out of range still comes first.
+    twoPhases.mRiver = RiverSettings{.mWidthM = 200.0};
+    EXPECT_EQ(MistakeOf(twoPhases).mKeyPath, "river.width");
+    // A river of one Pre-industrial Phase, and nothing, pass.
+    std::vector<CityGrammar::Detail::ResolvedPhase> one(1);
+    one.front().mEra = "Pre-industrial";
+    EXPECT_TRUE(CityGrammar::Detail::CheckLinesToMake(WithLines(RiverSettings{}, std::nullopt), one)
+                    .has_value());
+    EXPECT_TRUE(CityGrammar::Detail::CheckLinesToMake(WithLines(std::nullopt, std::nullopt), one)
+                    .has_value());
+}
+
+// A Settlement with a river is made, with its river in the Layout, at each value at the limits.
+TEST(MakeSettlement, MakesASettlementWithARiver) {
+    using CityGrammar::RiverSettings;
+    for (const RiverSettings& river :
+         {RiverSettings{},
+          RiverSettings{
+              .mSide = CityGrammar::CompassSide::West, .mDistanceM = 150.0, .mWidthM = 8.0},
+          RiverSettings{.mDistanceM = 1500.0, .mWidthM = 100.0}}) {
+        const Result<Settlement> made =
+            MakeSettlement(WithLines(river, std::nullopt), BuiltInTexts(), nullptr, nullptr);
+        ASSERT_TRUE(made.has_value()) << made.error().mMessage;
+        const Layout& layout = LayoutOf(*made);
+        EXPECT_TRUE(layout.mRiver.has_value());
+        EXPECT_FALSE(layout.mRailway.has_value());
+        EXPECT_TRUE(layout.mPassages.empty());
+        EXPECT_FALSE(layout.mFootprints.empty());
+    }
+}
+
+// With a river, the host hears of the same steps, on the calling thread, and the work stops in
+// each of them when the flag is set, as without one.
+TEST(MakeSettlement, TellsTheProgressAndStopsWithARiverAsWithout) {
+    const SettlementSettings settings = WithLines(CityGrammar::RiverSettings{}, std::nullopt);
+    ThreadPool pool(4);
+    std::vector<ProgressCall> calls;
+    const auto progress = [&calls](const Progress& heard) {
+        calls.push_back({.mProgress = heard, .mThread = std::this_thread::get_id()});
+    };
+    ASSERT_TRUE(MakeSettlement(settings, BuiltInTexts(), &pool, nullptr, progress).has_value());
+    std::vector<ProgressCall> expected;
+    for (const Step step :
+         {Step::Growth, Step::Streets, Step::Blocks, Step::Lots, Step::Placement}) {
+        expected.push_back(
+            {.mProgress = {.mStep = step, .mShare = 0.0}, .mThread = std::this_thread::get_id()});
+        expected.push_back(
+            {.mProgress = {.mStep = step, .mShare = 1.0}, .mThread = std::this_thread::get_id()});
+    }
+    EXPECT_EQ(calls, expected);
+    for (std::size_t k = 0; k < expected.size(); ++k) {
+        SCOPED_TRACE(std::format("stopped in call {}", k));
+        std::atomic<bool> stop = false;
+        std::size_t call = 0;
+        const auto stopping = [&](const Progress&) {
+            stop = stop || call == k;
+            ++call;
+        };
+        const Result<Settlement> made =
+            MakeSettlement(settings, BuiltInTexts(), &pool, nullptr, stopping, &stop);
+        ASSERT_FALSE(made.has_value());
+        EXPECT_EQ(made.error().mCode, ErrorCode::Stopped);
+        EXPECT_EQ(call, k + 1) << "no step goes on to the next once stopped";
+    }
 }
 
 TEST(MakeSettlement, ReturnsARiverOrRailwayValueOutOfRangeWithItsKeyPath) {
@@ -609,7 +697,7 @@ TEST(MakeSettlement, ReturnsARiverOrRailwayValueOutOfRangeWithItsKeyPath) {
     expectOutOfRange(WithLines(std::nullopt, RailwaySettings{.mDistanceM = 1500.1}),
                      "railway.distance",
                      "The distance of the railway must be from 150 to 1500 m, not 1500.1");
-    // A value out of range comes before the river that can't be made yet, also when it is the
+    // A value out of range comes before the railway that can't be made yet, also when it is the
     // railway's.
     expectOutOfRange(WithLines(RiverSettings{}, RailwaySettings{.mDistanceM = 2000.0}),
                      "railway.distance",
@@ -638,7 +726,8 @@ TEST(MakeSettlement, ReturnsTheMistakesOfRuleFilesAndPhasesBeforeThoseOfTheLines
     settings.mPhases.pop_back();
     EXPECT_EQ(MistakeOf(settings).mKeyPath, "river.width");
     settings.mRiver = RiverSettings{};
-    EXPECT_EQ(MistakeOf(settings).mKeyPath, "river");
+    settings.mRailway = CityGrammar::RailwaySettings{};
+    EXPECT_EQ(MistakeOf(settings).mKeyPath, "railway");
 }
 
 TEST(MakeSettlement, ReturnsTheMistakeOfABrokenRuleFileWithItsLine) {

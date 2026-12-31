@@ -13,6 +13,7 @@
 #include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Rules/BuildingLook.hpp"
+#include "Rules/Colours.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/RuleFile.hpp"
 
@@ -246,11 +247,11 @@ FacadeMesh DoorOf(std::string_view shape, const Building& building, std::size_t 
         .mTopM = building.mEavesM,
         .mFloorM = std::min(NumberFact(facts, "building.base_height"), building.mEavesM),
         .mStorey = 1};
-    std::vector<WallFace> faces;
+    std::vector<ShapeFace> faces;
     AddShape(shape, piece, settings, faces);
     std::vector<MeshFace> meshFaces;
     meshFaces.reserve(faces.size());
-    for (const WallFace& face : faces) {
+    for (const ShapeFace& face : faces) {
         meshFaces.push_back(MeshFace{
             .mColour = face.mColour,
             .mPositions = {frame.PositionOf(face.mCorners[0]), frame.PositionOf(face.mCorners[1]),

@@ -31,7 +31,6 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
-#include <format>
 #include <span>
 #include <string>
 #include <string_view>
@@ -121,7 +120,8 @@ public:
         if (!phases.has_value()) {
             return Unexpected(phases.error());
         }
-        if (Result<void> lines = Detail::CheckLinesToMake(settings); !lines.has_value()) {
+        if (Result<void> lines = Detail::CheckLinesToMake(settings, phases.value());
+            !lines.has_value()) {
             return Unexpected(std::move(lines).error());
         }
         Layout layout;
@@ -183,7 +183,8 @@ private:
         std::vector<Detail::PointM> greenMiddle;
         Result<void> step = Run(Step::Growth, [&]() -> Result<void> {
             Result<Detail::GrowthChoice> grown =
-                Detail::GrowFirstPhase(layout, phase, file, seed, mLogSink, mStop);
+                Detail::GrowFirstPhase(layout, phase, file, seed, mLogSink, mStop,
+                                       {.mRiver = settings.mRiver, .mBorough = settings.mBorough});
             if (!grown.has_value()) {
                 return Unexpected(grown.error());
             }

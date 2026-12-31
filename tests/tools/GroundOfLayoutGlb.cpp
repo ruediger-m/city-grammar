@@ -3,41 +3,57 @@
 // Building, as MakeBuildingObjects makes it in the level `full`. Not a test: run it by hand, with
 // the file to write as its first argument, and the Settlement after it: `village`, a village of 150
 // and the one without a name, `green_village` of 20, `grown_town` or `planned_town` of 130, each
-// made by MakeSettlement with the seed 1; or another District Kind of WholeDistricts, such as
+// made by MakeSettlement with the seed 1; `village_with_lines` or `big_city_with_lines`, the
+// village of 150 of LinesVillages with its river and its railway, its last Phase of the Rank
+// village or big city; `railway_over_river` or `embankment_over_river`, the empty District of
+// LinesLayouts where a railway crosses a river; or another District Kind of WholeDistricts, such as
 // `tenements` or `apartments`, as bent net 1 of BentNet, cut into Lots and placed.
 //
 //     out/build/linux/tests/city-grammar-ground-of-layout-glb ground.glb grown_town
 //
 // With `pictures` and a beginning of a path, it also draws it at an angle from above,
 // <beginning>-above.png, and from a street at the height of a person's eyes,
-// <beginning>-street.png. With `stats`, it says how many triangles the ground and the walls have,
-// and how long they take on 1 and on 8 threads, without the buildings.
+// <beginning>-street.png. With a river or a railway it also draws, each from the height of a
+// person's eyes, the bridge of a street over the river nearest the Centre, <beginning>-bridge.png,
+// the Passage of the railway nearest it, <beginning>-passage.png, and the first bridge of the
+// railway over the river, <beginning>-railway-bridge.png, as far as there are any. With `stats`, it
+// says how many triangles the ground, the walls, the river and the railway have, and how long they
+// take on 1 and on 8 threads, without the buildings.
 //
 //     out/build/linux/tests/city-grammar-ground-of-layout-glb ground.glb village pictures /tmp/v
 
 #include "Export/Glb.hpp"
 #include "Facades/Facade.hpp"
+#include "Geometry/Clipper.hpp"
+#include "Geometry/Grid.hpp"
 #include "Ground/Trees.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/Passages.hpp"
 #include "Objects/BuildingObjects.hpp"
 #include "Objects/GroundObjects.hpp"
 #include "Rules/RuleFile.hpp"
 #include "Settlement/SettlementAccess.hpp"
 #include "tools/FacadeTools.hpp"
 #include "tools/LayoutTools.hpp"
+#include "unit/Growth/LinesVillages.hpp"
 #include "unit/Objects/GroundLayouts.hpp"
+#include "unit/Objects/LinesLayouts.hpp"
 #include "unit/Objects/WholeDistricts.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/Settlement.hpp>
+#include <CityGrammar/SettlementSettings.hpp>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -50,8 +66,11 @@ namespace {
 using CityGrammar::Detail::BuildingObject;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::GlbScene;
+using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GroundObjects;
 using CityGrammar::Detail::Layout;
+using CityGrammar::Detail::LineKind;
+using CityGrammar::Detail::Path;
 using FacadeTools::Camera;
 using FacadeTools::Space;
 using LayoutTools::LayoutToShow;
@@ -60,8 +79,47 @@ constexpr std::string_view kProgram = "city-grammar-ground-of-layout-glb";
 constexpr std::string_view kDefault = "village";
 constexpr std::uint64_t kSeed = 1;
 
-// The Layout called `name`: one of the four Settlements, or a net of a District Kind.
+// The width of the water that the railway of `railway_over_river` crosses, in metres: wide enough
+// for two piers.
+constexpr double kCrossedWaterM = 40.0;
+
+// How far beyond the Districts the picture from above reaches, in metres: with a river or a railway
+// a little beyond the fields, so that it shows where they end.
+constexpr double kMarginM = 30.0;
+constexpr double kMarginWithLinesM = 170.0;
+
+// The Layout with a river and a railway called `name`, or none when none is.
+std::optional<Layout> LayoutWithLinesCalled(std::string_view name) {
+    if (name == "village_with_lines") {
+        return LinesVillages::VillageWithLines(LinesLayouts::kVillage);
+    }
+    if (name == "big_city_with_lines") {
+        return LinesVillages::VillageWithLines(LinesLayouts::kBigCity);
+    }
+    if (name == "railway_over_river") {
+        return LinesLayouts::RailwayOverRiver(LinesLayouts::kVillage, kCrossedWaterM);
+    }
+    if (name == "embankment_over_river") {
+        return LinesLayouts::RailwayOverRiver(LinesLayouts::kBigCity, kCrossedWaterM);
+    }
+    return std::nullopt;
+}
+
+// The Layout called `name`: one of the four Settlements, one with a river and a railway, or a net
+// of a District Kind.
 LayoutToShow LayoutCalled(std::string_view name, CityGrammar::Executor* executor) {
+    if (std::optional<Layout> layout = LayoutWithLinesCalled(name)) {
+        std::optional<CityGrammar::Detail::RuleFile> file =
+            WholeDistricts::ShippedFile(GroundLayouts::kEra);
+        if (!file.has_value()) {
+            throw std::runtime_error("no Rule File ships for the Era " +
+                                     std::string(GroundLayouts::kEra));
+        }
+        return {.mLayout = std::move(*layout),
+                .mFile = std::move(*file),
+                .mSeed = LinesVillages::kPictureSeed,
+                .mRegion = CityGrammar::SettlementSettings{}.mRegion};
+    }
     const std::optional<GroundLayouts::SettlementCase> settlement =
         GroundLayouts::FindSettlement(name);
     if (!settlement.has_value()) {
@@ -103,6 +161,8 @@ GlbScene SceneOf(std::string_view name, const GroundObjects& objects,
         scene.mMeshes.push_back(FacadeTools::GlbMeshOf(meshName, mesh));
     };
     add("ground", objects.mGround);
+    add("river", objects.mRiver);
+    add("railway", objects.mRailway);
     add("walls", objects.mWalls);
     LayoutTools::AddBuildings(scene, buildings, objects.mZero);
     // Each model that a tree has, once.
@@ -130,7 +190,8 @@ GlbScene SceneOf(std::string_view name, const GroundObjects& objects,
     return scene;
 }
 
-// Everything `camera` sees: the ground, the walls, the trees and the buildings.
+// Everything `camera` sees: the ground, the river, the railway, the walls, the trees and the
+// buildings.
 std::vector<FacadeTools::Seen> SeenFrom(const Camera& camera, const GroundObjects& objects,
                                         const std::vector<BuildingObject>& buildings) {
     std::vector<FacadeTools::Seen> seen;
@@ -145,6 +206,8 @@ std::vector<FacadeTools::Seen> SeenFrom(const Camera& camera, const GroundObject
             [](const std::array<float, 3>& normal) { return normal; }, seen);
     };
     see(objects.mGround, 1.0, {});
+    see(objects.mRiver, 1.0, {});
+    see(objects.mRailway, 1.0, {});
     see(objects.mWalls, 1.0, {});
     for (const auto& tree : objects.mTrees) {
         see(objects.mTreeModels.at(static_cast<std::size_t>(tree.mModel)), tree.mSize,
@@ -154,32 +217,161 @@ std::vector<FacadeTools::Seen> SeenFrom(const Camera& camera, const GroundObject
     return seen;
 }
 
-// Says how many triangles the ground and the walls have, and how long they take on 1 and on 8
-// threads, the shortest of 5 tries.
-void Stats(const Layout& layout) {
-    std::array<long long, 2> microseconds{};
-    std::size_t groundTriangles = 0;
-    std::size_t wallTriangles = 0;
+// The direction of the segment of `line` nearest `point`, of unit length and level, with both in
+// metres from `zero`.
+Space AlongAt(const Path& line, const GridPoint& zero, const Space& point) {
+    double nearestM = std::numeric_limits<double>::infinity();
+    Space along{1.0, 0.0, 0.0};
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        const Space from = LayoutTools::SpaceOf(line[i], zero, 0.0);
+        const Space to = LayoutTools::SpaceOf(line[i + 1], zero, 0.0);
+        const Space segment = SpaceVectors::Minus(to, from);
+        const double part =
+            std::clamp(SpaceVectors::DotOf(SpaceVectors::Minus(point, from), segment) /
+                           SpaceVectors::DotOf(segment, segment),
+                       0.0, 1.0);
+        const Space away = SpaceVectors::Minus(
+            point, {from[0] + (part * segment[0]), 0.0, from[2] + (part * segment[2])});
+        const double distanceM = std::sqrt(SpaceVectors::DotOf(away, away));
+        if (distanceM < nearestM) {
+            nearestM = distanceM;
+            along = SpaceVectors::Unit(segment);
+        }
+    }
+    return along;
+}
+
+// The middle of the first ring of `area`, the mean of its corners, on the ground, in metres from
+// `zero`.
+Space MiddleOfArea(const CityGrammar::Detail::Rings& area, const GridPoint& zero) {
+    Space middle{};
+    for (const GridPoint& corner : area.at(0)) {
+        const Space at = LayoutTools::SpaceOf(corner, zero, 0.0);
+        middle[0] += at[0] / static_cast<double>(area.at(0).size());
+        middle[2] += at[2] / static_cast<double>(area.at(0).size());
+    }
+    return middle;
+}
+
+// A camera at the height of a person's eyes that looks at `target`, from `backM` before it along
+// `along` and `asideM` to the right of that.
+Camera EyesOn(const Space& target, const Space& along, double backM, double asideM) {
+    return FacadeTools::LookingAt({target[0] - (backM * along[0]) - (asideM * along[2]),
+                                   LayoutTools::kEyesM,
+                                   target[2] - (backM * along[2]) + (asideM * along[0])},
+                                  target, true);
+}
+
+// A picture of the river or the railway: how its file ends, and its camera.
+struct LinesPicture {
+    std::string mEnding;
+    Camera mCamera;
+};
+
+// The pictures of `layout` where its river and its railway are crossed.
+std::vector<LinesPicture> LinesPicturesOf(const Layout& layout, const GridPoint& zero) {
+    std::vector<LinesPicture> pictures;
+    const bool embankment = CityGrammar::Detail::LookOfLines(layout).mEmbankment;
+    // How far a person stands back from the bridge over the river, along its Bank, and from a
+    // Passage of the railway, along the street, and how high the camera looks there.
+    constexpr double kBackOnBankM = 45.0;
+    const double backOnStreetM = embankment ? 38.0 : 15.0;
+    // From the edge of the water, beyond the slope.
+    constexpr double kOnBankM = 9.0;
+    const double streetUpM = embankment ? 3.0 : 0.0;
+    // The Passage over `kind` nearest the Centre, or the end when there is none.
+    const auto nearestOver = [&](LineKind kind) {
+        auto nearest = layout.mPassages.end();
+        double nearestSquareM = std::numeric_limits<double>::infinity();
+        for (auto passage = layout.mPassages.begin(); passage != layout.mPassages.end();
+             ++passage) {
+            const Space middle = MiddleOfArea(passage->mArea, zero);
+            const double squareM = SpaceVectors::DotOf(middle, middle);
+            if (passage->mLine == kind && squareM < nearestSquareM) {
+                nearestSquareM = squareM;
+                nearest = passage;
+            }
+        }
+        return nearest;
+    };
+    if (const auto passage = nearestOver(LineKind::River);
+        passage != layout.mPassages.end() && layout.mRiver.has_value()) {
+        const Space middle = MiddleOfArea(passage->mArea, zero);
+        const double halfM = CityGrammar::Detail::GuToMetres(layout.mRiver->mWaterWidthGu) / 2.0;
+        pictures.push_back({.mEnding = "bridge",
+                            .mCamera = EyesOn({middle[0], -1.5, middle[2]},
+                                              AlongAt(layout.mRiver->mCentreLine, zero, middle),
+                                              kBackOnBankM, halfM + kOnBankM)});
+    }
+    if (const auto passage = nearestOver(LineKind::Railway); passage != layout.mPassages.end()) {
+        const Space middle = MiddleOfArea(passage->mArea, zero);
+        pictures.push_back(
+            {.mEnding = "passage",
+             .mCamera = EyesOn({middle[0], streetUpM, middle[2]},
+                               AlongAt(layout.mStreets[passage->mStreet].mCentreLine, zero, middle),
+                               backOnStreetM, 1.0)});
+    }
+    if (layout.mRiver.has_value() && layout.mRailway.has_value()) {
+        const std::optional<CityGrammar::Detail::Rings> track =
+            CityGrammar::Detail::VisibleRailway(layout);
+        const std::optional<CityGrammar::Detail::Rings> over =
+            track.has_value()
+                ? CityGrammar::Detail::Boolean(CityGrammar::Detail::BooleanOperation::Intersection,
+                                               *track, layout.mRiver->mWater)
+                : std::nullopt;
+        if (over.has_value() && !over->empty()) {
+            const Space middle = MiddleOfArea(*over, zero);
+            const double halfM =
+                CityGrammar::Detail::GuToMetres(layout.mRiver->mWaterWidthGu) / 2.0;
+            pictures.push_back({.mEnding = "railway-bridge",
+                                .mCamera = EyesOn({middle[0], embankment ? 1.5 : -1.5, middle[2]},
+                                                  AlongAt(layout.mRiver->mCentreLine, zero, middle),
+                                                  kBackOnBankM + 10.0, halfM + kOnBankM)});
+        }
+    }
+    return pictures;
+}
+
+// How long MakeGroundObjects takes for `layout` on 1 and on 8 threads, in milliseconds, the
+// shortest of 20 tries.
+std::array<double, 2> MillisecondsOf(const Layout& layout) {
+    constexpr int kTries = 20;
+    std::array<double, 2> milliseconds{};
     for (std::size_t i = 0; i < 2; ++i) {
         CityGrammar::ThreadPool pool(i == 0 ? 1 : 8);
-        microseconds.at(i) = -1;
-        for (int attempt = 0; attempt < 5; ++attempt) {
+        double shortest = std::numeric_limits<double>::infinity();
+        for (int attempt = 0; attempt < kTries; ++attempt) {
             const auto start = std::chrono::steady_clock::now();
             const GroundObjects objects =
                 CityGrammar::Detail::MakeGroundObjects(layout, &pool, nullptr);
-            const auto end = std::chrono::steady_clock::now();
-            const long long taken =
-                std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
-            if (microseconds.at(i) < 0 || taken < microseconds.at(i)) {
-                microseconds.at(i) = taken;
-            }
-            groundTriangles = objects.mGround.mTriangles.size();
-            wallTriangles = objects.mWalls.mTriangles.size();
+            const std::chrono::duration<double, std::milli> taken =
+                std::chrono::steady_clock::now() - start;
+            shortest = std::min(shortest, taken.count());
         }
+        milliseconds.at(i) = shortest;
     }
-    std::cout << groundTriangles << " ground triangles, " << wallTriangles << " wall triangles, "
-              << static_cast<double>(microseconds[0]) / 1000.0 << " ms on 1 thread, "
-              << static_cast<double>(microseconds[1]) / 1000.0 << " ms on 8 threads\n";
+    return milliseconds;
+}
+
+// Says how many triangles the ground, the walls, the river and the railway have, and how long they
+// take on 1 and on 8 threads, also without the river and the railway if there are any.
+void Stats(const Layout& layout, const GroundObjects& objects) {
+    std::cout << objects.mGround.mTriangles.size() << " ground triangles, "
+              << objects.mWalls.mTriangles.size() << " wall triangles, "
+              << objects.mRiver.mTriangles.size() << " river triangles, "
+              << objects.mRailway.mTriangles.size() << " railway triangles\n";
+    const auto say = [](const std::array<double, 2>& milliseconds, std::string_view what) {
+        std::cout << milliseconds[0] << " ms on 1 thread, " << milliseconds[1] << " ms on 8 threads"
+                  << what << "\n";
+    };
+    say(MillisecondsOf(layout), "");
+    if (layout.mRiver.has_value() || layout.mRailway.has_value()) {
+        Layout without = layout;
+        without.mRiver = std::nullopt;
+        without.mRailway = std::nullopt;
+        without.mPassages.clear();
+        say(MillisecondsOf(without), " without the river and the railway");
+    }
 }
 
 int Run(const std::vector<std::string>& arguments) {
@@ -204,16 +396,26 @@ int Run(const std::vector<std::string>& arguments) {
             const std::string& beginning = arguments[++next];
             const Space middle = LayoutTools::MiddleOf(layout, objects.mZero);
             const Camera above = LayoutTools::FromAbove(middle, 400.0, 420.0);
-            FacadeTools::WritePng(
-                LayoutTools::PictureOfDistricts(SeenFrom(above, objects, buildings), above, layout,
-                                                objects.mZero, 30.0),
-                beginning + "-above.png");
+            FacadeTools::WritePng(LayoutTools::PictureOfDistricts(
+                                      SeenFrom(above, objects, buildings), above, layout,
+                                      objects.mZero,
+                                      layout.mRiver.has_value() ? kMarginWithLinesM : kMarginM),
+                                  beginning + "-above.png");
             FacadeTools::WritePng(
                 LayoutTools::StreetPicture(SeenFrom(
                     LayoutTools::FromStreet(layout, objects.mZero, middle), objects, buildings)),
                 beginning + "-street.png");
+            for (const LinesPicture& picture : LinesPicturesOf(layout, objects.mZero)) {
+                std::string path = beginning;
+                path += '-';
+                path += picture.mEnding;
+                path += ".png";
+                FacadeTools::WritePng(
+                    LayoutTools::StreetPicture(SeenFrom(picture.mCamera, objects, buildings)),
+                    path);
+            }
         } else if (arguments[next] == "stats") {
-            Stats(layout);
+            Stats(layout, objects);
         } else {
             std::cerr << "Unknown argument: " << arguments[next] << "\n";
             return 2;
