@@ -278,6 +278,35 @@ TEST(LaterMainStreets, KeepAForkThatStartsWhereItsMainStreetLeavesTheOldEdgeApar
     }
 }
 
+TEST(LaterMainStreets, AreOneRoadWhereOneStartsAtTheLastPointOfTheOther) {
+    // The circle, with a Main Street that ends on the old edge at 0 degrees, and a Main Street of
+    // a later Phase that went on from its last point, runs inside the edge and leaves it 10 m
+    // further north. Neither leaves the edge on the other's line, but they are one road: two Main
+    // Streets 2 m apart made a side that ran round the whole town (#274).
+    Layout layout = CircleLayout(std::array<std::size_t, 2>{8, 16}, {});
+    const CityGrammar::Detail::Ring& edge = layout.mDistricts.front().mOutline.front();
+    const std::size_t older = layout.mStreets.size();
+    const std::size_t later = older + 1;
+    layout.mStreets.push_back({.mCentreLine = {CityGrammar::Detail::GridPoint{}, edge[0]},
+                               .mHalfWidthGu = CityGrammar::Detail::MetresToGu(6.0),
+                               .mIsMainStreet = true});
+    layout.mStreets.push_back(
+        {.mCentreLine = {edge[0], ToGrid(PointM{95.0, 10.0}), ToGrid(PointM{300.0, 40.0})},
+         .mHalfWidthGu = CityGrammar::Detail::MetresToGu(6.0),
+         .mIsMainStreet = true});
+    for (std::uint64_t seed = 1; seed <= 5; ++seed) {
+        SCOPED_TRACE(seed);
+        const LaterMainStreets planned = PlanOn(layout, 150.0, seed);
+        EXPECT_EQ(std::ranges::count(planned.mStreets, std::optional<std::size_t>{older},
+                                     &LaterMainStreet::mOlder),
+                  0);
+        EXPECT_EQ(std::ranges::count(planned.mStreets, std::optional<std::size_t>{later},
+                                     &LaterMainStreet::mOlder),
+                  1);
+        EXPECT_FALSE(LaterPhases::WaysCross(planned));
+    }
+}
+
 TEST(LaterMainStreets, LetAForkOfAnOlderPhaseRunOnBesideTheMainStreetItPartsFrom) {
     // A later Phase on the circle, whose fork parts from a Main Street on its road through the
     // fields: the fork leaves the old edge on that road, but where it starts, so the two aren't

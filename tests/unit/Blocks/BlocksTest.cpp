@@ -264,16 +264,35 @@ TEST(Blocks, ADistrictAroundAnotherGetsNoBlockInsideItAndLeavesItsBlocksAsTheyWe
 }
 
 TEST(Blocks, APieceTooThinToUseGivesNoBlock) {
-    // The streets cover 1.5 m to 6.5 m and 9.5 m to 14.5 m north. Shrunk by 1 m on both sides,
-    // nothing is left of the 1.5 m south of the first one, but something is of the 3 m between
+    // The streets cover 1.5 m to 6.5 m and 11.5 m to 16.5 m north. Shrunk by 2 m on both sides,
+    // nothing is left of the 1.5 m south of the first one, but something is of the 5 m between
     // them.
     const Layout layout =
         OneDistrict({RectangleM(0, 0, 100, 100)}, {StreetM({AtM(-10, 4), AtM(110, 4)}, 5.0),
-                                                   StreetM({AtM(-10, 12), AtM(110, 12)}, 5.0)});
+                                                   StreetM({AtM(-10, 14), AtM(110, 14)}, 5.0)});
     const std::vector<Rings> blocks = BlocksOfDistrictZero(layout);
     ASSERT_EQ(blocks.size(), 2U);
-    EXPECT_EQ(TwiceSignedArea(blocks[0]), TwiceSquareMetres(300));
-    EXPECT_EQ(TwiceSignedArea(blocks[1]), TwiceSquareMetres(8'550));
+    EXPECT_EQ(TwiceSignedArea(blocks[0]), TwiceSquareMetres(500));
+    EXPECT_EQ(TwiceSignedArea(blocks[1]), TwiceSquareMetres(8'350));
+}
+
+// A long strip is a Block only when it is wider than twice kThinBlockShrinkM, however large it is:
+// the strip between the old edge and the border street of a later Phase, up to 230 m long and about
+// 2 m wide, got Lots that reached no street (#274).
+TEST(Blocks, AStripTooNarrowForALotGivesNoBlockHoweverLongItIs) {
+    ASSERT_EQ(CityGrammar::Detail::kThinBlockShrinkM, 2.0);
+    // The street covers 4 m to 8 m east, or 5 m to 9 m, so a strip 4 m or 5 m wide lies west of it.
+    const auto blocksOf = [](std::int64_t streetM) {
+        return BlocksOfDistrictZero(OneDistrict(
+            {RectangleM(0, 0, 100, 300)}, {StreetM({AtM(streetM, -10), AtM(streetM, 310)}, 4.0)}));
+    };
+    const std::vector<Rings> narrow = blocksOf(6);
+    ASSERT_EQ(narrow.size(), 1U);
+    EXPECT_EQ(TwiceSignedArea(narrow[0]), TwiceSquareMetres(27'600));
+    const std::vector<Rings> wide = blocksOf(7);
+    ASSERT_EQ(wide.size(), 2U);
+    EXPECT_EQ(TwiceSignedArea(wide[0]), TwiceSquareMetres(1'500));
+    EXPECT_EQ(TwiceSignedArea(wide[1]), TwiceSquareMetres(27'300));
 }
 
 TEST(Blocks, ASliverThatRoundingLeavesWhereAStreetCrossesTheOutlineIsNoPartOfABlock) {

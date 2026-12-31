@@ -251,7 +251,9 @@ struct RingPlace {
 ///   within kSameExitM of the other's centre line, but not within kSameExitM of where that one
 ///   starts, as a fork does on the road it parts from, are one road, as a Main Street of a later
 ///   Phase and the road through the fields it took over are: the one that runs further on, from
-///   the place further along it where one of them leaves.
+///   the place further along it where one of them leaves. So are two where one starts at the last
+///   point of the other, as a Main Street of a later Phase starts at the end of the older one it
+///   went on from.
 /// - Gaps: where two neighbours are more than kWidestGap or kWidestGapM apart at the reach, the
 ///   widest gap gets one more, until none is that wide, at most kMostAddedMainStreets: an older
 ///   street that ends at the old edge (OlderEndsAt) within a quarter of the gap of its middle, the

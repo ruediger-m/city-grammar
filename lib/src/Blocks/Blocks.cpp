@@ -62,11 +62,10 @@ std::optional<Rings> JoinedWithoutHairs(const Rings& streets, const std::vector<
     return joined;
 }
 
-// Whether nothing is left of `piece` after shrinking it by kThinPieceShrinkM; std::nullopt when
+// Whether nothing is left of `piece` after shrinking it by `shrinkM` metres; std::nullopt when
 // Clipper2 fails.
-std::optional<bool> IsTooThin(const Rings& piece) {
-    const std::optional<Rings> shrunk =
-        OffsetRings(piece, -MetresToGu(kThinPieceShrinkM), OffsetJoin::Mitre);
+std::optional<bool> IsTooThin(const Rings& piece, double shrinkM) {
+    const std::optional<Rings> shrunk = OffsetRings(piece, -MetresToGu(shrinkM), OffsetJoin::Mitre);
     if (!shrunk) {
         return std::nullopt;
     }
@@ -81,7 +80,7 @@ std::optional<bool> IsThinLoop(Ring ring) {
     if (TwiceSignedArea(ring) < Int128(0)) {
         std::ranges::reverse(ring);
     }
-    return IsTooThin({std::move(ring)});
+    return IsTooThin({std::move(ring)}, kThinPieceShrinkM);
 }
 
 // Cuts off every loop of `ring` that is too thin to use and joins the rest of it at one point only.
@@ -176,7 +175,7 @@ std::optional<std::vector<Rings>> PiecesBetween(const Rings& outline, const Ring
     }
     std::vector<Rings> kept;
     for (Rings& piece : *pieces) {
-        const std::optional<bool> tooThin = IsTooThin(piece);
+        const std::optional<bool> tooThin = IsTooThin(piece, kThinBlockShrinkM);
         if (!tooThin) {
             return std::nullopt;
         }

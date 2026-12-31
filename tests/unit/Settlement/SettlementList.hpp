@@ -335,9 +335,9 @@ inline constexpr std::size_t kManyThreads = 8;
 ///    5. Blocks up to 5 ha, which CheckLayout checks too, so its mistakes of those kinds count
 ///    under their own number;
 /// 4. the Amenities in their place (CheckAmenities), with the log of making the Settlement;
-/// 6. CheckOlderPhasesKept, which compares the Layout with what its older Phases made. A Settlement
-///    of one Phase has none of them, so the older Layout holds only the Centre (OlderPhasesOfOne)
-///    until Settlements have more Phases;
+/// 6. CheckOlderPhasesKept, which compares the Layout with what its older Phases made: the
+///    Settlement of the same settings without their last Phase (CheckSix). A Settlement of one
+///    Phase has none of them, so the older Layout holds only the Centre (OlderPhasesOfOne);
 /// 7. the same Layout with one and with kManyThreads threads (LayoutDifferences);
 /// 8. the storeys of the Main Buildings within the table of tests/tables/storeys.toml
 ///    (CheckStoreys).
@@ -398,13 +398,8 @@ public:
              CityGrammar::Detail::CheckAmenities(layout, mFiles, settings, records)) {
             checked.mFailures.push_back("check 4: " + mistake);
         }
-        if (layout.mPhases.size() != 1) {
-            checked.mFailures.push_back("check 6: only a Settlement of one Phase can be checked");
-        } else {
-            for (const CityGrammar::Detail::LayoutMistake& mistake :
-                 CityGrammar::Detail::CheckOlderPhasesKept(OlderPhasesOfOne(layout), layout)) {
-                checked.mFailures.push_back("check 6: " + CityGrammar::Detail::Describe(mistake));
-            }
+        for (std::string& failure : CheckSix(settings, layout)) {
+            checked.mFailures.push_back(std::move(failure));
         }
         const CityGrammar::Result<CityGrammar::Settlement> one =
             CityGrammar::MakeSettlement(settings, mTexts, &mOne, nullptr);
@@ -422,6 +417,32 @@ public:
         }
         checked.mLayout = layout;
         return checked;
+    }
+
+    /// Check 6 of `layout`, made from `settings`: CheckOlderPhasesKept against the Layout of the
+    /// same settings without their last Phase, made on one thread, or, for a Settlement of one
+    /// Phase, against OlderPhasesOfOne. One line for each failure, each starting with "check 6: ".
+    [[nodiscard]] std::vector<std::string> CheckSix(const SettlementSettings& settings,
+                                                    const Layout& layout) {
+        std::vector<std::string> failures;
+        std::optional<CityGrammar::Result<CityGrammar::Settlement>> older;
+        if (settings.mPhases.size() > 1) {
+            SettlementSettings withoutLast = settings;
+            withoutLast.mPhases.pop_back();
+            older = CityGrammar::MakeSettlement(withoutLast, mTexts, &mOne, nullptr);
+            if (!older->has_value()) {
+                failures.push_back("check 6: not made without the last Phase: " +
+                                   older->error().mMessage);
+                return failures;
+            }
+        }
+        const Layout before = older.has_value() ? CityGrammar::Detail::LayoutOf(older->value())
+                                                : OlderPhasesOfOne(layout);
+        for (const CityGrammar::Detail::LayoutMistake& mistake :
+             CityGrammar::Detail::CheckOlderPhasesKept(before, layout)) {
+            failures.push_back("check 6: " + CityGrammar::Detail::Describe(mistake));
+        }
+        return failures;
     }
 
     /// The number of the check that finds a mistake of `kind` of CheckLayout: 2, 3 or 5 for the

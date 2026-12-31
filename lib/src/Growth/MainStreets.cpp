@@ -220,8 +220,9 @@ private:
             exits.push_back({.mDraft = std::move(draft), .mStart = start, .mRunsOnM = runsOnM});
         }
         // Two where one leaves the old edge on the other, as a Main Street of a later Phase
-        // leaves it on the road through the fields it took over, are one: the one that runs
-        // further on, from the place further along it where one of them leaves.
+        // leaves it on the road through the fields it took over, or starts at the other's last
+        // point, are one: the one that runs further on, from the place further along it where one
+        // of them leaves.
         std::vector<bool> dropped(exits.size(), false);
         for (std::size_t i = 0; i < exits.size(); ++i) {
             for (std::size_t j = i + 1; j < exits.size(); ++j) {
@@ -230,7 +231,11 @@ private:
                 }
                 const Path& lineI = mLayout->mStreets[*exits[i].mDraft.mStreet.mOlder].mCentreLine;
                 const Path& lineJ = mLayout->mStreets[*exits[j].mDraft.mStreet.mOlder].mCentreLine;
-                if (!LeavesOn(lineJ, exits[i].mStart) && !LeavesOn(lineI, exits[j].mStart)) {
+                // One that went on from the other, from its last point, leaves the old edge on it
+                // too, though not as a fork leaves the road it parts from (#274).
+                const bool goesOn = lineI.back() == lineJ.front() || lineJ.back() == lineI.front();
+                if (!goesOn && !LeavesOn(lineJ, exits[i].mStart) &&
+                    !LeavesOn(lineI, exits[j].mStart)) {
                     continue;
                 }
                 const bool keepJ = exits[j].mRunsOnM > exits[i].mRunsOnM;

@@ -9,6 +9,7 @@
 #include "fakes/RecordingLogSink.hpp"
 
 #include <CityGrammar/Executor.hpp>
+#include <CityGrammar/Export.hpp>
 #include <CityGrammar/Log.hpp>
 #include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
@@ -198,7 +199,7 @@ TEST(MakeSettlement, MakesEachOfTheFourSettlementsWithItsPhaseAndAPlan) {
     }
 }
 
-TEST(MakeSettlement, LogsOneInfoRecordAndOneDebugRecordForEachStep) {
+TEST(MakeSettlement, LogsTwoInfoRecordsAndOneDebugRecordForEachStep) {
     RecordingLogSink sink;
     const Result<Settlement> made =
         MakeSettlement(SettingsOf(Cases()[0]), BuiltInTexts(), nullptr, &sink);
@@ -214,8 +215,11 @@ TEST(MakeSettlement, LogsOneInfoRecordAndOneDebugRecordForEachStep) {
             debug.push_back(record.mMessage.substr(0, record.mMessage.find(" took ")));
         }
     }
-    ASSERT_EQ(info.size(), 1U);
-    EXPECT_TRUE(info.front().starts_with("Made a Settlement of the seed 1: ")) << info.front();
+    ASSERT_EQ(info.size(), 2U);
+    EXPECT_TRUE(info.front().starts_with("Made Phase 1 of the Era Pre-industrial: "))
+        << info.front();
+    EXPECT_TRUE(info.back().starts_with("Made a Settlement of the seed 1: ")) << info.back();
+    EXPECT_NE(info.back().find(" in 1 Phase, "), std::string::npos) << info.back();
     EXPECT_EQ(debug,
               (std::vector<std::string>{"Growth", "Streets", "Blocks", "Lots", "Placement"}));
     EXPECT_TRUE(sink.RecordsFrom(LogSource::Plan).empty());
@@ -361,16 +365,170 @@ TEST(MakeSettlement, ReturnsAMistakeInTheSettings) {
     EXPECT_EQ(noEra.error().mKeyPath, "phases[0].era");
 }
 
-TEST(MakeSettlement, ReturnsThatOnlyOnePhaseCanBeMadeYet) {
+// The settings of the first Case with a second Phase of the Gründerzeit.
+SettlementSettings TwoPhases() {
     SettlementSettings settings = SettingsOf(Cases()[0]);
-    settings.mPhases.push_back({.mEra = "Gründerzeit", .mMainBuildings = 100});
-    const Result<Settlement> made = MakeSettlement(settings, BuiltInTexts(), nullptr, nullptr);
+    settings.mPhases.push_back({.mEra = "Gründerzeit", .mMainBuildings = 140});
+    return settings;
+}
+
+TEST(MakeSettlement, MakesEveryPhaseOldestFirstAndTellsEachStepOncePerPhase) {
+    std::vector<Progress> calls;
+    const auto progress = [&calls](const Progress& heard) {
+        calls.push_back(heard);
+    };
+    ThreadPool pool(4);
+    const Result<Settlement> made =
+        MakeSettlement(TwoPhases(), BuiltInTexts(), &pool, nullptr, progress);
+    ASSERT_TRUE(made.has_value()) << made.error().mMessage;
+    std::vector<Progress> expected;
+    for (int phase = 0; phase < 2; ++phase) {
+        for (const Step step :
+             {Step::Growth, Step::Streets, Step::Blocks, Step::Lots, Step::Placement}) {
+            expected.push_back({.mStep = step, .mShare = 0.0});
+            expected.push_back({.mStep = step, .mShare = 1.0});
+        }
+    }
+    EXPECT_EQ(calls, expected);
+
+    const Layout& layout = LayoutOf(*made);
+    ASSERT_EQ(layout.mPhases.size(), 2U);
+    EXPECT_EQ(layout.mPhases[0].mEra, "Pre-industrial");
+    EXPECT_EQ(layout.mPhases[1].mEra, "Gründerzeit");
+    for (const LayoutMistake& mistake : CheckLayout(layout)) {
+        ADD_FAILURE() << Describe(mistake);
+    }
+    // Each Phase has Districts, and the Main Buildings it made are counted for it alone.
+    std::array<std::int64_t, 2> counted = {};
+    for (const Footprint& footprint : layout.mFootprints) {
+        if (footprint.mPart == BuildingPart::MainBuilding) {
+            const std::uint32_t block = layout.mLots[footprint.mLot].mBlock;
+            ++counted.at(layout.mDistricts[layout.mBlocks[block].mDistrict].mPhase);
+        }
+    }
+    const std::span<const SettlementPhase> phases = made->Phases();
+    ASSERT_EQ(phases.size(), 2U);
+    for (std::size_t p = 0; p < 2; ++p) {
+        SCOPED_TRACE(p);
+        EXPECT_FALSE(phases[p].mDistrictKinds.empty());
+        EXPECT_GT(counted.at(p), 0);
+        EXPECT_EQ(phases[p].mMainBuildingsMade, counted.at(p));
+    }
+    EXPECT_EQ(counted[0] + counted[1], MainBuildingsOf(layout));
+}
+
+TEST(MakeSettlement, LogsOneInfoRecordForEachPhaseAndOneForTheSettlement) {
+    RecordingLogSink sink(LogLevel::Debug);
+    const Result<Settlement> made = MakeSettlement(TwoPhases(), BuiltInTexts(), nullptr, &sink);
+    ASSERT_TRUE(made.has_value()) << made.error().mMessage;
+    std::vector<std::string> info;
+    std::size_t steps = 0;
+    for (const RecordingLogSink::Record& record : sink.RecordsFrom(LogSource::Settlement)) {
+        if (record.mLevel == LogLevel::Info) {
+            info.push_back(record.mMessage);
+        }
+        if (record.mLevel == LogLevel::Debug &&
+            record.mMessage.find(" took ") != std::string::npos) {
+            ++steps;
+        }
+    }
+    ASSERT_EQ(info.size(), 3U);
+    EXPECT_TRUE(info[0].starts_with("Made Phase 1 of the Era Pre-industrial: ")) << info[0];
+    EXPECT_TRUE(info[1].starts_with("Made Phase 2 of the Era Gründerzeit: ")) << info[1];
+    EXPECT_NE(info[1].find(std::format("of 140 Main Buildings asked for, of the District Kinds {}",
+                                       made->Phases()[1].mDistrictKinds.front())),
+              std::string::npos)
+        << info[1];
+    EXPECT_TRUE(info[2].starts_with("Made a Settlement of the seed 1: ")) << info[2];
+    EXPECT_NE(info[2].find(std::format("of {} Main Buildings asked for, in 2 Phases, ",
+                                       Cases()[0].mMainBuildings + 140)),
+              std::string::npos)
+        << info[2];
+    EXPECT_EQ(steps, 10U);
+}
+
+// For each call k of the progress function in the steps of the second Phase, a run that sets the
+// flag in the k-th call comes back stopped, and goes on to no other step.
+TEST(MakeSettlement, StopsInEveryStepOfALaterPhase) {
+    ThreadPool pool(8);
+    constexpr std::size_t kCallsOfAPhase = 10;
+    for (std::size_t k = kCallsOfAPhase; k < 2 * kCallsOfAPhase; ++k) {
+        SCOPED_TRACE(std::format("stopped in call {}", k));
+        std::atomic<bool> stop = false;
+        std::size_t call = 0;
+        const auto stopping = [&](const Progress&) {
+            if (call == k) {
+                stop = true;
+            }
+            ++call;
+        };
+        const Result<Settlement> made =
+            MakeSettlement(TwoPhases(), BuiltInTexts(), &pool, nullptr, stopping, &stop);
+        ASSERT_FALSE(made.has_value());
+        EXPECT_EQ(made.error().mCode, ErrorCode::Stopped);
+        EXPECT_EQ(call, k + 1) << "no step goes on to the next once stopped";
+    }
+}
+
+// The built-in Rule Files, with that of `era` replaced by `text`, which comes last.
+std::vector<std::string_view> TextsWithLast(std::string_view era, std::string_view text) {
+    std::vector<std::string_view> texts;
+    for (const BuiltInRuleFile& file : CityGrammar::BuiltInRuleFiles()) {
+        if (file.mEra != era) {
+            texts.push_back(file.mText);
+        }
+    }
+    texts.push_back(text);
+    return texts;
+}
+
+TEST(MakeSettlement, SaysWhichRuleFileOfALaterPhaseHasAMistakeThatOnlyItsRulesShow) {
+    // The rule Lot of every District Kind of the Gründerzeit calls itself without end, which only
+    // Placement of the second Phase finds; what it was stays as a rule of another name.
+    std::string endless;
+    for (const BuiltInRuleFile& file : CityGrammar::BuiltInRuleFiles()) {
+        if (file.mEra == "Gründerzeit") {
+            endless = file.mText;
+        }
+    }
+    std::size_t replaced = 0;
+    for (const std::string_view rule : {"\nLot  = [", "\nLot   = ["}) {
+        for (std::size_t at = endless.find(rule); at != std::string::npos;
+             at = endless.find(rule, at + 1)) {
+            endless.replace(at, rule.size(), "\nLot = \"across { rest: Lot }\"\nWasLot = [");
+            ++replaced;
+        }
+    }
+    ASSERT_EQ(replaced, 3U);
+    ASSERT_TRUE(CityGrammar::Detail::ReadRuleFile(endless).has_value());
+    const std::vector<std::string_view> texts = TextsWithLast("Gründerzeit", endless);
+
+    const Result<Settlement> made = MakeSettlement(TwoPhases(), texts, nullptr, nullptr);
     ASSERT_FALSE(made.has_value());
-    EXPECT_EQ(made.error().mCode, ErrorCode::OutOfRange);
-    EXPECT_EQ(made.error().mKeyPath, "phases");
-    EXPECT_EQ(made.error().mMessage,
-              "The settings have 2 Phases, but only one Phase can be made yet");
-    EXPECT_FALSE(made.error().mRuleFile.has_value());
+    EXPECT_EQ(made.error().mCode, ErrorCode::RuleFileInvalid);
+    EXPECT_TRUE(made.error().mKeyPath.ends_with(".placement.Lot")) << made.error().mKeyPath;
+    EXPECT_EQ(made.error().mRuleFile, texts.size() - 1);
+}
+
+// Each Phase says on its own whether its Rule File is the one that ships: a changed one of the
+// Gründerzeit marks the second Phase only.
+TEST(MakeSettlement, KeepsForEachPhaseWhetherItsRuleFileIsTheOneThatShips) {
+    std::string changed;
+    for (const BuiltInRuleFile& file : CityGrammar::BuiltInRuleFiles()) {
+        if (file.mEra == "Gründerzeit") {
+            changed = std::string(file.mText) + "\n# changed\n";
+        }
+    }
+    const Result<Settlement> made =
+        MakeSettlement(TwoPhases(), TextsWithLast("Gründerzeit", changed), nullptr, nullptr);
+    ASSERT_TRUE(made.has_value()) << made.error().mMessage;
+    const std::vector<CityGrammar::OriginValue> values = CityGrammar::OriginValuesOf(*made);
+    const auto valueOf = [&values](std::string_view name) -> std::optional<std::string> {
+        const auto found = std::ranges::find(values, name, &CityGrammar::OriginValue::mName);
+        return found == values.end() ? std::nullopt : std::optional(found->mValue);
+    };
+    EXPECT_EQ(valueOf("Phase 1 Rule File"), std::nullopt);
+    EXPECT_EQ(valueOf("Phase 2 Rule File"), std::optional<std::string>("changed"));
 }
 
 // The mistake that MakeSettlement returns for `settings` with the built-in Rule Files, or
@@ -398,10 +556,8 @@ SettlementSettings WithLines(std::optional<CityGrammar::RiverSettings> river,
     return settings;
 }
 
-// A railway, with or without a river, and a river with a first Phase of another Era can't be
-// made yet, each with its key path. A river with more than one Phase gets the mistake that only one
-// Phase can be made first (ReturnsTheMistakesOfRuleFilesAndPhasesBeforeThoseOfTheLines), and its
-// own from CheckLinesToMake.
+// A railway, with or without a river, and a river with more than one Phase or with a first Phase of
+// another Era can't be made yet, each with its key path.
 TEST(MakeSettlement, ReturnsWhichSettlementsWithARiverOrARailwayCantBeMadeYet) {
     using CityGrammar::RailwaySettings;
     using CityGrammar::RiverSettings;
@@ -441,22 +597,18 @@ TEST(MakeSettlement, ReturnsWhichSettlementsWithARiverOrARailwayCantBeMadeYet) {
     EXPECT_GT(steps, 0U);
     EXPECT_TRUE(withoutRiver.has_value() || withoutRiver.error().mKeyPath != "river");
 
-    // Two Phases: CheckLinesToMake, which MakeSettlement asks once only one Phase is left.
-    SettlementSettings twoPhases = WithLines(RiverSettings{}, std::nullopt);
-    twoPhases.mPhases.push_back({.mEra = "Gründerzeit", .mMainBuildings = 100});
-    const std::vector<CityGrammar::Detail::ResolvedPhase> phases(2);
-    const Result<void> checked = CityGrammar::Detail::CheckLinesToMake(twoPhases, phases);
-    ASSERT_FALSE(checked.has_value());
-    EXPECT_EQ(checked.error().mCode, ErrorCode::OutOfRange);
-    EXPECT_EQ(checked.error().mKeyPath, "river");
-    EXPECT_EQ(checked.error().mMessage,
-              "The settings have a river and 2 Phases, but a Settlement with a river can be made "
-              "yet only of one Phase of the Era Pre-industrial");
-    EXPECT_EQ(MistakeOf(twoPhases).mKeyPath, "phases");
+    SettlementSettings twoPhases = TwoPhases();
+    twoPhases.mRiver = RiverSettings{};
+    expectNotYet(twoPhases, "river",
+                 "The settings have a river and 2 Phases, but a Settlement with a river can be "
+                 "made yet only of one Phase of the Era Pre-industrial");
+    twoPhases.mRailway = RailwaySettings{};
+    EXPECT_EQ(MistakeOf(twoPhases).mKeyPath, "river");
+    twoPhases.mRiver = std::nullopt;
+    expectNotYet(twoPhases, "railway", railwayNotYet);
     // A value out of range still comes first.
     twoPhases.mRiver = RiverSettings{.mWidthM = 200.0};
-    EXPECT_EQ(CityGrammar::Detail::CheckLinesToMake(twoPhases, phases).error().mKeyPath,
-              "river.width");
+    EXPECT_EQ(MistakeOf(twoPhases).mKeyPath, "river.width");
     // A river of one Pre-industrial Phase, and nothing, pass.
     std::vector<CityGrammar::Detail::ResolvedPhase> one(1);
     one.front().mEra = "Pre-industrial";
@@ -569,8 +721,8 @@ TEST(MakeSettlement, ReturnsTheMistakesOfRuleFilesAndPhasesBeforeThoseOfTheLines
     settings.mPhases.front().mEra = "Baroque";
     EXPECT_EQ(MistakeOf(settings).mKeyPath, "phases[0].era");
     settings = WithLines(RiverSettings{.mWidthM = 1.0}, std::nullopt);
-    settings.mPhases.push_back({.mEra = "Gründerzeit", .mMainBuildings = 100});
-    EXPECT_EQ(MistakeOf(settings).mKeyPath, "phases");
+    settings.mPhases.push_back({.mEra = "Baroque", .mMainBuildings = 100});
+    EXPECT_EQ(MistakeOf(settings).mKeyPath, "phases[1].era");
     settings.mPhases.pop_back();
     EXPECT_EQ(MistakeOf(settings).mKeyPath, "river.width");
     settings.mRiver = RiverSettings{};
