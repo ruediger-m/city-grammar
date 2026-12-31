@@ -568,6 +568,8 @@ Result<void> CheckLinesToMake(const SettlementSettings& settings,
                                 .mKeyPath = std::string(keyPath)});
     };
     if (settings.mRiver.has_value()) {
+        // As long as MakeSettlement makes only one Phase, it says so before it comes here. Once it
+        // makes several, this keeps a river out of the later ones until Growth can lay them out.
         if (phases.size() > 1) {
             return notYet(std::format("The settings have a river and {} Phases, but a Settlement "
                                       "with a river can be made yet only of one Phase of the Era "

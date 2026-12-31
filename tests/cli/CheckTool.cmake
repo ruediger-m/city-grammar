@@ -955,8 +955,8 @@ elseif(CASE STREQUAL "generate-preset-mistakes")
     run_tool(generate --preset Borough --save "${caseDir}/borough.citygrammar" --png
              "${caseDir}/borough.png"
     )
-    # Both messages that it can't be made yet end so, that of several Phases and that of a river
-    # or a railway, as later tickets take them away.
+    # Every message that it can't be made yet says so, that of several Phases, that of a river with
+    # several Phases and that of a railway, as later tickets take them away.
     expect_mistake("be made yet" "A Preset that can't be made yet says so.")
     if(NOT err MATCHES "^city-grammar: (phases|river|railway): ")
         fail("The message is that of Make a Settlement, with its key path.")

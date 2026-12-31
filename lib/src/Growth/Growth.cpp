@@ -460,7 +460,7 @@ std::optional<Rings> Outline(const CentreSketch& sketch, std::int64_t halfWidthG
 // Lays out the land of `sketch` besides its streets; std::nullopt when Clipper2 failed.
 std::optional<CentreLand> LayOut(const CentreSketch& sketch, const GrowthValues& values,
                                  std::span<const Street> streets, std::uint64_t seed,
-                                 std::size_t phase, LogSink* logSink) {
+                                 std::size_t phase) {
     const std::optional<Rings> streetLand = StreetLand(streets);
     if (!streetLand) {
         return std::nullopt;
@@ -483,10 +483,6 @@ std::optional<CentreLand> LayOut(const CentreSketch& sketch, const GrowthValues&
             return std::nullopt;
         }
         land.mChurchyard = std::move(*beside);
-    }
-    if (churchyard.has_value() && land.mChurchyard.empty()) {
-        Log(logSink, LogLevel::Warning, LogSource::Settlement,
-            "Growth found no place for the churchyard at the Centre, so it has none.");
     }
     std::optional<Rings> outline = Outline(sketch, streets.front().mHalfWidthGu, land.mChurchyard);
     if (!outline) {
@@ -513,7 +509,7 @@ std::optional<bool> SketchBlocksFit(const CentreSketch& sketch, const GrowthValu
                                     std::uint64_t seed, std::size_t phase) {
     const std::vector<Street> streets =
         MainStreetsOf(sketch, MetresToGu(values.mStreetWidthM / 2.0));
-    const std::optional<CentreLand> land = LayOut(sketch, values, streets, seed, phase, nullptr);
+    const std::optional<CentreLand> land = LayOut(sketch, values, streets, seed, phase);
     if (!land) {
         return std::nullopt;
     }
@@ -749,9 +745,7 @@ Result<Grown> GrowAt(const GrowthValues& values, std::uint64_t seed, std::size_t
     choice.mStreetFrontM = StreetFrontM(sketch);
     grown.mCentre = sketch.mCentre;
     grown.mStreets = MainStreetsOf(sketch, MetresToGu(values.mStreetWidthM / 2.0));
-    // The warning that it found no place for the churchyard comes once, from GrowFirstPhase.
-    std::optional<CentreLand> laidOut =
-        LayOut(sketch, values, grown.mStreets, seed, phaseIndex, nullptr);
+    std::optional<CentreLand> laidOut = LayOut(sketch, values, grown.mStreets, seed, phaseIndex);
     if (!laidOut || laidOut->mOutline.empty()) {
         return LandMistake(logSink);
     }
@@ -974,6 +968,7 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
     }
     GrowthChoice& choice = grown.mChoice;
     CentreLand& land = grown.mLand;
+    // Here and not in GrowAt, which runs several times beside a river: the warning comes once.
     if (values.value().mChurchyardSquareM.has_value() && land.mChurchyard.empty()) {
         Log(logSink, LogLevel::Warning, LogSource::Settlement,
             "Growth found no place for the churchyard at the Centre, so it has none.");

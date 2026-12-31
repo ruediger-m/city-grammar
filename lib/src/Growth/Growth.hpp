@@ -161,6 +161,7 @@ struct GrowthChoice {
 ///   the same street front again, when a later round finds no size, and when `stop` is set. The
 ///   river goes into the Layout with TakeOverLines. When it had to move outwards, an Info line
 ///   under `LogSource::Settlement` says how far, and how far from the Centre it now lies.
+///
 /// Returns what it chose, or ErrorCode::OutOfRange, and changes nothing: when the District Kind
 /// lacks `main_buildings_per_100_m`, or its `streets` lack `centre` or `main_street`; when `centre`
 /// gives no form, or one other than `green`, `road`, `crossing` and `market`; when `main_street`
