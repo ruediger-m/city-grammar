@@ -4,7 +4,6 @@
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
 #include "Growth/CentreLand.hpp"
-#include "Placement/Amenities.hpp"
 
 #include <span>
 #include <utility>
@@ -25,9 +24,9 @@ void AddOpenLand(Layout& layout, std::uint32_t block, OpenLandKind kind,
 std::optional<Rings> LotAtEdge(const Rings& land, const LotFrame& frame, double leftM,
                                double rightM, double lengthM, double leastSquareM) {
     // Counter-clockwise, as `across` and `back` turn as east and north do.
-    const Ring rectangle = {frame.ToGrid(leftM, -kTownHallBeyondEdgeM),
-                            frame.ToGrid(rightM, -kTownHallBeyondEdgeM),
-                            frame.ToGrid(rightM, lengthM), frame.ToGrid(leftM, lengthM)};
+    const Ring rectangle = {frame.ToGrid(leftM, -kLotBeyondEdgeM),
+                            frame.ToGrid(rightM, -kLotBeyondEdgeM), frame.ToGrid(rightM, lengthM),
+                            frame.ToGrid(leftM, lengthM)};
     std::optional<Rings> lot = Largest(
         BooleanAreas(BooleanOperation::Intersection, land, std::span<const Ring>(&rectangle, 1)));
     if (!lot.has_value()) {

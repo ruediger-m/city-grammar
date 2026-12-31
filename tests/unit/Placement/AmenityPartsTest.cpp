@@ -34,7 +34,7 @@ using CityGrammar::Detail::AmenityDefinition;
 using CityGrammar::Detail::AmenityValues;
 using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::FrameOfEdge;
-using CityGrammar::Detail::kTownHallBeyondEdgeM;
+using CityGrammar::Detail::kLotBeyondEdgeM;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LotAtEdge;
 using CityGrammar::Detail::LotFrame;
@@ -187,8 +187,8 @@ TEST(AmenityOpenLand, AddsEachPieceTidiedAndLeavesOutEmptyOnes) {
 // ---- A Lot at an edge with a street
 
 TEST(AmenityLotAtEdge, CutsTheRectangleBehindTheEdgeToTheLand) {
-    // The rectangle reaches kTownHallBeyondEdgeM before the edge, but the cut gives that side.
-    ASSERT_GT(kTownHallBeyondEdgeM, 0.0);
+    // The rectangle reaches kLotBeyondEdgeM before the edge, but the cut gives that side.
+    ASSERT_GT(kLotBeyondEdgeM, 0.0);
     const std::optional<Rings> lot = LotAtEdge(kSquare, SouthFrame(), 14.0, 26.0, 12.0, 144.0);
     ASSERT_TRUE(lot.has_value());
     EXPECT_EQ(*lot, (Rings{RectangleM(14.0, 0.0, 26.0, 12.0)}));
