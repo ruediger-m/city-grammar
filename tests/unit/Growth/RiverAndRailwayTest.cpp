@@ -1207,7 +1207,7 @@ LinesInput BesideVillage(const FirstPhase& phase, std::uint64_t seed, CompassSid
 struct TakenOver {
     std::size_t mLayouts = 0;
     std::size_t mBridges = 0;
-    std::size_t mLevelCrossings = 0;
+    std::size_t mRailwayPassages = 0;
 };
 
 // Lays the lines of `input` out, takes them over into `layout`, and checks it: CheckLayout finds
@@ -1247,7 +1247,7 @@ void TakeOverAndCheck(Layout& layout, const LinesInput& input, bool borough, Tak
             EXPECT_TRUE(passage) << "Main Street " << s << " crosses line "
                                  << static_cast<int>(kind) << " without a Passage";
             ++(kind == CityGrammar::Detail::LineKind::River ? counts.mBridges
-                                                            : counts.mLevelCrossings);
+                                                            : counts.mRailwayPassages);
         }
     }
 }
@@ -1332,10 +1332,10 @@ TEST(LinesInLayout, VillagesOf150TakeOverTheirLinesOnEverySideAndAtEveryWidth) {
     }
     std::printf("Main Streets cross the river %zu times and the railway %zu times in %zu "
                 "Layouts.\n",
-                counts.mBridges, counts.mLevelCrossings, counts.mLayouts);
+                counts.mBridges, counts.mRailwayPassages, counts.mLayouts);
     EXPECT_EQ(counts.mLayouts, kTakenOverSeeds * 4U * kTakenOverWidthsM.size());
     EXPECT_GT(counts.mBridges, kTakenOverSeeds);
-    EXPECT_GT(counts.mLevelCrossings, kTakenOverSeeds / 2);
+    EXPECT_GT(counts.mRailwayPassages, kTakenOverSeeds / 2);
 }
 
 TEST(LinesInLayout, ThePlanShowsTheSameAreaWithTheLinesAndNothingReachesBeyondIt) {

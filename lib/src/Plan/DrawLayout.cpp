@@ -321,8 +321,8 @@ std::optional<LinesOnPlan> LinesWithin(const Layout& layout, const Rings& street
                 continue;
             }
             if (!look.mEmbankment) {
-                if (Rings crossing = within(passage.mArea); !crossing.empty()) {
-                    lines.mLevelCrossings.push_back(std::move(crossing));
+                if (Rings onGround = within(passage.mArea); !onGround.empty()) {
+                    lines.mRailwayPassagesOnGround.push_back(std::move(onGround));
                 }
                 continue;
             }
@@ -379,8 +379,8 @@ void AddLines(PlanBuilder& builder, const LinesOnPlan& lines) {
     area(kLineColours.mEmbankment, lines.mEmbankment);
     stroke(kLineColours.mEmbankmentEdge, kEmbankmentEdgeWidthM, lines.mEmbankmentEdges);
     // Each area by itself, so that two that overlap don't cancel each other.
-    for (const Rings& crossing : lines.mLevelCrossings) {
-        area(kColoured.mStreetLand, crossing);
+    for (const Rings& onGround : lines.mRailwayPassagesOnGround) {
+        area(kColoured.mStreetLand, onGround);
     }
     stroke(kLineColours.mTrack, kTrackWidthM, lines.mTracks);
     stroke(kColoured.mStreetLand, kStreetSideWidthM, lines.mStreetSides);

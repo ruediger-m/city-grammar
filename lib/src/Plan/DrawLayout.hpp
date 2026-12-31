@@ -177,7 +177,7 @@ struct LinesOnPlan {
     /// With LinesLook::mEmbankment, the lines along both of its edges.
     std::vector<PlanLine> mEmbankmentEdges = {};
     /// On the ground, the Passages of the railway, each by itself.
-    std::vector<Rings> mLevelCrossings = {};
+    std::vector<Rings> mRailwayPassagesOnGround = {};
     /// The middle lines of the two tracks, kTracksApartM apart.
     std::vector<PlanLine> mTracks = {};
     /// With LinesLook::mEmbankment, the dashes along the sides of each street under it: the edges
@@ -256,14 +256,13 @@ inline constexpr double kLayoutMarginM = 10.0;
 /// (layer `blocks`), one stroke with the borders of all Lots and one with all wall lines (layer
 /// `lots`), one area for each piece of water, then the river and the railway as LinesOnPlan gives
 /// them, in this order: the Bank, the quay, the river's water, the railway's land and the
-/// embankment, as areas; the edges of the embankment as one stroke; each level crossing as an area;
-/// the tracks as one stroke; the sides of the streets under the embankment as one stroke; and each
-/// bridge as an area, in the colours of kLineColours, the water's and the land of the streets'
-/// (layer `water-and-railway`), then one area for each
-/// Footprint, in the colour of its BuildingPart, and a Main Building on a Lot with an Amenity in a
-/// colour of its own (layer `buildings`), and last a dot for each tree, a stroke of one point as
-/// wide as its crown (layer `trees`). Footpaths lie on the land of the Blocks, under the borders of
-/// the Lots.
+/// embankment, as areas; the edges of the embankment as one stroke; each Passage of the railway on
+/// the ground as an area; the tracks as one stroke; the sides of the streets under the embankment
+/// as one stroke; and each bridge as an area, in the colours of kLineColours, the water's and the
+/// land of the streets' (layer `water-and-railway`), then one area for each Footprint, in the
+/// colour of its BuildingPart, and a Main Building on a Lot with an Amenity in a colour of its own
+/// (layer `buildings`), and last a dot for each tree, a stroke of one point as wide as its crown
+/// (layer `trees`). Footpaths lie on the land of the Blocks, under the borders of the Lots.
 /// PlanStyle::BlackPlan draws only the Footprints, and PlanStyle::ByEra the land of the streets and
 /// the Footprints, each in the colour of the Era of the District that its Lot's Block lies in. Each
 /// District, Block, piece of open land and Footprint is a shape of its own because the rings of one
