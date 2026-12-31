@@ -524,9 +524,14 @@ Part Embankment(const Railway& railway, const LinesLand& land, const Given& give
     return part;
 }
 
+// How high the rails stand: on the top of the embankment or on the ground.
+double RailsBaseM(const LinesLook& look) noexcept {
+    return look.mEmbankment ? kEmbankmentHighM : 0.0;
+}
+
 // The rail whose middle lies `besideM` to the right of the railway's centre line.
 Part Rail(const Railway& railway, double besideM, const LinesLand& land, const Given& given) {
-    const double baseM = given.mLook.mEmbankment ? kEmbankmentHighM : 0.0;
+    const double baseM = RailsBaseM(given.mLook);
     StripBuilder strip(given.mZero);
     strip.Add(
         {.mPoints = LineBeside(railway.mCentreLine, LineEnds::Open, besideM - (kRailWideM / 2.0)),
@@ -573,88 +578,81 @@ struct Step {
     std::function<Part()> mMake;
 };
 
+// Adds a step for each of `pieces` that makes a flat face of it at `upM`, in `colour`.
+void AddFlatSteps(LineKind line, std::span<const Rings> pieces, double upM, std::size_t colour,
+                  const Given& given, std::vector<Step>& steps) {
+    for (const Rings& piece : pieces) {
+        steps.push_back({.mLine = line, .mMake = [&piece, &given, upM, colour] {
+                             Part part;
+                             AddFlat(part, piece, given.mZero, upM, colour);
+                             return part;
+                         }});
+    }
+}
+
+// Adds a step for each of `pieces` that makes a closed body of it, as `look` says.
+void AddSlabSteps(LineKind line, std::span<const Rings> pieces, const SlabLook& look,
+                  const Given& given, std::vector<Step>& steps) {
+    for (const Rings& piece : pieces) {
+        steps.push_back({.mLine = line, .mMake = [&piece, &given, look] {
+                             Part part;
+                             AddSlab(part, piece, given.mZero, look);
+                             return part;
+                         }});
+    }
+}
+
 // The steps that make the faces of `river`.
 void AddRiverSteps(const River& river, const LinesLand& land, const Given& given,
                    std::vector<Step>& steps) {
-    const auto add = [&](std::function<Part()> make) {
-        steps.push_back({.mLine = LineKind::River, .mMake = std::move(make)});
-    };
-    for (const Rings& piece : land.mWater) {
-        add([&] {
-            Part part;
-            AddFlat(part, piece, given.mZero, kWaterUpM, given.mColours.mWater);
-            return part;
-        });
-    }
+    const LinesColours& colours = given.mColours;
+    AddFlatSteps(LineKind::River, land.mWater, kWaterUpM, colours.mWater, given, steps);
     for (std::size_t i = 0; i < river.mWater.size(); ++i) {
-        add([&, i] { return SlopesAlong(river.mWater[i], land.mSlopeEdges[i], land, given); });
+        steps.push_back({.mLine = LineKind::River, .mMake = [&, i] {
+                             return SlopesAlong(river.mWater[i], land.mSlopeEdges[i], land, given);
+                         }});
     }
-    for (const Rings& piece : land.mStreetBridges) {
-        add([&] {
-            Part part;
-            AddSlab(part, piece, given.mZero,
-                    {.mTopM = 0.0,
-                     .mBottomM = -kBridgeThickM,
-                     .mTopColour = given.mColours.mStreet,
-                     .mSideColour = given.mColours.mConcrete});
-            return part;
-        });
-    }
-    for (const Rings& piece : land.mStreetPiers) {
-        add([&] {
-            Part part;
-            AddSlab(part, piece, given.mZero,
-                    {.mTopM = -kBridgeThickM,
-                     .mBottomM = kWaterUpM,
-                     .mTopColour = given.mColours.mConcrete,
-                     .mSideColour = given.mColours.mConcrete});
-            return part;
-        });
-    }
+    AddSlabSteps(LineKind::River, land.mStreetBridges,
+                 {.mTopM = 0.0,
+                  .mBottomM = -kBridgeThickM,
+                  .mTopColour = colours.mStreet,
+                  .mSideColour = colours.mConcrete},
+                 given, steps);
+    AddSlabSteps(LineKind::River, land.mStreetPiers,
+                 {.mTopM = -kBridgeThickM,
+                  .mBottomM = kWaterUpM,
+                  .mTopColour = colours.mConcrete,
+                  .mSideColour = colours.mConcrete},
+                 given, steps);
 }
 
 // The steps that make the faces of `railway`.
 void AddRailwaySteps(const Railway& railway, const LinesLand& land, const Given& given,
                      std::vector<Step>& steps) {
-    const auto add = [&](std::function<Part()> make) {
-        steps.push_back({.mLine = LineKind::Railway, .mMake = std::move(make)});
-    };
-    const double baseM = given.mLook.mEmbankment ? kEmbankmentHighM : 0.0;
-    for (const Rings& piece : land.mBed) {
-        add([&] {
-            Part part;
-            AddFlat(part, piece, given.mZero, 0.0, given.mColours.mGravel);
-            return part;
-        });
-    }
+    const LinesColours& colours = given.mColours;
+    AddFlatSteps(LineKind::Railway, land.mBed, 0.0, colours.mGravel, given, steps);
     if (given.mLook.mEmbankment) {
-        add([&] { return Embankment(railway, land, given); });
+        steps.push_back({.mLine = LineKind::Railway,
+                         .mMake = [&] { return Embankment(railway, land, given); }});
     }
-    for (const Rings& piece : land.mRailwayBridges) {
-        add([&, baseM] {
-            Part part;
-            AddSlab(part, piece, given.mZero,
-                    {.mTopM = baseM,
-                     .mBottomM = baseM - kBridgeThickM,
-                     .mTopColour = given.mColours.mConcrete,
-                     .mSideColour = given.mColours.mConcrete});
-            return part;
-        });
-    }
-    for (const Rings& piece : land.mRailwayPiers) {
-        add([&, baseM] {
-            Part part;
-            AddSlab(part, piece, given.mZero,
-                    {.mTopM = baseM - kBridgeThickM,
-                     .mBottomM = kWaterUpM,
-                     .mTopColour = given.mColours.mConcrete,
-                     .mSideColour = given.mColours.mConcrete});
-            return part;
-        });
-    }
+    const double baseM = RailsBaseM(given.mLook);
+    AddSlabSteps(LineKind::Railway, land.mRailwayBridges,
+                 {.mTopM = baseM,
+                  .mBottomM = baseM - kBridgeThickM,
+                  .mTopColour = colours.mConcrete,
+                  .mSideColour = colours.mConcrete},
+                 given, steps);
+    AddSlabSteps(LineKind::Railway, land.mRailwayPiers,
+                 {.mTopM = baseM - kBridgeThickM,
+                  .mBottomM = kWaterUpM,
+                  .mTopColour = colours.mConcrete,
+                  .mSideColour = colours.mConcrete},
+                 given, steps);
     for (const double track : {-kTracksApartM / 2.0, kTracksApartM / 2.0}) {
         for (const double rail : {-kRailsApartM / 2.0, kRailsApartM / 2.0}) {
-            add([&, besideM = track + rail] { return Rail(railway, besideM, land, given); });
+            steps.push_back({.mLine = LineKind::Railway, .mMake = [&, besideM = track + rail] {
+                                 return Rail(railway, besideM, land, given);
+                             }});
         }
     }
 }
