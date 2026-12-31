@@ -608,6 +608,26 @@ TEST(VillageEdge, LeavesNoLotTooShallowForAHouseAtTheSlantedEndOfABlock) {
     EXPECT_GT(greenSquareM, 100.0);
 }
 
+// A Block with its street on one side, as deep all along as the Lots of its draws: less than
+// 15.5 m deep there (kLeastHouseDepthM), every Lot is too shallow for a house, and with `leftover =
+// "green"` none stays. A little deeper, they stay.
+TEST(VillageEdge, TakesOutTheLotsOfABlockLessThan15Point5MetresDeep) {
+    const std::optional<RuleFile> file = Contemporary(
+        "technique = \"strips\"\nwidth = 18\ndepth = 28\nvary = 13\nsemi_detached = 10\n"
+        "semi_detached_share = 22\nshort_side_depth = 0\nleftover = \"green\"");
+    ASSERT_TRUE(file.has_value());
+    const auto lots = [&file](double depthM) {
+        Layout layout = StreetOnOneSide(kBlockLengthM, depthM);
+        if (!Cut(layout, *file)) {
+            return std::size_t{0};
+        }
+        ExpectNoMistake(layout);
+        return layout.mLots.size();
+    };
+    EXPECT_EQ(lots(15.4), 0U);
+    EXPECT_GE(lots(15.6), 5U);
+}
+
 // ---- Blocks and Districts
 
 // Blocks of 125 x 56 m with streets all round: Lots only on the long sides, which they fill, and
