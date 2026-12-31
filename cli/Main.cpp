@@ -64,8 +64,9 @@ int RunTool(int argc, char** argv) {
                                      "Centre where its middle lies, north, east, south or west; "
                                      "distance, from the Centre to its middle, {} to {} m; width, "
                                      "the width of the water, {} to {} m. The program chooses "
-                                     "each that is left out. A Settlement with a river can't be "
-                                     "made yet.",
+                                     "each that is left out. Only a Settlement of one Phase of the "
+                                     "Era Pre-industrial can have a river yet, which no street "
+                                     "crosses.",
                                      CityGrammar::kLeastLineDistanceM,
                                      CityGrammar::kMostLineDistanceM,
                                      CityGrammar::kLeastWaterWidthM, CityGrammar::kMostWaterWidthM))

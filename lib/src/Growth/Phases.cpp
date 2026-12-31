@@ -38,8 +38,6 @@ constexpr std::int64_t kMostMainBuildingsOfRankVillage = 500;
 constexpr std::int64_t kMostMainBuildingsOfRankSmallTown = 2'000;
 constexpr std::int64_t kMostMainBuildingsOfRankMiddleSizedTown = 10'000;
 
-constexpr std::string_view kPreIndustrial = "Pre-industrial";
-
 Unexpected Mistake(std::string message, std::string keyPath) {
     return Unexpected(Error{.mCode = ErrorCode::OutOfRange,
                             .mMessage = std::move(message),
