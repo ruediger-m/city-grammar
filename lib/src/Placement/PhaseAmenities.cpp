@@ -9,12 +9,12 @@
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
+#include "Layout/LotFrame.hpp"
 #include "Layout/Rounding.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Placement/Amenities.hpp"
 #include "Placement/AmenityLots.hpp"
 #include "Placement/AmenityValues.hpp"
-#include "Placement/LotFrame.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 

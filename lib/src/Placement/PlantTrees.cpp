@@ -8,8 +8,8 @@
 #include "Geometry/Rings.hpp"
 #include "Growth/Directions.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LotFrame.hpp"
 #include "Layout/StreetLand.hpp"
-#include "Placement/LotFrame.hpp"
 #include "Placement/TreePlanter.hpp"
 
 #include <algorithm>

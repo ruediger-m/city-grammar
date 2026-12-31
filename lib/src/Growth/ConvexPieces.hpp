@@ -173,14 +173,18 @@ private:
     struct Candidate;
 
     /// Cuts `part` at its sharpest inward corner by a street `widthM` wide, or gives back none when
-    /// no cut divides it.
+    /// no cut divides it. Only where none does from any inward corner, it tries the points of the
+    /// ring WithinRounding of each: rounding to the grid can fold the ring there by a grid unit or
+    /// two, so that every cut from the corner itself leaves the land.
     std::optional<std::array<LandPart, 2>> CutAtCorner(const LandPart& part, double widthM);
 
-    /// The best cut by a street `widthM` wide from the point `at` of `part`, an inward corner,
-    /// whose corners are `corners`; none when no direction tried divides it.
+    /// The best cut by a street `widthM` wide at `corners[at]`, an inward corner of `part`, whose
+    /// corners are `corners`, from the point `index` of its ring: that corner, or a point
+    /// WithinRounding of it. None when no direction tried divides it.
     [[nodiscard]] std::optional<Candidate> BestCut(const LandPart& part,
                                                    std::span<const std::size_t> corners,
-                                                   std::size_t at, double widthM) const;
+                                                   std::size_t at, std::size_t index,
+                                                   double widthM) const;
 
     /// Adds a cut `widthM` wide from `from` to `to` on the edges of `part`, running on out of the
     /// land at `outFrom` and `outTo`, the ends held by their owners, and gives back the two parts,

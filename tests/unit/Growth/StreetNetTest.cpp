@@ -16,6 +16,7 @@ using CityGrammar::Detail::Joint;
 using CityGrammar::Detail::MeetWell;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::Path;
+using CityGrammar::Detail::SegmentMeetsStreets;
 using CityGrammar::Detail::Street;
 using CityGrammar::Detail::StreetNet;
 using CityGrammar::Detail::Way;
@@ -51,6 +52,17 @@ TEST(StreetNet, LetsSegmentsMeetOnlyAtAPointThatBothHoldAsAnEnd) {
     EXPECT_FALSE(MeetWell(AtM(0, 0), AtM(10, 0), AtM(5, -5), AtM(5, 5)));
     EXPECT_FALSE(MeetWell(AtM(0, 0), AtM(10, 0), AtM(5, 0), AtM(5, 5)));
     EXPECT_FALSE(MeetWell(AtM(0, 0), AtM(10, 0), AtM(5, 0), AtM(20, 0)));
+}
+
+TEST(StreetNet, TellsWhetherASegmentMeetsAStreetButItsOwnTouchesIncluded) {
+    const std::vector<Street> streets = {
+        {.mCentreLine = {AtM(0, 0), AtM(100, 0)}, .mHalfWidthGu = MetresToGu(4.0)},
+        {.mCentreLine = {AtM(0, 50), AtM(100, 50)}, .mHalfWidthGu = MetresToGu(4.0)}};
+    EXPECT_TRUE(SegmentMeetsStreets(AtM(50, -10), AtM(50, 10), streets, nullptr));
+    EXPECT_TRUE(SegmentMeetsStreets(AtM(50, 0), AtM(50, 10), streets, nullptr));
+    EXPECT_FALSE(SegmentMeetsStreets(AtM(50, 1), AtM(50, 10), streets, nullptr));
+    EXPECT_FALSE(SegmentMeetsStreets(AtM(50, -10), AtM(50, 10), streets, streets.data()));
+    EXPECT_TRUE(SegmentMeetsStreets(AtM(50, -10), AtM(50, 60), streets, streets.data()));
 }
 
 TEST(StreetNet, AddsALaneThatEndsAtAJointAndPutsThePointIntoTheStreet) {

@@ -79,6 +79,8 @@ target_sources(
         src/Ground/GroundMesh.hpp
         src/Ground/Trees.cpp
         src/Ground/Trees.hpp
+        src/Growth/BesideOlderRoads.cpp
+        src/Growth/BesideOlderRoads.hpp
         src/Growth/CentreForms.cpp
         src/Growth/CentreForms.hpp
         src/Growth/CentreLand.cpp
@@ -109,6 +111,8 @@ target_sources(
         src/Growth/ParallelStreets.hpp
         src/Growth/PhaseOutline.cpp
         src/Growth/PhaseOutline.hpp
+        src/Growth/PhaseStreets.cpp
+        src/Growth/PhaseStreets.hpp
         src/Growth/Phases.cpp
         src/Growth/Phases.hpp
         src/Growth/PieceStreets.cpp
@@ -117,6 +121,8 @@ target_sources(
         src/Growth/PlainRows.hpp
         src/Growth/RiverAndRailway.cpp
         src/Growth/RiverAndRailway.hpp
+        src/Growth/SeparateAreas.cpp
+        src/Growth/SeparateAreas.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
         src/Growth/StreetsValues.cpp
@@ -130,6 +136,8 @@ target_sources(
         src/Layout/LayoutHash.hpp
         src/Layout/LayoutMeasures.cpp
         src/Layout/LayoutMeasures.hpp
+        src/Layout/LotFrame.cpp
+        src/Layout/LotFrame.hpp
         src/Layout/LotsFacts.cpp
         src/Layout/LotsFacts.hpp
         src/Layout/Passages.cpp
@@ -158,8 +166,6 @@ target_sources(
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
         src/Placement/JoinLand.hpp
-        src/Placement/LotFrame.cpp
-        src/Placement/LotFrame.hpp
         src/Placement/LotPlace.cpp
         src/Placement/LotPlace.hpp
         src/Placement/PhaseAmenities.cpp
