@@ -41,6 +41,7 @@
 
 using CityGrammar::Detail::AreaSquareM;
 using CityGrammar::Detail::Block;
+using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::Direction;
@@ -850,6 +851,21 @@ TEST(PlainRows, GivesTheSameStreetsOnEverySystem) {
 
 // ---- Lots and buildings
 
+namespace {
+
+// How many Lots of the Layout have no Main Building, whatever else stands on them.
+std::size_t LotsWithoutAHouse(const Layout& layout) {
+    std::vector<bool> housed(layout.mLots.size(), false);
+    for (const auto& footprint : layout.mFootprints) {
+        if (footprint.mPart == BuildingPart::MainBuilding) {
+            housed[footprint.mLot] = true;
+        }
+    }
+    return static_cast<std::size_t>(std::ranges::count(housed, false));
+}
+
+} // namespace
+
 // The ticket asks that CheckLayout find no mistake here. The test also reports the other numbers
 // that the ticket asks for, without checking them. On two of the pieces, the garages of two
 // neighbouring Lots stand back to back along the line the Lots share, at a slant to the grid.
@@ -877,13 +893,11 @@ TEST(PlainRows, HasNoLayoutMistakeOnRandomPiecesOf2HectaresAndMore) {
         withMistakes += mistakes.empty() ? 0U : 1U;
         ++pieces;
         squareM += PieceSquareM(laidOut.mPiece);
-        std::vector<bool> housed(layout.mLots.size(), false);
         for (const auto& footprint : layout.mFootprints) {
-            if (footprint.mPart != CityGrammar::Detail::BuildingPart::MainBuilding) {
+            if (footprint.mPart != BuildingPart::MainBuilding) {
                 continue;
             }
             ++mainBuildings;
-            housed[footprint.mLot] = true;
             // As the tests of the Lots of the village edge count them: a small apartment building
             // is 21 x 13 m, and the largest house 14 x 12 m.
             const bool paired = layout.mLots[footprint.mLot].mPartner.has_value();
@@ -893,7 +907,7 @@ TEST(PlainRows, HasNoLayoutMistakeOnRandomPiecesOf2HectaresAndMore) {
                     : 0U;
         }
         lots += layout.mLots.size();
-        lotsWithoutHouse += static_cast<std::size_t>(std::ranges::count(housed, false));
+        lotsWithoutHouse += LotsWithoutAHouse(layout);
     }
     std::printf("On %zu pieces of %.1f ha: %.1f Main Buildings per hectare; %zu of %zu Lots (%.1f "
                 "%%) without a house; %.2f small apartment buildings per piece; CheckLayout finds "
@@ -924,14 +938,8 @@ TEST(PlainRows, LeavesAtMost1In100LotsOfARectangleWithoutAHouse) {
         for (const LayoutMistake& mistake : CheckLayout(layout)) {
             ADD_FAILURE() << Describe(mistake);
         }
-        std::vector<bool> housed(layout.mLots.size(), false);
-        for (const auto& footprint : layout.mFootprints) {
-            housed[footprint.mLot] =
-                housed[footprint.mLot] ||
-                footprint.mPart == CityGrammar::Detail::BuildingPart::MainBuilding;
-        }
         lots += layout.mLots.size();
-        lotsWithoutHouse += static_cast<std::size_t>(std::ranges::count(housed, false));
+        lotsWithoutHouse += LotsWithoutAHouse(layout);
     }
     std::printf("On 30 rectangles of 420 x 240 m: %zu of %zu Lots without a house.\n",
                 lotsWithoutHouse, lots);
