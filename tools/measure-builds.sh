@@ -50,6 +50,30 @@ windows-build)
     configure out/b '-DCMAKE_VS_GLOBALS=UseMultiToolTask=true;EnforceProcessCountAcrossBuilds=true'
     timed build-parallel cmake --build out/b --config Release --parallel
     ;;
+windows-ccache)
+    curl -sSfL --retry 3 -o "$RUNNER_TEMP/ccache.zip" https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-windows-x86_64.zip
+    echo "e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e *$RUNNER_TEMP/ccache.zip" | sha256sum --check
+    unzip -qj "$RUNNER_TEMP/ccache.zip" '*/ccache.exe' -d "$RUNNER_TEMP/ccache-bin"
+    ccache=$RUNNER_TEMP/ccache-bin/ccache.exe; cp "$ccache" "$RUNNER_TEMP/ccache-bin/cl.exe"; "$ccache" --version | head -1
+    export CCACHE_DIR=$RUNNER_TEMP/ccache CCACHE_COMPILERCHECK=content CCACHE_BASEDIR=$PWD
+    globals="-DCMAKE_VS_GLOBALS=CLToolExe=cl.exe;CLToolPath=$(cygpath -w "$RUNNER_TEMP/ccache-bin");TrackFileAccess=false;UseMultiToolTask=true;EnforceProcessCountAcrossBuilds=true"
+    configure out/a "$globals"; timed ccache-empty cmake --build out/a --config Release --parallel
+    "$ccache" -s -v; du -sh "$CCACHE_DIR"
+    rm -rf out/a; configure out/a "$globals"; timed ccache-full cmake --build out/a --config Release --parallel
+    "$ccache" -s -v
+    ;;
+windows-pch)
+    cat > "$RUNNER_TEMP/pch.cmake" <<'C'
+cmake_language(DEFER CALL city_grammar_pch)
+function(city_grammar_pch)
+    set(std <cstdint> <vector> <cstddef> <optional> <string> <algorithm> <string_view> <span> <utility> <array> <cmath> <format> <variant> <map>)
+    target_precompile_headers(city-grammar PRIVATE ${std})
+    target_precompile_headers(city-grammar-tests PRIVATE ${std} <gtest/gtest.h>)
+endfunction()
+C
+    configure out/b "-DCMAKE_PROJECT_INCLUDE=$RUNNER_TEMP/pch.cmake"; timed build-pch cmake --build out/b --config Release
+    configure out/a; timed build-as-now cmake --build out/a --config Release
+    ;;
 windows-tests)
     cmake --preset "$preset" >/dev/null 2>&1; timed build cmake --build --preset "$preset"
     for j in 4 8; do timed "tests-of-$j" ctest --preset "$preset" -j "$j"; done

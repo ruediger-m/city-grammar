@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: measure-builds
+  group: measure-builds-2
   cancel-in-progress: true
 
 jobs:
@@ -19,11 +19,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { what: sanitizer-debug-info, runner: ubuntu-26.04, preset: linux-sanitizers }
-          - { what: sanitizer-ccache, runner: ubuntu-26.04, preset: linux-sanitizers }
-          - { what: sanitizer-optimise, runner: ubuntu-26.04, preset: linux-sanitizers }
-          - { what: windows-build, runner: windows-2025, preset: windows-release }
-          - { what: windows-tests, runner: windows-2025, preset: windows-release }
+          - { what: windows-ccache, runner: windows-2025, preset: windows-release }
+          - { what: windows-pch, runner: windows-2025, preset: windows-release }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
