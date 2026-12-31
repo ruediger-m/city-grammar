@@ -27,7 +27,7 @@
 // a Borough, and third Phases of seeds 1 and 2, onto a grown town and a planned town of 130 and a
 // village of 60, and the five later Phases of example 4 of #274. Each later Phase is of the
 // Gründerzeit and names no District Kind. CheckLayout and CheckOlderPhasesKept find nothing after
-// each, but in the one case that the test names.
+// any of them.
 
 using CityGrammar::PhaseSettings;
 using CityGrammar::Result;
@@ -167,7 +167,7 @@ TEST(LaterPhaseSeeds, SecondPhasesOntoAVillageKeepTheChecks) {
     GrowSecondPhases(kFirstPhases[2]);
 }
 
-TEST(LaterPhaseSeeds, ThirdPhasesKeepTheChecksButWhereFillLandLeavesAWholePieceGreen) {
+TEST(LaterPhaseSeeds, ThirdPhasesKeepTheChecks) {
     std::size_t checked = 0;
     for (const FirstPhase& first : kFirstPhases) {
         for (std::uint64_t seed = 1; seed <= kThirdSeeds; ++seed) {
@@ -175,29 +175,13 @@ TEST(LaterPhaseSeeds, ThirdPhasesKeepTheChecksButWhereFillLandLeavesAWholePieceG
                 for (const auto& [second, third] : kThirdMainBuildings) {
                     SCOPED_TRACE(std::format("{}, seed {}, {}, {} and {}", first.mKind, seed,
                                              borough ? "a Borough" : "no Borough", second, third));
-                    if (first.mKind != "grown_town" || seed != 2 || !borough || second != 400) {
-                        checked += GrowAndCheck(SettingsOf(first, seed, borough), {second, third})
-                                       ? 1U
-                                       : 0U;
-                        continue;
-                    }
-                    // Here FillLand leaves a whole piece of the third Phase green, a Block of about
-                    // 9.4 ha, larger than CheckLayout allows: a matter of FillLand, not of how the
-                    // Phases meet. The second Phase keeps the checks, and the third has only that
-                    // mistake, so a change to it shows.
-                    std::vector<std::vector<LayoutMistake>> mistakes;
-                    ASSERT_NO_FATAL_FAILURE(
-                        GrowPhases(SettingsOf(first, seed, borough), {second, third}, mistakes));
-                    ASSERT_EQ(mistakes.size(), 2U);
-                    EXPECT_TRUE(mistakes[0].empty());
-                    ASSERT_EQ(mistakes[1].size(), 1U);
-                    EXPECT_EQ(mistakes[1][0].mKind, LayoutMistake::Kind::BlockTooLarge)
-                        << Describe(mistakes[1][0]);
+                    checked +=
+                        GrowAndCheck(SettingsOf(first, seed, borough), {second, third}) ? 1U : 0U;
                 }
             }
         }
     }
-    EXPECT_EQ(checked, (kFirstPhases.size() * kThirdSeeds * 2 * kThirdMainBuildings.size()) - 1);
+    EXPECT_EQ(checked, kFirstPhases.size() * kThirdSeeds * 2 * kThirdMainBuildings.size());
 }
 
 TEST(LaterPhaseSeeds, ExampleFourOfFiveLaterPhasesKeepsTheChecks) {

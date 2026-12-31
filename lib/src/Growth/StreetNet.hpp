@@ -1,11 +1,14 @@
 #pragma once
 
 #include "Geometry/Grid.hpp"
+#include "Growth/Directions.hpp"
 #include "Layout/Layout.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 // The streets of a first Phase while Growth lays them out: the Main Streets, and the lanes that
@@ -62,6 +65,15 @@ struct Joint {
 /// which may be null, a touch at an end included. Exact.
 [[nodiscard]] bool SegmentMeetsStreets(const GridPoint& from, const GridPoint& to,
                                        std::span<const Street> streets, const Street* own) noexcept;
+
+/// The first segment of `line` whose points are `a` and `b`, either way, by the index of its first
+/// point; none when they don't follow each other on it.
+[[nodiscard]] std::optional<std::size_t> SegmentBetween(const Path& line, const GridPoint& a,
+                                                        const GridPoint& b);
+
+/// The segment of `line` nearest `point`, the first of those as near, by the index of its first
+/// point, and how far it lies from `point`, in metres. Precondition: `line` has 2 points at least.
+[[nodiscard]] std::pair<std::size_t, double> NearestSegment(const Path& line, const PointM& point);
 
 /// The streets of a first Phase while Growth lays them out.
 class StreetNet {

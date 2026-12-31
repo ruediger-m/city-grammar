@@ -42,12 +42,6 @@ inline constexpr double kLargestCorrection = 1.6;
 /// place and the land asked for together.
 inline constexpr double kPlannedReach = 0.95;
 
-/// How far beside an older road the new land along it ends, in metres. An older street never
-/// changes (ADR 0005), so it can't take the points where new streets would meet it: the land of
-/// a side that runs along an older road through the fields ends this far beside the road instead,
-/// with a new street of its own along that edge.
-inline constexpr double kShortOfOlderM = 1.0;
-
 /// Estimates the Main Buildings of Phase `phase` of `layout`, into which Growth has just written
 /// the Phase: it may add Blocks and Amenities to `layout`, a copy. GrowLaterPhase calls it for each
 /// try. It runs any batch of its own on `executor`, and logs to `logSink`.
