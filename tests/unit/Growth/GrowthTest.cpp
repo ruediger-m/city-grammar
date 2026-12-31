@@ -51,6 +51,7 @@ using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Block;
 using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::CentreForm;
+using CityGrammar::Detail::CentreSketch;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::DistanceM;
@@ -58,6 +59,7 @@ using CityGrammar::Detail::DrawLayout;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GrowFirstPhase;
 using CityGrammar::Detail::GrowthChoice;
+using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::kMaxBlockSquareM;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutMistake;
@@ -69,7 +71,9 @@ using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RingSide;
 using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::SketchCentre;
 using CityGrammar::Detail::Street;
+using CityGrammar::Detail::StreetFrontM;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
 using RuleFileChecks::ReadBuiltIn;
@@ -429,6 +433,33 @@ TEST(Growth, StopsTryingSizesWhenItsFlagIsSet) {
     // Only the smallest size was tried, though 45 Main Buildings want a larger one.
     EXPECT_DOUBLE_EQ(choice->mFactor, 0.7);
     EXPECT_GT(Grow("village", 45, 3).mChoice.mFactor, 1.0);
+}
+
+TEST(Growth, LeavesTheRoadsOfTheGreenUnbuiltWhenItsFlagIsSet) {
+    const std::atomic<bool> stop = true;
+    std::size_t checked = 0;
+    for (std::uint64_t seed = 0; seed < 5; ++seed) {
+        SCOPED_TRACE(seed);
+        Layout layout;
+        const Result<GrowthChoice> choice =
+            GrowFirstPhase(layout, PhaseOf(PreIndustrial(), "green_village", 45), PreIndustrial(),
+                           seed, nullptr, &stop);
+        ASSERT_TRUE(choice.has_value());
+        EXPECT_DOUBLE_EQ(choice->mFactor, 0.7);
+        ASSERT_EQ(layout.mStreets.size(), 2U);
+        // The street front is the green's alone, at the smallest size: no road is built and no side
+        // road leads off, though 45 Main Buildings ask for far more.
+        const CentreSketch green =
+            SketchCentre(CentreForm::Green,
+                         {.mSeed = seed,
+                          .mFactor = 0.7,
+                          .mStreetWidthM = 2.0 * GuToMetres(layout.mStreets.front().mHalfWidthGu)});
+        EXPECT_DOUBLE_EQ(choice->mStreetFrontM, StreetFrontM(green));
+        EXPECT_LT(choice->mStreetFrontM, Grow("green_village", 45, seed).mChoice.mStreetFrontM);
+        EXPECT_TRUE(CheckLayout(layout).empty());
+        ++checked;
+    }
+    EXPECT_EQ(checked, 5U);
 }
 
 TEST(Growth, BuildsVillagesUpTo45WithoutLanes) {
