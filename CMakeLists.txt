@@ -26,6 +26,9 @@ add_subdirectory(cli)
 if(BUILD_TESTING)
     enable_testing()
     add_subdirectory(tests)
+    # The program that measures how long City Grammar takes, built with the tests so that it keeps
+    # compiling. It isn't a test.
+    add_subdirectory(bench)
 endif()
 
 if(CITY_GRAMMAR_APP)

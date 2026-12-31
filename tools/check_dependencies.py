@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Fail when a dependency of the library, the tool or the app goes the wrong way (ADR 0002).
+"""Fail when a dependency of the library, its hosts or the benchmark goes the wrong way (ADR 0002).
 
 The library, lib/: every folder in lib/src/ is a layer, and a file may include headers of its own
 layer and of the layers before it in LAYERS. Public headers belong to a layer too, and include only
 public ones. Our own private headers are included in quotes, so a private header in angle brackets,
 such as <Basics/Hash.hpp>, is a mistake anywhere in lib/.
 
-The hosts, the command-line tool in cli/ and the Godot app in app/: each sees only the library's
-public headers, and never the other host. An include in quotes names a file in the host's own
+The hosts, the command-line tool in cli/, the Godot app in app/ and the program that measures the
+library's speed in bench/: each sees only the library's public headers, and never another host. An include in quotes names a file in the host's own
 folder, an include of <CityGrammar/...> names a public header, and an include in angle brackets that
 starts with a private folder of the library is a mistake. Other includes in angle brackets, such as
 <vector> and <CLI/CLI.hpp>, are fine. Its CMake files must not use the target city-grammar-internal,
@@ -70,7 +70,7 @@ PUBLIC_HEADERS = {
 }
 
 # The folders of the programs on top of the library.
-HOSTS = ("cli", "app")
+HOSTS = ("cli", "app", "bench")
 
 INCLUDE = re.compile(r'^\s*#\s*include\s*(?:"([^"]+)"|<([^>]+)>)', re.MULTILINE)
 
@@ -200,6 +200,11 @@ def self_test() -> None:
         ),
         "app/src/Sink.hpp": "",
         "app/CMakeLists.txt": "target_link_libraries(app PRIVATE city-grammar godot-cpp)\n",
+        "bench/Main.cpp": (
+            '#include "Table.hpp"\n#include <CityGrammar/High.hpp>\n#include <benchmark/benchmark.h>\n'
+        ),
+        "bench/Table.hpp": "",
+        "bench/CMakeLists.txt": "target_link_libraries(bench PRIVATE city-grammar benchmark)\n",
     }
     assert problems(good) == [], problems(good)
     link_internal = "target_link_libraries(tool PRIVATE city-grammar-internal)"
@@ -234,6 +239,10 @@ def self_test() -> None:
         ("app/src/Sink.hpp", '#include "../../cli/Options.hpp"', "not a file in app/"),
         ("app/src/Sink.hpp", "#include <Low/B.hpp>", "a private header of the library"),
         ("app/CMakeLists.txt", link_internal, uses_internal),
+        ("bench/Table.hpp", "#include <Low/B.hpp>", "a private header of the library"),
+        ("bench/Main.cpp", '#include "High/A.hpp"', "not a file in bench/"),
+        ("bench/Main.cpp", '#include "../cli/Options.hpp"', "not a file in bench/"),
+        ("bench/CMakeLists.txt", link_internal, uses_internal),
         # A string that names the target counts as a use. It can use other words.
         ("cli/CMakeLists.txt", 'message(STATUS "not city-grammar-internal")', uses_internal),
     ]
@@ -260,7 +269,10 @@ def main() -> int:
     has_hosts = all(f"{host}/CMakeLists.txt" in files for host in HOSTS)
     if not has_library or not has_hosts or found:
         return 1
-    print(f"Dependencies go the right way in all {len(files)} files of the library, tool and app.")
+    print(
+        f"Dependencies go the right way in all {len(files)} files of the library, tool, app and "
+        "benchmark."
+    )
     return 0
 
 
