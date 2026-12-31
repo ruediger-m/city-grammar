@@ -7,8 +7,8 @@
 #include <new>
 
 // The global operator new and operator delete of the program, which count the bytes they hand out
-// while a count runs. Each block carries its size in a header in front of it, so that operator
-// delete knows how many bytes to take back, also when the caller doesn't say.
+// while a count runs. Each block carries its size and its count in a header in front of it, so that
+// operator delete knows how many bytes to take back, also when the caller doesn't say.
 //
 // The forms with an alignment aren't replaced: the library asks for no type aligned beyond
 // what operator new gives anyway, and they come and go in pairs of their own, so nothing breaks
@@ -16,18 +16,30 @@
 
 namespace {
 
-// In front of each block, as large as the alignment that operator new promises, so the block that
-// the caller gets keeps it.
-constexpr std::size_t kHeaderBytes = alignof(std::max_align_t);
-static_assert(kHeaderBytes >= sizeof(std::size_t));
+// What stands in front of each block: its size, and the number of the count that it counted up in,
+// or 0 when none ran. Only a block of the count that runs counts down when it is taken back, so
+// that one from before it doesn't take the bytes held below zero.
+struct Header {
+    std::size_t mBytes = 0;
+    std::uint64_t mCount = 0;
+};
+
+// The room for the header, as large as the alignment that operator new promises, so the block that
+// the caller gets keeps it, as malloc gives it: 16 bytes on x64. That is more than
+// alignof(std::max_align_t) with MSVC, which is 8.
+constexpr std::size_t kHeaderBytes = __STDCPP_DEFAULT_NEW_ALIGNMENT__;
+static_assert(kHeaderBytes >= sizeof(Header));
 
 std::atomic<bool> sCounting{false};
+// The number of the count that runs or ran last, from 1.
+std::atomic<std::uint64_t> sCountNumber{0};
 std::atomic<std::int64_t> sHeldBytes{0};
 std::atomic<std::int64_t> sMostHeldBytes{0};
 
-void CountUp(std::size_t bytes) noexcept {
+// Counts `bytes` up, and returns the number of the count that runs, or 0 when none does.
+std::uint64_t CountUp(std::size_t bytes) noexcept {
     if (!sCounting.load(std::memory_order_relaxed)) {
-        return;
+        return 0;
     }
     const std::int64_t held =
         sHeldBytes.fetch_add(static_cast<std::int64_t>(bytes), std::memory_order_relaxed) +
@@ -36,11 +48,15 @@ void CountUp(std::size_t bytes) noexcept {
     while (held > most &&
            !sMostHeldBytes.compare_exchange_weak(most, held, std::memory_order_relaxed)) {
     }
+    return sCountNumber.load(std::memory_order_relaxed);
 }
 
-void CountDown(std::size_t bytes) noexcept {
-    if (sCounting.load(std::memory_order_relaxed)) {
-        sHeldBytes.fetch_sub(static_cast<std::int64_t>(bytes), std::memory_order_relaxed);
+// Counts down a block that counted up in the count that runs. One from before it would lower the
+// bytes of this count below what was held when it started.
+void CountDown(const Header& header) noexcept {
+    if (header.mCount != 0 && sCounting.load(std::memory_order_relaxed) &&
+        header.mCount == sCountNumber.load(std::memory_order_relaxed)) {
+        sHeldBytes.fetch_sub(static_cast<std::int64_t>(header.mBytes), std::memory_order_relaxed);
     }
 }
 
@@ -54,8 +70,7 @@ void* Allocate(std::size_t bytes) noexcept {
     if (block == nullptr) {
         return nullptr;
     }
-    *reinterpret_cast<std::size_t*>(block) = bytes;
-    CountUp(bytes);
+    ::new (block) Header{.mBytes = bytes, .mCount = CountUp(bytes)};
     return block + kHeaderBytes;
 }
 
@@ -64,7 +79,7 @@ void Free(void* pointer) noexcept {
         return;
     }
     std::byte* const block = static_cast<std::byte*>(pointer) - kHeaderBytes;
-    CountDown(*reinterpret_cast<const std::size_t*>(block));
+    CountDown(*std::launder(reinterpret_cast<const Header*>(block)));
     std::free(block);
 }
 
@@ -98,6 +113,7 @@ namespace CityGrammar::Bench {
 void StartHeapCount() noexcept {
     sHeldBytes.store(0, std::memory_order_relaxed);
     sMostHeldBytes.store(0, std::memory_order_relaxed);
+    sCountNumber.fetch_add(1, std::memory_order_relaxed);
     sCounting.store(true, std::memory_order_seq_cst);
 }
 

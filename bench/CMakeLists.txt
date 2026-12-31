@@ -1,7 +1,7 @@
 # city-grammar-bench, which says how long City Grammar takes, with Google Benchmark. Like the tool,
 # it links city-grammar only and sees only the public headers (ADR 0002). It is built with the
 # tests, so that every pull request shows that it still compiles, but isn't one of them: run it by
-# hand, as bench/README.md says. Only the tests of its table are.
+# hand, as bench/README.md says. Only the tests of its table and of HeapCount are.
 find_package(benchmark CONFIG REQUIRED)
 
 # The table, apart from the program, so that its tests can link it.
@@ -26,7 +26,14 @@ endif()
 
 find_package(GTest CONFIG REQUIRED)
 include(GoogleTest)
-add_executable(city-grammar-bench-tests TableTest.cpp)
+# HeapCount.cpp replaces operator new of the tests too, which is harmless for those of the table.
+add_executable(
+    city-grammar-bench-tests
+    HeapCount.cpp
+    HeapCount.hpp
+    HeapCountTest.cpp
+    TableTest.cpp
+)
 target_link_libraries(city-grammar-bench-tests PRIVATE city-grammar-bench-table GTest::gtest_main)
 city_grammar_compiler_settings(city-grammar-bench-tests)
 gtest_discover_tests(city-grammar-bench-tests DISCOVERY_MODE PRE_TEST)
