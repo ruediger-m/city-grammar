@@ -203,35 +203,48 @@ Result<std::vector<PhaseKind>> ReadKinds(const ResolvedPhase& phase, const RuleF
     return kinds;
 }
 
-// Whether `a` and `b` follow each other on `line`, either way.
-bool FollowEachOther(const Path& line, const GridPoint& a, const GridPoint& b) {
+// The first segment of `line` whose points are `a` and `b`, either way, by the index of its first
+// point; none when they don't follow each other on it.
+std::optional<std::size_t> SegmentBetween(const Path& line, const GridPoint& a,
+                                          const GridPoint& b) {
     for (std::size_t i = 0; i + 1 < line.size(); ++i) {
         if ((line[i] == a && line[i + 1] == b) || (line[i] == b && line[i + 1] == a)) {
-            return true;
+            return i;
         }
     }
-    return false;
+    return std::nullopt;
+}
+
+// Whether `a` and `b` follow each other on `line`, either way.
+bool FollowEachOther(const Path& line, const GridPoint& a, const GridPoint& b) {
+    return SegmentBetween(line, a, b).has_value();
 }
 
 bool Holds(const Path& line, const GridPoint& point) {
     return std::ranges::find(line, point) != line.end();
 }
 
-// The road through the fields of a Main Street whose built part is `line`: from its last point on
-// along `way`, kFieldRoadM long.
-Path FieldRoad(const Path& line, const Path& way) {
-    const PointM end = ToMetres(line.back());
-    // The segment of the way nearest the end.
+// The segment of `line` nearest `point`, the first of those as near, by the index of its first
+// point, and how far it lies from `point`, in metres. Precondition: `line` has 2 points at least.
+std::pair<std::size_t, double> NearestSegment(const Path& line, const PointM& point) {
     std::size_t nearest = 0;
     double nearestM = -1.0;
-    for (std::size_t i = 0; i + 1 < way.size(); ++i) {
-        const double distanceM =
-            DistanceBetweenM(end, NearestOnSegment(end, ToMetres(way[i]), ToMetres(way[i + 1])));
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        const double distanceM = DistanceBetweenM(
+            point, NearestOnSegment(point, ToMetres(line[i]), ToMetres(line[i + 1])));
         if (nearestM < 0.0 || distanceM < nearestM) {
             nearest = i;
             nearestM = distanceM;
         }
     }
+    return {nearest, nearestM};
+}
+
+// The road through the fields of a Main Street whose built part is `line`: from its last point on
+// along `way`, kFieldRoadM long.
+Path FieldRoad(const Path& line, const Path& way) {
+    const PointM end = ToMetres(line.back());
+    const std::size_t nearest = NearestSegment(way, end).first;
     Path road;
     PointM from = end;
     double leftM = kFieldRoadM;
@@ -623,19 +636,7 @@ private:
     // The segment of the older street of `stretch` nearest `point`, the first of those as near.
     [[nodiscard]] std::size_t OlderSegment(const OlderStretch& stretch,
                                            const GridPoint& point) const {
-        const Path& older = mLayout->mStreets[stretch.mOlder].mCentreLine;
-        const PointM at = ToMetres(point);
-        std::size_t nearest = 0;
-        double nearestM = -1.0;
-        for (std::size_t i = 0; i + 1 < older.size(); ++i) {
-            const double distanceM = DistanceBetweenM(
-                at, NearestOnSegment(at, ToMetres(older[i]), ToMetres(older[i + 1])));
-            if (nearestM < 0.0 || distanceM < nearestM) {
-                nearest = i;
-                nearestM = distanceM;
-            }
-        }
-        return nearest;
+        return NearestSegment(mLayout->mStreets[stretch.mOlder].mCentreLine, ToMetres(point)).first;
     }
 
     // `point`, on the older road of `stretch`, moved kShortOfOlderM off it, to its left as the
@@ -652,16 +653,7 @@ private:
 
     // How far `point` lies from the older road of `stretch`, in metres.
     [[nodiscard]] double OffM(const PointM& point, const OlderStretch& stretch) const {
-        const Path& older = mLayout->mStreets[stretch.mOlder].mCentreLine;
-        double nearestM = -1.0;
-        for (std::size_t i = 0; i + 1 < older.size(); ++i) {
-            const double distanceM = DistanceBetweenM(
-                point, NearestOnSegment(point, ToMetres(older[i]), ToMetres(older[i + 1])));
-            if (nearestM < 0.0 || distanceM < nearestM) {
-                nearestM = distanceM;
-            }
-        }
-        return nearestM;
+        return NearestSegment(mLayout->mStreets[stretch.mOlder].mCentreLine, point).second;
     }
 
     // Where `chain`, which starts on the older road of `stretch`, first lies kShortOfOlderM off
@@ -902,22 +894,18 @@ private:
         };
         std::vector<std::vector<Insert>> inserts(mRound.size());
         for (const EdgePoint& edge : mEdgePoints) {
-            bool found = false;
-            for (std::size_t s = 0; s < mRound.size() && !found; ++s) {
+            for (std::size_t s = 0; s < mRound.size(); ++s) {
                 const Path& line = mRound[s].mCentreLine;
-                for (std::size_t i = 0; i + 1 < line.size(); ++i) {
-                    if ((line[i] == edge.mFrom && line[i + 1] == edge.mTo) ||
-                        (line[i] == edge.mTo && line[i + 1] == edge.mFrom)) {
-                        if (edge.mPoint != line[i] && edge.mPoint != line[i + 1]) {
-                            inserts[s].push_back(
-                                {.mSegment = i,
-                                 .mSquaredFrom = SquaredLength(line[i], edge.mPoint),
-                                 .mPoint = edge.mPoint});
-                        }
-                        found = true;
-                        break;
-                    }
+                const std::optional<std::size_t> i = SegmentBetween(line, edge.mFrom, edge.mTo);
+                if (!i.has_value()) {
+                    continue;
                 }
+                if (edge.mPoint != line[*i] && edge.mPoint != line[*i + 1]) {
+                    inserts[s].push_back({.mSegment = *i,
+                                          .mSquaredFrom = SquaredLength(line[*i], edge.mPoint),
+                                          .mPoint = edge.mPoint});
+                }
+                break;
             }
         }
         for (std::size_t s = 0; s < mRound.size(); ++s) {
