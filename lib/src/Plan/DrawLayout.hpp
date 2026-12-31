@@ -114,6 +114,84 @@ inline constexpr ColouredColours kColoured{
 /// rain basin the green's, and every other Amenity, a market square too, the square's.
 [[nodiscard]] Rgb8 ColouredColourOf(const Block& block) noexcept;
 
+/// The colours of the river and the railway in the style PlanStyle::Coloured, from the spec for the
+/// river and the railway. The water takes kColoured.mWater, and the land of the streets on them
+/// kColoured.mStreetLand.
+struct LineColours {
+    /// The Bank where it is a green strip.
+    Rgb8 mBank = {};
+    /// The Bank where it is a quay.
+    Rgb8 mQuay = {};
+    Rgb8 mRailwayLand = {};
+    Rgb8 mEmbankment = {};
+    /// The lines along both edges of the embankment.
+    Rgb8 mEmbankmentEdge = {};
+    Rgb8 mTrack = {};
+};
+
+/// The colours of the river and the railway in the style PlanStyle::Coloured.
+inline constexpr LineColours kLineColours{
+    .mBank = HexColour(0xd3dfb4),
+    .mQuay = HexColour(0xe9e2d2),
+    .mRailwayLand = HexColour(0xd9dcc0),
+    .mEmbankment = HexColour(0xcfc7b8),
+    .mEmbankmentEdge = HexColour(0x8d8471),
+    .mTrack = HexColour(0x4f4a42),
+};
+
+/// How far beyond the half width of the river's land a District makes its Bank a quay, in metres.
+inline constexpr double kQuayBeyondHalfLandM = 4.0;
+
+/// The tracks: how far apart their middles are, and how wide each is drawn, in metres.
+inline constexpr double kTracksApartM = 4.5;
+inline constexpr double kTrackWidthM = 1.3;
+
+/// The width of the lines along both edges of the embankment, in metres.
+inline constexpr double kEmbankmentEdgeWidthM = 0.8;
+
+/// The sides of a street under the embankment, drawn dashed: the width of the line, and the
+/// length of each dash and of each gap, in metres.
+inline constexpr double kStreetSideWidthM = 0.8;
+inline constexpr double kDashM = 3.0;
+inline constexpr double kDashGapM = 2.0;
+
+/// A line of a Plan, in metres.
+using PlanLine = std::vector<Point>;
+
+/// What a Plan in the style PlanStyle::Coloured shows of the river and the railway of a Layout,
+/// each cut off at the Plan's area, and for a stroke at that area less half its width, so that
+/// nothing reaches beyond it. Each area is one outer ring and any holes, or several of them.
+struct LinesOnPlan {
+    /// The Bank that is a green strip: the river's land without the water, the land of the streets
+    /// and the quay.
+    Rings mBank = {};
+    /// The Bank that is a quay: with LinesLook::mQuay, the part of the Bank within the half width
+    /// of the river's land plus kQuayBeyondHalfLandM of a District.
+    Rings mQuay = {};
+    /// The river's water.
+    Rings mWater = {};
+    /// The railway's land without the land of the streets.
+    Rings mRailwayLand = {};
+    /// With LinesLook::mEmbankment, the visible railway (VisibleRailway).
+    Rings mEmbankment = {};
+    /// With LinesLook::mEmbankment, the lines along both of its edges.
+    std::vector<PlanLine> mEmbankmentEdges = {};
+    /// On the ground, the Passages of the railway, each by itself.
+    std::vector<Rings> mLevelCrossings = {};
+    /// The middle lines of the two tracks, kTracksApartM apart.
+    std::vector<PlanLine> mTracks = {};
+    /// With LinesLook::mEmbankment, the dashes along the sides of each street under it: the edges
+    /// of each Passage of the railway that run across the visible railway.
+    std::vector<PlanLine> mStreetSides = {};
+    /// The Passages of the river, its bridges, each by itself.
+    std::vector<Rings> mBridges = {};
+};
+
+/// What a Plan in the style PlanStyle::Coloured shows of the river and the railway of `layout`,
+/// cut off at the area DrawLayout shows. Empty without them, and std::nullopt when Clipper2 fails,
+/// which is our bug. Preconditions: as for DrawLayout.
+[[nodiscard]] std::optional<LinesOnPlan> LinesOnPlanOf(const Layout& layout) noexcept;
+
 /// The paper of the style PlanStyle::BlackPlan.
 inline constexpr Rgb8 kBlackPlanPaper = HexColour(0xffffff);
 
@@ -176,7 +254,12 @@ inline constexpr double kLayoutMarginM = 10.0;
 /// ColouredColourOf gives it, one for each small square of the Corner land in the colour of open
 /// land of the kind OpenLandKind::Square, then one stroke for each footpath, as wide as it is
 /// (layer `blocks`), one stroke with the borders of all Lots and one with all wall lines (layer
-/// `lots`), one area for each piece of water (layer `water-and-railway`), then one area for each
+/// `lots`), one area for each piece of water, then the river and the railway as LinesOnPlan gives
+/// them, in this order: the Bank, the quay, the river's water, the railway's land and the
+/// embankment, as areas; the edges of the embankment as one stroke; each level crossing as an area;
+/// the tracks as one stroke; the sides of the streets under the embankment as one stroke; and each
+/// bridge as an area, in the colours of kLineColours, the water's and the land of the streets'
+/// (layer `water-and-railway`), then one area for each
 /// Footprint, in the colour of its BuildingPart, and a Main Building on a Lot with an Amenity in a
 /// colour of its own (layer `buildings`), and last a dot for each tree, a stroke of one point as
 /// wide as its crown (layer `trees`). Footpaths lie on the land of the Blocks, under the borders of
@@ -189,11 +272,14 @@ inline constexpr double kLayoutMarginM = 10.0;
 ///
 /// Every style shows the same area: every point of the Layout and of its streets' land, the place
 /// of each tree and the centre line of each footpath among them, with
-/// kLayoutMarginM around them, so an empty Layout shows 20 m × 20 m around the origin. With
+/// kLayoutMarginM around them, so an empty Layout shows 20 m × 20 m around the origin. The river,
+/// the railway and the Passages don't count, because they reach kLineReachM from the Centre: they
+/// are cut off at that area instead. With
 /// `options.mScaleBar`, AddScaleBar then adds a scale bar below it (layer `scale-bar`).
 ///
 /// When StreetLandOf fails, which is our bug, it logs an error under `LogSource::Plan` to
-/// `logSink`, if there is one, and leaves the streets' land out. Preconditions: the Layout's
+/// `logSink`, if there is one, and leaves the streets' land out; when LinesOnPlanOf fails, it does
+/// the same and leaves the river and the railway out. Preconditions: the Layout's
 /// streets meet StreetLand's preconditions and each Footprint names a Lot of the Layout; for
 /// PlanStyle::ByEra, each Lot also names a Block of the Layout, and each Block a District.
 [[nodiscard]] Plan DrawLayout(const Layout& layout, LogSink* logSink = nullptr,

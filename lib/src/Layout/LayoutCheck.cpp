@@ -117,6 +117,18 @@ void CheckIndices(const Layout& layout, Mistakes& mistakes) {
         const WallLine& wall = layout.mWalls[i];
         checkBlockAndLot(At(LayoutElement::WallLine, i), wall.mBlock, wall.mLot);
     }
+    for (std::size_t i = 0; i < layout.mPassages.size(); ++i) {
+        const Passage& passage = layout.mPassages[i];
+        if (passage.mStreet >= layout.mStreets.size()) {
+            Report(mistakes, Kind::IndexOutOfRange, At(LayoutElement::Passage, i),
+                   At(LayoutElement::Street, passage.mStreet));
+        }
+        const bool river = passage.mLine == LineKind::River;
+        if (river ? !layout.mRiver.has_value() : !layout.mRailway.has_value()) {
+            Report(mistakes, Kind::IndexOutOfRange, At(LayoutElement::Passage, i),
+                   At(river ? LayoutElement::River : LayoutElement::Railway, 0));
+        }
+    }
 }
 
 void CheckPartners(const Layout& layout, Mistakes& mistakes) {
@@ -197,6 +209,16 @@ void CheckAreas(const Layout& layout, Mistakes& mistakes) {
     for (std::size_t i = 0; i < layout.mCornerLand.size(); ++i) {
         CheckArea(layout.mCornerLand[i].mArea, At(LayoutElement::CornerLand, i), mistakes);
     }
+    if (layout.mRiver.has_value()) {
+        CheckArea(layout.mRiver->mWater, At(LayoutElement::River, 0), mistakes);
+        CheckArea(layout.mRiver->mLand, At(LayoutElement::River, 0), mistakes);
+    }
+    if (layout.mRailway.has_value()) {
+        CheckArea(layout.mRailway->mLand, At(LayoutElement::Railway, 0), mistakes);
+    }
+    for (std::size_t i = 0; i < layout.mPassages.size(); ++i) {
+        CheckArea(layout.mPassages[i].mArea, At(LayoutElement::Passage, i), mistakes);
+    }
 }
 
 void CheckWallLines(const Layout& layout, Mistakes& mistakes) {
@@ -249,6 +271,35 @@ void CheckFootpaths(const Layout& layout, Mistakes& mistakes) {
         if (footpath.mHalfWidthGu <= 0) {
             Report(mistakes, Kind::HalfWidthNotPositive, element);
         }
+    }
+}
+
+// Checks the centre line of the river or the railway, `element`, as a footpath's, with `widthGu`,
+// the width of the river's water, for its half width.
+void CheckLineData(const Path& centreLine, std::int64_t widthGu, ElementIndex element,
+                   Mistakes& mistakes) {
+    if (!std::ranges::all_of(centreLine, [](const GridPoint& p) { return IsWithinGridLimit(p); })) {
+        Report(mistakes, Kind::PointOutsideGridLimit, element);
+    }
+    if (centreLine.size() < 2) {
+        Report(mistakes, Kind::CentreLineTooShort, element);
+    }
+    if (std::ranges::adjacent_find(centreLine) != centreLine.end()) {
+        Report(mistakes, Kind::CentreLineRepeatsPoint, element);
+    }
+    if (widthGu <= 0) {
+        Report(mistakes, Kind::HalfWidthNotPositive, element);
+    }
+}
+
+void CheckLines(const Layout& layout, Mistakes& mistakes) {
+    if (layout.mRiver.has_value()) {
+        CheckLineData(layout.mRiver->mCentreLine, layout.mRiver->mWaterWidthGu,
+                      At(LayoutElement::River, 0), mistakes);
+    }
+    if (layout.mRailway.has_value()) {
+        // The railway's width follows from the Rank, and is never 0.
+        CheckLineData(layout.mRailway->mCentreLine, 1, At(LayoutElement::Railway, 0), mistakes);
     }
 }
 
@@ -527,6 +578,52 @@ bool IsBlockTooLarge(std::span<const Ring> area) {
 
 namespace {
 
+// The land of the river and the railway, each with its element, when the Layout has them.
+std::vector<std::pair<ElementIndex, const Rings*>> LandOfLines(const Layout& layout) {
+    std::vector<std::pair<ElementIndex, const Rings*>> lines;
+    if (layout.mRiver.has_value()) {
+        lines.emplace_back(At(LayoutElement::River, 0), &layout.mRiver->mLand);
+    }
+    if (layout.mRailway.has_value()) {
+        lines.emplace_back(At(LayoutElement::Railway, 0), &layout.mRailway->mLand);
+    }
+    return lines;
+}
+
+void CheckBuildingsOnLines(const Layout& layout, Mistakes& mistakes) {
+    for (const auto& [line, land] : LandOfLines(layout)) {
+        const Bounds landBounds = BoundsOf(land->front());
+        for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
+            const Ring& outline = layout.mFootprints[i].mOutline;
+            const Bounds bounds = BoundsOf(outline);
+            if (Touch(bounds, landBounds) &&
+                OverlapBeyondRounding(std::span(&outline, 1), *land, bounds, landBounds)) {
+                Report(mistakes, Kind::BuildingOnRiverOrRailway, At(LayoutElement::Footprint, i),
+                       line);
+            }
+        }
+    }
+}
+
+void CheckBlocksOnLines(const Layout& layout, Mistakes& mistakes) {
+    for (const auto& [line, land] : LandOfLines(layout)) {
+        const Bounds landBounds = BoundsOf(land->front());
+        for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
+            const Rings& area = layout.mBlocks[i].mArea;
+            if (!Touch(BoundsOf(area.front()), landBounds)) {
+                continue;
+            }
+            // Compared exactly, as twice square grid units (ADR 0001).
+            const std::optional<Rings> common =
+                Boolean(BooleanOperation::Intersection, area, *land);
+            if (!common.has_value() ||
+                TwiceSignedArea(*common) > SquareMetresToTwiceArea(kMaxBlockOnLinesSquareM)) {
+                Report(mistakes, Kind::BlockOnRiverOrRailway, At(LayoutElement::Block, i), line);
+            }
+        }
+    }
+}
+
 void CheckBlockSizes(const Layout& layout, Mistakes& mistakes) {
     for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
         if (IsBlockTooLarge(layout.mBlocks[i].mArea)) {
@@ -687,16 +784,16 @@ void CheckNetwork(const Layout& layout, Mistakes& mistakes) {
 using Check = void (*)(const Layout&, Mistakes&);
 
 // The checks of the data, which the geometry functions need sound.
-constexpr std::array<Check, 9> kDataChecks{&CheckIndices,       &CheckAreas,     &CheckStreets,
-                                           &CheckFootprintData, &CheckPartners,  &CheckWallLines,
-                                           &CheckTrees,         &CheckFootpaths, &CheckCentre};
+constexpr std::array<Check, 10> kDataChecks{
+    &CheckIndices,   &CheckAreas, &CheckStreets,   &CheckFootprintData, &CheckPartners,
+    &CheckWallLines, &CheckTrees, &CheckFootpaths, &CheckCentre,        &CheckLines};
 
 // The checks of the geometry. A new one goes here.
-constexpr std::array<Check, 10> kGeometryChecks{
-    &CheckOverlaps,          &CheckLotsReachStreets,      &CheckNetwork,
-    &CheckFootprintsInLots,  &CheckBuildingsOnOthersLand, &CheckLotOverlaps,
-    &CheckBlockOverlaps,     &CheckPhasesConnected,       &CheckBlockSizes,
-    &CheckCornerLandOverlaps};
+constexpr std::array<Check, 12> kGeometryChecks{
+    &CheckOverlaps,           &CheckLotsReachStreets,      &CheckNetwork,
+    &CheckFootprintsInLots,   &CheckBuildingsOnOthersLand, &CheckLotOverlaps,
+    &CheckBlockOverlaps,      &CheckPhasesConnected,       &CheckBlockSizes,
+    &CheckCornerLandOverlaps, &CheckBuildingsOnLines,      &CheckBlocksOnLines};
 
 Mistakes Run(std::span<const Check> checks, const Layout& layout) {
     Mistakes mistakes;
@@ -751,6 +848,14 @@ std::string Name(const ElementIndex& element) {
     case LayoutElement::CornerLand:
         kind = "Corner land";
         break;
+    // There is only one of each, so it has no number.
+    case LayoutElement::River:
+        return "the river";
+    case LayoutElement::Railway:
+        return "the railway";
+    case LayoutElement::Passage:
+        kind = "Passage";
+        break;
     }
     return std::format("{} {}", kind, element.mIndex);
 }
@@ -788,8 +893,26 @@ std::vector<LayoutMistake> CheckOlderPhasesKept(const Layout& before, const Layo
     compare(LayoutElement::Footpath, before.mFootpaths, after.mFootpaths);
     compare(LayoutElement::Water, before.mWater, after.mWater);
     compare(LayoutElement::CornerLand, before.mCornerLand, after.mCornerLand);
+    compare(LayoutElement::Passage, before.mPassages, after.mPassages);
     if (before.mCentre != after.mCentre) {
         Report(mistakes, Kind::ElementChanged, At(LayoutElement::Centre, 0));
+    }
+    // A river or a railway that is there stays as it is, and so does how it looks in a Borough.
+    const bool boroughChanged = before.mLinesInBorough != after.mLinesInBorough;
+    const auto compareLine = [&](LayoutElement element, const auto& older, const auto& newer) {
+        if (!older.has_value()) {
+            return;
+        }
+        if (!newer.has_value()) {
+            Report(mistakes, Kind::ElementMissing, At(element, 0));
+        } else if (!(*older == *newer) || boroughChanged) {
+            Report(mistakes, Kind::ElementChanged, At(element, 0));
+        }
+    };
+    compareLine(LayoutElement::River, before.mRiver, after.mRiver);
+    compareLine(LayoutElement::Railway, before.mRailway, after.mRailway);
+    if (!before.mRiver.has_value() && after.mRiver.has_value()) {
+        Report(mistakes, Kind::RiverAdded, At(LayoutElement::River, 0));
     }
     std::ranges::sort(mistakes);
     return mistakes;
@@ -906,10 +1029,17 @@ std::string Describe(const LayoutMistake& mistake) {
         return std::format("{} is larger than {} m²", first, kMaxBlockSquareM);
     case Kind::CornerLandOverlapsBlock:
         return std::format("{} and {} overlap", first, second);
+    case Kind::BuildingOnRiverOrRailway:
+        return std::format("{} stands on the land of {}", first, second);
+    case Kind::BlockOnRiverOrRailway:
+        return std::format("{} reaches into the land of {} by more than {} m²", first, second,
+                           kMaxBlockOnLinesSquareM);
     case Kind::ElementChanged:
         return std::format("{} has changed", first);
     case Kind::ElementMissing:
         return std::format("{} is missing", first);
+    case Kind::RiverAdded:
+        return std::format("{} was added by a later Phase", first);
     case Kind::DistrictKindNotInTable:
         return std::format("{} has a District Kind that the table lacks", first);
     case Kind::RankNotInTable:

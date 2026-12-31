@@ -2,8 +2,11 @@
 
 #include "Basics/Assert.hpp"
 #include "Basics/Logging.hpp"
+#include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
+#include "Growth/RiverAndRailway.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/Passages.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Plan/PlanBuilder.hpp"
 #include "Plan/ScaleBar.hpp"
@@ -13,11 +16,14 @@
 #include <CityGrammar/Plan.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace CityGrammar::Detail {
@@ -53,6 +59,20 @@ public:
         }
     }
 
+    // The extent of every point, the origin when there was none, with the margin around it, as a
+    // canonical ring on the grid.
+    [[nodiscard]] Ring AreaRing() const {
+        const std::int64_t marginGu = MetresToGu(kLayoutMarginM);
+        const std::int64_t west = mLow.mEast - marginGu;
+        const std::int64_t south = mLow.mNorth - marginGu;
+        const std::int64_t east = mHigh.mEast + marginGu;
+        const std::int64_t north = mHigh.mNorth + marginGu;
+        return {{.mEast = west, .mNorth = south},
+                {.mEast = east, .mNorth = south},
+                {.mEast = east, .mNorth = north},
+                {.mEast = west, .mNorth = north}};
+    }
+
     // The extent of every point, the origin when there was none, with the margin around it.
     [[nodiscard]] PlanArea Area() const noexcept {
         const double west = GuToMetres(mLow.mEast) - kLayoutMarginM;
@@ -69,9 +89,9 @@ private:
     bool mHasPoints = false;
 };
 
-// The area a Plan of the Layout shows: every point of it and of its streets' land, with the
-// margin. A street's centre line counts even if its land were left out.
-PlanArea AreaOf(const Layout& layout, const std::optional<Rings>& streetLand) noexcept {
+// The extent of every point of the Layout and of its streets' land. A street's centre line counts
+// even if its land were left out. The river, the railway and the Passages don't count.
+Extent ExtentOf(const Layout& layout, const std::optional<Rings>& streetLand) noexcept {
     Extent extent;
     for (const District& district : layout.mDistricts) {
         extent.Include(district.mOutline);
@@ -106,7 +126,267 @@ PlanArea AreaOf(const Layout& layout, const std::optional<Rings>& streetLand) no
     for (const Footprint& footprint : layout.mFootprints) {
         extent.Include(footprint.mOutline);
     }
-    return extent.Area();
+    return extent;
+}
+
+// The rectangle `ring` stands for, in metres, less `insetM` on every side.
+struct Box {
+    double mWest = 0.0;
+    double mSouth = 0.0;
+    double mEast = 0.0;
+    double mNorth = 0.0;
+};
+
+Box BoxOf(const Ring& ring, double insetM) noexcept {
+    return {.mWest = GuToMetres(ring[0].mEast) + insetM,
+            .mSouth = GuToMetres(ring[0].mNorth) + insetM,
+            .mEast = GuToMetres(ring[2].mEast) - insetM,
+            .mNorth = GuToMetres(ring[2].mNorth) - insetM};
+}
+
+Point ToPoint(const GridPoint& point) noexcept {
+    return {.mEast = GuToMetres(point.mEast), .mNorth = GuToMetres(point.mNorth)};
+}
+
+Point Lerp(const Point& a, const Point& b, double share) noexcept {
+    return {.mEast = a.mEast + ((b.mEast - a.mEast) * share),
+            .mNorth = a.mNorth + ((b.mNorth - a.mNorth) * share)};
+}
+
+// Adds the parts of `line` within `box` to `out`, each a line of two points or more (Liang and
+// Barsky, segment by segment).
+void AddClipped(std::span<const Point> line, const Box& box, std::vector<PlanLine>& out) {
+    PlanLine current;
+    const auto flush = [&] {
+        if (current.size() >= 2) {
+            out.push_back(std::move(current));
+        }
+        current.clear();
+    };
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        const Point& a = line[i];
+        const Point& b = line[i + 1];
+        const double dEast = b.mEast - a.mEast;
+        const double dNorth = b.mNorth - a.mNorth;
+        double from = 0.0;
+        double to = 1.0;
+        bool inside = true;
+        // Each pair: how fast the segment moves towards the inside of an edge, and how far inside
+        // of it the segment starts.
+        for (const auto& [towards, startsInside] :
+             {std::pair{dEast, a.mEast - box.mWest}, std::pair{-dEast, box.mEast - a.mEast},
+              std::pair{dNorth, a.mNorth - box.mSouth},
+              std::pair{-dNorth, box.mNorth - a.mNorth}}) {
+            if (towards == 0.0) {
+                inside = inside && startsInside >= 0.0;
+                continue;
+            }
+            const double at = -startsInside / towards;
+            if (towards > 0.0) {
+                from = std::max(from, at);
+            } else {
+                to = std::min(to, at);
+            }
+        }
+        if (!inside || from > to) {
+            flush();
+            continue;
+        }
+        if (current.empty() || from > 0.0) {
+            flush();
+            current.push_back(Lerp(a, b, from));
+        }
+        current.push_back(Lerp(a, b, to));
+        if (to < 1.0) {
+            flush();
+        }
+    }
+    flush();
+}
+
+// `line` moved `byM` metres to its left, each corner mitred. The line is smooth, so no corner is
+// sharp enough to need a limit.
+PlanLine Beside(std::span<const GridPoint> line, double byM) {
+    std::vector<Point> normals;
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        const Point a = ToPoint(line[i]);
+        const Point b = ToPoint(line[i + 1]);
+        const double east = b.mEast - a.mEast;
+        const double north = b.mNorth - a.mNorth;
+        const double length = std::sqrt((east * east) + (north * north));
+        normals.push_back({.mEast = -north / length, .mNorth = east / length});
+    }
+    PlanLine beside;
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        const Point& before = normals[i == 0 ? 0 : i - 1];
+        const Point& after = normals[std::min(i, normals.size() - 1)];
+        const Point sum{.mEast = before.mEast + after.mEast,
+                        .mNorth = before.mNorth + after.mNorth};
+        // The mitre reaches byM from both segments: along the sum, by byM over its cosine to each.
+        const double dot = (sum.mEast * after.mEast) + (sum.mNorth * after.mNorth);
+        const Point at = ToPoint(line[i]);
+        beside.push_back({.mEast = at.mEast + (sum.mEast * byM / dot),
+                          .mNorth = at.mNorth + (sum.mNorth * byM / dot)});
+    }
+    return beside;
+}
+
+// Adds the dashes along the edge from `from` to `to` to `out`, within `box`.
+void AddDashes(const GridPoint& from, const GridPoint& to, const Box& box,
+               std::vector<PlanLine>& out) {
+    const Point a = ToPoint(from);
+    const Point b = ToPoint(to);
+    const double east = b.mEast - a.mEast;
+    const double north = b.mNorth - a.mNorth;
+    const double lengthM = std::sqrt((east * east) + (north * north));
+    for (int dash = 0; static_cast<double>(dash) * (kDashM + kDashGapM) < lengthM; ++dash) {
+        const double startM = static_cast<double>(dash) * (kDashM + kDashGapM);
+        const std::array<Point, 2> piece{Lerp(a, b, startM / lengthM),
+                                         Lerp(a, b, std::min(startM + kDashM, lengthM) / lengthM)};
+        AddClipped(piece, box, out);
+    }
+}
+
+// What a Plan shows of the river and the railway of `layout`, cut off at `areaRing`, with
+// `streetLand` the land of its streets.
+std::optional<LinesOnPlan> LinesWithin(const Layout& layout, const Rings& streetLand,
+                                       const Ring& areaRing) {
+    LinesOnPlan lines;
+    const std::span<const Ring> area(&areaRing, 1);
+    const LinesLook look = LookOfLines(layout);
+    // Each step may fail only when Clipper2 does, which is our bug.
+    bool failed = false;
+    const auto boolean = [&](BooleanOperation operation, std::span<const Ring> a,
+                             std::span<const Ring> b) {
+        std::optional<Rings> result = Boolean(operation, a, b);
+        failed = failed || !result.has_value();
+        return std::move(result).value_or(Rings{});
+    };
+    const auto within = [&](std::span<const Ring> rings) {
+        return boolean(BooleanOperation::Intersection, rings, area);
+    };
+    if (layout.mRiver.has_value()) {
+        const River& river = *layout.mRiver;
+        const Rings bank = within(
+            boolean(BooleanOperation::Difference,
+                    boolean(BooleanOperation::Difference, river.mLand, river.mWater), streetLand));
+        if (look.mQuay) {
+            std::vector<Ring> districts;
+            for (const District& district : layout.mDistricts) {
+                districts.insert(districts.end(), district.mOutline.begin(),
+                                 district.mOutline.end());
+            }
+            const double halfLandM =
+                RiverValues(layout.mLinesInBorough, GuToMetres(river.mWaterWidthGu)).mHalfLandM;
+            const std::optional<Rings> near =
+                OffsetRings(boolean(BooleanOperation::Union, districts, {}),
+                            MetresToGu(halfLandM + kQuayBeyondHalfLandM), OffsetJoin::Mitre);
+            failed = failed || !near.has_value();
+            const Rings nearRings = near.value_or(Rings{});
+            lines.mQuay = boolean(BooleanOperation::Intersection, bank, nearRings);
+            lines.mBank = boolean(BooleanOperation::Difference, bank, nearRings);
+        } else {
+            lines.mBank = bank;
+        }
+        lines.mWater = within(river.mWater);
+    }
+    if (layout.mRailway.has_value()) {
+        const Railway& railway = *layout.mRailway;
+        lines.mRailwayLand =
+            within(boolean(BooleanOperation::Difference, railway.mLand, streetLand));
+        const std::optional<Rings> visible = VisibleRailway(layout);
+        failed = failed || !visible.has_value();
+        if (look.mEmbankment) {
+            lines.mEmbankment = within(visible.value_or(Rings{}));
+            const double halfM = GuToMetres(look.mRailwayWidthGu) / 2.0;
+            for (const double sideM : {halfM, -halfM}) {
+                AddClipped(Beside(railway.mCentreLine, sideM),
+                           BoxOf(areaRing, kEmbankmentEdgeWidthM / 2.0), lines.mEmbankmentEdges);
+            }
+        }
+        for (const double sideM : {kTracksApartM / 2.0, -kTracksApartM / 2.0}) {
+            AddClipped(Beside(railway.mCentreLine, sideM), BoxOf(areaRing, kTrackWidthM / 2.0),
+                       lines.mTracks);
+        }
+        // An edge of a Passage runs across the visible railway, along a side of its street, where
+        // its middle lies well inside it: one along the edge of the visible railway doesn't.
+        const std::optional<Rings> inner =
+            look.mEmbankment
+                ? OffsetRings(visible.value_or(Rings{}), -MetresToGu(1.0), OffsetJoin::Mitre)
+                : std::optional<Rings>(Rings{});
+        failed = failed || !inner.has_value();
+        const Box dashBox = BoxOf(areaRing, kStreetSideWidthM / 2.0);
+        for (const Passage& passage : layout.mPassages) {
+            if (passage.mLine != LineKind::Railway) {
+                continue;
+            }
+            if (!look.mEmbankment) {
+                if (Rings crossing = within(passage.mArea); !crossing.empty()) {
+                    lines.mLevelCrossings.push_back(std::move(crossing));
+                }
+                continue;
+            }
+            for (const Ring& ring : passage.mArea) {
+                for (std::size_t i = 0; i < ring.size(); ++i) {
+                    const GridPoint& from = ring[i];
+                    const GridPoint& to = ring[(i + 1) % ring.size()];
+                    if (MiddleInsideLand(inner.value_or(Rings{}), from, to)) {
+                        AddDashes(from, to, dashBox, lines.mStreetSides);
+                    }
+                }
+            }
+        }
+    }
+    for (const Passage& passage : layout.mPassages) {
+        if (passage.mLine == LineKind::River) {
+            if (Rings bridge = within(passage.mArea); !bridge.empty()) {
+                lines.mBridges.push_back(std::move(bridge));
+            }
+        }
+    }
+    if (failed) {
+        return std::nullopt;
+    }
+    return lines;
+}
+
+// Whether `layout` has anything of the river and the railway to draw.
+bool HasLines(const Layout& layout) noexcept {
+    return layout.mRiver.has_value() || layout.mRailway.has_value() || !layout.mPassages.empty();
+}
+
+// Adds what a Plan shows of the river and the railway, in the layer `water-and-railway`.
+void AddLines(PlanBuilder& builder, const LinesOnPlan& lines) {
+    constexpr PlanLayer kLayer = PlanLayer::WaterAndRailway;
+    const auto area = [&](Rgb8 colour, const Rings& rings) {
+        if (!rings.empty()) {
+            builder.AddArea(kLayer, colour, rings);
+        }
+    };
+    const auto stroke = [&](Rgb8 colour, double widthM, const std::vector<PlanLine>& strokes) {
+        if (strokes.empty()) {
+            return;
+        }
+        builder.BeginShape(kLayer, ShapeKind::Stroke, colour, widthM);
+        for (const PlanLine& line : strokes) {
+            builder.AddLine(line);
+        }
+    };
+    area(kLineColours.mBank, lines.mBank);
+    area(kLineColours.mQuay, lines.mQuay);
+    area(kColoured.mWater, lines.mWater);
+    area(kLineColours.mRailwayLand, lines.mRailwayLand);
+    area(kLineColours.mEmbankment, lines.mEmbankment);
+    stroke(kLineColours.mEmbankmentEdge, kEmbankmentEdgeWidthM, lines.mEmbankmentEdges);
+    // Each area by itself, so that two that overlap don't cancel each other.
+    for (const Rings& crossing : lines.mLevelCrossings) {
+        area(kColoured.mStreetLand, crossing);
+    }
+    stroke(kLineColours.mTrack, kTrackWidthM, lines.mTracks);
+    stroke(kColoured.mStreetLand, kStreetSideWidthM, lines.mStreetSides);
+    for (const Rings& bridge : lines.mBridges) {
+        area(kColoured.mStreetLand, bridge);
+    }
 }
 
 // A Footprint's colour in the style PlanStyle::Coloured.
@@ -155,6 +435,20 @@ Rgb8 PaperOf(PlanStyle style) noexcept {
 }
 
 } // namespace
+
+std::optional<LinesOnPlan> LinesOnPlanOf(const Layout& layout) noexcept {
+    if (!HasLines(layout)) {
+        return LinesOnPlan{};
+    }
+    std::optional<Rings> streetLand = Rings{};
+    if (HasStreetLand(layout)) {
+        streetLand = StreetLandOf(layout);
+        if (!streetLand.has_value()) {
+            return std::nullopt;
+        }
+    }
+    return LinesWithin(layout, *streetLand, ExtentOf(layout, streetLand).AreaRing());
+}
 
 std::vector<EraColours> EraColoursOfDistricts(const Layout& layout) {
     std::vector<EraColours> colours;
@@ -299,6 +593,20 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
         for (const Rings& water : layout.mWater) {
             builder.AddArea(PlanLayer::WaterAndRailway, kColoured.mWater, water);
         }
+        if (HasLines(layout)) {
+            const std::optional<LinesOnPlan> lines =
+                streetLand || !HasStreetLand(layout)
+                    ? LinesWithin(layout, streetLand.value_or(Rings{}),
+                                  ExtentOf(layout, streetLand).AreaRing())
+                    : std::nullopt;
+            if (lines.has_value()) {
+                AddLines(builder, *lines);
+            } else {
+                Log(logSink, LogLevel::Error, LogSource::Plan,
+                    "What the Plan shows of the river and the railway could not be worked out, so "
+                    "it leaves them out.");
+            }
+        }
     }
 
     const std::vector<EraColours> eraColours =
@@ -321,7 +629,7 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
         }
     }
 
-    plan.mArea = AreaOf(layout, streetLand);
+    plan.mArea = ExtentOf(layout, streetLand).Area();
     if (options.mScaleBar) {
         AddScaleBar(plan);
     }

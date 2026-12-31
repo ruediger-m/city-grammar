@@ -40,6 +40,11 @@ enum class LayoutElement : std::uint8_t {
     /// The Centre, Layout::mCentre, which is no list: its index is always 0.
     Centre,
     CornerLand,
+    /// The river, Layout::mRiver, which is no list: its index is always 0.
+    River,
+    /// The railway, Layout::mRailway, which is no list: its index is always 0.
+    Railway,
+    Passage,
 };
 
 /// An element of a Layout: its kind and its index in its list.
@@ -58,7 +63,8 @@ struct LayoutMistake {
 
         /// mFirst names an element that isn't there, mSecond: a District's Phase, a Block's
         /// District or the first Block of its Amenity, a Lot's Block or partner, a Footprint's Lot
-        /// or Main Building, or the Block or Lot of open land or of a wall line.
+        /// or Main Building, the Block or Lot of open land or of a wall line, or the street or the
+        /// line of a Passage.
         IndexOutOfRange,
         /// mFirst has a point outside the grid limit. For a street, its land has to fit too: every
         /// point lies within the limit less twice its half width and kStreetReachGu.
@@ -69,11 +75,13 @@ struct LayoutMistake {
         /// three points, one that doesn't start at its lowest point, an outer ring that doesn't run
         /// counter-clockwise or a hole that doesn't run clockwise, or holes out of order.
         RingNotCanonical,
-        /// Street or footpath mFirst has a centre line of fewer than two points.
+        /// Street, footpath, river or railway mFirst has a centre line of fewer than two points.
         CentreLineTooShort,
-        /// Street or footpath mFirst has the same point twice in a row on its centre line.
+        /// Street, footpath, river or railway mFirst has the same point twice in a row on its
+        /// centre line.
         CentreLineRepeatsPoint,
-        /// Street or footpath mFirst has a half width of 0 or less.
+        /// Street or footpath mFirst has a half width of 0 or less, or the river water of a width
+        /// of 0 or less.
         HalfWidthNotPositive,
         /// Footprint mFirst has fewer than one storey.
         TooFewStoreys,
@@ -136,6 +144,12 @@ struct LayoutMistake {
         BlockTooLarge,
         /// Corner land mFirst and Block mSecond overlap by more than rounding to the grid explains.
         CornerLandOverlapsBlock,
+        /// Footprint mFirst overlaps the land of mSecond, the river or the railway, by more than
+        /// rounding to the grid explains.
+        BuildingOnRiverOrRailway,
+        /// Block mFirst reaches into the land of mSecond, the river or the railway, by more than
+        /// kMaxBlockOnLinesSquareM.
+        BlockOnRiverOrRailway,
 
         // Found by CheckOlderPhasesKept, which compares two Layouts.
 
@@ -143,6 +157,9 @@ struct LayoutMistake {
         ElementChanged,
         /// Element mFirst of the older Layout isn't in the newer one.
         ElementMissing,
+        /// The newer Layout has a river, mFirst, that the older one hadn't. A later Phase may add
+        /// a railway, but no river.
+        RiverAdded,
 
         // Found by CheckStoreys, against a table.
 
@@ -184,6 +201,9 @@ inline constexpr std::int64_t kMaxBuildingOnLandSquareM = 1;
 /// How large a Block may be, in square metres: 5 ha.
 inline constexpr std::int64_t kMaxBlockSquareM = 50'000;
 
+/// How far a Block may reach into the land of the river or the railway, in square metres.
+inline constexpr std::int64_t kMaxBlockOnLinesSquareM = 50;
+
 /// Whether a Block of `area`, less its holes, is larger than kMaxBlockSquareM, compared exactly.
 [[nodiscard]] bool IsBlockTooLarge(std::span<const Ring> area);
 
@@ -194,7 +214,10 @@ inline constexpr std::int64_t kMaxBlockSquareM = 50'000;
 ///   of water and of Corner land are checked as those of a Block, and the points of a wall line, a
 ///   tree, a footpath and the Centre against the grid limit. A footpath's centre line and half
 ///   width are checked as a street's, but its land needn't fit within the grid limit, since no
-///   geometry check uses it.
+///   geometry check uses it. The rings of the river, the railway and the Passages are checked as
+///   those of a Block, and the centre lines of the river and the railway as a footpath's, with
+///   the width of the water for its half width. A Passage names a street of the Layout, and a line
+///   that it has.
 /// - Buildings overlap: two Footprints whose common area keeps something after it has been shrunk
 ///   by kRoundingGu from every side. Neighbours may share a wall. Along a wall that runs along a
 ///   grid axis, an overlap of up to 4 grid units passes and one of 5 is a mistake. Along a slanted
@@ -229,16 +252,22 @@ inline constexpr std::int64_t kMaxBlockSquareM = 50'000;
 /// - A Block is too large: its area, less its holes, is above kMaxBlockSquareM, compared exactly.
 ///   That holds for a Block with an Amenity too.
 /// - Corner land overlaps a Block: as for buildings that overlap.
+/// - A building stands on the land of the river or the railway: as for buildings that overlap.
+/// - A Block reaches into the land of the river or the railway: their common area is above
+///   kMaxBlockOnLinesSquareM, compared exactly.
 /// When Clipper2 fails, which on the grid is our bug (Geometry/Clipper.hpp), the check couldn't
 /// show the elements sound, so it reports the mistake it was looking for.
 [[nodiscard]] std::vector<LayoutMistake> CheckLayout(const Layout& layout) noexcept;
 
 /// Every element of `before` that `after` doesn't keep, sorted by kind and then by element, as
 /// CheckLayout sorts them; empty when `after` keeps them all. It compares list by list, the Phases,
-/// the Centre and the Corner land included: the element at each index of `before` has to be equal
-/// to the one at the same index of `after`. It is ElementChanged when it isn't, and ElementMissing
-/// when `after` has no element at that index. Elements that `after` adds at the end of a list are
-/// no mistake, since a later Phase adds what it makes there (ADR 0005). It doesn't throw, but isn't
+/// the Centre, the Corner land and the Passages included: the element at each index of `before` has
+/// to be equal to the one at the same index of `after`. It is ElementChanged when it isn't, and
+/// ElementMissing when `after` has no element at that index. Elements that `after` adds at the end
+/// of a list are no mistake, since a later Phase adds what it makes there (ADR 0005). A river or a
+/// railway of `before` has to be in `after` as it is, and so does whether they lie in a Borough,
+/// or each of them is ElementChanged; one that `after` lacks is ElementMissing. A railway that
+/// `after` adds is no mistake, but a river is RiverAdded. It doesn't throw, but isn't
 /// noexcept: comparing a Lot compares the std::variant of its kept Choices, which the standard
 /// library does through std::get, so clang-tidy's bugprone-exception-escape can't show that nothing
 /// escapes.

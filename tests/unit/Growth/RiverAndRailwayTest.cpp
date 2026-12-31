@@ -9,7 +9,10 @@
 #include "Growth/Growth.hpp"
 #include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
+#include "Layout/LayoutHash.hpp"
 #include "Plan/DrawLayout.hpp"
+#include "Plan/Legend.hpp"
 #include "Rules/RuleFile.hpp"
 #include "Settlement/SettlementAccess.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
@@ -24,6 +27,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -1172,4 +1176,295 @@ TEST(RiverAndRailway, DrawsTheLinesOverAVillageATownAndABoroughsCentre) {
         }
     }
     EXPECT_EQ(drawn, 9U);
+}
+
+// ---- In the Layout
+
+namespace {
+
+using CityGrammar::Detail::Passage;
+
+// The widths of the water that the tests over many seeds take over.
+constexpr std::array<double, 3> kTakenOverWidthsM = {8.0, 45.0, 100.0};
+
+// How many seeds the test of taking the lines over tries.
+constexpr std::uint64_t kTakenOverSeeds = 200;
+
+// The input for a river on `side` of `width` and a railway, beside the first Phase of `layout`,
+// which they keep out of.
+LinesInput BesideVillage(const FirstPhase& phase, std::uint64_t seed, CompassSide side,
+                         double widthM) {
+    return {.mSeed = seed,
+            .mCentre = phase.mLayout.mCentre,
+            .mRiver = RiverWish{.mSide = side, .mWidthM = widthM},
+            .mRailway = RailwayWish{},
+            .mFirstPhase = phase.mOutline,
+            .mMainStreets = phase.mMainStreets,
+            .mKeepOut = phase.mOutline};
+}
+
+// What the check of the lines in a Layout counted.
+struct TakenOver {
+    std::size_t mLayouts = 0;
+    std::size_t mBridges = 0;
+    std::size_t mLevelCrossings = 0;
+};
+
+// Lays the lines of `input` out, takes them over into `layout`, and checks it: CheckLayout finds
+// no mistake, and every Main Street whose centre line crosses the river's, or the railway's, has a
+// Passage over it.
+void TakeOverAndCheck(Layout& layout, const LinesInput& input, bool borough, TakenOver& counts) {
+    const Result<RiverAndRailway> lines = LayRiverAndRailway(input);
+    ASSERT_TRUE(lines.has_value()) << lines.error().mMessage;
+    ASSERT_TRUE(CityGrammar::Detail::TakeOverLines(layout, *lines, borough));
+    ASSERT_TRUE(layout.mRiver.has_value());
+    ASSERT_TRUE(layout.mRailway.has_value());
+    EXPECT_EQ(layout.mRiver->mCentreLine, lines->mRiver->mCentreLine);
+    EXPECT_EQ(layout.mRiver->mLand, lines->mRiver->mLand);
+    EXPECT_EQ(layout.mRailway->mLand, lines->mRailway->mLand);
+    EXPECT_EQ(layout.mLinesInBorough, borough);
+    std::vector<std::string> mistakes;
+    for (const CityGrammar::Detail::LayoutMistake& mistake :
+         CityGrammar::Detail::CheckLayout(layout)) {
+        mistakes.push_back(CityGrammar::Detail::Describe(mistake));
+    }
+    EXPECT_EQ(mistakes, std::vector<std::string>{});
+    ++counts.mLayouts;
+    for (std::size_t s = 0; s < layout.mStreets.size(); ++s) {
+        const CityGrammar::Detail::Street& street = layout.mStreets[s];
+        if (!street.mIsMainStreet) {
+            continue;
+        }
+        for (const auto& [kind, line] :
+             {std::pair{CityGrammar::Detail::LineKind::River, &layout.mRiver->mCentreLine},
+              std::pair{CityGrammar::Detail::LineKind::Railway, &layout.mRailway->mCentreLine}}) {
+            if (CountCrossings(street.mCentreLine, *line) == 0) {
+                continue;
+            }
+            const bool passage = std::ranges::any_of(layout.mPassages, [&](const Passage& each) {
+                return each.mStreet == s && each.mLine == kind;
+            });
+            EXPECT_TRUE(passage) << "Main Street " << s << " crosses line "
+                                 << static_cast<int>(kind) << " without a Passage";
+            ++(kind == CityGrammar::Detail::LineKind::River ? counts.mBridges
+                                                            : counts.mLevelCrossings);
+        }
+    }
+}
+
+// The Layout of a finished village of `mainBuildings` and `seed`.
+Layout MadeVillage(std::int64_t mainBuildings, std::uint64_t seed) {
+    const CityGrammar::SettlementSettings settings{
+        .mSeed = seed,
+        .mPhases = {CityGrammar::PhaseSettings{.mEra = "Pre-industrial",
+                                               .mMainBuildings = mainBuildings,
+                                               .mDistrictKind = "village"}}};
+    const std::vector<std::string_view> texts = BuiltInTexts();
+    const Result<CityGrammar::Settlement> made =
+        CityGrammar::MakeSettlement(settings, texts, nullptr, nullptr);
+    EXPECT_TRUE(made.has_value());
+    return made.has_value() ? CityGrammar::Detail::LayoutOf(*made) : Layout{};
+}
+
+// The village of 150 that the pictures show, by its seed, and the side of its river: two of its
+// Main Streets cross the river, and one the railway.
+constexpr std::uint64_t kPictureSeed = 14;
+constexpr CompassSide kPictureSide = CompassSide::East;
+
+// The village of 150 of the pictures with its river and railway taken over, its last Phase of
+// `rank`.
+Layout VillageWithLines(std::string_view rank) {
+    FirstPhase phase = FirstPhaseOf(MadeVillage(150, kPictureSeed));
+    phase.mLayout.mPhases.back().mRank = std::string(rank);
+    const Result<RiverAndRailway> lines = LayRiverAndRailway(
+        BesideVillage(phase, kPictureSeed, kPictureSide, CityGrammar::Detail::kWaterWidthM));
+    EXPECT_TRUE(lines.has_value());
+    if (lines.has_value()) {
+        EXPECT_TRUE(CityGrammar::Detail::TakeOverLines(phase.mLayout, *lines, false));
+    }
+    return std::move(phase.mLayout);
+}
+
+// Whether `point` lies within `area`, less `insetM` on every side, to a micrometre.
+bool Within(const CityGrammar::Point& point, const CityGrammar::PlanArea& area, double insetM) {
+    constexpr double kSlackM = 1e-6;
+    return point.mEast >= area.mEast + insetM - kSlackM &&
+           point.mEast <= area.mEast + area.mWidthM - insetM + kSlackM &&
+           point.mNorth >= area.mNorth + insetM - kSlackM &&
+           point.mNorth <= area.mNorth + area.mHeightM - insetM + kSlackM;
+}
+
+} // namespace
+
+TEST(LinesInLayout, AVillageOf150TakesOverItsRiverAndRailwayWithoutAMistake) {
+    TakenOver counts;
+    Layout layout = MadeVillage(150, kPictureSeed);
+    const FirstPhase phase = FirstPhaseOf(layout);
+    ASSERT_NO_FATAL_FAILURE(TakeOverAndCheck(
+        layout, BesideVillage(phase, kPictureSeed, kPictureSide, CityGrammar::Detail::kWaterWidthM),
+        false, counts));
+    EXPECT_EQ(counts.mLayouts, 1U);
+    EXPECT_GT(counts.mBridges, 0U);
+    EXPECT_FALSE(layout.mPassages.empty());
+    // Taking the same lines over again adds nothing.
+    const Layout once = layout;
+    const Result<RiverAndRailway> lines = LayRiverAndRailway(
+        BesideVillage(phase, kPictureSeed, kPictureSide, CityGrammar::Detail::kWaterWidthM));
+    ASSERT_TRUE(lines.has_value());
+    ASSERT_TRUE(CityGrammar::Detail::TakeOverLines(layout, *lines, false));
+    EXPECT_EQ(layout, once);
+}
+
+TEST(LinesInLayout, VillagesOf150TakeOverTheirLinesOnEverySideAndAtEveryWidth) {
+    TakenOver counts;
+    for (std::uint64_t seed = 0; seed < kTakenOverSeeds; ++seed) {
+        const FirstPhase phase = Grow("village", 150, Rank::Village, seed);
+        for (const CompassSide side :
+             {CompassSide::North, CompassSide::East, CompassSide::South, CompassSide::West}) {
+            for (const double widthM : kTakenOverWidthsM) {
+                SCOPED_TRACE(
+                    std::format("seed {}, side {}, {} m", seed, static_cast<int>(side), widthM));
+                Layout layout = phase.mLayout;
+                ASSERT_NO_FATAL_FAILURE(TakeOverAndCheck(
+                    layout, BesideVillage(phase, seed, side, widthM), false, counts));
+            }
+        }
+    }
+    std::printf("Main Streets cross the river %zu times and the railway %zu times in %zu "
+                "Layouts.\n",
+                counts.mBridges, counts.mLevelCrossings, counts.mLayouts);
+    EXPECT_EQ(counts.mLayouts, kTakenOverSeeds * 4U * kTakenOverWidthsM.size());
+    EXPECT_GT(counts.mBridges, kTakenOverSeeds);
+    EXPECT_GT(counts.mLevelCrossings, kTakenOverSeeds / 2);
+}
+
+TEST(LinesInLayout, ThePlanShowsTheSameAreaWithTheLinesAndNothingReachesBeyondIt) {
+    const Layout without = MadeVillage(150, kPictureSeed);
+    const CityGrammar::Plan before = CityGrammar::Detail::DrawLayout(without);
+    for (const std::string_view rank : {"village", "big_city"}) {
+        SCOPED_TRACE(rank);
+        Layout layout = VillageWithLines(rank);
+        const CityGrammar::Plan plan = CityGrammar::Detail::DrawLayout(layout);
+        EXPECT_EQ(plan.mArea, before.mArea);
+        std::size_t shapes = 0;
+        for (const CityGrammar::Shape& shape : plan.mShapes) {
+            if (shape.mLayer != CityGrammar::PlanLayer::WaterAndRailway) {
+                continue;
+            }
+            ++shapes;
+            const double insetM =
+                shape.mKind == CityGrammar::ShapeKind::Stroke ? shape.mWidthM / 2.0 : 0.0;
+            for (const CityGrammar::Range& line : CityGrammar::Span(plan.mLines, shape.mLines)) {
+                for (const CityGrammar::Point& point : CityGrammar::Span(plan.mPoints, line)) {
+                    ASSERT_TRUE(Within(point, plan.mArea, insetM))
+                        << point.mEast << ", " << point.mNorth;
+                }
+            }
+        }
+        // Bank, water, railway's land, tracks and bridges at least.
+        EXPECT_GE(shapes, 5U);
+        // Without the lines, the Plan is what it was.
+        layout.mRiver.reset();
+        layout.mRailway.reset();
+        layout.mPassages.clear();
+        layout.mPhases.back().mRank = without.mPhases.back().mRank;
+        EXPECT_EQ(CityGrammar::Detail::DrawLayout(layout), before);
+    }
+}
+
+TEST(LinesInLayout, TheLegendOfAVillageAndOfABigCityNamesWhatTheirPlansShow) {
+    const auto names = [](const Layout& layout) {
+        std::vector<std::string> lines;
+        for (const CityGrammar::Detail::LegendLine& line :
+             CityGrammar::Detail::LegendOf(layout, CityGrammar::Detail::PlanStyle::Coloured)) {
+            lines.push_back(line.mName);
+        }
+        return lines;
+    };
+    const auto has = [](const std::vector<std::string>& lines, std::string_view name) {
+        return std::ranges::find(lines, name) != lines.end();
+    };
+    const std::vector<std::string> village = names(VillageWithLines("village"));
+    const std::vector<std::string> city = names(VillageWithLines("big_city"));
+    const std::vector<std::string> without = names(MadeVillage(150, kPictureSeed));
+    for (const std::string_view name :
+         {"Bank", "Quay", "Land of the railway", "Embankment", "Track"}) {
+        EXPECT_FALSE(has(without, name)) << name;
+    }
+    // In the order of the legend, each after Water, and Track among the lines.
+    const auto after = [](const std::vector<std::string>& lines, std::string_view first,
+                          std::string_view second) {
+        return std::ranges::find(lines, first) < std::ranges::find(lines, second);
+    };
+    EXPECT_TRUE(has(village, "Water"));
+    EXPECT_TRUE(has(village, "Bank"));
+    EXPECT_FALSE(has(village, "Quay"));
+    EXPECT_TRUE(has(village, "Land of the railway"));
+    EXPECT_FALSE(has(village, "Embankment"));
+    EXPECT_TRUE(has(village, "Track"));
+    EXPECT_TRUE(after(village, "Water", "Bank"));
+    EXPECT_TRUE(after(village, "Bank", "Land of the railway"));
+    EXPECT_TRUE(after(village, "Footpath", "Track") || !has(village, "Footpath"));
+    EXPECT_EQ(village.back(), "Track");
+
+    EXPECT_TRUE(has(city, "Quay"));
+    EXPECT_TRUE(has(city, "Land of the railway"));
+    EXPECT_TRUE(has(city, "Embankment"));
+    EXPECT_TRUE(has(city, "Track"));
+    EXPECT_TRUE(after(city, "Water", "Quay"));
+    EXPECT_TRUE(after(city, "Quay", "Land of the railway"));
+    EXPECT_TRUE(after(city, "Land of the railway", "Embankment"));
+    EXPECT_TRUE(after(city, "Embankment", "Tree"));
+}
+
+// Plans of the village of 150 before the lines, and with them at the Rank village and the Rank big
+// city: `lines-in-layout-*.png` among the tests' pictures.
+TEST(LinesInLayout, DrawsPlansOfAVillageWithItsRiverAndRailway) {
+    const auto write = [](const Layout& layout, std::string_view name) {
+        WritePng(CityGrammar::Detail::DrawLayout(layout, nullptr, {.mScaleBar = true}),
+                 std::format("lines-in-layout-{}.png", name));
+    };
+    ASSERT_NO_FATAL_FAILURE(write(MadeVillage(150, kPictureSeed), "before"));
+    ASSERT_NO_FATAL_FAILURE(write(VillageWithLines("village"), "village"));
+    ASSERT_NO_FATAL_FAILURE(write(VillageWithLines("big_city"), "big-city"));
+}
+
+// The same input gives the same Layout with its lines and Passages, and the same Plan of them, in
+// Debug and Release, on Linux and Windows (ADR 0001). The Layout is made by hand, so that only the
+// lines and what this file's functions make of them change it.
+TEST(LinesInLayout, TheSameInputGivesTheSameLayoutAndPlanOnEverySystem) {
+    std::uint64_t hash = 0;
+    for (const std::string_view rank : {"village", "big_city"}) {
+        Layout layout;
+        layout.mPhases.push_back({.mEra = "Pre-industrial", .mRank = std::string(rank)});
+        layout.mDistricts.push_back({.mOutline = {SquareAround({}, 100.0)},
+                                     .mEra = "Pre-industrial",
+                                     .mDistrictKind = "village"});
+        // Four streets leave the Centre, far enough to cross both lines.
+        for (const GridPoint& end :
+             {GridPoint{.mEast = MetresToGu(1500.0), .mNorth = MetresToGu(300.0)},
+              GridPoint{.mEast = MetresToGu(-200.0), .mNorth = MetresToGu(1500.0)},
+              GridPoint{.mEast = MetresToGu(-1500.0), .mNorth = MetresToGu(-450.0)},
+              GridPoint{.mEast = MetresToGu(100.0), .mNorth = MetresToGu(-1500.0)}}) {
+            layout.mStreets.push_back({.mCentreLine = {GridPoint{}, end},
+                                       .mHalfWidthGu = MetresToGu(4.5),
+                                       .mIsMainStreet = true});
+        }
+        const Result<RiverAndRailway> lines =
+            LayRiverAndRailway({.mSeed = 42,
+                                .mRiver = RiverWish{},
+                                .mRailway = RailwayWish{},
+                                .mKeepOut = {SquareAround({}, 100.0)}});
+        ASSERT_TRUE(lines.has_value());
+        ASSERT_TRUE(CityGrammar::Detail::TakeOverLines(layout, *lines, false));
+        EXPECT_GE(layout.mPassages.size(), 4U);
+        hash = Hash(hash, StreamId::Choice, CityGrammar::Detail::HashLayout(layout));
+        const CityGrammar::Plan plan = CityGrammar::Detail::DrawLayout(layout);
+        for (const CityGrammar::Point& point : plan.mPoints) {
+            hash = Hash(hash, StreamId::Choice, std::bit_cast<std::uint64_t>(point.mEast),
+                        std::bit_cast<std::uint64_t>(point.mNorth));
+        }
+        hash = Hash(hash, StreamId::Choice, plan.mShapes.size());
+    }
+    EXPECT_EQ(hash, 0xa259fc00fbbbe91bULL) << std::format("{:#x}", hash);
 }

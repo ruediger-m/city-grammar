@@ -11,7 +11,8 @@
 #include <vector>
 
 // The Layout as data: the Phases, Districts, streets, Blocks, Lots, Footprints, open land, walls,
-// trees, footpaths, water and Corner land of a Settlement, before anything is 3D. Every generation
+// trees, footpaths, water, Corner land, river, railway and Passages of a Settlement, before
+// anything is 3D. Every generation
 // step reads and writes it, so it holds only what the glossary names. It stays private until the
 // spec decides what a host sees of a Layout.
 //
@@ -346,8 +347,52 @@ struct CornerLand {
     friend bool operator==(const CornerLand&, const CornerLand&) = default;
 };
 
+/// One of the two lines: the river or the railway.
+enum class LineKind : std::uint8_t {
+    River,
+    Railway,
+};
+
+/// The river, as a Layout keeps it. Growth lays it out (Growth/RiverAndRailway.hpp).
+struct River {
+    /// Its centre line, at least two points, none twice in a row.
+    Path mCentreLine = {};
+    /// The width of the water, in grid units, above 0.
+    std::int64_t mWaterWidthGu = 0;
+    /// The water: one outer ring, then any holes.
+    Rings mWater = {};
+    /// All the land it takes, the water and the Bank on both sides: one outer ring, then any holes.
+    Rings mLand = {};
+
+    friend bool operator==(const River&, const River&) = default;
+};
+
+/// The railway, as a Layout keeps it. Growth lays it out (Growth/RiverAndRailway.hpp). How wide it
+/// shows, and whether it runs on an embankment, follows from the Rank (LookOfLines).
+struct Railway {
+    /// Its centre line, at least two points, none twice in a row.
+    Path mCentreLine = {};
+    /// All the land it takes: one outer ring, then any holes.
+    Rings mLand = {};
+
+    friend bool operator==(const Railway&, const Railway&) = default;
+};
+
+/// A Passage: where a street crosses the river or the railway. Its area is the land of the street
+/// on the water, a bridge, or on the visible railway (VisibleRailway in Layout/Passages.hpp).
+struct Passage {
+    /// The index of its street in Layout::mStreets.
+    std::uint32_t mStreet = 0;
+    /// The line it crosses.
+    LineKind mLine = LineKind::River;
+    /// Its area: one outer ring, then any holes.
+    Rings mArea = {};
+
+    friend bool operator==(const Passage&, const Passage&) = default;
+};
+
 /// The Phases, Districts, streets, Blocks, Lots, Footprints, open land, walls, trees, footpaths,
-/// water and Corner land of a Settlement.
+/// water, Corner land, river, railway and Passages of a Settlement.
 struct Layout {
     /// The Phases of its growth, the first one first.
     std::vector<Phase> mPhases = {};
@@ -368,6 +413,15 @@ struct Layout {
     std::vector<Rings> mWater = {};
     /// What the corners of Blocks lost to the streets: small squares and cut-off corners.
     std::vector<CornerLand> mCornerLand = {};
+    /// The river, if there is one.
+    std::optional<River> mRiver = std::nullopt;
+    /// The railway, if there is one.
+    std::optional<Railway> mRailway = std::nullopt;
+    /// Whether the river and the railway lie in a Borough, which a Layout doesn't say otherwise:
+    /// with the Rank, it decides how they look (LookOfLines). It means nothing without them.
+    bool mLinesInBorough = false;
+    /// Where the streets cross the river and the railway.
+    std::vector<Passage> mPassages = {};
 
     friend bool operator==(const Layout&, const Layout&) = default;
 };
