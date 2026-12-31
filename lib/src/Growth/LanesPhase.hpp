@@ -22,9 +22,9 @@
 namespace CityGrammar::Detail {
 
 /// The size factors that Growth tries for a Phase with lanes, from kLanesSmallestSize up in steps
-/// of kLanesSizeStep, up to kLanesLargestSize.
+/// of kLanesSizeStep, up to kLanesLargestSize: enough for a village of 350.
 inline constexpr double kLanesSmallestSize = 0.4;
-inline constexpr double kLanesLargestSize = 2.2;
+inline constexpr double kLanesLargestSize = 3.2;
 inline constexpr double kLanesSizeStep = 0.08;
 
 /// How often the Main Streets of the form `crossing` are drawn at most: about one seed in 16 needs
@@ -92,7 +92,9 @@ struct LanesLand {
 ///   lanes (GrowLanes) up to about as far from the Centre as the Main Streets reach. The outline
 ///   lies kLanesOutlineDepthM beyond the edges of the built streets and the churchyard, closed by
 ///   kOutlineClosingM. When no size fits, as where the Main Streets cross each other at every
-///   size, they are drawn again (SketchSize::mCrossingDrawing), up to kCrossingDrawings times.
+///   size, or none that fits reaches the target of the lanes, less 2 %, they are drawn again
+///   (SketchSize::mCrossingDrawing), up to kCrossingDrawings times, and the size that comes closest
+///   of all drawings is taken.
 /// - `market`: the market square and its Main Streets as SketchCentre lays them out. The
 ///   churchyard, with a kChurchyardLongInTown oval, lies across the square from it, as near as it
 ///   finds room, inside a narrow lane round it, kNarrowLaneM wide, which a lane as wide as the

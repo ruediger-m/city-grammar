@@ -21,8 +21,12 @@
 namespace CityGrammar::Detail {
 
 /// How long the rows are at the size factor 1, in metres, as in the prototype. Growth tries the
-/// size factors from kSmallestSize to kLargestSize.
+/// size factors from kSmallestSize to kRowsLargestSize.
 inline constexpr double kRowLengthM = 165.0;
+
+/// The largest size factor that Growth tries for parallel streets: a planned town of 200 asks for
+/// rows about 1.8 times kRowLengthM long.
+inline constexpr double kRowsLargestSize = 2.2;
 
 /// About how far apart the points of a row lie, in metres, besides those where cross streets meet
 /// it.
@@ -96,7 +100,7 @@ struct ParallelLand {
 ///   and is as large as its area, up to 0.2 % after a few tries.
 /// - The District's outline lies kPlannedOutlineDepthM beyond the edges of the built streets and
 ///   the ends of the rows, closed by kOutlineClosingM.
-/// - The size: the size factors from kSmallestSize to kLargestSize are tried, and the one whose
+/// - The size: the size factors from kSmallestSize to kRowsLargestSize are tried, and the one whose
 ///   street front comes closest to ParallelValues::mTargetFrontM is taken, the first of them when
 ///   two are as close. A size is left out when the market square and the churchyard don't fit, when
 ///   its streets meet other than at shared points, or when it would leave a Block larger than
