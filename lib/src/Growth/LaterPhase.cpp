@@ -843,7 +843,8 @@ private:
         // along its other edge, so the street would turn across the road there, and the land of
         // that short stretch would reach as far as the half width along the other edge, as onto
         // the houses of the old edge beside the border street.
-        const double halfM = GuToMetres(mMainHalfGu - MetresToGu(kShortOfOlderM));
+        const std::int64_t halfGu = mMainHalfGu - MetresToGu(kShortOfOlderM);
+        const double halfM = GuToMetres(halfGu);
         const auto farEnough = [&](std::size_t a, std::size_t b) {
             return DistanceBetweenM(ToMetres(land.mRing[a % count]),
                                     ToMetres(land.mRing[b % count])) >= halfM;
@@ -939,7 +940,6 @@ private:
                 gone[j] = true;
             }
         }
-        const std::int64_t halfGu = mMainHalfGu - MetresToGu(kShortOfOlderM);
         NewLand moved{.mRing = {}, .mEdges = {}, .mOlderStreets = land.mOlderStreets};
         std::vector<bool> movedAlong;
         // The stretch along which each edge of `moved` runs, if any.

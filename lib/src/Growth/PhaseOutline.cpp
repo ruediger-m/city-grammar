@@ -183,6 +183,12 @@ struct LedOn {
     std::int64_t mHalfWidthGu = 0;
 };
 
+// The last segment of an older street: from the point before its end to its end.
+struct LastSegment {
+    GridPoint mBefore = {};
+    GridPoint mEnd = {};
+};
+
 class OutlineSketch {
 public:
     OutlineSketch(const Layout& layout, const LaterMainStreets& mainStreets,
@@ -522,9 +528,9 @@ private:
             // It goes on from an older street that ends beyond the border street.
             const Path& older = layout.mStreets[*olderIndex].mCentreLine;
             if (older.back() == way.front()) {
-                mBentThrough.emplace_back(older[older.size() - 2], way.front());
+                mBentThrough.push_back({.mBefore = older[older.size() - 2], .mEnd = way.front()});
             } else if (older.front() == way.front()) {
-                mBentThrough.emplace_back(older[1], way.front());
+                mBentThrough.push_back({.mBefore = older[1], .mEnd = way.front()});
             }
         }
         for (std::size_t i = 0; i < streets.size(); ++i) {
@@ -691,7 +697,7 @@ private:
                                   .mAt = at,
                                   .mFrom = end.mPoint,
                                   .mHalfWidthGu = layout.mStreets[end.mStreet].mHalfWidthGu});
-                mBentThrough.emplace_back(before, end.mPoint);
+                mBentThrough.push_back({.mBefore = before, .mEnd = end.mPoint});
                 continue;
             }
             const std::optional<std::pair<double, BorderAt>> hit =
@@ -813,9 +819,9 @@ private:
             // A point of the border street on the last segment of an older street that ends
             // beyond it would touch that street where it holds no point: the border street bends
             // through its end instead.
-            const bool onOlder = std::ranges::any_of(mBentThrough, [&](const auto& segment) {
-                return mBorder[i] != segment.second &&
-                       PointNearerSegment(mBorder[i], segment.first, segment.second, kRoundingGu);
+            const bool onOlder = std::ranges::any_of(mBentThrough, [&](const LastSegment& segment) {
+                return mBorder[i] != segment.mEnd &&
+                       PointNearerSegment(mBorder[i], segment.mBefore, segment.mEnd, kRoundingGu);
             });
             if (place > 0.0 && place < end && !onOlder) {
                 between.emplace_back(place, mBorder[i]);
@@ -870,8 +876,8 @@ private:
     std::vector<SideFrame> mFrames;
     std::vector<LedOn> mLedOn;
     // The last segments of the older streets that end beyond the border street, through whose
-    // ends it bends: each from the point before the end to the end.
-    std::vector<std::pair<GridPoint, GridPoint>> mBentThrough;
+    // ends it bends.
+    std::vector<LastSegment> mBentThrough;
     bool mValid = false;
 };
 
