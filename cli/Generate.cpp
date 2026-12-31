@@ -124,7 +124,7 @@ Result<CityGrammar::PhaseSettings> ReadPhase(std::string_view text) {
 constexpr std::array<std::string_view, 4> kSideWords = {"north", "east", "south", "west"};
 
 /// The values of a --river or a --railway: those that stand in its text.
-struct LineValues {
+struct LineOptionValues {
     std::optional<CityGrammar::CompassSide> mSide;
     std::optional<double> mDistanceM;
     std::optional<double> mWidthM;
@@ -144,7 +144,7 @@ std::optional<double> Number(std::string_view text) {
 /// The values in the text of the option `option`, --river or --railway: names and values joined by
 /// `=` and separated by commas, in any order, each name at most once. `width` stands only for
 /// --river, as `withWidth` says.
-Result<LineValues> ReadLine(std::string_view option, std::string_view text, bool withWidth) {
+Result<LineOptionValues> ReadLine(std::string_view option, std::string_view text, bool withWidth) {
     const std::string takes =
         withWidth ? std::format("side=north|east|south|west, distance=metres from {} to {} and "
                                 "width=metres from {} to {}, separated by commas, each of them or "
@@ -158,7 +158,7 @@ Result<LineValues> ReadLine(std::string_view option, std::string_view text, bool
     const auto mistake = [&](std::string_view why) {
         return SettingsMistake(std::format("{} \"{}\": {} It takes {}.", option, text, why, takes));
     };
-    LineValues values;
+    LineOptionValues values;
     if (text.empty()) {
         return values;
     }
@@ -203,7 +203,7 @@ Result<LineValues> ReadLine(std::string_view option, std::string_view text, bool
 /// Adds the river and the railway of `options`, each if it is asked for, to `settings`.
 Result<void> ReadLines(const GenerateOptions& options, CityGrammar::SettlementSettings& settings) {
     if (options.mRiver) {
-        const Result<LineValues> river = ReadLine("--river", *options.mRiver, true);
+        const Result<LineOptionValues> river = ReadLine("--river", *options.mRiver, true);
         if (!river) {
             return Unexpected(river.error());
         }
@@ -211,7 +211,7 @@ Result<void> ReadLines(const GenerateOptions& options, CityGrammar::SettlementSe
             .mSide = river->mSide, .mDistanceM = river->mDistanceM, .mWidthM = river->mWidthM};
     }
     if (options.mRailway) {
-        const Result<LineValues> railway = ReadLine("--railway", *options.mRailway, false);
+        const Result<LineOptionValues> railway = ReadLine("--railway", *options.mRailway, false);
         if (!railway) {
             return Unexpected(railway.error());
         }
