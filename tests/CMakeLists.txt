@@ -109,6 +109,8 @@ add_executable(
     unit/Lots/LotsTest.cpp
     unit/Lots/StripsTest.cpp
     unit/Lots/VillageEdgeTest.cpp
+    unit/Objects/AreaPiecesTest.cpp
+    unit/Objects/CutSheetTest.cpp
     unit/Objects/DistrictObjectsTest.cpp
     unit/Objects/GroundChecks.hpp
     unit/Objects/GroundChecksTest.cpp
