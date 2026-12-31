@@ -117,7 +117,7 @@ jobs:
           ccache --show-stats
 
       - &save-compiled
-        if: env.PART == '1' # Temporary: also for this pull request, to measure a full cache
+        if: github.event_name == 'push' && env.PART == '1'
         uses: actions/cache/save@v6
         with:
           path: .ccache
