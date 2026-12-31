@@ -2,6 +2,7 @@
 
 #include "SettlementFile/Version.hpp"
 
+#include <CityGrammar/Presets.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/SettlementFile.hpp>
 
@@ -10,7 +11,8 @@
 #include <string_view>
 
 // The text of a Settlement File, written and read as a given version of City Grammar, so that
-// tests can be any version. The public WriteSettlementFile and ReadSettlementFile pass this one.
+// tests can be any version. The public WriteSettlementFile and ReadSettlementFile pass this one,
+// and Presets() reads each Preset as a Settlement File with a title.
 //
 // The file is TOML. Its keys stand in this order, each Phase and each Rule File a table of its own:
 //
@@ -76,5 +78,12 @@ inline constexpr std::int64_t kSettlementFileFormat = 1;
 ///   mistake or an earlier one, never that this version is too old.
 [[nodiscard]] Result<SettlementFile> ReadSettlementFile(std::string_view text,
                                                         Version thisVersion) noexcept;
+
+/// Reads the text of a Preset as `thisVersion` of City Grammar: a Settlement File with one more key
+/// at its top, `title`, and without `[[rule_files]]`, since a Preset holds no rules. Returns
+/// ErrorCode::SettlementFileInvalid as ReadSettlementFile does, and also for a missing `title`,
+/// one that isn't a text, is empty or has more than kMostPresetTitleCharacters characters, and
+/// for `rule_files`, whose message says why a Preset has none.
+[[nodiscard]] Result<Preset> ReadPreset(std::string_view text, Version thisVersion) noexcept;
 
 } // namespace CityGrammar::Detail

@@ -8,8 +8,9 @@
 # generate-bad-phase, generate-plan-not-written, generate-plan-gone, generate-every-export,
 # generate-export-mistakes, generate-export-over-input, generate-export-not-made,
 # generate-no-private-names, generate-save-open, generate-open-mistakes, generate-save-no-folder,
-# generate-lines-not-yet and generate-bad-lines;
-# those of the command rules: rules and rules-unknown; those of the command check: check-accepts and
+# generate-lines-not-yet, generate-bad-lines, generate-preset, generate-preset-mistakes and
+# generate-preset-save-open; presets, of the command presets; those of the command rules: rules and
+# rules-unknown; those of the command check: check-accepts and
 # check-mistakes; check-export-rejects, for the program that checks the exports; and umlaut-paths.
 # WORK_DIR is a folder for the files the cases write; each case empties its own folder in it first.
 # CHECK_EXPORT is the program city-grammar-check-export, which checks a GLB file and the XML of a
@@ -822,6 +823,139 @@ elseif(CASE STREQUAL "umlaut-paths")
     file(COPY_FILE "${TEST_RULES}/fifties.toml" "${folder}/Ära.toml")
     run_tool(check "${folder}/Ära.toml")
     expect_checked()
+elseif(CASE STREQUAL "presets")
+    run_tool(presets)
+    if(NOT exitCode STREQUAL "0" OR NOT err STREQUAL "")
+        fail("presets exits with 0 and prints nothing to stderr.")
+    endif()
+    set(expected
+        "Village round a green: 20 Main Buildings\n"
+        "Village with new houses at its edge: 370 Main Buildings\n"
+        "Small town: 1030 Main Buildings\n"
+        "Planned town: 830 Main Buildings\n"
+        "Borough: 1072 Main Buildings\n"
+        "Large town: 5000 Main Buildings\n"
+        "Town on a river: 2330 Main Buildings\n"
+    )
+    string(CONCAT expected ${expected})
+    if(NOT out STREQUAL expected)
+        fail("presets lists the Presets in order, with the Main Buildings they ask for:\n${expected}")
+    endif()
+    # The help of the tool and of generate names both.
+    run_tool(--help)
+    expect_in("${out}" "presets" "The help of the tool names the command presets.")
+    expect_in("${out}" "--preset" "The help of the tool names generate --preset.")
+    run_tool(generate --help)
+    expect_in("${out}" "--preset" "The help of generate names --preset.")
+    expect_in("${out}" "city-grammar presets" "The help of generate names the command presets.")
+elseif(CASE STREQUAL "generate-preset")
+    # Small and capital letters make no difference, and every export goes with it.
+    set(svg "${caseDir}/green.svg")
+    set(png "${caseDir}/green.png")
+    set(map "${caseDir}/green.html")
+    set(glb "${caseDir}/green.glb")
+    run_tool(generate --preset "village ROUND a Green" --svg "${svg}" --png "${png}" --map "${map}"
+             --glb "${glb}" --style black_plan --paper A4 --detail full
+    )
+    expect_table("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
+    foreach(file "${svg}" "${png}" "${map}" "${glb}")
+        if(NOT EXISTS "${file}")
+            fail("generate --preset writes ${file}.")
+        endif()
+    endforeach()
+    file(READ "${svg}" svgText)
+    expect_in("${svgText}" "<value name=\"Seed\">1</value>" "The SVG holds the Preset's seed.")
+    execute_process(COMMAND "${CHECK_EXPORT}" glb "${glb}" RESULT_VARIABLE glbResult
+                    ERROR_VARIABLE glbErr)
+    if(NOT glbResult STREQUAL "0")
+        fail("The GLB file passes the checks of GlbChecks.hpp:\n${glbErr}")
+    endif()
+    execute_process(COMMAND "${CHECK_EXPORT}" xml "${map}" RESULT_VARIABLE xmlResult
+                    ERROR_VARIABLE xmlErr)
+    if(NOT xmlResult STREQUAL "0")
+        fail("The Map is well-formed XML:\n${xmlErr}")
+    endif()
+    # With --rules: a Preset holds no rules, so the Rule File given applies to it.
+    run_tool(generate --preset "Village round a green" --svg "${caseDir}/built-in.svg")
+    expect_table("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
+    file(READ "${RULES}/pre_industrial.toml" builtIn)
+    replace_first("${builtIn}" "\nlane = 9\n" "\nlane = 12\n" changedText ignored)
+    set(changed "${caseDir}/wider_lanes.toml")
+    write_text("${changed}" "${changedText}")
+    run_tool(generate --preset "Village round a green" --rules "${changed}" --svg
+             "${caseDir}/changed.svg"
+    )
+    expect_table("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
+    file(READ "${caseDir}/changed.svg" changedSvg)
+    expect_in("${changedSvg}" "<value name=\"Phase 1 Rule File\">changed</value>"
+              "The SVG says that the Rule File of --rules was used."
+    )
+    file(SHA256 "${caseDir}/built-in.svg" builtInPlan)
+    file(SHA256 "${caseDir}/changed.svg" changedPlan)
+    if(builtInPlan STREQUAL changedPlan)
+        fail("The Rule File of --rules, with wider lanes, gives the Preset another Plan.")
+    endif()
+elseif(CASE STREQUAL "generate-preset-mistakes")
+    run_tool(generate --preset "Small village")
+    expect_mistake("--preset \"Small village\": there is no Preset of that title."
+                   "A title that doesn't exist is named."
+    )
+    expect_in("${err}" "\"Village round a green\", \"Village with new houses at its edge\","
+              "The message lists the Presets there are."
+    )
+    expect_in("${err}" "and \"Town on a river\"." "The message lists the last Preset too.")
+    run_tool(generate --save "${caseDir}/village.citygrammar" ${village})
+    foreach(
+        other
+        "--open;${caseDir}/village.citygrammar"
+        "--era;Pre-industrial"
+        "--main-buildings;60"
+        "--phase;Pre-industrial:60"
+        "--seed;3"
+        "--borough"
+        "--river"
+        "--railway"
+    )
+        list(GET other 0 option)
+        run_tool(generate --preset "Small town" ${other})
+        expect_mistake("${option}" "--preset and ${option} together are a mistake that names it.")
+        expect_in("${err}" "--preset" "--preset and ${option} together name --preset.")
+    endforeach()
+    # A Preset that can't be made yet gives the message of Make a Settlement, and writes no file.
+    # Borough is the last Preset to work, with three Phases, a river and a railway.
+    file(REMOVE "${caseDir}/village.citygrammar")
+    run_tool(generate --preset Borough --save "${caseDir}/borough.citygrammar" --png
+             "${caseDir}/borough.png"
+    )
+    # Both messages that it can't be made yet end so, that of several Phases and that of a river
+    # or a railway, as later tickets take them away.
+    expect_mistake("be made yet" "A Preset that can't be made yet says so.")
+    if(NOT err MATCHES "^city-grammar: (phases|river|railway): ")
+        fail("The message is that of Make a Settlement, with its key path.")
+    endif()
+    expect_no_files("A Preset that can't be made yet")
+elseif(CASE STREQUAL "generate-preset-save-open")
+    set(saved "${caseDir}/green.citygrammar")
+    run_tool(generate --preset "Village round a green" --save "${saved}" --svg
+             "${caseDir}/preset.svg"
+    )
+    expect_table("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
+    set(table "${out}")
+    file(READ "${saved}" savedText)
+    if(savedText MATCHES "title")
+        fail("--save with --preset writes an ordinary Settlement File, without the title:\n${savedText}")
+    endif()
+    expect_in("${savedText}" "district_kind = \"green_village\""
+              "The Settlement File holds the Preset's settings:\n${savedText}"
+    )
+    run_tool(generate --open "${saved}" --svg "${caseDir}/opened.svg")
+    expect_table("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
+    if(NOT out STREQUAL table)
+        fail("The opened Preset has the same table as the one saved:\n${table}")
+    endif()
+    expect_same_bytes("${caseDir}/preset.svg" "${caseDir}/opened.svg"
+                      "The opened Preset has the same Plan as the one saved."
+    )
 else()
     message(FATAL_ERROR "Unknown CASE '${CASE}'")
 endif()
