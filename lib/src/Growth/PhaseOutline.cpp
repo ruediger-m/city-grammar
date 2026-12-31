@@ -970,9 +970,11 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
                     (sketch.SquareMAt(sides, partReachM, middle) < askedM ? low : high) = middle;
                 }
                 // Where even the least part is larger than asked, as beside a Main Street that
-                // bends away from the side, the whole side is less deep instead.
+                // bends away from the side, the whole side is less deep instead. Where that would
+                // be too thin, the part stays, and no size gives the land.
                 if (std::abs((sketch.SquareMAt(sides, partReachM, high) / askedM) - 1.0) <=
-                    kLandWithin) {
+                        kLandWithin ||
+                    DepthOf(sketch, sides, *reach) < kWholeSideDepth * leastDepthM) {
                     part = high;
                     reach = partReachM;
                 }

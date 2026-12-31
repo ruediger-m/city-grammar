@@ -56,6 +56,10 @@ namespace {
 
 constexpr double kHectare = 10'000.0;
 
+// How many seeds a case on the circle made by hand is checked with where the random values decide
+// whether it comes to what it is about.
+constexpr std::uint64_t kCircleSeeds = 40;
+
 LaterMainStreets PlanOn(const Layout& layout, double reachM, std::uint64_t seed = 1) {
     return PlanMainStreets(layout,
                            {.mSeed = seed, .mPhase = 1, .mWidthM = 16.0, .mReachM = reachM});
@@ -502,24 +506,73 @@ TEST(PhaseOutline, LetsTheLandBetweenAMainStreetAndItsForkWaitForASideNextToIt) 
     EXPECT_GE(forkLands, 1U);
 }
 
-// The cases below each broke a check before; OutlineOn asserts them all.
+// The cases below each broke a check before, with some of the seeds; OutlineOn asserts them all.
+// They go through many seeds, so that a change to the random values doesn't leave them untested.
 
 TEST(PhaseOutline, TakesAWholeSideLessDeepWhereNoPartOfOneGivesTheLand) {
-    // In these the part of the side that the search ends at gives more than kLandWithin over the
-    // land asked for, and the whole side at a depth under kPartDepth of the least gives it.
+    // With some seeds the least part of the side gives more than kLandWithin over the land asked
+    // for, and the whole side at a depth under kPartDepth of the least gives it.
     const Layout three = CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {});
     const Layout four = CircleLayout(std::array<std::size_t, 4>{0, 6, 12, 18}, {});
-    for (const auto& [layout, seed, hectares] :
-         {std::tuple{&three, 17, 2.0}, std::tuple{&three, 20, 2.0}, std::tuple{&four, 3, 3.0}}) {
-        SCOPED_TRACE(std::format("seed {}, {} ha", seed, hectares));
-        const PhaseOutline outline =
-            OutlineOn(*layout, hectares * kHectare, static_cast<std::uint64_t>(seed), false,
-                      kPlainRowsOutline);
-        EXPECT_EQ(outline.mSides.size(), 1U);
-        EXPECT_FALSE(outline.mPart.has_value());
-        EXPECT_LT(outline.mDepthM,
-                  CityGrammar::Detail::kPartDepth * kPlainRowsOutline.mLeastDepthM);
+    for (const auto& [layout, hectares] : {std::pair{&three, 2.0}, std::pair{&four, 3.0}}) {
+        std::size_t wholeSides = 0;
+        for (std::uint64_t seed = 1; seed <= kCircleSeeds; ++seed) {
+            SCOPED_TRACE(std::format("seed {}, {} ha", seed, hectares));
+            const PhaseOutline outline =
+                OutlineOn(*layout, hectares * kHectare, seed, false, kPlainRowsOutline);
+            if (outline.mSides.size() == 1 && !outline.mPart.has_value() &&
+                outline.mDepthM < kPlainRowsOutline.mLeastDepthM) {
+                ++wholeSides;
+            }
+        }
+        EXPECT_GE(wholeSides, 1U);
     }
+}
+
+TEST(PhaseOutline, TakesNoWholeSideUnderHalfTheLeastDepth) {
+    // How deep a whole side has to be for the land doesn't depend on the least depth. So the least
+    // depth is set to just under and just over what makes that kWholeSideDepth of it: with some
+    // seeds no part of the side gives the land there, and only the whole side is left.
+    const Layout circle = CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {});
+    const double squareM = 2.0 * kHectare;
+    std::size_t checked = 0;
+    for (std::uint64_t seed = 1; seed <= kCircleSeeds; ++seed) {
+        SCOPED_TRACE(std::format("seed {}", seed));
+        const LaterPhases::Later first =
+            LaterPhases::GrowLater(circle, seed, 10.0 * kHectare, kPlainRowsOutline);
+        if (!first.mOutline.has_value()) {
+            continue;
+        }
+        const Layout second = LaterPhases::WithPhase(circle, *first.mOutline);
+        const auto withLeastDepth = [&](double leastDepthM) {
+            OutlineValues values = kPlainRowsOutline;
+            values.mLeastDepthM = leastDepthM;
+            return LaterPhases::GrowLater(second, seed, squareM, values).mOutline;
+        };
+        const auto isWholeSide = [](const CityGrammar::Result<PhaseOutline>& outline) {
+            return outline.has_value() && outline->mSides.size() == 1 &&
+                   !outline->mPart.has_value();
+        };
+        // With a least depth this small, one whole side is deep enough.
+        const auto side = withLeastDepth(20.0);
+        if (!isWholeSide(side)) {
+            continue;
+        }
+        const double edgeM = side->mDepthM / CityGrammar::Detail::kWholeSideDepth;
+        const auto tooThin = withLeastDepth(edgeM + 0.1);
+        if (tooThin.has_value()) {
+            // A part of the side gives the land there, or the whole side at the depth of a part
+            // gives hardly more than asked.
+            continue;
+        }
+        EXPECT_EQ(tooThin.error().mCode, CityGrammar::ErrorCode::OutOfRange);
+        EXPECT_NE(tooThin.error().mMessage.find("instead of 20000 m²"), std::string::npos);
+        const auto deepEnough = withLeastDepth(edgeM - 0.1);
+        ASSERT_TRUE(isWholeSide(deepEnough));
+        EXPECT_EQ(deepEnough->mDepthM, side->mDepthM);
+        ++checked;
+    }
+    EXPECT_GE(checked, 3U);
 }
 
 TEST(PhaseOutline, KeepsItsChecksWhereForksPartOnTheRoadsThroughTheFields) {
@@ -528,32 +581,52 @@ TEST(PhaseOutline, KeepsItsChecksWhereForksPartOnTheRoadsThroughTheFields) {
     const Layout turned = CircleLayout(std::array<std::size_t, 3>{0, 7, 15}, {});
     const Layout others = CircleLayout(std::array<std::size_t, 3>{2, 9, 17}, {});
     const Layout two = CircleLayout(std::array<std::size_t, 2>{0, 8}, {});
-    for (const auto& [layout, seed, hectares, values] :
-         {std::tuple{&three, 2, 8.0, kBlockOutline}, std::tuple{&turned, 2, 5.0, kPlainRowsOutline},
-          std::tuple{&others, 11, 5.0, kPlainRowsOutline},
-          std::tuple{&two, 15, 5.0, kPlainRowsOutline}}) {
-        SCOPED_TRACE(std::format("seed {}, {} ha", seed, hectares));
-        OutlineOn(*layout, hectares * kHectare, static_cast<std::uint64_t>(seed), false, values);
+    for (const auto& [name, layout, hectares, values] :
+         {std::tuple{"three", &three, 8.0, kBlockOutline},
+          std::tuple{"turned", &turned, 5.0, kPlainRowsOutline},
+          std::tuple{"others", &others, 5.0, kPlainRowsOutline},
+          std::tuple{"two", &two, 5.0, kPlainRowsOutline}}) {
+        for (std::uint64_t seed = 1; seed <= kCircleSeeds; ++seed) {
+            SCOPED_TRACE(std::format("{}, seed {}, {} ha", name, seed, hectares));
+            OutlineOn(*layout, hectares * kHectare, seed, false, values);
+        }
     }
 }
 
 TEST(PhaseOutline, KeepsItsChecksOnAPhaseWithAFork) {
-    // A later Phase on the circle with a fork, and the next one on top of it. In the first case
-    // the fork of the next is built without the Main Street it parts from, which is then built up
-    // to the fork. In the second an edge moved out where it crossed the border would have crossed
-    // its own Main Street, and an edge along a Main Street left out a point of it between its
-    // ends.
+    // A later Phase on the circle with a fork, and the next one on top of it. With 2 ha the fork
+    // of the next may be built without the Main Street it parts from, which is then built up to
+    // the fork. With 40 ha an edge moved out where it crossed the border would have crossed its
+    // own Main Street with some seeds, and an edge along a Main Street left out a point of it
+    // between its ends.
     const Layout circle = CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {});
-    for (const auto& [seed, hectares, values] :
-         {std::tuple{5, 2.0, kPlainRowsOutline}, std::tuple{12, 40.0, kBlockOutline},
-          std::tuple{12, 40.0, kPlainRowsOutline}}) {
-        SCOPED_TRACE(std::format("seed {}, {} ha", seed, hectares));
-        const LaterPhases::Later first = LaterPhases::GrowLater(
-            circle, static_cast<std::uint64_t>(seed), 10.0 * kHectare, values);
-        ASSERT_TRUE(first.mOutline.has_value()) << first.mOutline.error().mMessage;
-        OutlineOn(LaterPhases::WithPhase(circle, *first.mOutline), hectares * kHectare,
-                  static_cast<std::uint64_t>(seed), false, values);
+    std::size_t checked = 0;
+    std::size_t checkedSmall = 0;
+    for (std::uint64_t seed = 1; seed <= kCircleSeeds; ++seed) {
+        for (const OutlineValues& values : {kPlainRowsOutline, kBlockOutline}) {
+            const bool isRows = values.mBorderWidthM == kPlainRowsOutline.mBorderWidthM;
+            SCOPED_TRACE(std::format("seed {}, {}", seed, isRows ? "plain_rows" : "blocks"));
+            const LaterPhases::Later first =
+                LaterPhases::GrowLater(circle, seed, 10.0 * kHectare, values);
+            if (!first.mOutline.has_value()) {
+                // With a few seeds no size of the first gives 10 ha.
+                continue;
+            }
+            const Layout second = LaterPhases::WithPhase(circle, *first.mOutline);
+            if (isRows) {
+                // With a few seeds the whole side would be under kWholeSideDepth of the least.
+                if (LaterPhases::GrowLater(second, seed, 2.0 * kHectare, values)
+                        .mOutline.has_value()) {
+                    OutlineOn(second, 2.0 * kHectare, seed, false, values);
+                    ++checkedSmall;
+                }
+            }
+            OutlineOn(second, 40.0 * kHectare, seed, false, values);
+            ++checked;
+        }
     }
+    EXPECT_GE(checked, 2 * kCircleSeeds * 9 / 10);
+    EXPECT_GE(checkedSmall, kCircleSeeds * 9 / 10);
 }
 
 TEST(PhaseOutline, RunsTheBorderRoundAnOlderStreetThatLeavesTheOldEdgeBeforeItsMainStreetStarts) {

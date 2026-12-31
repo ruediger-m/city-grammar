@@ -70,6 +70,10 @@ inline constexpr double kPartDepth = 1.5;
 /// take a part of it.
 inline constexpr double kPartOver = 1.15;
 
+/// How deep a whole side is at least that is taken because no part of it gives the land asked for,
+/// as a multiple of the least depth.
+inline constexpr double kWholeSideDepth = 0.5;
+
 /// How much the direction that the seed picks counts for the first side, at most, as a share of
 /// how much its distance from the Centre counts.
 inline constexpr double kFirstSideDirection = 0.5;
@@ -166,9 +170,10 @@ struct PhaseOutline {
 ///   Street and its fork can't be first. The next is the better of the two beside those taken.
 ///   When one side at kPartDepth times the least depth gives kPartOver more than asked, it takes a
 ///   part of it, from its first Main Street on, at that depth, unless even the least part gives
-///   more than kLandWithin over the land asked for: then the whole side, less deep. Where the
-///   Phase stops at a Main Street, it reaches only kStopShare as far beyond the old edge there,
-///   tapered over 1 / kStopTaper of the side.
+///   more than kLandWithin over the land asked for: then the whole side, less deep, but at least
+///   kWholeSideDepth times the least depth, or no size gives the land. Where the Phase stops at a
+///   Main Street, it reaches only kStopShare as far beyond the old edge there, tapered over
+///   1 / kStopTaper of the side.
 /// - The border street runs along the old edge, half its width outside it, with bends narrower
 ///   than about kBorderSmoothingM closed, never nearer the old edge than that. It runs round the
 ///   older street that a Main Street goes on from, too, where that leaves the old edge before the
