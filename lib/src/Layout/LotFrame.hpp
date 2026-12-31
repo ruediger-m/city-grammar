@@ -121,6 +121,18 @@ FrameOfLot(const Ring& outline, std::span<const std::size_t> streetEdges,
 /// metres, and still keep that side for the Lot's rules (FrontAcrossM).
 inline constexpr double kBeyondFrontM = 2.0;
 
+/// A stretch along `across` of a LotFrame, from mLeftM to mRightM, in metres.
+struct AcrossSpan {
+    double mLeftM = 0.0;
+    double mRightM = 0.0;
+
+    /// How long the stretch is, in metres.
+    [[nodiscard]] double WidthM() const noexcept { return mRightM - mLeftM; }
+
+    /// The `across` position of its middle, in metres.
+    [[nodiscard]] double MiddleM() const noexcept { return (mLeftM + mRightM) / 2.0; }
+};
+
 /// Where the rules of the Lot with the outer ring `outline` and the frame `frame` cut it along
 /// `across`, in metres: on each side, the end of its street front, where the frame reaches more
 /// than kBeyondFrontM beyond it, else the frame's side (LotFrame::mLeftM, LotFrame::mRightM). The
@@ -130,9 +142,8 @@ inline constexpr double kBeyondFrontM = 2.0;
 /// at the street, is built on along its front (#299). The frame's sides when none of
 /// `streetEdges` faces that way. Precondition: `frame` is a frame of `outline` with a front edge
 /// (FrameOfEdge), and `streetEdges` index edges of `outline`.
-[[nodiscard]] std::pair<double, double>
-FrontAcrossM(const Ring& outline, const LotFrame& frame,
-             std::span<const std::size_t> streetEdges) noexcept;
+[[nodiscard]] AcrossSpan FrontAcrossM(const Ring& outline, const LotFrame& frame,
+                                      std::span<const std::size_t> streetEdges) noexcept;
 
 /// The depth of the outer ring `outline` at the `across` position `acrossM` of `frame`, in metres:
 /// from the lowest to the highest point where the line along `back` there meets the ring, and 0
@@ -169,7 +180,6 @@ struct LotFront {
 /// any other Lot the whole frame (LotFrame::mLeftM, LotFrame::mRightM). The Lots step measures a
 /// Lot's depth for a house at the same place as Placement builds it (#299). Precondition:
 /// `front.mFrame` has a value, and `lot` has an area.
-[[nodiscard]] std::pair<double, double> RulesAcrossM(const Lot& lot,
-                                                     const LotFront& front) noexcept;
+[[nodiscard]] AcrossSpan RulesAcrossM(const Lot& lot, const LotFront& front) noexcept;
 
 } // namespace CityGrammar::Detail

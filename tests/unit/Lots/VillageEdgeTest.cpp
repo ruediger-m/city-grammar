@@ -562,8 +562,7 @@ double DepthAtFrontMiddleM(const Layout& layout, const Lot& lot, const Rings& re
         ADD_FAILURE() << "a Lot without a frame";
         return 0.0;
     }
-    const auto [leftM, rightM] = RulesAcrossM(lot, front);
-    return DepthAtM(*front.mFrame, lot.mArea.front(), (leftM + rightM) / 2.0);
+    return DepthAtM(*front.mFrame, lot.mArea.front(), RulesAcrossM(lot, front).MiddleM());
 }
 
 // The shallowest house of the village edge: 3.5 m behind the street, 9 m deep, and 3 m behind it.

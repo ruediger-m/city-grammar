@@ -329,8 +329,8 @@ std::optional<LotFrame> FrameOfLot(const Ring& outline, std::span<const std::siz
     return FrameOfEdge(outline, *front);
 }
 
-std::pair<double, double> FrontAcrossM(const Ring& outline, const LotFrame& frame,
-                                       std::span<const std::size_t> streetEdges) noexcept {
+AcrossSpan FrontAcrossM(const Ring& outline, const LotFrame& frame,
+                        std::span<const std::size_t> streetEdges) noexcept {
     const GridPoint along = EdgeDirection(outline, frame.mFrontEdge);
     double leftM = std::numeric_limits<double>::infinity();
     double rightM = -std::numeric_limits<double>::infinity();
@@ -345,13 +345,13 @@ std::pair<double, double> FrontAcrossM(const Ring& outline, const LotFrame& fram
         }
     }
     if (!(leftM < rightM)) {
-        return {frame.mLeftM, frame.mRightM};
+        return {.mLeftM = frame.mLeftM, .mRightM = frame.mRightM};
     }
     // Where the frame reaches only a little beyond the front, as where rounding to the grid or a
     // slightly leaning side moves a corner, the side of the frame stays, so that a building at it
     // still meets that of a neighbour.
-    return {leftM - frame.mLeftM > kBeyondFrontM ? leftM : frame.mLeftM,
-            frame.mRightM - rightM > kBeyondFrontM ? rightM : frame.mRightM};
+    return {.mLeftM = leftM - frame.mLeftM > kBeyondFrontM ? leftM : frame.mLeftM,
+            .mRightM = frame.mRightM - rightM > kBeyondFrontM ? rightM : frame.mRightM};
 }
 
 double DepthAtM(const LotFrame& frame, const Ring& outline, double acrossM) noexcept {
@@ -380,14 +380,14 @@ LotFront FrontOfLot(const Lot& lot, const Block& block, std::span<const Ring> re
     return front;
 }
 
-std::pair<double, double> RulesAcrossM(const Lot& lot, const LotFront& front) noexcept {
+AcrossSpan RulesAcrossM(const Lot& lot, const LotFront& front) noexcept {
     CITY_GRAMMAR_ASSERT(front.mFrame.has_value(), "the Lot has a frame");
     CITY_GRAMMAR_ASSERT(!lot.mArea.empty(), "the Lot has an area");
     const LotFrame& frame = *front.mFrame;
     // Other Lots keep their whole frame: the street front that their Districts lay out counts on
     // the buildings that frame gives.
     if (!lot.mDraw.has_value() || front.mCorner.has_value() || front.mWholeBlock) {
-        return {frame.mLeftM, frame.mRightM};
+        return {.mLeftM = frame.mLeftM, .mRightM = frame.mRightM};
     }
     return FrontAcrossM(lot.mArea.front(), frame, front.mFront);
 }

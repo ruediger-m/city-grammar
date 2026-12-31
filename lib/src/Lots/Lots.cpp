@@ -2020,8 +2020,7 @@ private:
         if (!front.mFrame.has_value()) {
             return false;
         }
-        const auto [leftM, rightM] = RulesAcrossM(lot, front);
-        return DepthAtM(*front.mFrame, lot.mArea.front(), (leftM + rightM) / 2.0) <
+        return DepthAtM(*front.mFrame, lot.mArea.front(), RulesAcrossM(lot, front).MiddleM()) <
                kLeastHouseDepthM;
     }
 

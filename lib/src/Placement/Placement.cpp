@@ -363,10 +363,10 @@ public:
     Placer(const Layout& layout, std::uint32_t lot, const RuleFile& file, std::size_t kind,
            const PlacementSettings& settings, const LotFrame& frame, FactValues facts,
            const Place& place, std::optional<CornerLot> corner, bool wholeBlock,
-           std::pair<double, double> frontAcrossM)
+           AcrossSpan frontAcross)
         : mLotIndex(lot), mLot(layout.mLots[lot]), mFile(file), mKindIndex(kind),
           mKind(file.mDistrictKinds[kind]), mPlace(place), mEvaluator(file, kind, settings.mSeed),
-          mCorner(std::move(corner)), mFrontAcrossM(frontAcrossM), mWholeBlock(wholeBlock) {
+          mCorner(std::move(corner)), mFrontAcross(frontAcross), mWholeBlock(wholeBlock) {
         mFramedLands.push_back(FramedLand{.mFrame = frame,
                                           .mLand = mLot.mArea,
                                           .mFacts = std::move(facts),
@@ -392,8 +392,8 @@ public:
         // are cut to the Lot.
         const LotFrame& frame = mFramedLands.front().mFrame;
         Piece whole = WholePiece(frame, 0.0, frame.mBackM);
-        whole.mLeftM = mFrontAcrossM.first;
-        whole.mRightM = mFrontAcrossM.second;
+        whole.mLeftM = mFrontAcross.mLeftM;
+        whole.mRightM = mFrontAcross.mRightM;
         ApplyRule(rule, whole, 1, nullptr);
         return mError;
     }
@@ -1861,7 +1861,8 @@ private:
     std::optional<bool> mPairedSideIsRight = std::nullopt;
     // Set on a corner Lot.
     std::optional<CornerLot> mCorner;
-    std::pair<double, double> mFrontAcrossM;
+    // Where the rules of the Lot cut it along `across` (RulesAcrossM).
+    AcrossSpan mFrontAcross;
     // Whether the Lot is a whole Block, where buildings keep their distances (KeptBySpacing).
     bool mWholeBlock = false;
     // The framed lands the pieces lie in, the whole Lot first. A deque, so that a reference to one
@@ -1954,10 +1955,10 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
 
     // A Lot cut by draws is built on along its street front, which at the slanted end of a Block
     // can be much narrower than its frame (#299).
-    const std::pair<double, double> frontAcrossM = RulesAcrossM(theLot, front);
+    const AcrossSpan frontAcross = RulesAcrossM(theLot, front);
     const Place place = PlaceOfLot(layout, lot, settings.mPhase);
     FactValues facts = LotsFactsOfLot(layout, lot, frame, settings.mPhaseFacts, settings.mCentre);
-    facts.Set("lot.width", frontAcrossM.second - frontAcrossM.first);
+    facts.Set("lot.width", frontAcross.WidthM());
     facts.Set("lot.depth", frame->mDepthM);
     facts.Set("lot.area", TwiceAreaToSquareMetres(TwiceSignedArea(theLot.mArea)));
     // Outside a ring of `around`.
@@ -1980,7 +1981,7 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
             CornerOf(outline, front.mFront, *front.mCorner, IsOldTownCentre(file, kindIndex));
     }
     Placer placer(layout, lot, file, kindIndex, settings, *frame, std::move(facts), place,
-                  std::move(cornerLot), front.mWholeBlock, frontAcrossM);
+                  std::move(cornerLot), front.mWholeBlock, frontAcross);
     if (std::optional<Error> mistake =
             placer.Run(static_cast<std::size_t>(lotRule - kind->mPlacementRules.begin()))) {
         return Unexpected(std::move(*mistake));

@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+using CityGrammar::Detail::AcrossSpan;
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Block;
 using CityGrammar::Detail::BuildingPart;
@@ -204,14 +205,14 @@ TEST(LotFrame, CutsTheRulesOfALotOverItsFrontWhereTheFrameReachesMoreThan2Metres
         EXPECT_NEAR(frame.mRightM, 20 + outM, 0.001);
         return FrontAcrossM(outline, frame, std::vector<std::size_t>{0});
     };
-    const std::pair<double, double> within = across(1.9);
-    EXPECT_EQ(within.first, 0.0);
-    EXPECT_NEAR(within.second, 21.9, 0.001);
-    const std::pair<double, double> beyond = across(2.1);
-    EXPECT_EQ(beyond.first, 0.0);
-    EXPECT_NEAR(beyond.second, 20.0, 0.001);
-    const std::pair<double, double> far = across(80.0);
-    EXPECT_NEAR(far.second, 20.0, 0.001);
+    const AcrossSpan within = across(1.9);
+    EXPECT_EQ(within.mLeftM, 0.0);
+    EXPECT_NEAR(within.mRightM, 21.9, 0.001);
+    const AcrossSpan beyond = across(2.1);
+    EXPECT_EQ(beyond.mLeftM, 0.0);
+    EXPECT_NEAR(beyond.mRightM, 20.0, 0.001);
+    const AcrossSpan far = across(80.0);
+    EXPECT_NEAR(far.mRightM, 20.0, 0.001);
 }
 
 // The front holds every edge at a street that turns by 45 degrees or less from the front edge, not
