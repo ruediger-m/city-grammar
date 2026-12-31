@@ -6,6 +6,7 @@
 #include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
 #include "Layout/LayoutCheck.hpp"
+#include "Layout/Rounding.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -77,6 +78,23 @@ bool LiesIn(const Ring& hole, const Ring& outer) noexcept {
     return true;
 }
 
+// Cuts off the loops that rounding leaves where `loop` still crosses itself, as at the tip of a
+// notch that growing closes, and clears it when it is no more than rounding itself.
+void CutRounding(Ring& loop) {
+    // CutRoundingLoops and IsRounding take a ring counter-clockwise, and the holes run clockwise.
+    const bool isHole = TwiceSignedArea(loop).Sign() < 0;
+    if (isHole) {
+        std::ranges::reverse(loop);
+    }
+    CutRoundingLoops(loop);
+    if (IsRounding(Rings{loop})) {
+        loop.clear();
+    }
+    if (isHole) {
+        std::ranges::reverse(loop);
+    }
+}
+
 // Turns the rings of `area` into areas of simple rings, and adds them to `areas`.
 void AddSimpleAreas(const Rings& area, std::vector<Rings>& areas) {
     Rings loops;
@@ -86,6 +104,7 @@ void AddSimpleAreas(const Rings& area, std::vector<Rings>& areas) {
     const std::size_t first = areas.size();
     Rings holes;
     for (Ring& loop : loops) {
+        CutRounding(loop);
         DropStraightPoints(loop);
         if (loop.size() < 3) {
             continue;

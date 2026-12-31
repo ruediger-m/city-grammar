@@ -17,6 +17,7 @@ namespace CityGrammar::Detail {
 /// as one between a building and the edge of its Lot, is left out. Along slanted edges the result
 /// may lie a grid unit or two beside the pieces. Along the grid's axes it is exact. Areas that only
 /// touch at a point stay apart, and an area that touches itself is split there into simple rings.
+/// A loop that only rounding leaves there is left out (CutRoundingLoops in Layout/Rounding.hpp).
 ///
 /// Returns std::nullopt when Clipper2 fails, which on the grid is our bug (Geometry/Clipper.hpp).
 /// Preconditions: each piece is a ring of an area, outer rings counter-clockwise and holes
