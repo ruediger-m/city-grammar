@@ -437,6 +437,7 @@ jobs:
           TIMED_OUT: ${{ steps.agent.outputs.timed_out }}
           # Empty when there was nothing to save.
           SAVED_COMMIT: ${{ steps.save.outputs.commit }}
+          SAVE: ${{ steps.save.outcome }}
           SAVED: ${{ steps.saved.outcome }}
           UNCHECKED: ${{ steps.save.outputs.unchecked }}
         run: |
@@ -458,8 +459,8 @@ jobs:
               where=" Its work so far is on the branch \`${BRANCH}\`, without a pull request."
               [ "$UNCHECKED" = "true" ] && where+=" The last commit there is what the agent had not committed yet, so it has not passed the checks."
               retry=" To go on from that work, comment here \"Go on from the branch ${BRANCH}\", then add \`agent:implement\` again. To start over, only add the label."
-            elif [ -n "$SAVED_COMMIT" ]; then
-              retry=" Its work could not be pushed and is lost. Re-add \`agent:implement\` to retry."
+            elif [ "$SAVE" = "failure" ] || [ -n "$SAVED_COMMIT" ]; then
+              retry=" Its work could not be saved. The logs say why. Re-add \`agent:implement\` to retry."
             else
               retry=" Re-add \`agent:implement\` to retry."
             fi

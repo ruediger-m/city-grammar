@@ -367,6 +367,7 @@ jobs:
           TIMED_OUT: ${{ steps.agent.outputs.timed_out }}
           # Empty when there was nothing to save.
           SAVED_COMMIT: ${{ steps.save.outputs.commit }}
+          SAVE: ${{ steps.save.outcome }}
           SAVED: ${{ steps.saved.outcome }}
           UNCHECKED: ${{ steps.save.outputs.unchecked }}
         run: |
@@ -394,8 +395,8 @@ jobs:
                   echo "The last commit there is what the agent had not committed yet, so it has not passed the checks."
                 fi
                 echo "To keep them, look through them and merge that branch into \`$BRANCH\`. Then add \`agent:review\` again. To do without them, only add the label."
-              elif [ -n "$SAVED_COMMIT" ]; then
-                echo "The run's fixes could not be pushed and are lost. Add \`agent:review\` again to retry."
+              elif [ "$SAVE" = "failure" ] || [ -n "$SAVED_COMMIT" ]; then
+                echo "The run's fixes could not be saved. The logs say why. Add \`agent:review\` again to retry."
               else
                 echo "The run left no fixes. Add \`agent:review\` again to retry."
               fi
