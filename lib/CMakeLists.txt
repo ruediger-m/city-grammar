@@ -97,6 +97,8 @@ target_sources(
         src/Growth/GrownLanes.cpp
         src/Growth/GrownLanes.hpp
         src/Growth/LanesPhase.cpp
+        src/Growth/LaterPhase.cpp
+        src/Growth/LaterPhase.hpp
         src/Growth/LanesPhase.hpp
         src/Growth/LongSide.cpp
         src/Growth/LongSide.hpp
@@ -153,6 +155,8 @@ target_sources(
         src/Placement/LotPlace.hpp
         src/Placement/PhaseAmenities.cpp
         src/Placement/PhaseAmenities.hpp
+        src/Placement/PhaseEstimate.cpp
+        src/Placement/PhaseEstimate.hpp
         src/Placement/Placement.cpp
         src/Placement/Placement.hpp
         src/Placement/PlantTrees.cpp

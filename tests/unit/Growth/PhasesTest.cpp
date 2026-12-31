@@ -164,15 +164,22 @@ TEST(Phases, ResolveEachPhaseToItsRuleFileDistrictKindAndRank) {
         Resolve(Settings({PreIndustrial(100, "grown_town"), Gruenderzeit(900)}));
     ASSERT_TRUE(resolved.has_value()) << resolved.error().mMessage;
     ASSERT_EQ(resolved->size(), 2U);
+    // Each named District Kind has all of its Phase.
+    std::vector<double> grownTown(Files()[0].mDistrictKinds.size(), 0.0);
+    grownTown[1] = 1.0;
+    std::vector<double> tenements(Files()[1].mDistrictKinds.size(), 0.0);
+    tenements[0] = 1.0;
     EXPECT_EQ((*resolved)[0], (ResolvedPhase{.mEra = "Pre-industrial",
                                              .mRuleFile = 0,
                                              .mDistrictKind = 1,
+                                             .mShares = grownTown,
                                              .mRank = Rank::SmallTown,
                                              .mMainBuildings = 100,
                                              .mSettlementMainBuildings = 100}));
     EXPECT_EQ((*resolved)[1], (ResolvedPhase{.mEra = "Gründerzeit",
                                              .mRuleFile = 1,
                                              .mDistrictKind = 0,
+                                             .mShares = tenements,
                                              .mRank = Rank::SmallTown,
                                              .mMainBuildings = 900,
                                              .mSettlementMainBuildings = 1000}));
@@ -551,4 +558,88 @@ belongs = [ { when = "rank is village", share = 50 } ]
     }
     // The two Phases often differ, so the check above does tell their rolls apart.
     EXPECT_GE(different, 25);
+}
+
+namespace {
+
+// The built-in Rule Files of the Pre-industrial Era and the Gründerzeit, whose District Kinds have
+// `belongs`.
+const std::vector<RuleFile>& BuiltInFiles() {
+    static const std::vector<RuleFile> files = [] {
+        std::vector<RuleFile> read;
+        for (const std::string_view era : {"Pre-industrial", "Gründerzeit"}) {
+            std::optional<RuleFile> file = ReadBuiltInOfEra(era);
+            EXPECT_TRUE(file.has_value()) << era;
+            if (file.has_value()) {
+                read.push_back(std::move(*file));
+            }
+        }
+        return read;
+    }();
+    return files;
+}
+
+// The share of each District Kind of Phase `phase` of `settings`, by name, those above 0 alone.
+std::map<std::string, double> SharesOf(const SettlementSettings& settings, std::size_t phase) {
+    const Result<std::vector<ResolvedPhase>> resolved = ResolvePhases(settings, BuiltInFiles());
+    if (!resolved.has_value() || resolved->size() <= phase) {
+        ADD_FAILURE() << (resolved.has_value() ? "too few Phases" : resolved.error().mMessage);
+        return {};
+    }
+    const ResolvedPhase& resolvedPhase = (*resolved)[phase];
+    const RuleFile& file = BuiltInFiles()[resolvedPhase.mRuleFile];
+    EXPECT_EQ(resolvedPhase.mShares.size(), file.mDistrictKinds.size());
+    std::map<std::string, double> shares;
+    double sum = 0.0;
+    for (std::size_t i = 0; i < resolvedPhase.mShares.size(); ++i) {
+        sum += resolvedPhase.mShares[i];
+        if (resolvedPhase.mShares[i] > 0.0) {
+            shares[file.mDistrictKinds[i].mName] = resolvedPhase.mShares[i];
+        }
+    }
+    EXPECT_NEAR(sum, 1.0, 1e-12);
+    return shares;
+}
+
+void ExpectShares(const std::map<std::string, double>& shares,
+                  const std::map<std::string, double>& expected) {
+    ASSERT_EQ(shares.size(), expected.size());
+    for (const auto& [kind, share] : expected) {
+        ASSERT_TRUE(shares.contains(kind)) << kind;
+        EXPECT_NEAR(shares.at(kind), share, 1e-12) << kind;
+    }
+}
+
+// A grown town of 130, then a Gründerzeit Phase of `mainBuildings` that names `kind`, if set.
+SettlementSettings OnGrownTown(std::int64_t mainBuildings, std::optional<std::string> kind = {},
+                               bool borough = false) {
+    SettlementSettings settings = Settings({PreIndustrial(130, "grown_town"),
+                                            {.mEra = "Gründerzeit",
+                                             .mMainBuildings = mainBuildings,
+                                             .mDistrictKind = std::move(kind)}});
+    settings.mBorough = borough;
+    return settings;
+}
+
+} // namespace
+
+TEST(Phases, ALaterPhaseThatNamesNoDistrictKindTakesTheSharesOfBelongsScaledTo1) {
+    // The ticket's numbers: 45, 40 and 15 with villas from 500 on, 60 and 40 below, and 80 and 20
+    // in a big city, and so in every Borough.
+    ExpectShares(SharesOf(OnGrownTown(900), 1),
+                 {{"tenements", 0.45}, {"rows", 0.40}, {"villas", 0.15}});
+    ExpectShares(SharesOf(OnGrownTown(140), 1), {{"tenements", 0.60}, {"rows", 0.40}});
+    ExpectShares(SharesOf(OnGrownTown(900, {}, true), 1), {{"tenements", 0.80}, {"rows", 0.20}});
+}
+
+TEST(Phases, ANamedDistrictKindAndThatOfTheFirstPhaseTakeAShareOf1) {
+    ExpectShares(SharesOf(OnGrownTown(900, "villas"), 1), {{"villas", 1.0}});
+    ExpectShares(SharesOf(OnGrownTown(900), 0), {{"grown_town", 1.0}});
+    // A first Phase that names none keeps the one it picks.
+    const SettlementSettings picked = Settings({PreIndustrial(130)});
+    const Result<std::vector<ResolvedPhase>> resolved = ResolvePhases(picked, BuiltInFiles());
+    ASSERT_TRUE(resolved.has_value());
+    const std::string kind =
+        BuiltInFiles()[0].mDistrictKinds[resolved->front().mDistrictKind].mName;
+    ExpectShares(SharesOf(picked, 0), {{kind, 1.0}});
 }

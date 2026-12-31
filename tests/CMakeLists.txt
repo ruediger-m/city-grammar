@@ -72,6 +72,7 @@ add_executable(
     unit/Growth/DirectionsTest.cpp
     unit/Growth/FillLandTest.cpp
     unit/Growth/GrowthTest.cpp
+    unit/Growth/GrowLaterPhaseTest.cpp
     unit/Growth/GrownLanesTest.cpp
     unit/Growth/LanesPhaseTest.cpp
     unit/Growth/LaterPhaseTest.cpp
@@ -234,14 +235,15 @@ target_link_libraries(
     city-grammar-tests PRIVATE city-grammar-internal GTest::gtest GTest::gtest_main lodepng
 )
 city_grammar_compiler_settings(city-grammar-tests)
-# Each test runs in a process of its own, except those of LanesPhase, of ParallelStreets and of
-# SettlementStatistics: each of them shares Layouts that take most of their time to make, so one
-# process runs its tests. The list of 200 Settlements runs its eight checks in parts, each a test
+# Each test runs in a process of its own, except those of GrowLaterPhase, of LanesPhase, of
+# ParallelStreets and of SettlementStatistics: each of them shares Layouts that take most of their
+# time to make, so one process runs its tests. The list of 200 Settlements runs its eight checks in parts, each a test
 # of its own, so CTest spreads them over all cores.
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
-    TEST_FILTER "-LanesPhase.*:ParallelStreets.*:SettlementStatistics.*"
+    TEST_FILTER "-GrowLaterPhase.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*"
 )
+add_test(NAME GrowLaterPhase COMMAND city-grammar-tests --gtest_filter=GrowLaterPhase.*)
 add_test(NAME LanesPhase COMMAND city-grammar-tests --gtest_filter=LanesPhase.*)
 add_test(NAME ParallelStreets COMMAND city-grammar-tests --gtest_filter=ParallelStreets.*)
 add_test(NAME SettlementStatistics COMMAND city-grammar-tests --gtest_filter=SettlementStatistics.*)

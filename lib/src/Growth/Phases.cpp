@@ -297,9 +297,24 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
         if (beganAsTown && !rankSet) {
             rank = std::max(rank, Rank::SmallTown);
         }
+        // The shares are those of the Rank as it ends, after the market square raised it (simplest
+        // reading).
+        std::vector<double> shares(file->mDistrictKinds.size(), 0.0);
+        if (phase == 0 || asked.mDistrictKind.has_value()) {
+            shares[kind] = 1.0;
+        } else {
+            const std::vector<double> percent =
+                BelongsShares(*file, EverywhereFacts(rank, settings.mRegion,
+                                                     static_cast<double>(asked.mMainBuildings),
+                                                     static_cast<double>(mainBuildingsSoFar)));
+            for (std::size_t i = 0; i < shares.size() && i < percent.size(); ++i) {
+                shares[i] = percent[i] / 100.0;
+            }
+        }
         resolved.push_back({.mEra = file->mEra,
                             .mRuleFile = static_cast<std::size_t>(file - ruleFiles.begin()),
                             .mDistrictKind = kind,
+                            .mShares = std::move(shares),
                             .mRank = rank,
                             .mMainBuildings = asked.mMainBuildings,
                             .mSettlementMainBuildings = mainBuildingsSoFar,
