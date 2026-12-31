@@ -97,9 +97,9 @@ target_sources(
         src/Growth/GrownLanes.cpp
         src/Growth/GrownLanes.hpp
         src/Growth/LanesPhase.cpp
+        src/Growth/LanesPhase.hpp
         src/Growth/LaterPhase.cpp
         src/Growth/LaterPhase.hpp
-        src/Growth/LanesPhase.hpp
         src/Growth/LongSide.cpp
         src/Growth/LongSide.hpp
         src/Growth/MainStreets.cpp

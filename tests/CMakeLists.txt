@@ -238,8 +238,8 @@ target_link_libraries(
 city_grammar_compiler_settings(city-grammar-tests)
 # Each test runs in a process of its own, except those of GrowLaterPhase, of LanesPhase, of
 # ParallelStreets and of SettlementStatistics: each of them shares Layouts that take most of their
-# time to make, so one process runs its tests. The list of 200 Settlements runs its eight checks in parts, each a test
-# of its own, so CTest spreads them over all cores.
+# time to make, so one process runs its tests. The list of 200 Settlements runs its eight checks in
+# parts, each a test of its own, so CTest spreads them over all cores.
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
     TEST_FILTER "-GrowLaterPhase.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*"
