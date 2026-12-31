@@ -2,6 +2,7 @@
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Growth/Directions.hpp"
 #include "Growth/LaterPhase.hpp"
 #include "Growth/MainStreets.hpp"
 #include "Growth/Phases.hpp"
@@ -54,15 +55,19 @@ using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::CheckOlderPhasesKept;
 using CityGrammar::Detail::District;
 using CityGrammar::Detail::EstimatePhaseMainBuildings;
+using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GrowLaterPhase;
 using CityGrammar::Detail::LaterPhaseChoice;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutMistake;
+using CityGrammar::Detail::PointM;
 using CityGrammar::Detail::ResolvedPhase;
 using CityGrammar::Detail::ResolvePhases;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::Street;
+using CityGrammar::Detail::ToGrid;
 
 namespace {
 
@@ -311,6 +316,83 @@ TEST(GrowLaterPhase, EveryNewDistrictConnectsToAnOlderOneAndTheStreetsMakeOneNet
                 << CityGrammar::Detail::Describe(mistake);
         }
     }
+}
+
+namespace {
+
+// A place made by hand, a square of 200 m round the Centre at the origin, with a Main Street from
+// the Centre to each of `ends`, in metres: a single segment, so that its road through the fields
+// holds no point between the old edge and its end.
+Layout SquareWithRoadsTo(const std::vector<PointM>& ends) {
+    Layout layout;
+    layout.mPhases.push_back({.mEra = "Pre-industrial", .mRank = "small_town"});
+    layout.mDistricts.push_back(
+        {.mOutline = {Ring{ToGrid({-100.0, -100.0}), ToGrid({100.0, -100.0}),
+                           ToGrid({100.0, 100.0}), ToGrid({-100.0, 100.0})}},
+         .mEra = "Pre-industrial",
+         .mDistrictKind = "grown_town",
+         .mPhase = 0});
+    for (const PointM& end : ends) {
+        layout.mStreets.push_back(Street{.mCentreLine = {GridPoint{}, ToGrid(end)},
+                                         .mHalfWidthGu = CityGrammar::Detail::MetresToGu(4.0),
+                                         .mIsMainStreet = true});
+    }
+    return layout;
+}
+
+// Grows a Gründerzeit Phase of `mainBuildings` onto `layout`, and checks that CheckLayout finds no
+// mistake.
+void GrowWithoutMistakes(Layout& layout, std::int64_t mainBuildings) {
+    const std::vector<RuleFile> files = Read(Texts());
+    const SettlementSettings settings = SettingsOf("grown_town", mainBuildings);
+    const Result<std::vector<ResolvedPhase>> phases = ResolvePhases(settings, files);
+    ASSERT_TRUE(phases.has_value()) << phases.error().mMessage;
+    ASSERT_TRUE(CheckLayout(layout).empty());
+    const Layout before = layout;
+    const Result<LaterPhaseChoice> choice =
+        GrowLaterPhase(layout, phases->back(), files, settings, &EstimatePhaseMainBuildings);
+    ASSERT_TRUE(choice.has_value()) << choice.error().mMessage;
+    for (const LayoutMistake& mistake : CheckLayout(layout)) {
+        ADD_FAILURE() << CityGrammar::Detail::Describe(mistake);
+    }
+    EXPECT_TRUE(CheckOlderPhasesKept(before, layout).empty());
+}
+
+} // namespace
+
+TEST(GrowLaterPhase, LinksItsStreetsToAnOlderRoadThatHoldsNoPointAsFarAsThePhaseReaches) {
+    // Before, the streets 1 m beside each road shared no point with it, so the Phase was a network
+    // of its own.
+    Layout layout = SquareWithRoadsTo({{400.0, 0.0}, {0.0, 400.0}, {-400.0, 0.0}, {0.0, -400.0}});
+    const std::size_t older = layout.mStreets.size();
+    ASSERT_NO_FATAL_FAILURE(GrowWithoutMistakes(layout, 140));
+    // The Phase ends short of the roads' ends, so no Main Street goes on from there: links do, and
+    // they lie on the land of the road.
+    std::size_t links = 0;
+    for (std::size_t s = older; s < layout.mStreets.size(); ++s) {
+        const Street& street = layout.mStreets[s];
+        const bool atAnEnd =
+            std::ranges::any_of(std::span(layout.mStreets).first(older), [&](const Street& road) {
+                return std::ranges::find(street.mCentreLine, road.mCentreLine.back()) !=
+                       street.mCentreLine.end();
+            });
+        if (atAnEnd) {
+            ++links;
+            EXPECT_FALSE(street.mIsMainStreet);
+            EXPECT_EQ(street.mCentreLine.size(), 2U);
+            EXPECT_EQ(street.mHalfWidthGu, CityGrammar::Detail::MetresToGu(3.0));
+        }
+    }
+    EXPECT_GT(links, 0U);
+}
+
+TEST(GrowLaterPhase, AStreetStraightFromOneOlderRoadToTheNextEndsWhereTheLandDoes) {
+    // Two roads leave through one straight side, so the border street between them is a single
+    // segment. Before, its ends and the corners of the land beside it moved off the roads in
+    // different ways, and lay centimetres apart.
+    Layout layout =
+        SquareWithRoadsTo({{400.0, 150.0}, {-150.0, 400.0}, {-400.0, 0.0}, {400.0, -170.0}});
+    GrowWithoutMistakes(layout, 300);
 }
 
 TEST(GrowLaterPhase, TheDistrictsLeaveNoStripAlongTheOldEdgeWithOneKindOrSeveral) {

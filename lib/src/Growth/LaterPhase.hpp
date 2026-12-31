@@ -126,6 +126,9 @@ struct LaterPhaseChoice {
 ///   (ADR 0005). The ends of the border streets and the Main Streets move beside the road the same
 ///   way, but for the last point of the older road where a written Main Street starts, and the
 ///   older streets led on to the border streets end at the border streets.
+/// - Where that leaves such a street without a connection to the older streets, a link: a street
+///   from its end further out on to the next point that the older road holds there, twice
+///   kShortOfOlderM narrower than the road and on its land.
 /// - The green that FillLand leaves (FilledLand::mGreen), without the land of the streets, as
 ///   Blocks of the Amenity green of their Districts, each covered by open land of the kind green,
 ///   but for pieces too thin to use (kThinPieceShrinkM).
@@ -134,9 +137,11 @@ struct LaterPhaseChoice {
 /// Returns what it chose, or ErrorCode::OutOfRange, and changes nothing: when a kind has another
 /// street technique, lacks a value of it or gives none above 0, lacks `main_street`, or has neither
 /// `main_buildings_per_100_m` nor `main_buildings_per_hectare`; when no kind has a share; and when
-/// OutlinePhase fails on the first try. When Clipper2 fails, which on the grid is our bug, it also
-/// logs an error under `LogSource::Settlement` to `logSink`, if there is one. The sides are filled
-/// one after the other, because their pieces are numbered on; `executor` goes to `estimate`.
+/// OutlinePhase fails on the first try. When it fails on a later one, the best try so far is kept:
+/// a Phase that can be used isn't thrown away because its size could not be corrected. When
+/// Clipper2 fails, which on the grid is our bug, it also logs an error under
+/// `LogSource::Settlement` to `logSink`, if there is one. The sides are filled one after the other,
+/// because their pieces are numbered on; `executor` goes to `estimate`.
 /// Preconditions: `layout` has the first Phase and its Districts and Blocks, `phase` was resolved
 /// with `files` and is the next Phase, and `estimate` isn't null.
 [[nodiscard]] Result<LaterPhaseChoice>
