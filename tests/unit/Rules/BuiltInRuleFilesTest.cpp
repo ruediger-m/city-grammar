@@ -173,7 +173,7 @@ TEST(BuiltInRuleFiles, PreIndustrialSaysHowManyMainBuildingsFitPer100MetresOfStr
     // Tuned on the list of 200 Settlements (SettlementListTest.cpp), each District Kind its own.
     for (const auto& [name, count] :
          {std::pair{"village", 2.75}, std::pair{"grown_town", 7.5}, std::pair{"planned_town", 8.0},
-          std::pair{"green_village", 3.1}}) {
+          std::pair{"green_village", 3.35}}) {
         const DistrictKind* kind = FindKind(*file, name);
         ASSERT_NE(kind, nullptr);
         ASSERT_TRUE(kind->mMainBuildingsFit.has_value()) << name;

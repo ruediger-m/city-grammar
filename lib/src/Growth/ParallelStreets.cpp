@@ -451,7 +451,7 @@ Result<ParallelLand> GrowParallelStreets(const ParallelValues& values, std::uint
                                          const std::atomic<bool>* stop) {
     ParallelGrower grower(values, seed, phase);
     const auto sizes =
-        static_cast<std::size_t>(std::round((kLargestSize - kSmallestSize) / kSizeStep));
+        static_cast<std::size_t>(std::round((kRowsLargestSize - kSmallestSize) / kSizeStep));
     std::optional<ParallelLand> best;
     double bestOffM = 0.0;
     for (std::size_t size = 0; size <= sizes; ++size) {

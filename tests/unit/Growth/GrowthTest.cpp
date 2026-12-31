@@ -58,6 +58,7 @@ using CityGrammar::Detail::DrawLayout;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GrowFirstPhase;
 using CityGrammar::Detail::GrowthChoice;
+using CityGrammar::Detail::kMaxBlockSquareM;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutMistake;
 using CityGrammar::Detail::Locate;
@@ -72,7 +73,7 @@ using CityGrammar::Detail::Street;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
 using RuleFileChecks::ReadBuiltIn;
-using RuleFileChecks::ReadPreIndustrialOfGrowthTests;
+using RuleFileChecks::ReadBuiltInOfEra;
 
 namespace {
 
@@ -81,14 +82,13 @@ constexpr std::array<std::int64_t, 6> kSizes = {20, 25, 30, 35, 40, 45};
 constexpr std::array<std::string_view, 2> kKinds = {"village", "green_village"};
 constexpr std::uint64_t kSeeds = 40;
 
-// How close the street front comes to the one asked for, as a share of it. The size factors run
-// from 0.7 to 1.5 in steps of 0.08, so near the middle a step moves the front by 4 to 6 %, and at
-// the ends the factors can't quite reach 20 and 45 Main Buildings: the worst of the seeds tried
-// is 7.8 %, a green at 20.
+// How close the street front comes to the one asked for, as a share of it. The size factors move
+// the front of a road or a crossing by 4 to 6 % a step, and the roads of a green are built as
+// long as the front still missing asks: the worst of the seeds tried is 3.6 %.
 constexpr double kFrontShare = 0.10;
 
 const RuleFile& PreIndustrial() {
-    static const RuleFile file = ReadPreIndustrialOfGrowthTests().value_or(RuleFile{});
+    static const RuleFile file = ReadBuiltInOfEra("Pre-industrial").value_or(RuleFile{});
     return file;
 }
 
@@ -300,14 +300,24 @@ TEST(Growth, LetEveryMainStreetReachBeyondTheOutline) {
 
 TEST(Growth, LaysOutAStreetFrontCloseToTheOneAsked) {
     double worst = 0.0;
+    std::size_t checked = 0;
     ForEachGrown([&](const Grown& grown, std::int64_t size) {
-        // 5.3 Main Buildings fit on 100 m of street front.
-        EXPECT_NEAR(grown.mChoice.mAskedFrontM, static_cast<double>(size) / 5.3 * 100.0, 1e-9);
+        const std::string& kind = grown.mLayout.mDistricts.at(0).mDistrictKind;
+        const auto found = std::ranges::find(PreIndustrial().mDistrictKinds, kind,
+                                             &CityGrammar::Detail::DistrictKind::mName);
+        ASSERT_NE(found, PreIndustrial().mDistrictKinds.end());
+        ASSERT_TRUE(found->mMainBuildingsFit.has_value());
+        // As many Main Buildings fit on 100 m of street front as the Rule File says.
+        EXPECT_NEAR(grown.mChoice.mAskedFrontM,
+                    static_cast<double>(size) / found->mMainBuildingsFit->mCount.mValue * 100.0,
+                    1e-9);
         const double share =
             std::abs(grown.mChoice.mStreetFrontM / grown.mChoice.mAskedFrontM - 1.0);
         EXPECT_LE(share, kFrontShare);
         worst = std::max(worst, share);
+        ++checked;
     });
+    EXPECT_EQ(checked, kKinds.size() * kSizes.size() * kSeeds);
     std::printf("The street front came within %.1f %% of the one asked.\n", worst * 100.0);
 }
 
@@ -348,6 +358,32 @@ TEST(Growth, MakesTheGreenLongerWithMoreMainBuildings) {
         };
         EXPECT_GT(lengthM(45), 1.8 * lengthM(20)) << seed;
     }
+}
+
+TEST(Growth, KeepsEveryBlockAtMost5Hectares) {
+    std::size_t checked = 0;
+    ForEachGrown([&](const Grown& grown, std::int64_t) {
+        for (const Block& block : grown.mLayout.mBlocks) {
+            EXPECT_LE(AreaSquareM(block.mArea), static_cast<double>(kMaxBlockSquareM));
+        }
+        ++checked;
+    });
+    EXPECT_EQ(checked, kKinds.size() * kSizes.size() * kSeeds);
+}
+
+TEST(Growth, LeadsSideRoadsFromTheGreenOnlyWhenItsTwoRoadsLeaveBlocksTooLarge) {
+    std::size_t withSideRoads = 0;
+    for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
+        SCOPED_TRACE(seed);
+        // At 20, the green and its two roads hold the street front.
+        EXPECT_EQ(Grow("green_village", 20, seed).mLayout.mStreets.size(), 2U);
+        const Grown large = Grow("green_village", 45, seed);
+        const std::size_t streets = large.mLayout.mStreets.size();
+        EXPECT_TRUE(streets == 2 || streets == 4) << streets;
+        withSideRoads += streets == 4 ? 1U : 0U;
+    }
+    // At 45, the two roads at the ends would leave Blocks over 5 ha beside the green in most.
+    EXPECT_GT(withSideRoads, kSeeds / 2);
 }
 
 TEST(Growth, MakesAChurchyardOfAbout1350SquareMetres) {

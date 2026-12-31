@@ -73,7 +73,7 @@ using CityGrammar::Detail::Street;
 using CityGrammar::Detail::StreetLand;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
-using RuleFileChecks::ReadPreIndustrialOfGrowthTests;
+using RuleFileChecks::ReadBuiltInOfEra;
 
 namespace {
 
@@ -103,9 +103,8 @@ constexpr double kFrontShare = 0.08;
 
 // How far the street front of a grown town of 80 to 200 may lie above the one asked for. The
 // market square, the churchyard, the lanes round them and round the town and the Main Streets
-// between them already hold more street front than `main_buildings_per_100_m` asks for below about
-// 160 Main Buildings: the worst of the seeds tried is 108 %, a town of 80. Tuning that value is
-// for later.
+// between them already hold more street front than `main_buildings_per_100_m` asks for in a small
+// town: with the 7.5 of the Rule File, the worst of the seeds tried is 41.5 %.
 constexpr double kSmallTownFrontShare = 1.15;
 
 // How close the market square comes to its area, as a share of it: the streets round it are
@@ -113,7 +112,7 @@ constexpr double kSmallTownFrontShare = 1.15;
 constexpr double kSquareShare = 0.02;
 
 const RuleFile& PreIndustrial() {
-    static const RuleFile file = ReadPreIndustrialOfGrowthTests().value_or(RuleFile{});
+    static const RuleFile file = ReadBuiltInOfEra("Pre-industrial").value_or(RuleFile{});
     return file;
 }
 
@@ -458,6 +457,16 @@ TEST(LanesPhase, GrowsVillagesWhoseMainStreetsCrossAtFirstOrWhoseChurchyardLeave
                 ADD_FAILURE() << Describe(mistake);
             }
         }
+    }
+}
+
+TEST(LanesPhase, DrawsTheMainStreetsAgainWhenNoSizeOfTheFirstDrawingComesCloseToTheFront) {
+    // With seed 340368, the Main Streets of the first drawing meet well at only one size, whose
+    // street front is a third of the one 113 Main Buildings ask for.
+    const Grown grown = Grow("village", 113, 340368);
+    EXPECT_NEAR(grown.mChoice.mStreetFrontM / grown.mChoice.mAskedFrontM, 1.0, kFrontShare);
+    for (const LayoutMistake& mistake : CheckLayout(grown.mLayout)) {
+        ADD_FAILURE() << Describe(mistake);
     }
 }
 

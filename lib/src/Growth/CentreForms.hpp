@@ -162,8 +162,11 @@ struct SketchedStreet {
     Path mCentreLine = {};
     /// How many of its first points are built: 1 when none of it is.
     std::size_t mBuiltPoints = 1;
-    /// On how many sides of its built part Main Buildings stand: 1 along the green, else 2.
+    /// On how many sides of its built part Main Buildings stand: 1 round the market square, else 2.
     std::uint32_t mFrontSides = 2;
+    /// For a Main Street round the green, how many of its first points lie along the green, where
+    /// Main Buildings stand on one side only; 0 for the others.
+    std::size_t mGreenPoints = 0;
 };
 
 /// The green of the form `green`, as sketched.
@@ -221,6 +224,11 @@ struct SketchSize {
     double mFactor = 1.0;
     /// The width of a Main Street, with its pavements, in metres.
     double mStreetWidthM = 13.0;
+    /// For the form `green`, how far each road that leaves the green is built, in metres.
+    double mRoadBuiltM = 0.0;
+    /// For the forms `green` and `road`, how far each side road is built, in metres: roads that
+    /// leave them from the side and cut the land beside them in two; none when it is 0.
+    double mSideRoadBuiltM = 0.0;
     /// For the form `crossing`, how many Main Streets there are, and how far they reach at the size
     /// factor 1, in metres.
     std::size_t mCrossingStreets = kCrossingStreets;
@@ -235,9 +243,14 @@ struct SketchSize {
 /// The Centre and Main Streets of `form` at `size`, as the prototype lays them out:
 /// - `green`: a green kGreenLengthM times the factor long and kGreenWidthM wide, bowed to one side
 ///   and widest at the Centre, between two Main Streets. Each one runs along one side of the green
-///   from one of its ends to the other, then on into the fields.
+///   from one of its ends to the other, then on as a road, built SketchSize::mRoadBuiltM, into the
+///   fields. With SketchSize::mSideRoadBuiltM, two more Main Streets come after them, roads that
+///   leave the middle of each side of the green, at the Centre, outwards at right angles to the
+///   green, each built as far as that says. The roads bend less than the other Main Streets.
 /// - `road`: two Main Streets from the Centre in opposite directions, each half of kRoadLengthM
-///   times the factor long.
+///   times the factor long. With SketchSize::mSideRoadBuiltM, two more come after them: from the
+///   middle of the built part of each, one road at right angles to the left of the first and one
+///   to its right, so on either side of the road, each built as far as that says.
 /// - `crossing`: SketchSize::mCrossingStreets Main Streets spread round the Centre, about
 ///   SketchSize::mCrossingReachM times the factor long. The first two meet at the Centre, and each
 ///   other one branches off the one of them nearest its direction, kBranchOffM out. Five or more

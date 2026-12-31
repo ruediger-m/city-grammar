@@ -26,6 +26,7 @@ using CityGrammar::Detail::kLanesCrossingReachM;
 using CityGrammar::Detail::kLanesCrossingStreets;
 using CityGrammar::Detail::kMarketStreets;
 using CityGrammar::Detail::kRoadLengthM;
+using CityGrammar::Detail::kStreetStepM;
 using CityGrammar::Detail::MeetOnlyAtSharedPoints;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::Path;
@@ -89,6 +90,92 @@ TEST(CentreForms, CountTheFrontOnBothSidesOfABuiltStreetButOnOneAlongTheGreen) {
                                .mBuiltPoints = 2,
                                .mFrontSides = 1});
     EXPECT_DOUBLE_EQ(StreetFrontM(sketch), (2.0 * 70.0) + 20.0);
+    // Along the green for its first 50 m, then on as a road built 25 m more.
+    sketch.mStreets.push_back(
+        {.mCentreLine = {AtM(0, 0), AtM(0, -30), AtM(0, -50), AtM(0, -75), AtM(0, -500)},
+         .mBuiltPoints = 4,
+         .mGreenPoints = 3});
+    EXPECT_DOUBLE_EQ(StreetFrontM(sketch), (2.0 * 70.0) + 20.0 + 50.0 + (2.0 * 25.0));
+}
+
+// Whether a street of `sketch` other than its street `self` holds `point`.
+bool HeldByAnother(const CentreSketch& sketch, std::size_t self, const GridPoint& point) {
+    for (std::size_t i = 0; i < sketch.mStreets.size(); ++i) {
+        if (i != self && std::ranges::find(sketch.mStreets[i].mCentreLine, point) !=
+                             sketch.mStreets[i].mCentreLine.end()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+TEST(CentreForms, BuildTheRoadsThatLeaveTheGreenAndCountTheirFrontOnBothSides) {
+    for (std::uint64_t seed = 0; seed < 20; ++seed) {
+        SCOPED_TRACE(seed);
+        const CentreSketch bare = SketchCentre(CentreForm::Green, {.mSeed = seed, .mFactor = 1.0});
+        const CentreSketch built =
+            SketchCentre(CentreForm::Green, {.mSeed = seed, .mFactor = 1.0, .mRoadBuiltM = 60.0});
+        ASSERT_EQ(built.mStreets.size(), 2U);
+        for (std::size_t i = 0; i < 2; ++i) {
+            const SketchedStreet& street = built.mStreets[i];
+            // Along the green, the same points as without the roads; beyond it, 60 m more built.
+            EXPECT_EQ(street.mGreenPoints, bare.mStreets[i].mGreenPoints);
+            EXPECT_EQ(bare.mStreets[i].mBuiltPoints, street.mGreenPoints);
+            EXPECT_NEAR(LengthM(street.mCentreLine, street.mGreenPoints - 1, street.mBuiltPoints),
+                        60.0, 0.05);
+        }
+        // Two roads with Main Buildings on both sides.
+        EXPECT_NEAR(StreetFrontM(built) - StreetFrontM(bare), 4.0 * 60.0, 0.1);
+        EXPECT_TRUE(MeetOnlyAtSharedPoints(built.mStreets));
+    }
+}
+
+TEST(CentreForms, LeadSideRoadsFromTheMiddleOfEachSideOfTheGreen) {
+    for (std::uint64_t seed = 0; seed < 20; ++seed) {
+        SCOPED_TRACE(seed);
+        const CentreSketch sketch = SketchCentre(
+            CentreForm::Green,
+            {.mSeed = seed, .mFactor = 1.4, .mRoadBuiltM = 40.0, .mSideRoadBuiltM = 50.0});
+        ASSERT_EQ(sketch.mStreets.size(), 4U);
+        ASSERT_TRUE(sketch.mGreen.has_value());
+        for (std::size_t side = 2; side < 4; ++side) {
+            const SketchedStreet& road = sketch.mStreets[side];
+            // From a point of the street along the green, about across from the Centre.
+            EXPECT_TRUE(HeldByAnother(sketch, side, road.mCentreLine.front()));
+            EXPECT_LT(DistanceM(road.mCentreLine.front(), sketch.mCentre), 60.0);
+            EXPECT_NEAR(LengthM(road.mCentreLine, 0, road.mBuiltPoints), 50.0, 0.05);
+            EXPECT_EQ(road.mFrontSides, 2U);
+        }
+        // On either side of the green.
+        EXPECT_GT(
+            DistanceM(sketch.mStreets[2].mCentreLine.back(), sketch.mStreets[3].mCentreLine.back()),
+            2.0 * kFieldRoadM);
+        EXPECT_TRUE(MeetOnlyAtSharedPoints(sketch.mStreets));
+    }
+}
+
+TEST(CentreForms, LeadSideRoadsFromTheMiddleOfEachHalfOfTheRoadToEitherSide) {
+    for (std::uint64_t seed = 0; seed < 20; ++seed) {
+        SCOPED_TRACE(seed);
+        const CentreSketch bare = SketchCentre(CentreForm::Road, {.mSeed = seed, .mFactor = 2.0});
+        const CentreSketch sketch = SketchCentre(
+            CentreForm::Road, {.mSeed = seed, .mFactor = 2.0, .mSideRoadBuiltM = 70.0});
+        ASSERT_EQ(sketch.mStreets.size(), 4U);
+        const double halfM = kRoadLengthM * 2.0 / 2.0;
+        for (std::size_t side = 2; side < 4; ++side) {
+            const SketchedStreet& road = sketch.mStreets[side];
+            EXPECT_TRUE(HeldByAnother(sketch, side, road.mCentreLine.front()));
+            // Half way along its half of the road, so away from the church at the Centre.
+            EXPECT_NEAR(DistanceM(road.mCentreLine.front(), sketch.mCentre), halfM / 2.0,
+                        kStreetStepM);
+            EXPECT_NEAR(LengthM(road.mCentreLine, 0, road.mBuiltPoints), 70.0, 0.05);
+        }
+        EXPECT_GT(
+            DistanceM(sketch.mStreets[2].mCentreLine.back(), sketch.mStreets[3].mCentreLine.back()),
+            2.0 * kFieldRoadM);
+        EXPECT_NEAR(StreetFrontM(sketch) - StreetFrontM(bare), 4.0 * 70.0, 0.1);
+        EXPECT_TRUE(MeetOnlyAtSharedPoints(sketch.mStreets));
+    }
 }
 
 TEST(CentreForms, LetTwoMainStreetsOfACrossingMeetAtTheCentreAndTheOthersBranchOffFurtherOut) {

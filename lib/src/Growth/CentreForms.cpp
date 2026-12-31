@@ -28,6 +28,9 @@ constexpr double kTurnRolled = 0.5;
 constexpr double kPullBack = 0.25;
 // The road bends less than the other forms.
 constexpr double kRoadBend = 0.8;
+// The roads that leave the green bend much less, so that the buildings of their Lots, which are
+// rectangles, fit them as they fit the Lots along the green.
+constexpr double kGreenRoadBend = 0.2;
 // How far a Main Street of the form `crossing` turns from an even spread, at most, as a part of
 // its left-hand direction: about 24 degrees.
 constexpr double kCrossingTurn = 0.45;
@@ -150,6 +153,15 @@ CentreSketch SketchRoad(const SketchSize& size) {
     CentreSketch sketch{.mForm = CentreForm::Road};
     sketch.mStreets.push_back(StreetOf(Wander(size, 0, {}, direction, halfM, kRoadBend)));
     sketch.mStreets.push_back(StreetOf(Wander(size, 1, {}, Opposite(direction), halfM, kRoadBend)));
+    if (size.mSideRoadBuiltM > 0.0) {
+        // Half way along each half, away from the church at the Centre.
+        for (std::size_t street = 0; street < 2; ++street) {
+            const PointM start = ToMetres(HoldPointAlong(sketch.mStreets[street], halfM / 2.0));
+            const Direction out = street == 0 ? LeftOf(direction) : Opposite(LeftOf(direction));
+            sketch.mStreets.push_back(
+                StreetOf(Wander(size, 2 + street, start, out, size.mSideRoadBuiltM, kRoadBend)));
+        }
+    }
     // The church stands beside the road at the Centre.
     const bool left = RollOf(size.mSeed, size.mPhase, GrowthRoll::ChurchSide) < 0.5;
     sketch.mChurchDirections.push_back(left ? LeftOf(direction) : Opposite(LeftOf(direction)));
@@ -339,23 +351,35 @@ CentreSketch SketchGreen(const SketchSize& size) {
         static_cast<std::size_t>(std::round(static_cast<double>(kGreenPoints) * widest));
 
     const std::vector<PointM>& middle = green.mMiddle;
-    const Wandered first =
-        Wander(size, 0, middle.front(), DirectionFrom(middle[1], middle.front()), 0.0, 1.0);
-    const Wandered second = Wander(
-        size, 1, middle.back(), DirectionFrom(middle[kGreenPoints - 1], middle.back()), 0.0, 1.0);
+    const Wandered first = Wander(size, 0, middle.front(), DirectionFrom(middle[1], middle.front()),
+                                  size.mRoadBuiltM, kGreenRoadBend);
+    const Wandered second =
+        Wander(size, 1, middle.back(), DirectionFrom(middle[kGreenPoints - 1], middle.back()),
+               size.mRoadBuiltM, kGreenRoadBend);
 
     CentreSketch sketch{.mForm = CentreForm::Green, .mCentre = ToGrid(middle[green.mCentre])};
     // One Main Street runs along the left side from the far end to the near one, and on into the
     // fields; the other along the right side the other way. So each one ends in the fields.
-    SketchedStreet left{.mFrontSides = 1};
+    SketchedStreet left;
     std::vector<PointM> leftSide(sides[0].rbegin(), sides[0].rend());
     Append(left, leftSide, leftSide.size());
-    Append(left, first.mPoints, 1);
-    SketchedStreet right{.mFrontSides = 1};
+    left.mGreenPoints = left.mCentreLine.size();
+    Append(left, first.mPoints, first.mBuiltPoints);
+    SketchedStreet right;
     Append(right, sides[1], sides[1].size());
-    Append(right, second.mPoints, 1);
+    right.mGreenPoints = right.mCentreLine.size();
+    Append(right, second.mPoints, second.mBuiltPoints);
     sketch.mStreets.push_back(std::move(left));
     sketch.mStreets.push_back(std::move(right));
+    if (size.mSideRoadBuiltM > 0.0) {
+        // They start at a point that the street along their side holds, so they meet it there.
+        for (std::size_t side = 0; side < 2; ++side) {
+            const PointM start = ToMetres(ToGrid(sides[side][green.mCentre]));
+            sketch.mStreets.push_back(
+                StreetOf(Wander(size, 2 + side, start, side == 0 ? across : Opposite(across),
+                                size.mSideRoadBuiltM, kGreenRoadBend)));
+        }
+    }
 
     for (const PointM& point : sides[0]) {
         green.mBetweenStreets.push_back(ToGrid(point));
@@ -414,11 +438,11 @@ CentreSketch SketchCentre(CentreForm form, const SketchSize& size) {
 double StreetFrontM(const CentreSketch& sketch) noexcept {
     double frontM = 0.0;
     for (const SketchedStreet& street : sketch.mStreets) {
-        double builtM = 0.0;
         for (std::size_t i = 1; i < street.mBuiltPoints; ++i) {
-            builtM += DistanceM(street.mCentreLine[i - 1], street.mCentreLine[i]);
+            const double sides =
+                i < street.mGreenPoints ? 1.0 : static_cast<double>(street.mFrontSides);
+            frontM += DistanceM(street.mCentreLine[i - 1], street.mCentreLine[i]) * sides;
         }
-        frontM += builtM * static_cast<double>(street.mFrontSides);
     }
     return frontM;
 }

@@ -290,25 +290,21 @@ std::string MiddleStrayName(const SettlementList::Example& example) {
 }
 
 // The values over the list that miss their limits, after main_buildings_per_100_m was tuned for
-// the middle of each example (#160). The owner decides on them.
-// - 13 of the 200 Phases stray beyond their limit, all with too few Main Buildings. For 10 of them,
-//   nine villages round a green of 36 to 44 and another village of 44, the largest size factor of
-//   Growth without lanes falls short, kLargestSize (Growth/Growth.hpp). A larger one lets some
-//   greens grow beyond the 5 ha of a Block. The other 3 are villages of 328 to 336, which grow
-//   lanes: there kLanesLargestSize (Growth/LanesPhase.hpp) is the limit, and a larger one alone
-//   doesn't bring all of them within theirs.
+// the middle of each example (#160), and Growth laid out the street front the Main Buildings ask
+// for (#266). The owner decides on them.
 // - The villages have fewer Main Buildings on a hectare than the prototype, the larger ones a
 //   smaller built share, and the Blocks of every District Kind differ in size from the prototype's.
-constexpr std::array<Miss, 9> kMisses = {
-    Miss{.mWhat = kShareOverLimit, .mMeasured = 0.065},
-    Miss{.mWhat = kFurthestStray, .mMeasured = 0.4665},
-    Miss{.mWhat = "village up to 45, Main Buildings per hectare", .mMeasured = 2.8023},
-    Miss{.mWhat = "village up to 45, middle Block size, m2", .mMeasured = 7646.8423},
+// - The middle Block of a village up to 45 is mostly the green of a village round it, which the
+//   owner keeps at about 190 m long at 20 Main Buildings: of its four Blocks, the green, the
+//   churchyard and the two long ones beside the streets, the middle is the green.
+constexpr std::array<Miss, 7> kMisses = {
+    Miss{.mWhat = "village up to 45, Main Buildings per hectare", .mMeasured = 3.2607},
+    Miss{.mWhat = "village up to 45, middle Block size, m2", .mMeasured = 3643.7430},
     Miss{.mWhat = "village above 45, Main Buildings per hectare", .mMeasured = 7.1558},
     Miss{.mWhat = "village above 45, built share", .mMeasured = 0.0959},
     Miss{.mWhat = "village above 45, middle Block size, m2", .mMeasured = 6782.0645},
     Miss{.mWhat = "grown town, middle Block size, m2", .mMeasured = 4425.9464},
-    Miss{.mWhat = "planned town, middle Block size, m2", .mMeasured = 2557.6210},
+    Miss{.mWhat = "planned town, middle Block size, m2", .mMeasured = 2599.6731},
 };
 
 // The Settlements of the list, made once for all tests of this process, with their Measures.

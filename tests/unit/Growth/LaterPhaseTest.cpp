@@ -318,16 +318,16 @@ TEST(PhaseOutline, SaysSoWhenNoSizeGivesTheLandAskedFor) {
     EXPECT_NE(tooMuch.error().mMessage.find("No size"), std::string::npos);
     // A part of a side whose land jumps past the 2 ha asked for: the search ends at more than
     // kLandWithin over it, which is no size that gives it.
-    const std::optional<Layout> village = LaterPhases::Grow(LaterPhases::kFirstPhases[0], 3);
+    const std::optional<Layout> village = LaterPhases::Grow(LaterPhases::kFirstPhases[0], 30);
     ASSERT_TRUE(village.has_value());
     const LaterPhases::Later jumps =
-        LaterPhases::GrowLater(*village, 3, 2.0 * kHectare, kPlainRowsOutline);
+        LaterPhases::GrowLater(*village, 30, 2.0 * kHectare, kPlainRowsOutline);
     ASSERT_FALSE(jumps.mOutline.has_value());
     EXPECT_EQ(jumps.mOutline.error().mCode, CityGrammar::ErrorCode::OutOfRange);
     EXPECT_NE(jumps.mOutline.error().mMessage.find("instead of 20000 m²"), std::string::npos);
     // Asked for 10 ha, the same village gives it.
     const LaterPhases::Later enough =
-        LaterPhases::GrowLater(*village, 3, 10.0 * kHectare, kPlainRowsOutline);
+        LaterPhases::GrowLater(*village, 30, 10.0 * kHectare, kPlainRowsOutline);
     ASSERT_TRUE(enough.mOutline.has_value()) << enough.mOutline.error().mMessage;
     EXPECT_NEAR(enough.mOutline->mLandSquareM / (10.0 * kHectare), 1.0,
                 CityGrammar::Detail::kLandWithin);
@@ -667,8 +667,8 @@ TEST(PhaseOutline, GivesTheSameOutlineOnEverySystem) {
                     static_cast<unsigned long long>(hashes[i]));
     }
     // Pinned: Debug and Release, on Linux and Windows, give these.
-    const std::array<std::uint64_t, 3> pinned = {0x88914D2AAE20D439ULL, 0x6DD63A70E23A9954ULL,
-                                                 0xE06127BBC020504EULL};
+    const std::array<std::uint64_t, 3> pinned = {0xC4DD8D2B5D351472ULL, 0x7949D4C712549382ULL,
+                                                 0x12BCE4577752F4A2ULL};
     EXPECT_EQ(hashes, pinned);
 }
 

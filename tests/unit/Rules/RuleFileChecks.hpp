@@ -79,33 +79,6 @@ inline std::optional<CityGrammar::Detail::RuleFile> ReadBuiltInOfEra(std::string
     return ReadBuiltIn(*builtIn);
 }
 
-/// Gives the District Kinds of `file`, the Rule File of the Pre-industrial Era, the Main Buildings
-/// per 100 m of street front that the tests of Growth were measured with, before the list of 200
-/// Settlements tuned them in the file (#160): 5.3 in villages and 11 in old town centres. The
-/// tests of Growth check how close it comes to the street front asked for, and the sizes it makes
-/// of it, so they keep these values and don't move with each tuning. Fails the test for a District
-/// Kind without the value.
-inline void PinGrowthTestDensities(CityGrammar::Detail::RuleFile& file) {
-    for (CityGrammar::Detail::DistrictKind& kind : file.mDistrictKinds) {
-        if (!kind.mMainBuildingsFit.has_value()) {
-            ADD_FAILURE() << kind.mName << " has no main_buildings_per_100_m";
-            continue;
-        }
-        const bool town = kind.mName == "grown_town" || kind.mName == "planned_town";
-        kind.mMainBuildingsFit->mCount.mValue = town ? 11.0 : 5.3;
-    }
-}
-
-/// The built-in Rule File of the Pre-industrial Era, read, with the values of the tests of Growth
-/// (PinGrowthTestDensities). Fails the test when it can't be read.
-inline std::optional<CityGrammar::Detail::RuleFile> ReadPreIndustrialOfGrowthTests() {
-    std::optional<CityGrammar::Detail::RuleFile> file = ReadBuiltInOfEra("Pre-industrial");
-    if (file.has_value()) {
-        PinGrowthTestDensities(*file);
-    }
-    return file;
-}
-
 /// The names of `rules`, in their order.
 inline std::vector<std::string>
 RuleNames(const std::vector<CityGrammar::Detail::RuleDefinition>& rules) {

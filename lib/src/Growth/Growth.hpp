@@ -40,10 +40,17 @@ inline constexpr double kOutlineClosingM = 25.0;
 /// How far the outline reaches beyond the churchyard, in metres.
 inline constexpr double kOutlineBeyondChurchyardM = 4.0;
 
-/// The size factors that Growth tries: from kSmallestSize to kLargestSize in steps of kSizeStep.
+/// The size factors that Growth tries: from kSmallestSize to kLargestSize in steps of kSizeStep,
+/// for the forms `road` and `crossing` on up to kRoadsLargestSize.
 inline constexpr double kSmallestSize = 0.7;
 inline constexpr double kLargestSize = 1.5;
+inline constexpr double kRoadsLargestSize = 3.1;
 inline constexpr double kSizeStep = 0.08;
+
+/// The share of the street front asked for that the green takes, for the form `green`: about
+/// 190 m of green at 20 Main Buildings of `green_village`, the smallest size. The roads that leave
+/// the green take the rest.
+inline constexpr double kGreenFrontShare = 0.6;
 
 /// How far the churchyard stays inside the green, and the pond inside the green and away from the
 /// churchyard, in metres.
@@ -83,9 +90,19 @@ struct GrowthChoice {
 ///   `streets` says. The values are worked out with the facts for everywhere (EverywhereFacts).
 /// - The size: the street front that the Main Buildings asked for take is their number divided by
 ///   `main_buildings_per_100_m`, times 100 m. SketchCentre tries the size factors from
-///   kSmallestSize to kLargestSize, and the one whose street front (StreetFrontM) comes closest is
-///   taken, the first of them when two are as close. A size whose Main Streets meet other than at
-///   shared points is left out. When `stop` is set, no more sizes are tried after the first.
+///   kSmallestSize to kLargestSize, for the forms `road` and `crossing` on to kRoadsLargestSize,
+///   and the one whose street front (StreetFrontM) comes closest is taken, the first of them when
+///   two are as close. A size whose Main Streets meet other than at shared points is left out, and
+///   one above kLargestSize that would leave a Block larger than kMaxBlockSquareM (BlocksFit). The
+///   road is tried there with side roads too, each built an eighth of kRoadLengthM times the
+///   factor. When `stop` is set, no more sizes are tried after the first.
+/// - The green, for the form `green`, takes kGreenFrontShare of the street front asked for: its
+///   size is the one whose street front comes closest to that. The street front still missing goes
+///   along the two roads that leave its ends: each is built a quarter of it, or as much shorter, in
+///   steps of kStreetStepM, as keeps every Block at most kMaxBlockSquareM. What that leaves
+///   missing goes along two side roads from the middle of the sides of the green, each built a
+///   quarter of it, or shorter in the same way. Without such a length, there are no side roads.
+///   When `stop` is set, the roads stay unbuilt.
 /// - The Main Streets run on beyond the District's outline as roads through the fields, so their
 ///   last points and last segments say where later Phases can follow them.
 /// - The green, for the form `green`, is the land between its two Main Streets, a Block of the
