@@ -540,7 +540,7 @@ Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept {
         return Mistake(std::format("The distance of the railway must be from {} to {} m.",
                                    kLeastDistanceM, kMostDistanceM));
     }
-    RiverAndRailway lines;
+    RiverAndRailway lines{.mBorough = input.mBorough};
     if (input.mRiver.has_value()) {
         Result<Line> river = LayRiver(input, *input.mRiver);
         if (!river.has_value()) {
@@ -561,7 +561,7 @@ Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept {
     return lines;
 }
 
-bool TakeOverLines(Layout& layout, const RiverAndRailway& lines, bool borough) noexcept {
+bool TakeOverLines(Layout& layout, const RiverAndRailway& lines) noexcept {
     if (lines.mRiver.has_value()) {
         River river{.mCentreLine = lines.mRiver->mCentreLine,
                     .mWaterWidthGu = MetresToGu(lines.mRiver->mWidthM),
@@ -577,7 +577,7 @@ bool TakeOverLines(Layout& layout, const RiverAndRailway& lines, bool borough) n
                             "A railway that the Layout has stays as it is");
         layout.mRailway = std::move(railway);
     }
-    layout.mLinesInBorough = borough;
+    layout.mLinesInBorough = lines.mBorough;
     const std::optional<std::vector<Passage>> passages = FindPassages(layout);
     if (!passages.has_value()) {
         return false;

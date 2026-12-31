@@ -199,6 +199,8 @@ struct RiverAndRailway {
     /// Where the centre lines of the river and the railway cross or touch, in order along the
     /// river; empty when they don't, or when one is missing.
     std::vector<GridPoint> mCrossings = {};
+    /// Whether they were laid out for a Borough: LinesInput::mBorough.
+    bool mBorough = false;
 };
 
 /// `points` without those that lie no farther than `toleranceM`, in metres, from the straight line
@@ -245,16 +247,15 @@ struct RiverAndRailway {
 /// about 13 km from the Centre, lies within the grid limit.
 [[nodiscard]] Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept;
 
-/// Takes `lines`, laid out by LayRiverAndRailway for a Settlement that is a Borough when `borough`,
-/// over into `layout`: each line that is there, its centre line and land, and for the river its
-/// water and the width of the water rounded to the grid, and whether they lie in a Borough. Then it
-/// adds the Passages that FindPassages finds and `layout` hasn't yet, in the order found, at the
-/// end of the list, so that the Passages already there stay (ADR 0005). Returns false when Clipper2
-/// fails, which on the grid is our bug: the lines are taken over then, and no Passage is added.
-/// Preconditions: a line that `layout` has already is the one of `lines`, and its streets meet
-/// FindPassages' preconditions.
-[[nodiscard]] bool TakeOverLines(Layout& layout, const RiverAndRailway& lines,
-                                 bool borough) noexcept;
+/// Takes `lines`, laid out by LayRiverAndRailway, over into `layout`: each line that is there, its
+/// centre line and land, and for the river its water and the width of the water rounded to the
+/// grid, and whether they lie in a Borough (RiverAndRailway::mBorough). Then it adds the Passages
+/// that FindPassages finds and `layout` hasn't yet, in the order found, at the end of the list, so
+/// that the Passages already there stay (ADR 0005). Returns false when Clipper2 fails, which on the
+/// grid is our bug: the lines are taken over then, and no Passage is added. Preconditions: a line
+/// that `layout` has already is the one of `lines`, and its streets meet FindPassages'
+/// preconditions.
+[[nodiscard]] bool TakeOverLines(Layout& layout, const RiverAndRailway& lines) noexcept;
 
 /// A part of an area that the river and the railway cut it into.
 struct PartBehind {
