@@ -9,6 +9,7 @@
 #include "Growth/Directions.hpp"
 #include "Growth/MainStreets.hpp"
 #include "Growth/PieceStreets.hpp"
+#include "Growth/StreetNet.hpp"
 #include "Layout/Layout.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -23,6 +24,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -105,17 +107,39 @@ Path CutAt(const Path& line, const PointM& centre, double distanceM) {
     return cut;
 }
 
+// Which of the two sides beside a Main Street sees it: the one counter-clockwise of it, whose
+// first Main Street it is, or the one clockwise of it, whose second it is.
+enum class SideOf : std::uint8_t { First = 0, Second = 1 };
+
 // A Main Street as the sides see it: from the border street outwards.
 struct StreetLine {
-    // From where it starts to where it crosses the border street, that point last.
-    Path mInner = {};
-    // From where it crosses the border street outwards. A fork has the way of its Main Street
-    // there up to where it parts.
-    Path mOuter = {};
-    // The index in mOuter of the first point of its own way.
+    // Its whole way from where it starts, with each point where it crosses the border street. A
+    // fork has the way of its Main Street up to where it parts.
+    Path mFull = {};
+    // The index in mFull of the first point of its own way.
     std::size_t mOwnFrom = 0;
-    // Where it crosses the border street.
-    BorderAt mCrossing = {};
+    // For each side, by SideOf: the index in mFull of the point where the side leaves the border
+    // street for it, and that place on the border street. Where it crosses the border street more
+    // than once, as where it runs along the old edge, the side counter-clockwise of it leaves at
+    // the crossing furthest counter-clockwise along the border street, the other side at the one
+    // furthest clockwise, and the Main Street is the border street between them.
+    std::array<std::size_t, 2> mFrom = {};
+    std::array<BorderAt, 2> mCrossing = {};
+
+    // From where it starts to where side `of` leaves the border street, that point last.
+    [[nodiscard]] Path Inner(SideOf of) const {
+        return {mFull.begin(), mFull.begin() + static_cast<std::ptrdiff_t>(mFrom[Index(of)]) + 1};
+    }
+    // From where side `of` leaves the border street outwards.
+    [[nodiscard]] Path Outer(SideOf of) const {
+        return {mFull.begin() + static_cast<std::ptrdiff_t>(mFrom[Index(of)]), mFull.end()};
+    }
+    // The first point of Outer(`of`).
+    [[nodiscard]] const GridPoint& From(SideOf of) const { return mFull[mFrom[Index(of)]]; }
+    [[nodiscard]] const BorderAt& Crossing(SideOf of) const { return mCrossing[Index(of)]; }
+    [[nodiscard]] static std::size_t Index(SideOf of) noexcept {
+        return static_cast<std::size_t>(of);
+    }
 };
 
 // A side, as far as it doesn't depend on the size.
@@ -160,7 +184,7 @@ public:
                   const OutlineRequest& request)
         : mMain(&mainStreets), mRequest(request), mCentre(ToMetres(mainStreets.mCentre)) {
         mValid = mainStreets.mStreets.size() >= 2 && mainStreets.mOldEdge.size() >= 3 &&
-                 MakeBorder() && MakeLines() && MakeFrames(layout);
+                 MakeBorder(layout) && MakeLines() && MakeFrames(layout);
     }
 
     [[nodiscard]] bool IsValid() const noexcept { return mValid; }
@@ -193,8 +217,8 @@ public:
         const bool stopsSecond = !part.has_value() && !built[(side + 1) % count];
         const StreetLine& first = mLines[frame.mFirst];
         const StreetLine& second = mLines[frame.mSecond];
-        Path firstOuter = first.mOuter;
-        Path secondOuter = second.mOuter;
+        Path firstOuter = frame.mForkLand ? first.mFull : first.Outer(SideOf::First);
+        Path secondOuter = frame.mForkLand ? second.mFull : second.Outer(SideOf::Second);
         if (frame.mForkLand) {
             // Both run along the same way up to the fork: the land starts where they part.
             std::size_t common = 0;
@@ -254,7 +278,9 @@ public:
             }
             bool crosses = false;
             for (std::size_t k = 0; k + 1 < edge.size(); ++k) {
-                if (CrossesBorder(edge[k], edge[k + 1])) {
+                if (CrossesBorder(edge[k], edge[k + 1]) ||
+                    !MeetsOnlyAtEnds(edge[k], edge[k + 1], shape.mFirstLine) ||
+                    !MeetsOnlyAtEnds(edge[k], edge[k + 1], shape.mSecondLine)) {
                     crosses = true;
                     extraM[k] += kPushM;
                     extraM[k + 1] += kPushM;
@@ -296,7 +322,7 @@ public:
                 back.has_value() ? back->second : NearestOnBorder(ToMetres(end), mBorder);
             add(at.mPoint, noStreet);
             chainEnd = shape.mRing.size();
-            AddBorder(shape, at, first.mCrossing, borderEdge);
+            AddBorder(shape, at, first.Crossing(SideOf::First), borderEdge);
         } else {
             for (std::size_t i = shape.mSecondLine.size(); i-- > 0;) {
                 add(shape.mSecondLine[i], i + 1 == shape.mSecondLine.size() ? noStreet : mainEdge);
@@ -309,7 +335,8 @@ public:
             }
             chainEnd = shape.mRing.size();
             if (!frame.mForkLand) {
-                AddBorder(shape, second.mCrossing, first.mCrossing, borderEdge);
+                AddBorder(shape, second.Crossing(SideOf::Second), first.Crossing(SideOf::First),
+                          borderEdge);
             }
         }
         // The edge back to the first point.
@@ -320,15 +347,17 @@ public:
             // From the Centre, along the first Main Street to the border street, along the ring
             // without the border street, and back along the second one.
             shape.mWedge = {mMain->mCentre};
-            shape.mWedge.insert(shape.mWedge.end(), first.mInner.begin(), first.mInner.end() - 1);
+            const Path firstInner = first.Inner(SideOf::First);
+            shape.mWedge.insert(shape.mWedge.end(), firstInner.begin(), firstInner.end() - 1);
             for (std::size_t i = 0; i < chainEnd; ++i) {
                 if (shape.mWedge.back() != shape.mRing[i]) {
                     shape.mWedge.push_back(shape.mRing[i]);
                 }
             }
             if (!part.has_value()) {
-                for (std::size_t i = second.mInner.size() - 1; i-- > 0;) {
-                    shape.mWedge.push_back(second.mInner[i]);
+                const Path secondInner = second.Inner(SideOf::Second);
+                for (std::size_t i = secondInner.size() - 1; i-- > 0;) {
+                    shape.mWedge.push_back(secondInner[i]);
                 }
             }
         }
@@ -367,9 +396,28 @@ public:
 
 private:
     // The border street: the old edge grown by half its width, its narrow bends closed, never
-    // nearer the old edge than that.
-    bool MakeBorder() {
-        const std::array<Ring, 1> old = {mMain->mOldEdge};
+    // nearer the old edge than that. Where an older street that a Main Street goes on from leaves
+    // the old edge before that Main Street starts, as a road that runs out of the old place and
+    // back in, the border street runs round it too.
+    bool MakeBorder(const Layout& layout) {
+        std::vector<Ring> old = {mMain->mOldEdge};
+        const std::vector<std::pair<Path, std::int64_t>> outside = OlderOutside(layout);
+        if (!outside.empty()) {
+            for (const auto& [segment, halfWidthGu] : outside) {
+                const std::optional<Rings> widened = WidenPaths(std::span(&segment, 1), halfWidthGu,
+                                                                OffsetJoin::Mitre, PathCap::Square);
+                if (!widened.has_value()) {
+                    return false;
+                }
+                old.insert(old.end(), widened->begin(), widened->end());
+            }
+            const std::optional<std::vector<Rings>> joined =
+                BooleanAreas(BooleanOperation::Union, old, {});
+            if (!joined.has_value() || joined->empty()) {
+                return false;
+            }
+            old = {OuterRingOfLargest(*joined)};
+        }
         const std::int64_t halfGu = MetresToGu(mRequest.mValues.mBorderWidthM / 2.0);
         const std::int64_t closeGu = MetresToGu(kBorderSmoothingM);
         const std::optional<Rings> grown = OffsetRings(old, halfGu, OffsetJoin::Mitre);
@@ -391,6 +439,66 @@ private:
         return mBorder.size() >= 3;
     }
 
+    // The segments of the older streets that the Main Streets go on from, up to where they start,
+    // that leave the old edge, each with the half width of its street.
+    [[nodiscard]] std::vector<std::pair<Path, std::int64_t>>
+    OlderOutside(const Layout& layout) const {
+        const Ring& edge = mMain->mOldEdge;
+        std::vector<std::pair<Path, std::int64_t>> outside;
+        for (const LaterMainStreet& street : mMain->mStreets) {
+            if (!street.mOlder.has_value()) {
+                continue;
+            }
+            const Street& older = layout.mStreets[*street.mOlder];
+            // Up to the point before where it starts: the last segment ends there, at the old
+            // edge, and so does a lane.
+            Path part;
+            for (const GridPoint& point : older.mCentreLine) {
+                if (street.mTakenPoints > 0 && point == street.mWay[1]) {
+                    break;
+                }
+                part.push_back(point);
+            }
+            if (part.empty()) {
+                continue;
+            }
+            if (street.mStart == MainStreetStart::GoesOn && street.mTakenPoints == 0 &&
+                part.back() != street.mWay.front()) {
+                // It starts on its last segment, which runs on outside.
+                part.pop_back();
+            }
+            if (part.size() >= 2 && street.mStart == MainStreetStart::Lane) {
+                if (part.back() != street.mWay.front()) {
+                    std::ranges::reverse(part);
+                }
+                part.pop_back();
+            } else if (!part.empty() && part.back() == street.mWay.front()) {
+                part.pop_back();
+            }
+            for (std::size_t i = 0; i + 1 < part.size(); ++i) {
+                if (Leaves(edge, part[i], part[i + 1])) {
+                    outside.emplace_back(Path{part[i], part[i + 1]}, older.mHalfWidthGu);
+                }
+            }
+        }
+        return outside;
+    }
+
+    // Whether the segment from `from` to `to` leaves `ring`: an end lies outside, or it crosses an
+    // edge of it.
+    [[nodiscard]] static bool Leaves(const Ring& ring, const GridPoint& from, const GridPoint& to) {
+        if (Locate(ring, from) == RingSide::Outside || Locate(ring, to) == RingSide::Outside) {
+            return true;
+        }
+        for (std::size_t k = 0; k < ring.size(); ++k) {
+            if (IntersectSegments(from, to, ring[k], ring[(k + 1) % ring.size()]).mContact ==
+                SegmentContact::Crossing) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Where each Main Street crosses the border street.
     bool MakeLines() {
         const std::vector<LaterMainStreet>& streets = mMain->mStreets;
@@ -407,15 +515,17 @@ private:
             }
             const StreetLine& parent = mLines[*forkOf];
             const GridPoint& fork = streets[i].mWay.front();
-            const auto at = std::ranges::find(parent.mOuter, fork);
-            if (at == parent.mOuter.end()) {
+            const auto at = std::ranges::find(parent.mFull, fork);
+            if (at == parent.mFull.end()) {
                 return false;
             }
-            StreetLine line{.mInner = parent.mInner, .mCrossing = parent.mCrossing};
-            line.mOuter.assign(parent.mOuter.begin(), at + 1);
-            line.mOwnFrom = line.mOuter.size() - 1;
-            line.mOuter.insert(line.mOuter.end(), streets[i].mWay.begin() + 1,
-                               streets[i].mWay.end());
+            StreetLine line{.mCrossing = parent.mCrossing};
+            line.mFull.assign(parent.mFull.begin(), at + 1);
+            line.mOwnFrom = line.mFull.size() - 1;
+            for (std::size_t of = 0; of < line.mFrom.size(); ++of) {
+                line.mFrom[of] = std::min(parent.mFrom[of], line.mOwnFrom);
+            }
+            line.mFull.insert(line.mFull.end(), streets[i].mWay.begin() + 1, streets[i].mWay.end());
             mLines[i] = std::move(line);
         }
         return true;
@@ -423,43 +533,80 @@ private:
 
     [[nodiscard]] StreetLine LineOf(const Path& way) const {
         StreetLine line;
-        const PointM start = ToMetres(way.front());
         if (Locate(mBorder, way.front()) == RingSide::Outside) {
             // It starts outside the border street: it holds the nearest point of it.
-            line.mCrossing = NearestOnBorder(start, mBorder);
-            line.mInner = {way.front()};
-            line.mOuter = way;
+            line.mFull = way;
+            line.mCrossing.fill(NearestOnBorder(ToMetres(way.front()), mBorder));
             return line;
         }
-        // Where it leaves the border street for the last time.
-        std::size_t lastIn = 0;
-        for (std::size_t i = 0; i < way.size(); ++i) {
-            if (Locate(mBorder, way[i]) != RingSide::Outside) {
-                lastIn = i;
-            }
-        }
-        for (std::size_t i = lastIn; i + 1 < way.size(); ++i) {
+        // Each point where it crosses the border street, in order along it.
+        std::vector<std::pair<std::size_t, BorderAt>> crossings;
+        line.mFull = {way.front()};
+        for (std::size_t i = 0; i + 1 < way.size(); ++i) {
             const PointM from = ToMetres(way[i]);
             const PointM to = ToMetres(way[i + 1]);
             const double lengthM = DistanceBetweenM(from, to);
-            const std::optional<std::pair<double, BorderAt>> hit =
-                RayHit(from, DirectionFrom(from, to), mBorder, true, lengthM);
-            line.mCrossing = hit.has_value() ? hit->second : NearestOnBorder(to, mBorder);
-            line.mInner.assign(way.begin(), way.begin() + static_cast<std::ptrdiff_t>(i) + 1);
-            if (way[i] != line.mCrossing.mPoint) {
-                line.mInner.push_back(line.mCrossing.mPoint);
-            }
-            line.mOuter = {line.mCrossing.mPoint};
-            for (std::size_t j = i + 1; j < way.size(); ++j) {
-                if (way[j] != line.mOuter.back()) {
-                    line.mOuter.push_back(way[j]);
+            const Direction direction = DirectionFrom(from, to);
+            std::vector<std::pair<double, BorderAt>> hits;
+            for (const RingCrossing& crossing :
+                 CrossingsWithRing(from, direction.mEast, direction.mNorth, mBorder)) {
+                if (crossing.mAlong > 0.0 && crossing.mAlong <= lengthM) {
+                    hits.emplace_back(
+                        crossing.mAlong,
+                        BorderAt{.mEdge = crossing.mEdge,
+                                 .mAlong = crossing.mOnEdge,
+                                 .mPoint = ToGrid(Moved(from, direction, crossing.mAlong))});
                 }
             }
+            std::ranges::sort(hits, [](const auto& a, const auto& b) {
+                return a.first < b.first || (a.first == b.first && a.second.mEdge < b.second.mEdge);
+            });
+            for (const auto& [along, at] : hits) {
+                if (at.mPoint != line.mFull.back()) {
+                    line.mFull.push_back(at.mPoint);
+                } else if (!crossings.empty() && crossings.back().first + 1 == line.mFull.size()) {
+                    // The same point twice, as where it passes a corner of the border street.
+                    continue;
+                }
+                crossings.emplace_back(line.mFull.size() - 1, at);
+            }
+            if (way[i + 1] != line.mFull.back()) {
+                line.mFull.push_back(way[i + 1]);
+            }
+        }
+        if (crossings.empty()) {
+            // It ends inside the border street: it holds the nearest point of it.
+            line.mFrom.fill(line.mFull.size() - 1);
+            line.mCrossing.fill(NearestOnBorder(ToMetres(way.back()), mBorder));
             return line;
         }
-        line.mCrossing = NearestOnBorder(ToMetres(way.back()), mBorder);
-        line.mInner = way;
-        line.mOuter = {way.back()};
+        // Along the border street, counter-clockwise, from the last crossing.
+        const auto count = static_cast<double>(mBorder.size());
+        const BorderAt& last = crossings.back().second;
+        const auto alongFromLast = [&](const BorderAt& at) {
+            double delta = (static_cast<double>(at.mEdge) + at.mAlong) -
+                           (static_cast<double>(last.mEdge) + last.mAlong);
+            while (delta > count / 2.0) {
+                delta -= count;
+            }
+            while (delta <= -count / 2.0) {
+                delta += count;
+            }
+            return delta;
+        };
+        std::size_t mostCounterClockwise = crossings.size() - 1;
+        std::size_t mostClockwise = crossings.size() - 1;
+        for (std::size_t k = crossings.size() - 1; k-- > 0;) {
+            const double along = alongFromLast(crossings[k].second);
+            if (along > alongFromLast(crossings[mostCounterClockwise].second)) {
+                mostCounterClockwise = k;
+            }
+            if (along < alongFromLast(crossings[mostClockwise].second)) {
+                mostClockwise = k;
+            }
+        }
+        line.mFrom = {crossings[mostCounterClockwise].first, crossings[mostClockwise].first};
+        line.mCrossing = {crossings[mostCounterClockwise].second, crossings[mostClockwise].second};
         return line;
     }
 
@@ -473,8 +620,8 @@ private:
             const LaterMainStreet& second = streets[frame.mSecond];
             // Two that run along the same way at first, as a fork and its Main Street do: the
             // land starts where they part.
-            frame.mForkLand =
-                mLines[frame.mFirst].mOuter.front() == mLines[frame.mSecond].mOuter.front();
+            frame.mForkLand = mLines[frame.mFirst].From(SideOf::First) ==
+                              mLines[frame.mSecond].From(SideOf::First);
             const Direction& a = first.mAtReach;
             const Direction& b = second.mAtReach;
             const Direction middle = MiddleOf(a, b);
@@ -561,6 +708,21 @@ private:
             }
         }
         return false;
+    }
+
+    // Whether the segment from `from` to `to` meets `line` only at points that both hold, as an
+    // edge meets the Main Streets beside it at their tips.
+    [[nodiscard]] static bool MeetsOnlyAtEnds(const GridPoint& from, const GridPoint& to,
+                                              const Path& line) noexcept {
+        if (from == to) {
+            return true;
+        }
+        for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+            if (!MeetWell(from, to, line[i], line[i + 1])) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // How far from the Centre the tip on Main Street `street` lies, at the reach `reachM`, along
@@ -673,6 +835,55 @@ double DepthOf(const OutlineSketch& sketch, const std::vector<std::size_t>& side
     return depthM / static_cast<double>(sides.size());
 }
 
+// Whether `line` runs from `from` straight to `to`.
+bool HasSegment(const Path& line, const GridPoint& from, const GridPoint& to) {
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        if (line[i] == from && line[i + 1] == to) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Puts into the ring of `land` the points that a Main Street of `streets` holds between the two
+// ends of an edge along it, so that each such edge runs along one of its segments.
+void FollowMainStreets(NewLand& land, const std::vector<Street>& streets) {
+    Ring ring;
+    std::vector<LandEdge> edges;
+    for (std::size_t i = 0; i < land.mRing.size(); ++i) {
+        const GridPoint& from = land.mRing[i];
+        const GridPoint& to = land.mRing[(i + 1) % land.mRing.size()];
+        const LandEdge& edge = land.mEdges[i];
+        ring.push_back(from);
+        edges.push_back(edge);
+        if (!edge.mIsMainStreet) {
+            continue;
+        }
+        for (const Street& street : streets) {
+            const Path& line = street.mCentreLine;
+            if (!street.mIsMainStreet) {
+                continue;
+            }
+            const auto a = std::ranges::find(line, from);
+            const auto b = std::ranges::find(line, to);
+            if (a == line.end() || b == line.end()) {
+                continue;
+            }
+            const std::ptrdiff_t apart = b - a;
+            if (apart >= -1 && apart <= 1) {
+                break;
+            }
+            for (std::ptrdiff_t k = apart > 0 ? 1 : -1; k != apart; k += apart > 0 ? 1 : -1) {
+                ring.push_back(*(a + k));
+                edges.push_back(edge);
+            }
+            break;
+        }
+    }
+    land.mRing = std::move(ring);
+    land.mEdges = std::move(edges);
+}
+
 } // namespace
 
 Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& mainStreets,
@@ -758,8 +969,15 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
                     const double middle = (low + high) / 2.0;
                     (sketch.SquareMAt(sides, partReachM, middle) < askedM ? low : high) = middle;
                 }
-                part = high;
-                reach = partReachM;
+                // Where even the least part is larger than asked, as beside a Main Street that
+                // bends away from the side, the whole side is less deep instead. Where that would
+                // be too thin, the part stays, and no size gives the land.
+                if (std::abs((sketch.SquareMAt(sides, partReachM, high) / askedM) - 1.0) <=
+                        kLandWithin ||
+                    DepthOf(sketch, sides, *reach) < kWholeSideDepth * leastDepthM) {
+                    part = high;
+                    reach = partReachM;
+                }
             }
         }
     }
@@ -816,22 +1034,40 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
                 builtLines[street] = line;
             }
         };
-        if (frame.mForkLand) {
-            // The lines start where the fork parts: as far out as the whole line.
-            for (const auto& [street, line] : {std::pair{frame.mFirst, &shapes[i].mFirstLine},
-                                               std::pair{frame.mSecond, &shapes[i].mSecondLine}}) {
-                if (line->empty()) {
-                    continue;
-                }
-                const Path& outer = sketch.Line(street).mOuter;
-                const auto at = std::ranges::find(outer, line->front());
-                Path whole(outer.begin(), at);
-                whole.insert(whole.end(), line->begin(), line->end());
-                keep(street, whole);
+        // Each line, from where its Main Street starts.
+        for (const auto& [street, line, of] :
+             {std::tuple{frame.mFirst, &shapes[i].mFirstLine, SideOf::First},
+              std::tuple{frame.mSecond, &shapes[i].mSecondLine, SideOf::Second}}) {
+            if (line->empty()) {
+                continue;
             }
+            // In the land of a fork, the lines start where it parts.
+            const Path& full = sketch.Line(street).mFull;
+            const auto at =
+                frame.mForkLand
+                    ? std::ranges::find(full, line->front())
+                    : full.begin() + static_cast<std::ptrdiff_t>(
+                                         sketch.Line(street).mFrom[StreetLine::Index(of)]);
+            Path whole(full.begin(), at);
+            whole.insert(whole.end(), line->begin(), line->end());
+            keep(street, whole);
+        }
+    }
+    // A fork that is built without its Main Street starts where it parts all the same: its Main
+    // Street is built up to there, or as far as the fork would be when it doesn't get there, so
+    // that no two streets run along the same road.
+    for (std::size_t street = 0; street < streetCount; ++street) {
+        const std::optional<std::size_t> forkOf = mainStreets.mStreets[street].mForkOf;
+        if (!forkOf.has_value() || builtLines[street].empty() || !builtLines[*forkOf].empty()) {
+            continue;
+        }
+        Path& line = builtLines[street];
+        const auto at = std::ranges::find(line, mainStreets.mStreets[street].mWay.front());
+        if (at == line.end()) {
+            builtLines[*forkOf] = std::move(line);
+            line.clear();
         } else {
-            keep(frame.mFirst, shapes[i].mFirstLine);
-            keep(frame.mSecond, shapes[i].mSecondLine);
+            builtLines[*forkOf].assign(line.begin(), at + 1);
         }
     }
     outline.mStreetOf.assign(streetCount, std::nullopt);
@@ -843,6 +1079,7 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
         const LaterMainStreet& later = mainStreets.mStreets[street];
         const StreetLine& line = sketch.Line(street);
         Path centreLine;
+        // A fork whose Main Street is built starts where it parts.
         const bool parentBuilt = later.mForkOf.has_value() && !builtLines[*later.mForkOf].empty();
         if (parentBuilt) {
             centreLine.assign(builtLines[street].begin() +
@@ -850,12 +1087,7 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
                                       std::min(line.mOwnFrom, builtLines[street].size() - 1)),
                               builtLines[street].end());
         } else {
-            centreLine = line.mInner;
-            for (const GridPoint& point : builtLines[street]) {
-                if (centreLine.back() != point) {
-                    centreLine.push_back(point);
-                }
-            }
+            centreLine = builtLines[street];
         }
         if (centreLine.size() < 2) {
             continue;
@@ -877,7 +1109,7 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
         if (std::ranges::find(parent, fork) == parent.end() && parent.size() >= 2) {
             // It ends before the fork: on along its way up to there, from the last point of the
             // way it holds.
-            const Path& outer = sketch.Line(*later.mForkOf).mOuter;
+            const Path& outer = sketch.Line(*later.mForkOf).mFull;
             const auto at = std::ranges::find(outer, fork);
             auto last = std::ranges::find(outer, parent.back());
             if (last == outer.end()) {
@@ -887,6 +1119,55 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
                 parent.insert(parent.end(), last + 1, at + 1);
             }
         }
+    }
+    // A side whose tip on a Main Street lies nearer than the other side's, as where its edge moved
+    // out, ends at a point that the Main Street holds too.
+    for (std::size_t i = 0; i < shapes.size(); ++i) {
+        const SideFrame& frame = sketch.Frame(bySide[i]);
+        for (const auto& [street, line] : {std::pair{frame.mFirst, &shapes[i].mFirstLine},
+                                           std::pair{frame.mSecond, &shapes[i].mSecondLine}}) {
+            if (line->size() < 2) {
+                continue;
+            }
+            const Path& outer = sketch.Line(street).mFull;
+            const auto before = std::ranges::find(outer, (*line)[line->size() - 2]);
+            if (before == outer.end() || before + 1 == outer.end()) {
+                continue;
+            }
+            const GridPoint& tip = line->back();
+            const GridPoint& after = *(before + 1);
+            for (const std::optional<std::size_t> holder :
+                 {std::optional<std::size_t>(street), mainStreets.mStreets[street].mForkOf}) {
+                if (!holder.has_value() || !outline.mStreetOf[*holder].has_value() ||
+                    !HasSegment(sketch.Line(*holder).mFull, *before, after)) {
+                    continue;
+                }
+                Path& centreLine = outline.mStreets[*outline.mStreetOf[*holder]].mCentreLine;
+                const auto from = std::ranges::find(centreLine, *before);
+                if (from == centreLine.end() ||
+                    std::ranges::find(centreLine, tip) != centreLine.end()) {
+                    continue;
+                }
+                // After the tips nearer `before` on the same segment, up to `after`.
+                const PointM beforeM = ToMetres(*before);
+                const double tipM = DistanceBetweenM(beforeM, ToMetres(tip));
+                auto at = from + 1;
+                while (at != centreLine.end() && *at != after &&
+                       DistanceBetweenM(beforeM, ToMetres(*at)) < tipM) {
+                    ++at;
+                }
+                if (at != centreLine.end()) {
+                    centreLine.insert(at, tip);
+                }
+            }
+        }
+    }
+    // So does the land of the side beyond it, which runs along it past that point.
+    outline.mLandSquareM = 0.0;
+    for (SideLand& land : outline.mLands) {
+        FollowMainStreets(land.mLand, outline.mStreets);
+        land.mSquareM = TwiceAreaToSquareMetres(TwiceSignedArea(land.mLand.mRing));
+        outline.mLandSquareM += land.mSquareM;
     }
     const std::int64_t borderHalfGu = MetresToGu(request.mValues.mBorderWidthM / 2.0);
     for (const SideShape& shape : shapes) {

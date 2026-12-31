@@ -70,6 +70,10 @@ inline constexpr double kPartDepth = 1.5;
 /// take a part of it.
 inline constexpr double kPartOver = 1.15;
 
+/// How deep a whole side is at least that is taken because no part of it gives the land asked for,
+/// as a multiple of the least depth.
+inline constexpr double kWholeSideDepth = 0.5;
+
 /// How much the direction that the seed picks counts for the first side, at most, as a share of
 /// how much its distance from the Centre counts.
 inline constexpr double kFirstSideDirection = 0.5;
@@ -154,7 +158,10 @@ struct PhaseOutline {
 ///   a point about every kEdgePointsApartM along the edge at the reach of the Main Streets, in
 ///   equal steps between their directions there, at least one, and two beyond about 57 degrees.
 ///   Each point and each tip moves by up to kEdgeMoves in or out at random, by the Phase, the side
-///   and the point. The edge and the tips stay kOutsideBorderM outside the border street.
+///   and the point. The edge and the tips stay kOutsideBorderM outside the border street. Where
+///   the edge would cross the border street or a Main Street of its side, as in the land of a fork
+///   that turns off steeply, its points and tips move further out. A Main Street, and the land
+///   beside it, holds the tips of both its sides.
 /// - Too small for a full ring: when a full ring would be less deep on average than
 ///   `mLeastDepthM`, or kBoroughLeastDepthM in a Borough, the Phase takes as few sides as it can,
 ///   all next to each other, without going over `mLargestDepthM`. The first is the side whose old
@@ -162,13 +169,24 @@ struct PhaseOutline {
 ///   a direction that the seed picks counting up to kFirstSideDirection; the land between a Main
 ///   Street and its fork can't be first. The next is the better of the two beside those taken.
 ///   When one side at kPartDepth times the least depth gives kPartOver more than asked, it takes a
-///   part of it, from its first Main Street on, at that depth. Where the Phase stops at a Main
-///   Street, it reaches only kStopShare as far beyond the old edge there, tapered over
+///   part of it, from its first Main Street on, at that depth, unless even the least part gives
+///   more than kLandWithin over the land asked for: then the whole side, less deep, but at least
+///   kWholeSideDepth times the least depth, or no size gives the land. Where the Phase stops at a
+///   Main Street, it reaches only kStopShare as far beyond the old edge there, tapered over
 ///   1 / kStopTaper of the side.
 /// - The border street runs along the old edge, half its width outside it, with bends narrower
-///   than about kBorderSmoothingM closed, never nearer the old edge than that. Each older street
+///   than about kBorderSmoothingM closed, never nearer the old edge than that. It runs round the
+///   older street that a Main Street goes on from, too, where that leaves the old edge before the
+///   Main Street starts, as a road that runs out of the old place and back in. Each older street
 ///   that ends at the old edge (OlderEndsAt) and isn't a Main Street now is led on to it, within
 ///   kLedOnM.
+/// - A Main Street that crosses the border street more than once, as one that runs along the old
+///   edge, is the border street between its crossings: the side counter-clockwise of it leaves
+///   the border street at the crossing furthest counter-clockwise along it, the other side at
+///   the one furthest clockwise.
+/// - A fork that is built without its Main Street starts where it parts: its Main Street is built
+///   up to there, so that no two streets run along the same road. Where the fork's line ends
+///   before it parts, its Main Street takes that line, and the fork isn't built.
 /// Returns the outline, or ErrorCode::OutOfRange when no size gives the land asked for to within
 /// kLandWithin, or there are fewer than two Main Streets. Preconditions: `mainStreets` was planned
 /// for `layout`, and the land asked for is above 0.
