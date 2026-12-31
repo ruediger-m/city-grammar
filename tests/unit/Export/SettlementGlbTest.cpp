@@ -12,6 +12,7 @@
 #include "unit/Export/GlbChecks.hpp"
 #include "unit/Export/Json.hpp"
 #include "unit/Growth/LinesVillages.hpp"
+#include "unit/Objects/GroundLayouts.hpp"
 #include "unit/Objects/LinesLayouts.hpp"
 
 #include <CityGrammar/Executor.hpp>
@@ -726,6 +727,21 @@ TEST(SettlementScene, HasTheObjectOfALineOnlyWhenTheLayoutHasTheLine) {
             EXPECT_EQ(NodesByName(json).contains("railway_01"), railway);
         }
     }
+}
+
+TEST(MakeGlb, GivesASettlementWithARiverItsRiver) {
+    const auto made = GroundLayouts::MakeOne(GroundLayouts::kSettlements.front(), 1, &Pool(),
+                                             CityGrammar::RiverSettings{});
+    ASSERT_TRUE(made.has_value()) << made.error().mMessage;
+    const Result<Bytes> bytes = CityGrammar::MakeGlb(*made, {}, &Pool(), nullptr);
+    ASSERT_TRUE(bytes.has_value()) << bytes.error().mMessage;
+    const Json::Value json = JsonOf(*bytes);
+    // No street crosses the river yet, so it has no bridge.
+    const std::optional<std::set<std::string>> materials = MaterialsOf(json, "river_01");
+    ASSERT_TRUE(materials.has_value());
+    EXPECT_TRUE(materials->contains("water_colour"));
+    EXPECT_TRUE(materials->contains("park_colour"));
+    EXPECT_FALSE(NodesByName(json).contains("railway_01"));
 }
 
 TEST(MakeGlb, SaysWhenTheRuleFileIsNotTheOneThatShips) {

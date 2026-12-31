@@ -20,6 +20,7 @@
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Export.hpp>
 #include <CityGrammar/Settlement.hpp>
+#include <CityGrammar/SettlementSettings.hpp>
 
 #include <gtest/gtest.h>
 
@@ -264,6 +265,50 @@ void CheckVillages(CompassSide side) {
                 "the fields are missing.\n",
                 layouts, measured.mStreetBridges, measured.mRailwayBridges, measured.mPiers,
                 measured.mOverlapSquareM, measured.mOverCutSquareM, measured.mUncoveredSquareM,
+                measured.mMissingShare * 100.0);
+}
+
+// How many seeds of each made Settlement get a river, from 1 on.
+constexpr std::uint64_t kRiverSeeds = 5;
+constexpr std::array<CompassSide, 4> kSides = {CompassSide::North, CompassSide::East,
+                                               CompassSide::South, CompassSide::West};
+
+// Checks `settlement` made with a river, for every seed and width and both looks, with the sides
+// taken in turn.
+void CheckMadeWithRiver(const GroundLayouts::SettlementCase& settlement) {
+    CityGrammar::ThreadPool pool(4);
+    Measured measured;
+    std::size_t made = 0;
+    for (std::uint64_t seed = 1; seed <= kRiverSeeds; ++seed) {
+        for (const double widthM : kWidthsM) {
+            const CompassSide side = kSides.at(made % kSides.size());
+            ++made;
+            SCOPED_TRACE(std::format("{}, seed {}, {} m, side {}", settlement.mName, seed, widthM,
+                                     static_cast<int>(side)));
+            const auto withRiver = GroundLayouts::MakeOne(
+                settlement, seed, &pool,
+                CityGrammar::RiverSettings{.mSide = side, .mWidthM = widthM});
+            ASSERT_TRUE(withRiver.has_value()) << withRiver.error().mMessage;
+            Layout layout = CityGrammar::Detail::LayoutOf(*withRiver);
+            ASSERT_TRUE(layout.mRiver.has_value());
+            const LinesChecks::WithoutLines own = LinesChecks::WithoutLinesOf(layout);
+            for (const std::string_view rank : {kVillage, kBigCity}) {
+                SCOPED_TRACE(rank);
+                layout.mPhases.back().mRank = std::string(rank);
+                RecordingLogSink sink;
+                const GroundObjects objects = MakeGroundObjects(layout, &pool, &sink);
+                EXPECT_TRUE(sink.Records().empty()) << sink.Records().front().mMessage;
+                EXPECT_FALSE(objects.mRiver.mTriangles.empty());
+                EXPECT_TRUE(objects.mRailway.mTriangles.empty());
+                EXPECT_EQ(LinesChecks::FaultOf(layout, own, objects, measured), "");
+            }
+        }
+    }
+    std::printf("%zu Settlements with a river: %zu bridges of streets, %zu piers; at most %.3f m2 "
+                "overlap, %.3f m2 lie over the cut, %.3f m2 are uncovered, and %.5f %% of the "
+                "fields are missing.\n",
+                made, measured.mStreetBridges, measured.mPiers, measured.mOverlapSquareM,
+                measured.mOverCutSquareM, measured.mUncoveredSquareM,
                 measured.mMissingShare * 100.0);
 }
 
@@ -673,4 +718,21 @@ TEST(LinesObjects, VillagesWithTheirRiverInTheSouthHaveNoFault) {
 
 TEST(LinesObjects, VillagesWithTheirRiverInTheWestHaveNoFault) {
     CheckVillages(CompassSide::West);
+}
+
+// Settlements that MakeSettlement makes with a river, one test for each District Kind.
+TEST(LinesObjects, VillagesMadeWithARiverHaveNoFault) {
+    CheckMadeWithRiver(GroundLayouts::kSettlements[0]);
+}
+
+TEST(LinesObjects, VillagesRoundAGreenMadeWithARiverHaveNoFault) {
+    CheckMadeWithRiver(GroundLayouts::kSettlements[1]);
+}
+
+TEST(LinesObjects, GrownTownsMadeWithARiverHaveNoFault) {
+    CheckMadeWithRiver(GroundLayouts::kSettlements[2]);
+}
+
+TEST(LinesObjects, PlannedTownsMadeWithARiverHaveNoFault) {
+    CheckMadeWithRiver(GroundLayouts::kSettlements[3]);
 }
