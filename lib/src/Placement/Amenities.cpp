@@ -5,8 +5,6 @@
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
-#include "Geometry/Rings.hpp"
-#include "Growth/CentreLand.hpp"
 #include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"

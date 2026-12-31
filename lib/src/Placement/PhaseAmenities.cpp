@@ -7,8 +7,6 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
-#include "Growth/CentreLand.hpp"
-#include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 #include "Layout/Rounding.hpp"
@@ -17,7 +15,6 @@
 #include "Placement/AmenityLots.hpp"
 #include "Placement/AmenityValues.hpp"
 #include "Placement/LotFrame.hpp"
-#include "Rules/Evaluation.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 
@@ -32,7 +29,6 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
