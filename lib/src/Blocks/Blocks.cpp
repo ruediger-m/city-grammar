@@ -167,8 +167,7 @@ bool MendRings(Rings& area) {
 }
 
 // The connected pieces of `outline` without `land`, except those too thin or too small to use,
-// tidied;
-// std::nullopt when Clipper2 fails.
+// tidied; std::nullopt when Clipper2 fails.
 std::optional<std::vector<Rings>> PiecesBetween(const Rings& outline, const Rings& land) {
     std::optional<std::vector<Rings>> pieces =
         BooleanAreas(BooleanOperation::Difference, outline, land);

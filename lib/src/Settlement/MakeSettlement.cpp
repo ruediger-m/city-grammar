@@ -164,8 +164,7 @@ public:
         }
         Log(mLogSink, LogLevel::Info, LogSource::Settlement,
             "Made a Settlement of the seed {}: {} of {} Main Buildings asked for, in {} Phase{}, "
-            "in "
-            "{:.0f} ms.",
+            "in {:.0f} ms.",
             settings.mSeed, made, asked, layout.mPhases.size(),
             layout.mPhases.size() == 1 ? "" : "s", whole.ElapsedMs());
         return Detail::SettlementAccess::Make(std::move(layout),
