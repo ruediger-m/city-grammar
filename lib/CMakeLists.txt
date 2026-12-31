@@ -99,6 +99,8 @@ target_sources(
         src/Growth/GrownLanes.hpp
         src/Growth/LanesPhase.cpp
         src/Growth/LanesPhase.hpp
+        src/Growth/LaterPhase.cpp
+        src/Growth/LaterPhase.hpp
         src/Growth/LongSide.cpp
         src/Growth/LongSide.hpp
         src/Growth/MainStreets.cpp
@@ -117,6 +119,8 @@ target_sources(
         src/Growth/RiverAndRailway.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
+        src/Growth/StreetsValues.cpp
+        src/Growth/StreetsValues.hpp
         src/Layout/FootprintKinds.cpp
         src/Layout/FootprintKinds.hpp
         src/Layout/Layout.hpp
@@ -160,6 +164,8 @@ target_sources(
         src/Placement/LotPlace.hpp
         src/Placement/PhaseAmenities.cpp
         src/Placement/PhaseAmenities.hpp
+        src/Placement/PhaseEstimate.cpp
+        src/Placement/PhaseEstimate.hpp
         src/Placement/Placement.cpp
         src/Placement/Placement.hpp
         src/Placement/PlantTrees.cpp

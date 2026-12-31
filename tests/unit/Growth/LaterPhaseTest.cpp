@@ -382,6 +382,36 @@ TEST(PhaseOutline, BuildsAFullRingWhenItIsDeepEnough) {
     EXPECT_EQ(outline.mStreets.size(), 8U);
 }
 
+TEST(PhaseOutline, LeadsEachLaneThatEndsAtTheOldEdgeOnToTheBorderStreet) {
+    // Two lanes that end at the old edge away from the middles of their gaps, so that neither
+    // becomes a Main Street.
+    const Layout layout =
+        CircleLayout(std::array<std::size_t, 4>{0, 6, 12, 18}, std::array<std::size_t, 2>{2, 10});
+    const PhaseOutline outline = OutlineOn(layout, 40.0 * kHectare);
+    ASSERT_TRUE(outline.mIsFullRing);
+    ASSERT_EQ(outline.mLedOn.size(), 2U);
+    std::vector<std::size_t> lanes;
+    for (const CityGrammar::Detail::Street& led : outline.mLedOn) {
+        ASSERT_EQ(led.mCentreLine.size(), 2U);
+        EXPECT_FALSE(led.mIsMainStreet);
+        // It starts where a lane ends, as wide as the lane.
+        const auto lane = std::ranges::find_if(layout.mStreets, [&](const auto& street) {
+            return !street.mIsMainStreet && street.mCentreLine.back() == led.mCentreLine.front();
+        });
+        ASSERT_NE(lane, layout.mStreets.end());
+        lanes.push_back(static_cast<std::size_t>(lane - layout.mStreets.begin()));
+        EXPECT_EQ(led.mHalfWidthGu, lane->mHalfWidthGu);
+        // It ends at a point that a border street holds.
+        EXPECT_TRUE(std::ranges::any_of(outline.mStreets, [&](const auto& street) {
+            return !street.mIsMainStreet &&
+                   std::ranges::find(street.mCentreLine, led.mCentreLine.back()) !=
+                       street.mCentreLine.end();
+        }));
+    }
+    std::ranges::sort(lanes);
+    EXPECT_EQ(lanes, (std::vector<std::size_t>{4, 5}));
+}
+
 TEST(PhaseOutline, TakesOneSideTwoSidesOrPartOfOneWhenAFullRingWouldBeTooThin) {
     const Layout four = CircleLayout(std::array<std::size_t, 4>{0, 6, 12, 18}, {});
     const PhaseOutline one = OutlineOn(four, 6.0 * kHectare);
