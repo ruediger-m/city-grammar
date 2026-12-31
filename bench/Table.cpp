@@ -68,7 +68,7 @@ TableRow RowOf(const benchmark::BenchmarkReporter::Run& run) {
             }
         } else if (text.starts_with(kStepPrefix)) {
             row.mSteps.push_back(StepTime{.mStep = std::string(text.substr(kStepPrefix.size())),
-                                          .mSeconds = counter.value});
+                                          .mTimeS = counter.value});
         } else if (text == "peak_heap_bytes") {
             row.mPeakHeapBytes = counter.value;
         } else if (text == "file_bytes") {
@@ -77,16 +77,16 @@ TableRow RowOf(const benchmark::BenchmarkReporter::Run& run) {
     }
     std::ranges::sort(seeds);
     for (const auto& [seed, seconds] : seeds) {
-        row.mSecondsOfEachSeed.push_back(seconds);
+        row.mTimeSOfEachSeed.push_back(seconds);
     }
     // An iteration makes the thing for every seed, so the mean of a seed is that of their times.
     // The share of an aggregate stays that of the whole iteration.
     if (!row.mShares && !seeds.empty()) {
         double sumS = 0.0;
-        for (const double seconds : row.mSecondsOfEachSeed) {
+        for (const double seconds : row.mTimeSOfEachSeed) {
             sumS += seconds;
         }
-        row.mMeanS = sumS / static_cast<double>(row.mSecondsOfEachSeed.size());
+        row.mMeanS = sumS / static_cast<double>(row.mTimeSOfEachSeed.size());
     }
     std::ranges::stable_sort(row.mSteps, {},
                              [](const StepTime& step) { return StepOrder(step.mStep); });
@@ -108,7 +108,7 @@ std::optional<StepTime> SlowestStep(const std::vector<StepTime>& steps) {
         return std::nullopt;
     }
     // max_element gives the first of several equal ones.
-    return *std::ranges::max_element(steps, {}, &StepTime::mSeconds);
+    return *std::ranges::max_element(steps, {}, &StepTime::mTimeS);
 }
 
 std::string DurationText(double seconds) {
@@ -147,8 +147,8 @@ std::string LineOf(const TableRow& row, std::size_t nameWidth) {
     if (!row.mError.empty()) {
         return std::format("{:<{}} ERROR: {}", row.mName, nameWidth, row.mError);
     }
-    const SeedSpread spread = SpreadOf(row.mSecondsOfEachSeed);
-    const bool hasSeeds = !row.mSecondsOfEachSeed.empty();
+    const SeedSpread spread = SpreadOf(row.mTimeSOfEachSeed);
+    const bool hasSeeds = !row.mTimeSOfEachSeed.empty();
     const auto seedText = [&](double value) {
         return hasSeeds ? ValueText(value, row.mShares) : std::string("-");
     };
@@ -158,7 +158,7 @@ std::string LineOf(const TableRow& row, std::size_t nameWidth) {
     std::string slowest = "-";
     if (const std::optional<StepTime> step = SlowestStep(row.mSteps); step && !row.mShares) {
         slowest = row.mMeanS > 0.0
-                      ? std::format("{} {:.0f} %", step->mStep, step->mSeconds / row.mMeanS * 100.0)
+                      ? std::format("{} {:.0f} %", step->mStep, step->mTimeS / row.mMeanS * 100.0)
                       : step->mStep;
     }
     return std::format("{:<{}} {:>9} {:>9} {:>9} {:>9} {:>10} {:>10}  {}", row.mName, nameWidth,
@@ -176,8 +176,8 @@ std::string StepsLine(const TableRow& row) {
     for (std::size_t index = 0; index < row.mSteps.size(); ++index) {
         const StepTime& step = row.mSteps.at(index);
         line += std::format("{} {} {}", index == 0 ? "" : ",", step.mStep,
-                            ValueText(step.mSeconds, row.mShares));
-        stepsS += step.mSeconds;
+                            ValueText(step.mTimeS, row.mShares));
+        stepsS += step.mTimeS;
     }
     // Such as reading the Rule Files before Growth.
     if (!row.mShares && row.mMeanS > stepsS) {

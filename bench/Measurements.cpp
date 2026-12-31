@@ -145,15 +145,15 @@ void Measure(benchmark::State& state, const MakeFunction& make, std::optional<Fi
         first = found;
     }
 
-    std::array<double, kSeeds.size()> secondsOfEachSeed{};
-    std::map<std::string, double> secondsOfEachStep;
+    std::array<double, kSeeds.size()> timeSOfEachSeed{};
+    std::map<std::string, double> timeSOfEachStep;
     std::optional<Clock::time_point> stepStart;
     const auto hearStep = [&](const Progress& progress) {
         const Clock::time_point now = Clock::now();
         if (progress.mShare <= 0.0) {
             stepStart = now;
         } else if (progress.mShare >= 1.0 && stepStart.has_value()) {
-            secondsOfEachStep[std::string(ToString(progress.mStep))] +=
+            timeSOfEachStep[std::string(ToString(progress.mStep))] +=
                 std::chrono::duration<double>(now - *stepStart).count();
             stepStart.reset();
         }
@@ -168,15 +168,15 @@ void Measure(benchmark::State& state, const MakeFunction& make, std::optional<Fi
                 state.SkipWithError(made.error().mMessage);
                 return;
             }
-            secondsOfEachSeed.at(index) += std::chrono::duration<double>(end - start).count();
+            timeSOfEachSeed.at(index) += std::chrono::duration<double>(end - start).count();
         }
     }
 
     for (std::size_t index = 0; index < kSeeds.size(); ++index) {
         state.counters["seed_" + std::to_string(kSeeds.at(index))] =
-            benchmark::Counter(secondsOfEachSeed.at(index), benchmark::Counter::kAvgIterations);
+            benchmark::Counter(timeSOfEachSeed.at(index), benchmark::Counter::kAvgIterations);
     }
-    for (const auto& [step, seconds] : secondsOfEachStep) {
+    for (const auto& [step, seconds] : timeSOfEachStep) {
         state.counters["step_" + step] = benchmark::Counter(
             seconds / static_cast<double>(kSeeds.size()), benchmark::Counter::kAvgIterations);
     }

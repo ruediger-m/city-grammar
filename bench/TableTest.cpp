@@ -31,7 +31,7 @@ TEST(BenchTable, ReadsTheSeedsInTheOrderOfTheirNumbers) {
     EXPECT_EQ(row.mName, "svg/village_150/one_thread");
     // The mean of the seeds, not the time of the iteration, which made all three.
     EXPECT_DOUBLE_EQ(row.mMeanS, 0.2);
-    EXPECT_EQ(row.mSecondsOfEachSeed, (std::vector{0.2, 0.1, 0.3}));
+    EXPECT_EQ(row.mTimeSOfEachSeed, (std::vector{0.2, 0.1, 0.3}));
     EXPECT_FALSE(row.mPeakHeapBytes.has_value());
     EXPECT_FALSE(row.mFileBytes.has_value());
 }

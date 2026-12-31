@@ -18,13 +18,16 @@ struct StepTime {
     /// The step's name, such as "Growth", as ToString(Step) gives it.
     std::string mStep;
     /// Its mean time for a seed, in seconds.
-    double mSeconds = 0.0;
+    double mTimeS = 0.0;
 };
 
 /// The least, the middle and the most of the times of the seeds.
 struct SeedSpread {
+    /// The least time of a seed, in seconds.
     double mLeastS = 0.0;
+    /// The middle one, as SpreadOf picks it, in seconds.
     double mMiddleS = 0.0;
+    /// The most time of a seed, in seconds.
     double mMostS = 0.0;
 };
 
@@ -41,7 +44,7 @@ struct TableRow {
     /// time of an iteration. For shares, the share of an iteration.
     double mMeanS = 0.0;
     /// The time of each seed, in seconds or as a share, in the order of the seeds' numbers.
-    std::vector<double> mSecondsOfEachSeed;
+    std::vector<double> mTimeSOfEachSeed;
     /// The steps, in the order in which they run. Steps that Step doesn't know come last.
     std::vector<StepTime> mSteps;
     /// The most heap memory that one seed's took, in bytes, if it was counted.
@@ -86,8 +89,12 @@ struct TableRow {
 /// the run ends. At the end it lists the steps of every measurement that has some.
 class TableReporter final : public benchmark::BenchmarkReporter {
 public:
+    /// Prints what the columns mean, the context of the run and the head of the table. Returns
+    /// true, so that the run goes on.
     bool ReportContext(const Context& context) override;
+    /// Prints a line for each of `reports`, and keeps it for the steps at the end.
     void ReportRuns(const std::vector<Run>& reports) override;
+    /// Prints the steps of every measurement that has some.
     void Finalize() override;
 
 private:
