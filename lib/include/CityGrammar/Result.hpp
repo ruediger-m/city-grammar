@@ -48,6 +48,10 @@ struct Error {
     /// The column in the file where the bad value is, counted from 1, or 0 when the error doesn't
     /// come from a file.
     std::int32_t mColumn = 0;
+    /// The place, counted from 0, of the Rule File with the mistake in the list of Rule Files that
+    /// the host passed in, such as `ruleFiles` of MakeSettlement. Empty when the error is not about
+    /// one of them, and for a function that gets one Rule File alone, such as CheckRuleFile.
+    std::optional<std::uint32_t> mRuleFile = std::nullopt;
 };
 
 /// Wraps an Error so that it can initialise a Result, as `std::unexpected` does for

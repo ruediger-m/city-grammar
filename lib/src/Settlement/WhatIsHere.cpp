@@ -29,23 +29,6 @@ namespace CityGrammar {
 
 namespace {
 
-// Reads the texts, or returns the first mistake, with the text's place in `texts` in its message,
-// as MakeSettlement does.
-Result<std::vector<Detail::RuleFile>> ReadTexts(std::span<const std::string_view> texts) {
-    std::vector<Detail::RuleFile> files;
-    files.reserve(texts.size());
-    for (std::size_t i = 0; i < texts.size(); ++i) {
-        Result<Detail::RuleFile> file = Detail::ReadRuleFile(texts[i]);
-        if (!file.has_value()) {
-            Error error = std::move(file).error();
-            error.mMessage = std::format("Rule File {}: {}", i, error.mMessage);
-            return Unexpected(std::move(error));
-        }
-        files.push_back(std::move(file).value());
-    }
-    return files;
-}
-
 Error NoSuch(std::string_view what, std::uint32_t number, std::size_t count) {
     return Error{.mCode = ErrorCode::OutOfRange,
                  .mMessage =
@@ -95,7 +78,7 @@ Result<AboutBuilding> DescribeBuilding(const Settlement& settlement, std::uint32
     if (building >= layout.mFootprints.size()) {
         return Unexpected(NoSuch("building", building, layout.mFootprints.size()));
     }
-    Result<std::vector<Detail::RuleFile>> files = ReadTexts(ruleFiles);
+    Result<std::vector<Detail::RuleFile>> files = Detail::ReadRuleFiles(ruleFiles);
     if (!files.has_value()) {
         return Unexpected(std::move(files).error());
     }
@@ -122,7 +105,7 @@ Result<AboutDistrict> DescribeDistrict(const Settlement& settlement, std::uint32
     if (district >= layout.mDistricts.size()) {
         return Unexpected(NoSuch("District", district, layout.mDistricts.size()));
     }
-    Result<std::vector<Detail::RuleFile>> files = ReadTexts(ruleFiles);
+    Result<std::vector<Detail::RuleFile>> files = Detail::ReadRuleFiles(ruleFiles);
     if (!files.has_value()) {
         return Unexpected(std::move(files).error());
     }

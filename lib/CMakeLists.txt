@@ -145,6 +145,10 @@ target_sources(
         src/Placement/Amenities.hpp
         src/Placement/AmenityLand.cpp
         src/Placement/AmenityLand.hpp
+        src/Placement/AmenityLots.cpp
+        src/Placement/AmenityLots.hpp
+        src/Placement/AmenityValues.cpp
+        src/Placement/AmenityValues.hpp
         src/Placement/DistrictPlacement.cpp
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
