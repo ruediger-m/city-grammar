@@ -778,9 +778,8 @@ std::vector<Direction> MainStreetDirections(const Grown& grown) {
 }
 
 // The land of the Amenities at the Centre of `grown`, the green, the market square and the
-// churchyard, grown by `byM`, in metres: kRiverClearOfAmenitiesM for the land the river keeps out
-// of, so that the streets round them stay too; std::nullopt when Clipper2 failed.
-std::optional<Rings> AmenitiesLand(const Grown& grown, double byM) {
+// churchyard, joined; std::nullopt when Clipper2 failed.
+std::optional<Rings> AmenitiesLand(const Grown& grown) {
     Rings amenities;
     for (const Rings* land :
          {&grown.mLand.mGreen, &grown.mMarketSquare, &grown.mLand.mChurchyard}) {
@@ -789,14 +788,7 @@ std::optional<Rings> AmenitiesLand(const Grown& grown, double byM) {
     if (amenities.empty()) {
         return amenities;
     }
-    std::optional<Rings> joined = Boolean(BooleanOperation::Union, amenities, {});
-    if (!joined.has_value()) {
-        return std::nullopt;
-    }
-    if (byM == 0.0) {
-        return joined;
-    }
-    return OffsetRings(*joined, MetresToGu(byM), OffsetJoin::Mitre);
+    return Boolean(BooleanOperation::Union, amenities, {});
 }
 
 // A LogSink that passes every record on to another sink, if there is one, and remembers whether
@@ -857,9 +849,16 @@ Result<GrownBesideRiver> GrowBesideRiver(const GrowthValues& values, const First
             }
             return Unexpected(std::move(grown).error());
         }
-        const std::optional<Rings> amenities = AmenitiesLand(grown.value(), 0.0);
-        const std::optional<Rings> keepOut = AmenitiesLand(grown.value(), kRiverClearOfAmenitiesM);
-        if (!amenities.has_value() || !keepOut.has_value()) {
+        const std::optional<Rings> amenities = AmenitiesLand(grown.value());
+        if (!amenities.has_value()) {
+            return LandMistake(logSink);
+        }
+        // The land the river keeps out of, so that the streets round the Amenities stay too.
+        const std::optional<Rings> keepOut =
+            amenities->empty()
+                ? amenities
+                : OffsetRings(*amenities, MetresToGu(kRiverClearOfAmenitiesM), OffsetJoin::Mitre);
+        if (!keepOut.has_value()) {
             return LandMistake(logSink);
         }
         Result<RiverAndRailway> laid =
