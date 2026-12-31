@@ -16,6 +16,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -29,18 +30,17 @@ int Check(std::string_view kind, const std::string& path) {
         std::cerr << path << ": the file can't be read\n";
         return EXIT_FAILURE;
     }
-    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in),
-                                          std::istreambuf_iterator<char>()};
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     if (kind == "glb") {
-        const std::vector<std::string> problems = GlbChecks::Problems(bytes);
+        const std::vector<std::string> problems = GlbChecks::Problems(
+            std::span(reinterpret_cast<const std::uint8_t*>(text.data()), text.size()));
         for (const std::string& problem : problems) {
             std::cerr << path << ": " << problem << '\n';
         }
         return problems.empty() ? EXIT_SUCCESS : EXIT_FAILURE;
     }
     if (kind == "xml") {
-        const std::variant<XmlTree::Element, std::string> read = XmlTree::Read(
-            std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+        const std::variant<XmlTree::Element, std::string> read = XmlTree::Read(text);
         if (const std::string* why = std::get_if<std::string>(&read)) {
             std::cerr << path << ": " << *why << '\n';
             return EXIT_FAILURE;
