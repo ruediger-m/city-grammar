@@ -25,6 +25,12 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
 namespace CityGrammar::Cli {
 
 namespace {
@@ -78,38 +84,62 @@ std::optional<Error> NeedsFile(bool given, std::string_view option,
         .error();
 }
 
-/// The file at `path` as one path that every other spelling of it gives too, as far as the
-/// system can tell before it is written. On Windows, which tells no capitals from small letters
-/// in file names, `A.png` and `a.png` give the same path, for the letters A to Z.
-std::filesystem::path SamePathOf(const std::string& path) {
+/// The file at `path` as one path that its other spellings, such as `./a.png` for `a.png`, give
+/// too, as far as the system can tell before the file is written.
+std::filesystem::path PlainPathOf(const std::string& path) {
     std::error_code error;
-    std::filesystem::path same = std::filesystem::weakly_canonical(PathOf(path), error);
-    if (error) {
-        same = PathOf(path).lexically_normal();
-    }
-#ifdef _WIN32
-    // weakly_canonical keeps the letters of a part that doesn't exist yet as they are spelt.
-    std::wstring small = same.native();
-    for (wchar_t& letter : small) {
-        if (letter >= L'A' && letter <= L'Z') {
-            letter = static_cast<wchar_t>(letter - L'A' + L'a');
-        }
-    }
-    same = small;
-#endif
-    return same;
+    std::filesystem::path plain = std::filesystem::weakly_canonical(PathOf(path), error);
+    return error ? PathOf(path).lexically_normal() : plain;
 }
 
-/// Writes `bytes` to the file of `file`.
-Result<void> WriteBytes(const NamedFile& file, const std::vector<std::uint8_t>& bytes) {
-    // The bytes of a PNG or a GLB file, written as they are.
-    const std::string_view text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-    return WriteFile(*file.mPath, file.mOption, text);
+/// Whether `a` and `b` name the same file. On Windows, which tells no capitals from small letters
+/// in file names, `Ä.png` and `ä.png` do.
+bool AreSameFile(const std::string& a, const std::string& b) {
+    const std::filesystem::path plainA = PlainPathOf(a);
+    const std::filesystem::path plainB = PlainPathOf(b);
+#ifdef _WIN32
+    // weakly_canonical keeps the letters of a part that doesn't exist yet as they are spelt. This
+    // comparison is the one that Windows makes for file names, in every language.
+    return CompareStringOrdinal(plainA.c_str(), -1, plainB.c_str(), -1, TRUE) == CSTR_EQUAL;
+#else
+    return plainA == plainB;
+#endif
+}
+
+/// A mistake when two of `written`, or one of them and one of `read`, are the same file, which
+/// names both options and files; else none. Files that aren't asked for don't count, and --save may
+/// replace the file of --open, which holds the same Settlement.
+std::optional<Error> SharedFile(std::span<const NamedFile> written,
+                                std::span<const NamedFile> read) {
+    const auto same = [](const NamedFile& a, const NamedFile& b) {
+        return !a.mPath->empty() && !b.mPath->empty() && AreSameFile(*a.mPath, *b.mPath);
+    };
+    for (std::size_t i = 0; i < written.size(); ++i) {
+        const NamedFile& file = written[i];
+        for (const NamedFile& other : written.subspan(i + 1)) {
+            if (same(file, other)) {
+                return SettingsMistake(
+                           std::format("{} \"{}\" and {} \"{}\" are the same file, and each file "
+                                       "can hold only one of them.",
+                                       file.mOption, *file.mPath, other.mOption, *other.mPath))
+                    .error();
+            }
+        }
+        for (const NamedFile& input : read) {
+            if (same(file, input) && !(file.mOption == "--save" && input.mOption == "--open")) {
+                return SettingsMistake(
+                           std::format("{} \"{}\" would replace the file of {}, \"{}\".",
+                                       file.mOption, *file.mPath, input.mOption, *input.mPath))
+                    .error();
+            }
+        }
+    }
+    return std::nullopt;
 }
 
 } // namespace
 
-Result<Exports> ReadExports(const ExportOptions& options, std::string_view save) {
+Result<Exports> ReadExports(const ExportOptions& options, const OtherFiles& others) {
     if (!options.mPlan.empty()) {
         return SettingsMistake(std::format("--plan \"{}\": --plan is gone. Write the Plan with "
                                            "--png for a PNG or --svg for an SVG.",
@@ -165,28 +195,21 @@ Result<Exports> ReadExports(const ExportOptions& options, std::string_view save)
         exports.mGlb.mDetail = *detail;
     }
 
-    const std::string saveFile(save);
-    const std::array<NamedFile, 5> files = {svg, png, map, glb,
-                                            NamedFile{.mOption = "--save", .mPath = &saveFile}};
-    for (std::size_t i = 0; i < files.size(); ++i) {
-        for (std::size_t j = i + 1; j < files.size(); ++j) {
-            if (!files.at(i).mPath->empty() && !files.at(j).mPath->empty() &&
-                SamePathOf(*files.at(i).mPath) == SamePathOf(*files.at(j).mPath)) {
-                return SettingsMistake(std::format(
-                    "{} \"{}\" and {} \"{}\" are the same file, and each file can hold only one "
-                    "of them.",
-                    files.at(i).mOption, *files.at(i).mPath, files.at(j).mOption,
-                    *files.at(j).mPath));
-            }
-        }
+    const std::array<NamedFile, 5> written = {
+        svg, png, map, glb, NamedFile{.mOption = "--save", .mPath = &others.mSave}};
+    const std::array<NamedFile, 2> read = {
+        NamedFile{.mOption = "--open", .mPath = &others.mOpen},
+        NamedFile{.mOption = "--rules", .mPath = &others.mRules}};
+    if (const std::optional<Error> mistake = SharedFile(written, read)) {
+        return Unexpected(*mistake);
     }
     return exports;
 }
 
-Result<void> WriteExports(const ExportOptions& options, const Exports& exports,
-                          const Settlement& settlement, Executor& executor, LogSink& logSink) {
-    // Each export is made before any is written, so that a mistake leaves no file behind.
-    std::vector<std::pair<NamedFile, std::vector<std::uint8_t>>> made;
+Result<std::vector<MadeExport>> MakeExports(const ExportOptions& options, const Exports& exports,
+                                            const Settlement& settlement, Executor& executor,
+                                            LogSink& logSink) {
+    std::vector<MadeExport> made;
     const std::vector<OriginValue> originValues = OriginValuesOf(settlement);
     if (!options.mSvg.empty() || !options.mPng.empty()) {
         const Plan plan = MakePlan(settlement, exports.mPlan, &logSink);
@@ -196,8 +219,8 @@ Result<void> WriteExports(const ExportOptions& options, const Exports& exports,
             if (!bytes) {
                 return Unexpected(std::move(bytes).error());
             }
-            made.emplace_back(NamedFile{.mOption = "--svg", .mPath = &options.mSvg},
-                              std::move(bytes).value());
+            made.push_back(
+                {.mOption = "--svg", .mPath = options.mSvg, .mBytes = std::move(bytes).value()});
         }
         if (!options.mPng.empty()) {
             Result<std::vector<std::uint8_t>> bytes = EncodePng(
@@ -205,8 +228,8 @@ Result<void> WriteExports(const ExportOptions& options, const Exports& exports,
             if (!bytes) {
                 return Unexpected(std::move(bytes).error());
             }
-            made.emplace_back(NamedFile{.mOption = "--png", .mPath = &options.mPng},
-                              std::move(bytes).value());
+            made.push_back(
+                {.mOption = "--png", .mPath = options.mPng, .mBytes = std::move(bytes).value()});
         }
     }
     if (!options.mMap.empty()) {
@@ -214,8 +237,8 @@ Result<void> WriteExports(const ExportOptions& options, const Exports& exports,
         if (!bytes) {
             return Unexpected(std::move(bytes).error());
         }
-        made.emplace_back(NamedFile{.mOption = "--map", .mPath = &options.mMap},
-                          std::move(bytes).value());
+        made.push_back(
+            {.mOption = "--map", .mPath = options.mMap, .mBytes = std::move(bytes).value()});
     }
     if (!options.mGlb.empty()) {
         Result<std::vector<std::uint8_t>> bytes =
@@ -223,11 +246,18 @@ Result<void> WriteExports(const ExportOptions& options, const Exports& exports,
         if (!bytes) {
             return Unexpected(std::move(bytes).error());
         }
-        made.emplace_back(NamedFile{.mOption = "--glb", .mPath = &options.mGlb},
-                          std::move(bytes).value());
+        made.push_back(
+            {.mOption = "--glb", .mPath = options.mGlb, .mBytes = std::move(bytes).value()});
     }
-    for (const auto& [file, bytes] : made) {
-        if (Result<void> written = WriteBytes(file, bytes); !written) {
+    return made;
+}
+
+Result<void> WriteExports(std::span<const MadeExport> exports) {
+    for (const MadeExport& made : exports) {
+        // The bytes of a PNG or a GLB file, written as they are.
+        const std::string_view bytes(reinterpret_cast<const char*>(made.mBytes.data()),
+                                     made.mBytes.size());
+        if (Result<void> written = WriteFile(made.mPath, made.mOption, bytes); !written) {
             return written;
         }
     }

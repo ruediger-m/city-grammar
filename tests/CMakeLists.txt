@@ -302,6 +302,8 @@ foreach(
     generate-plan-gone
     generate-every-export
     generate-export-mistakes
+    generate-export-over-input
+    generate-export-not-made
     generate-no-private-names
     generate-save-open
     generate-open-mistakes

@@ -6,14 +6,14 @@
 # with CASE one of version, help, no-arguments, unknown-option; the cases of the command generate:
 # generate-village, generate-phase, generate-broken-rules, generate-out-of-range,
 # generate-bad-phase, generate-plan-not-written, generate-plan-gone, generate-every-export,
-# generate-export-mistakes, generate-no-private-names, generate-save-open, generate-open-mistakes
-# and generate-save-no-folder; those of the command rules: rules and rules-unknown; those of the
-# command check: check-accepts and check-mistakes; check-export-rejects, for the program that checks
-# the exports; and umlaut-paths. WORK_DIR is a folder for the
-# files the cases write; each case empties its own folder in it first. CHECK_EXPORT is the program
-# city-grammar-check-export, which checks a GLB file and the XML of a Map. RULES is the folder of
-# the Rule Files that ship, TEST_RULES that of the tests' own. CTest alone cannot tell stdout from
-# stderr, which most cases need.
+# generate-export-mistakes, generate-export-over-input, generate-export-not-made,
+# generate-no-private-names, generate-save-open, generate-open-mistakes and generate-save-no-folder;
+# those of the command rules: rules and rules-unknown; those of the command check: check-accepts and
+# check-mistakes; check-export-rejects, for the program that checks the exports; and umlaut-paths.
+# WORK_DIR is a folder for the files the cases write; each case empties its own folder in it first.
+# CHECK_EXPORT is the program city-grammar-check-export, which checks a GLB file and the XML of a
+# Map. RULES is the folder of the Rule Files that ship, TEST_RULES that of the tests' own. CTest
+# alone cannot tell stdout from stderr, which most cases need.
 
 # Writes `text` into the file `path` with line feeds as line ends. file(WRITE) would write them as
 # carriage returns and line feeds on Windows, and the tool keeps a Rule File's own line ends.
@@ -405,6 +405,8 @@ elseif(CASE STREQUAL "generate-export-mistakes")
     if(CMAKE_HOST_WIN32)
         run_tool(generate ${village150} --png "${caseDir}/Same.png" --svg "${caseDir}/same.png")
         expect_mistake("are the same file" "On Windows, Same.png and same.png are the same file.")
+        run_tool(generate ${village150} --png "${caseDir}/Größe-Ä.png" --svg "${caseDir}/GRÖßE-ä.png")
+        expect_mistake("are the same file" "On Windows, that holds for Ä and ä too.")
         expect_no_files("A mistake in the exports")
     else()
         run_tool(generate ${village} --png "${caseDir}/Same.png" --svg "${caseDir}/same.png")
@@ -415,6 +417,51 @@ elseif(CASE STREQUAL "generate-export-mistakes")
             endif()
         endforeach()
     endif()
+elseif(CASE STREQUAL "generate-export-over-input")
+    # A file that the tool reads is never replaced by one that it writes.
+    set(rules "${caseDir}/my_rules.toml")
+    set(saved "${caseDir}/village.citygrammar")
+    configure_file("${RULES}/pre_industrial.toml" "${rules}" COPYONLY)
+    run_tool(generate ${village} --rules "${rules}" --save "${saved}")
+    expect_table("Pre-industrial +village +village +60 +[1-9][0-9]*")
+    file(SHA256 "${rules}" rulesBefore)
+    file(SHA256 "${saved}" savedBefore)
+    foreach(option svg png map glb save)
+        run_tool(generate ${village} --rules "${rules}" --${option} "${caseDir}/./my_rules.toml")
+        expect_mistake(
+            "--${option} \"${caseDir}/./my_rules.toml\" would replace the file of --rules, \"${rules}\"."
+            "--${option} can't go into the Rule File."
+        )
+    endforeach()
+    # --save may replace the file of --open, as the case generate-save-open shows.
+    foreach(option svg png map glb)
+        run_tool(generate --open "${saved}" --${option} "${saved}")
+        expect_mistake("--${option} \"${saved}\" would replace the file of --open, \"${saved}\"."
+                       "--${option} can't go into the Settlement File that is opened."
+        )
+    endforeach()
+    file(SHA256 "${rules}" rulesAfter)
+    file(SHA256 "${saved}" savedAfter)
+    if(NOT rulesAfter STREQUAL rulesBefore OR NOT savedAfter STREQUAL savedBefore)
+        fail("The files of --rules and --open stay as they are.")
+    endif()
+elseif(CASE STREQUAL "generate-export-not-made")
+    # A title too long for the column of the Map, which shows only when the Map is made. The other
+    # files could be made, but none is written.
+    string(REPEAT "Old Town " 2000 title)
+    run_tool(
+        generate ${village} --save "${caseDir}/village.citygrammar" --svg "${caseDir}/village.svg"
+        --map "${caseDir}/village.html" --paper A4 --title "${title}"
+    )
+    if(NOT exitCode STREQUAL "1")
+        fail("A Map that can't be made exits with 1.")
+    endif()
+    expect_in("${err}" "The column of a Map on A4 can't hold its title"
+              "The message says why the Map can't be made."
+    )
+    # The Settlement is made before its files, so its table is there.
+    expect_in("${out}" "Pre-industrial" "The table of the Phases comes before the exports.")
+    expect_no_files("A run whose Map can't be made")
 elseif(CASE STREQUAL "generate-save-open")
     file(READ "${RULES}/pre_industrial.toml" builtIn)
     replace_first("${builtIn}" "\nlane = 9\n" "\nlane = 12\n" changedText changedLine)

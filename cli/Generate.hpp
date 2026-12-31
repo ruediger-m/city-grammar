@@ -39,9 +39,10 @@ struct GenerateOptions {
 
 /// Makes the Settlement that `options` ask for, prints the table of its Phases, and writes its
 /// Settlement File and its exports when asked to. A mistake in the options of the exports is found
-/// before the Settlement is made. Returns the exit code: 0 when it is made, and 1 after a message
-/// on stderr for a mistake in the settings or the exports, in a Rule File or in the Settlement
-/// File, an export that can't be made, or a file that can't be written.
+/// before the Settlement is made, and every file is made before any is written, so that one that
+/// can't be made leaves none behind. Returns the exit code: 0 when it is made, and 1 after a
+/// message on stderr for a mistake in the settings or the exports, in a Rule File or in the
+/// Settlement File, an export that can't be made, or a file that can't be written.
 [[nodiscard]] int Generate(const GenerateOptions& options);
 
 } // namespace CityGrammar::Cli

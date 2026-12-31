@@ -288,7 +288,9 @@ int Generate(const GenerateOptions& options) {
         return PrintGenerateError(error, options, ruleFiles);
     };
     // Before the work, so that a mistake in them doesn't cost a Settlement.
-    const Result<Exports> exports = ReadExports(options.mExports, options.mSave);
+    const Result<Exports> exports =
+        ReadExports(options.mExports,
+                    {.mSave = options.mSave, .mOpen = options.mOpen, .mRules = options.mRules});
     if (!exports) {
         return fail(exports.error());
     }
@@ -314,20 +316,28 @@ int Generate(const GenerateOptions& options) {
         return fail(settlement.error());
     }
     std::cout << PhaseTable(settlement->Phases()) << std::flush;
+    // Every file is made before any is written, so that one that can't be made leaves none behind.
+    std::string settlementFile;
     if (!options.mSave.empty()) {
-        const Result<std::string> text = WriteSettlementFile(
+        Result<std::string> text = WriteSettlementFile(
             SettlementFile{.mSettings = source->mSettings, .mRuleFiles = ruleFiles});
         if (!text) {
             return fail(text.error());
         }
-        if (const Result<void> written = WriteFile(options.mSave, "--save", text.value());
+        settlementFile = std::move(text).value();
+    }
+    const Result<std::vector<MadeExport>> made =
+        MakeExports(options.mExports, *exports, settlement.value(), pool, logSink);
+    if (!made) {
+        return fail(made.error());
+    }
+    if (!options.mSave.empty()) {
+        if (const Result<void> written = WriteFile(options.mSave, "--save", settlementFile);
             !written) {
             return fail(written.error());
         }
     }
-    if (const Result<void> written =
-            WriteExports(options.mExports, *exports, settlement.value(), pool, logSink);
-        !written) {
+    if (const Result<void> written = WriteExports(*made); !written) {
         return fail(written.error());
     }
     return EXIT_SUCCESS;

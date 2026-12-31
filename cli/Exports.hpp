@@ -5,9 +5,12 @@
 #include <CityGrammar/Result.hpp>
 
 #include <array>
+#include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // The files of a Settlement that the command `generate` writes beside its Settlement File: the Plan
 // as an SVG and a PNG, the Map and the GLB file.
@@ -55,6 +58,17 @@ struct ExportOptions {
     std::string mPlan;
 };
 
+/// The other files that `generate` was given, as the arguments spell them, or empty. No export may
+/// go into one of them.
+struct OtherFiles {
+    /// The Settlement File to write, from --save.
+    std::string mSave;
+    /// The Settlement File to read, from --open.
+    std::string mOpen;
+    /// The Rule File to read, from --rules.
+    std::string mRules;
+};
+
 /// What the exports are made with, read from ExportOptions.
 struct Exports {
     /// How the Plan of --svg and --png is drawn.
@@ -66,24 +80,39 @@ struct Exports {
 };
 
 /// The exports that `options` ask for, read before the Settlement is made, so that a mistake costs
-/// none. `save` is the file of --save, or empty.
+/// none. `others` are the files that `generate` was given beside them.
 ///
 /// Returns ErrorCode::OutOfRange with a message for the option --plan, which names --png and
 /// --svg; for an option without the file it belongs to, such as --paper without --map, which
 /// names the missing option; for a style, paper or detail that doesn't exist, which lists those
-/// that do; and for two files of the exports or --save that are the same.
-[[nodiscard]] Result<Exports> ReadExports(const ExportOptions& options, std::string_view save);
+/// that do; for two files of the exports or --save that are the same; and for one of them that
+/// would replace a file that is read, except that --save may replace the file of --open.
+[[nodiscard]] Result<Exports> ReadExports(const ExportOptions& options, const OtherFiles& others);
 
-/// Makes each export of `settlement` that `options` ask for, as `exports` say, and then writes
-/// them, the SVG, the PNG, the Map and the GLB file in this order. The Plan's pictures have
+/// An export that is made, but not written yet.
+struct MadeExport {
+    /// The option that asked for it, such as "--png".
+    std::string_view mOption;
+    /// The file to write it to.
+    std::string mPath;
+    /// What to write into the file.
+    std::vector<std::uint8_t> mBytes;
+};
+
+/// Each export of `settlement` that `options` ask for, made as `exports` say: the SVG, the PNG, the
+/// Map and the GLB file in this order. It writes no file. The Plan's pictures have
 /// kDefaultPlanSidePx along their longer side, and they, like the Map and the GLB file, hold the
 /// origin values of the Settlement. Work runs on `executor`, and the library logs to `logSink`.
 ///
-/// Returns the library's error when an export can't be made, and then writes none, and
-/// ErrorCode::FileWriteFailed with a message that names the option and the file when one can't be
-/// written.
-[[nodiscard]] Result<void> WriteExports(const ExportOptions& options, const Exports& exports,
-                                        const Settlement& settlement, Executor& executor,
-                                        LogSink& logSink);
+/// Returns the library's error when an export can't be made.
+[[nodiscard]] Result<std::vector<MadeExport>> MakeExports(const ExportOptions& options,
+                                                          const Exports& exports,
+                                                          const Settlement& settlement,
+                                                          Executor& executor, LogSink& logSink);
+
+/// Writes each of `exports` to its file, in their order. Returns ErrorCode::FileWriteFailed for the
+/// first that can't be written, with a message that names its option and its file. Those before it
+/// stay.
+[[nodiscard]] Result<void> WriteExports(std::span<const MadeExport> exports);
 
 } // namespace CityGrammar::Cli
