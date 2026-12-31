@@ -155,6 +155,10 @@ inline constexpr double kStreetSideWidthM = 0.8;
 inline constexpr double kDashM = 3.0;
 inline constexpr double kDashGapM = 2.0;
 
+/// How far inside the embankment the middle of an edge of a Passage has to lie to be drawn as a
+/// side of its street, in metres: an edge along the edge of the embankment isn't one.
+inline constexpr double kStreetSideWithinEmbankmentM = 1.0;
+
 /// A line of a Plan, in metres.
 using PlanLine = std::vector<Point>;
 

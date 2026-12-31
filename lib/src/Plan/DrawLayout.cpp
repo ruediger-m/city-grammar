@@ -129,7 +129,7 @@ Extent ExtentOf(const Layout& layout, const std::optional<Rings>& streetLand) no
     return extent;
 }
 
-// The rectangle `ring` stands for, in metres, less `insetM` on every side.
+// A rectangle, in metres.
 struct Box {
     double mWest = 0.0;
     double mSouth = 0.0;
@@ -137,6 +137,8 @@ struct Box {
     double mNorth = 0.0;
 };
 
+// The rectangle `ring` stands for, less `insetM` on every side: a ring of Extent::AreaRing, whose
+// first corner is the south-west one and whose third the north-east one.
 Box BoxOf(const Ring& ring, double insetM) noexcept {
     return {.mWest = GuToMetres(ring[0].mEast) + insetM,
             .mSouth = GuToMetres(ring[0].mNorth) + insetM,
@@ -213,8 +215,8 @@ PlanLine Beside(std::span<const GridPoint> line, double byM) {
         const Point b = ToPoint(line[i + 1]);
         const double east = b.mEast - a.mEast;
         const double north = b.mNorth - a.mNorth;
-        const double length = std::sqrt((east * east) + (north * north));
-        normals.push_back({.mEast = -north / length, .mNorth = east / length});
+        const double lengthM = std::sqrt((east * east) + (north * north));
+        normals.push_back({.mEast = -north / lengthM, .mNorth = east / lengthM});
     }
     PlanLine beside;
     for (std::size_t i = 0; i < line.size(); ++i) {
@@ -312,7 +314,8 @@ std::optional<LinesOnPlan> LinesWithin(const Layout& layout, const Rings& street
         // its middle lies well inside it: one along the edge of the visible railway doesn't.
         const std::optional<Rings> inner =
             look.mEmbankment
-                ? OffsetRings(visible.value_or(Rings{}), -MetresToGu(1.0), OffsetJoin::Mitre)
+                ? OffsetRings(visible.value_or(Rings{}), -MetresToGu(kStreetSideWithinEmbankmentM),
+                              OffsetJoin::Mitre)
                 : std::optional<Rings>(Rings{});
         failed = failed || !inner.has_value();
         const Box dashBox = BoxOf(areaRing, kStreetSideWidthM / 2.0);
@@ -348,6 +351,18 @@ std::optional<LinesOnPlan> LinesWithin(const Layout& layout, const Rings& street
         return std::nullopt;
     }
     return lines;
+}
+
+// What a Plan shows of the river and the railway of `layout`, cut off at the area DrawLayout shows,
+// with `streetLand` the land of its streets: std::nullopt without streets, and when StreetLandOf
+// failed. In the second case this is std::nullopt too, because the area isn't known then.
+std::optional<LinesOnPlan> LinesOnPlanWith(const Layout& layout,
+                                           const std::optional<Rings>& streetLand) {
+    if (!streetLand.has_value() && HasStreetLand(layout)) {
+        return std::nullopt;
+    }
+    return LinesWithin(layout, streetLand.value_or(Rings{}),
+                       ExtentOf(layout, streetLand).AreaRing());
 }
 
 // Whether `layout` has anything of the river and the railway to draw.
@@ -440,14 +455,8 @@ std::optional<LinesOnPlan> LinesOnPlanOf(const Layout& layout) noexcept {
     if (!HasLines(layout)) {
         return LinesOnPlan{};
     }
-    std::optional<Rings> streetLand = Rings{};
-    if (HasStreetLand(layout)) {
-        streetLand = StreetLandOf(layout);
-        if (!streetLand.has_value()) {
-            return std::nullopt;
-        }
-    }
-    return LinesWithin(layout, *streetLand, ExtentOf(layout, streetLand).AreaRing());
+    return LinesOnPlanWith(layout,
+                           HasStreetLand(layout) ? StreetLandOf(layout) : std::optional<Rings>());
 }
 
 std::vector<EraColours> EraColoursOfDistricts(const Layout& layout) {
@@ -594,11 +603,7 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
             builder.AddArea(PlanLayer::WaterAndRailway, kColoured.mWater, water);
         }
         if (HasLines(layout)) {
-            const std::optional<LinesOnPlan> lines =
-                streetLand || !HasStreetLand(layout)
-                    ? LinesWithin(layout, streetLand.value_or(Rings{}),
-                                  ExtentOf(layout, streetLand).AreaRing())
-                    : std::nullopt;
+            const std::optional<LinesOnPlan> lines = LinesOnPlanWith(layout, streetLand);
             if (lines.has_value()) {
                 AddLines(builder, *lines);
             } else {
