@@ -49,6 +49,14 @@ name: Agent — Review A Pull Request
 #   agent wrote until then. The comment says so, the draft verdict goes to the
 #   log, and the PR stays a draft with the `agent:blocked` label.
 #
+# WHEN THE TIME RUNS OUT
+#   As in agent-implement.yml: the agent has AGENT_MINUTES, which end well
+#   before the job does. The steps after it save its fixes, also those it had
+#   not committed yet, and push them to `<pr branch>-<run id>`. The PR's own
+#   branch stays as it is, and no second PR is opened. The comment on the PR
+#   names the branch. The same happens when the run breaks in another way, or
+#   somebody cancels it, before its fixes are pushed.
+#
 # WHAT IT NEEDS
 #   secrets.CLAUDE_CODE_OAUTH_TOKEN — the agent's auth token.
 #   secrets.FACTORY_PAT — the factory's one token. Only the steps that call
@@ -93,14 +101,18 @@ jobs:
   review:
     if: github.event.label.name == 'agent:review'
     runs-on: ubuntu-26.04
-    # As in agent-implement.yml: every commit of a fix takes about 10, as its hook runs every check.
-    timeout-minutes: 120
+    # AGENT_MINUTES, up to 25 for setting up, and the rest for the steps after the agent.
+    timeout-minutes: 240
 
     env:
+      # How long the agent may work. As in agent-implement.yml, every commit of a fix takes 10 to 15
+      # of them. By the end of 2026 the longest review that got done took 93, and one was cut off at
+      # 100.
+      AGENT_MINUTES: 180
       GH_REPO: ${{ github.repository }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
       BRANCH: ${{ github.event.pull_request.head.ref }}
-      # Where the fixes go if the push to BRANCH is rejected. New every run.
+      # Where the fixes go if the push to BRANCH is rejected, or the run breaks. New every run.
       FALLBACK_BRANCH: ${{ github.event.pull_request.head.ref }}-${{ github.run_id }}
       BASE_REF: ${{ github.event.pull_request.base.ref }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -186,10 +198,24 @@ jobs:
           fi
 
       - name: Review the pull request
+        id: agent
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           OUTPUT_DIR: ${{ runner.temp }}
-        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/review/review.ts
+        # The limit is the command's own, and not `timeout-minutes`, so that the later steps know
+        # that the time ran out. The mark in the environment is how "Save the agent's work" finds
+        # what the agent started.
+        run: |
+          start=$SECONDS
+          code=0
+          FACTORY_AGENT=1 timeout --kill-after=1m "${AGENT_MINUTES}m" \
+            .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/review/review.ts || code=$?
+          if [ $((SECONDS - start)) -ge $((AGENT_MINUTES * 60)) ]; then
+            echo "timed_out=true" >> "$GITHUB_OUTPUT"
+            echo "::error::The agent ran out of time: it has $AGENT_MINUTES minutes."
+            exit 1
+          fi
+          exit "$code"
 
       - name: Return to the branch
         # The agent may have gone back to an older commit and stayed there, so that HEAD no
@@ -236,6 +262,75 @@ jobs:
           push_to "$FALLBACK_BRANCH"
           echo "fallback=true" >> "$GITHUB_OUTPUT"
 
+      - name: Save the agent's work
+        # Runs when the time ran out, and whenever else the run broke with work that is not pushed.
+        # `cancelled()` covers the job's own limit and a run that somebody cancels. It holds no
+        # token, because git can run filters that the agent set up. Nothing here runs a hook.
+        id: save
+        if: (failure() || cancelled()) && steps.agent.outcome != 'skipped' && steps.push.outcome != 'success'
+        env:
+          BASE: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # The agent's commit hook, or a build, can still be running and change files.
+          for _ in 1 2 3 4 5; do
+            mapfile -t left < <(grep -lz '^FACTORY_AGENT=1$' /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3)
+            [ "${#left[@]}" -gt 0 ] || break
+            kill -KILL "${left[@]}" 2>/dev/null || true
+            sleep 1
+          done
+
+          git() { command git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+          head=$(git rev-parse HEAD)
+          branch=$(git rev-parse --verify --quiet "refs/heads/$BRANCH" || echo "$head")
+
+          # An index of its own: a commit that was cut off leaves the real one locked. It starts
+          # from HEAD, so a file that .gitignore leaves out stays out even if the agent staged it.
+          export GIT_INDEX_FILE="$RUNNER_TEMP/save-index"
+          rm -f "$GIT_INDEX_FILE"
+          git read-tree HEAD
+          git add --all --ignore-errors || echo "::warning::Some files could not be saved."
+          tree=$(git write-tree)
+
+          # The agent may stand on an older commit, or beside the branch. Keep both.
+          parents=(-p "$head")
+          git merge-base --is-ancestor "$branch" "$head" || parents+=(-p "$branch")
+          if [ "$tree" != "$(git rev-parse 'HEAD^{tree}')" ]; then
+            commit=$(git commit-tree "$tree" "${parents[@]}" \
+              -m "Unchecked: what the agent had not committed when its run ended" \
+              -m "Saved by $RUN_URL. The commit hook did not run on it.")
+            echo "unchecked=true" >> "$GITHUB_OUTPUT"
+            git diff --stat HEAD "$commit"
+          elif git merge-base --is-ancestor "$branch" "$head"; then
+            commit=$head
+          elif git merge-base --is-ancestor "$head" "$branch"; then
+            commit=$branch
+          else
+            commit=$(git commit-tree "$tree" "${parents[@]}" \
+              -m "Keep the commits beside the branch, too" -m "Saved by $RUN_URL.")
+          fi
+
+          if [ "$commit" = "$BASE" ]; then
+            echo "The agent changed nothing, so there is nothing to save."
+            exit 0
+          fi
+          git log --oneline "$BASE..$commit"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Push the saved work
+        id: saved
+        if: (failure() || cancelled()) && steps.save.outputs.commit != ''
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          COMMIT: ${{ steps.save.outputs.commit }}
+        run: |
+          set -euo pipefail
+          # As in the step "Push the review's fixes": the token is for this one command, and hooks are off.
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c core.hooksPath=/dev/null \
+            -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push "https://github.com/${GH_REPO}.git" "$COMMIT:refs/heads/${FALLBACK_BRANCH}"
+
       - name: Open a pull request for the rejected push
         id: fallback
         if: steps.push.outputs.fallback == 'true'
@@ -269,6 +364,11 @@ jobs:
           PUSH_OUTCOME: ${{ steps.push.outcome }}
           FALLBACK: ${{ steps.push.outputs.fallback }}
           FALLBACK_URL: ${{ steps.fallback.outputs.url }}
+          TIMED_OUT: ${{ steps.agent.outputs.timed_out }}
+          # Empty when there was nothing to save.
+          SAVED_COMMIT: ${{ steps.save.outputs.commit }}
+          SAVED: ${{ steps.saved.outcome }}
+          UNCHECKED: ${{ steps.save.outputs.unchecked }}
         run: |
           set -euo pipefail
           if [ "$PUSH_OUTCOME" != "success" ]; then
@@ -278,10 +378,27 @@ jobs:
               echo "::endgroup::"
             fi
             {
-              echo "## The review run broke"
+              if [ "$TIMED_OUT" = "true" ]; then
+                echo "## The review ran out of time"
+                echo ""
+                echo "It was stopped after ${AGENT_MINUTES} minutes, so this pull request has **no verdict**. [Logs](${RUN_URL})."
+              else
+                echo "## The review run broke"
+                echo ""
+                echo "This pull request has **no verdict**. The [logs](${RUN_URL}) say what went wrong."
+              fi
               echo ""
-              echo "This pull request has **no verdict**, and none of the run's fixes were pushed."
-              echo "Add \`agent:review\` again to retry. The [logs](${RUN_URL}) say what went wrong."
+              if [ "$SAVED" = "success" ]; then
+                echo "The run's fixes so far are on the branch \`$FALLBACK_BRANCH\`, and not on this pull request."
+                if [ "$UNCHECKED" = "true" ]; then
+                  echo "The last commit there is what the agent had not committed yet, so it has not passed the checks."
+                fi
+                echo "To keep them, look through them and merge that branch into \`$BRANCH\`. Then add \`agent:review\` again. To do without them, only add the label."
+              elif [ -n "$SAVED_COMMIT" ]; then
+                echo "The run's fixes could not be pushed and are lost. Add \`agent:review\` again to retry."
+              else
+                echo "The run left no fixes. Add \`agent:review\` again to retry."
+              fi
             } > /tmp/review-broken.md
             gh pr comment "$PR_NUMBER" --body-file /tmp/review-broken.md
             exit 0
@@ -347,8 +464,9 @@ jobs:
 
       - name: Mark blocked on failure or a rejected push
         # A rejected push is blocked too: the fixes are on another branch, and
-        # a person has to choose between the two PRs.
-        if: failure() || steps.push.outputs.fallback == 'true'
+        # a person has to choose between the two PRs. `cancelled()` covers the
+        # job's own time limit.
+        if: failure() || cancelled() || steps.push.outputs.fallback == 'true'
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: gh pr edit "$PR_NUMBER" --add-label "agent:blocked" || true

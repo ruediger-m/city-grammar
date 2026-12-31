@@ -29,6 +29,16 @@ name: Agent — Implement A Ticket
 #   is there to reject the push and no run's work is lost. Two runs on one
 #   ticket means two pull requests; close the one you do not want.
 #
+# WHEN THE TIME RUNS OUT
+#   The agent has AGENT_MINUTES, which end well before the job does. So the
+#   steps after it still run: they commit what the agent had not committed yet,
+#   without the hook, and push everything to the run's branch. No pull request
+#   comes of it, because that work has not passed the checks. The ticket gets
+#   `agent:blocked`, and its comment names the branch and says how to go on
+#   from it. The same happens when the run breaks in another way, or somebody
+#   cancels it, before its commits are pushed. What the agent put into
+#   `git stash` is not saved.
+#
 #   The agent itself is a Sandcastle script:
 #   .sandcastle/agent-workflows/implement/implement.ts, with its prompt next
 #   to it in prompt.md.
@@ -102,10 +112,15 @@ jobs:
     # Every other label on every other issue stops here, for free.
     if: github.event.label.name == 'agent:implement'
     runs-on: ubuntu-26.04
-    # Setting up takes about 10 of them, and every commit another 10, as its hook runs every check.
-    timeout-minutes: 150
+    # AGENT_MINUTES, up to 25 for setting up, and the rest for the steps after the agent. GitHub
+    # allows 360 at most.
+    timeout-minutes: 300
 
     env:
+      # How long the agent may work. Every commit takes 10 to 15 of them, as its hook runs every
+      # check. By the end of 2026 the longest ticket that got done took 112, and one was cut off at
+      # 128.
+      AGENT_MINUTES: 240
       GH_REPO: ${{ github.repository }}
       ISSUE_NUMBER: ${{ github.event.issue.number }}
       # The run id makes the branch new on every run. See WHAT IT DOES.
@@ -185,9 +200,23 @@ jobs:
           cat /tmp/ticket.md
 
       - name: Build the ticket
+        id: agent
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/implement/implement.ts
+        # The limit is the command's own, and not `timeout-minutes`, so that the later steps know
+        # that the time ran out. The mark in the environment is how "Save the agent's work" finds
+        # what the agent started.
+        run: |
+          start=$SECONDS
+          code=0
+          FACTORY_AGENT=1 timeout --kill-after=1m "${AGENT_MINUTES}m" \
+            .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/implement/implement.ts || code=$?
+          if [ $((SECONDS - start)) -ge $((AGENT_MINUTES * 60)) ]; then
+            echo "timed_out=true" >> "$GITHUB_OUTPUT"
+            echo "::error::The agent ran out of time: it has $AGENT_MINUTES minutes."
+            exit 1
+          fi
+          exit "$code"
 
       - name: Check the agent committed
         # The agent owns the commits now, so this step owns the question of
@@ -217,6 +246,7 @@ jobs:
           git log --oneline "$BASE..HEAD"
 
       - name: Push
+        id: push
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
@@ -227,6 +257,75 @@ jobs:
           git -c core.hooksPath=/dev/null \
             -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
             push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/${BRANCH}"
+
+      - name: Save the agent's work
+        # Runs when the time ran out, and whenever else the run broke with work that is not pushed.
+        # `cancelled()` covers the job's own limit and a run that somebody cancels. It holds no
+        # token, because git can run filters that the agent set up. Nothing here runs a hook.
+        id: save
+        if: (failure() || cancelled()) && steps.agent.outcome != 'skipped' && steps.push.outcome != 'success'
+        env:
+          BASE: ${{ steps.branch.outputs.base }}
+        run: |
+          set -euo pipefail
+          # The agent's commit hook, or a build, can still be running and change files.
+          for _ in 1 2 3 4 5; do
+            mapfile -t left < <(grep -lz '^FACTORY_AGENT=1$' /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3)
+            [ "${#left[@]}" -gt 0 ] || break
+            kill -KILL "${left[@]}" 2>/dev/null || true
+            sleep 1
+          done
+
+          git() { command git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+          head=$(git rev-parse HEAD)
+          branch=$(git rev-parse --verify --quiet "refs/heads/$BRANCH" || echo "$head")
+
+          # An index of its own: a commit that was cut off leaves the real one locked. It starts
+          # from HEAD, so a file that .gitignore leaves out stays out even if the agent staged it.
+          export GIT_INDEX_FILE="$RUNNER_TEMP/save-index"
+          rm -f "$GIT_INDEX_FILE"
+          git read-tree HEAD
+          git add --all --ignore-errors || echo "::warning::Some files could not be saved."
+          tree=$(git write-tree)
+
+          # The agent may stand on an older commit, or beside the branch. Keep both.
+          parents=(-p "$head")
+          git merge-base --is-ancestor "$branch" "$head" || parents+=(-p "$branch")
+          if [ "$tree" != "$(git rev-parse 'HEAD^{tree}')" ]; then
+            commit=$(git commit-tree "$tree" "${parents[@]}" \
+              -m "Unchecked: what the agent had not committed when its run ended" \
+              -m "Saved by $RUN_URL. The commit hook did not run on it.")
+            echo "unchecked=true" >> "$GITHUB_OUTPUT"
+            git diff --stat HEAD "$commit"
+          elif git merge-base --is-ancestor "$branch" "$head"; then
+            commit=$head
+          elif git merge-base --is-ancestor "$head" "$branch"; then
+            commit=$branch
+          else
+            commit=$(git commit-tree "$tree" "${parents[@]}" \
+              -m "Keep the commits beside the branch, too" -m "Saved by $RUN_URL.")
+          fi
+
+          if [ "$commit" = "$BASE" ]; then
+            echo "The agent changed nothing, so there is nothing to save."
+            exit 0
+          fi
+          git log --oneline "$BASE..$commit"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Push the saved work
+        id: saved
+        if: (failure() || cancelled()) && steps.save.outputs.commit != ''
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          COMMIT: ${{ steps.save.outputs.commit }}
+        run: |
+          set -euo pipefail
+          # As in the step "Push": the token is for this one command, and hooks are off.
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c core.hooksPath=/dev/null \
+            -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push "https://github.com/${GH_REPO}.git" "$COMMIT:refs/heads/${BRANCH}"
 
       - name: Open the draft pull request
         id: pr
@@ -319,7 +418,8 @@ jobs:
           esac
 
       - name: Mark blocked on failure
-        if: failure()
+        # `cancelled()` covers the job's own time limit.
+        if: failure() || cancelled()
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: gh issue edit "$ISSUE_NUMBER" --add-label "agent:blocked" || true
@@ -333,26 +433,40 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           # Empty when the run did not get as far as asking.
           MERGEABLE: ${{ steps.mergeable.outputs.state }}
+          HANDOFF: ${{ steps.handoff.outcome }}
+          TIMED_OUT: ${{ steps.agent.outputs.timed_out }}
+          # Empty when there was nothing to save.
+          SAVED_COMMIT: ${{ steps.save.outputs.commit }}
+          SAVED: ${{ steps.saved.outcome }}
+          UNCHECKED: ${{ steps.save.outputs.unchecked }}
         run: |
+          result="**${JOB_STATUS}**"
+          [ "$TIMED_OUT" = "true" ] && result="**ran out of time** after ${AGENT_MINUTES} minutes"
           where=""
           [ -n "$PR_URL" ] && where=" Pull request: ${PR_URL}, from \`${BRANCH}\`."
           retry=""
-          if [ "$JOB_STATUS" = "failure" ]; then
+          if [ "$JOB_STATUS" != "success" ]; then
             if [ "$MERGEABLE" = "CONFLICTING" ]; then
               retry=" The pull request conflicts with \`${DEFAULT_BRANCH}\`, so no review started. Resolve the conflict on its branch, then take \`agent:review\` off the pull request and put it back on."
-            elif [ -n "$MERGEABLE" ]; then
+            elif [ -n "$MERGEABLE" ] || [ "$HANDOFF" = "success" ]; then
               retry=" GitHub did not say whether the pull request conflicts with \`${DEFAULT_BRANCH}\`. If it does, no review started: resolve the conflict on its branch, then take \`agent:review\` off the pull request and put it back on."
             elif [ -n "$PR_URL" ]; then
               # The pull request exists. Only the hand-off failed, so a new
               # implement run would build a second pull request.
               retry=" The pull request was not handed to the reviewer. Add \`agent:review\` to it to have it reviewed."
+            elif [ "$SAVED" = "success" ]; then
+              where=" Its work so far is on the branch \`${BRANCH}\`, without a pull request."
+              [ "$UNCHECKED" = "true" ] && where+=" The last commit there is what the agent had not committed yet, so it has not passed the checks."
+              retry=" To go on from that work, comment here \"Go on from the branch ${BRANCH}\", then add \`agent:implement\` again. To start over, only add the label."
+            elif [ -n "$SAVED_COMMIT" ]; then
+              retry=" Its work could not be pushed and is lost. Re-add \`agent:implement\` to retry."
             else
               retry=" Re-add \`agent:implement\` to retry."
             fi
           fi
           # Tagged, so the next run on this ticket leaves it out of the ticket.
           gh issue comment "$ISSUE_NUMBER" --body \
-            "Implementer run **${JOB_STATUS}** — [logs](${RUN_URL}).${where}${retry} <!-- factory:status -->"
+            "Implementer run ${result} — [logs](${RUN_URL}).${where}${retry} <!-- factory:status -->"
 
       - name: Always remove in-progress
         if: always()
