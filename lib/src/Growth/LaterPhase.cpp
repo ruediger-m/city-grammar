@@ -1007,7 +1007,7 @@ private:
             }
             for (const Rings& piece : *pieces) {
                 const std::optional<Rings> shrunk =
-                    OffsetRings(piece, -MetresToGu(kThinGreenShrinkM), OffsetJoin::Mitre);
+                    OffsetRings(piece, -MetresToGu(kThinPieceShrinkM), OffsetJoin::Mitre);
                 if (!shrunk.has_value()) {
                     return false;
                 }

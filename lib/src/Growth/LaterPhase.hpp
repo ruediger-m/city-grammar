@@ -48,11 +48,6 @@ inline constexpr double kPlannedReach = 0.95;
 /// with a new street of its own along that edge.
 inline constexpr double kShortOfOlderM = 1.0;
 
-/// How much land a Block of the green that GrowLaterPhase lays out needs at least, in metres:
-/// one of which nothing is left after shrinking it by this is left out, as AddBlocks leaves out a
-/// piece too thin to use.
-inline constexpr double kThinGreenShrinkM = 1.0;
-
 /// Estimates the Main Buildings of Phase `phase` of `layout`, into which Growth has just written
 /// the Phase: it may add Blocks and Amenities to `layout`, a copy. GrowLaterPhase calls it for each
 /// try. It runs any batch of its own on `executor`, and logs to `logSink`.
@@ -133,7 +128,7 @@ struct LaterPhaseChoice {
 ///   older streets led on to the border streets end at the border streets.
 /// - The green that FillLand leaves (FilledLand::mGreen), without the land of the streets, as
 ///   Blocks of the Amenity green of their Districts, each covered by open land of the kind green,
-///   but for pieces too thin to keep (kThinGreenShrinkM).
+///   but for pieces too thin to use (kThinPieceShrinkM).
 /// AddBlocks then makes Blocks of the rest of the new Districts.
 ///
 /// Returns what it chose, or ErrorCode::OutOfRange, and changes nothing: when a kind has another
