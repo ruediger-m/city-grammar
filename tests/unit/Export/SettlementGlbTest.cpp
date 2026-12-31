@@ -1,5 +1,6 @@
 #include "Export/SettlementGlb.hpp"
 
+#include "Export/Glb.hpp"
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
 #include "Objects/GroundObjects.hpp"
@@ -10,6 +11,8 @@
 #include "fakes/FakeExecutors.hpp"
 #include "unit/Export/GlbChecks.hpp"
 #include "unit/Export/Json.hpp"
+#include "unit/Growth/LinesVillages.hpp"
+#include "unit/Objects/LinesLayouts.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Export.hpp>
@@ -586,6 +589,90 @@ TEST(SettlementScene, GivesADistrictWithoutBuildingsItsObject) {
             std::format("{}_district_{:02}", NamePart(layout.mDistricts[i].mDistrictKind), i + 1));
     }
     EXPECT_EQ(districts, expected);
+}
+
+// The GLB file of `layout` without its buildings, or no bytes when it can't be made.
+Bytes FileWithoutBuildings(const Layout& layout) {
+    const CityGrammar::Detail::GroundObjects ground =
+        CityGrammar::Detail::MakeGroundObjects(layout, &Pool(), nullptr);
+    Result<Bytes> bytes = CityGrammar::Detail::EncodeGlb(
+        CityGrammar::Detail::SettlementScene(layout, {}, ground, {}));
+    EXPECT_TRUE(bytes.has_value()) << (bytes.has_value() ? "" : bytes.error().mMessage);
+    return bytes.has_value() ? std::move(bytes).value() : Bytes{};
+}
+
+// The names of the materials that the object called `name` uses, or nothing when it isn't in the
+// file or has no mesh.
+std::optional<std::set<std::string>> MaterialsOf(const Json::Value& json, const std::string& name) {
+    const std::map<std::string, const Json::Value*> nodes = NodesByName(json);
+    const auto node = nodes.find(name);
+    if (node == nodes.end()) {
+        return std::nullopt;
+    }
+    const std::vector<Json::Value>& meshes = GlbChecks::ListOf(json, "meshes");
+    const std::vector<Json::Value>& materials = GlbChecks::ListOf(json, "materials");
+    const std::optional<std::uint64_t> mesh = GlbChecks::WholeOf(node->second->Find("mesh"));
+    if (!mesh.has_value() || *mesh >= meshes.size()) {
+        return std::nullopt;
+    }
+    EXPECT_EQ(TextOf(meshes[*mesh].Find("name")), name);
+    std::set<std::string> names;
+    for (const Json::Value& primitive : GlbChecks::ListOf(meshes[*mesh], "primitives")) {
+        const std::optional<std::uint64_t> material =
+            GlbChecks::WholeOf(primitive.Find("material"));
+        if (material.has_value() && *material < materials.size()) {
+            names.insert(TextOf(materials[*material].Find("name")));
+        }
+    }
+    return names;
+}
+
+TEST(SettlementScene, GivesTheRiverAndTheRailwayAnObjectEach) {
+    using Names = std::set<std::string>;
+    for (const std::string_view rank : {LinesLayouts::kVillage, LinesLayouts::kBigCity}) {
+        SCOPED_TRACE(rank);
+        const std::optional<Layout> layout = LinesVillages::VillageWithLines(rank);
+        ASSERT_TRUE(layout.has_value());
+        // JsonOf runs the library's own check on the file.
+        const Json::Value json = JsonOf(FileWithoutBuildings(*layout));
+        EXPECT_EQ(MaterialsOf(json, "river_01"),
+                  (Names{"water_colour", "park_colour", "concrete_colour", "street_colour"}));
+        EXPECT_EQ(MaterialsOf(json, "railway_01"),
+                  rank == LinesLayouts::kVillage ? (Names{"gravel_colour", "dark_frame_colour"})
+                                                 : (Names{"park_colour", "gravel_colour",
+                                                          "dark_frame_colour", "concrete_colour"}));
+        // Beside the ground, below the Settlement.
+        std::vector<std::string> below;
+        for (const Json::Value& child :
+             GlbChecks::ListOf(*NodesByName(json).at("settlement_01"), "children")) {
+            const std::optional<std::uint64_t> index = GlbChecks::WholeOf(&child);
+            ASSERT_TRUE(index.has_value());
+            below.push_back(TextOf(GlbChecks::ListOf(json, "nodes").at(*index).Find("name")));
+        }
+        for (const std::string_view name : {"ground_01", "river_01", "railway_01"}) {
+            EXPECT_EQ(std::ranges::count(below, name), 1) << name;
+            EXPECT_FALSE(IsSpecialToGodot(name)) << name;
+        }
+    }
+}
+
+TEST(SettlementScene, HasTheObjectOfALineOnlyWhenTheLayoutHasTheLine) {
+    for (const bool river : {false, true}) {
+        for (const bool railway : {false, true}) {
+            Layout layout = LinesLayouts::RailwayOverRiver(LinesLayouts::kVillage, 40.0);
+            if (!river) {
+                layout.mRiver = std::nullopt;
+            }
+            if (!railway) {
+                layout.mRailway = std::nullopt;
+            }
+            const Json::Value json = JsonOf(FileWithoutBuildings(layout));
+            EXPECT_EQ(MaterialsOf(json, "river_01").has_value(), river);
+            EXPECT_EQ(MaterialsOf(json, "railway_01").has_value(), railway);
+            EXPECT_EQ(NodesByName(json).contains("river_01"), river);
+            EXPECT_EQ(NodesByName(json).contains("railway_01"), railway);
+        }
+    }
 }
 
 TEST(MakeGlb, SaysWhenTheRuleFileIsNotTheOneThatShips) {

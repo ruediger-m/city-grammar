@@ -14,9 +14,9 @@
 #include <span>
 #include <vector>
 
-// Everything of a finished Layout that isn't a building, in 3D: the ground, the walls on open land
-// and the trees. It is a part of the 3D buildings (#95), pulled forward so that whole Settlements
-// can be looked at early, and stays private until that spec makes it public.
+// Everything of a finished Layout that isn't a building, in 3D: the ground, the river, the railway,
+// the walls on open land and the trees. It is a part of the 3D buildings (#95), pulled forward so
+// that whole Settlements can be looked at early, and stays private until that spec makes it public.
 
 namespace CityGrammar::Detail {
 
@@ -65,6 +65,10 @@ struct GroundObjects {
     GridPoint mZero = {};
     /// The ground: one part for each colour that it has, in the order of Colours().
     FacadeMesh mGround = {};
+    /// The river with the bridges of streets, and the railway with its bridges, as
+    /// LinesObjects::mRiver and mRailway. Each is empty when the Layout doesn't have that line.
+    FacadeMesh mRiver = {};
+    FacadeMesh mRailway = {};
     /// The walls on open land, in the colour `plinth`.
     FacadeMesh mWalls = {};
     /// The two tree models, in the order of TreeModel, for a crown radius of 1 m on the ground at
@@ -106,13 +110,19 @@ struct GroundObjects {
 /// - at kFootpathsUpM, `path`: all footpaths, each widened by its half width with mitred joins
 ///   and flat ends, joined, each piece by itself.
 ///
+/// A Layout with a river or a railway has them as MakeLinesObjects makes them, within the fields.
+/// Then nothing of the ground lies over the river's cut, and three more flat areas lie at
+/// kDistrictsUpM, which the Districts leave out: the Bank beside the cut, `park` for a green strip
+/// and `square` for a quay, and the railway's land, `land`.
+///
 /// The walls are MakeWallMesh's of Layout::mWalls. Each tree is placed with its crown radius as
 /// its size, so all of them share the two models of MakeTreeMesh.
 ///
 /// One task for each flat area, through RunTasks on `executor`, so the number of threads changes
 /// nothing. An area that MakeFlatAreaMesh can't mesh is left out, and once all are made one line
 /// in the log says how many those were; none when there were none. When Clipper2 fails, which on
-/// the grid is our bug, the streets or the footpaths are left out and an error says so. An empty
+/// the grid is our bug, the streets, the footpaths, or the river and the railway are left out and
+/// an error says so. An empty
 /// Layout gives no ground, no walls and no trees. Preconditions: every point of the Layout lies
 /// within kFlatAreaReachGu of its Centre, east and north, with the fields; and it must not be
 /// called from inside a task of `executor`.

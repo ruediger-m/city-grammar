@@ -61,10 +61,11 @@ struct GlbOptions {
 /// of the rectangle round the Main Building's outline and turned so that its front faces the
 /// street. A building of a Lot with an Amenity has the Amenity's word instead, such as
 /// `church_00012`. The number counts all buildings of the Settlement, in the order of the Layout,
-/// from 1. Below the Settlement too: `ground_01`, `walls_01` for the walls on open land, and
-/// `trees_01`, which holds one object for each tree, such as `tree_00001`. The trees share at most
-/// two meshes. A name from a Rule File never comes last, and each character in it that isn't an
-/// ASCII letter, a digit or `_` becomes `_`, so that Godot reads no command from a name.
+/// from 1. Below the Settlement too: `ground_01`, `river_01` and `railway_01` with their bridges,
+/// each only in a Settlement that has one, `walls_01` for the walls on open land, and `trees_01`,
+/// which holds one object for each tree, such as `tree_00001`. The trees share at most two meshes.
+/// A name from a Rule File never comes last, and each character in it that isn't an ASCII letter, a
+/// digit or `_` becomes `_`, so that Godot reads no command from a name.
 ///
 /// Each material is named by its colour, such as `ochre_colour`, and only those that something
 /// uses are in the file. Each building has the extra values `Era`, `District Kind`, `Storeys` of

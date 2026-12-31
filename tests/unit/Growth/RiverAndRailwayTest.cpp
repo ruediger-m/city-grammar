@@ -6,21 +6,17 @@
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Predicates.hpp"
 #include "Growth/Directions.hpp"
-#include "Growth/Growth.hpp"
-#include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 #include "Layout/LayoutHash.hpp"
 #include "Layout/Passages.hpp"
 #include "Plan/DrawLayout.hpp"
 #include "Plan/Legend.hpp"
-#include "Rules/RuleFile.hpp"
 #include "Settlement/SettlementAccess.hpp"
-#include "unit/Rules/RuleFileChecks.hpp"
+#include "unit/Growth/LinesVillages.hpp"
 
 #include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
-#include <CityGrammar/RuleFiles.hpp>
 #include <CityGrammar/Settlement.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
 
@@ -58,7 +54,6 @@ using CityGrammar::Detail::CompassSide;
 using CityGrammar::Detail::CutByLines;
 using CityGrammar::Detail::Direction;
 using CityGrammar::Detail::GridPoint;
-using CityGrammar::Detail::GrowFirstPhase;
 using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::Hash;
 using CityGrammar::Detail::LandTouches;
@@ -73,17 +68,21 @@ using CityGrammar::Detail::PartBehind;
 using CityGrammar::Detail::Path;
 using CityGrammar::Detail::RailwayValues;
 using CityGrammar::Detail::RailwayWish;
-using CityGrammar::Detail::ResolvedPhase;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RiverAndRailway;
 using CityGrammar::Detail::RiverValues;
 using CityGrammar::Detail::RiverWish;
-using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::SegmentContact;
 using CityGrammar::Detail::StreamId;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
+using LinesVillages::BesideVillage;
+using LinesVillages::BuiltInTexts;
+using LinesVillages::FirstPhase;
+using LinesVillages::kPictureSeed;
+using LinesVillages::kPictureSide;
+using LinesVillages::SquareAround;
 
 namespace {
 
@@ -114,37 +113,6 @@ constexpr double kRailwayClearShare = 0.9;
 // The Borough's Centre that the tests keep the lines out of: a square of this half side.
 constexpr double kBoroughCentreHalfSideM = 200.0;
 
-// The land around the Centre of a first Phase that the lines keep out of, besides its Amenities.
-constexpr double kCentreHalfSideM = 30.0;
-
-const RuleFile& PreIndustrial() {
-    static const RuleFile file =
-        RuleFileChecks::ReadBuiltInOfEra("Pre-industrial").value_or(RuleFile{});
-    return file;
-}
-
-ResolvedPhase PhaseOf(std::string_view kind, std::int64_t mainBuildings, Rank rank) {
-    const RuleFile& file = PreIndustrial();
-    const auto found =
-        std::ranges::find(file.mDistrictKinds, kind, &CityGrammar::Detail::DistrictKind::mName);
-    EXPECT_NE(found, file.mDistrictKinds.end()) << kind;
-    return {.mEra = file.mEra,
-            .mRuleFile = 0,
-            .mDistrictKind = static_cast<std::size_t>(found - file.mDistrictKinds.begin()),
-            .mRank = rank,
-            .mMainBuildings = mainBuildings,
-            .mSettlementMainBuildings = mainBuildings};
-}
-
-// A square of `halfSideM` around `centre`, counter-clockwise.
-Ring SquareAround(const GridPoint& centre, double halfSideM) {
-    const std::int64_t half = MetresToGu(halfSideM);
-    return {{.mEast = centre.mEast - half, .mNorth = centre.mNorth - half},
-            {.mEast = centre.mEast + half, .mNorth = centre.mNorth - half},
-            {.mEast = centre.mEast + half, .mNorth = centre.mNorth + half},
-            {.mEast = centre.mEast - half, .mNorth = centre.mNorth + half}};
-}
-
 double AreaSquareM(std::span<const Ring> area) {
     return TwiceAreaToSquareMetres(TwiceSignedArea(area));
 }
@@ -155,53 +123,18 @@ Rings Join(std::span<const Ring> a, std::span<const Ring> b = {}) {
     return joined.value_or(Rings{});
 }
 
-// The outline, the Main Streets that leave and the land to keep out of of a first Phase.
-struct FirstPhase {
-    Layout mLayout = {};
-    Rings mOutline = {};
-    std::vector<Direction> mMainStreets = {};
-    Rings mKeepOut = {};
-};
-
-// What LinesInput takes from `layout`: the outline of its first District; the direction of the
-// last segment of each Main Street that ends outside it; and its Amenities and a square around
-// its Centre as the land to keep out of.
+// The first Phase of `layout`, as LinesVillages gives it.
 FirstPhase FirstPhaseOf(Layout layout) {
-    FirstPhase phase;
-    phase.mOutline = layout.mDistricts.front().mOutline;
-    for (const CityGrammar::Detail::Street& street : layout.mStreets) {
-        const Path& line = street.mCentreLine;
-        if (!street.mIsMainStreet ||
-            CityGrammar::Detail::Locate(phase.mOutline.front(), line.back()) !=
-                CityGrammar::Detail::RingSide::Outside) {
-            continue;
-        }
-        const GridPoint& from = line[line.size() - 2];
-        phase.mMainStreets.push_back(
-            Normalised(static_cast<double>(line.back().mEast - from.mEast),
-                       static_cast<double>(line.back().mNorth - from.mNorth)));
-    }
-    std::vector<Ring> keepOut{SquareAround(layout.mCentre, kCentreHalfSideM)};
-    for (const CityGrammar::Detail::Block& block : layout.mBlocks) {
-        if (block.mAmenity.has_value()) {
-            keepOut.insert(keepOut.end(), block.mArea.begin(), block.mArea.end());
-        }
-    }
-    phase.mKeepOut = Join(keepOut);
-    phase.mLayout = std::move(layout);
-    return phase;
+    std::optional<FirstPhase> phase = LinesVillages::FirstPhaseOf(std::move(layout));
+    EXPECT_TRUE(phase.has_value());
+    return std::move(phase).value_or(FirstPhase{});
 }
 
 // A first Phase grown by GrowFirstPhase.
 FirstPhase Grow(std::string_view kind, std::int64_t mainBuildings, Rank rank, std::uint64_t seed) {
-    Layout layout;
-    const Result<CityGrammar::Detail::GrowthChoice> choice =
-        GrowFirstPhase(layout, PhaseOf(kind, mainBuildings, rank), PreIndustrial(), seed);
-    EXPECT_TRUE(choice.has_value()) << kind << " " << seed;
-    if (!choice.has_value()) {
-        return {};
-    }
-    return FirstPhaseOf(std::move(layout));
+    std::optional<FirstPhase> phase = LinesVillages::Grow(kind, mainBuildings, rank, seed);
+    EXPECT_TRUE(phase.has_value()) << kind << " " << seed;
+    return std::move(phase).value_or(FirstPhase{});
 }
 
 // The Settlements the tests over many seeds lay the lines out for.
@@ -1121,15 +1054,6 @@ void WritePng(const CityGrammar::Plan& plan, const std::string& name) {
     EXPECT_TRUE(out.good());
 }
 
-// The texts of the built-in Rule Files.
-std::vector<std::string_view> BuiltInTexts() {
-    std::vector<std::string_view> texts;
-    for (const CityGrammar::BuiltInRuleFile& file : CityGrammar::BuiltInRuleFiles()) {
-        texts.push_back(file.mText);
-    }
-    return texts;
-}
-
 } // namespace
 
 // Pictures of the lines, their land and the parts behind them over a finished village and town,
@@ -1191,19 +1115,6 @@ constexpr std::array<double, 3> kTakenOverWidthsM = {8.0, 45.0, 100.0};
 // How many seeds the test of taking the lines over tries.
 constexpr std::uint64_t kTakenOverSeeds = 200;
 
-// The input for a river on `side` of `width` and a railway, beside the first Phase of `layout`,
-// which they keep out of.
-LinesInput BesideVillage(const FirstPhase& phase, std::uint64_t seed, CompassSide side,
-                         double widthM) {
-    return {.mSeed = seed,
-            .mCentre = phase.mLayout.mCentre,
-            .mRiver = RiverWish{.mSide = side, .mWidthM = widthM},
-            .mRailway = RailwayWish{},
-            .mFirstPhase = phase.mOutline,
-            .mMainStreets = phase.mMainStreets,
-            .mKeepOut = phase.mOutline};
-}
-
 // What the check of the lines in a Layout counted.
 struct TakenOver {
     std::size_t mLayouts = 0;
@@ -1255,35 +1166,17 @@ void TakeOverAndCheck(Layout& layout, const LinesInput& input, TakenOver& counts
 
 // The Layout of a finished village of `mainBuildings` and `seed`.
 Layout MadeVillage(std::int64_t mainBuildings, std::uint64_t seed) {
-    const CityGrammar::SettlementSettings settings{
-        .mSeed = seed,
-        .mPhases = {CityGrammar::PhaseSettings{.mEra = "Pre-industrial",
-                                               .mMainBuildings = mainBuildings,
-                                               .mDistrictKind = "village"}}};
-    const std::vector<std::string_view> texts = BuiltInTexts();
-    const Result<CityGrammar::Settlement> made =
-        CityGrammar::MakeSettlement(settings, texts, nullptr, nullptr);
+    std::optional<Layout> made = LinesVillages::MadeVillage(mainBuildings, seed);
     EXPECT_TRUE(made.has_value());
-    return made.has_value() ? CityGrammar::Detail::LayoutOf(*made) : Layout{};
+    return std::move(made).value_or(Layout{});
 }
-
-// The village of 150 that the pictures show, by its seed, and the side of its river: two of its
-// Main Streets cross the river, and one the railway.
-constexpr std::uint64_t kPictureSeed = 14;
-constexpr CompassSide kPictureSide = CompassSide::East;
 
 // The village of 150 of the pictures with its river and railway taken over, its last Phase of
 // `rank`.
 Layout VillageWithLines(std::string_view rank) {
-    FirstPhase phase = FirstPhaseOf(MadeVillage(150, kPictureSeed));
-    phase.mLayout.mPhases.back().mRank = std::string(rank);
-    const Result<RiverAndRailway> lines = LayRiverAndRailway(
-        BesideVillage(phase, kPictureSeed, kPictureSide, CityGrammar::Detail::kWaterWidthM));
-    EXPECT_TRUE(lines.has_value());
-    if (lines.has_value()) {
-        EXPECT_TRUE(CityGrammar::Detail::TakeOverLines(phase.mLayout, *lines));
-    }
-    return std::move(phase.mLayout);
+    std::optional<Layout> layout = LinesVillages::VillageWithLines(rank);
+    EXPECT_TRUE(layout.has_value());
+    return std::move(layout).value_or(Layout{});
 }
 
 // Whether `point` lies within `area`, less `insetM` on every side, to a micrometre.

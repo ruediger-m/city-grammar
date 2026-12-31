@@ -121,6 +121,8 @@ target_sources(
         src/Growth/StreetNet.hpp
         src/Growth/StreetsValues.cpp
         src/Growth/StreetsValues.hpp
+        src/Layout/Bank.cpp
+        src/Layout/Bank.hpp
         src/Layout/FootprintKinds.cpp
         src/Layout/FootprintKinds.hpp
         src/Layout/Layout.hpp
@@ -142,10 +144,16 @@ target_sources(
         src/Layout/WhatIsHere.hpp
         src/Lots/Lots.cpp
         src/Lots/Lots.hpp
+        src/Objects/AreaPieces.cpp
+        src/Objects/AreaPieces.hpp
         src/Objects/BuildingObjects.cpp
         src/Objects/BuildingObjects.hpp
+        src/Objects/CutSheet.cpp
+        src/Objects/CutSheet.hpp
         src/Objects/GroundObjects.cpp
         src/Objects/GroundObjects.hpp
+        src/Objects/LinesObjects.cpp
+        src/Objects/LinesObjects.hpp
         src/Placement/Amenities.cpp
         src/Placement/Amenities.hpp
         src/Placement/AmenityLand.cpp
