@@ -184,6 +184,8 @@ constexpr double kAheadM = 60.0;
 // it comes near a strip only as deep as about a quarter of a step.
 constexpr double kStripFromM = 40.0;
 constexpr double kStripToM = 52.0;
+// The Ways of StreetAndStreetAhead, which come before the lanes in the StreetNet.
+constexpr std::ptrdiff_t kStreets = 2;
 
 StreetNet StreetAndStreetAhead() {
     StreetNet net;
@@ -220,7 +222,7 @@ LaneArea NorthOfTheStreet(bool keepOut) {
 // How many lanes of `net` cross the strip, each counted once.
 std::size_t LanesAcrossTheStrip(const StreetNet& net) {
     std::size_t across = 0;
-    for (auto way = net.Ways().begin() + 2; way != net.Ways().end(); ++way) {
+    for (auto way = net.Ways().begin() + kStreets; way != net.Ways().end(); ++way) {
         const bool crosses = std::ranges::any_of(way->mLine, [](const GridPoint& point) {
             return point.mNorth > MetresToGu(kStripToM);
         });
