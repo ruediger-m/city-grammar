@@ -799,6 +799,33 @@ std::optional<Rings> AmenitiesLand(const Grown& grown, double byM) {
     return OffsetRings(*joined, MetresToGu(byM), OffsetJoin::Mitre);
 }
 
+// A LogSink that passes every record on to another sink, if there is one, and remembers whether
+// an error came by. Growth beside the river gives it to each round, to tell a round that found no
+// size from one where Clipper2 failed. Whether an error came by doesn't depend on the other sink,
+// so a Settlement stays the same with any sink or none.
+class ErrorWatch final : public LogSink {
+public:
+    explicit ErrorWatch(LogSink* passOn) noexcept : mPassOn(passOn) {}
+
+    [[nodiscard]] LogLevel HighestLevel() const noexcept override {
+        return mPassOn != nullptr ? std::max(mPassOn->HighestLevel(), LogLevel::Error)
+                                  : LogLevel::Error;
+    }
+
+    void Write(const LogRecord& record) noexcept override {
+        mSawError = mSawError || record.mLevel == LogLevel::Error;
+        if (mPassOn != nullptr && record.mLevel <= mPassOn->HighestLevel()) {
+            mPassOn->Write(record);
+        }
+    }
+
+    [[nodiscard]] bool SawError() const noexcept { return mSawError; }
+
+private:
+    LogSink* mPassOn = nullptr;
+    bool mSawError = false;
+};
+
 // One try of Growth beside the river, and what the river leaves of it.
 struct GrownBesideRiver {
     Grown mGrown = {};
@@ -821,10 +848,12 @@ Result<GrownBesideRiver> GrowBesideRiver(const GrowthValues& values, const First
         if (round > 0 && IsStopped(stop)) {
             break;
         }
-        Result<Grown> grown = GrowAt(WithTarget(values, targetM), seed, phaseIndex, logSink, stop);
+        ErrorWatch watch(logSink);
+        Result<Grown> grown = GrowAt(WithTarget(values, targetM), seed, phaseIndex, &watch, stop);
         if (!grown.has_value()) {
-            // A larger target than the first may find no size; then the best so far stays.
-            if (best.has_value()) {
+            // A larger target than the first may find no size; then the best so far stays. When
+            // Clipper2 failed instead, the round logged that Growth made nothing, and so it is.
+            if (best.has_value() && !watch.SawError()) {
                 break;
             }
             return Unexpected(std::move(grown).error());
