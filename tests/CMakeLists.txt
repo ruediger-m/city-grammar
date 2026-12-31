@@ -328,6 +328,8 @@ foreach(
     generate-save-open
     generate-open-mistakes
     generate-save-no-folder
+    generate-lines-not-yet
+    generate-bad-lines
     rules
     rules-unknown
     check-accepts

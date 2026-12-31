@@ -3,6 +3,7 @@
 #include "Blocks/Blocks.hpp"
 #include "Growth/Growth.hpp"
 #include "Growth/Phases.hpp"
+#include "Growth/RiverAndRailway.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LotsFacts.hpp"
 #include "Lots/Lots.hpp"
@@ -59,6 +60,25 @@ void CountMainBuildings(Layout& layout) {
     }
 }
 
+// The mistake of a river or a railway in `settings`: a value out of range, or else that Growth
+// can't build around them yet.
+Result<void> LinesNotYetMade(const SettlementSettings& settings) {
+    if (Result<void> checked = Detail::CheckLineSettings(settings.mRiver, settings.mRailway);
+        !checked.has_value()) {
+        return checked;
+    }
+    if (settings.mRiver.has_value() || settings.mRailway.has_value()) {
+        const bool river = settings.mRiver.has_value();
+        return Unexpected(Error{
+            .mCode = ErrorCode::OutOfRange,
+            .mMessage = std::format("The settings have a {}, but a Settlement with a river or a "
+                                    "railway can't be made yet",
+                                    river ? "river" : "railway"),
+            .mKeyPath = river ? "river" : "railway"});
+    }
+    return {};
+}
+
 // Whether `text` is the built-in Rule File of the Era `era`, byte for byte.
 bool IsBuiltIn(std::string_view era, std::string_view text) noexcept {
     return std::ranges::any_of(BuiltInRuleFiles(), [&](const BuiltInRuleFile& file) {
@@ -95,6 +115,9 @@ public:
                                         "made yet",
                                         phases.value().size()),
                 .mKeyPath = "phases"});
+        }
+        if (Result<void> lines = LinesNotYetMade(settings); !lines.has_value()) {
+            return Unexpected(std::move(lines).error());
         }
         const Detail::ResolvedPhase& phase = phases.value().front();
         const RuleFile& file = files.value()[phase.mRuleFile];

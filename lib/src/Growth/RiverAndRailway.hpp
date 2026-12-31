@@ -5,6 +5,7 @@
 #include "Layout/Layout.hpp"
 
 #include <CityGrammar/Result.hpp>
+#include <CityGrammar/SettlementSettings.hpp>
 
 #include <cstdint>
 #include <optional>
@@ -58,10 +59,8 @@ inline constexpr double kRailwayTurnStepCost = 0.02;
 inline constexpr double kMoveOutStepM = 5.0;
 inline constexpr double kMostMovedOutM = 4600.0;
 
-/// The distance from the Centre to the middle of a line, in metres: given, from kLeastDistanceM to
-/// kMostDistanceM, or the default.
-inline constexpr double kLeastDistanceM = 150.0;
-inline constexpr double kMostDistanceM = 1500.0;
+/// The distance from the Centre to the middle of a line, in metres, when none is given. A given one
+/// is from kLeastLineDistanceM to kMostLineDistanceM, in SettlementSettings.hpp.
 inline constexpr double kRiverDistanceWithoutPhaseM = 200.0;
 inline constexpr double kRiverDistanceInBoroughM = 280.0;
 inline constexpr double kRailwayDistanceM = 430.0;
@@ -71,10 +70,8 @@ inline constexpr double kRailwayDistanceInBoroughM = 330.0;
 /// of the first Phase, in its direction.
 inline constexpr double kRiverLandStartShare = 0.8;
 
-/// The width of the water, in metres: given, from kLeastWaterWidthM to kMostWaterWidthM, or the
-/// default.
-inline constexpr double kLeastWaterWidthM = 8.0;
-inline constexpr double kMostWaterWidthM = 100.0;
+/// The width of the water, in metres, when none is given. A given one is from kLeastWaterWidthM to
+/// kMostWaterWidthM, in SettlementSettings.hpp.
 inline constexpr double kWaterWidthM = 45.0;
 inline constexpr double kWaterWidthInBoroughM = 50.0;
 
@@ -95,30 +92,6 @@ enum class LineRoll : std::uint8_t {
     Bend,
 };
 
-/// A side of the Centre.
-enum class CompassSide : std::uint8_t {
-    North,
-    East,
-    South,
-    West,
-};
-
-/// What is given for the river: each value, or none to let Growth choose.
-struct RiverWish {
-    std::optional<CompassSide> mSide = std::nullopt;
-    /// From the Centre to the middle of the river, in metres.
-    std::optional<double> mDistanceM = std::nullopt;
-    /// The width of the water, in metres.
-    std::optional<double> mWidthM = std::nullopt;
-};
-
-/// What is given for the railway: each value, or none to let Growth choose.
-struct RailwayWish {
-    std::optional<CompassSide> mSide = std::nullopt;
-    /// From the Centre to the middle of the railway, in metres.
-    std::optional<double> mDistanceM = std::nullopt;
-};
-
 /// What the course of the river and the railway is worked out from.
 struct LinesInput {
     std::uint64_t mSeed = 0;
@@ -127,9 +100,9 @@ struct LinesInput {
     /// Whether the Settlement is a Borough.
     bool mBorough = false;
     /// The river, if there is one.
-    std::optional<RiverWish> mRiver = std::nullopt;
+    std::optional<RiverSettings> mRiver = std::nullopt;
     /// The railway, if there is one.
-    std::optional<RailwayWish> mRailway = std::nullopt;
+    std::optional<RailwaySettings> mRailway = std::nullopt;
     /// The outline of the first Phase; empty for a Settlement that doesn't start in the
     /// Pre-industrial Era.
     Rings mFirstPhase = {};
@@ -214,6 +187,15 @@ struct RiverAndRailway {
 [[nodiscard]] std::optional<bool> LandTouches(std::span<const Ring> land,
                                               std::span<const Ring> keepOut);
 
+/// Checks the values that `river` and `railway` give, each if it is there: a distance from
+/// kLeastLineDistanceM to kMostLineDistanceM, and a width of the water from kLeastWaterWidthM to
+/// kMostWaterWidthM. Returns ErrorCode::OutOfRange for the first that isn't, the river's distance,
+/// its width, then the railway's distance, with a sentence that names the value and its limits and
+/// the key path `river.distance`, `river.width` or `railway.distance`. A value that isn't a finite
+/// number is out of range.
+[[nodiscard]] Result<void> CheckLineSettings(const std::optional<RiverSettings>& river,
+                                             const std::optional<RailwaySettings>& railway);
+
 /// Works out the course of the river and the railway of `input`, each if it is there:
 /// - The side: the river's middle lies in the direction of its side, or one picked by chance,
 ///   turned by chance by up to kRiverTurnTangent. The railway's side is the given one, else the
@@ -240,8 +222,7 @@ struct RiverAndRailway {
 /// - When its land would touch `mKeepOut`, by LandTouches, the line moves outwards in steps of
 /// kMoveOutStepM.
 ///
-/// Returns ErrorCode::OutOfRange when a given distance isn't from kLeastDistanceM to
-/// kMostDistanceM, a given width from kLeastWaterWidthM to kMostWaterWidthM, or a line would
+/// Returns ErrorCode::OutOfRange for a value that CheckLineSettings refuses, when a line would
 /// have to move outwards by more than kMostMovedOutM; and when Clipper2 fails, which on the grid
 /// is our bug. Precondition: every point of the lines and the land behind them, which reaches
 /// about 13 km from the Centre, lies within the grid limit.

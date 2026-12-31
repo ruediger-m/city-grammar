@@ -1,5 +1,6 @@
 #include "Rules/Facts.hpp"
 #include "Rules/Utf8.hpp"
+#include "SettlementFile/CompassSides.hpp"
 #include "SettlementFile/SettlementFileText.hpp"
 #include "SettlementFile/Version.hpp"
 
@@ -9,6 +10,9 @@
 #include <CityGrammar/SettlementSettings.hpp>
 
 #include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -98,6 +102,69 @@ std::optional<Error> CheckUtf8(std::string_view text, const std::string& keyPath
     return OutOfRange(keyPath, std::format("`{}` is not valid UTF-8", keyPath));
 }
 
+// The mistake of a distance or width that isn't a finite number, or none.
+std::optional<Error> CheckFinite(const std::optional<double>& value, std::string_view keyPath) {
+    if (!value.has_value() || std::isfinite(*value)) {
+        return std::nullopt;
+    }
+    return OutOfRange(std::string(keyPath),
+                      std::format("`{}` is {}, which a Settlement File can't hold: it must be a "
+                                  "finite number",
+                                  keyPath, *value));
+}
+
+// The mistake of a river or railway that can't be written, or none.
+std::optional<Error> CheckLines(const SettlementSettings& settings) {
+    if (settings.mRiver.has_value()) {
+        if (std::optional<Error> error =
+                CheckFinite(settings.mRiver->mDistanceM, "river.distance")) {
+            return error;
+        }
+        if (std::optional<Error> error = CheckFinite(settings.mRiver->mWidthM, "river.width")) {
+            return error;
+        }
+    }
+    if (settings.mRailway.has_value()) {
+        return CheckFinite(settings.mRailway->mDistanceM, "railway.distance");
+    }
+    return std::nullopt;
+}
+
+// A finite number as TOML: the shortest text that reads back as the same number, without the
+// language settings of the system, such as `280` or `45.5`. A whole number with more digits than
+// a double holds exactly is written with an exponent, so that it never runs beyond TOML's whole
+// numbers, and -0 as `-0.0`, which TOML doesn't read as 0.
+std::string NumberText(double value) {
+    constexpr double kExactWholeNumbers = 9'007'199'254'740'992.0;
+    if (value == 0.0 && std::signbit(value)) {
+        return "-0.0";
+    }
+    std::array<char, 32> characters{};
+    char* const first = characters.data();
+    char* const last = first + characters.size();
+    const std::to_chars_result result =
+        std::abs(value) >= kExactWholeNumbers
+            ? std::to_chars(first, last, value, std::chars_format::scientific)
+            : std::to_chars(first, last, value);
+    return {characters.data(), result.ptr};
+}
+
+// The table `[name]` of a line, with each value that is set, after a blank line.
+std::string LineTable(std::string_view name, const std::optional<CompassSide>& side,
+                      const std::optional<double>& distanceM, const std::optional<double>& widthM) {
+    std::string text = std::format("\n[{}]\n", name);
+    if (side.has_value()) {
+        text += std::format("side = {}\n", Quoted(CompassSideWord(*side)));
+    }
+    if (distanceM.has_value()) {
+        text += std::format("distance = {}\n", NumberText(*distanceM));
+    }
+    if (widthM.has_value()) {
+        text += std::format("width = {}\n", NumberText(*widthM));
+    }
+    return text;
+}
+
 // The first mistake that keeps `file` from being written, or none.
 std::optional<Error> CheckFile(const SettlementFile& file) {
     const SettlementSettings& settings = file.mSettings;
@@ -110,6 +177,9 @@ std::optional<Error> CheckFile(const SettlementFile& file) {
     }
     if (settings.mPhases.empty()) {
         return OutOfRange("phases", "a Settlement needs at least one Phase");
+    }
+    if (std::optional<Error> error = CheckLines(settings)) {
+        return error;
     }
     for (std::size_t i = 0; i < settings.mPhases.size(); ++i) {
         const PhaseSettings& phase = settings.mPhases[i];
@@ -163,6 +233,14 @@ Result<std::string> WriteSettlementFile(const SettlementFile& file, Version this
                     "region = {}\n",
                     kSettlementFileFormat, Quoted(VersionText(thisVersion)), settings.mSeed,
                     settings.mBorough ? "true" : "false", Quoted(RegionWord(settings.mRegion)));
+    if (settings.mRiver.has_value()) {
+        text += LineTable("river", settings.mRiver->mSide, settings.mRiver->mDistanceM,
+                          settings.mRiver->mWidthM);
+    }
+    if (settings.mRailway.has_value()) {
+        text += LineTable("railway", settings.mRailway->mSide, settings.mRailway->mDistanceM,
+                          std::nullopt);
+    }
     for (const PhaseSettings& phase : settings.mPhases) {
         text += std::format("\n[[phases]]\nera = {}\nmain_buildings = {}\n", Quoted(phase.mEra),
                             phase.mMainBuildings);

@@ -22,6 +22,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -405,7 +406,7 @@ std::int64_t PointsOnEachSide(double apartM) noexcept {
 }
 
 // The river of `input`, as `wish` gives it.
-Result<Line> LayRiver(const LinesInput& input, const RiverWish& wish) {
+Result<Line> LayRiver(const LinesInput& input, const RiverSettings& wish) {
     const Direction side = wish.mSide.has_value()
                                ? DirectionOf(*wish.mSide)
                                : PickDirection(Roll(input.mSeed, LineKind::River, LineRoll::Side),
@@ -435,7 +436,7 @@ Result<Line> LayRiver(const LinesInput& input, const RiverWish& wish) {
 }
 
 // The railway of `input`, as `wish` gives it, beside `river` if there is one.
-Result<Line> LayRailway(const LinesInput& input, const RailwayWish& wish,
+Result<Line> LayRailway(const LinesInput& input, const RailwaySettings& wish,
                         const std::optional<Line>& river) {
     Direction side;
     if (wish.mSide.has_value()) {
@@ -523,22 +524,42 @@ LineValues RailwayValues(bool borough) noexcept {
             .mLeastBetweenCrossingsM = kRailwayCrossingsApartM};
 }
 
-Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept {
-    const auto inRange = [](const std::optional<double>& value, double least, double most) {
-        return !value.has_value() || (*value >= least && *value <= most);
+Result<void> CheckLineSettings(const std::optional<RiverSettings>& river,
+                               const std::optional<RailwaySettings>& railway) {
+    // Written so that a value that isn't a number is out of range too.
+    const auto check = [](const std::optional<double>& value, double least, double most,
+                          std::string_view keyPath, std::string_view what) -> Result<void> {
+        if (!value.has_value() || (*value >= least && *value <= most)) {
+            return {};
+        }
+        return Unexpected(Error{.mCode = ErrorCode::OutOfRange,
+                                .mMessage = std::format("{} must be from {} to {} m, not {}", what,
+                                                        least, most, *value),
+                                .mKeyPath = std::string(keyPath)});
     };
-    if (input.mRiver.has_value() &&
-        (!inRange(input.mRiver->mDistanceM, kLeastDistanceM, kMostDistanceM) ||
-         !inRange(input.mRiver->mWidthM, kLeastWaterWidthM, kMostWaterWidthM))) {
-        return Mistake(std::format("The distance of the river must be from {} to {} m, and its "
-                                   "width from {} to {} m.",
-                                   kLeastDistanceM, kMostDistanceM, kLeastWaterWidthM,
-                                   kMostWaterWidthM));
+    if (river.has_value()) {
+        if (Result<void> checked = check(river->mDistanceM, kLeastLineDistanceM, kMostLineDistanceM,
+                                         "river.distance", "The distance of the river");
+            !checked.has_value()) {
+            return checked;
+        }
+        if (Result<void> checked = check(river->mWidthM, kLeastWaterWidthM, kMostWaterWidthM,
+                                         "river.width", "The width of the river's water");
+            !checked.has_value()) {
+            return checked;
+        }
     }
-    if (input.mRailway.has_value() &&
-        !inRange(input.mRailway->mDistanceM, kLeastDistanceM, kMostDistanceM)) {
-        return Mistake(std::format("The distance of the railway must be from {} to {} m.",
-                                   kLeastDistanceM, kMostDistanceM));
+    if (railway.has_value()) {
+        return check(railway->mDistanceM, kLeastLineDistanceM, kMostLineDistanceM,
+                     "railway.distance", "The distance of the railway");
+    }
+    return {};
+}
+
+Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept {
+    if (Result<void> checked = CheckLineSettings(input.mRiver, input.mRailway);
+        !checked.has_value()) {
+        return Unexpected(std::move(checked).error());
     }
     RiverAndRailway lines{.mBorough = input.mBorough};
     if (input.mRiver.has_value()) {

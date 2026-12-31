@@ -400,6 +400,59 @@ TEST(OriginValuesOf, SaysHowTheSettlementWasMade) {
     EXPECT_EQ(CityGrammar::Detail::OriginValuesProblem(values), std::nullopt);
 }
 
+// The names of `values`, in their order.
+std::vector<std::string> NamesOf(const std::vector<OriginValue>& values) {
+    std::vector<std::string> names;
+    for (const OriginValue& value : values) {
+        names.push_back(value.mName);
+    }
+    return names;
+}
+
+// A Settlement put together by hand, without Phases, made from `settings`.
+Settlement SettlementWith(const CityGrammar::SettlementSettings& settings) {
+    return CityGrammar::Detail::SettlementAccess::Make(Layout{}, {.mSettings = settings});
+}
+
+TEST(OriginValuesOf, SaysEveryValueOfTheRiverAndTheRailway) {
+    CityGrammar::SettlementSettings settings{.mSeed = 7, .mBorough = true};
+    settings.mRiver = CityGrammar::RiverSettings{
+        .mSide = CityGrammar::CompassSide::West, .mDistanceM = 280.0, .mWidthM = 45.5};
+    settings.mRailway = CityGrammar::RailwaySettings{.mSide = CityGrammar::CompassSide::North,
+                                                     .mDistanceM = 430.25};
+    const std::vector<OriginValue> values = CityGrammar::OriginValuesOf(SettlementWith(settings));
+    EXPECT_EQ(NamesOf(values),
+              (std::vector<std::string>{"City Grammar", "Seed", "Borough", "River", "River side",
+                                        "River distance", "River width", "Railway", "Railway side",
+                                        "Railway distance", "Region"}));
+    EXPECT_EQ(ValueOf(values, "Borough"), "yes");
+    EXPECT_EQ(ValueOf(values, "River"), "yes");
+    EXPECT_EQ(ValueOf(values, "River side"), "west");
+    EXPECT_EQ(ValueOf(values, "River distance"), "280 m");
+    EXPECT_EQ(ValueOf(values, "River width"), "45.5 m");
+    EXPECT_EQ(ValueOf(values, "Railway"), "yes");
+    EXPECT_EQ(ValueOf(values, "Railway side"), "north");
+    EXPECT_EQ(ValueOf(values, "Railway distance"), "430.25 m");
+    EXPECT_EQ(ValueOf(values, "Region"), "centre_and_south");
+    EXPECT_EQ(CityGrammar::Detail::OriginValuesProblem(values), std::nullopt);
+}
+
+TEST(OriginValuesOf, SaysOnlyThatTheRiverAndTheRailwayAreThereWhenNoValueIsSet) {
+    CityGrammar::SettlementSettings settings{.mSeed = 7};
+    settings.mRiver = CityGrammar::RiverSettings{};
+    settings.mRailway = CityGrammar::RailwaySettings{};
+    const std::vector<OriginValue> values = CityGrammar::OriginValuesOf(SettlementWith(settings));
+    EXPECT_EQ(NamesOf(values), (std::vector<std::string>{"City Grammar", "Seed", "Borough", "River",
+                                                         "Railway", "Region"}));
+    EXPECT_EQ(ValueOf(values, "River"), "yes");
+    EXPECT_EQ(ValueOf(values, "Railway"), "yes");
+    // Without them, the values are those of before.
+    settings.mRiver = std::nullopt;
+    settings.mRailway = std::nullopt;
+    EXPECT_EQ(NamesOf(CityGrammar::OriginValuesOf(SettlementWith(settings))),
+              (std::vector<std::string>{"City Grammar", "Seed", "Borough", "Region"}));
+}
+
 TEST(MakeGlb, WritesAValidFileOfEachSettlementInEachDetail) {
     std::size_t checked = 0;
     for (const Case& theCase : kCases) {

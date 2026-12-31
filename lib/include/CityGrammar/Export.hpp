@@ -39,6 +39,10 @@ struct GlbOptions {
 /// - `City Grammar`: the version of City Grammar, such as `0.1.0`;
 /// - `Seed`, such as `4`;
 /// - `Borough`: `yes` or `no`;
+/// - only for a Settlement with a river: `River` with the value `yes`, then `River side`, its word
+///   such as `west`, `River distance` and `River width`, in metres such as `280 m` and `45.5 m`,
+///   each only when its settings give it;
+/// - only for a Settlement with a railway: the same with `Railway`, without a width;
 /// - `Region`: its word of the fact `region`, such as `centre_and_south`;
 /// - for each Phase, counted from 1 as n: `Phase n Era`, as its Rule File spells it;
 ///   `Phase n District Kinds`, as the Rule File names them, in the order of its Districts and

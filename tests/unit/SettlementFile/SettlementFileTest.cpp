@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -17,18 +18,22 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // Writing and reading the text of a Settlement File.
 
 using CityGrammar::BuiltInRuleFile;
 using CityGrammar::BuiltInRuleFiles;
+using CityGrammar::CompassSide;
 using CityGrammar::Error;
 using CityGrammar::ErrorCode;
 using CityGrammar::PhaseSettings;
+using CityGrammar::RailwaySettings;
 using CityGrammar::Rank;
 using CityGrammar::Region;
 using CityGrammar::Result;
+using CityGrammar::RiverSettings;
 using CityGrammar::RuleFileText;
 using CityGrammar::SettlementFile;
 using CityGrammar::SettlementSettings;
@@ -66,6 +71,8 @@ void ExpectSameSettings(const SettlementSettings& read, const SettlementSettings
     EXPECT_EQ(read.mSeed, written.mSeed);
     EXPECT_EQ(read.mBorough, written.mBorough);
     EXPECT_EQ(read.mRegion, written.mRegion);
+    EXPECT_EQ(read.mRiver, written.mRiver);
+    EXPECT_EQ(read.mRailway, written.mRailway);
     ASSERT_EQ(read.mPhases.size(), written.mPhases.size());
     for (std::size_t i = 0; i < read.mPhases.size(); ++i) {
         EXPECT_EQ(read.mPhases[i].mEra, written.mPhases[i].mEra) << i;
@@ -180,6 +187,150 @@ TEST(SettlementFile, WritesTheKeysInTheirOrder) {
                              "...'''\n");
     // The same input gives the same bytes.
     EXPECT_EQ(Written(file), Written(file));
+}
+
+TEST(SettlementFile, WritesAFileWithoutRiverOrRailwayAsBefore) {
+    SettlementFile file = OnePhase();
+    file.mSettings.mBorough = true;
+    file.mSettings.mRegion = Region::North;
+    EXPECT_EQ(Written(file), "format = 1\n"
+                             "made_with = \"1.2.0\"\n"
+                             "seed = 4\n"
+                             "borough = true\n"
+                             "region = \"north\"\n"
+                             "\n"
+                             "[[phases]]\n"
+                             "era = \"Pre-industrial\"\n"
+                             "main_buildings = 130\n");
+}
+
+TEST(SettlementFile, WritesTheRiverAndTheRailwayBetweenTheRegionAndThePhases) {
+    SettlementFile file = OnePhase();
+    file.mSettings.mRiver =
+        RiverSettings{.mSide = CompassSide::West, .mDistanceM = 280.0, .mWidthM = 45.5};
+    file.mSettings.mRailway = RailwaySettings{};
+    EXPECT_EQ(Written(file), "format = 1\n"
+                             "made_with = \"1.2.0\"\n"
+                             "seed = 4\n"
+                             "borough = false\n"
+                             "region = \"centre_and_south\"\n"
+                             "\n"
+                             "[river]\n"
+                             "side = \"west\"\n"
+                             "distance = 280\n"
+                             "width = 45.5\n"
+                             "\n"
+                             "[railway]\n"
+                             "\n"
+                             "[[phases]]\n"
+                             "era = \"Pre-industrial\"\n"
+                             "main_buildings = 130\n");
+    file.mSettings.mRiver = std::nullopt;
+    file.mSettings.mRailway = RailwaySettings{.mSide = CompassSide::North, .mDistanceM = 280.1};
+    EXPECT_NE(Written(file).find("region = \"centre_and_south\"\n\n[railway]\nside = "
+                                 "\"north\"\ndistance = 280.1\n\n[[phases]]\n"),
+              std::string::npos)
+        << Written(file);
+}
+
+// The settings of each river and railway that a Settlement File can keep: each line alone, both
+// and neither, each with no value, every single value and all values.
+std::vector<SettlementSettings> SettingsWithLines() {
+    std::vector<std::optional<RiverSettings>> rivers = {
+        std::nullopt,
+        RiverSettings{},
+        RiverSettings{.mSide = CompassSide::North},
+        RiverSettings{.mSide = CompassSide::East},
+        RiverSettings{.mSide = CompassSide::South},
+        RiverSettings{.mSide = CompassSide::West},
+        RiverSettings{.mDistanceM = 280.0},
+        RiverSettings{.mDistanceM = 280.1},
+        RiverSettings{.mWidthM = 45.5},
+        RiverSettings{.mWidthM = 8.0},
+        RiverSettings{.mSide = CompassSide::West, .mDistanceM = 280.1, .mWidthM = 45.5}};
+    std::vector<std::optional<RailwaySettings>> railways = {
+        std::nullopt,
+        RailwaySettings{},
+        RailwaySettings{.mSide = CompassSide::North},
+        RailwaySettings{.mSide = CompassSide::East},
+        RailwaySettings{.mSide = CompassSide::South},
+        RailwaySettings{.mSide = CompassSide::West},
+        RailwaySettings{.mDistanceM = 430.0},
+        RailwaySettings{.mDistanceM = 0.1 + 0.2},
+        RailwaySettings{.mSide = CompassSide::East, .mDistanceM = 1499.999}};
+    std::vector<SettlementSettings> all;
+    for (const std::optional<RiverSettings>& river : rivers) {
+        for (const std::optional<RailwaySettings>& railway : railways) {
+            SettlementSettings settings = OnePhase().mSettings;
+            settings.mRiver = river;
+            settings.mRailway = railway;
+            all.push_back(settings);
+        }
+    }
+    return all;
+}
+
+TEST(SettlementFile, ReadsBackTheRiverAndTheRailwayToTheLastByte) {
+    std::size_t checked = 0;
+    for (const SettlementSettings& settings : SettingsWithLines()) {
+        SettlementFile file;
+        file.mSettings = settings;
+        const std::string first = Written(file);
+        SCOPED_TRACE(first);
+        const Result<SettlementFile> read = ReadSettlementFile(first, kVersion);
+        ASSERT_TRUE(read.has_value()) << read.error().mMessage;
+        ExpectSameSettings(read->mSettings, settings);
+        EXPECT_EQ(Written(*read), first);
+        ++checked;
+    }
+    EXPECT_EQ(checked, 99U);
+}
+
+TEST(SettlementFile, WritesTheShortestNumberThatReadsBackTheSame) {
+    // Numbers out of range are written too: Make a Settlement refuses them.
+    const std::vector<std::pair<double, std::string_view>> numbers = {
+        {280.0, "280"},
+        {280.1, "280.1"},
+        {45.5, "45.5"},
+        {0.1 + 0.2, "0.30000000000000004"},
+        {0.0, "0"},
+        {-0.0, "-0.0"},
+        {-3.0, "-3"},
+        {1e-7, "1e-07"},
+        {1e15, "1e+15"},
+        {123456789.0, "123456789"},
+        // Without an exponent this would be 12345678901234567000, beyond TOML's whole numbers.
+        {12345678901234567e3, "1.2345678901234567e+19"},
+        {1e300, "1e+300"}};
+    for (const auto& [number, text] : numbers) {
+        SettlementFile file = OnePhase();
+        file.mSettings.mRiver = RiverSettings{.mWidthM = number};
+        const std::string written = Written(file);
+        EXPECT_NE(written.find(std::format("\nwidth = {}\n", text)), std::string::npos) << written;
+        const Result<SettlementFile> read = ReadSettlementFile(written, kVersion);
+        ASSERT_TRUE(read.has_value()) << read.error().mMessage << "\n" << written;
+        ASSERT_TRUE(read->mSettings.mRiver.has_value());
+        const std::optional<double> widthM = read->mSettings.mRiver->mWidthM;
+        ASSERT_TRUE(widthM.has_value());
+        EXPECT_EQ(*widthM, number) << text;
+        EXPECT_EQ(std::signbit(*widthM), std::signbit(number)) << text;
+        EXPECT_EQ(Written(*read), written);
+    }
+}
+
+TEST(SettlementFile, WriterRefusesARiverOrRailwayValueThatIsNotFinite) {
+    for (const double number :
+         {std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity(),
+          std::numeric_limits<double>::quiet_NaN()}) {
+        SettlementFile file = OnePhase();
+        file.mSettings.mRiver = RiverSettings{.mDistanceM = number};
+        ExpectOutOfRange(file, "river.distance", "must be a finite number");
+        file.mSettings.mRiver = RiverSettings{.mWidthM = number};
+        ExpectOutOfRange(file, "river.width", "must be a finite number");
+        file.mSettings.mRiver = std::nullopt;
+        file.mSettings.mRailway = RailwaySettings{.mDistanceM = number};
+        ExpectOutOfRange(file, "railway.distance", "must be a finite number");
+    }
 }
 
 TEST(SettlementFile, WritesTheVersionOfCityGrammar) {
@@ -502,6 +653,73 @@ TEST(SettlementFile, ReportsAnUnknownWordWithASuggestion) {
                   "phases[0].rank", "no Rank called `smlal_town`. Did you mean `small_town`?");
 }
 
+TEST(SettlementFile, ReadsATableThatIsThereAsALine) {
+    const Result<SettlementFile> read =
+        ReadSettlementFile(File(std::string(kTop) + "[railway]\n"), kVersion);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage;
+    EXPECT_EQ(read->mSettings.mRiver, std::nullopt);
+    EXPECT_EQ(read->mSettings.mRailway, RailwaySettings{});
+    // A table written on one line is the same.
+    const Result<SettlementFile> oneLine = ReadSettlementFile(
+        File(std::string(kTop) + "river = { side = \"south\", width = 12 }\n"), kVersion);
+    ASSERT_TRUE(oneLine.has_value()) << oneLine.error().mMessage;
+    EXPECT_EQ(oneLine->mSettings.mRiver,
+              (RiverSettings{.mSide = CompassSide::South, .mWidthM = 12.0}));
+    EXPECT_EQ(oneLine->mSettings.mRailway, std::nullopt);
+}
+
+TEST(SettlementFile, ChecksTheFormOfTheLinesNotTheirLimits) {
+    const Result<SettlementFile> read = ReadSettlementFile(
+        File(std::string(kTop) + "[river]\ndistance = -5\nwidth = 1e9\n[railway]\n"
+                                 "distance = 0\n"),
+        kVersion);
+    ASSERT_TRUE(read.has_value()) << read.error().mMessage;
+    EXPECT_EQ(read->mSettings.mRiver, (RiverSettings{.mDistanceM = -5.0, .mWidthM = 1e9}));
+    EXPECT_EQ(read->mSettings.mRailway, RailwaySettings{.mDistanceM = 0.0});
+}
+
+TEST(SettlementFile, ReportsEachMistakeInTheRiverAndTheRailway) {
+    const std::string top(kTop);
+    // Not a table.
+    ExpectMistake(File(top + "river = 3\n"), 4, 9, "river", "`river` must be a table, `[river]`");
+    ExpectMistake(File(top + "railway = \"east\"\n"), 4, 11, "railway",
+                  "`railway` must be a table, `[railway]`");
+    // Unknown keys, with a suggestion.
+    ExpectMistake(File(top + "[river]\nwidht = 4\n"), 5, 1, "river.widht",
+                  "no key called `widht`. Did you mean `width`?");
+    ExpectMistake(File(top + "[railway]\nwidth = 4\n"), 5, 1, "railway.width",
+                  "no key called `width`");
+    ExpectMistake(File(top + "[railway]\nsied = \"east\"\n"), 5, 1, "railway.sied",
+                  "Did you mean `side`?");
+    ExpectMistake(File(top + "[river]\nharbour = true\n"), 5, 1, "river.harbour",
+                  "no key called `harbour`");
+    // The word of the side, with a suggestion.
+    ExpectMistake(File(top + "[river]\nside = \"wset\"\n"), 5, 8, "river.side",
+                  "no side called `wset`. Did you mean `west`?");
+    ExpectMistake(File(top + "[railway]\nside = \"up\"\n"), 5, 8, "railway.side",
+                  "no side called `up`");
+    ExpectMistake(File(top + "[river]\nside = 1\n"), 5, 8, "river.side",
+                  "`side` must be `north`, `east`, `south` or `west`");
+    // The type of a number, and numbers that aren't finite.
+    const std::string_view number = "must be a finite number of metres, such as 280 or 45.5";
+    ExpectMistake(File(top + "[river]\ndistance = \"280\"\n"), 5, 12, "river.distance",
+                  std::string("`distance` ") + std::string(number));
+    ExpectMistake(File(top + "[river]\nwidth = true\n"), 5, 9, "river.width",
+                  std::string("`width` ") + std::string(number));
+    ExpectMistake(File(top + "[railway]\ndistance = [280]\n"), 5, 12, "railway.distance", number);
+    for (const std::string_view notFinite : {"inf", "+inf", "-inf", "nan", "-nan"}) {
+        ExpectMistake(File(top + std::format("[river]\nwidth = {}\n", notFinite)), 5, 9,
+                      "river.width", number);
+        ExpectMistake(File(top + std::format("[river]\ndistance = {}\n", notFinite)), 5, 12,
+                      "river.distance", number);
+        ExpectMistake(File(top + std::format("[railway]\ndistance = {}\n", notFinite)), 5, 12,
+                      "railway.distance", number);
+    }
+    // The first mistake by line.
+    ExpectMistake(File(top + "[river]\nside = \"no\"\nwidth = \"wide\"\n"), 5, 8, "river.side",
+                  "no side called");
+}
+
 TEST(SettlementFile, ReportsTwoRuleFilesForOneEra) {
     const std::string ruleFile = "[[rule_files]]\nera = \"Test\"\ntext = \"\"\n";
     ExpectMistake(File(kTop, std::string(kPhase) + ruleFile + ruleFile), 11, 7, "rule_files[1].era",
@@ -595,20 +813,24 @@ TEST(SettlementFile, OpensAFileOfALaterVersionWithTheSameFirstNumber) {
 TEST(SettlementFile, RefusesAnUnknownKeyOrWordOfALaterVersion) {
     const std::string_view tooOld =
         "The file was made with City Grammar 1.3.0, and this version, 1.2.0, is too old";
-    ExpectMistake(FileMadeWith("1.3.0", "river = 3\n"), 4, 1, "river", tooOld);
+    ExpectMistake(FileMadeWith("1.3.0", "canal = 3\n"), 4, 1, "canal", tooOld);
     ExpectMistake(FileMadeWith("1.3.0", "region = \"east\"\n"), 4, 10, "region", tooOld);
-    ExpectMistake(FileMadeWith("1.2.1", "[river]\nwidth_m = 3\n"), 4, 2, "river",
+    ExpectMistake(FileMadeWith("1.2.1", "[canal]\nwidth_m = 3\n"), 4, 2, "canal",
                   "made with City Grammar 1.2.1, and this version, 1.2.0, is too old");
+    ExpectMistake(FileMadeWith("1.2.1", "[river]\nwidth_m = 3\n"), 5, 1, "river.width_m",
+                  "made with City Grammar 1.2.1, and this version, 1.2.0, is too old");
+    ExpectMistake(FileMadeWith("1.3.0", "[railway]\nside = \"up\"\n"), 5, 8, "railway.side",
+                  tooOld);
     // Before a mistake of another kind.
-    ExpectMistake(FileMadeWith("1.3.0", "borough = 3\nriver = 3\n"), 5, 1, "river", tooOld);
+    ExpectMistake(FileMadeWith("1.3.0", "borough = 3\ncanal = 3\n"), 5, 1, "canal", tooOld);
 }
 
 TEST(SettlementFile, ReportsAnUnknownKeyOfThisVersionOrAnOlderOne) {
     for (const std::string_view version : {"1.2.0", "1.0.0"}) {
         const Result<SettlementFile> read =
-            ReadSettlementFile(FileMadeWith(version, "river = 3\n"), kVersion);
+            ReadSettlementFile(FileMadeWith(version, "canal = 3\n"), kVersion);
         ASSERT_FALSE(read.has_value());
-        EXPECT_EQ(read.error().mMessage, "no key called `river`");
+        EXPECT_EQ(read.error().mMessage, "no key called `canal`");
     }
 }
 
