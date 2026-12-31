@@ -701,11 +701,12 @@ private:
             const std::optional<std::pair<PointM, std::size_t>> join =
                 StreetAhead(from, to, direction,
                             step == 0 ? std::optional<std::size_t>(junction.mWay) : std::nullopt);
+            // The step ends at the join, if there is one, and keeps out of that land wherever it
+            // ends (#303).
+            if (Blocked(from, join.has_value() ? join->first : to, mArea.mKeepOutM)) {
+                break;
+            }
             if (join.has_value()) {
-                // The step to the join keeps out of that land like every other step (#303).
-                if (Blocked(from, join->first, mArea.mKeepOutM)) {
-                    break;
-                }
                 const SegmentM& segment = mSegments.All()[join->second];
                 if (!segment.mInFields &&
                     std::abs(Dot(DirectionFrom(from, join->first), segment.mDirection)) <
@@ -717,9 +718,6 @@ private:
                     ok = !(segment.mWay == junction.mWay &&
                            LengthM(points) < mSettings.mJunctionsM * kOwnStreetShare);
                 }
-                break;
-            }
-            if (Blocked(from, to, mArea.mKeepOutM)) {
                 break;
             }
             if (step > 0 && StreetBeside(to, direction, closeM, kBesideCosine, junction.mWay,
