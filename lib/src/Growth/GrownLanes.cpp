@@ -702,6 +702,10 @@ private:
                 StreetAhead(from, to, direction,
                             step == 0 ? std::optional<std::size_t>(junction.mWay) : std::nullopt);
             if (join.has_value()) {
+                // The step to the join keeps out of that land like every other step (#303).
+                if (Blocked(from, join->first, mArea.mKeepOutM)) {
+                    break;
+                }
                 const SegmentM& segment = mSegments.All()[join->second];
                 if (!segment.mInFields &&
                     std::abs(Dot(DirectionFrom(from, join->first), segment.mDirection)) <

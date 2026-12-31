@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -171,4 +172,80 @@ TEST(GrownLanes, GrowsTheSameLanesForTheSameSeed) {
                   again.Ways()[way].mHalfWidthGuOfEachSegment);
     }
     EXPECT_NE(first.Ways().back().mLine, other.Ways().back().mLine);
+}
+
+namespace {
+
+// A street from the west to the east along north 0, from which lanes grow to the north, and a
+// street along north kAheadM that grows none, which they join. Before #303 a lane took the join
+// without asking whether its last step comes near the land it keeps out of.
+constexpr double kAheadM = 60.0;
+// A strip as deep as a churchyard along the street ahead: a lane checks a step at its quarters, so
+// it comes near a strip only as deep as about a quarter of a step.
+constexpr double kStripFromM = 40.0;
+constexpr double kStripToM = 52.0;
+
+StreetNet StreetAndStreetAhead() {
+    StreetNet net;
+    net.AddChecked({.mLine = {AtM(-kReachM, 0), AtM(kReachM, 0)},
+                    .mHalfWidthGuOfEachSegment = {MetresToGu(7.5)},
+                    .mBuiltSegments = 1,
+                    .mIsMainStreet = true,
+                    .mGrowsLanes = true});
+    net.AddChecked({.mLine = {AtM(-kReachM, kAheadM), AtM(kReachM, kAheadM)},
+                    .mHalfWidthGuOfEachSegment = {MetresToGu(7.5)},
+                    .mBuiltSegments = 1,
+                    .mIsMainStreet = true});
+    return net;
+}
+
+// Lanes go only north of the first street, and keep out of a strip along the street ahead when
+// `keepOut` is set.
+LaneArea NorthOfTheStreet(bool keepOut) {
+    LaneArea area = {.mCentre = {.mEastM = 0.0, .mNorthM = -200.0},
+                     .mInside = [](const PointM& point) {
+                         return std::abs(point.mEastM) < kAreaM && point.mNorthM > -1.0 &&
+                                point.mNorthM < kAheadM + 40.0;
+                     }};
+    if (keepOut) {
+        area.mKeepOut = {{{.mEastM = -kReachM, .mNorthM = kStripFromM},
+                          {.mEastM = kReachM, .mNorthM = kStripFromM},
+                          {.mEastM = kReachM, .mNorthM = kStripToM},
+                          {.mEastM = -kReachM, .mNorthM = kStripToM}}};
+        area.mKeepOutM = 2.0;
+    }
+    return area;
+}
+
+// How many lanes of `net` cross the strip, each counted once.
+std::size_t LanesAcrossTheStrip(const StreetNet& net) {
+    std::size_t across = 0;
+    for (auto way = net.Ways().begin() + 2; way != net.Ways().end(); ++way) {
+        const bool crosses = std::ranges::any_of(way->mLine, [](const GridPoint& point) {
+            return point.mNorth > MetresToGu(kStripToM);
+        });
+        across += crosses ? 1U : 0U;
+    }
+    return across;
+}
+
+} // namespace
+
+TEST(GrownLanes, JoinsNoStreetAcrossTheLandItKeepsOutOf) {
+    std::size_t withoutStrip = 0;
+    for (std::uint64_t seed = 1; seed <= kSeeds; ++seed) {
+        StreetNet open = StreetAndStreetAhead();
+        LaneSettings settings = Village(open, 0.0, 3000.0);
+        settings.mFollowCentre = 0.0;
+        GrowLanes(open, settings, NorthOfTheStreet(false), seed, 0);
+        withoutStrip += LanesAcrossTheStrip(open);
+
+        StreetNet kept = StreetAndStreetAhead();
+        GrowLanes(kept, settings, NorthOfTheStreet(true), seed, 0);
+        EXPECT_EQ(LanesAcrossTheStrip(kept), 0U) << "seed " << seed;
+        EXPECT_TRUE(kept.MeetOnlyAtSharedPoints());
+    }
+    // Without the strip, lanes do join the street ahead, so the check above ran on lanes that
+    // would cross it.
+    EXPECT_GT(withoutStrip, kSeeds);
 }
