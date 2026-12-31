@@ -117,6 +117,28 @@ StreetFront(const Ring& outline, std::span<const std::size_t> edges, std::size_t
 FrameOfLot(const Ring& outline, std::span<const std::size_t> streetEdges,
            const std::optional<GridPoint>& facing = std::nullopt) noexcept;
 
+/// How far the frame of a Lot may reach beyond its street front on one side along `across`, in
+/// metres, and still keep that side for the Lot's rules (FrontAcrossM).
+inline constexpr double kBeyondFrontM = 2.0;
+
+/// Where the rules of the Lot with the outer ring `outline` and the frame `frame` cut it along
+/// `across`, in metres: on each side, the end of its street front, where the frame reaches more
+/// than kBeyondFrontM beyond it, else the frame's side (LotFrame::mLeftM, LotFrame::mRightM). The
+/// street front reaches from the smallest to the largest `across` position of the ends of those of
+/// the edges at a street `streetEdges` whose direction turns from that of the front edge by 45
+/// degrees or less (TurnsSharply). So a Lot at the slanted end of a Block, much wider behind than
+/// at the street, is built on along its front (#299). The frame's sides when none of
+/// `streetEdges` faces that way. Precondition: `frame` is a frame of `outline` with a front edge
+/// (FrameOfEdge), and `streetEdges` index edges of `outline`.
+[[nodiscard]] std::pair<double, double>
+FrontAcrossM(const Ring& outline, const LotFrame& frame,
+             std::span<const std::size_t> streetEdges) noexcept;
+
+/// The depth of the outer ring `outline` at the `across` position `acrossM` of `frame`, in metres:
+/// from the lowest to the highest point where the line along `back` there meets the ring, and 0
+/// where it doesn't.
+[[nodiscard]] double DepthAtM(const LotFrame& frame, const Ring& outline, double acrossM) noexcept;
+
 /// The streets of a Lot and the frame it is built in, which Placement and the 3D buildings share so
 /// that both take the facts of the Lot at the same front. The indices are of the edges of the Lot's
 /// outer ring.

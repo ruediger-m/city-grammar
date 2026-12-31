@@ -1,4 +1,4 @@
-#include "Placement/LotFrame.hpp"
+#include "Layout/LotFrame.hpp"
 
 #include "Basics/Assert.hpp"
 #include "Geometry/Clipper.hpp"
@@ -327,6 +327,35 @@ std::optional<LotFrame> FrameOfLot(const Ring& outline, std::span<const std::siz
         return std::nullopt;
     }
     return FrameOfEdge(outline, *front);
+}
+
+std::pair<double, double> FrontAcrossM(const Ring& outline, const LotFrame& frame,
+                                       std::span<const std::size_t> streetEdges) noexcept {
+    const GridPoint along = EdgeDirection(outline, frame.mFrontEdge);
+    double leftM = std::numeric_limits<double>::infinity();
+    double rightM = -std::numeric_limits<double>::infinity();
+    for (const std::size_t edge : streetEdges) {
+        CITY_GRAMMAR_ASSERT(edge < outline.size(), "the edge is one of the ring's");
+        if (TurnsSharply(along, EdgeDirection(outline, edge)) != SharpTurn::None) {
+            continue;
+        }
+        for (const GridPoint& point : {outline[edge], outline[(edge + 1) % outline.size()]}) {
+            leftM = std::min(leftM, frame.AcrossOf(point));
+            rightM = std::max(rightM, frame.AcrossOf(point));
+        }
+    }
+    if (!(leftM < rightM)) {
+        return {frame.mLeftM, frame.mRightM};
+    }
+    // Where the frame reaches only a little beyond the front, as where rounding to the grid or a
+    // slightly leaning side moves a corner, the side of the frame stays, so that a building at it
+    // still meets that of a neighbour.
+    return {leftM - frame.mLeftM > kBeyondFrontM ? leftM : frame.mLeftM,
+            frame.mRightM - rightM > kBeyondFrontM ? rightM : frame.mRightM};
+}
+
+double DepthAtM(const LotFrame& frame, const Ring& outline, double acrossM) noexcept {
+    return ExtentAt(frame, outline, acrossM);
 }
 
 LotFront FrontOfLot(const Lot& lot, const Block& block, std::span<const Ring> reach) {

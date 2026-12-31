@@ -126,6 +126,8 @@ target_sources(
         src/Layout/LayoutHash.hpp
         src/Layout/LayoutMeasures.cpp
         src/Layout/LayoutMeasures.hpp
+        src/Layout/LotFrame.cpp
+        src/Layout/LotFrame.hpp
         src/Layout/LotsFacts.cpp
         src/Layout/LotsFacts.hpp
         src/Layout/Passages.cpp
@@ -154,8 +156,6 @@ target_sources(
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
         src/Placement/JoinLand.hpp
-        src/Placement/LotFrame.cpp
-        src/Placement/LotFrame.hpp
         src/Placement/LotPlace.cpp
         src/Placement/LotPlace.hpp
         src/Placement/PhaseAmenities.cpp

@@ -629,7 +629,7 @@ A **Fact** is something a rule can ask about the place it is applied to. "Everyw
 | `street.width` | The width of the nearest street. | m | Lots, Placement |
 | `block.area` | The area of the Block. | m² | Lots, Placement, choices per `block` |
 | `block.depth` | How deep the Block is, across its longest side. | m | Lots, Placement, choices per `block` |
-| `lot.width` | The width of the Lot along its street. | m | Placement |
+| `lot.width` | The width of the Lot along its street. On a Lot cut by draws, not at a corner, that is more than 2 m wider behind than at its street, as at the slanted end of a Block, only its street front counts, and `Lot` cuts only that width. | m | Placement |
 | `lot.depth` | The depth of the Lot, at its shallowest. | m | Placement |
 | `lot.area` | The area of the Lot. | m² | Placement |
 | `side.number` | In a ring of `around`, the side: 1 on the longest, then on round. 0 outside a ring. | a count | Placement |
@@ -788,7 +788,7 @@ Their values:
 | `corner_width` | `nearest_front`, `strips` | With it, the corners of a Block get a **Corner Lot**, which takes this much of each street. |
 | `run` | `strips` | Lots come in runs of 1 to this many of the same width. |
 | `short_side_depth` | `strips` | How deep a Lot reaches on a **Short side** of the Block, in m. |
-| `semi_detached` | `strips` | The width of each of the two Lots of a pair of semi-detached houses, in m. With it, `strips` mixes such pairs with single houses, and `width` and `vary` count for the single houses only. It needs `semi_detached_share`, and can't go with `run` or `corner_width`. |
+| `semi_detached` | `strips` | The width of each of the two Lots of a pair of semi-detached houses, in m. With it, `strips` mixes such pairs with single houses, and `width` and `vary` count for the single houses only. A Lot so cut that is less than 15.5 m deep in the middle of its street front, too shallow for a house, gives its land to a neighbour, or leaves it to `leftover`. It needs `semi_detached_share`, and can't go with `run` or `corner_width`. |
 | `semi_detached_share` | `strips` | How often a pair of semi-detached houses comes instead of a single house, in percent. It needs `semi_detached`. |
 | `small_apartment_building` | `strips` | The width of the Lot of a small apartment building, in m. A District gets two at most. It needs `semi_detached`. |
 | `leftover` | `nearest_front`, `strips` | What happens to land that no Lot takes. `green` leaves it as green open land. `join` gives each piece to the Lot it shares the longest edge with, and leaves it green if it touches none. `cut` is not carried out yet: the program refuses it. It is needed. |

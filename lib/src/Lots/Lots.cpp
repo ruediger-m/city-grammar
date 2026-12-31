@@ -14,6 +14,7 @@
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
+#include "Layout/LotFrame.hpp"
 #include "Layout/LotsFacts.hpp"
 #include "Layout/Rounding.hpp"
 #include "Layout/StreetLand.hpp"
@@ -32,6 +33,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <functional>
 #include <iterator>
 #include <numeric>
 #include <optional>
@@ -69,6 +71,11 @@ constexpr double kLeastFill = 0.9;
 // each of its ends that is measured along the side.
 constexpr double kPairDepthM = 21.0;
 constexpr double kPairEndM = 0.3;
+
+// How deep a Lot cut by draws must be at the middle of its street front for a single house, in
+// metres: the shallowest house of the village edge, 3.5 m behind the street, 9 m deep and with 3 m
+// of garden behind it (#299).
+constexpr double kLeastHouseDepthM = 15.5;
 
 // How far into the Block an edge must lie before it counts as where the Block ends across a side,
 // in metres, so that the side itself, and rounding beside it, doesn't.
@@ -1958,6 +1965,15 @@ private:
                 result.mLots[*index].mPartner = static_cast<std::uint32_t>(*partnerIndex);
             }
         }
+        if (mValues.ByDraws()) {
+            if (!JoinShallowLots(result.mLots)) {
+                return std::nullopt;
+            }
+            allLots.clear();
+            for (const Lot& lot : result.mLots) {
+                allLots.insert(allLots.end(), lot.mArea.begin(), lot.mArea.end());
+            }
+        }
         // The Lots grown by kRoundingGu, so that the hairs between them that rounding leaves don't
         // become green.
         std::optional<Rings> grownLots = OffsetRings(allLots, kRoundingGu, OffsetJoin::Mitre);
@@ -1978,7 +1994,8 @@ private:
             for (Lot& lot : result.mLots) {
                 areas.push_back(std::move(lot.mArea));
             }
-            if (!JoinLeftover(areas, *green, mBlock.mArea)) {
+            if (!JoinLeftover(areas, *green, mBlock.mArea,
+                              mValues.ByDraws() ? StaysDeepEnough(result.mLots) : nullptr)) {
                 return std::nullopt;
             }
             for (std::size_t lot = 0; lot < areas.size(); ++lot) {
@@ -1992,6 +2009,79 @@ private:
                                              .mArea = std::move(piece)});
         }
         return result;
+    }
+
+    // Whether `lot`, a Lot of the Block cut by draws, is too shallow for a house: less than
+    // kLeastHouseDepthM deep at the middle of its street front (FrontAcrossM), where Placement puts
+    // its house, in the frame that Placement finds for it (FrontOfLot). A Lot without a frame
+    // isn't.
+    [[nodiscard]] bool TooShallowForAHouse(const Lot& lot) const {
+        const LotFront front = FrontOfLot(lot, mBlock, mReach);
+        if (!front.mFrame.has_value()) {
+            return false;
+        }
+        const Ring& outline = lot.mArea.front();
+        const auto [leftM, rightM] = FrontAcrossM(outline, *front.mFrame, front.mFront);
+        return DepthAtM(*front.mFrame, outline, (leftM + rightM) / 2.0) < kLeastHouseDepthM;
+    }
+
+    // For JoinLeftover on the areas of `lots`, the Block's Lots cut by draws: whether Lot `lot`
+    // with the area `area` isn't too shallow for a house (TooShallowForAHouse). A piece along the
+    // street front of a Lot moves the middle of that front, so a Lot that took a row of shallow
+    // ones at the narrow end of a Block, one after the other, would end up too shallow itself
+    // there.
+    [[nodiscard]] std::function<bool(std::size_t, const Rings&)>
+    StaysDeepEnough(const std::vector<Lot>& lots) const {
+        return [this, &lots](std::size_t lot, const Rings& area) {
+            Lot joined = lots[lot];
+            joined.mArea = area;
+            return !TooShallowForAHouse(joined);
+        };
+    }
+
+    // Takes the Lots of `lots`, the Block's Lots cut by draws, that are too shallow for a house
+    // (TooShallowForAHouse) out of it, and joins the land of each, in their order, to a Lot that
+    // stays and isn't too shallow then (StaysDeepEnough), as JoinLeftover does with the leftover.
+    // A Lot whose partner is taken out is cut for a single house, a Pair by itself. Land that no
+    // Lot takes is left over. False when Clipper2 fails, which on the grid is our bug.
+    bool JoinShallowLots(std::vector<Lot>& lots) const {
+        std::vector<bool> shallow(lots.size(), false);
+        for (std::size_t lot = 0; lot < lots.size(); ++lot) {
+            shallow[lot] = TooShallowForAHouse(lots[lot]);
+        }
+        if (std::ranges::none_of(shallow, [](bool each) { return each; })) {
+            return true;
+        }
+        std::vector<Lot> staying;
+        std::vector<std::optional<std::uint32_t>> indexOf(lots.size());
+        std::vector<Rings> areas;
+        std::vector<Rings> pieces;
+        for (std::size_t lot = 0; lot < lots.size(); ++lot) {
+            if (shallow[lot]) {
+                pieces.push_back(std::move(lots[lot].mArea));
+                continue;
+            }
+            indexOf[lot] = static_cast<std::uint32_t>(staying.size());
+            areas.push_back(std::move(lots[lot].mArea));
+            staying.push_back(std::move(lots[lot]));
+        }
+        for (Lot& lot : staying) {
+            if (!lot.mPartner.has_value()) {
+                continue;
+            }
+            lot.mPartner = indexOf[*lot.mPartner];
+            if (!lot.mPartner.has_value() && lot.mDraw.has_value()) {
+                lot.mDraw->mCutFor = DrawKind::SingleHouse;
+            }
+        }
+        if (!JoinLeftover(areas, pieces, mBlock.mArea, StaysDeepEnough(staying))) {
+            return false;
+        }
+        for (std::size_t lot = 0; lot < staying.size(); ++lot) {
+            staying[lot].mArea = std::move(areas[lot]);
+        }
+        lots = std::move(staying);
+        return true;
     }
 
     const Layout& mLayout;
@@ -2109,7 +2199,8 @@ double SharedEdgeM(const Rings& common) noexcept {
 
 } // namespace
 
-bool JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const Rings& block) {
+bool JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const Rings& block,
+                  const std::function<bool(std::size_t, const Rings&)>& takes) {
     std::vector<Rings> staying;
     for (Rings& piece : leftover) {
         const std::optional<Rings> grown = OffsetRings(piece, kJoinReachGu, OffsetJoin::Mitre);
@@ -2174,6 +2265,9 @@ bool JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const 
                 return false;
             }
             if (!std::ranges::all_of(*onOthers, IsRounding)) {
+                continue;
+            }
+            if (takes && !takes(lot, parts->front())) {
                 continue;
             }
             lots[lot] = std::move(parts->front());

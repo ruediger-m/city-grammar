@@ -4,7 +4,7 @@
 #include "Geometry/Polygon.hpp"
 #include "HandMadeLots.hpp"
 #include "Layout/Layout.hpp"
-#include "Placement/LotFrame.hpp"
+#include "Layout/LotFrame.hpp"
 
 #include <gtest/gtest.h>
 

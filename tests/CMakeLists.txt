@@ -93,6 +93,7 @@ add_executable(
     unit/Layout/LayoutCheckTest.cpp
     unit/Layout/LayoutHashTest.cpp
     unit/Layout/LayoutMeasuresTest.cpp
+    unit/Layout/LotFrameTest.cpp
     unit/Layout/LotsFactsTest.cpp
     unit/Layout/PassagesTest.cpp
     unit/Layout/RoundingTest.cpp
@@ -128,7 +129,6 @@ add_executable(
     unit/Placement/HandMadeDistricts.hpp
     unit/Placement/HandMadeLots.hpp
     unit/Placement/JoinLandTest.cpp
-    unit/Placement/LotFrameTest.cpp
     unit/Placement/LotPlaceTest.cpp
     unit/Placement/PhaseAmenitiesPiecesTest.cpp
     unit/Placement/PhaseAmenitiesTest.cpp

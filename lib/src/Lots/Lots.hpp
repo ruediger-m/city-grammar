@@ -14,6 +14,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -137,10 +138,13 @@ inline constexpr double kLeastSharedEdgeM = 0.5;
 /// leave the Lot more than one connected area, a ring that meets itself, or land of another Lot
 /// that it closes round, the Lot with the next longest edge is tried. A piece that no Lot takes
 /// stays in `leftover`, and the order of those that stay is kept. Each Lot is in the canonical form
-/// of Geometry/Rings.hpp. Returns false when Clipper2 fails, which on the grid is our bug; then
-/// `lots` and `leftover` may be changed in part.
-[[nodiscard]] bool JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover,
-                                const Rings& block);
+/// of Geometry/Rings.hpp. With `takes`, a Lot takes a piece only when `takes` holds for its index
+/// and the area it would get, and else the Lot with the next longest edge is tried. Returns false
+/// when Clipper2 fails, which on the grid is our bug; then `lots` and `leftover` may be changed in
+/// part.
+[[nodiscard]] bool
+JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const Rings& block,
+             const std::function<bool(std::size_t, const Rings&)>& takes = nullptr);
 
 /// Whether a side whose direction, from its start to its end, is `side` is a short side of a Block
 /// whose longest side has the direction `longest`, for the technique `strips`: it turns away from
@@ -270,6 +274,15 @@ inline constexpr double kLeastSharedEdgeM = 0.5;
 /// - The first and last Lot of a side reach to the edge of the Block, at right angles to the front
 ///   and then beyond, down to their depth, where the side beside them on the front gets no Lots or
 ///   the front ends.
+/// - Once the Lots of a Block are cut, and before its leftover is joined or left green, a Lot too
+///   shallow for a house is taken out: one less than 15.5 m deep at the middle of its street front
+///   (FrontAcrossM), where Placement puts its house, along `back` of the frame that Placement finds
+///   for it (FrontOfLot). That is the shallowest house of the village edge, 3.5 m behind the
+///   street, 9 m deep and 3 m in front of the back (#299). The land of each, in Lot order, is
+///   joined to a Lot of the Block that stays (JoinLeftover), but only to one that isn't too
+///   shallow then, and is left over where none takes it. The leftover then joins only Lots that
+///   aren't too shallow afterwards either. A Lot whose partner is taken out is cut for a single
+///   house and is a Pair by itself.
 /// - With `small_apartment_building`, the first draw of two sides of the District gives a small
 ///   apartment building: of the sides with Lots at least twice that long, the two whose middles lie
 ///   nearest to the outlines of the Districts of older Phases, or to the Centre if there are none,
