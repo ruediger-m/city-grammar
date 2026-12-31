@@ -72,11 +72,6 @@ constexpr double kLeastFill = 0.9;
 constexpr double kPairDepthM = 21.0;
 constexpr double kPairEndM = 0.3;
 
-// How deep a Lot cut by draws must be at the middle of its street front for a single house, in
-// metres: the shallowest house of the village edge, 3.5 m behind the street, 9 m deep and with 3 m
-// of garden behind it (#299).
-constexpr double kLeastHouseDepthM = 15.5;
-
 // How far into the Block an edge must lie before it counts as where the Block ends across a side,
 // in metres, so that the side itself, and rounding beside it, doesn't.
 constexpr double kLeastDepthM = 1.0;
@@ -166,6 +161,7 @@ struct LotsValues {
     const Cases<Value>* mSemiDetached = nullptr;
     const Cases<Value>* mSemiDetachedShare = nullptr;
     const Cases<Value>* mSmallApartmentBuilding = nullptr;
+    const Cases<Value>* mLeastDepth = nullptr;
     // Whether `leftover` is `join`, else `green`.
     bool mJoin = false;
 
@@ -275,6 +271,7 @@ Result<LotsValues> ReadLotsValues(const DistrictKind& kind) {
         values.mSemiDetached = CasesOf(lots, "semi_detached");
         values.mSemiDetachedShare = CasesOf(lots, "semi_detached_share");
         values.mSmallApartmentBuilding = CasesOf(lots, "small_apartment_building");
+        values.mLeastDepth = CasesOf(lots, "least_depth");
     }
     if ((values.mSemiDetached == nullptr) != (values.mSemiDetachedShare == nullptr)) {
         return Unexpected(Mistake(std::format(
@@ -282,11 +279,14 @@ Result<LotsValues> ReadLotsValues(const DistrictKind& kind) {
             "but each needs the other",
             kind.mName)));
     }
-    if (values.mSmallApartmentBuilding != nullptr && values.mSemiDetached == nullptr) {
-        return Unexpected(Mistake(
-            std::format("The lots of the District Kind {} have small_apartment_building, which "
-                        "needs semi_detached",
-                        kind.mName)));
+    for (const auto& [value, key] :
+         {std::pair{values.mSmallApartmentBuilding, "small_apartment_building"},
+          {values.mLeastDepth, "least_depth"}}) {
+        if (value != nullptr && values.mSemiDetached == nullptr) {
+            return Unexpected(Mistake(
+                std::format("The lots of the District Kind {} have {}, which needs semi_detached",
+                            kind.mName, key)));
+        }
     }
     if (values.ByDraws()) {
         for (const std::string_view key : {"run", "corner_width"}) {
@@ -326,7 +326,7 @@ Result<LotsValues> ReadLotsValues(const DistrictKind& kind) {
     }
     // `strips` works out all its values once for each side, before its Lots are cut;
     // `nearest_front` only `corner_width`.
-    const std::array<std::pair<const Cases<Value>*, std::string_view>, 9> perSide = {{
+    const std::array<std::pair<const Cases<Value>*, std::string_view>, 10> perSide = {{
         {values.mCornerWidth, "corner_width"},
         {strips ? values.mWidth : nullptr, "width"},
         {strips ? values.mDepth : nullptr, "depth"},
@@ -336,6 +336,7 @@ Result<LotsValues> ReadLotsValues(const DistrictKind& kind) {
         {values.mSemiDetached, "semi_detached"},
         {values.mSemiDetachedShare, "semi_detached_share"},
         {values.mSmallApartmentBuilding, "small_apartment_building"},
+        {values.mLeastDepth, "least_depth"},
     }};
     for (const auto& [cases, key] : perSide) {
         if (cases == nullptr) {
@@ -1053,6 +1054,8 @@ struct NumberedLot {
     std::optional<std::size_t> mPartner = std::nullopt;
     // By draws, what its draw gave it.
     std::optional<LotDraw> mDraw = std::nullopt;
+    // By draws, the `least_depth` of its side, 0 without one.
+    double mLeastDepthM = 0.0;
 };
 
 // The direction of the edge of `front` at `atM` along it, as RoundM takes it, in grid units.
@@ -1080,6 +1083,8 @@ struct SideValues {
     DrawValues mDraws = {};
     // By draws, `small_apartment_building`, if there is one.
     std::optional<double> mSmallApartmentBuildingM = std::nullopt;
+    // By draws, `least_depth`, 0 without it.
+    double mLeastDepthM = 0.0;
 };
 
 // Adds `lot` to `lots`, in two parts where it runs round the start of a front all round of
@@ -1425,15 +1430,17 @@ private:
                 std::optional<double> shortSideDepth;
                 std::optional<double> semiDetached;
                 std::optional<double> smallApartmentBuilding;
+                std::optional<double> leastDepth;
                 const std::array<
-                    std::tuple<const Cases<Value>*, std::string_view, std::optional<double>*>, 6>
+                    std::tuple<const Cases<Value>*, std::string_view, std::optional<double>*>, 7>
                     lengths = {{{mValues.mWidth, "width", &width},
                                 {mValues.mCornerWidth, "corner_width", &cornerWidth},
                                 {mValues.mDepth, "depth", &depth},
                                 {mValues.mShortSideDepth, "short_side_depth", &shortSideDepth},
                                 {mValues.mSemiDetached, "semi_detached", &semiDetached},
                                 {mValues.mSmallApartmentBuilding, "small_apartment_building",
-                                 &smallApartmentBuilding}}};
+                                 &smallApartmentBuilding},
+                                {mValues.mLeastDepth, "least_depth", &leastDepth}}};
                 for (const auto& [cases, key, into] : lengths) {
                     if (cases == nullptr) {
                         continue;
@@ -1485,6 +1492,7 @@ private:
                                              .mSemiDetachedM = semiDetached.value_or(0.0),
                                              .mSemiDetachedShare = *share};
                     each.mSmallApartmentBuildingM = smallApartmentBuilding;
+                    each.mLeastDepthM = leastDepth.value_or(0.0);
                     each.mGetsLots = each.mGetsLots && side.LengthM() >= each.mDraws.NarrowestM();
                 }
                 values.push_back(each);
@@ -1683,6 +1691,7 @@ private:
                     numbered.mPartner = half == 0 ? lot + 1 : lot - 1;
                 }
                 numbered.mDraw = LotDraw{.mCutFor = draw.mKind};
+                numbered.mLeastDepthM = own.mLeastDepthM;
                 mNumbered.push_back(std::move(numbered));
                 lots.push_back(CutLot{.mLot = lot,
                                       .mFromM = atM,
@@ -1920,6 +1929,8 @@ private:
                                          keptLand->end());
         }
         BlockLots result;
+        // The least depth of each Lot of `result` (NumberedLot::mLeastDepthM).
+        std::vector<double> leastDepthsM;
         Rings allLots;
         // The index of each Lot among those of the Block that get land.
         std::vector<std::optional<std::size_t>> indexOf(landOfLot.size());
@@ -1953,6 +1964,7 @@ private:
                                        .mArea = std::move(area),
                                        .mKeptChoices = std::move(mNumbered[lot].mKept),
                                        .mDraw = mNumbered[lot].mDraw});
+            leastDepthsM.push_back(mNumbered[lot].mLeastDepthM);
         }
         // A Lot whose partner got no land has none.
         for (std::size_t lot = 0; lot < landOfLot.size(); ++lot) {
@@ -1965,8 +1977,8 @@ private:
                 result.mLots[*index].mPartner = static_cast<std::uint32_t>(*partnerIndex);
             }
         }
-        if (mValues.ByDraws()) {
-            if (!JoinShallowLots(result.mLots)) {
+        if (mValues.mLeastDepth != nullptr) {
+            if (!JoinShallowLots(result.mLots, leastDepthsM)) {
                 return std::nullopt;
             }
             allLots.clear();
@@ -1995,7 +2007,9 @@ private:
                 areas.push_back(std::move(lot.mArea));
             }
             if (!JoinLeftover(areas, *green, mBlock.mArea,
-                              mValues.ByDraws() ? StaysDeepEnough(result.mLots) : nullptr)) {
+                              mValues.mLeastDepth != nullptr
+                                  ? StaysDeepEnough(result.mLots, leastDepthsM)
+                                  : nullptr)) {
                 return std::nullopt;
             }
             for (std::size_t lot = 0; lot < areas.size(); ++lot) {
@@ -2012,46 +2026,48 @@ private:
     }
 
     // Whether `lot`, a Lot of the Block cut by draws, is too shallow for a house: less than
-    // kLeastHouseDepthM deep at the middle of where its rules cut it (RulesAcrossM), where
-    // Placement puts its house, in the frame that Placement finds for it (FrontOfLot). A Lot
-    // without a frame isn't.
-    [[nodiscard]] bool TooShallowForAHouse(const Lot& lot) const {
+    // `leastDepthM` deep at the middle of where its rules cut it (RulesAcrossM), where Placement
+    // puts its house, in the frame that Placement finds for it (FrontOfLot). A Lot without a frame
+    // isn't.
+    [[nodiscard]] bool TooShallowForAHouse(const Lot& lot, double leastDepthM) const {
         const LotFront front = FrontOfLot(lot, mBlock, mReach);
         if (!front.mFrame.has_value()) {
             return false;
         }
         return DepthAtM(*front.mFrame, lot.mArea.front(), RulesAcrossM(lot, front).MiddleM()) <
-               kLeastHouseDepthM;
+               leastDepthM;
     }
 
-    // For JoinLeftover on the areas of `lots`, the Block's Lots cut by draws: whether Lot `lot`
-    // with the area `area` isn't too shallow for a house (TooShallowForAHouse). A piece along the
-    // street front of a Lot moves the middle of that front, so a Lot that took a row of shallow
-    // ones at the narrow end of a Block, one after the other, would end up too shallow itself
-    // there.
+    // For JoinLeftover on the areas of `lots`, the Block's Lots cut by draws, whose least depths
+    // are `leastDepthsM`: whether Lot `lot` with the area `area` isn't too shallow for a house
+    // (TooShallowForAHouse). A piece along the street front of a Lot moves the middle of that
+    // front, so a Lot that took a row of shallow ones at the narrow end of a Block, one after the
+    // other, would end up too shallow itself there. Both lists must outlive what it returns.
     [[nodiscard]] std::function<bool(std::size_t, const Rings&)>
-    StaysDeepEnough(const std::vector<Lot>& lots) const {
-        return [this, &lots](std::size_t lot, const Rings& area) {
+    StaysDeepEnough(const std::vector<Lot>& lots, const std::vector<double>& leastDepthsM) const {
+        return [this, &lots, &leastDepthsM](std::size_t lot, const Rings& area) {
             Lot joined = lots[lot];
             joined.mArea = area;
-            return !TooShallowForAHouse(joined);
+            return !TooShallowForAHouse(joined, leastDepthsM[lot]);
         };
     }
 
     // Takes the Lots of `lots`, the Block's Lots cut by draws, that are too shallow for a house
-    // (TooShallowForAHouse) out of it, and joins the land of each, in their order, to a Lot that
-    // stays and isn't too shallow then (StaysDeepEnough), as JoinLeftover does with the leftover.
-    // A Lot whose partner is taken out is cut for a single house, a Pair by itself. Land that no
-    // Lot takes is left over. False when Clipper2 fails, which on the grid is our bug.
-    bool JoinShallowLots(std::vector<Lot>& lots) const {
+    // (TooShallowForAHouse) out of it, and their least depths out of `leastDepthsM`. Joins the land
+    // of each, in their order, to a Lot that stays and isn't too shallow then (StaysDeepEnough), as
+    // JoinLeftover does with the leftover. A Lot whose partner is taken out is cut for a single
+    // house, a Pair by itself. Land that no Lot takes is left over. False when Clipper2 fails,
+    // which on the grid is our bug.
+    bool JoinShallowLots(std::vector<Lot>& lots, std::vector<double>& leastDepthsM) const {
         std::vector<bool> shallow(lots.size(), false);
         for (std::size_t lot = 0; lot < lots.size(); ++lot) {
-            shallow[lot] = TooShallowForAHouse(lots[lot]);
+            shallow[lot] = TooShallowForAHouse(lots[lot], leastDepthsM[lot]);
         }
         if (std::ranges::none_of(shallow, [](bool each) { return each; })) {
             return true;
         }
         std::vector<Lot> staying;
+        std::vector<double> stayingDepthsM;
         std::vector<std::optional<std::uint32_t>> indexOf(lots.size());
         std::vector<Rings> areas;
         std::vector<Rings> pieces;
@@ -2063,6 +2079,7 @@ private:
             indexOf[lot] = static_cast<std::uint32_t>(staying.size());
             areas.push_back(std::move(lots[lot].mArea));
             staying.push_back(std::move(lots[lot]));
+            stayingDepthsM.push_back(leastDepthsM[lot]);
         }
         for (Lot& lot : staying) {
             if (!lot.mPartner.has_value()) {
@@ -2073,13 +2090,14 @@ private:
                 lot.mDraw->mCutFor = DrawKind::SingleHouse;
             }
         }
-        if (!JoinLeftover(areas, pieces, mBlock.mArea, StaysDeepEnough(staying))) {
+        if (!JoinLeftover(areas, pieces, mBlock.mArea, StaysDeepEnough(staying, stayingDepthsM))) {
             return false;
         }
         for (std::size_t lot = 0; lot < staying.size(); ++lot) {
             staying[lot].mArea = std::move(areas[lot]);
         }
         lots = std::move(staying);
+        leastDepthsM = std::move(stayingDepthsM);
         return true;
     }
 

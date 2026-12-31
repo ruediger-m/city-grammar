@@ -115,8 +115,10 @@ constexpr std::string_view kVillageEdgeLots =
     "vary = 13   # percent, for single houses only\n"
     "semi_detached = 10   # each of the two Lots of a pair of semi-detached houses\n"
     "semi_detached_share = 22   # the percentage of draws that give a pair of semi-detached "
-    "houses\nsmall_apartment_building = 27\nshort_side_depth = 0   # short sides get no Lots\n"
-    "leftover = \"join\"\n";
+    "houses\nsmall_apartment_building = 27\n"
+    "# The shallowest house that the choices and rules below give: 3.5 m of setback, 9 m of house "
+    "and 3 m\n# of garden. A shallower Lot goes to its neighbours.\nleast_depth = 15.5\n"
+    "short_side_depth = 0   # short sides get no Lots\nleftover = \"join\"\n";
 
 GridPoint AtM(double eastM, double northM) {
     return {.mEast = MetresToGu(eastM), .mNorth = MetresToGu(northM)};
@@ -490,19 +492,18 @@ std::size_t PartneredInTheSouth(Layout layout, const RuleFile& file) {
 
 } // namespace
 
-// The Block is 41 m deep, enough for a pair unless the side opposite has Lots, and 37 m where that
-// side runs, deep enough for a house on both sides (#299). That side starts `beyondM` beyond the
-// point opposite the end of the first pair, 19.7 m along: within 1 m (kOppositeWithinM) it counts
-// as opposite. The second pair always faces it.
+// The Block is 34 m deep, enough for a pair unless the side opposite has Lots. That side starts
+// `beyondM` beyond the point opposite the end of the first pair, 19.7 m along: within 1 m
+// (kOppositeWithinM) it counts as opposite. The second pair always faces it.
 TEST(VillageEdge, CountsASideWithinAMetreAsOpposite) {
     const std::optional<RuleFile> file = Contemporary(kOnlyPairs);
     ASSERT_TRUE(file.has_value());
     const auto partnered = [&file](double beyondM) {
         const Street south{.mCentreLine = {AtM(-20.0, 0.0), AtM(60.0, 0.0)},
                            .mHalfWidthGu = MetresToGu(kHalfWidthM)};
-        const Street north{.mCentreLine = {AtM(19.7 + beyondM, 45.0), AtM(60.0, 45.0)},
+        const Street north{.mCentreLine = {AtM(19.7 + beyondM, 38.0), AtM(60.0, 38.0)},
                            .mHalfWidthGu = MetresToGu(kHalfWidthM)};
-        return PartneredInTheSouth(VillageEdge(RectangleM(0.0, 0.0, 40.0, 45.0), {south, north}),
+        return PartneredInTheSouth(VillageEdge(RectangleM(0.0, 0.0, 40.0, 38.0), {south, north}),
                                    *file);
     };
     EXPECT_EQ(partnered(0.9), 0U);
@@ -565,7 +566,8 @@ double DepthAtFrontMiddleM(const Layout& layout, const Lot& lot, const Rings& re
     return DepthAtM(*front.mFrame, lot.mArea.front(), RulesAcrossM(lot, front).MiddleM());
 }
 
-// The shallowest house of the village edge: 3.5 m behind the street, 9 m deep, and 3 m behind it.
+// The shallowest house of the village edge, its `least_depth`: 3.5 m behind the street, 9 m deep,
+// and 3 m behind it.
 constexpr double kShallowestHouseM = 3.5 + 9.0 + 3.0;
 
 } // namespace
@@ -577,8 +579,8 @@ TEST(VillageEdge, LeavesNoLotTooShallowForAHouseAtTheSlantedEndOfABlock) {
     const std::optional<RuleFile> join = Contemporary();
     const std::optional<RuleFile> green = Contemporary(
         "technique = \"strips\"\nwidth = 18\ndepth = 28\nvary = 13\nsemi_detached = 10\n"
-        "semi_detached_share = 22\nsmall_apartment_building = 27\nshort_side_depth = 0\n"
-        "leftover = \"green\"");
+        "semi_detached_share = 22\nsmall_apartment_building = 27\nleast_depth = 15.5\n"
+        "short_side_depth = 0\nleftover = \"green\"");
     ASSERT_TRUE(join.has_value());
     ASSERT_TRUE(green.has_value());
     std::size_t lots = 0;
@@ -608,24 +610,74 @@ TEST(VillageEdge, LeavesNoLotTooShallowForAHouseAtTheSlantedEndOfABlock) {
     EXPECT_GT(greenSquareM, 100.0);
 }
 
-// A Block with its street on one side, as deep all along as the Lots of its draws: less than
-// 15.5 m deep there (kLeastHouseDepthM), every Lot is too shallow for a house, and with `leftover =
-// "green"` none stays. A little deeper, they stay.
-TEST(VillageEdge, TakesOutTheLotsOfABlockLessThan15Point5MetresDeep) {
-    const std::optional<RuleFile> file = Contemporary(
-        "technique = \"strips\"\nwidth = 18\ndepth = 28\nvary = 13\nsemi_detached = 10\n"
-        "semi_detached_share = 22\nshort_side_depth = 0\nleftover = \"green\"");
-    ASSERT_TRUE(file.has_value());
-    const auto lots = [&file](double depthM) {
+// A Block with its street on one side, as deep all along as the Lots of its draws: less deep than
+// `least_depth`, every Lot is too shallow for a house, and with `leftover = "green"` none stays. A
+// little deeper, they stay, and so does every Lot without `least_depth`.
+TEST(VillageEdge, TakesOutTheLotsOfABlockLessDeepThanTheLeastDepth) {
+    const auto lots = [](std::string_view leastDepth, double depthM) {
+        const std::optional<RuleFile> file = Contemporary(std::format(
+            "technique = \"strips\"\nwidth = 18\ndepth = 28\nvary = 13\nsemi_detached = 10\n"
+            "semi_detached_share = 22\n{}short_side_depth = 0\nleftover = \"green\"",
+            leastDepth));
         Layout layout = StreetOnOneSide(kBlockLengthM, depthM);
-        if (!Cut(layout, *file)) {
+        if (!file.has_value() || !Cut(layout, *file)) {
+            ADD_FAILURE() << "the Block isn't cut";
             return std::size_t{0};
         }
         ExpectNoMistake(layout);
         return layout.mLots.size();
     };
-    EXPECT_EQ(lots(15.4), 0U);
-    EXPECT_GE(lots(15.6), 5U);
+    EXPECT_EQ(lots("least_depth = 15.5\n", 15.4), 0U);
+    EXPECT_GE(lots("least_depth = 15.5\n", 15.6), 5U);
+    EXPECT_EQ(lots("least_depth = 12\n", 11.9), 0U);
+    EXPECT_GE(lots("least_depth = 12\n", 12.1), 5U);
+    EXPECT_GE(lots("", 11.9), 5U);
+}
+
+// A Block 40 m long, 24 m deep at its west end and 32 m at its east end, cut into two pairs. The
+// westernmost Lot, the first, is 25 m deep in its middle, less than its `least_depth`: its land
+// goes to its partner, which is then cut for a single house and a Pair by itself, 20 m wide and
+// 26 m deep in its middle. The other pair stays, though its Lots have other numbers now.
+TEST(VillageEdge, CutsTheLotForASingleHouseWhosePartnerIsTooShallow) {
+    const auto cut = [](std::string_view leastDepth) {
+        const std::optional<RuleFile> file =
+            Contemporary(std::format("{}\n{}", kOnlyPairs, leastDepth));
+        Layout layout = VillageEdge({AtM(0.0, 0.0), AtM(40.0, 0.0), AtM(40.0, kHalfWidthM + 32.0),
+                                     AtM(0.0, kHalfWidthM + 24.0)},
+                                    {Street{.mCentreLine = {AtM(-20.0, 0.0), AtM(60.0, 0.0)},
+                                            .mHalfWidthGu = MetresToGu(kHalfWidthM)}});
+        if (!file.has_value() || !Cut(layout, *file)) {
+            ADD_FAILURE() << "the Block isn't cut";
+        }
+        ExpectNoMistake(layout);
+        return layout;
+    };
+    const auto widthM = [](const Lot& lot) {
+        const auto [west, east] = std::ranges::minmax(lot.mArea.front(), {}, &GridPoint::mEast);
+        return GuToMetres(east.mEast - west.mEast);
+    };
+    const Layout pairs = cut("");
+    ASSERT_EQ(pairs.mLots.size(), 4U);
+    for (const Lot& lot : pairs.mLots) {
+        EXPECT_TRUE(lot.mPartner.has_value());
+        ASSERT_TRUE(lot.mDraw.has_value());
+        EXPECT_EQ(lot.mDraw->mCutFor, DrawKind::SemiDetached);
+        EXPECT_NEAR(widthM(lot), 10.0, kSlackM);
+    }
+    const Layout split = cut("least_depth = 25.5");
+    ASSERT_EQ(split.mLots.size(), 3U);
+    const Lot& single = split.mLots[0];
+    EXPECT_FALSE(single.mPartner.has_value());
+    ASSERT_TRUE(single.mDraw.has_value());
+    EXPECT_EQ(single.mDraw->mCutFor, DrawKind::SingleHouse);
+    EXPECT_NEAR(widthM(single), 20.0, kSlackM);
+    for (const std::uint32_t lot : {1U, 2U}) {
+        SCOPED_TRACE(lot);
+        EXPECT_EQ(split.mLots[lot].mPartner, 3U - lot);
+        ASSERT_TRUE(split.mLots[lot].mDraw.has_value());
+        EXPECT_EQ(split.mLots[lot].mDraw->mCutFor, DrawKind::SemiDetached);
+        EXPECT_EQ(split.mLots[lot].mArea, pairs.mLots[lot + 1].mArea);
+    }
 }
 
 // ---- Blocks and Districts
@@ -954,7 +1006,7 @@ TEST(VillageEdge, LeavesTheLayoutsOfWholeBlockAsTheyWere) {
 
 TEST(VillageEdge, ReturnsAMistakeForValuesThatDontGoTogether) {
     const std::string common = "technique = \"strips\"\nwidth = 18\ndepth = 28\n";
-    const std::array<std::pair<std::string, std::string_view>, 9> cases = {{
+    const std::array<std::pair<std::string, std::string_view>, 11> cases = {{
         {common + "semi_detached = 10\nleftover = \"join\"",
          "have one of semi_detached and semi_detached_share, but each needs the other"},
         {common + "semi_detached_share = 22\nleftover = \"join\"",
@@ -966,6 +1018,11 @@ TEST(VillageEdge, ReturnsAMistakeForValuesThatDontGoTogether) {
          "have corner_width, which can't go with semi_detached"},
         {common + "small_apartment_building = 27\nleftover = \"join\"",
          "have small_apartment_building, which needs semi_detached"},
+        {common + "least_depth = 15.5\nleftover = \"join\"",
+         "have least_depth, which needs semi_detached"},
+        {common + "semi_detached = 10\nsemi_detached_share = 22\nleast_depth = 0\n"
+                  "leftover = \"join\"",
+         "The least_depth of the lots of the District Kind village_edge gives no length above 0"},
         {common + "semi_detached = 10\nsemi_detached_share = 101\nleftover = \"join\"",
          "The semi_detached_share of the lots of the District Kind village_edge gives no "
          "percentage from 0 to 100"},

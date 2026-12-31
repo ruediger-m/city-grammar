@@ -234,11 +234,11 @@ JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const Rings
 ///   nothing.
 ///
 /// The technique `strips`, with `width`, `depth` and `leftover`, and `corner_width`, `vary`, `run`,
-/// `short_side_depth`, `semi_detached`, `semi_detached_share` and `small_apartment_building`, which
-/// may be missing, cuts Lots at right angles to the street, in short runs of equal width or, with
-/// `semi_detached`, by draws. Street fronts, corners, sides, corner Lots and the land each Lot
-/// takes are those of `nearest_front`, but a front always has its sides, and corner Lots only with
-/// `corner_width`. What differs:
+/// `short_side_depth`, `semi_detached`, `semi_detached_share`, `small_apartment_building` and
+/// `least_depth`, which may be missing, cuts Lots at right angles to the street, in short runs of
+/// equal width or, with `semi_detached`, by draws. Street fronts, corners, sides, corner Lots and
+/// the land each Lot takes are those of `nearest_front`, but a front always has its sides, and
+/// corner Lots only with `corner_width`. What differs:
 /// - All values are worked out once for each side, with the facts of Section::Lots at its middle,
 ///   so they may name no Choice per building, Lot or Pair, and roll no chance. A Lot keeps no
 ///   Choices.
@@ -274,15 +274,15 @@ JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const Rings
 /// - The first and last Lot of a side reach to the edge of the Block, at right angles to the front
 ///   and then beyond, down to their depth, where the side beside them on the front gets no Lots or
 ///   the front ends.
-/// - Once the Lots of a Block are cut, and before its leftover is joined or left green, a Lot too
-///   shallow for a house is taken out: one less than 15.5 m deep at the middle of where its rules
-///   cut it (RulesAcrossM), where Placement puts its house, along `back` of the frame that
-///   Placement finds for it (FrontOfLot). That is the shallowest house of the village edge, 3.5 m
-///   behind the street, 9 m deep and 3 m in front of the back (#299). The land of each, in Lot
-///   order, is joined to a Lot of the Block that stays (JoinLeftover), but only to one that isn't
-///   too shallow then, and is left over where none takes it. The leftover then joins only Lots that
-///   aren't too shallow afterwards either. A Lot whose partner is taken out is cut for a single
-///   house and is a Pair by itself.
+/// - With `least_depth`, once the Lots of a Block are cut, and before its leftover is joined or
+/// left
+///   green, a Lot too shallow for a house is taken out: one less than the `least_depth` of its side
+///   deep at the middle of where its rules cut it (RulesAcrossM), where Placement puts its house,
+///   along `back` of the frame that Placement finds for it (FrontOfLot) (#299). The land of each,
+///   in Lot order, is joined to a Lot of the Block that stays (JoinLeftover), but only to one that
+///   isn't too shallow then, and is left over where none takes it. The leftover then joins only
+///   Lots that aren't too shallow afterwards either. A Lot whose partner is taken out is cut for a
+///   single house and is a Pair by itself.
 /// - With `small_apartment_building`, the first draw of two sides of the District gives a small
 ///   apartment building: of the sides with Lots at least twice that long, the two whose middles lie
 ///   nearest to the outlines of the Districts of older Phases, or to the Centre if there are none,
@@ -308,13 +308,13 @@ JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const Rings
 /// no technique or one that isn't built. For `nearest_front` and `strips`, the same when it lacks
 /// `width`, `depth` or `leftover`, has a `leftover` of `cut`, which isn't built, a value that is
 /// worked out before a Lot is cut and names a Choice per building, Lot or Pair or has a chance, or,
-/// for some Lot or side, a `width`, `depth`, `corner_width`, `semi_detached` or
-/// `small_apartment_building` that gives no length above 0 that fits the grid, a `short_side_depth`
-/// that gives none from 0, a `vary` that gives no number from 0 to below 100, a
+/// for some Lot or side, a `width`, `depth`, `corner_width`, `semi_detached`,
+/// `small_apartment_building` or `least_depth` that gives no length above 0 that fits the grid, a
+/// `short_side_depth` that gives none from 0, a `vary` that gives no number from 0 to below 100, a
 /// `semi_detached_share` none from 0 to 100, or a `run` that gives no whole number from 1 to
 /// kMostLotsInBlock; for `strips`, when it has one of `semi_detached` and `semi_detached_share`
-/// without the other, `small_apartment_building` without them, or them with `run` or
-/// `corner_width`. The same when a Block would get more than kMostLotsInBlock Lots. Then it
+/// without the other, `small_apartment_building` or `least_depth` without them, or them with `run`
+/// or `corner_width`. The same when a Block would get more than kMostLotsInBlock Lots. Then it
 /// returns the mistake of the first such Block, in Block order. Preconditions: `district` indexes a
 /// District of `layout`, the words of `phase` are words of their facts, and the Layout's streets
 /// meet StreetLand's preconditions. It must not be called from inside a task of `executor`.

@@ -788,9 +788,10 @@ Their values:
 | `corner_width` | `nearest_front`, `strips` | With it, the corners of a Block get a **Corner Lot**, which takes this much of each street. |
 | `run` | `strips` | Lots come in runs of 1 to this many of the same width. |
 | `short_side_depth` | `strips` | How deep a Lot reaches on a **Short side** of the Block, in m. |
-| `semi_detached` | `strips` | The width of each of the two Lots of a pair of semi-detached houses, in m. With it, `strips` mixes such pairs with single houses, and `width` and `vary` count for the single houses only. A Lot so cut that is less than 15.5 m deep in the middle of the width `lot.width` measures, where its house would stand, too shallow for one, gives its land to a neighbour, or leaves it to `leftover`. It needs `semi_detached_share`, and can't go with `run` or `corner_width`. |
+| `semi_detached` | `strips` | The width of each of the two Lots of a pair of semi-detached houses, in m. With it, `strips` mixes such pairs with single houses, and `width` and `vary` count for the single houses only. It needs `semi_detached_share`, and can't go with `run` or `corner_width`. |
 | `semi_detached_share` | `strips` | How often a pair of semi-detached houses comes instead of a single house, in percent. It needs `semi_detached`. |
 | `small_apartment_building` | `strips` | The width of the Lot of a small apartment building, in m. A District gets two at most. It needs `semi_detached`. |
+| `least_depth` | `strips` | How deep a Lot has to be for a house, in m: the smallest setback, house and garden that the rules under `placement` give, together. It is measured where the house stands, in the middle of the width that `lot.width` gives. A shallower Lot, as at the slanted end of a Block, gives its land to a neighbour, or to `leftover` if none can take it. Without it, every Lot stays. It needs `semi_detached`. |
 | `leftover` | `nearest_front`, `strips` | What happens to land that no Lot takes. `green` leaves it as green open land. `join` gives each piece to the Lot it shares the longest edge with, and leaves it green if it touches none. `cut` is not carried out yet: the program refuses it. It is needed. |
 
 `corner_width`, and with `strips` every value, is worked out before the Lots are cut. So it can't name a choice per `building`, `lot` or `pair`, and can't have a `chance`.
@@ -834,7 +835,7 @@ block_depth = 66
 
 ```toml
 streets = { technique = "plain_rows", street = 8, main_street = 12, block_length = 125 }
-lots = { technique = "strips", width = 18, depth = 28, semi_detached = 10, semi_detached_share = 22, small_apartment_building = 27, leftover = "join" }
+lots = { technique = "strips", width = 18, depth = 28, semi_detached = 10, semi_detached_share = 22, small_apartment_building = 27, least_depth = 15.5, leftover = "join" }
 ```
 
 ```toml
