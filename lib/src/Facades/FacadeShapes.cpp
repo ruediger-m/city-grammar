@@ -1,6 +1,5 @@
 #include "Facades/FacadeShapes.hpp"
 
-#include "Basics/Assert.hpp"
 #include "Facades/Facade.hpp"
 #include "Rules/Colours.hpp"
 
@@ -446,12 +445,6 @@ private:
 };
 
 } // namespace
-
-std::size_t ColourIndex(std::string_view name) noexcept {
-    const std::optional<std::size_t> index = FindColour(name);
-    CITY_GRAMMAR_ASSERT(index.has_value(), "the colour exists");
-    return index.value_or(0);
-}
 
 WallPoint DirectionOf(FaceSide side) noexcept {
     switch (side) {

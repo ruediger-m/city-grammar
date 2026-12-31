@@ -53,9 +53,6 @@ enum class FaceSide : std::uint8_t {
 /// The direction of unit length that a face with the side `side` looks in.
 [[nodiscard]] WallPoint DirectionOf(FaceSide side) noexcept;
 
-/// The index in Colours() of the colour `name`. Precondition: it is one of them.
-[[nodiscard]] std::size_t ColourIndex(std::string_view name) noexcept;
-
 /// A flat face of four corners in a wall's frame: a rectangle, or a parallelogram for the brace of
 /// timber framing.
 struct WallFace {

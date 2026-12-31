@@ -44,6 +44,9 @@ struct NamedColour {
 /// The index in Colours() of the colour called `name`, or none when there is none.
 [[nodiscard]] std::optional<std::size_t> FindColour(std::string_view name) noexcept;
 
+/// The index in Colours() of the colour called `name`. Precondition: it is one of them.
+[[nodiscard]] std::size_t ColourIndex(std::string_view name) noexcept;
+
 /// The names of the colours for `use`, in the order of Colours().
 [[nodiscard]] std::vector<std::string_view> ColourNames(ColourUse use) noexcept;
 

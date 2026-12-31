@@ -17,13 +17,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// The index of the colour called `name`, which exists.
-std::size_t ColourIndex(std::string_view name) noexcept {
-    const std::optional<std::size_t> index = FindColour(name);
-    CITY_GRAMMAR_ASSERT(index.has_value(), "the colour exists");
-    return index.value_or(0);
-}
-
 // The colour from `cases`, or `fallback` when none applies.
 std::size_t Colour(Evaluator& evaluator, const Cases<WordOrShares<std::size_t>>& cases,
                    std::string_view key, const FactValues& facts, const Place& place,

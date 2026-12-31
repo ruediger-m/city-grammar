@@ -11,6 +11,7 @@
 #include "Geometry/Predicates.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Rules/BuildingLook.hpp"
+#include "Rules/Colours.hpp"
 
 #include <algorithm>
 #include <array>

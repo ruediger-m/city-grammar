@@ -13,6 +13,7 @@
 #include "Geometry/Grid.hpp"
 #include "Roofs/RoofProfiles.hpp"
 #include "Rules/BuildingLook.hpp"
+#include "Rules/Colours.hpp"
 #include "Rules/Evaluation.hpp"
 #include "Rules/RuleFile.hpp"
 

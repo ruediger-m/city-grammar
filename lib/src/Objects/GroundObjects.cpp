@@ -1,6 +1,5 @@
 #include "Objects/GroundObjects.hpp"
 
-#include "Basics/Assert.hpp"
 #include "Basics/Logging.hpp"
 #include "Basics/RunTasks.hpp"
 #include "Basics/Stop.hpp"
@@ -22,19 +21,11 @@
 #include <iterator>
 #include <numeric>
 #include <optional>
-#include <string_view>
 #include <utility>
 
 namespace CityGrammar::Detail {
 
 namespace {
-
-// The index of the colour called `name` in Colours(), which has it.
-std::size_t ColourIndex(std::string_view name) noexcept {
-    const std::optional<std::size_t> index = FindColour(name);
-    CITY_GRAMMAR_ASSERT(index.has_value(), "a colour of the ground is missing");
-    return index.value_or(0);
-}
 
 // ---------- The walls on open land ----------
 

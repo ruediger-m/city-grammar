@@ -1,6 +1,5 @@
 #include "Objects/LinesObjects.hpp"
 
-#include "Basics/Assert.hpp"
 #include "Basics/RunTasks.hpp"
 #include "Basics/Stop.hpp"
 #include "Facades/FaceMesh.hpp"
@@ -30,20 +29,12 @@
 #include <map>
 #include <optional>
 #include <span>
-#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace CityGrammar::Detail {
 
 namespace {
-
-// The index of the colour called `name` in Colours(), which has it.
-std::size_t ColourIndex(std::string_view name) noexcept {
-    const std::optional<std::size_t> index = FindColour(name);
-    CITY_GRAMMAR_ASSERT(index.has_value(), "a colour of the river or the railway is missing");
-    return index.value_or(0);
-}
 
 // The colours of the river and the railway, as indices in Colours().
 struct LinesColours {

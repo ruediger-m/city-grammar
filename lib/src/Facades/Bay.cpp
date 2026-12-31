@@ -3,6 +3,7 @@
 #include "Basics/Assert.hpp"
 #include "Facades/Facade.hpp"
 #include "Facades/FacadeShapes.hpp"
+#include "Rules/Colours.hpp"
 
 #include <algorithm>
 #include <array>
