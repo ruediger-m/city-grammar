@@ -34,6 +34,10 @@ std::size_t StepOrder(std::string_view name) {
     return kKnownSteps;
 }
 
+// The columns of HeadLine and LineOf: the name, in a width given after it, the mean, least, middle
+// and most time, the peak heap memory, the file and the slowest step.
+constexpr std::string_view kColumns = "{:<{}} {:>9} {:>9} {:>9} {:>9} {:>10} {:>10}  {}";
+
 // A time, or a share as a percentage for an aggregate of shares.
 std::string ValueText(double value, bool share) {
     return share ? std::format("{:.1f} %", value * 100.0) : DurationText(value);
@@ -138,8 +142,8 @@ std::string BytesText(double bytes) {
 }
 
 std::string HeadLine(std::size_t nameWidth) {
-    return std::format("{:<{}} {:>9} {:>9} {:>9} {:>9} {:>10} {:>10}  {}", "Measurement", nameWidth,
-                       "mean", "least", "middle", "most", "peak heap", "file", "slowest step");
+    return std::format(kColumns, "Measurement", nameWidth, "mean", "least", "middle", "most",
+                       "peak heap", "file", "slowest step");
 }
 
 std::string LineOf(const TableRow& row, std::size_t nameWidth) {
@@ -160,9 +164,8 @@ std::string LineOf(const TableRow& row, std::size_t nameWidth) {
                       ? std::format("{} {:.0f} %", step->mStep, step->mTimeS / row.mMeanS * 100.0)
                       : step->mStep;
     }
-    return std::format("{:<{}} {:>9} {:>9} {:>9} {:>9} {:>10} {:>10}  {}", row.mName, nameWidth,
-                       ValueText(row.mMeanS, row.mShares), seedText(spread.mLeastS),
-                       seedText(spread.mMiddleS), seedText(spread.mMostS),
+    return std::format(kColumns, row.mName, nameWidth, ValueText(row.mMeanS, row.mShares),
+                       seedText(spread.mLeastS), seedText(spread.mMiddleS), seedText(spread.mMostS),
                        bytesText(row.mPeakHeapBytes), bytesText(row.mFileBytes), slowest);
 }
 
