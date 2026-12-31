@@ -63,7 +63,7 @@ inline constexpr double kPondInGreenM = 3.0;
 inline constexpr std::size_t kRiverRounds = 4;
 
 /// Growth beside the river stops after a round whose street front left lies within this share of
-/// the one asked for.
+/// the one asked for: a tolerance that picks between Layouts that are all right (ADR 0009).
 inline constexpr double kRiverFrontWithin = 0.02;
 
 /// How far the river's land keeps from the land of the Amenities at the Centre, in metres: room for
