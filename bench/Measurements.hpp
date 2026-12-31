@@ -1,0 +1,31 @@
+#pragma once
+
+namespace CityGrammar {
+class Executor;
+} // namespace CityGrammar
+
+// The measurements of city-grammar-bench, as benchmarks of Google Benchmark.
+
+namespace CityGrammar::Bench {
+
+/// Registers every measurement with Google Benchmark, for each of kSettlements in their order. It
+/// makes nothing: a measurement makes what it needs when it runs, so one picked alone by a filter
+/// makes only its own Settlements.
+///
+/// Each name has three parts, what is measured, the Settlement and the threads, such as
+/// `settlement/village_350/one_thread`. What is measured is `settlement`, from its settings and
+/// the built-in Rule Files, or from one that is made: `plan`, `svg`, `png` and `map`, and
+/// `glb_simpler`, `glb_walls_and_roofs` and `glb_full` for the GLB file in each of its levels of
+/// detail. Those that take an Executor run on `one_thread`, the calling thread, and on
+/// `all_threads`, `allThreads`; the others only on `one_thread`.
+///
+/// An iteration makes the thing for each of kSeeds, so its time, which Google Benchmark reports and
+/// compares, is that of all seeds together. The counters say the rest: `seed_n`, the time of seed
+/// n, without that of throwing away what was made, and `step_` and a Step, such as
+/// `step_Growth`, the mean time of that step for a seed, all in seconds;
+/// `peak_heap_bytes`, the most heap memory that HeapCount counted while one seed's was made; and
+/// for a file `file_bytes`, the size of the largest of them. Memory and sizes come from a run
+/// before those that are timed, which is a warm-up too. `allThreads` must outlive the run.
+void RegisterMeasurements(Executor& allThreads);
+
+} // namespace CityGrammar::Bench

@@ -28,7 +28,8 @@ Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks th
 - Helpers that only one `.cpp` file of `lib/src/` uses sit in an unnamed namespace in that file. Where the file defines public functions, that unnamed namespace may stand directly in `CityGrammar` instead of `CityGrammar::Detail`, as in `Basics/ThreadPool.cpp`. When a second file needs such a helper, it moves into a private header beside what it works on, as `ColourIndex` did into `Rules/Colours.hpp`, and isn't copied.
 - `cli/` holds the command-line tool, the program `city-grammar` of the target `city-grammar-cli`. It links `city-grammar`, never `city-grammar-internal`, so it sees only the public headers.
 - `app/src/` holds the Godot app's C++ extension, in `CityGrammar::App`, the target `city-grammar-app`. It is a thin layer: it calls the library and hands the results to Godot. Like the tool, it sees only the public headers. A Godot class that it uses goes into `app/godot_classes.json`, or its header is missing. `app/godot/` holds the Godot project: scenes, GDScript and the `.uid` files that Godot writes next to them.
-- The headers of a library we use stay in `.cpp` files. godot-cpp's may be in the headers of `app/src/`, because a class for Godot derives from one of its classes.
+- `bench/` holds `city-grammar-bench`, which measures how long the library takes, in `CityGrammar::Bench`. Like the tool, it sees only the public headers. Its list of Settlements is `bench/Settlements.hpp`.
+- The headers of a library we use stay in `.cpp` files. godot-cpp's may be in the headers of `app/src/`, because a class for Godot derives from one of its classes. Google Benchmark's may be in the headers of `bench/` for the same reason: `TableReporter` derives from its `BenchmarkReporter`.
 - A type that all buildings or Lots share, such as `PlacedBuilding`, may have one field that only some of them use. Two or more that belong together go into a struct of their own, held as one `std::optional`, as `CornerLot` is.
 
 ## Errors
@@ -64,7 +65,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 
 ## Tests
 
-- A change in behaviour comes with its tests, in `tests/unit/<Topic>Test.cpp`. Test names are sentences: `TEST(ThreadPool, RunsEveryTaskExactlyOnce)`.
+- A change in behaviour comes with its tests, in `tests/unit/<Topic>Test.cpp`. The tests of `bench/` sit beside its code, as `bench/TableTest.cpp` does, so `tools/check_dependencies.py` checks that they too see only the public headers. Test names are sentences: `TEST(ThreadPool, RunsEveryTaskExactlyOnce)`.
 - A regression test uses a small input made by hand that shows the bug. A case picked by its index from a random generator may stand beside it, never alone, because any change to the generator silently changes that case. It may stand alone only where an input made by hand would need a seam that exists just for the test, and only if the test also checks that the case still shows the behaviour, so that such a change fails it.
 - The comment of a regression test may say what went wrong before and name the ticket or pull request, as `#234`, where that explains what the test guards. How the cause was found belongs in the commit.
 - Random values in test helpers come from `Hash` with a seed, not from `<random>`. Each case, and each attempt at a case, has coordinates of its own, as in `tests/unit/Placement/RandomLots.hpp`: an index such as `(index << 8) + attempt` runs into the draws of the next case. Only the order in which `ShuffledExecutor` runs tasks comes from `<random>`, because no result may depend on it.
