@@ -2,7 +2,7 @@
 
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
-#include "Placement/LotFrame.hpp"
+#include "Layout/LotFrame.hpp"
 
 #include <cstdint>
 #include <optional>
