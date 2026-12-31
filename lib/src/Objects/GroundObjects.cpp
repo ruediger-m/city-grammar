@@ -363,9 +363,10 @@ std::optional<std::vector<Rings>> FootpathLand(std::span<const Footpath> footpat
     return BooleanAreas(BooleanOperation::Union, widened, {});
 }
 
-// The land of the streets, each piece by itself; nothing when Clipper2 fails.
-std::optional<std::vector<Rings>> StreetPieces(std::span<const Street> streets) noexcept {
-    const std::optional<Rings> land = StreetLand(streets);
+// The land of the streets of `layout`, Corner land included (StreetLandOf), each piece by itself;
+// nothing when Clipper2 fails.
+std::optional<std::vector<Rings>> StreetPieces(const Layout& layout) noexcept {
+    const std::optional<Rings> land = StreetLandOf(layout);
     if (!land.has_value()) {
         return std::nullopt;
     }
@@ -501,13 +502,14 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
     }
 
     std::vector<Rings> streets;
-    if (!layout.mStreets.empty()) {
-        if (std::optional<std::vector<Rings>> pieces = StreetPieces(layout.mStreets)) {
+    if (HasStreetLand(layout)) {
+        if (std::optional<std::vector<Rings>> pieces = StreetPieces(layout)) {
             streets = std::move(*pieces);
         } else {
             Log(logSink, LogLevel::Error, LogSource::Settlement,
-                "The land of {} streets could not be worked out, so the ground leaves it out.",
-                layout.mStreets.size());
+                "The land of {} streets and {} pieces of Corner land could not be worked out, so "
+                "the ground leaves it out.",
+                layout.mStreets.size(), layout.mCornerLand.size());
         }
     }
     std::vector<Rings> footpaths;
@@ -562,6 +564,13 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
     }
     for (const Block& block : layout.mBlocks) {
         add(block.mArea, kBlocksUpM, ColourOf(block, colours));
+    }
+    // A small square lies on the land of the streets, as on the Plan, beside the Block whose
+    // corner it was; a cut-off corner stays street.
+    for (const CornerLand& land : layout.mCornerLand) {
+        if (land.mKind == CornerLandKind::SmallSquare) {
+            add(land.mArea, kBlocksUpM, colours.mSquare);
+        }
     }
     for (const OpenLand& land : layout.mOpenLand) {
         add(land.mArea, kOpenLandUpM, ColourOf(layout, land, colours));

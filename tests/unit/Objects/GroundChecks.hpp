@@ -67,8 +67,8 @@ inline std::map<Layer, std::vector<Rings>> ExpectedLayers(const Layout& layout) 
         }
     };
     std::vector<Rings> streets;
-    if (!layout.mStreets.empty()) {
-        const std::optional<Rings> land = CityGrammar::Detail::StreetLand(layout.mStreets);
+    if (CityGrammar::Detail::HasStreetLand(layout)) {
+        const std::optional<Rings> land = CityGrammar::Detail::StreetLandOf(layout);
         if (land.has_value()) {
             streets = CityGrammar::Detail::BooleanAreas(
                           CityGrammar::Detail::BooleanOperation::Union, *land, {})
@@ -122,6 +122,11 @@ inline std::map<Layer, std::vector<Rings>> ExpectedLayers(const Layout& layout) 
             }
         }
         add(colour, 0.03, block.mArea);
+    }
+    for (const auto& land : layout.mCornerLand) {
+        if (land.mKind == CityGrammar::Detail::CornerLandKind::SmallSquare) {
+            add("square", 0.03, land.mArea);
+        }
     }
     for (const auto& land : layout.mOpenLand) {
         std::string_view colour = "garden";
