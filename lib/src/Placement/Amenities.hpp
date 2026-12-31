@@ -26,10 +26,6 @@ inline constexpr double kTownHallSideM = 12.0;
 /// cut to its square: 95 %.
 inline constexpr double kTownHallLeastShare = 0.95;
 
-/// How far beyond the street edge of the market square the rectangle of the town hall reaches
-/// before it is cut to the square, in metres, so that the cut, not rounding, gives that edge.
-inline constexpr double kTownHallBeyondEdgeM = 1.0;
-
 /// The line of `amenities` of one District Kind of a Phase that gives it an Amenity.
 struct AmenityLine {
     /// The index of the District Kind in RuleFile::mDistrictKinds of the Rule File of its Era.
@@ -95,7 +91,7 @@ struct DueAmenity {
 ///   `square`: a Lot of the Amenity town hall, `length` deep and `width` wide, each the first case
 ///   that applies, or kTownHallSideM. It stands on the middle of an edge of the square at a street,
 ///   the longest first, the first of them when two are as long, its rectangle reaching
-///   kTownHallBeyondEdgeM beyond the edge and cut to the square, the largest piece of it. The first
+///   kLotBeyondEdgeM beyond the edge and cut to the square, the largest piece of it. The first
 ///   whose area is at least kTownHallLeastShare of `width` times `length` is taken. The rest of the
 ///   square is open land of the kind OpenLandKind::Square of the Block, one for each piece. When
 ///   no edge takes a town hall, the whole square is.

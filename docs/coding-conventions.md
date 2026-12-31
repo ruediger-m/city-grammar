@@ -66,6 +66,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 
 - A change in behaviour comes with its tests, in `tests/unit/<Topic>Test.cpp`. Test names are sentences: `TEST(ThreadPool, RunsEveryTaskExactlyOnce)`.
 - A regression test uses a small input made by hand that shows the bug. A case picked by its index from a random generator may stand beside it, never alone, because any change to the generator silently changes that case.
+- The comment of a regression test may say what went wrong before and name the ticket or pull request, as `#234`, where that explains what the test guards. How the cause was found belongs in the commit.
 - Random values in test helpers come from `Hash` with a seed, not from `<random>`. Each case, and each attempt at a case, has coordinates of its own, as in `tests/unit/Placement/RandomLots.hpp`: an index such as `(index << 8) + attempt` runs into the draws of the next case. Only the order in which `ShuffledExecutor` runs tasks comes from `<random>`, because no result may depend on it.
 - A test that skips its check under some condition also shows that the check ran, for example by counting the cases it checked and expecting enough of them.
 - A failed `ASSERT_*` in a helper ends only the helper, not the test. A test that goes on to read what the helper checked calls it inside `ASSERT_NO_FATAL_FAILURE`, so it never reads something that isn't there.
