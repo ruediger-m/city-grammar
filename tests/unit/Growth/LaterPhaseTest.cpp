@@ -247,6 +247,32 @@ TEST(LaterMainStreets, ForkOnlyWhereTheForkHasTurnedOffItsNeighbourByTheReach) {
     }
 }
 
+TEST(LaterMainStreets, KeepAForkThatStartsWhereItsMainStreetLeavesTheOldEdgeApart) {
+    // The circle, and a fork of an older Phase that parts from the Main Street at 0 degrees where
+    // that leaves the old edge, runs along the edge to the point at 15 degrees and out from there.
+    // The Main Street leaves the old edge on the fork, but where the fork starts, and the fork
+    // leaves it 26 m from the Main Street: they aren't one road, and both run on.
+    Layout layout = CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {});
+    const std::size_t mainStreet = 0;
+    const std::size_t fork = layout.mStreets.size();
+    const CityGrammar::Detail::Ring& edge = layout.mDistricts.front().mOutline.front();
+    layout.mStreets.push_back(
+        {.mCentreLine = {edge[0], edge[1],
+                         ToGrid(Moved({}, CityGrammar::Detail::DirectionRoundCircle(2), 300.0))},
+         .mHalfWidthGu = CityGrammar::Detail::MetresToGu(6.0),
+         .mIsMainStreet = true});
+    ASSERT_EQ(layout.mStreets[mainStreet].mCentreLine[1], ToGrid(PointM{160.0, 0.0}));
+    for (std::uint64_t seed = 1; seed <= 5; ++seed) {
+        const LaterMainStreets planned = PlanOn(layout, 150.0, seed);
+        for (const std::size_t older : {mainStreet, fork}) {
+            EXPECT_EQ(std::ranges::count(planned.mStreets, std::optional<std::size_t>{older},
+                                         &LaterMainStreet::mOlder),
+                      1)
+                << "seed " << seed << ", street " << older;
+        }
+    }
+}
+
 TEST(LaterMainStreets, LetAForkOfAnOlderPhaseRunOnBesideTheMainStreetItPartsFrom) {
     // A later Phase on the circle, whose fork parts from a Main Street on its road through the
     // fields: the fork leaves the old edge on that road, but where it starts, so the two aren't
