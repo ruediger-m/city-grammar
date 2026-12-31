@@ -194,6 +194,24 @@ public:
         Add(land.mArea);
     }
 
+    void Add(const River& river) noexcept {
+        Add(river.mCentreLine);
+        Add(river.mWaterWidthGu);
+        Add(river.mWater);
+        Add(river.mLand);
+    }
+
+    void Add(const Railway& railway) noexcept {
+        Add(railway.mCentreLine);
+        Add(railway.mLand);
+    }
+
+    void Add(const Passage& passage) noexcept {
+        Add(passage.mStreet);
+        Add(passage.mLine);
+        Add(passage.mArea);
+    }
+
     // The state with the number of words mixed in last.
     [[nodiscard]] std::uint64_t Finish() const noexcept {
         return MixBits(mState ^ (mWords * kGoldenGamma));
@@ -245,6 +263,17 @@ std::uint64_t HashLayout(const Layout& layout) noexcept {
             hasher.Add(lot.mDraw);
         }
     }
+    // The river, the railway and the Passages only when there is any, as Corner land, so that the
+    // hash of every Layout without them stays as it was before they came. The words before them
+    // say how many Lots and Blocks there are, so that they never read as a Lot's Draw.
+    if (layout.mRiver.has_value() || layout.mRailway.has_value() || !layout.mPassages.empty()) {
+        hasher.Add(layout.mLots.size());
+        hasher.Add(layout.mBlocks.size());
+        hasher.Add(layout.mRiver);
+        hasher.Add(layout.mRailway);
+        hasher.Add(layout.mLinesInBorough);
+        hasher.Add(layout.mPassages);
+    }
     return hasher.Finish();
 }
 
@@ -273,6 +302,16 @@ std::vector<std::string> LayoutDifferences(const Layout& first, const Layout& se
     CompareLists<Footpath>("footpaths", first.mFootpaths, second.mFootpaths, lines);
     CompareLists<Rings>("water", first.mWater, second.mWater, lines);
     CompareLists<CornerLand>("pieces of Corner land", first.mCornerLand, second.mCornerLand, lines);
+    if (first.mRiver != second.mRiver) {
+        lines.emplace_back("Their rivers differ");
+    }
+    if (first.mRailway != second.mRailway) {
+        lines.emplace_back("Their railways differ");
+    }
+    if (first.mLinesInBorough != second.mLinesInBorough) {
+        lines.emplace_back("One of their river and railway lies in a Borough, the other not");
+    }
+    CompareLists<Passage>("Passages", first.mPassages, second.mPassages, lines);
     return lines;
 }
 

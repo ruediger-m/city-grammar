@@ -128,6 +128,8 @@ target_sources(
         src/Layout/LayoutMeasures.hpp
         src/Layout/LotsFacts.cpp
         src/Layout/LotsFacts.hpp
+        src/Layout/Passages.cpp
+        src/Layout/Passages.hpp
         src/Layout/Rounding.cpp
         src/Layout/Rounding.hpp
         src/Layout/StreetLand.cpp

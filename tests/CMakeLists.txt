@@ -94,12 +94,14 @@ add_executable(
     unit/Layout/LayoutHashTest.cpp
     unit/Layout/LayoutMeasuresTest.cpp
     unit/Layout/LotsFactsTest.cpp
+    unit/Layout/PassagesTest.cpp
     unit/Layout/RoundingTest.cpp
     unit/Layout/StoreysCheckTest.cpp
     unit/Layout/StoreysTable.hpp
     unit/Layout/StreetLandTest.cpp
     unit/Layout/WhatIsHereTest.cpp
     unit/LegendTest.cpp
+    unit/LinesOnPlanTest.cpp
     unit/LogTest.cpp
     unit/Lots/LotChecks.hpp
     unit/Lots/LotsTest.cpp
@@ -242,9 +244,27 @@ city_grammar_compiler_settings(city-grammar-tests)
 # SettlementStatistics: each of them shares Layouts that take most of their time to make, so one
 # process runs its tests. The list of 200 Settlements runs its eight checks in parts, each a test
 # of its own, so CTest spreads them over all cores.
+#
+# The tests in `timedTests` have a limit in wall-clock time, 100 ms from a stop flag to the return.
+# They run alone: most presets start all other tests at once, and then a process may wait longer
+# than that for its turn on a core, however soon the library stops.
+string(
+    JOIN
+    ":"
+    timedTests
+    MakeGlb.StopsSoonWhenATaskSetsTheFlag
+    MakeSettlement.StopsInEveryStepSoonAfterTheFlagIsSet
+    MakeSettlement.StopsSoonWhenTheFlagIsSetDuringATask
+)
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
-    TEST_FILTER "-LanesPhase.*:ParallelStreets.*:SettlementStatistics.*"
+    TEST_FILTER "-LanesPhase.*:ParallelStreets.*:SettlementStatistics.*:${timedTests}"
+)
+gtest_discover_tests(
+    city-grammar-tests DISCOVERY_MODE PRE_TEST
+    TEST_FILTER "${timedTests}"
+    TEST_LIST city-grammar-timed-tests
+    PROPERTIES RUN_SERIAL TRUE
 )
 add_test(NAME LanesPhase COMMAND city-grammar-tests --gtest_filter=LanesPhase.*)
 add_test(NAME ParallelStreets COMMAND city-grammar-tests --gtest_filter=ParallelStreets.*)

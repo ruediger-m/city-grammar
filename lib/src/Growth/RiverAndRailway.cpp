@@ -8,6 +8,8 @@
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Predicates.hpp"
 #include "Growth/Directions.hpp"
+#include "Layout/Layout.hpp"
+#include "Layout/Passages.hpp"
 
 #include <CityGrammar/Result.hpp>
 
@@ -538,7 +540,7 @@ Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept {
         return Mistake(std::format("The distance of the railway must be from {} to {} m.",
                                    kLeastDistanceM, kMostDistanceM));
     }
-    RiverAndRailway lines;
+    RiverAndRailway lines{.mBorough = input.mBorough};
     if (input.mRiver.has_value()) {
         Result<Line> river = LayRiver(input, *input.mRiver);
         if (!river.has_value()) {
@@ -557,6 +559,35 @@ Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept {
         lines.mCrossings = Crossings(lines.mRiver->mCentreLine, lines.mRailway->mCentreLine);
     }
     return lines;
+}
+
+bool TakeOverLines(Layout& layout, const RiverAndRailway& lines) noexcept {
+    if (lines.mRiver.has_value()) {
+        River river{.mCentreLine = lines.mRiver->mCentreLine,
+                    .mWaterWidthGu = MetresToGu(lines.mRiver->mWidthM),
+                    .mWater = lines.mRiver->mWater,
+                    .mLand = lines.mRiver->mLand};
+        CITY_GRAMMAR_ASSERT(!layout.mRiver.has_value() || *layout.mRiver == river,
+                            "A river that the Layout has stays as it is");
+        layout.mRiver = std::move(river);
+    }
+    if (lines.mRailway.has_value()) {
+        Railway railway{.mCentreLine = lines.mRailway->mCentreLine, .mLand = lines.mRailway->mLand};
+        CITY_GRAMMAR_ASSERT(!layout.mRailway.has_value() || *layout.mRailway == railway,
+                            "A railway that the Layout has stays as it is");
+        layout.mRailway = std::move(railway);
+    }
+    layout.mLinesInBorough = lines.mBorough;
+    const std::optional<std::vector<Passage>> passages = FindPassages(layout);
+    if (!passages.has_value()) {
+        return false;
+    }
+    for (const Passage& passage : *passages) {
+        if (std::ranges::find(layout.mPassages, passage) == layout.mPassages.end()) {
+            layout.mPassages.push_back(passage);
+        }
+    }
+    return true;
 }
 
 std::optional<std::vector<PartBehind>> CutByLines(const RiverAndRailway& lines,
