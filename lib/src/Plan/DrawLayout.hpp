@@ -26,6 +26,13 @@ using CityGrammar::PlanStyle;
 /// What DrawLayout draws: the options of MakePlan.
 using DrawOptions = PlanOptions;
 
+/// Whether `style` is one of the values of PlanStyle, and not some other number cast to it, as a
+/// host may pass.
+[[nodiscard]] constexpr bool IsPlanStyle(PlanStyle style) noexcept {
+    return style == PlanStyle::Coloured || style == PlanStyle::BlackPlan ||
+           style == PlanStyle::ByEra;
+}
+
 /// The colours of the style PlanStyle::Coloured.
 struct ColouredColours {
     /// The paper, which shows as fields.

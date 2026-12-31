@@ -70,9 +70,7 @@ std::string_view ToString(Step step) noexcept {
 }
 
 Plan MakePlan(const Settlement& settlement, const PlanOptions& options, LogSink* logSink) noexcept {
-    CITY_GRAMMAR_ASSERT(options.mStyle == PlanStyle::Coloured ||
-                            options.mStyle == PlanStyle::BlackPlan ||
-                            options.mStyle == PlanStyle::ByEra,
+    CITY_GRAMMAR_ASSERT(Detail::IsPlanStyle(options.mStyle),
                         "the style is one of the values of PlanStyle");
     return Detail::DrawLayout(Detail::LayoutOf(settlement), logSink, options);
 }

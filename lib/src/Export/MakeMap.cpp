@@ -24,11 +24,6 @@ namespace CityGrammar {
 
 namespace {
 
-bool IsStyle(PlanStyle style) noexcept {
-    return style == PlanStyle::Coloured || style == PlanStyle::BlackPlan ||
-           style == PlanStyle::ByEra;
-}
-
 // The kind of place that `settlement` is, the title of a Map without one: a Borough, or else what
 // the Rank of its last Phase makes it.
 std::string_view KindOfPlace(const Settlement& settlement) noexcept {
@@ -51,7 +46,7 @@ std::string_view KindOfPlace(const Settlement& settlement) noexcept {
 
 Result<std::vector<std::uint8_t>> Make(const Settlement& settlement, const MapOptions& options,
                                        LogSink* logSink) {
-    if (!IsStyle(options.mStyle)) {
+    if (!Detail::IsPlanStyle(options.mStyle)) {
         return Unexpected(
             Error{.mCode = ErrorCode::OutOfRange,
                   .mMessage = std::format("The style {} is none of coloured, black_plan and by_era",
