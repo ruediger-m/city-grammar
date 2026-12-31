@@ -51,6 +51,33 @@ TEST(HeapCount, IgnoresABlockFromAnEarlierCountThatIsTakenBack) {
     EXPECT_EQ(StopHeapCount(), 1000);
 }
 
+TEST(HeapCount, CountsEveryFormWithoutAnAlignment) {
+    StartHeapCount();
+    void* const array = ::operator new[](100);
+    void* const orNull = ::operator new(200, std::nothrow);
+    void* const arrayOrNull = ::operator new[](300, std::nothrow);
+    ::operator delete[](array, std::size_t{100});
+    ::operator delete(orNull, std::nothrow);
+    ::operator delete[](arrayOrNull, std::nothrow);
+    // Had one of the three not counted down, this would add to it.
+    void* const last = ::operator new(550);
+    ::operator delete(last, std::size_t{550});
+    EXPECT_EQ(StopHeapCount(), 600);
+}
+
+// HeapCount.cpp doesn't replace these forms, so they must go together without its header.
+TEST(HeapCount, LeavesTheFormsWithAnAlignmentAlone) {
+    constexpr std::size_t kAlignment = 64;
+    StartHeapCount();
+    void* const block = ::operator new(100, std::align_val_t{kAlignment});
+    void* const array = ::operator new[](100, std::align_val_t{kAlignment});
+    EXPECT_EQ(StopHeapCount(), 0);
+    EXPECT_EQ(reinterpret_cast<std::uintptr_t>(block) % kAlignment, 0U);
+    EXPECT_EQ(reinterpret_cast<std::uintptr_t>(array) % kAlignment, 0U);
+    ::operator delete(block, std::align_val_t{kAlignment});
+    ::operator delete[](array, std::size_t{100}, std::align_val_t{kAlignment});
+}
+
 TEST(HeapCount, KeepsTheAlignmentThatOperatorNewPromises) {
     for (const std::size_t bytes : {1U, 8U, 24U, 100U}) {
         void* const block = ::operator new(bytes);
