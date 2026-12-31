@@ -126,6 +126,10 @@ _Avoid_: Base, building outline
 The **Districts**, streets, **Blocks**, **Lots**, **Footprints** and **Open land** of a **Settlement**, with its river and railway, before anything is 3D.
 _Avoid_: Plan (for what the drawing shows), map
 
+**Part of buildings**:
+The 3D buildings of one **District** that stand in the same square of the ground, joined into one mesh of at most 2 MB, or a single building that is larger. The app draws a **Settlement** Part by Part, and each knows which of its triangles belong to which **Main Building**. The squares are 90 m wide and counted from the **Centre**, and have nothing to do with a market square or with **Corner land**. A building belongs to the square where its zero point lies, and a square with too much gets several Parts. A piece of one building is no Part of buildings: `building.part` says which building of a **Lot** is meant, and a **Shape** is what the rules cut.
+_Avoid_: Chunk, tile, batch
+
 **Plan**:
 The 2D drawing of a **Layout**, on screen or in a file. For a **Borough** it also shows the **Surroundings**.
 _Avoid_: Layout (for the drawing), map
