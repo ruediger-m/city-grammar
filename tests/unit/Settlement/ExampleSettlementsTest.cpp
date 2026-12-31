@@ -27,7 +27,6 @@
 #include <format>
 #include <fstream>
 #include <ios>
-#include <iostream>
 #include <iterator>
 #include <optional>
 #include <span>
@@ -291,23 +290,25 @@ std::optional<SettlementSettings> SettingsOfExample(std::string_view example) {
     return settings;
 }
 
+// The Main Buildings that all Phases of `settings` ask for.
+std::int64_t MainBuildingsAsked(const SettlementSettings& settings) {
+    std::int64_t sum = 0;
+    for (const PhaseSettings& phase : settings.mPhases) {
+        sum += phase.mMainBuildings;
+    }
+    return sum;
+}
+
 TEST(ExampleSettlements, ExamplesThreeAndFourAskForWhatTheTicketSays) {
     const std::optional<SettlementSettings> three = SettingsOfExample("example-3");
     const std::optional<SettlementSettings> four = SettingsOfExample("example-4");
     ASSERT_TRUE(three.has_value() && four.has_value());
-    const auto asked = [](const SettlementSettings& settings) {
-        std::int64_t sum = 0;
-        for (const PhaseSettings& phase : settings.mPhases) {
-            sum += phase.mMainBuildings;
-        }
-        return sum;
-    };
     EXPECT_EQ(three->mSeed, 1U);
     ASSERT_EQ(three->mPhases.size(), 2U);
     EXPECT_EQ(three->mPhases[0].mDistrictKind, std::optional<std::string>("grown_town"));
     EXPECT_EQ(three->mPhases[0].mRank, std::optional(Rank::SmallTown));
     EXPECT_EQ(three->mPhases[1].mEra, "Gründerzeit");
-    EXPECT_EQ(asked(*three), 1030);
+    EXPECT_EQ(MainBuildingsAsked(*three), 1030);
     EXPECT_EQ(four->mSeed, 1U);
     ASSERT_EQ(four->mPhases.size(), 6U);
     EXPECT_EQ(four->mPhases[0].mDistrictKind, std::optional<std::string>("planned_town"));
@@ -316,7 +317,7 @@ TEST(ExampleSettlements, ExamplesThreeAndFourAskForWhatTheTicketSays) {
         EXPECT_EQ(four->mPhases[p].mEra, "Gründerzeit");
         EXPECT_EQ(four->mPhases[p].mMainBuildings, 140);
     }
-    EXPECT_EQ(asked(*four), 830);
+    EXPECT_EQ(MainBuildingsAsked(*four), 830);
 }
 
 // The eight checks of the list of 200, check 6 against the Settlement without the last Phase.
@@ -334,18 +335,6 @@ TEST(ExampleSettlements, ExamplesThreeAndFourPassTheEightChecks) {
         }
         ASSERT_TRUE(found.mLayout.has_value());
         EXPECT_EQ(found.mLayout->mPhases.size(), settings->mPhases.size());
-        std::cout << std::format("{}: {} Phases, {} Main Buildings of {} asked for\n", example,
-                                 found.mLayout->mPhases.size(),
-                                 std::ranges::count(found.mLayout->mFootprints,
-                                                    CityGrammar::Detail::BuildingPart::MainBuilding,
-                                                    &CityGrammar::Detail::Footprint::mPart),
-                                 [&] {
-                                     std::int64_t sum = 0;
-                                     for (const PhaseSettings& phase : settings->mPhases) {
-                                         sum += phase.mMainBuildings;
-                                     }
-                                     return sum;
-                                 }());
         ++checked;
     }
     EXPECT_EQ(checked, kExamplesOfSeveralPhases.size());
