@@ -28,6 +28,7 @@ Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks th
 - Helpers that only one `.cpp` file of `lib/src/` uses sit in an unnamed namespace in that file. Where the file defines public functions, that unnamed namespace may stand directly in `CityGrammar` instead of `CityGrammar::Detail`, as in `Basics/ThreadPool.cpp`.
 - `cli/` holds the command-line tool, the program `city-grammar` of the target `city-grammar-cli`. It links `city-grammar`, never `city-grammar-internal`, so it sees only the public headers.
 - `app/src/` holds the Godot app's C++ extension, in `CityGrammar::App`, the target `city-grammar-app`. It is a thin layer: it calls the library and hands the results to Godot. Like the tool, it sees only the public headers. A Godot class that it uses goes into `app/godot_classes.json`, or its header is missing. `app/godot/` holds the Godot project: scenes, GDScript and the `.uid` files that Godot writes next to them.
+- `bench/` holds `city-grammar-bench`, which measures how long the library takes, in `CityGrammar::Bench`. Like the tool, it sees only the public headers. Its list of Settlements is `bench/Settlements.hpp`.
 - The headers of a library we use stay in `.cpp` files. godot-cpp's may be in the headers of `app/src/`, because a class for Godot derives from one of its classes.
 - A type that all buildings or Lots share, such as `PlacedBuilding`, may have one field that only some of them use. Two or more that belong together go into a struct of their own, held as one `std::optional`, as `CornerLot` is.
 
