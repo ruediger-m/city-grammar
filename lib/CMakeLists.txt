@@ -146,6 +146,8 @@ target_sources(
         src/Objects/BuildingObjects.hpp
         src/Objects/GroundObjects.cpp
         src/Objects/GroundObjects.hpp
+        src/Objects/PartsOfBuildings.cpp
+        src/Objects/PartsOfBuildings.hpp
         src/Placement/Amenities.cpp
         src/Placement/Amenities.hpp
         src/Placement/AmenityLand.cpp
