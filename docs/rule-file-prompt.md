@@ -629,7 +629,7 @@ A **Fact** is something a rule can ask about the place it is applied to. "Everyw
 | `street.width` | The width of the nearest street. | m | Lots, Placement |
 | `block.area` | The area of the Block. | m² | Lots, Placement, choices per `block` |
 | `block.depth` | How deep the Block is, across its longest side. | m | Lots, Placement, choices per `block` |
-| `lot.width` | The width of the Lot along its street. On a Lot cut by draws, not at a corner, that is more than 2 m wider behind than at its street, as at the slanted end of a Block, only its street front counts, and `Lot` cuts only that width. | m | Placement |
+| `lot.width` | The width of the Lot along its street. On a Lot cut by draws, neither at a corner nor a whole Block, that is more than 2 m wider behind than at its street, as at the slanted end of a Block, only its street front counts, and `Lot` cuts only that width. | m | Placement |
 | `lot.depth` | The depth of the Lot, at its shallowest. | m | Placement |
 | `lot.area` | The area of the Lot. | m² | Placement |
 | `side.number` | In a ring of `around`, the side: 1 on the longest, then on round. 0 outside a ring. | a count | Placement |
