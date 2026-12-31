@@ -24,7 +24,8 @@ export const writeJson = (filename: string, value: unknown): void => {
 // How long an agent that commits may be silent before Sandcastle ends its run.
 // It is silent while it waits for the commit hook, which runs tools/check.sh:
 // 6 to 11 minutes after a small change, and up to 20 when everything is built
-// again. Sandcastle's own limit is 10. The jobs' limits are 120 minutes and more.
+// again. Sandcastle's own limit is 10. AGENT_MINUTES in each workflow limits the
+// whole run.
 export const COMMIT_IDLE_TIMEOUT_SECONDS = 30 * 60;
 
 // The one agent every factory workflow runs. It authenticates with a Claude

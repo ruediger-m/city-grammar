@@ -35,16 +35,17 @@ name: Agent — Implement A Spec
 #   state, so every run does the same, whichever event started it.
 #
 # WHY IT WAITS FOR THE MERGE
-#   `main` only takes a branch that has the latest `main` in it. So of two pull
-#   requests built from the same `main`, the second has to be updated and
-#   checked again once the first is merged, and may conflict with it. And a
-#   ticket that needs the code of an earlier one can't be built without it. One
-#   at a time, each ticket starts from a `main` with all the earlier ones.
+#   A ticket that needs the code of an earlier one can't be built without it.
+#   And two pull requests built from the same `main` may conflict, or fit
+#   together badly although each passes its checks: `main` takes a branch that
+#   doesn't have the latest `main` in it, so nothing checks the two together
+#   before the second is merged. One at a time, each ticket starts from a
+#   `main` with all the earlier ones.
 #
-#   When something else is merged in the meantime, the pull request falls
-#   behind all the same. "Update branch" on its page fixes that. When they
-#   conflict, close the pull request and put `agent:implement` on its ticket:
-#   that builds it again from the `main` of then.
+#   When something else is merged in the meantime, the pull request can still
+#   be merged, unless the two conflict. Then resolve the conflict on its branch,
+#   or close the pull request and put `agent:implement` on its ticket: that
+#   builds it again from the `main` of then.
 #
 # WHEN A TICKET FAILS
 #   agent-implement.yml gives it `agent:blocked`. That label starts this
@@ -56,8 +57,12 @@ name: Agent — Implement A Spec
 #   gets `agent:blocked` too, because its review can't start. That one is built:
 #   the comment on the ticket says how to get the review going.
 #
-#   A run that is cancelled, or runs into its time limit, leaves no label. The
-#   queue then waits until `agent:implement` is put on the ticket again.
+#   So does a ticket whose run ran out of time or was cancelled. The comment on
+#   the ticket names the branch with the work that was saved.
+#
+#   Only a run whose machine is lost, or that is cancelled before it has one,
+#   leaves no label. The queue then waits until `agent:implement` is put on the
+#   ticket again.
 #
 # WHAT IT NEEDS
 #   secrets.CLAUDE_CODE_OAUTH_TOKEN: the agent's auth token.

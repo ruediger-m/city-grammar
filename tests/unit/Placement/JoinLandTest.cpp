@@ -112,4 +112,39 @@ TEST(JoinLand, KeepsLandThatTouchesTheLandAroundItOnlyAtItsCorners) {
     EXPECT_EQ(areas[1], Rings{Rectangle(200, 200, 300, 300)});
 }
 
+// The next two are a notch in the land whose tip is a grid unit across. Growing the land back
+// closes the tip, and rounding then leaves the two long edges crossing there, with a loop of half a
+// square grid unit beside them. The ring stayed that way, and the loop became an area of its own.
+
+TEST(JoinLand, CutsOffTheLoopThatRoundingLeavesAtTheTipOfANotch) {
+    const std::vector<Rings> areas = Join({{{.mEast = 0, .mNorth = 0},
+                                            {.mEast = 4000, .mNorth = 0},
+                                            {.mEast = 3000, .mNorth = 500},
+                                            {.mEast = 1000, .mNorth = 1999},
+                                            {.mEast = 1001, .mNorth = 2000},
+                                            {.mEast = 1000, .mNorth = 2001},
+                                            {.mEast = 3000, .mNorth = 4000},
+                                            {.mEast = 0, .mNorth = 5000}}});
+    ASSERT_EQ(areas.size(), 1U);
+    ASSERT_EQ(areas[0].size(), 1U);
+    // Twice the area of the land is 20,496,002, and its edges may lie a grid unit or two beside it.
+    EXPECT_TRUE(TwiceSignedArea(areas[0]) > Int128(20'456'000));
+    EXPECT_TRUE(TwiceSignedArea(areas[0]) < Int128(20'536'000));
+}
+
+TEST(JoinLand, CutsOffTheLoopThatRoundingLeavesAtTheTipOfAHole) {
+    const std::vector<Rings> areas = Join({Rectangle(0, 0, 5000, 8000),
+                                           {{.mEast = 1000, .mNorth = 3999},
+                                            {.mEast = 1001, .mNorth = 4000},
+                                            {.mEast = 1000, .mNorth = 4001},
+                                            {.mEast = 1100, .mNorth = 4100},
+                                            {.mEast = 1300, .mNorth = 3799}}});
+    ASSERT_EQ(areas.size(), 1U);
+    ASSERT_EQ(areas[0].size(), 2U);
+    EXPECT_EQ(areas[0][0], Rectangle(0, 0, 5000, 8000));
+    // Twice the area of the hole is 50,498.
+    EXPECT_TRUE(TwiceSignedArea(areas[0][1]) > Int128(-52'500));
+    EXPECT_TRUE(TwiceSignedArea(areas[0][1]) < Int128(-48'500));
+}
+
 } // namespace
