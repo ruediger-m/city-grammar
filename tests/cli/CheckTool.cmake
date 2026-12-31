@@ -8,7 +8,7 @@
 # generate-bad-phase, generate-plan-not-written, generate-plan-gone, generate-every-export,
 # generate-export-mistakes, generate-export-over-input, generate-export-not-made,
 # generate-no-private-names, generate-save-open, generate-open-mistakes, generate-save-no-folder,
-# generate-lines-not-yet and generate-bad-lines;
+# generate-lines-not-yet, generate-river and generate-bad-lines;
 # those of the command rules: rules and rules-unknown; those of the command check: check-accepts and
 # check-mistakes; check-export-rejects, for the program that checks the exports; and umlaut-paths.
 # WORK_DIR is a folder for the files the cases write; each case empties its own folder in it first.
@@ -559,34 +559,34 @@ elseif(CASE STREQUAL "generate-open-mistakes")
         "A mistake that only Placement finds names the Era of its Rule File too."
     )
 elseif(CASE STREQUAL "generate-lines-not-yet")
-    set(saved "${caseDir}/river.citygrammar")
-    set(png "${caseDir}/river.png")
-    set(notYet "but a Settlement with a river or a railway can't be made yet")
-    # Alone, with values in any order, and together, each gets as far as the message, and no file
-    # is written.
+    set(saved "${caseDir}/railway.citygrammar")
+    set(png "${caseDir}/railway.png")
+    set(notYet "but a Settlement with a railway can't be made yet")
+    # Alone, with values in any order, and with a river, each gets as far as the message, and no
+    # file is written.
     foreach(
         lines
-        "--river"
-        "--river=side=west,distance=280,width=50"
-        "--river=width=8,side=north,distance=1500"
-        "--river=distance=150.5"
         "--railway"
         "--railway=distance=430,side=east"
         "--river;--railway=side=south"
+        "--river=width=8,side=north,distance=1500;--railway"
     )
         run_tool(generate ${village} ${lines} --save "${saved}" --png "${png}")
         expect_mistake("${notYet}" "${lines} gets as far as the message that it can't be made yet.")
         expect_no_files("${lines}")
     endforeach()
-    run_tool(generate ${village} --river side=west --save "${saved}")
-    expect_mistake("city-grammar: river: The settings have a river, ${notYet}"
-                   "The message names the river by its key path."
-    )
     run_tool(generate ${village} --railway --save "${saved}")
     expect_mistake("city-grammar: railway: The settings have a railway, ${notYet}"
                    "The message names the railway by its key path."
     )
     expect_no_files("--railway")
+    # A river with a first Phase of another Era.
+    run_tool(generate --phase Gründerzeit:600 --river --save "${saved}")
+    set(otherEra "city-grammar: river: The settings have a river, but a Settlement with a river")
+    string(APPEND otherEra " can be made yet only of one Phase of the Era Pre-industrial, not of")
+    string(APPEND otherEra " the Era Gründerzeit")
+    expect_mistake("${otherEra}" "The message names the river by its key path, and the Era.")
+    expect_no_files("--river with a Phase of another Era")
     # A value out of range is named with its key path first.
     run_tool(generate ${village} --river width=101 --railway distance=20)
     expect_mistake("river.width: The width of the river's water must be from 8 to 100 m, not 101"
@@ -596,27 +596,27 @@ elseif(CASE STREQUAL "generate-lines-not-yet")
     expect_mistake("railway.distance: The distance of the railway must be from 150 to 1500 m"
                    "A distance out of range is named with its limits."
     )
-    # A Settlement File with [river] through --open.
-    set(withRiver "${caseDir}/with-river.citygrammar")
+    # A Settlement File with [railway] through --open.
+    set(withRailway "${caseDir}/with-railway.citygrammar")
     write_text(
-        "${withRiver}"
-        "format = 1\nmade_with = \"0.1.0\"\nseed = 2\n\n[river]\nside = \"west\"\ndistance = 280\n\n[[phases]]\nera = \"Pre-industrial\"\nmain_buildings = 60\n"
+        "${withRailway}"
+        "format = 1\nmade_with = \"0.1.0\"\nseed = 2\n\n[railway]\nside = \"west\"\ndistance = 280\n\n[[phases]]\nera = \"Pre-industrial\"\nmain_buildings = 60\n"
     )
-    run_tool(generate --open "${withRiver}" --png "${png}")
-    expect_mistake("city-grammar: river: The settings have a river, ${notYet}"
-                   "A Settlement File with [river] gets as far as the message too."
+    run_tool(generate --open "${withRailway}" --png "${png}")
+    expect_mistake("city-grammar: railway: The settings have a railway, ${notYet}"
+                   "A Settlement File with [railway] gets as far as the message too."
     )
     file(GLOB left "${caseDir}/*.png")
     if(left)
-        fail("A Settlement File with [river] writes no file, but there is ${left}")
+        fail("A Settlement File with [railway] writes no file, but there is ${left}")
     endif()
     # Neither goes together with --open.
     foreach(line --river --railway)
-        run_tool(generate --open "${withRiver}" ${line})
+        run_tool(generate --open "${withRailway}" ${line})
         expect_mistake("${line}" "--open and ${line} together are a mistake that names ${line}.")
         expect_in("${err}" "--open" "--open and ${line} together are a mistake that names --open.")
     endforeach()
-    # The help says what each does, its values with their limits, and that it can't be made yet.
+    # The help says what each does, its values with their limits, and what can be made yet.
     run_tool(generate --help)
     string(REGEX REPLACE "[ \n]+" " " help "${out}")
     foreach(
@@ -625,12 +625,40 @@ elseif(CASE STREQUAL "generate-lines-not-yet")
         "north, east, south or west"
         "150 to 1500 m"
         "8 to 100 m"
-        "A Settlement with a river can't be made yet."
+        "Only a Settlement of one Phase of the Era Pre-industrial can have a river yet"
+        "which no street crosses."
         "--railway"
         "A Settlement with a railway can't be made yet."
     )
         expect_in("${help}" "${part}" "The help of generate says '${part}'.")
     endforeach()
+elseif(CASE STREQUAL "generate-river")
+    # A village with a river, alone and with values in any order, is made and saved, and opening
+    # the Settlement File gives the same Plan.
+    set(index 0)
+    foreach(river "--river" "--river=width=8,side=north,distance=150"
+                  "--river=side=west,distance=280,width=50" "--river=distance=1500"
+    )
+        math(EXPR index "${index} + 1")
+        set(saved "${caseDir}/river-${index}.citygrammar")
+        set(svg "${caseDir}/river-${index}.svg")
+        run_tool(generate ${village} ${river} --save "${saved}" --svg "${svg}")
+        expect_table("Pre-industrial +village +village +60 +[0-9]+")
+        file(READ "${saved}" savedText)
+        expect_in("${savedText}" "[river]" "The Settlement File of ${river} holds the river.")
+        run_tool(generate --open "${saved}" --svg "${caseDir}/river-${index}-opened.svg")
+        expect_table("Pre-industrial +village +village +60 +[0-9]+")
+        expect_same_bytes("${caseDir}/river-${index}.svg" "${caseDir}/river-${index}-opened.svg"
+                          "${river}: the opened village has the same Plan as the one saved."
+        )
+    endforeach()
+    # The river shows in the Plan: without it, the Plan of the same village differs.
+    run_tool(generate ${village} --svg "${caseDir}/without.svg")
+    file(SHA256 "${caseDir}/without.svg" without)
+    file(SHA256 "${caseDir}/river-3.svg" with)
+    if(with STREQUAL without)
+        fail("The village with a river has another Plan than the one without.")
+    endif()
 elseif(CASE STREQUAL "generate-bad-lines")
     set(riverTakes "It takes side=north|east|south|west, distance=metres from 150 to 1500 and")
     set(railwayTakes "It takes side=north|east|south|west and distance=metres from 150 to 1500")

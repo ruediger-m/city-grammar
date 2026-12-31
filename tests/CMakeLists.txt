@@ -84,6 +84,7 @@ add_executable(
     unit/Growth/PieceStreetsTest.cpp
     unit/Growth/PlainRowsTest.cpp
     unit/Growth/RiverAndRailwayTest.cpp
+    unit/Growth/RiverBankTest.cpp
     unit/Growth/StreetPieces.hpp
     unit/Growth/StreetNetTest.cpp
     unit/HashTest.cpp
@@ -178,6 +179,7 @@ add_executable(
     unit/Settlement/HostSettlements.hpp
     unit/Settlement/MakePlanTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
+    unit/Settlement/RiverSettlementsTest.cpp
     unit/Settlement/SettlementList.hpp
     unit/Settlement/SettlementListTest.cpp
     unit/Settlement/WhatIsHereAgreesTest.cpp
@@ -243,9 +245,10 @@ target_link_libraries(
 )
 city_grammar_compiler_settings(city-grammar-tests)
 # Each test runs in a process of its own, except those of GrowLaterPhase, of LanesPhase, of
-# ParallelStreets and of SettlementStatistics: each of them shares Layouts that take most of their
-# time to make, so one process runs its tests. The list of 200 Settlements runs its eight checks in
-# parts, each a test of its own, so CTest spreads them over all cores.
+# ParallelStreets, of SettlementStatistics and of RiverStatistics: each of them shares Layouts that
+# take most of their time to make, so one process runs its tests. The list of 200 Settlements, and
+# that of 240 with a river, run their eight checks in parts, each a test of its own, so CTest
+# spreads them over all cores.
 #
 # The tests in `timedTests` have a limit in wall-clock time, 100 ms from a stop flag to the return.
 # They run alone: most presets start all other tests at once, and then a process may wait longer
@@ -260,7 +263,7 @@ string(
 )
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
-    TEST_FILTER "-GrowLaterPhase.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*:${timedTests}"
+    TEST_FILTER "-GrowLaterPhase.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*:RiverStatistics.*:${timedTests}"
 )
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
@@ -272,6 +275,7 @@ add_test(NAME GrowLaterPhase COMMAND city-grammar-tests --gtest_filter=GrowLater
 add_test(NAME LanesPhase COMMAND city-grammar-tests --gtest_filter=LanesPhase.*)
 add_test(NAME ParallelStreets COMMAND city-grammar-tests --gtest_filter=ParallelStreets.*)
 add_test(NAME SettlementStatistics COMMAND city-grammar-tests --gtest_filter=SettlementStatistics.*)
+add_test(NAME RiverStatistics COMMAND city-grammar-tests --gtest_filter=RiverStatistics.*)
 
 # Dependencies inside the library go one way, and the tool and the app use only public headers
 # (ADR 0002).
@@ -332,6 +336,7 @@ foreach(
     generate-open-mistakes
     generate-save-no-folder
     generate-lines-not-yet
+    generate-river
     generate-bad-lines
     rules
     rules-unknown

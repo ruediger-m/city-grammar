@@ -15,6 +15,8 @@
 #include "Growth/LanesPhase.hpp"
 #include "Growth/ParallelStreets.hpp"
 #include "Growth/Phases.hpp"
+#include "Growth/RiverAndRailway.hpp"
+#include "Growth/RiverBank.hpp"
 #include "Growth/StreetsValues.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
@@ -660,11 +662,252 @@ std::optional<SizedSketch> PickSize(const GrowthValues& values, std::uint64_t se
     return best;
 }
 
+// The GrowthValues of `values` with the street front `targetM` asked for, in metres, wherever
+// Growth reads it.
+GrowthValues WithTarget(GrowthValues values, double targetM) {
+    values.mAskedFrontM = targetM;
+    if (values.mLanes.has_value()) {
+        values.mLanes->mLanes.mTargetFrontM = targetM;
+    }
+    if (values.mParallel.has_value()) {
+        values.mParallel->mTargetFrontM = targetM;
+    }
+    return values;
+}
+
+// What one try of Growth laid out, before it goes into the Layout.
+struct Grown {
+    GrowthChoice mChoice = {};
+    GridPoint mCentre = {};
+    std::vector<Street> mStreets = {};
+    CentreLand mLand = {};
+    Rings mMarketSquare = {};
+};
+
+Unexpected LandMistake(LogSink* logSink) {
+    Log(logSink, LogLevel::Error, LogSource::Settlement,
+        "The land of the first Phase could not be worked out, so Growth made nothing.");
+    return Mistake("Growth could not work out the land of the first Phase");
+}
+
+// Lays out the first Phase of `values`, as GrowFirstPhase says, without the river.
+Result<Grown> GrowAt(const GrowthValues& values, std::uint64_t seed, std::size_t phaseIndex,
+                     LogSink* logSink, const std::atomic<bool>* stop) {
+    Grown grown{.mChoice = {.mAskedFrontM = values.mAskedFrontM}};
+    GrowthChoice& choice = grown.mChoice;
+    if (!values.mParallel.has_value()) {
+        choice.mForm = values.mForm;
+    }
+    if (values.mParallel.has_value()) {
+        Result<ParallelLand> made =
+            GrowParallelStreets(*values.mParallel, seed, phaseIndex, logSink, stop);
+        if (!made.has_value()) {
+            return Unexpected(std::move(made).error());
+        }
+        ParallelLand& parallel = made.value();
+        choice.mFactor = parallel.mFactor;
+        choice.mStreetFrontM = parallel.mStreetFrontM;
+        choice.mRows = values.mParallel->mRows;
+        grown.mCentre = parallel.mCentre;
+        grown.mStreets = std::move(parallel.mStreets);
+        grown.mLand.mChurchyard = std::move(parallel.mChurchyard);
+        grown.mLand.mOutline = std::move(parallel.mOutline);
+        grown.mMarketSquare = std::move(parallel.mMarketSquare);
+        return grown;
+    }
+    if (values.mLanes.has_value()) {
+        Result<LanesLand> made = GrowWithLanes(*values.mLanes, seed, phaseIndex, logSink, stop);
+        if (!made.has_value()) {
+            return Unexpected(std::move(made).error());
+        }
+        LanesLand& lanes = made.value();
+        choice.mFactor = lanes.mFactor;
+        choice.mStreetFrontM = lanes.mStreetFrontM;
+        choice.mLanes = lanes.mLanes;
+        grown.mCentre = lanes.mCentre;
+        grown.mStreets = std::move(lanes.mStreets);
+        grown.mLand.mChurchyard = std::move(lanes.mChurchyard);
+        grown.mLand.mOutline = std::move(lanes.mOutline);
+        grown.mMarketSquare = std::move(lanes.mMarketSquare);
+        return grown;
+    }
+    bool clipperFailed = false;
+    const std::optional<SizedSketch> sized =
+        PickSize(values, seed, phaseIndex, stop, clipperFailed);
+    if (clipperFailed) {
+        return LandMistake(logSink);
+    }
+    if (!sized.has_value()) {
+        return Mistake(
+            "Growth found no size whose Main Streets meet only where they share a point");
+    }
+    const CentreSketch& sketch = sized->mSketch;
+    choice.mFactor = sized->mFactor;
+    if (sketch.mGreen.has_value()) {
+        choice.mGreenMiddle = sketch.mGreen->mMiddle;
+    }
+    choice.mStreetFrontM = StreetFrontM(sketch);
+    grown.mCentre = sketch.mCentre;
+    grown.mStreets = MainStreetsOf(sketch, MetresToGu(values.mStreetWidthM / 2.0));
+    // The warning that it found no place for the churchyard comes once, from GrowFirstPhase.
+    std::optional<CentreLand> laidOut =
+        LayOut(sketch, values, grown.mStreets, seed, phaseIndex, nullptr);
+    if (!laidOut || laidOut->mOutline.empty()) {
+        return LandMistake(logSink);
+    }
+    grown.mLand = std::move(*laidOut);
+    return grown;
+}
+
+// The directions in which the Main Streets of `grown` leave the Centre: each towards the end of
+// its centre line farther from the Centre.
+std::vector<Direction> MainStreetDirections(const Grown& grown) {
+    const PointM centre = ToMetres(grown.mCentre);
+    std::vector<Direction> directions;
+    for (const Street& street : grown.mStreets) {
+        if (!street.mIsMainStreet) {
+            continue;
+        }
+        const PointM first = ToMetres(street.mCentreLine.front());
+        const PointM last = ToMetres(street.mCentreLine.back());
+        const PointM far =
+            DistanceBetweenM(centre, last) >= DistanceBetweenM(centre, first) ? last : first;
+        directions.push_back(DirectionFrom(centre, far));
+    }
+    return directions;
+}
+
+// The land of the Amenities at the Centre of `grown`, the green, the market square and the
+// churchyard, grown by `byM`, in metres: kRiverClearOfAmenitiesM for the land the river keeps out
+// of, so that the streets round them stay too; std::nullopt when Clipper2 failed.
+std::optional<Rings> AmenitiesLand(const Grown& grown, double byM) {
+    Rings amenities;
+    for (const Rings* land :
+         {&grown.mLand.mGreen, &grown.mMarketSquare, &grown.mLand.mChurchyard}) {
+        amenities.insert(amenities.end(), land->begin(), land->end());
+    }
+    if (amenities.empty()) {
+        return amenities;
+    }
+    std::optional<Rings> joined = Boolean(BooleanOperation::Union, amenities, {});
+    if (!joined.has_value()) {
+        return std::nullopt;
+    }
+    if (byM == 0.0) {
+        return joined;
+    }
+    return OffsetRings(*joined, MetresToGu(byM), OffsetJoin::Mitre);
+}
+
+// One try of Growth beside the river, and what the river leaves of it.
+struct GrownBesideRiver {
+    Grown mGrown = {};
+    RiverAndRailway mLines = {};
+    BesideRiver mLeft = {};
+    double mKeptFrontM = 0.0;
+};
+
+// The first Phase of `values` beside `river`, as GrowFirstPhase says.
+Result<GrownBesideRiver> GrowBesideRiver(const GrowthValues& values, const FirstPhaseLines& lines,
+                                         std::uint64_t seed, std::size_t phaseIndex,
+                                         LogSink* logSink, const std::atomic<bool>* stop) {
+    const double askedM = values.mAskedFrontM;
+    double targetM = askedM;
+    std::optional<GrownBesideRiver> best;
+    double bestOffM = 0.0;
+    double lastFactor = 0.0;
+    double lastFrontM = 0.0;
+    for (std::size_t round = 0; round < kRiverRounds; ++round) {
+        if (round > 0 && IsStopped(stop)) {
+            break;
+        }
+        Result<Grown> grown = GrowAt(WithTarget(values, targetM), seed, phaseIndex, logSink, stop);
+        if (!grown.has_value()) {
+            // A larger target than the first may find no size; then the best so far stays.
+            if (best.has_value()) {
+                break;
+            }
+            return Unexpected(std::move(grown).error());
+        }
+        const std::optional<Rings> amenities = AmenitiesLand(grown.value(), 0.0);
+        const std::optional<Rings> keepOut = AmenitiesLand(grown.value(), kRiverClearOfAmenitiesM);
+        if (!amenities.has_value() || !keepOut.has_value()) {
+            return LandMistake(logSink);
+        }
+        Result<RiverAndRailway> laid =
+            LayRiverAndRailway({.mSeed = seed,
+                                .mCentre = grown.value().mCentre,
+                                .mBorough = lines.mBorough,
+                                .mRiver = lines.mRiver,
+                                .mFirstPhase = grown.value().mLand.mOutline,
+                                .mMainStreets = MainStreetDirections(grown.value()),
+                                .mKeepOut = *keepOut});
+        if (!laid.has_value()) {
+            return Unexpected(std::move(laid).error());
+        }
+        const Grown& made = grown.value();
+        const std::optional<Line>& river = laid.value().mRiver;
+        if (!river.has_value()) {
+            // LayRiverAndRailway lays out the river it was asked for.
+            return LandMistake(logSink);
+        }
+        std::optional<BesideRiver> left =
+            CutAtRiver(*river, made.mLand.mOutline, made.mStreets, made.mCentre);
+        if (!left.has_value()) {
+            return LandMistake(logSink);
+        }
+        double keptM = made.mChoice.mStreetFrontM;
+        if (left->mChanged) {
+            const std::optional<double> beforeM =
+                DistrictFrontM(made.mStreets, made.mLand.mOutline, *amenities);
+            const std::optional<double> afterM =
+                DistrictFrontM(left->mStreets, left->mOutline, *amenities);
+            if (!beforeM.has_value() || !afterM.has_value()) {
+                return LandMistake(logSink);
+            }
+            keptM = *beforeM > 0.0 ? keptM * *afterM / *beforeM : 0.0;
+        }
+        Log(logSink, LogLevel::Debug, LogSource::Settlement,
+            "Growth beside the river, round {}: a street front of {:.0f} m for {:.0f} m, of which "
+            "{:.0f} m are left on the Centre's side.",
+            round + 1, made.mChoice.mStreetFrontM, targetM, keptM);
+        const double offM = std::abs(keptM - askedM);
+        const bool changed = left->mChanged;
+        // A larger target that gives the same size and street front lays out the same Phase, and
+        // so would every larger one: Growth has reached the most it lays out.
+        const bool same = round > 0 && made.mChoice.mFactor == lastFactor &&
+                          made.mChoice.mStreetFrontM == lastFrontM;
+        lastFactor = made.mChoice.mFactor;
+        lastFrontM = made.mChoice.mStreetFrontM;
+        if (!best.has_value() || offM < bestOffM) {
+            best = GrownBesideRiver{.mGrown = std::move(grown).value(),
+                                    .mLines = std::move(laid).value(),
+                                    .mLeft = std::move(*left),
+                                    .mKeptFrontM = keptM};
+            bestOffM = offM;
+        }
+        if (same || !changed || !(keptM > 0.0) || offM <= askedM * kRiverFrontWithin) {
+            break;
+        }
+        const double nextM = targetM * askedM / keptM;
+        if (nextM == targetM) {
+            break;
+        }
+        targetM = nextM;
+    }
+    // The first round either returns a mistake or keeps what it laid out.
+    if (!best.has_value()) {
+        return LandMistake(logSink);
+    }
+    return std::move(*best);
+}
+
 } // namespace
 
 Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
                                     const RuleFile& file, std::uint64_t seed, LogSink* logSink,
-                                    const std::atomic<bool>* stop) noexcept {
+                                    const std::atomic<bool>* stop,
+                                    const FirstPhaseLines& lines) noexcept {
     CITY_GRAMMAR_ASSERT(layout.mPhases.empty(), "Growth builds only the first Phase");
     const std::size_t phaseIndex = 0;
     const auto districtIndex = static_cast<std::uint32_t>(layout.mDistricts.size());
@@ -673,77 +916,43 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
     if (!values.has_value()) {
         return Unexpected(values.error());
     }
-    GrowthChoice choice{.mAskedFrontM = values.value().mAskedFrontM};
-    if (!values.value().mParallel.has_value()) {
-        choice.mForm = values.value().mForm;
-    }
-    GridPoint centre;
-    std::vector<Street> streets;
-    CentreLand land;
-    Rings marketSquare;
-    if (values.value().mParallel.has_value()) {
-        Result<ParallelLand> grown =
-            GrowParallelStreets(*values.value().mParallel, seed, phaseIndex, logSink, stop);
-        if (!grown.has_value()) {
-            return Unexpected(std::move(grown).error());
+    Grown grown;
+    std::optional<RiverAndRailway> laidLines;
+    if (lines.mRiver.has_value()) {
+        Result<GrownBesideRiver> beside =
+            GrowBesideRiver(values.value(), lines, seed, phaseIndex, logSink, stop);
+        if (!beside.has_value()) {
+            return Unexpected(std::move(beside).error());
         }
-        ParallelLand& parallel = grown.value();
-        choice.mFactor = parallel.mFactor;
-        choice.mStreetFrontM = parallel.mStreetFrontM;
-        choice.mRows = values.value().mParallel->mRows;
-        centre = parallel.mCentre;
-        streets = std::move(parallel.mStreets);
-        land.mChurchyard = std::move(parallel.mChurchyard);
-        land.mOutline = std::move(parallel.mOutline);
-        marketSquare = std::move(parallel.mMarketSquare);
-    } else if (values.value().mLanes.has_value()) {
-        Result<LanesLand> grown =
-            GrowWithLanes(*values.value().mLanes, seed, phaseIndex, logSink, stop);
-        if (!grown.has_value()) {
-            return Unexpected(std::move(grown).error());
+        grown = std::move(beside.value().mGrown);
+        grown.mChoice.mAskedFrontM = values.value().mAskedFrontM;
+        grown.mChoice.mKeptFrontM = beside.value().mKeptFrontM;
+        grown.mLand.mOutline = std::move(beside.value().mLeft.mOutline);
+        grown.mStreets = std::move(beside.value().mLeft.mStreets);
+        if (grown.mLand.mOutline.empty() || grown.mStreets.empty()) {
+            return Mistake("The river leaves no land of the first Phase on the Centre's side");
         }
-        LanesLand& lanes = grown.value();
-        choice.mFactor = lanes.mFactor;
-        choice.mStreetFrontM = lanes.mStreetFrontM;
-        choice.mLanes = lanes.mLanes;
-        centre = lanes.mCentre;
-        streets = std::move(lanes.mStreets);
-        land.mChurchyard = std::move(lanes.mChurchyard);
-        land.mOutline = std::move(lanes.mOutline);
-        marketSquare = std::move(lanes.mMarketSquare);
-        if (values.value().mChurchyardSquareM.has_value() && land.mChurchyard.empty()) {
-            Log(logSink, LogLevel::Warning, LogSource::Settlement,
-                "Growth found no place for the churchyard at the Centre, so it has none.");
+        if (const std::optional<Line>& river = beside.value().mLines.mRiver;
+            river.has_value() && river->mMovedOutM > 0.0) {
+            Log(logSink, LogLevel::Info, LogSource::Settlement,
+                "The river had to move {:.0f} m outwards, away from the Amenities at the Centre: "
+                "its middle lies {:.0f} m from the Centre.",
+                river->mMovedOutM, river->mDistanceM);
         }
+        laidLines = std::move(beside.value().mLines);
     } else {
-        bool clipperFailed = false;
-        const std::optional<SizedSketch> sized =
-            PickSize(values.value(), seed, phaseIndex, stop, clipperFailed);
-        if (clipperFailed) {
-            Log(logSink, LogLevel::Error, LogSource::Settlement,
-                "The land of the first Phase could not be worked out, so Growth made nothing.");
-            return Mistake("Growth could not work out the land of the first Phase");
+        Result<Grown> made = GrowAt(values.value(), seed, phaseIndex, logSink, stop);
+        if (!made.has_value()) {
+            return Unexpected(std::move(made).error());
         }
-        if (!sized.has_value()) {
-            return Mistake(
-                "Growth found no size whose Main Streets meet only where they share a point");
-        }
-        const CentreSketch& sketch = sized->mSketch;
-        choice.mFactor = sized->mFactor;
-        if (sketch.mGreen.has_value()) {
-            choice.mGreenMiddle = sketch.mGreen->mMiddle;
-        }
-        choice.mStreetFrontM = StreetFrontM(sketch);
-        centre = sketch.mCentre;
-        streets = MainStreetsOf(sketch, MetresToGu(values.value().mStreetWidthM / 2.0));
-        std::optional<CentreLand> laidOut =
-            LayOut(sketch, values.value(), streets, seed, phaseIndex, logSink);
-        if (!laidOut || laidOut->mOutline.empty()) {
-            Log(logSink, LogLevel::Error, LogSource::Settlement,
-                "The land of the first Phase could not be worked out, so Growth made nothing.");
-            return Mistake("Growth could not work out the land of the first Phase");
-        }
-        land = std::move(*laidOut);
+        grown = std::move(made).value();
+        grown.mChoice.mKeptFrontM = grown.mChoice.mStreetFrontM;
+    }
+    GrowthChoice& choice = grown.mChoice;
+    CentreLand& land = grown.mLand;
+    if (values.value().mChurchyardSquareM.has_value() && land.mChurchyard.empty()) {
+        Log(logSink, LogLevel::Warning, LogSource::Settlement,
+            "Growth found no place for the churchyard at the Centre, so it has none.");
     }
     Log(logSink, LogLevel::Debug, LogSource::Settlement,
         "Growth laid out a street front of {:.0f} m for {:.0f} m, at the size {:.2f}.",
@@ -755,8 +964,8 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
          .mRank = std::string(RankWord(phase.mRank)),
          .mMainBuildingsAsked = static_cast<std::uint32_t>(phase.mMainBuildings),
          .mMainBuildingsMade = 0});
-    layout.mCentre = centre;
-    layout.mStreets.insert(layout.mStreets.end(), streets.begin(), streets.end());
+    layout.mCentre = grown.mCentre;
+    layout.mStreets.insert(layout.mStreets.end(), grown.mStreets.begin(), grown.mStreets.end());
     layout.mDistricts.push_back({.mOutline = std::move(land.mOutline),
                                  .mEra = phase.mEra,
                                  .mDistrictKind = kind.mName,
@@ -766,9 +975,9 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
                                   .mArea = std::move(land.mGreen),
                                   .mAmenity = AmenityKind::Green});
     }
-    if (!marketSquare.empty()) {
+    if (!grown.mMarketSquare.empty()) {
         layout.mBlocks.push_back({.mDistrict = districtIndex,
-                                  .mArea = std::move(marketSquare),
+                                  .mArea = std::move(grown.mMarketSquare),
                                   .mAmenity = AmenityKind::MarketSquare});
     }
     if (!land.mChurchyard.empty()) {
@@ -779,7 +988,12 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
     if (!land.mPond.empty()) {
         layout.mWater.push_back(std::move(land.mPond));
     }
-    return choice;
+    if (laidLines.has_value() && !TakeOverLines(layout, *laidLines)) {
+        // The Layout was empty, and stays so when Growth fails.
+        layout = Layout{};
+        return LandMistake(logSink);
+    }
+    return std::move(choice);
 }
 
 } // namespace CityGrammar::Detail

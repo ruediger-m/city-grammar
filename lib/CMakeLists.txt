@@ -117,6 +117,8 @@ target_sources(
         src/Growth/PlainRows.hpp
         src/Growth/RiverAndRailway.cpp
         src/Growth/RiverAndRailway.hpp
+        src/Growth/RiverBank.cpp
+        src/Growth/RiverBank.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
         src/Growth/StreetsValues.cpp
