@@ -5,6 +5,8 @@ add_executable(
     city-grammar-cli
     Files.cpp
     Files.hpp
+    Exports.cpp
+    Exports.hpp
     Generate.cpp
     Generate.hpp
     Main.cpp

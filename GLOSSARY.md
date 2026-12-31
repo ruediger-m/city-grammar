@@ -62,6 +62,10 @@ _Avoid_: City block, superblock
 The land between the river and the nearest **Blocks**: a green strip or a quay, with a street along it.
 _Avoid_: Shore, waterfront, embankment (that is the railway's)
 
+**Passage**:
+Where a street crosses the river or the railway: the land of the street on the water, which is a bridge, or on the part of the railway that shows. In a village or a small town the street crosses the railway on the ground; from a middle-sized town on, and in every **Borough**, it passes under the embankment. A street that crosses a line twice has two Passages.
+_Avoid_: Crossing (that is a **Form of the Centre**), level crossing, underpass
+
 **Lot**:
 A piece of a **Block** that is built on as one property. A Block can also stay whole, as a single Lot.
 _Avoid_: Plot, parcel, site

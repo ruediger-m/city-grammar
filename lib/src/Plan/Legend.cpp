@@ -50,6 +50,8 @@ bool HasMainBuilding(const Layout& layout, bool amenity) {
 }
 
 std::vector<LegendLine> ColouredLegend(const Layout& layout) {
+    // When it can't be worked out, which is our bug, the Plan leaves it out, and so does this.
+    const LinesOnPlan drawn = LinesOnPlanOf(layout).value_or(LinesOnPlan{});
     std::vector<LegendLine> lines;
     const auto add = [&](bool has, std::string_view name, Rgb8 colour,
                          LegendMark mark = LegendMark::Area) {
@@ -71,7 +73,11 @@ std::vector<LegendLine> ColouredLegend(const Layout& layout) {
     add(HasLand(layout, kColoured.mSquare), "Square", kColoured.mSquare);
     add(HasLand(layout, kColoured.mPark), "Park", kColoured.mPark);
     add(HasLand(layout, kColoured.mCemetery), "Cemetery or churchyard", kColoured.mCemetery);
-    add(!layout.mWater.empty(), "Water", kColoured.mWater);
+    add(!layout.mWater.empty() || !drawn.mWater.empty(), "Water", kColoured.mWater);
+    add(!drawn.mBank.empty(), "Bank", kLineColours.mBank);
+    add(!drawn.mQuay.empty(), "Quay", kLineColours.mQuay);
+    add(!drawn.mRailwayLand.empty(), "Land of the railway", kLineColours.mRailwayLand);
+    add(!drawn.mEmbankment.empty(), "Embankment", kLineColours.mEmbankment);
     add(!layout.mTrees.empty(), "Tree", kColoured.mTree);
     add(HasLand(layout, kColoured.mBlock), "Block", kColoured.mBlock);
     add(!layout.mDistricts.empty(), "District", kColoured.mDistrict);
@@ -80,6 +86,7 @@ std::vector<LegendLine> ColouredLegend(const Layout& layout) {
     add(!layout.mLots.empty(), "Border of a Lot", kColoured.mLotBorder, LegendMark::Line);
     add(!layout.mWalls.empty(), "Wall", kColoured.mWall, LegendMark::Line);
     add(!layout.mFootpaths.empty(), "Footpath", kColoured.mFootpath, LegendMark::Line);
+    add(!drawn.mTracks.empty(), "Track", kLineColours.mTrack, LegendMark::Line);
     return lines;
 }
 
