@@ -8,8 +8,8 @@
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
+#include "Layout/LotFrame.hpp"
 #include "Layout/StreetLand.hpp"
-#include "Placement/LotFrame.hpp"
 #include "Placement/Placement.hpp"
 #include "Rules/RuleFile.hpp"
 

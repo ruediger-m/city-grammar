@@ -3,6 +3,7 @@
 #include "Growth/Directions.hpp"
 #include "Growth/MainStreets.hpp"
 #include "Growth/PhaseOutline.hpp"
+#include "Growth/StreetNet.hpp"
 #include "Layout/Layout.hpp"
 #include "Plan/DrawLayout.hpp"
 #include "unit/Growth/LaterPhases.hpp"
@@ -410,6 +411,63 @@ TEST(PhaseOutline, LeadsEachLaneThatEndsAtTheOldEdgeOnToTheBorderStreet) {
     }
     std::ranges::sort(lanes);
     EXPECT_EQ(lanes, (std::vector<std::size_t>{4, 5}));
+}
+
+TEST(PhaseOutline, BendsTheBorderOutThroughTheEndOfAnOlderStreetThatEndsBeyondIt) {
+    // As the streets of a later Phase do, which run on out of its land (#306): one lane at a corner
+    // of the border street, about 109 m from the Centre, due north so that the corner lies on the
+    // lane exactly, one between two corners, and one in the middle of a gap, which becomes a Main
+    // Street. The border street crossed them before.
+    Layout layout = CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {});
+    const std::size_t mainStreets = layout.mStreets.size();
+    const auto addLane = [&layout](const Direction& way) {
+        layout.mStreets.push_back(
+            {.mCentreLine = {CityGrammar::Detail::ToGrid(CityGrammar::Detail::Moved({}, way, 50.0)),
+                             CityGrammar::Detail::ToGrid(
+                                 CityGrammar::Detail::Moved({}, way, 111.0))},
+             .mHalfWidthGu = CityGrammar::Detail::MetresToGu(3.0),
+             .mIsMainStreet = false});
+    };
+    addLane(DirectionRoundCircle(6));
+    addLane(MiddleOf(DirectionRoundCircle(9), DirectionRoundCircle(10)));
+    addLane(DirectionRoundCircle(20));
+    const PhaseOutline outline = OutlineOn(layout, 40.0 * kHectare);
+    ASSERT_TRUE(outline.mIsFullRing);
+    EXPECT_TRUE(outline.mLedOn.empty());
+    for (std::size_t lane = mainStreets; lane < layout.mStreets.size(); ++lane) {
+        SCOPED_TRACE(std::format("lane {}", lane - mainStreets));
+        const CityGrammar::Detail::Path& line = layout.mStreets[lane].mCentreLine;
+        EXPECT_TRUE(std::ranges::any_of(outline.mStreets, [&](const auto& street) {
+            return !street.mIsMainStreet &&
+                   std::ranges::find(street.mCentreLine, line.back()) != street.mCentreLine.end();
+        }));
+        for (const CityGrammar::Detail::Street& street : outline.mStreets) {
+            for (std::size_t i = 0; i + 1 < street.mCentreLine.size(); ++i) {
+                EXPECT_TRUE(CityGrammar::Detail::MeetWell(line[0], line[1], street.mCentreLine[i],
+                                                          street.mCentreLine[i + 1]));
+            }
+        }
+    }
+}
+
+TEST(PhaseOutline, LeadsNoLaneOnAcrossAnotherOlderStreet) {
+    // Two lanes that end at the old edge. Another older street passes 4 m beyond the end of the
+    // first, inside the border street, so leading that lane on would cross it (#306).
+    Layout layout =
+        CircleLayout(std::array<std::size_t, 4>{0, 6, 12, 18}, std::array<std::size_t, 2>{2, 10});
+    const Direction way = DirectionRoundCircle(2);
+    const PointM beyond = CityGrammar::Detail::Moved({}, way, 104.0);
+    const Direction across = CityGrammar::Detail::LeftOf(way);
+    layout.mStreets.push_back(
+        {.mCentreLine =
+             {CityGrammar::Detail::ToGrid(CityGrammar::Detail::Moved(beyond, across, -60.0)),
+              CityGrammar::Detail::ToGrid(CityGrammar::Detail::Moved(beyond, across, 60.0))},
+         .mHalfWidthGu = CityGrammar::Detail::MetresToGu(3.0),
+         .mIsMainStreet = false});
+    const PhaseOutline outline = OutlineOn(layout, 40.0 * kHectare);
+    ASSERT_TRUE(outline.mIsFullRing);
+    ASSERT_EQ(outline.mLedOn.size(), 1U);
+    EXPECT_EQ(outline.mLedOn[0].mCentreLine.front(), layout.mStreets[5].mCentreLine.back());
 }
 
 TEST(PhaseOutline, TakesOneSideTwoSidesOrPartOfOneWhenAFullRingWouldBeTooThin) {

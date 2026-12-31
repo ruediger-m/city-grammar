@@ -20,6 +20,11 @@ that touch your ticket. Use the terms of GLOSSARY.md.
   `tools/check.sh`. When it rejects a commit, fix the work and commit again.
   The hook stays as it is: no `--no-verify`, no edits to `tools/hooks/`,
   `tools/check.sh` or `core.hooksPath`.
+- When a comment says to go on from the branch of an earlier run, that branch is
+  `origin/<branch>`. Take its work over with
+  `git merge --no-ff --no-commit origin/<branch>`. Its last commit may be
+  unfinished and unchecked, and have conflict markers in it, so read the work
+  before you build on it.
 - A new library needs the owner's decision. Add one only when the ticket names
   it.
 - Finish with at least one commit and a clean working tree. The workflow

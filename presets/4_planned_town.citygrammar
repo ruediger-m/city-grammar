@@ -1,0 +1,30 @@
+format = 1
+made_with = "0.1.0"
+title = "Planned town"
+seed = 1
+
+[[phases]]
+era = "Pre-industrial"
+main_buildings = 130
+district_kind = "planned_town"
+rank = "small_town"
+
+[[phases]]
+era = "Gründerzeit"
+main_buildings = 140
+
+[[phases]]
+era = "Gründerzeit"
+main_buildings = 140
+
+[[phases]]
+era = "Gründerzeit"
+main_buildings = 140
+
+[[phases]]
+era = "Gründerzeit"
+main_buildings = 140
+
+[[phases]]
+era = "Gründerzeit"
+main_buildings = 140

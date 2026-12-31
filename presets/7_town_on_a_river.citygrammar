@@ -1,0 +1,22 @@
+format = 1
+made_with = "0.1.0"
+title = "Town on a river"
+seed = 4
+
+[river]
+
+[railway]
+
+[[phases]]
+era = "Pre-industrial"
+main_buildings = 130
+district_kind = "grown_town"
+rank = "small_town"
+
+[[phases]]
+era = "Gründerzeit"
+main_buildings = 900
+
+[[phases]]
+era = "Contemporary"
+main_buildings = 1300

@@ -1,0 +1,19 @@
+format = 1
+made_with = "0.1.0"
+title = "Village with new houses at its edge"
+seed = 1
+
+[[phases]]
+era = "Pre-industrial"
+main_buildings = 150
+district_kind = "village"
+
+[[phases]]
+era = "Contemporary"
+main_buildings = 120
+district_kind = "village_edge"
+
+[[phases]]
+era = "Contemporary"
+main_buildings = 100
+district_kind = "village_edge"

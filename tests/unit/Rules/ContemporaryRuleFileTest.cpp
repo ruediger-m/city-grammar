@@ -219,6 +219,7 @@ TEST(ContemporaryRuleFile, GivesTheStreetsAndLotsTheirNewValues) {
     ExpectNumber(edge->mLots, "semi_detached_share", 22);
     ExpectNumber(edge->mLots, "vary", 13);
     ExpectNumber(edge->mLots, "short_side_depth", 0);
+    ExpectNumber(edge->mLots, "least_depth", 15.5);
     // What the test file has stays.
     ExpectNumber(apartments->mStreets, "block_depth", 76);
     ExpectNumber(inner->mStreets, "block_depth", 66);

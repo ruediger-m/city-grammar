@@ -60,6 +60,7 @@ PUBLIC_HEADERS = {
     "Export.hpp": "Export",
     "Log.hpp": "Basics",
     "Plan.hpp": "Plan",
+    "Presets.hpp": "SettlementFile",
     "Result.hpp": "Basics",
     "RuleFiles.hpp": "Basics",
     "Settlement.hpp": "Settlement",

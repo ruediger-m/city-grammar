@@ -1,4 +1,4 @@
-#include "Placement/LotFrame.hpp"
+#include "Layout/LotFrame.hpp"
 
 #include "Basics/Assert.hpp"
 #include "Geometry/Clipper.hpp"
@@ -29,9 +29,9 @@ namespace {
 // fronts of `nearest_front` (Lots/Lots.hpp). Rounding leaves jogs of a grid unit.
 constexpr double kShortestCornerEdgeM = 0.25;
 
-// The extent along `back` of the outer ring at the `across` position `acrossM`: from the lowest to
-// the highest point where the line there meets the ring.
-double ExtentAt(const LotFrame& frame, const Ring& outline, double acrossM) noexcept {
+} // namespace
+
+double DepthAtM(const LotFrame& frame, const Ring& outline, double acrossM) noexcept {
     double lowest = std::numeric_limits<double>::infinity();
     double highest = -std::numeric_limits<double>::infinity();
     for (std::size_t i = 0; i < outline.size(); ++i) {
@@ -56,6 +56,8 @@ double ExtentAt(const LotFrame& frame, const Ring& outline, double acrossM) noex
     return highest > lowest ? highest - lowest : 0.0;
 }
 
+namespace {
+
 // LotFrame::mDepthM of the Lot with the outer ring `outline`, from the other values of `frame`.
 double DepthOf(const LotFrame& frame, const Ring& outline) noexcept {
     // Corners this near an end lie at it, up to the rounding to the grid.
@@ -63,7 +65,7 @@ double DepthOf(const LotFrame& frame, const Ring& outline) noexcept {
     const double leftM = frame.mLeftM + insetM;
     const double rightM = frame.mRightM - insetM;
     if (leftM >= rightM) {
-        return ExtentAt(frame, outline, (frame.mLeftM + frame.mRightM) / 2.0);
+        return DepthAtM(frame, outline, (frame.mLeftM + frame.mRightM) / 2.0);
     }
     std::size_t atLeft = 0;
     std::size_t atRight = 0;
@@ -75,17 +77,17 @@ double DepthOf(const LotFrame& frame, const Ring& outline) noexcept {
         } else if (acrossM > rightM) {
             ++atRight;
         } else {
-            depthM = std::min(depthM, ExtentAt(frame, outline, acrossM));
+            depthM = std::min(depthM, DepthAtM(frame, outline, acrossM));
         }
     }
     // Two corners at an end have a side between them that runs along `back`. A single one is the
     // tip of a leaning side, where every Lot has a depth of 0, so it says nothing about this one.
     // Not both ends can be tips with no corner between them, so some depth is always found.
     if (atLeft > 1) {
-        depthM = std::min(depthM, ExtentAt(frame, outline, leftM));
+        depthM = std::min(depthM, DepthAtM(frame, outline, leftM));
     }
     if (atRight > 1) {
-        depthM = std::min(depthM, ExtentAt(frame, outline, rightM));
+        depthM = std::min(depthM, DepthAtM(frame, outline, rightM));
     }
     return depthM;
 }
@@ -329,6 +331,31 @@ std::optional<LotFrame> FrameOfLot(const Ring& outline, std::span<const std::siz
     return FrameOfEdge(outline, *front);
 }
 
+AcrossSpan FrontAcrossM(const Ring& outline, const LotFrame& frame,
+                        std::span<const std::size_t> streetEdges) noexcept {
+    const GridPoint along = EdgeDirection(outline, frame.mFrontEdge);
+    double leftM = std::numeric_limits<double>::infinity();
+    double rightM = -std::numeric_limits<double>::infinity();
+    for (const std::size_t edge : streetEdges) {
+        CITY_GRAMMAR_ASSERT(edge < outline.size(), "the edge is one of the ring's");
+        if (TurnsSharply(along, EdgeDirection(outline, edge)) != SharpTurn::None) {
+            continue;
+        }
+        for (const GridPoint& point : {outline[edge], outline[(edge + 1) % outline.size()]}) {
+            leftM = std::min(leftM, frame.AcrossOf(point));
+            rightM = std::max(rightM, frame.AcrossOf(point));
+        }
+    }
+    if (!(leftM < rightM)) {
+        return {.mLeftM = frame.mLeftM, .mRightM = frame.mRightM};
+    }
+    // Where the frame reaches only a little beyond the front, as where rounding to the grid or a
+    // slightly leaning side moves a corner, the side of the frame stays, so that a building at it
+    // still meets that of a neighbour.
+    return {.mLeftM = leftM - frame.mLeftM > kBeyondFrontM ? leftM : frame.mLeftM,
+            .mRightM = frame.mRightM - rightM > kBeyondFrontM ? rightM : frame.mRightM};
+}
+
 LotFront FrontOfLot(const Lot& lot, const Block& block, std::span<const Ring> reach) {
     CITY_GRAMMAR_ASSERT(!lot.mArea.empty(), "the Lot has an area");
     const Ring& outline = lot.mArea.front();
@@ -349,6 +376,18 @@ LotFront FrontOfLot(const Lot& lot, const Block& block, std::span<const Ring> re
                          lot.mDraw.has_value() ? std::optional<GridPoint>(lot.mDraw->mFacing)
                                                : std::nullopt);
     return front;
+}
+
+AcrossSpan RulesAcrossM(const Lot& lot, const LotFront& front) noexcept {
+    CITY_GRAMMAR_ASSERT(front.mFrame.has_value(), "the Lot has a frame");
+    CITY_GRAMMAR_ASSERT(!lot.mArea.empty(), "the Lot has an area");
+    const LotFrame& frame = *front.mFrame;
+    // Other Lots keep their whole frame: the street front that their Districts lay out counts on
+    // the buildings that frame gives.
+    if (!lot.mDraw.has_value() || front.mCorner.has_value() || front.mWholeBlock) {
+        return {.mLeftM = frame.mLeftM, .mRightM = frame.mRightM};
+    }
+    return FrontAcrossM(lot.mArea.front(), frame, front.mFront);
 }
 
 } // namespace CityGrammar::Detail

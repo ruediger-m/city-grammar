@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <optional>
 #include <span>
 #include <utility>
@@ -94,6 +95,11 @@ bool DropCornersAtDefects(Ring& ring) {
 }
 
 } // namespace
+
+bool WithinRounding(const GridPoint& a, const GridPoint& b) noexcept {
+    return std::abs(a.mEast - b.mEast) <= kRoundingGu &&
+           std::abs(a.mNorth - b.mNorth) <= kRoundingGu;
+}
 
 bool IsRounding(const Rings& area) noexcept {
     if (area.empty()) {

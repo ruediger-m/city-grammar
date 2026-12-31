@@ -8,6 +8,7 @@
 #include "Growth/Directions.hpp"
 #include "Growth/PieceStreets.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/Rounding.hpp"
 
 #include <algorithm>
 #include <array>
@@ -271,10 +272,24 @@ std::optional<std::array<LandPart, 2>> LandSketch::CutAtCorner(const LandPart& p
     std::ranges::stable_sort(inward,
                              [](const auto& a, const auto& b) { return a.first > b.first; });
     for (const auto& [turn, at] : inward) {
-        const std::optional<Candidate> best = BestCut(part, corners, at, widthM);
+        const std::optional<Candidate> best = BestCut(part, corners, at, corners[at], widthM);
         if (best.has_value() && !best->mOnePart) {
             return AddCut(part, {.mEdge = corners[at], .mPoint = ring[corners[at]]}, best->mTo,
                           best->mOutFrom, best->mOutTo, widthM);
+        }
+    }
+    // Rounding to the grid can fold the ring by a grid unit or two at a corner, so that every cut
+    // from the corner itself leaves the land, but one from a point beside it doesn't.
+    for (const auto& [turn, at] : inward) {
+        for (std::size_t index = 0; index < ring.size(); ++index) {
+            if (index == corners[at] || !WithinRounding(ring[index], ring[corners[at]])) {
+                continue;
+            }
+            const std::optional<Candidate> best = BestCut(part, corners, at, index, widthM);
+            if (best.has_value() && !best->mOnePart) {
+                return AddCut(part, {.mEdge = index, .mPoint = ring[index]}, best->mTo,
+                              best->mOutFrom, best->mOutTo, widthM);
+            }
         }
     }
     return std::nullopt;
@@ -282,10 +297,10 @@ std::optional<std::array<LandPart, 2>> LandSketch::CutAtCorner(const LandPart& p
 
 std::optional<LandSketch::Candidate> LandSketch::BestCut(const LandPart& part,
                                                          std::span<const std::size_t> corners,
-                                                         std::size_t at, double widthM) const {
+                                                         std::size_t at, std::size_t index,
+                                                         double widthM) const {
     const Ring& ring = part.mRing;
     const std::size_t count = ring.size();
-    const std::size_t index = corners[at];
     const PointM corner = ToMetres(ring[index]);
     const Direction in =
         DirectionFrom(ToMetres(ring[corners[(at + corners.size() - 1) % corners.size()]]), corner);
