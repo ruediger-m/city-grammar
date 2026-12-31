@@ -831,7 +831,6 @@ struct GrownBesideRiver {
     Grown mGrown = {};
     RiverAndRailway mLines = {};
     BesideRiver mLeft = {};
-    double mKeptFrontM = 0.0;
 };
 
 // The first Phase of `values` beside `river`, as GrowFirstPhase says.
@@ -911,8 +910,7 @@ Result<GrownBesideRiver> GrowBesideRiver(const GrowthValues& values, const First
         if (!best.has_value() || offM < bestOffM) {
             best = GrownBesideRiver{.mGrown = std::move(grown).value(),
                                     .mLines = std::move(laid).value(),
-                                    .mLeft = std::move(*left),
-                                    .mKeptFrontM = keptM};
+                                    .mLeft = std::move(*left)};
             bestOffM = offM;
         }
         if (same || !changed || !(keptM > 0.0) || offM <= askedM * kRiverFrontWithin) {
@@ -955,7 +953,6 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
         }
         grown = std::move(beside.value().mGrown);
         grown.mChoice.mAskedFrontM = values.value().mAskedFrontM;
-        grown.mChoice.mKeptFrontM = beside.value().mKeptFrontM;
         grown.mLand.mOutline = std::move(beside.value().mLeft.mOutline);
         grown.mStreets = std::move(beside.value().mLeft.mStreets);
         if (grown.mLand.mOutline.empty() || grown.mStreets.empty()) {
@@ -975,7 +972,6 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
             return Unexpected(std::move(made).error());
         }
         grown = std::move(made).value();
-        grown.mChoice.mKeptFrontM = grown.mChoice.mStreetFrontM;
     }
     GrowthChoice& choice = grown.mChoice;
     CentreLand& land = grown.mLand;

@@ -89,10 +89,6 @@ struct GrowthChoice {
     double mStreetFrontM = 0.0;
     /// The street front that the Main Buildings asked for take, in metres.
     double mAskedFrontM = 0.0;
-    /// The street front left on the Centre's side of the river, in metres: mStreetFrontM less the
-    /// share of the street front of the District's land that the river took (DistrictFrontM).
-    /// Without a river, or one that takes nothing, it is mStreetFrontM.
-    double mKeptFrontM = 0.0;
     /// How many lanes grew, 0 for a Phase without lanes.
     std::size_t mLanes = 0;
     /// How many rows there are, `rows`, for a Phase with `parallel_streets`; else 0.
@@ -157,13 +153,14 @@ struct GrowthChoice {
 ///   takes and what lies behind it. The size is then found in up to kRiverRounds rounds: each
 ///   lays out the Phase as above for a street front, the first for the one asked for, each later
 ///   one for that of the round before times the street front asked for over the one left
-///   (GrowthChoice::mKeptFrontM), and the round whose street front left comes closest is taken,
-///   the first when two are as close. The rounds end early when the river takes nothing, when the
-///   street front left lies within kRiverFrontWithin of the one asked for, when a round gives the
-///   same size factor and street front as the one before, or would ask for the same street front
-///   again, when a later round finds no size, and when `stop` is set. The river goes into the
-///   Layout with TakeOverLines. When it had to move outwards, an Info line under
-///   `LogSource::Settlement` says how far, and how far from the Centre it now lies.
+///   (mStreetFrontM less the share of the street front of the District's land that the river
+///   took, DistrictFrontM), and the round whose street front left
+///   comes closest is taken, the first when two are as close. The rounds end early when the river
+///   takes nothing, when the street front left lies within kRiverFrontWithin of the one asked for,
+///   when a round gives the same size factor and street front as the one before, or would ask for
+///   the same street front again, when a later round finds no size, and when `stop` is set. The
+///   river goes into the Layout with TakeOverLines. When it had to move outwards, an Info line
+///   under `LogSource::Settlement` says how far, and how far from the Centre it now lies.
 /// Returns what it chose, or ErrorCode::OutOfRange, and changes nothing: when the District Kind
 /// lacks `main_buildings_per_100_m`, or its `streets` lack `centre` or `main_street`; when `centre`
 /// gives no form, or one other than `green`, `road`, `crossing` and `market`; when `main_street`
