@@ -26,6 +26,10 @@ struct GenerateOptions {
     std::uint64_t mSeed = 0;
     /// Whether the Settlement is a Borough.
     bool mBorough = false;
+    /// The text of --river, such as "side=west,distance=280", maybe empty, or none without a river.
+    std::optional<std::string> mRiver;
+    /// The text of --railway, such as "side=east", maybe empty, or none without a railway.
+    std::optional<std::string> mRailway;
     /// The Rule File to use in place of the built-in one for its Era, or empty.
     std::string mRules;
     /// The files of the exports and how they are made.

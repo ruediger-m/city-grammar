@@ -2,6 +2,8 @@
 #include "Messages.hpp"
 #include "RuleFileCommands.hpp"
 
+#include <CityGrammar/SettlementSettings.hpp>
+
 #include <CLI/CLI.hpp>
 
 #include <cstdio>
@@ -51,6 +53,36 @@ int RunTool(int argc, char** argv) {
             ->capture_default_str();
     CLI::Option* borough = generate->add_flag(
         "--borough", options.mBorough, "The Settlement is a Borough, a piece of a larger city.");
+    std::string riverText;
+    CLI::Option* river =
+        generate
+            ->add_option("--river", riverText,
+                         std::format("The Settlement has a river, alone or with values separated "
+                                     "by commas, in any order, such as "
+                                     "side=west,distance=280,width=50: side, the side of the "
+                                     "Centre where its middle lies, north, east, south or west; "
+                                     "distance, from the Centre to its middle, {} to {} m; width, "
+                                     "the width of the water, {} to {} m. The program chooses "
+                                     "each that is left out. A Settlement with a river can't be "
+                                     "made yet.",
+                                     CityGrammar::kLeastLineDistanceM,
+                                     CityGrammar::kMostLineDistanceM,
+                                     CityGrammar::kLeastWaterWidthM, CityGrammar::kMostWaterWidthM))
+            ->expected(0, 1);
+    std::string railwayText;
+    CLI::Option* railway =
+        generate
+            ->add_option("--railway", railwayText,
+                         std::format("The Settlement has a railway, alone or with values "
+                                     "separated by a comma, in any order, such as "
+                                     "side=east,distance=430: side, the side of the Centre where "
+                                     "its middle lies, north, east, south or west; distance, from "
+                                     "the Centre to its middle, {} to {} m. The program chooses "
+                                     "each that is left out. A Settlement with a railway can't be "
+                                     "made yet.",
+                                     CityGrammar::kLeastLineDistanceM,
+                                     CityGrammar::kMostLineDistanceM))
+            ->expected(0, 1);
     CLI::Option* rules = generate->add_option(
         "--rules", options.mRules, "A Rule File in place of the built-in one for its Era.");
     CityGrammar::Cli::ExportOptions& exports = options.mExports;
@@ -87,13 +119,16 @@ int RunTool(int argc, char** argv) {
     generate
         ->add_option("--open", options.mOpen,
                      "Makes the Settlement of this Settlement File, in place of --era, "
-                     "--main-buildings, --phase, --seed, --borough and --rules. Its Rule Files "
+                     "--main-buildings, --phase, --seed, --borough, --river, --railway and "
+                     "--rules. Its Rule Files "
                      "take the place of the built-in ones for their Eras.")
         ->excludes(era)
         ->excludes(mainBuildings)
         ->excludes(phase)
         ->excludes(seed)
         ->excludes(borough)
+        ->excludes(river)
+        ->excludes(railway)
         ->excludes(rules);
 
     std::optional<std::string> ruleFileEra;
@@ -118,6 +153,13 @@ int RunTool(int argc, char** argv) {
         return app.exit(error) == EXIT_SUCCESS ? EXIT_SUCCESS : EXIT_FAILURE;
     }
     if (generate->parsed()) {
+        // An option with no value gives an empty text, so only its count says whether it stood.
+        if (river->count() > 0) {
+            options.mRiver = riverText;
+        }
+        if (railway->count() > 0) {
+            options.mRailway = railwayText;
+        }
         return CityGrammar::Cli::Generate(options);
     }
     if (printRules->parsed()) {

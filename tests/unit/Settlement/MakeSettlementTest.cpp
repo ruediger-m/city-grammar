@@ -371,6 +371,118 @@ TEST(MakeSettlement, ReturnsThatOnlyOnePhaseCanBeMadeYet) {
     EXPECT_FALSE(made.error().mRuleFile.has_value());
 }
 
+// The mistake that MakeSettlement returns for `settings` with the built-in Rule Files, or
+// ErrorCode::Stopped with "made" when it makes the Settlement. No step may have begun.
+CityGrammar::Error MistakeOf(const SettlementSettings& settings,
+                             const std::vector<std::string_view>& texts = BuiltInTexts()) {
+    std::size_t calls = 0;
+    const auto count = [&calls](const Progress&) {
+        ++calls;
+    };
+    const Result<Settlement> made = MakeSettlement(settings, texts, nullptr, nullptr, count);
+    if (made.has_value()) {
+        return {.mCode = ErrorCode::Stopped, .mMessage = "made"};
+    }
+    EXPECT_EQ(calls, 0U) << "The mistake comes before the first step.";
+    return made.error();
+}
+
+// Settings of one village with `river` and `railway`.
+SettlementSettings WithLines(std::optional<CityGrammar::RiverSettings> river,
+                             std::optional<CityGrammar::RailwaySettings> railway) {
+    SettlementSettings settings = SettingsOf(Cases()[0]);
+    settings.mRiver = river;
+    settings.mRailway = railway;
+    return settings;
+}
+
+TEST(MakeSettlement, ReturnsThatASettlementWithARiverOrARailwayCantBeMadeYet) {
+    using CityGrammar::RailwaySettings;
+    using CityGrammar::RiverSettings;
+    const auto expectNotYet = [](const SettlementSettings& settings, std::string_view keyPath,
+                                 std::string_view line) {
+        const CityGrammar::Error error = MistakeOf(settings);
+        EXPECT_EQ(error.mCode, ErrorCode::OutOfRange);
+        EXPECT_EQ(error.mKeyPath, keyPath);
+        EXPECT_EQ(error.mMessage,
+                  std::format("The settings have a {}, but a Settlement with a river or a "
+                              "railway can't be made yet",
+                              line));
+        EXPECT_FALSE(error.mRuleFile.has_value());
+    };
+    expectNotYet(WithLines(RiverSettings{}, std::nullopt), "river", "river");
+    expectNotYet(WithLines(std::nullopt, RailwaySettings{}), "railway", "railway");
+    expectNotYet(WithLines(RiverSettings{}, RailwaySettings{}), "river", "river");
+    // Each value just inside its limits gets as far.
+    for (const double distanceM : {150.0, 1500.0}) {
+        expectNotYet(WithLines(RiverSettings{.mSide = CityGrammar::CompassSide::West,
+                                             .mDistanceM = distanceM,
+                                             .mWidthM = 8.0},
+                               std::nullopt),
+                     "river", "river");
+        expectNotYet(WithLines(std::nullopt, RailwaySettings{.mDistanceM = distanceM}), "railway",
+                     "railway");
+    }
+    expectNotYet(WithLines(RiverSettings{.mWidthM = 100.0}, RailwaySettings{}), "river", "river");
+}
+
+TEST(MakeSettlement, ReturnsARiverOrRailwayValueOutOfRangeWithItsKeyPath) {
+    using CityGrammar::RailwaySettings;
+    using CityGrammar::RiverSettings;
+    const auto expectOutOfRange = [](const SettlementSettings& settings, std::string_view keyPath,
+                                     std::string_view message) {
+        const CityGrammar::Error error = MistakeOf(settings);
+        EXPECT_EQ(error.mCode, ErrorCode::OutOfRange);
+        EXPECT_EQ(error.mKeyPath, keyPath);
+        EXPECT_EQ(error.mMessage, message);
+    };
+    // Just outside.
+    expectOutOfRange(WithLines(RiverSettings{.mDistanceM = 149.9}, std::nullopt), "river.distance",
+                     "The distance of the river must be from 150 to 1500 m, not 149.9");
+    expectOutOfRange(WithLines(RiverSettings{.mDistanceM = 1500.1}, std::nullopt), "river.distance",
+                     "The distance of the river must be from 150 to 1500 m, not 1500.1");
+    expectOutOfRange(WithLines(RiverSettings{.mWidthM = 7.9}, std::nullopt), "river.width",
+                     "The width of the river's water must be from 8 to 100 m, not 7.9");
+    expectOutOfRange(WithLines(RiverSettings{.mWidthM = 100.1}, std::nullopt), "river.width",
+                     "The width of the river's water must be from 8 to 100 m, not 100.1");
+    expectOutOfRange(WithLines(std::nullopt, RailwaySettings{.mDistanceM = 149.9}),
+                     "railway.distance",
+                     "The distance of the railway must be from 150 to 1500 m, not 149.9");
+    expectOutOfRange(WithLines(std::nullopt, RailwaySettings{.mDistanceM = 1500.1}),
+                     "railway.distance",
+                     "The distance of the railway must be from 150 to 1500 m, not 1500.1");
+    // A value out of range comes before the river that can't be made yet, also when it is the
+    // railway's.
+    expectOutOfRange(WithLines(RiverSettings{}, RailwaySettings{.mDistanceM = 2000.0}),
+                     "railway.distance",
+                     "The distance of the railway must be from 150 to 1500 m, not 2000");
+}
+
+TEST(MakeSettlement, ReturnsTheMistakesOfRuleFilesAndPhasesBeforeThoseOfTheLines) {
+    using CityGrammar::RiverSettings;
+    // Out of range, so that each mistake before it shows that it comes first.
+    SettlementSettings settings = WithLines(RiverSettings{.mWidthM = 1.0}, std::nullopt);
+    const std::string broken = std::string(BuiltInTexts().front()) + "\n[village\n";
+    std::vector<std::string_view> texts = BuiltInTexts();
+    texts.front() = broken;
+    EXPECT_EQ(MistakeOf(settings, texts).mCode, ErrorCode::RuleFileInvalid);
+
+    settings.mPhases.front().mMainBuildings = 19;
+    const CityGrammar::Error tooFew = MistakeOf(settings);
+    EXPECT_EQ(tooFew.mKeyPath, "phases");
+    EXPECT_NE(tooFew.mMessage.find("19 Main Buildings"), std::string::npos) << tooFew.mMessage;
+    settings.mPhases.front().mMainBuildings = 60;
+    settings.mPhases.front().mEra = "Baroque";
+    EXPECT_EQ(MistakeOf(settings).mKeyPath, "phases[0].era");
+    settings = WithLines(RiverSettings{.mWidthM = 1.0}, std::nullopt);
+    settings.mPhases.push_back({.mEra = "Gründerzeit", .mMainBuildings = 100});
+    EXPECT_EQ(MistakeOf(settings).mKeyPath, "phases");
+    settings.mPhases.pop_back();
+    EXPECT_EQ(MistakeOf(settings).mKeyPath, "river.width");
+    settings.mRiver = RiverSettings{};
+    EXPECT_EQ(MistakeOf(settings).mKeyPath, "river");
+}
+
 TEST(MakeSettlement, ReturnsTheMistakeOfABrokenRuleFileWithItsLine) {
     const std::span<const BuiltInRuleFile> builtIn = CityGrammar::BuiltInRuleFiles();
     ASSERT_FALSE(builtIn.empty());

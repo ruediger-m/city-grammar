@@ -8,7 +8,7 @@
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
-#include "Placement/LotFrame.hpp"
+#include "Layout/LotFrame.hpp"
 #include "Placement/Placement.hpp"
 #include "Rules/RuleFile.hpp"
 

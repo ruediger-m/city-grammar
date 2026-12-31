@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Geometry/Grid.hpp"
-#include "Placement/LotFrame.hpp"
+#include "Layout/LotFrame.hpp"
 #include "Placement/Placement.hpp"
 #include "Rules/RuleFile.hpp"
 
