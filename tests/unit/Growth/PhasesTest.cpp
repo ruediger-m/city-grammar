@@ -630,6 +630,9 @@ TEST(Phases, ALaterPhaseThatNamesNoDistrictKindTakesTheSharesOfBelongsScaledTo1)
                  {{"tenements", 0.45}, {"rows", 0.40}, {"villas", 0.15}});
     ExpectShares(SharesOf(OnGrownTown(140), 1), {{"tenements", 0.60}, {"rows", 0.40}});
     ExpectShares(SharesOf(OnGrownTown(900, {}, true), 1), {{"tenements", 0.80}, {"rows", 0.20}});
+    SettlementSettings bigCity = OnGrownTown(900);
+    bigCity.mPhases[1].mRank = Rank::BigCity;
+    ExpectShares(SharesOf(bigCity, 1), {{"tenements", 0.80}, {"rows", 0.20}});
 }
 
 TEST(Phases, ANamedDistrictKindAndThatOfTheFirstPhaseTakeAShareOf1) {
