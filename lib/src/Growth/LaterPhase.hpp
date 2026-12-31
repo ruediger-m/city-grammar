@@ -116,16 +116,15 @@ struct LaterPhaseChoice {
 ///   fields it takes over, which stays as it is, and is left out where the Phase doesn't reach
 ///   beyond that point.
 /// - The border streets, the older streets led on to them, and the streets of each side.
-/// - Every street holds each point where another new one ends on it. Where the land of a side
-///   runs along an older road that a Main Street takes over, or that a fork of one that isn't
-///   built would follow up to its fork point, the edge of the land moves kShortOfOlderM beside
-///   the road, its corners square to the road, its ends walked along their other edges, and each
-///   run of such edges becomes a new street as wide as a Main Street less twice kShortOfOlderM.
-///   In each run, the first corner between two such edges that lies on a point the older road
-///   holds, with neighbours that move, stays on it, so the streets of the Phase meet the older ones
-///   (ADR 0005). The ends of the border streets and the Main Streets move beside the road the same
-///   way, but for the last point of the older road where a written Main Street starts, and the
-///   older streets led on to the border streets end at the border streets.
+/// - Every street holds each point where another new one ends on it. Where the land of a side runs
+///   along an older road that a Main Street takes over, the edge of the land moves kShortOfOlderM
+///   beside the road, its corners square to the road, its ends walked along their other edges, and
+///   each run of such edges becomes a new street as wide as a Main Street less twice
+///   kShortOfOlderM. In each run, the first corner between two such edges that lies on a point the
+///   older road holds, with neighbours that move, stays on it, so the streets of the Phase meet the
+///   older ones (ADR 0005). The ends of the border streets and the Main Streets move beside the
+///   road the same way, but for the last point of the older road where a written Main Street
+///   starts, and the older streets led on to the border streets end at the border streets.
 /// - Where that leaves such a street without a connection to the older streets, a link: a street
 ///   from its end further out on to the next point that the older road holds there, twice
 ///   kShortOfOlderM narrower than the road and on its land.

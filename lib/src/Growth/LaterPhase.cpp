@@ -560,9 +560,6 @@ private:
     // The Main Streets that the Phase builds, and the stretches of them that older ones keep.
     void AddMainStreets() {
         mMainHalfGu = MetresToGu(mMain->mWidthM / 2.0);
-        const auto isBuilt = [&](std::size_t street) {
-            return mOutline->mStreetOf[street].has_value();
-        };
         for (std::size_t i = 0; i < mMain->mStreets.size(); ++i) {
             const std::optional<std::size_t>& of = mOutline->mStreetOf[i];
             if (!of.has_value()) {
@@ -571,30 +568,17 @@ private:
             const LaterMainStreet& later = mMain->mStreets[i];
             const Street& outlined = mOutline->mStreets[*of];
             Path line = outlined.mCentreLine;
-            // The Main Street whose older road through the fields this one starts on: itself, or,
-            // for a fork, the one it forks off when that isn't built, since its line then runs
-            // along that road up to the fork.
-            const LaterMainStreet* goesOn = nullptr;
-            if (later.mStart == MainStreetStart::GoesOn) {
-                goesOn = &later;
-            } else if (later.mStart == MainStreetStart::Fork && later.mForkOf.has_value() &&
-                       !isBuilt(*later.mForkOf) &&
-                       mMain->mStreets[*later.mForkOf].mStart == MainStreetStart::GoesOn) {
-                goesOn = &mMain->mStreets[*later.mForkOf];
-            }
-            if (goesOn != nullptr && goesOn->mTakenPoints > 0 && goesOn->mOlder.has_value()) {
+            if (later.mStart == MainStreetStart::GoesOn && later.mTakenPoints > 0 &&
+                later.mOlder.has_value()) {
                 // The older road through the fields stays as it is: the Main Street starts at its
-                // last point, if the Phase reaches beyond it, or a fork where it parts.
-                const GridPoint& last = goesOn->mWay[goesOn->mTakenPoints];
-                auto at = std::ranges::find(line, last);
+                // last point, if the Phase reaches beyond it.
+                const GridPoint& last = later.mWay[later.mTakenPoints];
+                const auto at = std::ranges::find(line, last);
                 const bool reaches = at != line.end();
-                if (!reaches && goesOn != &later) {
-                    at = std::ranges::find(line, later.mWay.front());
-                }
-                OlderStretch stretch{.mLine = Path(line.begin(), at == line.end() ? at : at + 1),
-                                     .mOlder = *goesOn->mOlder};
-                line = at == line.end() ? Path() : Path(at, line.end());
-                if (reaches && line.size() >= 2) {
+                OlderStretch stretch{.mLine = Path(line.begin(), reaches ? at + 1 : at),
+                                     .mOlder = *later.mOlder};
+                line = Path(at, line.end());
+                if (line.size() >= 2) {
                     stretch.mNewFrom = last;
                 }
                 mStretches.push_back(std::move(stretch));
