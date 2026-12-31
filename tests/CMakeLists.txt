@@ -73,6 +73,7 @@ add_executable(
     unit/Growth/DirectionsTest.cpp
     unit/Growth/FillLandTest.cpp
     unit/Growth/GrowthTest.cpp
+    unit/Growth/GrowLaterPhaseTest.cpp
     unit/Growth/GrownLanesTest.cpp
     unit/Growth/LanesPhaseTest.cpp
     unit/Growth/LaterPhaseTest.cpp
@@ -132,6 +133,7 @@ add_executable(
     unit/Placement/LotPlaceTest.cpp
     unit/Placement/PhaseAmenitiesPiecesTest.cpp
     unit/Placement/PhaseAmenitiesTest.cpp
+    unit/Placement/PhaseEstimateTest.cpp
     unit/Placement/PieceLayoutsTest.cpp
     unit/Placement/PlacementChecks.hpp
     unit/Placement/PlacementCutSizesTest.cpp
@@ -240,10 +242,10 @@ target_link_libraries(
     city-grammar-tests PRIVATE city-grammar-internal GTest::gtest GTest::gtest_main lodepng
 )
 city_grammar_compiler_settings(city-grammar-tests)
-# Each test runs in a process of its own, except those of LanesPhase, of ParallelStreets and of
-# SettlementStatistics: each of them shares Layouts that take most of their time to make, so one
-# process runs its tests. The list of 200 Settlements runs its eight checks in parts, each a test
-# of its own, so CTest spreads them over all cores.
+# Each test runs in a process of its own, except those of GrowLaterPhase, of LanesPhase, of
+# ParallelStreets and of SettlementStatistics: each of them shares Layouts that take most of their
+# time to make, so one process runs its tests. The list of 200 Settlements runs its eight checks in
+# parts, each a test of its own, so CTest spreads them over all cores.
 #
 # The tests in `timedTests` have a limit in wall-clock time, 100 ms from a stop flag to the return.
 # They run alone: most presets start all other tests at once, and then a process may wait longer
@@ -258,7 +260,7 @@ string(
 )
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
-    TEST_FILTER "-LanesPhase.*:ParallelStreets.*:SettlementStatistics.*:${timedTests}"
+    TEST_FILTER "-GrowLaterPhase.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*:${timedTests}"
 )
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
@@ -266,6 +268,7 @@ gtest_discover_tests(
     TEST_LIST city-grammar-timed-tests
     PROPERTIES RUN_SERIAL TRUE
 )
+add_test(NAME GrowLaterPhase COMMAND city-grammar-tests --gtest_filter=GrowLaterPhase.*)
 add_test(NAME LanesPhase COMMAND city-grammar-tests --gtest_filter=LanesPhase.*)
 add_test(NAME ParallelStreets COMMAND city-grammar-tests --gtest_filter=ParallelStreets.*)
 add_test(NAME SettlementStatistics COMMAND city-grammar-tests --gtest_filter=SettlementStatistics.*)

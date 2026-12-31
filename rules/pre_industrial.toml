@@ -405,7 +405,7 @@ market_square = { at_most = 1, where = "centre", area = 1435 }
 [green_village]
 based_on = "village"
 belongs = []   # or it would take over the shares of village
-main_buildings_per_100_m = 3.1   # tuned on the list of 200 Settlements, for a village of 20
+main_buildings_per_100_m = 3.35   # tuned on the list of 200 Settlements, for a village of 20
 
 [green_village.choices]
 form = { per = "district", from = "100%: green" }

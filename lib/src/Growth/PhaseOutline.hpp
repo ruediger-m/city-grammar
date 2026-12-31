@@ -138,6 +138,10 @@ struct PhaseOutline {
     /// The streets of the Phase: first each Main Street that it builds, as far out as it builds it,
     /// then the border streets, by side.
     std::vector<Street> mStreets = {};
+    /// The older streets that end at the old edge, led on to the border street, by side: each from
+    /// where the older street ends, which it holds, to the point of the border street that holds
+    /// it, as wide as the older street.
+    std::vector<Street> mLedOn = {};
     /// For each Main Street of LaterMainStreets::mStreets, its index in mStreets; none where it
     /// isn't built.
     std::vector<std::optional<std::size_t>> mStreetOf = {};

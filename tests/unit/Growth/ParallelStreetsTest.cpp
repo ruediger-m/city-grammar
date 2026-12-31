@@ -70,7 +70,7 @@ using CityGrammar::Detail::Street;
 using CityGrammar::Detail::ToMetres;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
-using RuleFileChecks::ReadPreIndustrialOfGrowthTests;
+using RuleFileChecks::ReadBuiltInOfEra;
 
 namespace {
 
@@ -105,13 +105,14 @@ constexpr double kAreaShare = 0.005;
 // How close the street front comes to the one asked for, as a share of it. Below the asked front
 // at most kFrontBelowShare. Above it, at most what kFrontAboveShares says for each of kSizes: in a
 // town of up to 130, the market square, the churchyard and the cross streets round them already
-// need rows longer than the street front asks for. The worst of 1,000 seeds of each size are 91,
-// 53, 17, 1 and 6 % above it. Tuning is for later.
+// need rows longer than the street front asks for. With 11 Main Buildings on 100 m, the worst of
+// 1,000 seeds of each size were 91, 53, 17, 1 and 6 % above it; with the 8 of the Rule File, the
+// worst of the seeds tried is 31 %.
 constexpr double kFrontBelowShare = 0.08;
 constexpr std::array<double, kSizes.size()> kFrontAboveShares = {0.95, 0.55, 0.20, 0.08, 0.08};
 
 const RuleFile& PreIndustrial() {
-    static const RuleFile file = ReadPreIndustrialOfGrowthTests().value_or(RuleFile{});
+    static const RuleFile file = ReadBuiltInOfEra("Pre-industrial").value_or(RuleFile{});
     return file;
 }
 
@@ -144,8 +145,8 @@ Grown Grow(std::int64_t mainBuildings, std::uint64_t seed, const RuleFile& file 
     return grown;
 }
 
-// The Pre-industrial Rule File with `replace` in its text replaced by `with`, and the values of the
-// tests of Growth (PinGrowthTestDensities), or none when it is unreadable then.
+// The Pre-industrial Rule File with `replace` in its text replaced by `with`, or none when it is
+// unreadable then.
 std::optional<RuleFile> Changed(std::string_view replace, std::string_view with) {
     const auto builtIn = std::ranges::find(CityGrammar::BuiltInRuleFiles(), "Pre-industrial",
                                            &CityGrammar::BuiltInRuleFile::mEra);
@@ -157,12 +158,7 @@ std::optional<RuleFile> Changed(std::string_view replace, std::string_view with)
         return std::nullopt;
     }
     text.replace(at, replace.size(), with);
-    std::optional<RuleFile> file =
-        RuleFileChecks::ReadBuiltIn({.mEra = builtIn->mEra, .mText = text});
-    if (file.has_value()) {
-        RuleFileChecks::PinGrowthTestDensities(*file);
-    }
-    return file;
+    return RuleFileChecks::ReadBuiltIn({.mEra = builtIn->mEra, .mText = text});
 }
 
 double LengthM(const Path& line) {
@@ -436,8 +432,8 @@ TEST(ParallelStreets, LaysOutAStreetFrontCloseToTheOneAsked) {
     double worst200 = 0.0;
     double worst = 0.0;
     ForEachGrown([&](const Grown& grown, std::int64_t mainBuildings) {
-        // 11 Main Buildings fit on 100 m of street front.
-        EXPECT_NEAR(grown.mChoice.mAskedFrontM, static_cast<double>(mainBuildings) / 11.0 * 100.0,
+        // As many Main Buildings fit on 100 m of street front as the Rule File says: 8.
+        EXPECT_NEAR(grown.mChoice.mAskedFrontM, static_cast<double>(mainBuildings) / 8.0 * 100.0,
                     1e-9);
         // Twice the length of the built streets: all but the roads through the fields.
         double builtM = 0.0;

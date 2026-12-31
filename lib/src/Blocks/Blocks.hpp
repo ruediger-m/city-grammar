@@ -11,10 +11,6 @@
 
 namespace CityGrammar::Detail {
 
-/// How far a piece of land between streets is shrunk to tell whether it is too thin to use, in
-/// metres: a piece of which nothing is left is no Block. An estimate.
-inline constexpr double kThinPieceShrinkM = 1.0;
-
 /// Adds the Blocks of District `district` to the end of `layout.mBlocks`, and changes nothing that
 /// is already in the Layout (ADR 0005).
 ///

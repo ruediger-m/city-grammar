@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <format>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -31,8 +32,6 @@
 namespace CityGrammar::Detail {
 
 namespace {
-
-constexpr double kPi = 3.141592653589793;
 
 // About 57 degrees, one radian, beyond which a side gets two points on its edge at least. Its
 // cosine and sine are constants.
@@ -166,6 +165,8 @@ struct SideShape {
     // The border street, from the first Main Street to the second or the end of the part.
     Path mBorder = {};
     std::vector<OlderStreetEnd> mOlder = {};
+    // The streets that lead them on, each from where the older street ends to the border street.
+    std::vector<Street> mLedOn = {};
     // How far each of its Main Streets is built, as its part of the ring from the border street.
     Path mFirstLine = {};
     Path mSecondLine = {};
@@ -176,6 +177,9 @@ struct SideShape {
 struct LedOn {
     OlderStreetEnd mEnd = {};
     BorderAt mAt = {};
+    // Where the older street ends, and half its width.
+    GridPoint mFrom = {};
+    std::int64_t mHalfWidthGu = 0;
 };
 
 class OutlineSketch {
@@ -205,7 +209,8 @@ public:
 
     // The radius of a circle as large as the old place, in metres.
     [[nodiscard]] double OldRadiusM() const noexcept {
-        return std::sqrt(TwiceAreaToSquareMetres(TwiceSignedArea(mMain->mOldEdge)) / kPi);
+        return std::sqrt(TwiceAreaToSquareMetres(TwiceSignedArea(mMain->mOldEdge)) /
+                         std::numbers::pi);
     }
 
     // The side `side` at the reach `reachM`, with the sides `built` built, or a part of it.
@@ -658,7 +663,9 @@ private:
                 mLedOn.push_back({.mEnd = {.mPoint = hit->second.mPoint,
                                            .mArriving = end.mArriving,
                                            .mWidthM = end.mWidthM},
-                                  .mAt = hit->second});
+                                  .mAt = hit->second,
+                                  .mFrom = end.mPoint,
+                                  .mHalfWidthGu = layout.mStreets[end.mStreet].mHalfWidthGu});
             }
         }
         return true;
@@ -799,6 +806,11 @@ private:
         }
         for (const LedOn* led : older) {
             shape.mOlder.push_back(led->mEnd);
+            if (led->mFrom != led->mEnd.mPoint) {
+                shape.mLedOn.push_back({.mCentreLine = {led->mFrom, led->mEnd.mPoint},
+                                        .mHalfWidthGu = led->mHalfWidthGu,
+                                        .mIsMainStreet = false});
+            }
         }
     }
 
@@ -1176,6 +1188,7 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
                                         .mHalfWidthGu = borderHalfGu,
                                         .mIsMainStreet = false});
         }
+        outline.mLedOn.insert(outline.mLedOn.end(), shape.mLedOn.begin(), shape.mLedOn.end());
     }
     return outline;
 }
