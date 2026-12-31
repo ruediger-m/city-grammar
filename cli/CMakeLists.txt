@@ -12,6 +12,8 @@ add_executable(
     Main.cpp
     Messages.cpp
     Messages.hpp
+    PresetCommands.cpp
+    PresetCommands.hpp
     RuleFileCommands.cpp
     RuleFileCommands.hpp
     Words.cpp

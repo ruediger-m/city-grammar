@@ -23,6 +23,7 @@ using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
+using CityGrammar::Detail::WithinRounding;
 
 namespace {
 
@@ -235,4 +236,15 @@ TEST(Rounding, TellsAStripNoWiderThanTwiceTheRoundingFromOneWider) {
     EXPECT_TRUE(IsRounding(Rings{}));
     EXPECT_TRUE(IsRounding(strip(2 * kRoundingGu)));
     EXPECT_FALSE(IsRounding(strip((2 * kRoundingGu) + 1)));
+}
+
+TEST(Rounding, TellsTwoPointsThatRoundingLeftFromTwoFurtherApart) {
+    const GridPoint point{MetresToGu(10.0), MetresToGu(-20.0)};
+    const auto moved = [&point](std::int64_t east, std::int64_t north) {
+        return GridPoint{point.mEast + east, point.mNorth + north};
+    };
+    EXPECT_TRUE(WithinRounding(point, point));
+    EXPECT_TRUE(WithinRounding(point, moved(kRoundingGu, -kRoundingGu)));
+    EXPECT_FALSE(WithinRounding(point, moved(kRoundingGu + 1, 0)));
+    EXPECT_FALSE(WithinRounding(point, moved(0, -kRoundingGu - 1)));
 }

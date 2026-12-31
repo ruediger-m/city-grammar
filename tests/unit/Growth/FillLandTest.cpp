@@ -234,6 +234,32 @@ TEST(FillLand, CutsAnLShapedLandIntoTwoConvexPiecesByOneStreet) {
     EXPECT_FALSE(NewLands::MeetOnlyAtSharedPoints(land, withoutPoint));
 }
 
+TEST(FillLand, CutsLandWhoseInwardCornerRoundingFoldedByAGridUnit) {
+    // At its one inward corner the ring goes a grid unit back west before it runs on, as rounding
+    // leaves the border street of a third Phase. No cut from the corner that is left there runs
+    // into the land, and all of it stayed green (#306): 9.4 ha in one Phase, a Block too large.
+    NewLand land;
+    for (const PointM& point : std::array<PointM, 3>{{{.mEastM = -200.0, .mNorthM = 300.0},
+                                                      {.mEastM = -200.0, .mNorthM = 116.0},
+                                                      {.mEastM = 0.0, .mNorthM = 0.0}}}) {
+        land.mRing.push_back(CityGrammar::Detail::ToGrid(point));
+    }
+    land.mRing.push_back({-1, 0});
+    land.mRing.push_back({2, -1});
+    for (const PointM& point : std::array<PointM, 3>{{{.mEastM = 150.0, .mNorthM = -150.0},
+                                                      {.mEastM = 300.0, .mNorthM = -150.0},
+                                                      {.mEastM = 300.0, .mNorthM = 300.0}}}) {
+        land.mRing.push_back(CityGrammar::Detail::ToGrid(point));
+    }
+    land.mEdges.assign(land.mRing.size(), {.mHalfWidthGu = MetresToGu(7.5)});
+    ASSERT_FALSE(CityGrammar::Detail::FindDefect(land.mRing).has_value());
+    const std::array<LandKind, 1> kinds = {LandKindOf(kKinds[0], 1.0)};
+    const FilledLand filled = FillLand(land, kinds, kKey);
+    EXPECT_TRUE(filled.mGreen.empty());
+    ASSERT_EQ(filled.mPieces.size(), 2U);
+    EXPECT_TRUE(NewLands::MeetOnlyAtSharedPoints(land, filled));
+}
+
 TEST(FillLand, LeavesASlightInwardCornerWithoutAStreetButEndsTheStreetsOnTheRealEdge) {
     // A rectangle whose southern edge bends 1.5 m into the land, and one whose bend is 1.7 m.
     for (const double bendM : {1.5, 1.7}) {

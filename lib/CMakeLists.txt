@@ -79,6 +79,8 @@ target_sources(
         src/Ground/GroundMesh.hpp
         src/Ground/Trees.cpp
         src/Ground/Trees.hpp
+        src/Growth/BesideOlderRoads.cpp
+        src/Growth/BesideOlderRoads.hpp
         src/Growth/CentreForms.cpp
         src/Growth/CentreForms.hpp
         src/Growth/CentreLand.cpp
@@ -109,6 +111,8 @@ target_sources(
         src/Growth/ParallelStreets.hpp
         src/Growth/PhaseOutline.cpp
         src/Growth/PhaseOutline.hpp
+        src/Growth/PhaseStreets.cpp
+        src/Growth/PhaseStreets.hpp
         src/Growth/Phases.cpp
         src/Growth/Phases.hpp
         src/Growth/PieceStreets.cpp
@@ -119,6 +123,8 @@ target_sources(
         src/Growth/RiverAndRailway.hpp
         src/Growth/RiverBank.cpp
         src/Growth/RiverBank.hpp
+        src/Growth/SeparateAreas.cpp
+        src/Growth/SeparateAreas.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
         src/Growth/StreetsValues.cpp
@@ -132,6 +138,8 @@ target_sources(
         src/Layout/LayoutHash.hpp
         src/Layout/LayoutMeasures.cpp
         src/Layout/LayoutMeasures.hpp
+        src/Layout/LotFrame.cpp
+        src/Layout/LotFrame.hpp
         src/Layout/LotsFacts.cpp
         src/Layout/LotsFacts.hpp
         src/Layout/Passages.cpp
@@ -148,6 +156,8 @@ target_sources(
         src/Objects/BuildingObjects.hpp
         src/Objects/GroundObjects.cpp
         src/Objects/GroundObjects.hpp
+        src/Objects/PartsOfBuildings.cpp
+        src/Objects/PartsOfBuildings.hpp
         src/Placement/Amenities.cpp
         src/Placement/Amenities.hpp
         src/Placement/AmenityLand.cpp
@@ -160,8 +170,6 @@ target_sources(
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
         src/Placement/JoinLand.hpp
-        src/Placement/LotFrame.cpp
-        src/Placement/LotFrame.hpp
         src/Placement/LotPlace.cpp
         src/Placement/LotPlace.hpp
         src/Placement/PhaseAmenities.cpp
@@ -237,6 +245,8 @@ target_sources(
         src/Settlement/SettlementAccess.hpp
         src/Settlement/WhatIsHere.cpp
         src/SettlementFile/CompassSides.hpp
+        src/SettlementFile/Presets.cpp
+        src/SettlementFile/PresetTexts.hpp
         src/SettlementFile/ReadSettlementFile.cpp
         src/SettlementFile/SettlementFile.cpp
         src/SettlementFile/SettlementFileText.hpp
@@ -252,6 +262,7 @@ target_sources(
             include/CityGrammar/Export.hpp
             include/CityGrammar/Log.hpp
             include/CityGrammar/Plan.hpp
+            include/CityGrammar/Presets.hpp
             include/CityGrammar/Result.hpp
             include/CityGrammar/RuleFiles.hpp
             include/CityGrammar/Settlement.hpp
@@ -260,27 +271,39 @@ target_sources(
             include/CityGrammar/Sliders.hpp
             include/CityGrammar/WhatIsHere.hpp
 )
-# The Rule Files in rules/, built into the library as text for BuiltInRuleFiles(). A new file is
-# found when CMake configures again, which the build does by itself, and a changed one rewrites the
-# C++ file. Configuring writes it too, so that clang-tidy finds it in a build that is only
-# configured, as tools/check.sh's is. The script leaves the file alone when nothing changed.
-file(GLOB rule_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/rules/*.toml")
-set(rule_files_cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/RuleFiles.cpp")
-# Apart by `|`: a `;` would split the argument in two.
-list(JOIN rule_files "|" rule_files_argument)
-set(embed_rule_files
-    "${CMAKE_COMMAND}" "-DOUTPUT=${rule_files_cpp}" "-DFILES=${rule_files_argument}" -P
-    "${PROJECT_SOURCE_DIR}/cmake/EmbedRuleFiles.cmake"
+# Builds the files that match `pattern` into the library as text, with the script `script`, which
+# writes them into the C++ file `output`. A new file is found when CMake configures again, which the
+# build does by itself, and a changed one rewrites the C++ file. Configuring writes it too, so that
+# clang-tidy finds it in a build that is only configured, as tools/check.sh's is. The script leaves
+# the file alone when nothing changed.
+function(city_grammar_embed_files pattern script output comment)
+    file(GLOB files CONFIGURE_DEPENDS "${pattern}")
+    # Apart by `|`: a `;` would split the argument in two.
+    list(JOIN files "|" filesArgument)
+    set(command "${CMAKE_COMMAND}" "-DOUTPUT=${output}" "-DFILES=${filesArgument}" -P "${script}")
+    execute_process(COMMAND ${command} COMMAND_ERROR_IS_FATAL ANY)
+    add_custom_command(
+        OUTPUT "${output}"
+        COMMAND ${command}
+        DEPENDS ${files} "${script}" "${PROJECT_SOURCE_DIR}/cmake/EmbedBytes.cmake"
+        COMMENT "${comment}"
+        VERBATIM
+    )
+    target_sources(city-grammar PRIVATE "${output}")
+endfunction()
+
+# The Rule Files in rules/, for BuiltInRuleFiles().
+city_grammar_embed_files(
+    "${PROJECT_SOURCE_DIR}/rules/*.toml" "${PROJECT_SOURCE_DIR}/cmake/EmbedRuleFiles.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/RuleFiles.cpp"
+    "Building the Rule Files of rules/ into the library"
 )
-execute_process(COMMAND ${embed_rule_files} COMMAND_ERROR_IS_FATAL ANY)
-add_custom_command(
-    OUTPUT "${rule_files_cpp}"
-    COMMAND ${embed_rule_files}
-    DEPENDS ${rule_files} "${PROJECT_SOURCE_DIR}/cmake/EmbedRuleFiles.cmake"
-    COMMENT "Building the Rule Files of rules/ into the library"
-    VERBATIM
+# The Presets in presets/, for Presets(), in the order of their file names.
+city_grammar_embed_files(
+    "${PROJECT_SOURCE_DIR}/presets/*.citygrammar" "${PROJECT_SOURCE_DIR}/cmake/EmbedPresets.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/Presets.cpp"
+    "Building the Presets of presets/ into the library"
 )
-target_sources(city-grammar PRIVATE "${rule_files_cpp}")
 
 # Private headers are included as "Topic/Header.hpp".
 target_include_directories(city-grammar PRIVATE src)

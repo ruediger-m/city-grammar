@@ -1,0 +1,22 @@
+format = 1
+made_with = "0.1.0"
+title = "Borough"
+seed = 1
+borough = true
+
+[river]
+
+[railway]
+
+[[phases]]
+era = "Pre-industrial"
+main_buildings = 22
+district_kind = "green_village"
+
+[[phases]]
+era = "Gründerzeit"
+main_buildings = 700
+
+[[phases]]
+era = "Contemporary"
+main_buildings = 350

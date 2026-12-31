@@ -1,0 +1,9 @@
+format = 1
+made_with = "0.1.0"
+title = "Village round a green"
+seed = 1
+
+[[phases]]
+era = "Pre-industrial"
+main_buildings = 20
+district_kind = "green_village"
