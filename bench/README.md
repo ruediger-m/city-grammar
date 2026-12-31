@@ -1,6 +1,6 @@
 # city-grammar-bench
 
-Says how long City Grammar takes, and how much memory it needs: for each Settlement in `Settlements.hpp`, made with the seeds 1, 2 and 3, making the Settlement and, from one that is made, its Plan, the SVG, the PNG, the Map and the GLB file in each of its three levels of detail, on one thread and, where the library takes an `Executor`, on all of them. It uses [Google Benchmark](https://github.com/google/benchmark). It isn't a test, and nothing fails because something is slow.
+Says how long City Grammar takes, and how much memory it needs: for each Settlement in `Settlements.hpp`, made with each of the seeds listed there, making the Settlement and, from one that is made, its Plan, the SVG, the PNG, the Map and the GLB file in each of its three levels of detail, on one thread and, where the library takes an `Executor`, on all of them. It uses [Google Benchmark](https://github.com/google/benchmark). It isn't a test, and nothing fails because something is slow.
 
 ## Build and run
 
@@ -31,7 +31,7 @@ city-grammar-bench --benchmark_filter=/all_threads --benchmark_repetitions=5
 
 ## Reading the table
 
-An iteration makes its thing once for each seed. The table gives the mean time of a seed and the least, middle and most of the three seeds, because a single slow seed is what matters in a large Settlement. Peak heap is the most heap memory held while one seed's was made, beyond what was held before: what `operator new` hands out on every thread, without what lodepng takes with `malloc` for a PNG. File is the size of the largest file of the three. The times of the steps, Growth to Placement for a Settlement and Buildings, Ground and Encoding for a GLB file, follow the table.
+An iteration makes its thing once for each seed. The table gives the mean time of a seed and the least, middle and most of the seeds, because a single slow seed is what matters in a large Settlement. Peak heap is the most heap memory held while one seed's was made, beyond what was held before: what `operator new` hands out on every thread, without what lodepng takes with `malloc` for a PNG. File is the size of the largest file of the seeds. The times of the steps, Growth to Placement for a Settlement and Buildings, Ground and Encoding for a GLB file, follow the table.
 
 ## Comparing two runs
 
@@ -44,4 +44,4 @@ city-grammar-bench --benchmark_out=after.json --benchmark_out_format=json
 python compare.py benchmarks before.json after.json
 ```
 
-Google Benchmark's time of an iteration is that of all three seeds together, so `compare.py` compares those. The JSON file holds the time of each seed, each step, the peak heap and the size of the file as counters such as `seed_1`, `step_Growth`, `peak_heap_bytes` and `file_bytes`, in seconds and bytes.
+Google Benchmark's time of an iteration is that of all seeds together, so `compare.py` compares those. The JSON file holds the time of each seed, each step, the peak heap and the size of the file as counters such as `seed_1`, `step_Growth`, `peak_heap_bytes` and `file_bytes`, in seconds and bytes.
