@@ -172,14 +172,16 @@ void ExpectMistake(std::string_view text, std::int32_t line, std::int32_t column
 } // namespace
 
 TEST(Presets, AreTheSevenOfTheTableInItsOrder) {
-    const std::span<const Preset> presets = CityGrammar::Presets();
+    const Result<std::span<const Preset>> presets = CityGrammar::Presets();
+    ASSERT_TRUE(presets.has_value()) << presets.error().mMessage;
     const std::vector<Preset> table = TheTable();
-    ASSERT_EQ(presets.size(), table.size());
+    ASSERT_EQ(presets->size(), table.size());
     for (std::size_t i = 0; i < table.size(); ++i) {
         SCOPED_TRACE(table[i].mTitle);
-        EXPECT_EQ(presets[i].mTitle, table[i].mTitle);
-        ExpectSameSettings(presets[i].mSettings, table[i].mSettings);
-        EXPECT_EQ(presets[i].mSettings.mRegion, Region::CentreAndSouth);
+        const Preset& preset = (*presets)[i];
+        EXPECT_EQ(preset.mTitle, table[i].mTitle);
+        ExpectSameSettings(preset.mSettings, table[i].mSettings);
+        EXPECT_EQ(preset.mSettings.mRegion, Region::CentreAndSouth);
     }
 }
 
@@ -187,8 +189,10 @@ TEST(Presets, EachIsAllowedByTheBuiltInRuleFiles) {
     const std::vector<std::string_view> texts = BuiltInTexts();
     const Result<std::vector<RuleFile>> files = CityGrammar::Detail::ReadRuleFiles(texts);
     ASSERT_TRUE(files.has_value());
+    const Result<std::span<const Preset>> presets = CityGrammar::Presets();
+    ASSERT_TRUE(presets.has_value()) << presets.error().mMessage;
     std::size_t checked = 0;
-    for (const Preset& preset : CityGrammar::Presets()) {
+    for (const Preset& preset : *presets) {
         const Result<std::vector<ResolvedPhase>> phases =
             CityGrammar::Detail::ResolvePhases(preset.mSettings, *files);
         EXPECT_TRUE(phases.has_value())
@@ -207,7 +211,9 @@ TEST(Presets, TheFirstMakesTheLayoutOfExampleOne) {
     const std::optional<std::string> fingerprint =
         ReadText(std::filesystem::path(CITY_GRAMMAR_TEST_EXAMPLES) / "example-1.fingerprint");
     ASSERT_TRUE(fingerprint.has_value());
-    const Preset& first = CityGrammar::Presets().front();
+    const Result<std::span<const Preset>> presets = CityGrammar::Presets();
+    ASSERT_TRUE(presets.has_value()) << presets.error().mMessage;
+    const Preset& first = presets->front();
     const Result<Settlement> made =
         CityGrammar::MakeSettlement(first.mSettings, BuiltInTexts(), nullptr, nullptr);
     ASSERT_TRUE(made.has_value()) << made.error().mMessage;
@@ -217,7 +223,11 @@ TEST(Presets, TheFirstMakesTheLayoutOfExampleOne) {
 }
 
 TEST(Presets, AreReadOnceAndStayTheSame) {
-    EXPECT_EQ(CityGrammar::Presets().data(), CityGrammar::Presets().data());
+    const Result<std::span<const Preset>> first = CityGrammar::Presets();
+    const Result<std::span<const Preset>> second = CityGrammar::Presets();
+    ASSERT_TRUE(first.has_value()) << first.error().mMessage;
+    ASSERT_TRUE(second.has_value()) << second.error().mMessage;
+    EXPECT_EQ(first->data(), second->data());
 }
 
 TEST(Presets, ReadsTheTitleAndTheSettings) {

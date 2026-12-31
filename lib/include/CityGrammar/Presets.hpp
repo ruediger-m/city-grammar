@@ -1,5 +1,6 @@
 #pragma once
 
+#include <CityGrammar/Result.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
 
 #include <cstddef>
@@ -24,9 +25,11 @@ struct Preset {
 };
 
 /// The Presets that ship, in the order of their file names in presets/. They are read once, the
-/// first time this is called, and stay valid as long as the program runs. A Preset that can't be
-/// read is a bug of our own, which a test rules out: a Debug build stops on it, and any other
-/// leaves it out of the list.
-[[nodiscard]] std::span<const Preset> Presets() noexcept;
+/// first time this is called, and stay valid as long as the program runs.
+///
+/// Returns ErrorCode::SettlementFileInvalid for the first Preset that can't be read, with its place
+/// in the list, counted from 1, in the message, and the line, column and key path in its file. That
+/// is a bug of our own, which a test rules out.
+[[nodiscard]] Result<std::span<const Preset>> Presets() noexcept;
 
 } // namespace CityGrammar

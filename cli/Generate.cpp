@@ -344,7 +344,8 @@ Result<Source> ReadSource(const GenerateOptions& options) {
 /// `ruleFiles` are the Rule Files of the source, which stood first among those MakeSettlement got.
 int PrintGenerateError(const Error& error, const GenerateOptions& options,
                        std::span<const RuleFileText> ruleFiles) {
-    if (error.mCode == ErrorCode::SettlementFileInvalid) {
+    // Without --open, it is a mistake in a Preset, which only a bug can give: its message names it.
+    if (error.mCode == ErrorCode::SettlementFileInvalid && !options.mOpen.empty()) {
         return PrintError(error, PlaceInFile(options.mOpen, error));
     }
     if (error.mCode != ErrorCode::RuleFileInvalid) {

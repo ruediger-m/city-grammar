@@ -19,8 +19,12 @@
 namespace CityGrammar::Cli {
 
 int PrintPresets() {
+    const Result<std::span<const Preset>> presets = Presets();
+    if (!presets) {
+        return PrintError(presets.error());
+    }
     std::string list;
-    for (const Preset& preset : Presets()) {
+    for (const Preset& preset : *presets) {
         std::int64_t mainBuildings = 0;
         for (const PhaseSettings& phase : preset.mSettings.mPhases) {
             mainBuildings += phase.mMainBuildings;
@@ -32,9 +36,13 @@ int PrintPresets() {
 }
 
 Result<SettlementSettings> SettingsOfPreset(std::string_view title) {
+    const Result<std::span<const Preset>> presets = Presets();
+    if (!presets) {
+        return Unexpected(presets.error());
+    }
     const std::string wanted = InSmallLetters(title);
     std::vector<std::string> titles;
-    for (const Preset& preset : Presets()) {
+    for (const Preset& preset : *presets) {
         if (InSmallLetters(preset.mTitle) == wanted) {
             return preset.mSettings;
         }
