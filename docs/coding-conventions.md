@@ -23,7 +23,7 @@ Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks th
 
 ## Where code goes
 
-- `lib/include/CityGrammar/` holds the public headers, in the namespace `CityGrammar`, included as `<CityGrammar/Log.hpp>`. They include only the standard library and each other.
+- `lib/include/CityGrammar/` holds the public headers, in the namespace `CityGrammar`, included as `<CityGrammar/Log.hpp>`. They include only the standard library and each other. Below version 1.0.0, a change to them may break the code of hosts, without an overload that keeps the old form. Its pull request says what no longer compiles.
 - `lib/src/` holds the private code, in `CityGrammar::Detail`, included as `"Basics/Hash.hpp"`. Each folder is a layer, and dependencies go one way ([ADR 0002](adr/0002-one-library-that-knows-nothing-about-its-host.md)). A new folder or public header gets its place in `tools/check_dependencies.py`.
 - Helpers that only one `.cpp` file of `lib/src/` uses sit in an unnamed namespace in that file. Where the file defines public functions, that unnamed namespace may stand directly in `CityGrammar` instead of `CityGrammar::Detail`, as in `Basics/ThreadPool.cpp`.
 - `cli/` holds the command-line tool, the program `city-grammar` of the target `city-grammar-cli`. It links `city-grammar`, never `city-grammar-internal`, so it sees only the public headers.
@@ -70,7 +70,7 @@ These rules come from [ADR 0001](adr/0001-the-layout-is-exact-on-every-system.md
 - Random values in test helpers come from `Hash` with a seed, not from `<random>`. Each case, and each attempt at a case, has coordinates of its own, as in `tests/unit/Placement/RandomLots.hpp`: an index such as `(index << 8) + attempt` runs into the draws of the next case. Only the order in which `ShuffledExecutor` runs tasks comes from `<random>`, because no result may depend on it.
 - A test that skips its check under some condition also shows that the check ran, for example by counting the cases it checked and expecting enough of them.
 - A failed `ASSERT_*` in a helper ends only the helper, not the test. A test that goes on to read what the helper checked calls it inside `ASSERT_NO_FATAL_FAILURE`, so it never reads something that isn't there.
-- The command-line tool is tested as a program, by CTest cases in `tests/CMakeLists.txt` that run `tests/cli/CheckTool.cmake`, because only a separate process tells stdout, stderr and the exit code apart.
+- The command-line tool is tested as a program, by CTest cases in `tests/CMakeLists.txt` that run `tests/cli/CheckTool.cmake`, because only a separate process tells stdout, stderr and the exit code apart. A program of the tests that they trust to check a file, such as `city-grammar-check-export`, has a CTest case beside them that gives it a known mistake.
 - Our own code runs for real in tests. Only what the host passes in, the executor and the log sink, has fakes, in `tests/fakes/`.
 - A branch that runs only when a library fails because of a bug of our own, such as `AddBlocks` when Clipper2 fails, needs no test and gets no seam for one. It still logs an error or passes the failure on, and the `///` comment of its function says what happens then. The guard around the library, such as `CallClipper`, asserts that the library did not fail, and has a test with a failure. A failure that a valid input or the host can cause has a test.
 - Where systems differ, a test says what each one does. A test for one system is enough when the other can't reach the code.
