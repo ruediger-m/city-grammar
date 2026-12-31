@@ -7,15 +7,14 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
-#include "Growth/CentreLand.hpp"
-#include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 #include "Layout/Rounding.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Placement/Amenities.hpp"
+#include "Placement/AmenityLots.hpp"
+#include "Placement/AmenityValues.hpp"
 #include "Placement/LotFrame.hpp"
-#include "Rules/Evaluation.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 
@@ -30,7 +29,6 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -81,44 +79,6 @@ bool IsLaidOut(const AmenityDefinition& line) {
     }
     return std::ranges::find(kOrder, line.mKind) != kOrder.end();
 }
-
-// The facts and the Evaluator that the sizes of a line are worked out with, for one District.
-class LineValues {
-public:
-    LineValues(const Layout& layout, std::uint32_t district, const RuleFile& file, std::size_t kind,
-               const SettlementSettings& settings)
-        : mEvaluator(file, kind, settings.mSeed),
-          mPlace{.mPhase = layout.mDistricts[district].mPhase, .mDistrict = district} {
-        const std::uint32_t phase = layout.mDistricts[district].mPhase;
-        double settlement = 0.0;
-        for (std::uint32_t i = 0; i <= phase && i < layout.mPhases.size(); ++i) {
-            settlement += static_cast<double>(layout.mPhases[i].mMainBuildingsAsked);
-        }
-        const Phase& thePhase = layout.mPhases[phase];
-        mFacts =
-            EverywhereFacts(RankOfWord(thePhase.mRank).value_or(Rank::Village), settings.mRegion,
-                            static_cast<double>(thePhase.mMainBuildingsAsked), settlement);
-    }
-
-    // The first number above 0 that a case of `cases` that applies gives, or none.
-    std::optional<double> Number(const Cases<Calculation>& cases, std::string_view key) {
-        std::optional<std::size_t> at = mEvaluator.FirstCase(cases, key, mFacts, mPlace);
-        while (at.has_value()) {
-            const std::optional<double> number =
-                mEvaluator.Calculate(cases[*at].mDo.mValue, mFacts, mPlace);
-            if (number.has_value() && std::isfinite(*number) && *number > 0.0) {
-                return number;
-            }
-            at = mEvaluator.FirstCase(cases, key, mFacts, mPlace, *at + 1);
-        }
-        return std::nullopt;
-    }
-
-private:
-    Evaluator mEvaluator;
-    Place mPlace;
-    FactValues mFacts = {};
-};
 
 // A line of one District Kind with its sizes worked out, in metres and square metres.
 struct KindLine {
@@ -268,17 +228,12 @@ std::optional<std::optional<LotAndGreen>> StreetLot(const Rings& land, const Rea
             lefts = {(edgeM - widthM) / 2.0};
         }
         for (const double leftM : lefts) {
-            const double rightM = leftM + widthM;
-            const Ring rectangle = {frame.ToGrid(leftM, -kTownHallBeyondEdgeM),
-                                    frame.ToGrid(rightM, -kTownHallBeyondEdgeM),
-                                    frame.ToGrid(rightM, lengthM), frame.ToGrid(leftM, lengthM)};
-            const std::span<const Ring> clip(&rectangle, 1);
             std::optional<Rings> lot =
-                Largest(BooleanAreas(BooleanOperation::Intersection, land, clip));
+                LotAtEdge(land, frame, leftM, leftM + widthM, lengthM, leastSquareM);
             if (!lot.has_value()) {
                 return std::nullopt;
             }
-            if (lot->empty() || SquareMetresOf(*lot) < leastSquareM) {
+            if (lot->empty()) {
                 continue;
             }
             // The Lot grown by kRoundingGu, so that the green beside it doesn't pinch to a point
@@ -373,7 +328,7 @@ public:
                 return lot.mBlock == block && lot.mAmenity == AmenityKind::Church;
             });
             if (!church) {
-                AddOpenLand(block, OpenLandKind::Square, {mLayout.mBlocks[block].mArea});
+                AddOpenLand(mLayout, block, OpenLandKind::Square, {mLayout.mBlocks[block].mArea});
             }
         }
     }
@@ -419,9 +374,9 @@ private:
             if (district == mKindOfDistrict.end()) {
                 continue;
             }
-            LineValues values(mLayout,
-                              static_cast<std::uint32_t>(district - mKindOfDistrict.begin()),
-                              *mFile, line.mKind, mSettings);
+            AmenityValues values(mLayout,
+                                 static_cast<std::uint32_t>(district - mKindOfDistrict.begin()),
+                                 *mFile, line.mKind, mSettings);
             const std::string& name = line.mDefinition->mName;
             lines[line.mKind] = KindLine{
                 .mDefinition = line.mDefinition,
@@ -660,18 +615,6 @@ private:
         mUsedSquareM[KindOfBlock(block).value_or(0)] += squareM;
     }
 
-    void AddOpenLand(std::uint32_t block, OpenLandKind kind, std::vector<Rings> pieces) {
-        for (Rings& piece : pieces) {
-            TidyArea(piece);
-            if (!piece.empty()) {
-                mLayout.mOpenLand.push_back({.mKind = kind,
-                                             .mBlock = block,
-                                             .mLot = std::nullopt,
-                                             .mArea = std::move(piece)});
-            }
-        }
-    }
-
     void LogFailure(std::uint32_t block, AmenityKind kind) {
         Log(mLogSink, LogLevel::Error, LogSource::Settlement,
             "The Amenity {} on Block {} could not be worked out, so the Block is not taken.",
@@ -786,7 +729,7 @@ private:
             if (!taken.empty()) {
                 mLayout.mBlocks[block].mPartOf = taken.front();
             }
-            AddOpenLand(block, OpenLandKind::Green, {mLayout.mBlocks[block].mArea});
+            AddOpenLand(mLayout, block, OpenLandKind::Green, {mLayout.mBlocks[block].mArea});
             taken.push_back(block);
             missingSquareM -= site.mAreaSquareM;
             if (!first.has_value()) {
@@ -837,12 +780,12 @@ private:
             return;
         }
         if (kind == AmenityKind::Park || kind == AmenityKind::Cemetery) {
-            AddOpenLand(block, OpenLandKind::Green, {mLayout.mBlocks[block].mArea});
+            AddOpenLand(mLayout, block, OpenLandKind::Green, {mLayout.mBlocks[block].mArea});
             return;
         }
         mLayout.mLots.push_back(
             {.mBlock = block, .mArea = std::move(filled.mLot), .mAmenity = kind});
-        AddOpenLand(block, OpenLandKind::Green, std::move(filled.mGreen));
+        AddOpenLand(mLayout, block, OpenLandKind::Green, std::move(filled.mGreen));
     }
 
     // Tries Block `block` for the Amenity `kind` by `line`: whether it took it.
