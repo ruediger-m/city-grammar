@@ -1,14 +1,19 @@
 #include "Basics/Logging.hpp"
 #include "Basics/Stop.hpp"
+#include "Blocks/BlockCorners.hpp"
 #include "Blocks/Blocks.hpp"
 #include "Growth/Growth.hpp"
+#include "Growth/LaterPhase.hpp"
 #include "Growth/Phases.hpp"
 #include "Growth/RiverAndRailway.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LotsFacts.hpp"
 #include "Lots/Lots.hpp"
 #include "Placement/Amenities.hpp"
+#include "Placement/AmenityLand.hpp"
 #include "Placement/DistrictPlacement.hpp"
+#include "Placement/PhaseAmenities.hpp"
+#include "Placement/PhaseEstimate.hpp"
 #include "Placement/Placement.hpp"
 #include "Placement/PlantTrees.hpp"
 #include "Rules/Facts.hpp"
@@ -67,6 +72,33 @@ bool IsBuiltIn(std::string_view era, std::string_view text) noexcept {
     });
 }
 
+// The facts of `phase` that Lots and Placement read: its Rank, its Region and the Main Buildings it
+// and the whole Settlement ask for.
+Detail::PhaseFacts FactsOf(const Detail::ResolvedPhase& phase) {
+    return {.mRank = std::string(Detail::RankWord(phase.mRank)),
+            .mRegion = std::string(Detail::RegionWord(phase.mRegion)),
+            .mMainBuildings = static_cast<double>(phase.mMainBuildings),
+            .mSettlementMainBuildings = static_cast<double>(phase.mSettlementMainBuildings)};
+}
+
+// The District Kinds of the Districts of Phase `phase`, each once, in the order of the Districts,
+// such as "tenements, villas".
+std::string DistrictKindsOf(const Layout& layout, std::uint32_t phase) {
+    std::vector<std::string_view> kinds;
+    for (const Detail::District& district : layout.mDistricts) {
+        if (district.mPhase == phase &&
+            std::ranges::find(kinds, district.mDistrictKind) == kinds.end()) {
+            kinds.emplace_back(district.mDistrictKind);
+        }
+    }
+    std::string text;
+    for (const std::string_view kind : kinds) {
+        text += text.empty() ? "" : ", ";
+        text += kind;
+    }
+    return text;
+}
+
 // Runs the steps that make a Settlement, and tells `progress` and the log about each one.
 class SettlementMaker {
 public:
@@ -89,54 +121,64 @@ public:
         if (!phases.has_value()) {
             return Unexpected(phases.error());
         }
-        if (phases.value().size() > 1) {
-            return Unexpected(Error{
-                .mCode = ErrorCode::OutOfRange,
-                .mMessage = std::format("The settings have {} Phases, but only one Phase can be "
-                                        "made yet",
-                                        phases.value().size()),
-                .mKeyPath = "phases"});
-        }
         if (Result<void> lines = Detail::CheckLinesToMake(settings); !lines.has_value()) {
             return Unexpected(std::move(lines).error());
         }
-        const Detail::ResolvedPhase& phase = phases.value().front();
-        const RuleFile& file = files.value()[phase.mRuleFile];
         Layout layout;
-        Result<void> made = Steps(layout, settings, phase, file, files.value());
-        if (!made.has_value()) {
-            Error error = std::move(made).error();
-            // Some mistakes in a Rule File only show when its rules are carried out, such as rules
-            // that call each other without end. The steps know the file, but not its place.
-            if (error.mCode == ErrorCode::RuleFileInvalid) {
-                error.mRuleFile = static_cast<std::uint32_t>(phase.mRuleFile);
+        std::vector<bool> builtIn;
+        for (std::size_t p = 0; p < phases.value().size(); ++p) {
+            const Detail::ResolvedPhase& phase = phases.value()[p];
+            const Detail::Stopwatch ofPhase(Detail::Wants(mLogSink, LogLevel::Info));
+            const auto index = static_cast<std::uint32_t>(p);
+            Result<void> made = p == 0 ? FirstSteps(layout, settings, phase, files.value())
+                                       : LaterSteps(layout, settings, index, phase, files.value());
+            if (!made.has_value()) {
+                Error error = std::move(made).error();
+                // Some mistakes in a Rule File only show when its rules are carried out, such as
+                // rules that call each other without end. The steps know the file, but not its
+                // place.
+                if (error.mCode == ErrorCode::RuleFileInvalid) {
+                    error.mRuleFile = static_cast<std::uint32_t>(phase.mRuleFile);
+                }
+                return Unexpected(std::move(error));
             }
-            return Unexpected(std::move(error));
+            // The host may stop the work while it hears that the last step has ended.
+            if (Detail::IsStopped(mStop)) {
+                return Unexpected(Detail::StoppedError());
+            }
+            CountMainBuildings(layout);
+            const Detail::Phase& madePhase = layout.mPhases[p];
+            Log(mLogSink, LogLevel::Info, LogSource::Settlement,
+                "Made Phase {} of the Era {}: {} of {} Main Buildings asked for, of the District "
+                "Kinds {}, in {:.0f} ms.",
+                p + 1, madePhase.mEra, madePhase.mMainBuildingsMade, madePhase.mMainBuildingsAsked,
+                DistrictKindsOf(layout, index), ofPhase.ElapsedMs());
+            builtIn.push_back(IsBuiltIn(phase.mEra, texts[phase.mRuleFile]));
         }
-        // The host may stop the work while it hears that the last step has ended.
-        if (Detail::IsStopped(mStop)) {
-            return Unexpected(Detail::StoppedError());
-        }
-        CountMainBuildings(layout);
         Detail::WarnOfMissingAmenities(layout, files.value(), settings, mLogSink);
-        const Detail::Phase& madePhase = layout.mPhases.front();
+        std::int64_t made = 0;
+        std::int64_t asked = 0;
+        for (const Detail::Phase& phase : layout.mPhases) {
+            made += phase.mMainBuildingsMade;
+            asked += phase.mMainBuildingsAsked;
+        }
         Log(mLogSink, LogLevel::Info, LogSource::Settlement,
-            "Made a Settlement of the seed {}: {} of {} Main Buildings asked for, of the District "
-            "Kind {} of the Era {}, in {:.0f} ms.",
-            settings.mSeed, madePhase.mMainBuildingsMade, madePhase.mMainBuildingsAsked,
-            layout.mDistricts[kFirstDistrict].mDistrictKind, madePhase.mEra, whole.ElapsedMs());
-        return Detail::SettlementAccess::Make(
-            std::move(layout),
-            {.mSettings = settings,
-             .mRuleFiles = std::move(files).value(),
-             .mBuiltInRuleFile = {IsBuiltIn(phase.mEra, texts[phase.mRuleFile])}});
+            "Made a Settlement of the seed {}: {} of {} Main Buildings asked for, in {} Phase{}, "
+            "in "
+            "{:.0f} ms.",
+            settings.mSeed, made, asked, layout.mPhases.size(),
+            layout.mPhases.size() == 1 ? "" : "s", whole.ElapsedMs());
+        return Detail::SettlementAccess::Make(std::move(layout),
+                                              {.mSettings = settings,
+                                               .mRuleFiles = std::move(files).value(),
+                                               .mBuiltInRuleFile = std::move(builtIn)});
     }
 
 private:
     // Growth, Streets, Blocks, Lots and Placement of the first Phase, `phase`, into `layout`.
-    Result<void> Steps(Layout& layout, const SettlementSettings& settings,
-                       const Detail::ResolvedPhase& phase, const RuleFile& file,
-                       std::span<const RuleFile> files) {
+    Result<void> FirstSteps(Layout& layout, const SettlementSettings& settings,
+                            const Detail::ResolvedPhase& phase, std::span<const RuleFile> files) {
+        const RuleFile& file = files[phase.mRuleFile];
         const std::uint64_t seed = settings.mSeed;
         // The trees of the green stand along its middle, which only Growth knows.
         std::vector<Detail::PointM> greenMiddle;
@@ -166,11 +208,7 @@ private:
         if (!step.has_value()) {
             return step;
         }
-        const Detail::PhaseFacts facts{.mRank = std::string(Detail::RankWord(phase.mRank)),
-                                       .mRegion = std::string(Detail::RegionWord(phase.mRegion)),
-                                       .mMainBuildings = static_cast<double>(phase.mMainBuildings),
-                                       .mSettlementMainBuildings =
-                                           static_cast<double>(phase.mSettlementMainBuildings)};
+        const Detail::PhaseFacts facts = FactsOf(phase);
         step = Run(Step::Lots, [&]() -> Result<void> {
             Result<void> lots = Detail::AddLots(layout, kFirstDistrict, file, seed, facts,
                                                 mExecutor, mLogSink, mStop);
@@ -196,6 +234,86 @@ private:
                 return placed;
             }
             Detail::PlantTrees(layout, kFirstDistrict, seed, greenMiddle);
+            return {};
+        });
+    }
+
+    // Growth, Streets, Blocks, Lots and Placement of `phase`, Phase `index` after the first, into
+    // `layout`, which holds the Phases before it.
+    Result<void> LaterSteps(Layout& layout, const SettlementSettings& settings, std::uint32_t index,
+                            const Detail::ResolvedPhase& phase, std::span<const RuleFile> files) {
+        const RuleFile& file = files[phase.mRuleFile];
+        const std::uint64_t seed = settings.mSeed;
+        const std::size_t oldDistricts = layout.mDistricts.size();
+        Result<void> step = Run(Step::Growth, [&]() -> Result<void> {
+            Result<Detail::LaterPhaseChoice> grown = Detail::GrowLaterPhase(
+                layout, phase, files, settings, &Detail::EstimatePhaseMainBuildings, mExecutor,
+                mLogSink, mStop);
+            if (!grown.has_value()) {
+                return Unexpected(grown.error());
+            }
+            return {};
+        });
+        if (!step.has_value()) {
+            return step;
+        }
+        // GrowLaterPhase lays out the streets of the Phase too.
+        step = Run(Step::Streets, []() -> Result<void> { return {}; });
+        if (!step.has_value()) {
+            return step;
+        }
+        // The Districts that Growth added, in their order.
+        std::vector<std::uint32_t> districts;
+        for (std::size_t d = oldDistricts; d < layout.mDistricts.size(); ++d) {
+            districts.push_back(static_cast<std::uint32_t>(d));
+        }
+        step = Run(Step::Blocks, [&]() -> Result<void> {
+            for (const std::uint32_t district : districts) {
+                Detail::AddBlocks(layout, district, mLogSink);
+            }
+            // The Amenities take their Blocks before any corner is cut, as the estimate of Growth
+            // counts them (Placement/PhaseEstimate.hpp).
+            Detail::AddPhaseAmenities(layout, index, files, settings, mLogSink);
+            for (const std::uint32_t district : districts) {
+                Detail::CutBlockCorners(layout, district, seed, mLogSink);
+            }
+            return {};
+        });
+        if (!step.has_value()) {
+            return step;
+        }
+        const Detail::PhaseFacts facts = FactsOf(phase);
+        step = Run(Step::Lots, [&]() -> Result<void> {
+            for (const std::uint32_t district : districts) {
+                Result<void> lots = Detail::AddLots(layout, district, file, seed, facts, mExecutor,
+                                                    mLogSink, mStop);
+                if (!lots.has_value()) {
+                    return lots;
+                }
+            }
+            return {};
+        });
+        if (!step.has_value()) {
+            return step;
+        }
+        const Detail::PlacementSettings placement{.mSeed = seed,
+                                                  .mPhase = index,
+                                                  .mPhaseFacts = facts,
+                                                  .mCentre = layout.mCentre,
+                                                  .mParkBlocks = {}};
+        return Run(Step::Placement, [&]() -> Result<void> {
+            for (const std::uint32_t district : districts) {
+                Result<void> placed =
+                    Detail::PlaceDistrict(layout, district, files, placement, mExecutor, mStop);
+                if (!placed.has_value()) {
+                    return placed;
+                }
+            }
+            // A later Phase has no green of a village, so no middle for its trees.
+            for (const std::uint32_t district : districts) {
+                Detail::PlantTrees(layout, district, seed, {});
+                Detail::FurnishAmenityLand(layout, district, seed);
+            }
             return {};
         });
     }

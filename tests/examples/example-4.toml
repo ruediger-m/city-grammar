@@ -1,0 +1,32 @@
+# Example 4: a planned town of 130 at Rank small town, then five Phases of the Gründerzeit of 140
+# Main Buildings each, 830 in all. Beside it, example-4.fingerprint holds the HashLayout of its
+# Layout, made with the built-in Rule Files, and example-4.measures.txt its table of measures.
+# ExampleSettlementsTest fails when either changes, and prints the new content.
+seed = 1
+borough = false
+
+[[phases]]
+era = "Pre-industrial"
+main_buildings = 130
+district_kind = "planned_town"
+rank = "small_town"
+
+[[phases]]
+era = "Gründerzeit"
+main_buildings = 140
+
+[[phases]]
+era = "Gründerzeit"
+main_buildings = 140
+
+[[phases]]
+era = "Gründerzeit"
+main_buildings = 140
+
+[[phases]]
+era = "Gründerzeit"
+main_buildings = 140
+
+[[phases]]
+era = "Gründerzeit"
+main_buildings = 140

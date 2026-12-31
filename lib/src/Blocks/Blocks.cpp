@@ -166,7 +166,8 @@ bool MendRings(Rings& area) {
     return true;
 }
 
-// The connected pieces of `outline` without `land`, except those too thin to use, tidied;
+// The connected pieces of `outline` without `land`, except those too thin or too small to use,
+// tidied;
 // std::nullopt when Clipper2 fails.
 std::optional<std::vector<Rings>> PiecesBetween(const Rings& outline, const Rings& land) {
     std::optional<std::vector<Rings>> pieces =
@@ -180,7 +181,9 @@ std::optional<std::vector<Rings>> PiecesBetween(const Rings& outline, const Ring
         if (!tooThin) {
             return std::nullopt;
         }
-        if (*tooThin) {
+        // A sliver that is wider than kThinPieceShrinkM in places, as where the border street of
+        // a later Phase leaves the old edge, holds no Lot either (#274).
+        if (*tooThin || TwiceAreaToSquareMetres(TwiceSignedArea(piece)) < kSmallestBlockSquareM) {
             continue;
         }
         // Where the District's outline and the streets' land met.

@@ -3,7 +3,8 @@
 # other than its Main Building, may have any. CheckStoreys in Layout/LayoutCheck.hpp checks them.
 #
 # green_village copies village, which it is based on, and the column village of the towns copies
-# small_town: the spec's table has neither.
+# small_town: the spec's table has neither. The Gründerzeit kinds, tenements, rows and villas,
+# come from the table of #274.
 
 [village]
 village = [1, 2]
@@ -28,3 +29,21 @@ village = [2, 3]
 small_town = [2, 3]
 middle_sized_town = [2, 3]
 big_city = [3, 4]
+
+[tenements]
+village = [2, 2]
+small_town = [2, 3]
+middle_sized_town = [3, 4]
+big_city = [4, 5]
+
+[rows]
+village = [2, 2]
+small_town = [2, 2]
+middle_sized_town = [2, 3]
+big_city = [3, 3]
+
+[villas]
+village = [2, 2]
+small_town = [2, 2]
+middle_sized_town = [2, 2]
+big_city = [2, 3]

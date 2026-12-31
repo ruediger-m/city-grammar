@@ -89,10 +89,29 @@ TEST(StoreysCheck, ReadsTheTableOfTheSpec) {
         {"small_town", {.mLowest = 2, .mHighest = 3}},
         {"middle_sized_town", {.mLowest = 2, .mHighest = 3}},
         {"big_city", {.mLowest = 3, .mHighest = 4}}};
+    // The Gründerzeit's, with the column village as the spec's table has it (#274).
+    const std::map<std::string, StoreysRange, std::less<>> tenements{
+        {"village", {.mLowest = 2, .mHighest = 2}},
+        {"small_town", {.mLowest = 2, .mHighest = 3}},
+        {"middle_sized_town", {.mLowest = 3, .mHighest = 4}},
+        {"big_city", {.mLowest = 4, .mHighest = 5}}};
+    const std::map<std::string, StoreysRange, std::less<>> rows{
+        {"village", {.mLowest = 2, .mHighest = 2}},
+        {"small_town", {.mLowest = 2, .mHighest = 2}},
+        {"middle_sized_town", {.mLowest = 2, .mHighest = 3}},
+        {"big_city", {.mLowest = 3, .mHighest = 3}}};
+    const std::map<std::string, StoreysRange, std::less<>> villas{
+        {"village", {.mLowest = 2, .mHighest = 2}},
+        {"small_town", {.mLowest = 2, .mHighest = 2}},
+        {"middle_sized_town", {.mLowest = 2, .mHighest = 2}},
+        {"big_city", {.mLowest = 2, .mHighest = 3}}};
     EXPECT_EQ(ReadStoreysTable(), (StoreysTable{{"village", villages},
                                                 {"green_village", villages},
                                                 {"grown_town", towns},
-                                                {"planned_town", towns}}));
+                                                {"planned_town", towns},
+                                                {"tenements", tenements},
+                                                {"rows", rows},
+                                                {"villas", villas}}));
 }
 
 TEST(StoreysCheck, FindsNoMistakeInTheExampleWithKindsOfTheTable) {

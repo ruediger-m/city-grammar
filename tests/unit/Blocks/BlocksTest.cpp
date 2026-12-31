@@ -276,6 +276,25 @@ TEST(Blocks, APieceTooThinToUseGivesNoBlock) {
     EXPECT_EQ(TwiceSignedArea(blocks[1]), TwiceSquareMetres(8'550));
 }
 
+// A piece 3 m wide, which shrinking by 1 m leaves, is a Block only from kSmallestBlockSquareM on:
+// such a strip between the old edge and the border street of a later Phase got Lots that reached
+// no street (#274).
+TEST(Blocks, APieceSmallerThanTheSmallestBlockGivesNoBlock) {
+    ASSERT_EQ(CityGrammar::Detail::kSmallestBlockSquareM, 100.0);
+    // The street covers 3 m to 7 m east, so 3 m by the District's height lie west of it.
+    const auto blocksOf = [](std::int64_t heightM) {
+        return BlocksOfDistrictZero(OneDistrict({RectangleM(0, 0, 100, heightM)},
+                                                {StreetM({AtM(5, -10), AtM(5, 110)}, 4.0)}));
+    };
+    const std::vector<Rings> under = blocksOf(33);
+    ASSERT_EQ(under.size(), 1U);
+    EXPECT_EQ(TwiceSignedArea(under[0]), TwiceSquareMetres(3'069));
+    const std::vector<Rings> at = blocksOf(34);
+    ASSERT_EQ(at.size(), 2U);
+    EXPECT_EQ(TwiceSignedArea(at[0]), TwiceSquareMetres(102));
+    EXPECT_EQ(TwiceSignedArea(at[1]), TwiceSquareMetres(3'162));
+}
+
 TEST(Blocks, ASliverThatRoundingLeavesWhereAStreetCrossesTheOutlineIsNoPartOfABlock) {
     // Streets that cross a slanted side of the District and turn square to it there. Rounding to
     // the grid leaves a sliver a few grid units wide beside the street, which joins the Block at
