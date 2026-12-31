@@ -1,7 +1,11 @@
 name: Build
 
-# Builds the library and runs its tests on Linux and Windows. Pushes to main also fill the caches of
-# built vcpkg packages, which other branches can read.
+# Builds the library and runs its tests on Linux and Windows. Pushes to main also fill the caches
+# that other branches read: of built vcpkg packages, and of compiled files.
+#
+# The jobs linux, linux-sanitizers and windows-release are the checks that main requires. The last
+# two only gather the results of the jobs that do the work: the tests take long there, so several
+# machines share them. Each builds everything, mostly from the cache, and runs its part of the tests.
 on:
   pull_request:
   push:
@@ -14,30 +18,35 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
+  # The compiler cache, ccache, hands back a compiled file only when the compiler itself, its options,
+  # the file and every header it includes are the same as when it was compiled.
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_COMPILERCHECK: content
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  build:
-    name: ${{ matrix.preset }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { preset: linux, runner: ubuntu-26.04 }
-          - { preset: linux-sanitizers, runner: ubuntu-26.04 }
-          - { preset: windows-release, runner: windows-2025 }
-    runs-on: ${{ matrix.runner }}
-    # On a slow runner, linux-sanitizers needs about 28 of them before clang-tidy starts.
-    timeout-minutes: 45
+  linux:
+    name: linux
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
     env:
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
-    defaults:
-      run:
-        shell: bash
+      PRESET: linux
+      PART: 1
+      PARTS: 1
+    # The steps with an & have a name, by which the other jobs repeat them.
     steps:
-      - uses: actions/checkout@v7
+      - &checkout
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Use the vcpkg on the machine
+      - &find-vcpkg
+        name: Use the vcpkg on the machine
         id: machine
         run: |
           mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
@@ -46,24 +55,87 @@ jobs:
 
       # A new machine image can bring a new compiler, which needs its packages built again, as does a
       # change to how our triplet builds them, or to a port of our own.
-      - uses: actions/cache@v6
+      - &cache-packages
+        uses: actions/cache@v6
         with:
           path: .vcpkg-cache
-          key: vcpkg-${{ matrix.preset }}-${{ steps.machine.outputs.image }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/*', 'cmake/ports/**') }}
-          restore-keys: vcpkg-${{ matrix.preset }}-
+          key: vcpkg-${{ env.PRESET }}-${{ steps.machine.outputs.image }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/*', 'cmake/ports/**') }}
+          restore-keys: vcpkg-${{ env.PRESET }}-
 
-      - name: Configure, build and test
-        run: cmake --workflow --preset ${{ matrix.preset }}
+      # The sums are those that the release gives for its files.
+      - &install-ccache
+        name: Install the compiler cache
+        env:
+          VERSION: 4.14.4
+          LINUX_SHA256: dbc51b98cf6813a9c46b410d1859a010043a20e161f762e483079f87af6f34ba
+          WINDOWS_SHA256: e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+              name="ccache-$VERSION-windows-x86_64.zip" sha256=$WINDOWS_SHA256 program=ccache.exe
+          else
+              name="ccache-$VERSION-linux-x86_64-glibc.tar.xz" sha256=$LINUX_SHA256 program=ccache
+          fi
+          folder="$RUNNER_TEMP/ccache"
+          mkdir "$folder"
+          cd "$folder"
+          curl -sSfL --retry 3 -o "$name" "https://github.com/ccache/ccache/releases/download/v$VERSION/$name"
+          echo "$sha256 *$name" | sha256sum --check
+          if [ "$RUNNER_OS" = Windows ]; then
+              7z e -y -bso0 -bsp0 -r "$name" "$program"
+              # Under the compiler's name, it takes the compiler's place in Visual Studio's build.
+              mkdir cl
+              cp ccache.exe cl/cl.exe
+          else
+              tar -xJf "$name" --strip-components=1 "${name%.tar.xz}/$program"
+          fi
+          "./$program" --version
+          echo "$folder" >> "$GITHUB_PATH"
 
-      - name: Check the licences of the libraries
-        run: python3 tools/check_licences.py out/build/${{ matrix.preset }}/vcpkg_installed
+      # Each push to main saves a new cache, and the latest one is taken here.
+      - &restore-compiled
+        uses: actions/cache/restore@v6
+        with:
+          path: .ccache
+          key: ccache-${{ env.PRESET }}-${{ github.sha }}
+          restore-keys: ccache-${{ env.PRESET }}-
+
+      - &build-linux
+        name: Configure and build
+        env:
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: |
+          cmake --preset "$PRESET"
+          cmake --build --preset "$PRESET"
+
+      # Only what this build used stays in the cache, so it doesn't grow with every push.
+      - &trim-compiled
+        name: Say what came from the compiler cache
+        run: |
+          ccache --evict-older-than 1h
+          ccache --show-stats
+
+      - &save-compiled
+        if: env.PART == '1' # Temporary: also for this pull request, to measure a full cache
+        uses: actions/cache/save@v6
+        with:
+          path: .ccache
+          key: ccache-${{ env.PRESET }}-${{ github.sha }}
+
+      # Every PARTS-th test from number PART on, so the parts together run each test once. Eight at a
+      # time are as fast as all at once on these machines with four cores, and no test waits so long
+      # for its turn on a core that it runs into a time limit.
+      - &test
+        name: Run the tests
+        run: ctest --preset "$PRESET" -j 8 -I "$PART,,$PARTS"
+
+      - &check-licences
+        name: Check the licences of the libraries
+        run: python3 tools/check_licences.py "out/build/$PRESET/vcpkg_installed"
 
       - name: Check the formatting
-        if: matrix.preset == 'linux'
         run: git ls-files '*.cpp' '*.hpp' | xargs clang-format-21 --dry-run --Werror
 
       - name: Check the spelling
-        if: matrix.preset == 'linux'
         run: |
           pipx install typos==1.53.0
           typos
@@ -71,7 +143,6 @@ jobs:
       # The archive's sum was worked out from the release itself, which names none. For another
       # version, work it out again.
       - name: Install the glTF checker
-        if: matrix.preset == 'linux'
         env:
           VERSION: 2.0.0-dev.3.10
           SHA256: 168eba887964125abe17ae97899b38d0b3cfd73c266c78424c194929ddcbc522
@@ -83,11 +154,109 @@ jobs:
 
       # The script says which findings are all right for us, and why.
       - name: Check the GLB files that our programs write
-        if: matrix.preset == 'linux'
         run: python3 tools/check_glb.py out/build/linux/tests "$RUNNER_TEMP/gltf_validator"
 
+  sanitizers:
+    name: linux-sanitizers (${{ matrix.part }} of 3)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      PRESET: linux-sanitizers
+      PART: ${{ matrix.part }}
+      PARTS: 3
+    steps:
+      - *checkout
+      - *find-vcpkg
+      - *cache-packages
+      - *install-ccache
+      - *restore-compiled
+      - *build-linux
+      - *trim-compiled
+      - *save-compiled
+      - *test
+      - *check-licences
+
+  # clang-tidy needs the commands of the build with Clang, but nothing that it builds.
+  clang-tidy:
+    name: clang-tidy
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      PRESET: linux-sanitizers
+    steps:
+      - *checkout
+      - *find-vcpkg
+      - *cache-packages
+
+      - name: Configure
+        run: cmake --preset "$PRESET"
+
       - name: Run clang-tidy
-        if: matrix.preset == 'linux-sanitizers'
         run: |
           command -v run-clang-tidy-22 || (sudo apt-get update && sudo apt-get install -y clang-tidy-22)
-          run-clang-tidy-22 -clang-tidy-binary "$PWD/tools/clang-tidy.sh" -p out/build/linux-sanitizers -quiet
+          run-clang-tidy-22 -clang-tidy-binary "$PWD/tools/clang-tidy.sh" -p "out/build/$PRESET" -quiet
+
+  windows:
+    name: windows-release (${{ matrix.part }} of 2)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      PRESET: windows-release
+      PART: ${{ matrix.part }}
+      PARTS: 2
+    steps:
+      - *checkout
+      - *find-vcpkg
+      - *cache-packages
+      - *install-ccache
+      - *restore-compiled
+
+      # Visual Studio's build has no setting for a compiler cache, so it is told to call the
+      # cl.exe that is ccache, one file at a time, which is all that ccache can take.
+      - name: Configure and build
+        run: |
+          folder=$(cygpath -m "$RUNNER_TEMP/ccache/cl")
+          cmake --preset "$PRESET" "-DCMAKE_VS_GLOBALS=CLToolExe=cl.exe;CLToolPath=$folder;TrackFileAccess=false;UseMultiToolTask=true;EnforceProcessCountAcrossBuilds=true"
+          cmake --build --preset "$PRESET" --parallel
+
+      - *trim-compiled
+      - *save-compiled
+      - *test
+      - *check-licences
+
+  # The checks that main requires. They always run, and pass only when all the jobs behind them did:
+  # GitHub would take a check that was skipped for one that passed.
+  linux-sanitizers:
+    name: linux-sanitizers
+    needs: [sanitizers, clang-tidy]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    env:
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+    steps:
+      - &all-passed
+        name: Pass only if every part passed
+        run: |
+          echo "The jobs behind this check ended with: $RESULTS"
+          [ -n "$RESULTS" ]
+          for result in $RESULTS; do [ "$result" = success ]; done
+
+  windows-release:
+    name: windows-release
+    needs: windows
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    env:
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+    steps:
+      - *all-passed
