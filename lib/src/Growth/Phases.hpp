@@ -18,7 +18,7 @@
 
 namespace CityGrammar::Detail {
 
-/// The name of the Era that a Settlement starts in, the first Phase's.
+/// The name of the Pre-industrial Era, as the Rule Files spell it.
 inline constexpr std::string_view kPreIndustrial = "Pre-industrial";
 
 /// A Phase of the settings, resolved.
