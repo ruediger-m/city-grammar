@@ -1,0 +1,151 @@
+#include "Placement/PhaseEstimate.hpp"
+
+#include "Geometry/Grid.hpp"
+#include "HandMadeLots.hpp"
+#include "Layout/Layout.hpp"
+#include "Rules/RuleFile.hpp"
+
+#include <CityGrammar/Result.hpp>
+#include <CityGrammar/RuleFiles.hpp>
+#include <CityGrammar/SettlementSettings.hpp>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+// EstimatePhaseMainBuildings on a Phase of the Gründerzeit made by hand: Districts side by side
+// north of one street, each the land of one Block.
+
+using CityGrammar::Result;
+using CityGrammar::SettlementSettings;
+using CityGrammar::Detail::AmenityKind;
+using CityGrammar::Detail::Block;
+using CityGrammar::Detail::EstimatePhaseMainBuildings;
+using CityGrammar::Detail::kLeastEstimatedBlockSquareM;
+using CityGrammar::Detail::Layout;
+using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::Street;
+using HandMadeLots::AtM;
+using HandMadeLots::RectangleM;
+
+namespace {
+
+constexpr std::string_view kGruenderzeit = "Gründerzeit";
+
+// Half the width of the street, in metres: it runs east at north 0, so each Block starts this far
+// north.
+constexpr double kHalfStreetM = 7.5;
+
+// From the built-in Gründerzeit Rule File: `rows` has 10.1 per 100 m of street front, `villas`
+// 11.9 per hectare.
+constexpr double kRowsPer100M = 10.1;
+constexpr double kVillasPerHectare = 11.9;
+
+std::vector<RuleFile> Files() {
+    std::vector<RuleFile> files;
+    for (const CityGrammar::BuiltInRuleFile& builtIn : CityGrammar::BuiltInRuleFiles()) {
+        Result<RuleFile> file = CityGrammar::Detail::ReadRuleFile(builtIn.mText);
+        EXPECT_TRUE(file.has_value());
+        if (file.has_value()) {
+            files.push_back(std::move(file).value());
+        }
+    }
+    return files;
+}
+
+// A first Phase, then a Gründerzeit village of 20 Main Buildings, too few for any Amenity, with
+// no District yet, and the street.
+Layout Phase() {
+    Layout layout;
+    layout.mPhases.push_back({.mEra = "Pre-industrial", .mRank = "village"});
+    layout.mPhases.push_back(
+        {.mEra = std::string(kGruenderzeit), .mRank = "village", .mMainBuildingsAsked = 20});
+    layout.mStreets.push_back(Street{.mCentreLine = {AtM(-50.0, 0.0), AtM(1000.0, 0.0)},
+                                     .mHalfWidthGu = CityGrammar::Detail::MetresToGu(kHalfStreetM),
+                                     .mIsMainStreet = false});
+    return layout;
+}
+
+// Adds a District of `kind` to the Gründerzeit Phase, from the centre line of the street north,
+// `westM` to `eastM` and `northM` deep: its Block lies north of the street.
+void AddDistrict(Layout& layout, std::string_view kind, double westM, double eastM, double northM) {
+    layout.mDistricts.push_back({.mOutline = {RectangleM(westM, 0.0, eastM, northM)},
+                                 .mEra = std::string(kGruenderzeit),
+                                 .mDistrictKind = std::string(kind),
+                                 .mPhase = 1});
+}
+
+double Estimate(Layout& layout) {
+    return EstimatePhaseMainBuildings(layout, 1, Files(), SettlementSettings{.mSeed = 1}, nullptr,
+                                      nullptr);
+}
+
+} // namespace
+
+TEST(PhaseEstimate, CountsTheAreaOfABlockByHectareAndItsStreetFrontBy100M) {
+    Layout villas = Phase();
+    AddDistrict(villas, "villas", 0.0, 100.0, 100.0);
+    Layout rows = Phase();
+    AddDistrict(rows, "rows", 0.0, 100.0, 100.0);
+    // 100 m by 92.5 m.
+    EXPECT_NEAR(Estimate(villas), 100.0 * (100.0 - kHalfStreetM) * kVillasPerHectare / 10000.0,
+                1e-6);
+    // Only the south side lies at the street: the other three sides count nothing.
+    EXPECT_NEAR(Estimate(rows), 100.0 * kRowsPer100M / 100.0, 1e-6);
+    ASSERT_EQ(villas.mBlocks.size(), 1U);
+    EXPECT_FALSE(villas.mBlocks.front().mAmenity.has_value());
+}
+
+TEST(PhaseEstimate, CountsABlockOfAtLeast900SquareMetresAndNoSmallerOne) {
+    const double sideM = 30.0;
+    ASSERT_EQ(sideM * sideM, kLeastEstimatedBlockSquareM);
+    Layout atLeast = Phase();
+    AddDistrict(atLeast, "villas", 0.0, sideM, kHalfStreetM + sideM);
+    Layout smaller = Phase();
+    // A grid unit less deep.
+    AddDistrict(smaller, "villas", 0.0, sideM,
+                kHalfStreetM + sideM - CityGrammar::Detail::GuToMetres(1));
+    EXPECT_NEAR(Estimate(atLeast), sideM * sideM * kVillasPerHectare / 10000.0, 1e-9);
+    EXPECT_EQ(Estimate(smaller), 0.0);
+    ASSERT_EQ(smaller.mBlocks.size(), 1U);
+}
+
+TEST(PhaseEstimate, AddsUpTheBlocksOfThePhaseAlone) {
+    Layout layout = Phase();
+    AddDistrict(layout, "villas", 0.0, 100.0, 100.0);
+    AddDistrict(layout, "rows", 200.0, 300.0, 100.0);
+    // A District of the first Phase counts nothing.
+    layout.mDistricts.push_back({.mOutline = {RectangleM(400.0, 0.0, 500.0, 100.0)},
+                                 .mEra = "Pre-industrial",
+                                 .mDistrictKind = "grown_town",
+                                 .mPhase = 0});
+    layout.mBlocks.push_back(
+        Block{.mDistrict = 2, .mArea = {RectangleM(400.0, 7.5, 500.0, 100.0)}});
+    EXPECT_NEAR(Estimate(layout),
+                (100.0 * (100.0 - kHalfStreetM) * kVillasPerHectare / 10000.0) +
+                    (100.0 * kRowsPer100M / 100.0),
+                1e-6);
+}
+
+TEST(PhaseEstimate, CountsOneForEachAmenityWithAMainBuildingAndNoAreaForIt) {
+    Layout layout = Phase();
+    AddDistrict(layout, "villas", 0.0, 200.0, 100.0);
+    // A school on the west half, and a church on the east half with a part of it beside: the part
+    // counts nothing of its own.
+    layout.mBlocks.push_back(Block{.mDistrict = 0,
+                                   .mArea = {RectangleM(0.0, kHalfStreetM, 100.0, 100.0)},
+                                   .mAmenity = AmenityKind::School});
+    layout.mBlocks.push_back(Block{.mDistrict = 0,
+                                   .mArea = {RectangleM(100.0, kHalfStreetM, 150.0, 100.0)},
+                                   .mAmenity = AmenityKind::Church});
+    layout.mBlocks.push_back(Block{.mDistrict = 0,
+                                   .mArea = {RectangleM(150.0, kHalfStreetM, 200.0, 100.0)},
+                                   .mAmenity = AmenityKind::Church,
+                                   .mPartOf = 1});
+    EXPECT_NEAR(Estimate(layout), 2.0, 1e-9);
+}
