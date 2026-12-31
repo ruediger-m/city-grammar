@@ -365,6 +365,17 @@ elseif(CASE STREQUAL "generate-open-mistakes")
         "${saved}: the Rule File of the Era \"Pre-industrial\" in it, at line ${brokenLine}, column 12, counted within that Rule File: village.lots.leftover: "
         "A mistake in a Rule File of the Settlement File names its Era, and its line within it."
     )
+    # The same for a rule that calls itself without end, which only shows when it is carried out.
+    replace_first("${changedText}" "Garden = [" "Garden = \"across { rest: Garden }\" # ["
+                  endlessRules endlessLine
+    )
+    replace_first("${savedText}" "${changedText}" "${endlessRules}" endlessSaved ignored)
+    write_text("${saved}" "${endlessSaved}")
+    run_tool(generate --open "${saved}")
+    expect_mistake(
+        "${saved}: the Rule File of the Era \"Pre-industrial\" in it, at line ${endlessLine}, column 11, counted within that Rule File: village.placement.Garden: "
+        "A mistake that only Placement finds names the Era of its Rule File too."
+    )
 elseif(CASE STREQUAL "generate-save-no-folder")
     set(saved "${caseDir}/no-such-folder/village.citygrammar")
     run_tool(generate ${village} --save "${saved}")

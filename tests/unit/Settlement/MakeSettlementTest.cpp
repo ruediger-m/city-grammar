@@ -409,6 +409,35 @@ TEST(MakeSettlement, SaysWhichRuleFileHasTheMistakeByItsPlaceInTheList) {
     }
 }
 
+TEST(MakeSettlement, SaysWhichRuleFileHasAMistakeThatOnlyItsRulesShow) {
+    // The rule Garden calls itself without end, which only Placement finds.
+    const SettlementSettings settings = SettingsOf(Cases()[0]);
+    const std::string_view rule = "\nGarden = ";
+    std::string endless;
+    std::vector<std::string_view> texts;
+    for (const BuiltInRuleFile& file : CityGrammar::BuiltInRuleFiles()) {
+        if (file.mEra == settings.mPhases.front().mEra) {
+            endless = file.mText;
+        } else {
+            texts.push_back(file.mText);
+        }
+    }
+    const std::size_t at = endless.find(rule);
+    ASSERT_NE(at, std::string::npos);
+    // What the rule was becomes a comment.
+    endless.insert(at + rule.size(), "\"across { rest: Garden }\" # ");
+    ASSERT_TRUE(CityGrammar::Detail::ReadRuleFile(endless).has_value());
+    // Another Rule File stands first, so that its place isn't 0.
+    ASSERT_FALSE(texts.empty());
+    texts.emplace_back(endless);
+
+    const Result<Settlement> made = MakeSettlement(settings, texts, nullptr, nullptr);
+    ASSERT_FALSE(made.has_value());
+    EXPECT_EQ(made.error().mCode, ErrorCode::RuleFileInvalid);
+    EXPECT_EQ(made.error().mKeyPath, "village.placement.Garden");
+    EXPECT_EQ(made.error().mRuleFile, texts.size() - 1);
+}
+
 TEST(MakeSettlement, ASettlementMovedFromHasNoPhases) {
     Result<Settlement> made =
         MakeSettlement(SettingsOf(Cases()[0]), BuiltInTexts(), nullptr, nullptr);

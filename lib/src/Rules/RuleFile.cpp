@@ -1818,4 +1818,19 @@ Result<RuleFile> ReadRuleFile(std::string_view text) noexcept {
     return FileReader(text, parsed.table()).Read();
 }
 
+Result<std::vector<RuleFile>> ReadRuleFiles(std::span<const std::string_view> texts) noexcept {
+    std::vector<RuleFile> files;
+    files.reserve(texts.size());
+    for (std::size_t i = 0; i < texts.size(); ++i) {
+        Result<RuleFile> file = ReadRuleFile(texts[i]);
+        if (!file.has_value()) {
+            Error error = std::move(file).error();
+            error.mRuleFile = static_cast<std::uint32_t>(i);
+            return Unexpected(std::move(error));
+        }
+        files.push_back(std::move(file).value());
+    }
+    return files;
+}
+
 } // namespace CityGrammar::Detail
