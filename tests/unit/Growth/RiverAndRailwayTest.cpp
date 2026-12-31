@@ -32,6 +32,7 @@
 #include <format>
 #include <fstream>
 #include <ios>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -45,12 +46,14 @@
 // The course of the river and the railway: where they lie, how they run, the land they take, and
 // the parts of an area that lie behind them.
 
+using CityGrammar::CompassSide;
+using CityGrammar::RailwaySettings;
 using CityGrammar::Rank;
 using CityGrammar::Result;
+using CityGrammar::RiverSettings;
 using CityGrammar::Detail::Boolean;
 using CityGrammar::Detail::BooleanAreas;
 using CityGrammar::Detail::BooleanOperation;
-using CityGrammar::Detail::CompassSide;
 using CityGrammar::Detail::CutByLines;
 using CityGrammar::Detail::Direction;
 using CityGrammar::Detail::GridPoint;
@@ -67,12 +70,10 @@ using CityGrammar::Detail::Normalised;
 using CityGrammar::Detail::PartBehind;
 using CityGrammar::Detail::Path;
 using CityGrammar::Detail::RailwayValues;
-using CityGrammar::Detail::RailwayWish;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RiverAndRailway;
 using CityGrammar::Detail::RiverValues;
-using CityGrammar::Detail::RiverWish;
 using CityGrammar::Detail::SegmentContact;
 using CityGrammar::Detail::StreamId;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
@@ -177,10 +178,10 @@ constexpr std::array<Lines, 3> kLines = {Lines::River, Lines::Railway, Lines::Bo
 
 LinesInput WithLines(LinesInput input, Lines lines) {
     if (lines != Lines::Railway) {
-        input.mRiver = RiverWish{};
+        input.mRiver = RiverSettings{};
     }
     if (lines != Lines::River) {
-        input.mRailway = RailwayWish{};
+        input.mRailway = RailwaySettings{};
     }
     return input;
 }
@@ -466,14 +467,14 @@ TEST(RiverAndRailway, TheValuesOfTheRailwayDependOnlyOnWhetherItIsInABorough) {
 
 TEST(RiverAndRailway, TheWidthAndTheDistanceAreTheDefaultsWhenNoneIsGiven) {
     const Result<RiverAndRailway> town =
-        LayRiverAndRailway({.mSeed = 3, .mRiver = RiverWish{}, .mRailway = RailwayWish{}});
+        LayRiverAndRailway({.mSeed = 3, .mRiver = RiverSettings{}, .mRailway = RailwaySettings{}});
     ASSERT_TRUE(town.has_value());
     EXPECT_EQ(town->mRiver->mWidthM, 45.0);
     EXPECT_EQ(town->mRiver->mDistanceM, 200.0);
     EXPECT_EQ(town->mRailway->mDistanceM, 430.0);
     EXPECT_EQ(town->mRailway->mWidthM, 32.0);
     const Result<RiverAndRailway> borough = LayRiverAndRailway(
-        {.mSeed = 3, .mBorough = true, .mRiver = RiverWish{}, .mRailway = RailwayWish{}});
+        {.mSeed = 3, .mBorough = true, .mRiver = RiverSettings{}, .mRailway = RailwaySettings{}});
     ASSERT_TRUE(borough.has_value());
     EXPECT_EQ(borough->mRiver->mWidthM, 50.0);
     EXPECT_EQ(borough->mRiver->mDistanceM, 280.0);
@@ -489,10 +490,10 @@ TEST(RiverAndRailway, TheRiversLandStartsFourFifthsOfTheWayToTheEdgeOfTheFirstPh
                           {.mEast = MetresToGu(-500.0), .mNorth = MetresToGu(300.0)}};
     std::size_t checked = 0;
     for (std::uint64_t seed = 0; seed < kSeedsOfOneCase; ++seed) {
-        const Result<RiverAndRailway> lines =
-            LayRiverAndRailway({.mSeed = seed,
-                                .mRiver = RiverWish{.mSide = CompassSide::North, .mWidthM = 20.0},
-                                .mFirstPhase = {outline}});
+        const Result<RiverAndRailway> lines = LayRiverAndRailway(
+            {.mSeed = seed,
+             .mRiver = RiverSettings{.mSide = CompassSide::North, .mWidthM = 20.0},
+             .mFirstPhase = {outline}});
         ASSERT_TRUE(lines.has_value());
         const Line& river = *lines->mRiver;
         // The farthest point of the outline in its direction is a corner.
@@ -510,28 +511,79 @@ TEST(RiverAndRailway, TheRiversLandStartsFourFifthsOfTheWayToTheEdgeOfTheFirstPh
 
 TEST(RiverAndRailway, RejectsADistanceOrAWidthOutOfRange) {
     for (const double distanceM : {149.0, 1501.0}) {
-        EXPECT_FALSE(LayRiverAndRailway({.mRiver = RiverWish{.mDistanceM = distanceM}}));
-        EXPECT_FALSE(LayRiverAndRailway({.mRailway = RailwayWish{.mDistanceM = distanceM}}));
+        EXPECT_FALSE(LayRiverAndRailway({.mRiver = RiverSettings{.mDistanceM = distanceM}}));
+        EXPECT_FALSE(LayRiverAndRailway({.mRailway = RailwaySettings{.mDistanceM = distanceM}}));
     }
     for (const double widthM : {7.9, 100.1}) {
         const Result<RiverAndRailway> lines =
-            LayRiverAndRailway({.mRiver = RiverWish{.mWidthM = widthM}});
+            LayRiverAndRailway({.mRiver = RiverSettings{.mWidthM = widthM}});
         ASSERT_FALSE(lines.has_value());
         EXPECT_EQ(lines.error().mCode, CityGrammar::ErrorCode::OutOfRange);
-        EXPECT_EQ(lines.error().mMessage, "The distance of the river must be from 150 to 1500 m, "
-                                          "and its width from 8 to 100 m.");
+        EXPECT_EQ(lines.error().mKeyPath, "river.width");
+        EXPECT_EQ(
+            lines.error().mMessage,
+            std::format("The width of the river's water must be from 8 to 100 m, not {}", widthM));
     }
     for (const double distanceM : {150.0, 1500.0}) {
         EXPECT_TRUE(
-            LayRiverAndRailway({.mRiver = RiverWish{.mDistanceM = distanceM, .mWidthM = 8.0},
-                                .mRailway = RailwayWish{.mDistanceM = distanceM}}));
-        EXPECT_TRUE(LayRiverAndRailway({.mRiver = RiverWish{.mWidthM = 100.0}}));
+            LayRiverAndRailway({.mRiver = RiverSettings{.mDistanceM = distanceM, .mWidthM = 8.0},
+                                .mRailway = RailwaySettings{.mDistanceM = distanceM}}));
+        EXPECT_TRUE(LayRiverAndRailway({.mRiver = RiverSettings{.mWidthM = 100.0}}));
     }
+}
+
+// The check that LayRiverAndRailway and Make a Settlement share.
+void ExpectRefused(const Result<void>& checked, std::string_view keyPath,
+                   std::string_view message) {
+    ASSERT_FALSE(checked.has_value()) << keyPath;
+    EXPECT_EQ(checked.error().mCode, CityGrammar::ErrorCode::OutOfRange);
+    EXPECT_EQ(checked.error().mKeyPath, keyPath);
+    EXPECT_EQ(checked.error().mMessage, message);
+}
+
+TEST(RiverAndRailway, ChecksEachValueAgainstItsLimits) {
+    using CityGrammar::Detail::CheckLineSettings;
+    EXPECT_TRUE(CheckLineSettings(std::nullopt, std::nullopt));
+    EXPECT_TRUE(CheckLineSettings(RiverSettings{}, RailwaySettings{}));
+    // Just inside.
+    for (const double distanceM : {150.0, 1500.0}) {
+        EXPECT_TRUE(CheckLineSettings(RiverSettings{.mDistanceM = distanceM}, std::nullopt));
+        EXPECT_TRUE(CheckLineSettings(std::nullopt, RailwaySettings{.mDistanceM = distanceM}));
+    }
+    for (const double widthM : {8.0, 100.0}) {
+        EXPECT_TRUE(CheckLineSettings(RiverSettings{.mWidthM = widthM}, std::nullopt));
+    }
+    // Just outside, and not a finite number.
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double infinity = std::numeric_limits<double>::infinity();
+    for (const double distanceM :
+         {std::nextafter(150.0, 0.0), std::nextafter(1500.0, 2000.0), nan, infinity, -infinity}) {
+        const std::string notThis = std::format("not {}", distanceM);
+        ExpectRefused(CheckLineSettings(RiverSettings{.mDistanceM = distanceM}, std::nullopt),
+                      "river.distance",
+                      "The distance of the river must be from 150 to 1500 m, " + notThis);
+        ExpectRefused(CheckLineSettings(std::nullopt, RailwaySettings{.mDistanceM = distanceM}),
+                      "railway.distance",
+                      "The distance of the railway must be from 150 to 1500 m, " + notThis);
+    }
+    for (const double widthM :
+         {std::nextafter(8.0, 0.0), std::nextafter(100.0, 200.0), nan, infinity}) {
+        ExpectRefused(
+            CheckLineSettings(RiverSettings{.mWidthM = widthM}, std::nullopt), "river.width",
+            std::format("The width of the river's water must be from 8 to 100 m, not {}", widthM));
+    }
+    // The river's distance first, then its width, then the railway's distance.
+    ExpectRefused(CheckLineSettings(RiverSettings{.mDistanceM = 1.0, .mWidthM = 1.0},
+                                    RailwaySettings{.mDistanceM = 1.0}),
+                  "river.distance", "The distance of the river must be from 150 to 1500 m, not 1");
+    ExpectRefused(
+        CheckLineSettings(RiverSettings{.mWidthM = 1.0}, RailwaySettings{.mDistanceM = 1.0}),
+        "river.width", "The width of the river's water must be from 8 to 100 m, not 1");
 }
 
 TEST(RiverAndRailway, RejectsLandToKeepOutOfThatReachesTooFar) {
     const Result<RiverAndRailway> lines =
-        LayRiverAndRailway({.mRiver = RiverWish{}, .mKeepOut = {SquareAround({}, 6000.0)}});
+        LayRiverAndRailway({.mRiver = RiverSettings{}, .mKeepOut = {SquareAround({}, 6000.0)}});
     ASSERT_FALSE(lines.has_value());
     EXPECT_EQ(lines.error().mCode, CityGrammar::ErrorCode::OutOfRange);
 }
@@ -548,7 +600,7 @@ TEST(RiverAndRailway, TheRiverLiesOnItsSideTurnedByUpToAbout14Degrees) {
     for (const auto& [side, direction] : sides) {
         for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
             const Result<RiverAndRailway> lines =
-                LayRiverAndRailway({.mSeed = seed, .mRiver = RiverWish{.mSide = side}});
+                LayRiverAndRailway({.mSeed = seed, .mRiver = RiverSettings{.mSide = side}});
             ASSERT_TRUE(lines.has_value());
             const Direction& lies = lines->mRiver->mSide;
             // The tangent of the turn, up to 0.25: about 14 degrees.
@@ -571,8 +623,8 @@ TEST(RiverAndRailway, TheRailwayLiesOppositeTheRiverTurnedByUpTo45Degrees) {
     for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
         SCOPED_TRACE(seed);
         const Result<RiverAndRailway> lines = LayRiverAndRailway({.mSeed = seed,
-                                                                  .mRiver = RiverWish{},
-                                                                  .mRailway = RailwayWish{},
+                                                                  .mRiver = RiverSettings{},
+                                                                  .mRailway = RailwaySettings{},
                                                                   .mMainStreets = mainStreets});
         ASSERT_TRUE(lines.has_value());
         const Direction opposite = CityGrammar::Detail::Opposite(lines->mRiver->mSide);
@@ -601,7 +653,7 @@ TEST(RiverAndRailway, TheRailwayLiesOppositeTheRiverTurnedByUpTo45Degrees) {
 TEST(RiverAndRailway, TheRailwayStaysOnItsSideWithoutMainStreets) {
     for (std::uint64_t seed = 0; seed < kSeedsOfOneCase; ++seed) {
         const Result<RiverAndRailway> lines = LayRiverAndRailway(
-            {.mSeed = seed, .mRailway = RailwayWish{.mSide = CompassSide::East}});
+            {.mSeed = seed, .mRailway = RailwaySettings{.mSide = CompassSide::East}});
         ASSERT_TRUE(lines.has_value());
         EXPECT_EQ(lines->mRailway->mSide.mEast, 1.0);
         EXPECT_EQ(lines->mRailway->mSide.mNorth, 0.0);
@@ -612,7 +664,7 @@ TEST(RiverAndRailway, TheRailwayTurnsToTheMiddleBetweenTwoMainStreets) {
     // Main Streets to the east and the north-east: the railway, given as east, turns clockwise by
     // 30 degrees, where it is clear of both by 30 degrees with the fewest steps.
     const Result<RiverAndRailway> lines =
-        LayRiverAndRailway({.mRailway = RailwayWish{.mSide = CompassSide::East},
+        LayRiverAndRailway({.mRailway = RailwaySettings{.mSide = CompassSide::East},
                             .mMainStreets = {Normalised(1.0, 0.0), Normalised(1.0, 1.0)}});
     ASSERT_TRUE(lines.has_value());
     EXPECT_NEAR(lines->mRailway->mSide.mEast, std::sqrt(3.0) / 2.0, 1e-12);
@@ -626,11 +678,11 @@ TEST(RiverAndRailway, TheRailwayGivesUpItsBestTurnOnlyWhereItWouldCrossTheRiverM
     std::size_t givenUp = 0;
     for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
         SCOPED_TRACE(seed);
-        const RailwayWish wish{.mSide = CompassSide::North, .mDistanceM = 400.0};
+        const RailwaySettings wish{.mSide = CompassSide::North, .mDistanceM = 400.0};
         const Result<RiverAndRailway> alone = LayRiverAndRailway({.mSeed = seed, .mRailway = wish});
         const Result<RiverAndRailway> both = LayRiverAndRailway(
             {.mSeed = seed,
-             .mRiver = RiverWish{.mSide = CompassSide::North, .mDistanceM = 400.0},
+             .mRiver = RiverSettings{.mSide = CompassSide::North, .mDistanceM = 400.0},
              .mRailway = wish});
         ASSERT_TRUE(alone.has_value());
         ASSERT_TRUE(both.has_value());
@@ -674,7 +726,7 @@ TEST(RiverAndRailway, ALineMovesOutwardsWhenTheCentreIsInItsWay) {
     std::size_t moved = 0;
     for (std::uint64_t seed = 0; seed < kSeedsOfOneCase; ++seed) {
         const Result<RiverAndRailway> lines = LayRiverAndRailway(
-            {.mSeed = seed, .mBorough = true, .mRiver = RiverWish{}, .mKeepOut = keepOut});
+            {.mSeed = seed, .mBorough = true, .mRiver = RiverSettings{}, .mKeepOut = keepOut});
         ASSERT_TRUE(lines.has_value());
         const Line& river = *lines->mRiver;
         EXPECT_GT(river.mMovedOutM, 0.0);
@@ -687,7 +739,7 @@ TEST(RiverAndRailway, ALineMovesOutwardsWhenTheCentreIsInItsWay) {
         const Result<RiverAndRailway> nearer =
             LayRiverAndRailway({.mSeed = seed,
                                 .mBorough = true,
-                                .mRiver = RiverWish{.mDistanceM = river.mDistanceM - 5.0}});
+                                .mRiver = RiverSettings{.mDistanceM = river.mDistanceM - 5.0}});
         ASSERT_TRUE(nearer.has_value());
         const std::optional<bool> nearerTouch = LandTouches(nearer->mRiver->mLand, keepOut);
         ASSERT_TRUE(nearerTouch.has_value());
@@ -697,7 +749,7 @@ TEST(RiverAndRailway, ALineMovesOutwardsWhenTheCentreIsInItsWay) {
     EXPECT_EQ(moved, kSeedsOfOneCase);
     // Without land in its way, it stays.
     const Result<RiverAndRailway> free =
-        LayRiverAndRailway({.mBorough = true, .mRiver = RiverWish{}});
+        LayRiverAndRailway({.mBorough = true, .mRiver = RiverSettings{}});
     ASSERT_TRUE(free.has_value());
     EXPECT_EQ(free->mRiver->mMovedOutM, 0.0);
 }
@@ -707,9 +759,9 @@ TEST(RiverAndRailway, ALineMovesOutwardsWhenTheCentreIsInItsWay) {
 TEST(RiverAndRailway, ANewWidthLeavesTheCentreLineAlone) {
     for (std::uint64_t seed = 0; seed < kSeedsOfOneCase; ++seed) {
         const Result<RiverAndRailway> narrow = LayRiverAndRailway(
-            {.mSeed = seed, .mRiver = RiverWish{.mDistanceM = 400.0, .mWidthM = 12.0}});
+            {.mSeed = seed, .mRiver = RiverSettings{.mDistanceM = 400.0, .mWidthM = 12.0}});
         const Result<RiverAndRailway> wide = LayRiverAndRailway(
-            {.mSeed = seed, .mRiver = RiverWish{.mDistanceM = 400.0, .mWidthM = 90.0}});
+            {.mSeed = seed, .mRiver = RiverSettings{.mDistanceM = 400.0, .mWidthM = 90.0}});
         ASSERT_TRUE(narrow.has_value());
         ASSERT_TRUE(wide.has_value());
         EXPECT_EQ(narrow->mRiver->mCentreLine, wide->mRiver->mCentreLine);
@@ -724,16 +776,16 @@ TEST(RiverAndRailway, BesideAFirstPhaseANewWidthMovesTheCentreLineByHalfTheChang
     for (std::uint64_t seed = 0; seed < kSeedsOfOneCase; ++seed) {
         SCOPED_TRACE(seed);
         const Result<RiverAndRailway> narrow = LayRiverAndRailway(
-            {.mSeed = seed, .mRiver = RiverWish{.mWidthM = 12.0}, .mFirstPhase = {outline}});
+            {.mSeed = seed, .mRiver = RiverSettings{.mWidthM = 12.0}, .mFirstPhase = {outline}});
         const Result<RiverAndRailway> wide = LayRiverAndRailway(
-            {.mSeed = seed, .mRiver = RiverWish{.mWidthM = 90.0}, .mFirstPhase = {outline}});
+            {.mSeed = seed, .mRiver = RiverSettings{.mWidthM = 90.0}, .mFirstPhase = {outline}});
         ASSERT_TRUE(narrow.has_value());
         ASSERT_TRUE(wide.has_value());
         EXPECT_NEAR(wide->mRiver->mDistanceM - narrow->mRiver->mDistanceM, 39.0, 1e-9);
         // At the distance of the wide one, the narrow one has the same centre line, point by point.
         const Result<RiverAndRailway> moved = LayRiverAndRailway(
             {.mSeed = seed,
-             .mRiver = RiverWish{.mDistanceM = wide->mRiver->mDistanceM, .mWidthM = 12.0},
+             .mRiver = RiverSettings{.mDistanceM = wide->mRiver->mDistanceM, .mWidthM = 12.0},
              .mFirstPhase = {outline}});
         ASSERT_TRUE(moved.has_value());
         EXPECT_EQ(moved->mRiver->mCentreLine, wide->mRiver->mCentreLine);
@@ -743,9 +795,9 @@ TEST(RiverAndRailway, BesideAFirstPhaseANewWidthMovesTheCentreLineByHalfTheChang
 TEST(RiverAndRailway, SwitchingTheRailwayOnLeavesTheRiverAlone) {
     for (std::uint64_t seed = 0; seed < kSeedsOfOneCase; ++seed) {
         const Result<RiverAndRailway> alone =
-            LayRiverAndRailway({.mSeed = seed, .mRiver = RiverWish{}});
-        const Result<RiverAndRailway> both =
-            LayRiverAndRailway({.mSeed = seed, .mRiver = RiverWish{}, .mRailway = RailwayWish{}});
+            LayRiverAndRailway({.mSeed = seed, .mRiver = RiverSettings{}});
+        const Result<RiverAndRailway> both = LayRiverAndRailway(
+            {.mSeed = seed, .mRiver = RiverSettings{}, .mRailway = RailwaySettings{}});
         ASSERT_TRUE(alone.has_value());
         ASSERT_TRUE(both.has_value());
         EXPECT_EQ(alone->mRiver->mCentreLine, both->mRiver->mCentreLine);
@@ -779,8 +831,8 @@ TEST(RiverAndRailway, TheLinesReachFarOnBothSidesAndBend) {
     for (std::uint64_t seed = 0; seed < kSeedsOfOneCase; ++seed) {
         const Result<RiverAndRailway> lines =
             LayRiverAndRailway({.mSeed = seed,
-                                .mRiver = RiverWish{.mSide = CompassSide::North},
-                                .mRailway = RailwayWish{.mSide = CompassSide::East}});
+                                .mRiver = RiverSettings{.mSide = CompassSide::North},
+                                .mRailway = RailwaySettings{.mSide = CompassSide::East}});
         ASSERT_TRUE(lines.has_value());
         const Line& river = *lines->mRiver;
         // From the east to the west, so that the Centre lies on its left.
@@ -864,8 +916,8 @@ TEST(RiverAndRailway, RiversOfEveryWidthAndOnEverySideHold) {
                                              static_cast<int>(side), borough, seed));
                     LinesInput input = InputOf(borough ? kSettlements[0] : village, seed,
                                                borough ? FirstPhase{} : phases[seed]);
-                    input.mRiver = RiverWish{.mSide = side, .mWidthM = widthM};
-                    input.mRailway = RailwayWish{};
+                    input.mRiver = RiverSettings{.mSide = side, .mWidthM = widthM};
+                    input.mRailway = RailwaySettings{};
                     keptOut += input.mKeepOut.empty() ? 0U : 1U;
                     static_cast<void>(LayAndCheck(input, counts));
                 }
@@ -881,8 +933,8 @@ TEST(RiverAndRailway, BothLinesGivenOnTheSameSideHold) {
     for (std::uint64_t seed = 0; seed < kSeedsOfOneCase; ++seed) {
         SCOPED_TRACE(seed);
         static_cast<void>(LayAndCheck({.mSeed = seed,
-                                       .mRiver = RiverWish{.mSide = CompassSide::West},
-                                       .mRailway = RailwayWish{.mSide = CompassSide::West}},
+                                       .mRiver = RiverSettings{.mSide = CompassSide::West},
+                                       .mRailway = RailwaySettings{.mSide = CompassSide::West}},
                                       counts));
     }
     EXPECT_EQ(counts.mLines, 2U * kSeedsOfOneCase);
@@ -895,8 +947,8 @@ TEST(RiverAndRailway, PartsBehindALineCountFurtherAway) {
     // front of both, the north behind the river and the south behind the railway.
     const Result<RiverAndRailway> lines = LayRiverAndRailway(
         {.mSeed = 5,
-         .mRiver = RiverWish{.mSide = CompassSide::North, .mDistanceM = 300.0},
-         .mRailway = RailwayWish{.mSide = CompassSide::South, .mDistanceM = 500.0}});
+         .mRiver = RiverSettings{.mSide = CompassSide::North, .mDistanceM = 300.0},
+         .mRailway = RailwaySettings{.mSide = CompassSide::South, .mDistanceM = 500.0}});
     ASSERT_TRUE(lines.has_value());
     const Ring square = SquareAround({}, 1000.0);
     const std::optional<std::vector<PartBehind>> parts =
@@ -918,8 +970,8 @@ TEST(RiverAndRailway, PartsBehindBothLinesCountTheSumAndSmallPartsAreLeftOut) {
     // The river to the north and the railway to the east cross: the north-east lies behind both.
     const Result<RiverAndRailway> lines = LayRiverAndRailway(
         {.mSeed = 8,
-         .mRiver = RiverWish{.mSide = CompassSide::North, .mDistanceM = 300.0},
-         .mRailway = RailwayWish{.mSide = CompassSide::East, .mDistanceM = 300.0}});
+         .mRiver = RiverSettings{.mSide = CompassSide::North, .mDistanceM = 300.0},
+         .mRailway = RailwaySettings{.mSide = CompassSide::East, .mDistanceM = 300.0}});
     ASSERT_TRUE(lines.has_value());
     const Ring square = SquareAround({}, 1000.0);
     const std::optional<std::vector<PartBehind>> parts =
@@ -953,8 +1005,8 @@ TEST(RiverAndRailway, TheSameInputGivesTheSameLinesAndPartsOnEverySystem) {
             {.mSeed = 42,
              .mCentre = {.mEast = MetresToGu(123.25), .mNorth = MetresToGu(-77.5)},
              .mBorough = borough,
-             .mRiver = RiverWish{},
-             .mRailway = RailwayWish{},
+             .mRiver = RiverSettings{},
+             .mRailway = RailwaySettings{},
              .mMainStreets = {Normalised(1.0, 0.2), Normalised(-0.3, 1.0), Normalised(-1.0, -0.5)},
              .mKeepOut = {SquareAround({}, 150.0)}});
         ASSERT_TRUE(lines.has_value());
@@ -1358,8 +1410,8 @@ TEST(LinesInLayout, TheSameInputGivesTheSameLayoutAndPlanOnEverySystem) {
         }
         const Result<RiverAndRailway> lines =
             LayRiverAndRailway({.mSeed = 42,
-                                .mRiver = RiverWish{},
-                                .mRailway = RailwayWish{},
+                                .mRiver = RiverSettings{},
+                                .mRailway = RailwaySettings{},
                                 .mKeepOut = {SquareAround({}, 100.0)}});
         ASSERT_TRUE(lines.has_value());
         ASSERT_TRUE(CityGrammar::Detail::TakeOverLines(layout, *lines));

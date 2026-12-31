@@ -44,8 +44,8 @@
 
 namespace {
 
+using CityGrammar::CompassSide;
 using CityGrammar::Detail::BooleanOperation;
-using CityGrammar::Detail::CompassSide;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::GroundObjects;
 using CityGrammar::Detail::Layout;

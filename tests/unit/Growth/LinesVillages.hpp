@@ -31,7 +31,7 @@
 
 namespace LinesVillages {
 
-using CityGrammar::Detail::CompassSide;
+using CityGrammar::CompassSide;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::Ring;
@@ -152,8 +152,8 @@ inline CityGrammar::Detail::LinesInput BesideVillage(const FirstPhase& phase, st
                                                      CompassSide side, double widthM) {
     return {.mSeed = seed,
             .mCentre = phase.mLayout.mCentre,
-            .mRiver = CityGrammar::Detail::RiverWish{.mSide = side, .mWidthM = widthM},
-            .mRailway = CityGrammar::Detail::RailwayWish{},
+            .mRiver = CityGrammar::RiverSettings{.mSide = side, .mWidthM = widthM},
+            .mRailway = CityGrammar::RailwaySettings{},
             .mFirstPhase = phase.mOutline,
             .mMainStreets = phase.mMainStreets,
             .mKeepOut = phase.mOutline};

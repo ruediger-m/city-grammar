@@ -3,6 +3,7 @@
 #include "Blocks/Blocks.hpp"
 #include "Growth/Growth.hpp"
 #include "Growth/Phases.hpp"
+#include "Growth/RiverAndRailway.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LotsFacts.hpp"
 #include "Lots/Lots.hpp"
@@ -95,6 +96,9 @@ public:
                                         "made yet",
                                         phases.value().size()),
                 .mKeyPath = "phases"});
+        }
+        if (Result<void> lines = Detail::CheckLinesToMake(settings); !lines.has_value()) {
+            return Unexpected(std::move(lines).error());
         }
         const Detail::ResolvedPhase& phase = phases.value().front();
         const RuleFile& file = files.value()[phase.mRuleFile];

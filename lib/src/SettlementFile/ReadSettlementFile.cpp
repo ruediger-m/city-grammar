@@ -1,6 +1,7 @@
 #include "Rules/Facts.hpp"
 #include "Rules/Suggestion.hpp"
 #include "Rules/TomlInput.hpp"
+#include "SettlementFile/CompassSides.hpp"
 #include "SettlementFile/SettlementFileText.hpp"
 #include "SettlementFile/Version.hpp"
 
@@ -10,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -28,8 +30,10 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-constexpr std::array<std::string_view, 7> kTopKeys = {"format", "made_with", "seed",      "borough",
-                                                      "region", "phases",    "rule_files"};
+constexpr std::array<std::string_view, 9> kTopKeys = {
+    "format", "made_with", "seed", "borough", "region", "river", "railway", "phases", "rule_files"};
+constexpr std::array<std::string_view, 3> kRiverKeys = {"side", "distance", "width"};
+constexpr std::array<std::string_view, 2> kRailwayKeys = {"side", "distance"};
 constexpr std::array<std::string_view, 4> kPhaseKeys = {"era", "main_buildings", "district_kind",
                                                         "rank"};
 constexpr std::array<std::string_view, 2> kRuleFileKeys = {"era", "text"};
@@ -302,6 +306,7 @@ private:
                 settings.mRegion = static_cast<Region>(*index);
             }
         }
+        ReadLines(settings);
         const toml::node* phases = mRoot.get("phases");
         if (phases == nullptr) {
             ReportMissingAtTop("phases", "the file needs at least one Phase, each `[[phases]]`");
@@ -322,6 +327,72 @@ private:
                 settings.mPhases.push_back(ReadPhase(*table, Indexed("phases", index)));
             }
             ++index;
+        }
+    }
+
+    // ---- The river and the railway
+
+    // The table at the top key `key`, or null, after reporting a mistake when it is something
+    // else.
+    const toml::table* LineTableOf(std::string_view key) {
+        const toml::node* node = mRoot.get(key);
+        if (node == nullptr) {
+            return nullptr;
+        }
+        const toml::table* table = node->as_table();
+        if (table == nullptr) {
+            Report(PositionOf(*node), std::string(key),
+                   std::format("`{}` must be a table, `[{}]`", key, key));
+        }
+        return table;
+    }
+
+    // The side of the Centre at `side` of `table`, if it is there and right.
+    std::optional<CompassSide> ReadSide(const toml::table& table, const std::string& path) {
+        const toml::node* side = table.get("side");
+        if (side == nullptr) {
+            return std::nullopt;
+        }
+        const std::optional<std::size_t> index =
+            ReadWord(*side, Join(path, "side"), "side", "side", kCompassSideWords);
+        if (!index.has_value()) {
+            return std::nullopt;
+        }
+        return static_cast<CompassSide>(*index);
+    }
+
+    // The number of metres at `key` of `table`, if it is there and a finite number, whole or with
+    // decimals.
+    std::optional<double> ReadMetres(const toml::table& table, const std::string& path,
+                                     std::string_view key) {
+        const toml::node* node = table.get(key);
+        if (node == nullptr) {
+            return std::nullopt;
+        }
+        if (const toml::value<std::int64_t>* whole = node->as_integer()) {
+            return static_cast<double>(whole->get());
+        }
+        if (const toml::value<double>* number = node->as_floating_point();
+            number != nullptr && std::isfinite(number->get())) {
+            return number->get();
+        }
+        Report(PositionOf(*node), Join(path, key),
+               std::format("`{}` must be a finite number of metres, such as 280 or 45.5", key));
+        return std::nullopt;
+    }
+
+    void ReadLines(SettlementSettings& settings) {
+        if (const toml::table* river = LineTableOf("river")) {
+            CheckKeys(*river, "river", kRiverKeys);
+            settings.mRiver = RiverSettings{.mSide = ReadSide(*river, "river"),
+                                            .mDistanceM = ReadMetres(*river, "river", "distance"),
+                                            .mWidthM = ReadMetres(*river, "river", "width")};
+        }
+        if (const toml::table* railway = LineTableOf("railway")) {
+            CheckKeys(*railway, "railway", kRailwayKeys);
+            settings.mRailway =
+                RailwaySettings{.mSide = ReadSide(*railway, "railway"),
+                                .mDistanceM = ReadMetres(*railway, "railway", "distance")};
         }
     }
 

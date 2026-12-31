@@ -8,6 +8,7 @@
 #include "Objects/GroundObjects.hpp"
 #include "Rules/Facts.hpp"
 #include "Settlement/SettlementAccess.hpp"
+#include "SettlementFile/CompassSides.hpp"
 #include "SettlementFile/Version.hpp"
 
 #include <CityGrammar/Executor.hpp>
@@ -16,6 +17,7 @@
 #include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/Settlement.hpp>
+#include <CityGrammar/SettlementSettings.hpp>
 
 #include <atomic>
 #include <cstddef>
@@ -24,6 +26,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -45,6 +48,27 @@ std::optional<Detail::LevelOfDetail> LevelOf(GlbDetail detail) noexcept {
         return Detail::LevelOfDetail::Full;
     }
     return std::nullopt;
+}
+
+// Adds the values of a line that is there, `line` "River" or "Railway": `line` with the value
+// `yes`, then its side, distance and width, each if it was set, such as `west`, `280 m` and
+// `45.5 m`.
+void AddLineValues(std::vector<OriginValue>& values, std::string_view line,
+                   const std::optional<CompassSide>& side, const std::optional<double>& distanceM,
+                   const std::optional<double>& widthM) {
+    values.push_back({.mName = std::string(line), .mValue = "yes"});
+    if (side.has_value()) {
+        values.push_back({.mName = std::format("{} side", line),
+                          .mValue = std::string(Detail::CompassSideWord(*side))});
+    }
+    if (distanceM.has_value()) {
+        values.push_back(
+            {.mName = std::format("{} distance", line), .mValue = std::format("{} m", *distanceM)});
+    }
+    if (widthM.has_value()) {
+        values.push_back(
+            {.mName = std::format("{} width", line), .mValue = std::format("{} m", *widthM)});
+    }
 }
 
 // Makes the GLB file of a Settlement, one step after the other, and tells `progress` of each.
@@ -156,8 +180,17 @@ std::vector<OriginValue> OriginValuesOf(const Settlement& settlement) noexcept {
     std::vector<OriginValue> values = {
         {.mName = "City Grammar", .mValue = Detail::VersionText(Detail::ThisVersion())},
         {.mName = "Seed", .mValue = std::format("{}", settings.mSeed)},
-        {.mName = "Borough", .mValue = settings.mBorough ? "yes" : "no"},
-        {.mName = "Region", .mValue = std::string(Detail::RegionWord(settings.mRegion))}};
+        {.mName = "Borough", .mValue = settings.mBorough ? "yes" : "no"}};
+    if (settings.mRiver.has_value()) {
+        AddLineValues(values, "River", settings.mRiver->mSide, settings.mRiver->mDistanceM,
+                      settings.mRiver->mWidthM);
+    }
+    if (settings.mRailway.has_value()) {
+        AddLineValues(values, "Railway", settings.mRailway->mSide, settings.mRailway->mDistanceM,
+                      std::nullopt);
+    }
+    values.push_back(
+        {.mName = "Region", .mValue = std::string(Detail::RegionWord(settings.mRegion))});
     const std::span<const SettlementPhase> phases = settlement.Phases();
     for (std::size_t i = 0; i < phases.size(); ++i) {
         const SettlementPhase& phase = phases[i];
