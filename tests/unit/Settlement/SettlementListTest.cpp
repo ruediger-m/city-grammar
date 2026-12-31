@@ -296,7 +296,10 @@ std::string MiddleStrayName(const SettlementList::Example& example) {
 //   smaller built share, and the Blocks of every District Kind differ in size from the prototype's.
 // - The middle Block of a village up to 45 is mostly the green of a village round it, which the
 //   owner keeps at about 190 m long at 20 Main Buildings: of its four Blocks, the green, the
-//   churchyard and the two long ones beside the streets, the middle is the green.
+//   churchyard and the two long ones beside the streets, the middle is the green. Without the green
+//   it would be about 27,300 m², above the limit, so leaving the green out wouldn't reach it.
+// - The middle Block of a planned town grew by 1.6 % with rows up to kRowsLargestSize, which towns
+//   of 175 or more need for their street front.
 constexpr std::array<Miss, 7> kMisses = {
     Miss{.mWhat = "village up to 45, Main Buildings per hectare", .mMeasured = 3.2607},
     Miss{.mWhat = "village up to 45, middle Block size, m2", .mMeasured = 3643.7430},
