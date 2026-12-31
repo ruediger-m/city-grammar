@@ -5,6 +5,9 @@
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
+#include "Rules/Facts.hpp"
+
+#include <CityGrammar/SettlementSettings.hpp>
 
 #include <cstdint>
 #include <optional>
@@ -14,10 +17,9 @@
 namespace CityGrammar::Detail {
 
 LinesLook LookOfLines(const Layout& layout) noexcept {
-    const bool city =
-        layout.mLinesInBorough ||
-        (!layout.mPhases.empty() && (layout.mPhases.back().mRank == "big_city" ||
-                                     layout.mPhases.back().mRank == "middle_sized_town"));
+    const std::optional<Rank> rank =
+        layout.mPhases.empty() ? std::nullopt : RankOfWord(layout.mPhases.back().mRank);
+    const bool city = layout.mLinesInBorough || rank >= Rank::MiddleSizedTown;
     return {.mQuay = city,
             .mEmbankment = city,
             .mRailwayWidthGu = MetresToGu(city ? kEmbankmentWidthM : kRailwayOnGroundWidthM)};
