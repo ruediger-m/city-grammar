@@ -72,8 +72,10 @@ constexpr double kRoomCosine = 0.55;
 constexpr std::size_t kOwnStreetSteps = 3;
 // How long a lane that joins its own street is at least, as a share of `junctions`.
 constexpr double kOwnStreetShare = 2.0;
-// Where along a step a lane is checked against the land it keeps out of.
+// Where along a step a lane is checked against the land it keeps out of. The end of a step that
+// joins a street is left out: the street may border that land, as those round a market square do.
 constexpr std::array<double, 4> kKeepOutAt = {0.25, 0.5, 0.75, 1.0};
+constexpr std::array<double, 3> kKeepOutAtBeforeJoin = {0.25, 0.5, 0.75};
 // The width of a lane: how its walk keeps the last change and adds a new one.
 constexpr double kWidthKept = 0.5;
 constexpr double kWidthWalk = 0.35;
@@ -384,9 +386,11 @@ private:
         }
     }
 
-    // Whether the step from `from` to `to` comes near the land that lanes keep out of.
-    [[nodiscard]] bool Blocked(const PointM& from, const PointM& to, double distanceM) const {
-        for (const double share : kKeepOutAt) {
+    // Whether the step from `from` to `to` comes nearer than `distanceM` to the land that lanes
+    // keep out of, at one of the shares `at` of it.
+    [[nodiscard]] bool Blocked(const PointM& from, const PointM& to, double distanceM,
+                               std::span<const double> at) const {
+        for (const double share : at) {
             const PointM point = Mix(from, to, share);
             for (const std::vector<PointM>& ring : mArea.mKeepOut) {
                 if (NearRing(ring, point, distanceM)) {
@@ -651,7 +655,7 @@ private:
                 const PointM point =
                     step == steps ? goal.mPoint
                                   : pointAt(static_cast<double>(step) / static_cast<double>(steps));
-                if (Blocked(lane.back(), point, kLinkKeepOutM)) {
+                if (Blocked(lane.back(), point, kLinkKeepOutM, kKeepOutAt)) {
                     keptOut = false;
                     break;
                 }
@@ -701,9 +705,9 @@ private:
             const std::optional<std::pair<PointM, std::size_t>> join =
                 StreetAhead(from, to, direction,
                             step == 0 ? std::optional<std::size_t>(junction.mWay) : std::nullopt);
-            // The step ends at the join, if there is one, and keeps out of that land wherever it
-            // ends (#303).
-            if (Blocked(from, join.has_value() ? join->first : to, mArea.mKeepOutM)) {
+            // The step to a join keeps out of that land too (#303), except for its end.
+            if (join.has_value() ? Blocked(from, join->first, mArea.mKeepOutM, kKeepOutAtBeforeJoin)
+                                 : Blocked(from, to, mArea.mKeepOutM, kKeepOutAt)) {
                 break;
             }
             if (join.has_value()) {
