@@ -59,23 +59,6 @@ void CountMainBuildings(Layout& layout) {
     }
 }
 
-// Reads the Rule Files, or returns the first mistake, with the Rule File's place in `texts` in its
-// message.
-Result<std::vector<RuleFile>> ReadRuleFiles(std::span<const std::string_view> texts) {
-    std::vector<RuleFile> files;
-    files.reserve(texts.size());
-    for (std::size_t i = 0; i < texts.size(); ++i) {
-        Result<RuleFile> file = Detail::ReadRuleFile(texts[i]);
-        if (!file.has_value()) {
-            Error error = std::move(file).error();
-            error.mMessage = std::format("Rule File {}: {}", i, error.mMessage);
-            return Unexpected(std::move(error));
-        }
-        files.push_back(std::move(file).value());
-    }
-    return files;
-}
-
 // Whether `text` is the built-in Rule File of the Era `era`, byte for byte.
 bool IsBuiltIn(std::string_view era, std::string_view text) noexcept {
     return std::ranges::any_of(BuiltInRuleFiles(), [&](const BuiltInRuleFile& file) {
@@ -96,7 +79,7 @@ public:
         if (Detail::IsStopped(mStop)) {
             return Unexpected(Detail::StoppedError());
         }
-        Result<std::vector<RuleFile>> files = ReadRuleFiles(texts);
+        Result<std::vector<RuleFile>> files = Detail::ReadRuleFiles(texts);
         if (!files.has_value()) {
             return Unexpected(std::move(files).error());
         }
@@ -118,7 +101,13 @@ public:
         Layout layout;
         Result<void> made = Steps(layout, settings, phase, file, files.value());
         if (!made.has_value()) {
-            return Unexpected(std::move(made).error());
+            Error error = std::move(made).error();
+            // Some mistakes in a Rule File only show when its rules are carried out, such as rules
+            // that call each other without end. The steps know the file, but not its place.
+            if (error.mCode == ErrorCode::RuleFileInvalid) {
+                error.mRuleFile = static_cast<std::uint32_t>(phase.mRuleFile);
+            }
+            return Unexpected(std::move(error));
         }
         // The host may stop the work while it hears that the last step has ended.
         if (Detail::IsStopped(mStop)) {
