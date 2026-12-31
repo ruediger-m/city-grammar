@@ -117,6 +117,7 @@ add_executable(
     unit/Objects/HandMadeObjectsTest.cpp
     unit/Objects/ObjectChecks.hpp
     unit/Objects/ObjectChecksTest.cpp
+    unit/Objects/PartChecks.hpp
     unit/Objects/PartsOfBuildingsTest.cpp
     unit/Objects/SettlementPartsTest.cpp
     unit/Objects/WholeDistricts.hpp

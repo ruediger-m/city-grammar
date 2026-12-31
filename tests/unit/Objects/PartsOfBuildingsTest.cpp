@@ -6,6 +6,7 @@
 #include "Layout/Layout.hpp"
 #include "Objects/BuildingObjects.hpp"
 #include "fakes/FakeExecutors.hpp"
+#include "unit/Objects/PartChecks.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Result.hpp>
@@ -19,11 +20,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 // The parts of buildings made by hand: which square and District a building goes to, how a square
-// with too much fills several parts, and how a part finds the building of a triangle.
+// with too much fills several parts, and how a part finds the building of a triangle; and the
+// known mistakes that the tests' own check of parts rejects.
 
 using CityGrammar::ErrorCode;
 using CityGrammar::Result;
@@ -322,6 +326,161 @@ TEST(PartsOfBuildings, ReturnsStoppedWhenTheFlagIsSetWhileThePartsAreMade) {
     EXPECT_EQ(executor.Tasks(), 3U);
     ASSERT_FALSE(parts.has_value());
     EXPECT_EQ(parts.error().mCode, ErrorCode::Stopped);
+}
+
+// The tests' own check of parts, each shown to reject a known mistake, and its tolerances pinned on
+// both sides of their edges.
+
+// Two buildings of District 0 in one square and one of District 1 in the next square east, each
+// with two triangles, and their parts.
+struct Checkable {
+    Layout mLayout;
+    std::vector<BuildingObject> mObjects;
+    std::vector<PartOfBuildings> mParts;
+};
+
+Checkable MakeCheckable() {
+    Checkable made{.mLayout = LayoutOf(2, {0, 0, 1}),
+                   .mObjects = {ObjectOf(0, FromCentre(1.0, 1.0), 2),
+                                ObjectOf(1, FromCentre(2.0, 1.0), 2),
+                                ObjectOf(2, FromCentre(100.0, 1.0), 2)},
+                   .mParts = {}};
+    made.mParts = PartsOf(made.mLayout, made.mObjects);
+    return made;
+}
+
+// What PartChecks finds wrong with `made`.
+std::string FaultOf(const Checkable& made) {
+    PartChecks::Checked checked;
+    return PartChecks::FaultOf(made.mLayout, made.mObjects, made.mParts, checked);
+}
+
+// Whether `fault` says `what`.
+bool Says(const std::string& fault, std::string_view what) {
+    return fault.find(what) != std::string::npos;
+}
+
+TEST(PartChecks, FindsNothingWrongWithThePartsOfMakePartsOfBuildings) {
+    const Checkable made = MakeCheckable();
+    ASSERT_EQ(made.mParts.size(), 2U);
+    PartChecks::Checked checked;
+    EXPECT_EQ(PartChecks::FaultOf(made.mLayout, made.mObjects, made.mParts, checked), "");
+    EXPECT_EQ(checked.mTriangles, 6U);
+    EXPECT_EQ(checked.mFaces, 6U);
+}
+
+TEST(PartChecks, FindsPartsOutOfOrder) {
+    Checkable made = MakeCheckable();
+    std::swap(made.mParts[0], made.mParts[1]);
+    EXPECT_TRUE(Says(FaultOf(made), "out of order")) << FaultOf(made);
+}
+
+TEST(PartChecks, FindsAZeroPointThatIsNotTheMiddleOfItsSquare) {
+    Checkable made = MakeCheckable();
+    made.mParts[0].mZero.mEast += 1;
+    EXPECT_TRUE(Says(FaultOf(made), "middle of its square")) << FaultOf(made);
+}
+
+TEST(PartChecks, FindsABuildingWhoseZeroPointIsOutsideTheSquare) {
+    // The part of District 1 moved a square east, its points with it.
+    Checkable made = MakeCheckable();
+    PartOfBuildings& part = made.mParts[1];
+    part.mSquareEast += 1;
+    part.mZero.mEast += MetresToGu(CityGrammar::Detail::kPartSquareM);
+    for (MeshPoint& point : part.mMesh.mPoints) {
+        point.mPosition[0] -= static_cast<float>(CityGrammar::Detail::kPartSquareM);
+    }
+    EXPECT_TRUE(Says(FaultOf(made), "outside the square")) << FaultOf(made);
+}
+
+TEST(PartChecks, FindsABuildingOfAnotherDistrict) {
+    Checkable made = MakeCheckable();
+    made.mParts[1].mDistrict = 0;
+    EXPECT_TRUE(Says(FaultOf(made), "another District")) << FaultOf(made);
+}
+
+TEST(PartChecks, FindsRunsThatDontFollowEachOtherOrDontCoverEveryTriangle) {
+    Checkable gap = MakeCheckable();
+    gap.mParts[0].mRuns[1].mFirstTriangle += 1;
+    gap.mParts[0].mRuns[1].mTriangleCount -= 1;
+    EXPECT_TRUE(Says(FaultOf(gap), "don't follow")) << FaultOf(gap);
+    Checkable shortOfTheEnd = MakeCheckable();
+    shortOfTheEnd.mParts[0].mRuns.pop_back();
+    EXPECT_TRUE(Says(FaultOf(shortOfTheEnd), "don't cover")) << FaultOf(shortOfTheEnd);
+}
+
+TEST(PartChecks, FindsATriangleInNoPartAndOneInTwo) {
+    Checkable none = MakeCheckable();
+    none.mParts.pop_back();
+    EXPECT_TRUE(Says(FaultOf(none), "exactly one part")) << FaultOf(none);
+    Checkable twice = MakeCheckable();
+    twice.mParts.push_back(twice.mParts.back());
+    EXPECT_TRUE(Says(FaultOf(twice), "exactly one part")) << FaultOf(twice);
+}
+
+TEST(PartChecks, FindsAPointOnlyMoreThanAMillimetreFromTheObjectsOwn) {
+    for (const auto& [movedM, wrong] : {std::pair(0.0011F, true), std::pair(0.0009F, false)}) {
+        Checkable made = MakeCheckable();
+        made.mParts[0].mMesh.mPoints[0].mPosition[1] += movedM;
+        EXPECT_EQ(Says(FaultOf(made), "away from the object's"), wrong) << FaultOf(made);
+        EXPECT_EQ(FaultOf(made).empty(), !wrong) << FaultOf(made);
+    }
+}
+
+TEST(PartChecks, FindsANormalOfALengthOtherThan1OnlyBeyondTheTolerance) {
+    for (const auto& [factor, wrong] : {std::pair(1.00002F, true), std::pair(1.000005F, false)}) {
+        Checkable made = MakeCheckable();
+        made.mParts[0].mMesh.mPoints[0].mNormal[2] *= factor;
+        EXPECT_EQ(Says(FaultOf(made), "length 1"), wrong) << FaultOf(made);
+        EXPECT_EQ(FaultOf(made).empty(), !wrong) << FaultOf(made);
+    }
+}
+
+TEST(PartChecks, FindsANormalTurnedFromTheObjectsOnlyBeyondTheTolerance) {
+    // Turned about the up axis, so that it keeps its length.
+    for (const auto& [turn, wrong] : {std::pair(2e-5, true), std::pair(5e-6, false)}) {
+        Checkable made = MakeCheckable();
+        std::array<float, 3>& normal = made.mParts[0].mMesh.mPoints[0].mNormal;
+        const auto x = static_cast<double>(normal[0]);
+        const auto z = static_cast<double>(normal[2]);
+        const double cos = std::sqrt(1.0 - (turn * turn));
+        normal[0] = static_cast<float>((x * cos) + (z * turn));
+        normal[2] = static_cast<float>((z * cos) - (x * turn));
+        EXPECT_EQ(Says(FaultOf(made), "turned from the object's"), wrong) << FaultOf(made);
+        EXPECT_EQ(FaultOf(made).empty(), !wrong) << FaultOf(made);
+    }
+}
+
+TEST(PartChecks, FindsATriangleThatLooksInwardsUnlessItIsTinyAlongItsNormal) {
+    // The first triangle made 0.6 mm high, then its top moved 0.9 mm down in the part, below its
+    // base: each point is still within a millimetre, but the triangle looks the other way. With a
+    // base of 1 m, twice its area is 6e-4 square metres and it is checked; with 0.1 m, 6e-5, and it
+    // is not.
+    for (const auto& [baseM, wrong] : {std::pair(1.0F, true), std::pair(0.1F, false)}) {
+        Checkable made = MakeCheckable();
+        std::vector<MeshPoint>& points = made.mObjects[0].mMesh.mPoints;
+        points[1].mPosition = {baseM, 0.0F, 1.0F};
+        points[2].mPosition = {0.0F, 0.0006F, 1.0F};
+        made.mParts = PartsOf(made.mLayout, made.mObjects);
+        ASSERT_EQ(FaultOf(made), "");
+        made.mParts[0].mMesh.mPoints[2].mPosition[1] -= 0.0009F;
+        EXPECT_EQ(Says(FaultOf(made), "looks inwards"), wrong) << FaultOf(made);
+        EXPECT_EQ(FaultOf(made).empty(), !wrong) << FaultOf(made);
+    }
+}
+
+TEST(PartChecks, FindsAPartAbove2MbOnlyWhenItHoldsMoreThanOneBuilding) {
+    // Points that no triangle uses make a part large without changing its triangles.
+    const std::size_t extra = (kMostPartBytes / sizeof(MeshPoint)) + 1;
+    for (const auto& [part, wrong] : {std::pair(0U, true), std::pair(1U, false)}) {
+        Checkable made = MakeCheckable();
+        CityGrammar::Detail::FacadeMesh& mesh = made.mParts[part].mMesh;
+        mesh.mPoints.resize(mesh.mPoints.size() + extra, mesh.mPoints.back());
+        mesh.mParts.back().mPointCount += extra;
+        ASSERT_GT(PartBytesOf(mesh), kMostPartBytes);
+        EXPECT_EQ(Says(FaultOf(made), "bytes in"), wrong) << FaultOf(made);
+        EXPECT_EQ(FaultOf(made).empty(), !wrong) << FaultOf(made);
+    }
 }
 
 } // namespace
