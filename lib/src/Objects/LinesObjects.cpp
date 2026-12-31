@@ -6,6 +6,7 @@
 #include "Facades/FaceMesh.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Predicates.hpp"
 #include "Ground/FlatArea.hpp"
 #include "Ground/GroundMesh.hpp"
 #include "Growth/RiverAndRailway.hpp"
@@ -350,10 +351,10 @@ public:
                 IndexOf(a, left.mUpM), IndexOf(b, right.mUpM), IndexOf(c, right.mUpM),
                 IndexOf(d, left.mUpM)};
             // The diagonal that leaves the larger of the two smaller triangles.
-            const std::int64_t withoutD = TwiceArea(a, b, c);
-            const std::int64_t withoutB = TwiceArea(a, c, d);
-            const std::int64_t withoutC = TwiceArea(a, b, d);
-            const std::int64_t withoutA = TwiceArea(b, c, d);
+            const std::int64_t withoutD = TwiceSignedArea(a, b, c);
+            const std::int64_t withoutB = TwiceSignedArea(a, c, d);
+            const std::int64_t withoutC = TwiceSignedArea(a, b, d);
+            const std::int64_t withoutA = TwiceSignedArea(b, c, d);
             if (std::min(withoutD, withoutB) >= std::min(withoutC, withoutA)) {
                 AddTriangle(withoutD, {corners[0], corners[1], corners[2]}, colour);
                 AddTriangle(withoutB, {corners[0], corners[2], corners[3]}, colour);
@@ -367,12 +368,6 @@ public:
     [[nodiscard]] Sheet Take() { return std::move(mSheet); }
 
 private:
-    static std::int64_t TwiceArea(const GridPoint& a, const GridPoint& b,
-                                  const GridPoint& c) noexcept {
-        return ((b.mEast - a.mEast) * (c.mNorth - a.mNorth)) -
-               ((b.mNorth - a.mNorth) * (c.mEast - a.mEast));
-    }
-
     std::uint32_t IndexOf(const GridPoint& point, double upM) {
         const auto [place, added] = mPlaces.try_emplace(
             std::pair{point, upM}, static_cast<std::uint32_t>(mSheet.mPoints.size()));
