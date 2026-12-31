@@ -183,6 +183,7 @@ add_executable(
     unit/Rules/NotationTest.cpp
     unit/Rules/RuleFileChecks.hpp
     unit/Rules/RuleFileGuideTest.cpp
+    unit/Rules/RuleFilePromptTest.cpp
     unit/Rules/RuleFileTest.cpp
     unit/Rules/SlidersTest.cpp
     unit/Rules/SuggestionTest.cpp

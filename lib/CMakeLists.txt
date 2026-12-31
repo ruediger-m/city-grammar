@@ -314,6 +314,14 @@ city_grammar_embed_files(
     "${CMAKE_CURRENT_BINARY_DIR}/generated/Presets.cpp"
     "Building the Presets of presets/ into the library"
 )
+# The prompt that has an AI agent write a Rule File, for RuleFilePrompt(). The pattern is the one
+# file, so a missing one leaves the list empty, and the script fails.
+city_grammar_embed_files(
+    "${PROJECT_SOURCE_DIR}/docs/rule-file-prompt.md"
+    "${PROJECT_SOURCE_DIR}/cmake/EmbedRuleFilePrompt.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/RuleFilePrompt.cpp"
+    "Building docs/rule-file-prompt.md into the library"
+)
 
 # Private headers are included as "Topic/Header.hpp".
 target_include_directories(city-grammar PRIVATE src)
