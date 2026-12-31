@@ -51,6 +51,7 @@ add_executable(
     unit/Export/Json.hpp
     unit/Export/ExampleMaps.hpp
     unit/Export/JsonTest.cpp
+    unit/Export/MakeBuildingsTest.cpp
     unit/Export/MakeMapTest.cpp
     unit/Export/MapTest.cpp
     unit/Export/SettlementGlbTest.cpp

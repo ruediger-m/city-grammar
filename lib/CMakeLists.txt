@@ -28,6 +28,8 @@ target_sources(
         src/Buildings/Triangulate.hpp
         src/Export/Glb.cpp
         src/Export/Glb.hpp
+        src/Export/LevelOfGlbDetail.hpp
+        src/Export/MakeBuildings.cpp
         src/Export/MakeGlb.cpp
         src/Export/MakeMap.cpp
         src/Export/Map.cpp
@@ -267,10 +269,12 @@ target_sources(
         FILE_SET HEADERS
         BASE_DIRS include
         FILES
+            include/CityGrammar/Buildings.hpp
             include/CityGrammar/Colour.hpp
             include/CityGrammar/Executor.hpp
             include/CityGrammar/Export.hpp
             include/CityGrammar/Log.hpp
+            include/CityGrammar/Mesh.hpp
             include/CityGrammar/Plan.hpp
             include/CityGrammar/Presets.hpp
             include/CityGrammar/Result.hpp
