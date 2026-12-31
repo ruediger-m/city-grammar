@@ -465,11 +465,14 @@ Rings PierStripsOf(const River& river, Combiner& combine) {
     };
     // One strip on each side of the centre line, `besideM` from it.
     const auto both = [&](double besideM) {
-        return combine.Region(BooleanOperation::Difference, band(besideM + (kPierThickM / 2.0)),
-                              band(besideM - (kPierThickM / 2.0)));
+        const Rings outer = band(besideM + (kPierThickM / 2.0));
+        const Rings inner = band(besideM - (kPierThickM / 2.0));
+        return combine.Region(BooleanOperation::Difference, outer, inner);
     };
     if (wideM >= kThreePiersFromM) {
-        return combine.Region(BooleanOperation::Union, both(wideM / 4.0), band(kPierThickM / 2.0));
+        const Rings beside = both(wideM / 4.0);
+        const Rings middle = band(kPierThickM / 2.0);
+        return combine.Region(BooleanOperation::Union, beside, middle);
     }
     if (wideM > kTwoPiersBeyondM) {
         return both(wideM / 6.0);
@@ -510,9 +513,9 @@ void AddRiverLand(const Layout& layout, const River& river, const Given& given, 
     land.mWater = combine.Pieces(BooleanOperation::Intersection, river.mWater, given.mFields);
     land.mStreetBridges =
         combine.Pieces(BooleanOperation::Intersection, given.mStreetLand, land.mCut);
-    land.mPierStrips =
-        combine.Region(BooleanOperation::Intersection, PierStripsOf(river, combine),
-                       combine.Region(BooleanOperation::Intersection, river.mWater, given.mFields));
+    const Rings strips = PierStripsOf(river, combine);
+    const Rings water = combine.Region(BooleanOperation::Intersection, river.mWater, given.mFields);
+    land.mPierStrips = combine.Region(BooleanOperation::Intersection, strips, water);
     land.mStreetPiers = PiersOf(
         land.mPierStrips, Rings(given.mStreetLand.begin(), given.mStreetLand.end()), {}, combine);
 

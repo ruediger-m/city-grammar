@@ -248,7 +248,7 @@ void CheckVillages(CompassSide side) {
                 EXPECT_EQ(
                     objects.mRailway.mTriangles.empty(),
                     !inFields(CityGrammar::Detail::VisibleRailway(*layout).value_or(Rings{})));
-                railways += objects.mRailway.mTriangles.empty() ? 0 : 1;
+                railways += objects.mRailway.mTriangles.empty() ? 0U : 1U;
                 EXPECT_EQ(LinesChecks::FaultOf(*layout, own, objects, measured), "");
                 ++layouts;
             }
