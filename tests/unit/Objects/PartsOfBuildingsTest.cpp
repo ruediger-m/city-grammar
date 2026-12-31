@@ -43,6 +43,7 @@ using CityGrammar::Detail::PartBytesOf;
 using CityGrammar::Detail::PartOfBuildings;
 using CityGrammar::Detail::TrianglesOfBuilding;
 using CityGrammar::Testing::ShuffledExecutor;
+using CityGrammar::Testing::StoppingExecutor;
 
 namespace {
 
@@ -136,7 +137,7 @@ std::vector<std::uint32_t> BuildingsOf(const PartOfBuildings& part) {
 }
 
 TEST(PartsOfBuildings, PutsAZeroPointOnTheLineWestAndSouthOfTheCentreIntoTheSquareEastAndNorth) {
-    const Layout layout = LayoutOf(1, {0, 0, 0, 0, 0, 0});
+    const Layout layout = LayoutOf(1, {0, 0, 0, 0, 0, 0, 0});
     const std::vector<BuildingObject> objects = {
         // On the line between squares -2 and -1 to the east, inside square -1 to the north.
         ObjectOf(0, FromCentre(-90.0, -45.0), 1),
@@ -150,12 +151,14 @@ TEST(PartsOfBuildings, PutsAZeroPointOnTheLineWestAndSouthOfTheCentreIntoTheSqua
         ObjectOf(4, {.mEast = Centre().mEast + MetresToGu(90.0) - 1, .mNorth = Centre().mNorth}, 1),
         // On the line 90 m east.
         ObjectOf(5, FromCentre(90.0, 0.0), 1),
+        // On the line between squares -2 and -1 to the north, inside square -1 to the east.
+        ObjectOf(6, FromCentre(-45.0, -90.0), 1),
     };
     const std::vector<PartOfBuildings> parts = PartsOf(layout, objects);
     // South to north, then west to east.
     const std::vector<std::pair<std::int64_t, std::int64_t>> squares = {{-1, -1}, {0, 0}, {1, 0}};
     ASSERT_EQ(parts.size(), squares.size());
-    const std::vector<std::vector<std::uint32_t>> buildings = {{0, 1, 2}, {3, 4}, {5}};
+    const std::vector<std::vector<std::uint32_t>> buildings = {{0, 1, 2, 6}, {3, 4}, {5}};
     for (std::size_t i = 0; i < parts.size(); ++i) {
         EXPECT_EQ(parts[i].mSquareEast, squares[i].first) << i;
         EXPECT_EQ(parts[i].mSquareNorth, squares[i].second) << i;
@@ -301,6 +304,22 @@ TEST(PartsOfBuildings, ReturnsStoppedWhenTheFlagIsSet) {
     const std::atomic<bool> stop = true;
     const Result<std::vector<PartOfBuildings>> parts =
         MakePartsOfBuildings(layout, objects, &executor, &stop);
+    ASSERT_FALSE(parts.has_value());
+    EXPECT_EQ(parts.error().mCode, ErrorCode::Stopped);
+}
+
+TEST(PartsOfBuildings, ReturnsStoppedWhenTheFlagIsSetWhileThePartsAreMade) {
+    // Three squares, so three tasks; the flag is set as the second begins.
+    const Layout layout = LayoutOf(1, {0, 0, 0});
+    const std::vector<BuildingObject> objects = {ObjectOf(0, FromCentre(1.0, 1.0), 1),
+                                                 ObjectOf(1, FromCentre(100.0, 1.0), 1),
+                                                 ObjectOf(2, FromCentre(200.0, 1.0), 1)};
+    std::atomic<bool> stop = false;
+    StoppingExecutor executor(stop, 1);
+    const Result<std::vector<PartOfBuildings>> parts =
+        MakePartsOfBuildings(layout, objects, &executor, &stop);
+    ASSERT_TRUE(executor.StoppedAt().has_value());
+    EXPECT_EQ(executor.Tasks(), 3U);
     ASSERT_FALSE(parts.has_value());
     EXPECT_EQ(parts.error().mCode, ErrorCode::Stopped);
 }
