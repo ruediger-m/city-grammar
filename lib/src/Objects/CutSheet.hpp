@@ -62,8 +62,9 @@ struct SheetSide {
     std::optional<std::size_t> mBeyond = std::nullopt;
 };
 
-/// The sides at which the part of `sheet` ends whose triangles are true in `part`, one entry for
-/// each triangle, in the order of the triangles.
+/// The sides at which the part of `sheet` ends whose triangles are true in `part`, which has one
+/// entry for each triangle: each side of such a triangle that has no neighbour, or one that isn't
+/// in the part, in the order of the triangles and of their sides.
 [[nodiscard]] std::vector<SheetSide> SidesOf(const Sheet& sheet, const std::vector<bool>& part);
 
 } // namespace CityGrammar::Detail

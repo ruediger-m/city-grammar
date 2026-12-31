@@ -122,10 +122,9 @@ struct GroundObjects {
 /// nothing. An area that MakeFlatAreaMesh can't mesh is left out, and once all are made one line
 /// in the log says how many those were; none when there were none. When Clipper2 fails, which on
 /// the grid is our bug, the streets, the footpaths, or the river and the railway are left out and
-/// an error says so. An empty
-/// Layout gives no ground, no walls and no trees. Preconditions: every point of the Layout lies
-/// within kFlatAreaReachGu of its Centre, east and north, with the fields; and it must not be
-/// called from inside a task of `executor`.
+/// an error says so. An empty Layout gives no ground, no walls and no trees. Preconditions: every
+/// point of the Layout lies within kFlatAreaReachGu of its Centre, east and north, with the fields;
+/// and it must not be called from inside a task of `executor`.
 ///
 /// When the host sets the flag `stop`, from any thread, the tasks that haven't begun skip their
 /// work, and it returns soon with what it has made so far, which is incomplete, and logs nothing
