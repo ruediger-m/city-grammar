@@ -128,6 +128,10 @@ struct LaterPhaseChoice {
 /// - Where that leaves such a street without a connection to the older streets, a link: a street
 ///   from its end further out on to the next point that the older road holds there, twice
 ///   kShortOfOlderM narrower than the road and on its land.
+/// - Two points next to each other on a new street no more than kRoundingGu apart on each axis,
+///   which rounding to the grid leaves, are one point in every new street: the one an older street
+///   holds, else the first. A street of a side that runs on beyond the outline and meets another
+///   street there ends at the outline, where no other street holds its end.
 /// - The green that FillLand leaves (FilledLand::mGreen), without the land of the streets, as
 ///   Blocks of the Amenity green of their Districts, each covered by open land of the kind green,
 ///   but for pieces too thin to use (kThinPieceShrinkM).

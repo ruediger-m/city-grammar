@@ -161,6 +161,31 @@ TEST(Blocks, LeaveOutTheLandThatBlocksOfTheDistrictAlreadyTake) {
     EXPECT_EQ(std::vector<Rings>(blocks.begin() + 2, blocks.end()), expected);
 }
 
+TEST(Blocks, AGreenThatFillsTheLandBetweenStreetsExactlyGetsNoBlockOnTopOfIt) {
+    // A green that a later Phase lays out fills a hole of the land of the streets exactly. In #306,
+    // a green of a grown Phase came back as a Block of its own, on top of it, because the union of
+    // the two held that hole and the green as two rings on the same points; this small case keeps
+    // the behaviour, though Clipper2 joins its rings even without the fix.
+    const std::vector<Street> streets = {StreetM({AtM(50, 50), AtM(170, 60), AtM(110, 160)}, 10.0),
+                                         StreetM({AtM(110, 160), AtM(50, 50)}, 10.0)};
+    const std::optional<Rings> land = StreetLand(streets);
+    ASSERT_TRUE(land.has_value());
+    ASSERT_EQ(land->size(), 2U);
+    Rings green = {land->back()};
+    std::ranges::reverse(green.front());
+    CityGrammar::Detail::MakeCanonicalArea(green);
+    const Ring hole = green.front();
+    Layout layout = OneDistrict({RectangleM(0, 0, 220, 220)}, streets);
+    layout.mBlocks.push_back({.mDistrict = 0, .mArea = {hole}, .mAmenity = AmenityKind::Green});
+    AddBlocks(layout, 0);
+    ASSERT_EQ(layout.mBlocks.size(), 2U);
+    EXPECT_EQ(layout.mBlocks[0].mArea, Rings{hole});
+    EXPECT_EQ(layout.mBlocks[1].mArea.size(), 2U);
+    for (const LayoutMistake& mistake : CheckLayout(layout)) {
+        ADD_FAILURE() << Describe(mistake);
+    }
+}
+
 TEST(Blocks, AHairBetweenAStreetAndAnAmenityJoinsNoBlocks) {
     // The churchyard reaches from the street to the edge of the District and parts the land north
     // of the street. Rounding moved the points of its south side a grid unit, as where Growth cuts

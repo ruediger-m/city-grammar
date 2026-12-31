@@ -183,7 +183,10 @@ struct PhaseOutline {
 ///   older street that a Main Street goes on from, too, where that leaves the old edge before the
 ///   Main Street starts, as a road that runs out of the old place and back in. Each older street
 ///   that ends at the old edge (OlderEndsAt) and isn't a Main Street now is led on to it, within
-///   kLedOnM.
+///   kLedOnM, unless that would meet another older street on the way. One that ends beyond it, as
+///   a street of a later Phase that runs on out of its land does, and a Main Street that goes on
+///   from such a street, start where the border street bends out through their end instead, and
+///   the border street leaves out its points on their last segment.
 /// - A Main Street that crosses the border street more than once, as one that runs along the old
 ///   edge, is the border street between its crossings: the side counter-clockwise of it leaves
 ///   the border street at the crossing furthest counter-clockwise along it, the other side at
