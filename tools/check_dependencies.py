@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when a dependency of the library, its hosts or the benchmark goes the wrong way (ADR 0002).
+"""Fail when a dependency of the library or one of its hosts goes the wrong way (ADR 0002).
 
 The library, lib/: every folder in lib/src/ is a layer, and a file may include headers of its own
 layer and of the layers before it in LAYERS. Public headers belong to a layer too, and include only
@@ -7,11 +7,11 @@ public ones. Our own private headers are included in quotes, so a private header
 such as <Basics/Hash.hpp>, is a mistake anywhere in lib/.
 
 The hosts, the command-line tool in cli/, the Godot app in app/ and the program that measures the
-library's speed in bench/: each sees only the library's public headers, and never another host. An include in quotes names a file in the host's own
-folder, an include of <CityGrammar/...> names a public header, and an include in angle brackets that
-starts with a private folder of the library is a mistake. Other includes in angle brackets, such as
-<vector> and <CLI/CLI.hpp>, are fine. Its CMake files must not use the target city-grammar-internal,
-although a comment may name it.
+library's speed in bench/: each sees only the library's public headers, and never another host. An
+include in quotes names a file in the host's own folder, an include of <CityGrammar/...> names a
+public header, and an include in angle brackets that starts with a private folder of the library
+is a mistake. Other includes in angle brackets, such as <vector> and <CLI/CLI.hpp>, are fine. Its
+CMake files must not use the target city-grammar-internal, although a comment may name it.
 
 What it doesn't find: it reads the text and never runs CMake or the preprocessor. So a target's name
 put together from variables, such as ${name}-internal, and an include directory in lib/src/ get
@@ -201,7 +201,9 @@ def self_test() -> None:
         "app/src/Sink.hpp": "",
         "app/CMakeLists.txt": "target_link_libraries(app PRIVATE city-grammar godot-cpp)\n",
         "bench/Main.cpp": (
-            '#include "Table.hpp"\n#include <CityGrammar/High.hpp>\n#include <benchmark/benchmark.h>\n'
+            '#include "Table.hpp"\n'
+            "#include <CityGrammar/High.hpp>\n"
+            "#include <benchmark/benchmark.h>\n"
         ),
         "bench/Table.hpp": "",
         "bench/CMakeLists.txt": "target_link_libraries(bench PRIVATE city-grammar benchmark)\n",
@@ -269,10 +271,7 @@ def main() -> int:
     has_hosts = all(f"{host}/CMakeLists.txt" in files for host in HOSTS)
     if not has_library or not has_hosts or found:
         return 1
-    print(
-        f"Dependencies go the right way in all {len(files)} files of the library, tool, app and "
-        "benchmark."
-    )
+    print(f"Dependencies go the right way in all {len(files)} files of the library and its hosts.")
     return 0
 
 
