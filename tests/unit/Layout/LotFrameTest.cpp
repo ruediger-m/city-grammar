@@ -32,6 +32,7 @@ using CityGrammar::Detail::LotFrame;
 using CityGrammar::Detail::LotFront;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
+using CityGrammar::Detail::RulesAcrossM;
 using CityGrammar::Detail::StreetEdges;
 using CityGrammar::Detail::StreetFront;
 using HandMadeLots::AtM;
@@ -235,6 +236,36 @@ TEST(LotFrame, TakesTheEdgesAtTheStreetThatFaceTheWayOfTheFrontEdge) {
     const auto [backLeftM, backRightM] = FrontAcrossM(outline, back, std::vector<std::size_t>{0});
     EXPECT_EQ(backLeftM, back.mLeftM);
     EXPECT_EQ(backRightM, back.mRightM);
+}
+
+// The rules of a Lot cut by draws, 27 m along its street but 100 m wide behind, as at the slanted
+// end of a Block, cut only its front, and so `lot.width` is 27 m. Any other Lot keeps its whole
+// frame: one not cut by draws, a corner Lot and a whole Block (#299).
+TEST(LotFrame, CutsTheRulesOnlyOverTheFrontOfALotCutByDrawsThatIsNeitherACornerNorAWholeBlock) {
+    const Block block{.mArea = {RectangleM(0, 0, 200, 60)}};
+    const std::vector<Ring> south{RectangleM(-8, -8, 208, 0)};
+    const std::vector<Ring> southAndWest{RectangleM(-8, -8, 208, 0), RectangleM(-8, -8, 0, 68)};
+    const LotDraw draw{.mCutFor = DrawKind::SingleHouse, .mFacing = AtM(1, 0)};
+    const Lot slanted{.mArea = {{AtM(0, 0), AtM(27, 0), AtM(100, 28), AtM(0, 28)}}, .mDraw = draw};
+    const auto across = [](const Lot& lot, const Block& itsBlock, const std::vector<Ring>& reach) {
+        const LotFront front = FrontOfLot(lot, itsBlock, reach);
+        EXPECT_TRUE(front.mFrame.has_value());
+        return front.mFrame.has_value() ? RulesAcrossM(lot, front) : AcrossSpan{};
+    };
+    const AcrossSpan drawn = across(slanted, block, south);
+    EXPECT_NEAR(drawn.mLeftM, 0.0, 0.001);
+    EXPECT_NEAR(drawn.mRightM, 27.0, 0.001);
+    EXPECT_NEAR(drawn.WidthM(), 27.0, 0.001);
+    EXPECT_NEAR(drawn.MiddleM(), 13.5, 0.001);
+
+    Lot notDrawn = slanted;
+    notDrawn.mDraw.reset();
+    EXPECT_NEAR(across(notDrawn, block, south).WidthM(), 100.0, 0.001);
+    const LotFront corner = FrontOfLot(slanted, block, southAndWest);
+    EXPECT_TRUE(corner.mCorner.has_value());
+    EXPECT_NEAR(across(slanted, block, southAndWest).WidthM(), 100.0, 0.001);
+    const Block itself{.mArea = slanted.mArea};
+    EXPECT_NEAR(across(slanted, itself, south).WidthM(), 100.0, 0.001);
 }
 
 // The depth of a Lot at a place along its front: from where the line along `back` there enters it
