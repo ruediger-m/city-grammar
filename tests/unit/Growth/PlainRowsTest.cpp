@@ -868,8 +868,8 @@ std::size_t LotsWithoutAHouse(const Layout& layout) {
 
 // On two of these pieces, the garages of two neighbouring Lots stand back to back along the line
 // the Lots share, at a slant to the grid, and once overlapped. The test also reports how many Lots
-// stay without a house, without checking it: the Blocks of random pieces have every shape, and
-// only on the rectangle below is 1 in 100 asked for.
+// stay without a house, without checking it: many do at slanted ends of Blocks (#299), and only on
+// the rectangle below is 1 in 100 asked for.
 TEST(PlainRows, HasNoLayoutMistakeOnRandomPiecesOf2HectaresAndMore) {
     const RuleFile& file = StreetPieces::FileOf(StreetPieces::kContemporary);
     std::size_t pieces = 0;
@@ -924,8 +924,8 @@ TEST(PlainRows, HasNoLayoutMistakeOnRandomPiecesOf2HectaresAndMore) {
 // The Blocks of a rectangle with streets all round are rectangles too, so every Lot of a row is
 // large enough for its house. Before Lots faced the street they were cut for (#285), the Lot at
 // each end of a row took the side street as its front. There it was about 25 m wide and only 9 to
-// 19 m deep. A Lot wider than 24 m asks for a small apartment building, which needs 20 m of depth,
-// so 802 of these 6,035 Lots stayed without a house.
+// 19 m deep. The rules then gave every Lot wider than 24 m a small apartment building, which needs
+// 20 m of depth, so 802 of these 6,035 Lots stayed without a house.
 TEST(PlainRows, LeavesAtMost1In100LotsOfARectangleWithoutAHouse) {
     const RuleFile& file = StreetPieces::FileOf(StreetPieces::kContemporary);
     const StreetPiece piece = Rectangle(420.0, 240.0);
