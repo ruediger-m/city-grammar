@@ -1270,7 +1270,7 @@ TEST(VillageEdge, PutsAHouseOnAWideLotForASingleHouse) {
 // On bent nets 1 to 10, cut and placed, CheckLayout finds no mistake, and only the Lots cut for a
 // small apartment building get one. Two of these 20 Lots stay without: they are at slanted ends of
 // their Blocks, where the building, in the middle of the Lot's whole width, doesn't fit. Lots
-// without a house are #248, and no more of these may be lost until then.
+// without a house are #299, and no more of these may be lost until then.
 TEST(VillageEdge, CutsAndPlacesNetsOneToTenWithoutAMistake) {
     const std::optional<RuleFile> file = Contemporary();
     ASSERT_TRUE(file.has_value());
