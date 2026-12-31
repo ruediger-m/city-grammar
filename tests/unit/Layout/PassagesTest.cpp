@@ -304,7 +304,7 @@ TEST(LinesCheck, FindsMistakesInTheDataOfTheLinesAndThePassages) {
                                     "Passage 1 has rings that aren't canonical",
                                     "the river has a centre line of fewer than two points",
                                     "the railway has a point twice in a row on its centre line",
-                                    "the river has a half width of 0 or less",
+                                    "the river has water of a width of 0 or less",
                                 }));
     // A Passage over a line that isn't there.
     Layout without = Example();
@@ -317,6 +317,19 @@ TEST(LinesCheck, FindsMistakesInTheDataOfTheLinesAndThePassages) {
     far.mRailway->mCentreLine.push_back(
         {.mEast = CityGrammar::Detail::kGridLimitGu + 1, .mNorth = 0});
     EXPECT_EQ(Mistakes(far), Lines{"the railway reaches beyond the grid limit"});
+}
+
+TEST(LinesCheck, TheRailwaysBandHasToFitWithinTheGridLimitAsAStreetsLandDoes) {
+    // A mitred corner of the embankment reaches up to its whole width from the centre line.
+    const std::int64_t limitGu = CityGrammar::Detail::kGridLimitGu - MetresToGu(kEmbankmentWidthM);
+    for (const std::int64_t eastGu : {limitGu, limitGu + 1}) {
+        SCOPED_TRACE(eastGu - limitGu);
+        Layout layout = Example();
+        layout.mRailway = RailwayAlong({AtM(-500, -200), AtM(500, -200)});
+        layout.mRailway->mCentreLine.push_back({.mEast = eastGu, .mNorth = 0});
+        EXPECT_EQ(Mistakes(layout),
+                  eastGu == limitGu ? Lines{} : Lines{"the railway reaches beyond the grid limit"});
+    }
 }
 
 // ---- The hash

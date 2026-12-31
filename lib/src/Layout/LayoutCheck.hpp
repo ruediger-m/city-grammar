@@ -67,7 +67,8 @@ struct LayoutMistake {
         /// line of a Passage.
         IndexOutOfRange,
         /// mFirst has a point outside the grid limit. For a street, its land has to fit too: every
-        /// point lies within the limit less twice its half width and kStreetReachGu.
+        /// point lies within the limit less twice its half width and kStreetReachGu. So does the
+        /// railway's band: every point lies within the limit less kEmbankmentWidthM.
         PointOutsideGridLimit,
         /// mFirst has a ring that isn't a simple polygon.
         RingNotSimple,
@@ -80,9 +81,10 @@ struct LayoutMistake {
         /// Street, footpath, river or railway mFirst has the same point twice in a row on its
         /// centre line.
         CentreLineRepeatsPoint,
-        /// Street or footpath mFirst has a half width of 0 or less, or the river water of a width
-        /// of 0 or less.
+        /// Street or footpath mFirst has a half width of 0 or less.
         HalfWidthNotPositive,
+        /// The river, mFirst, has water of a width of 0 or less.
+        WaterWidthNotPositive,
         /// Footprint mFirst has fewer than one storey.
         TooFewStoreys,
         /// Footprint mFirst hasn't one shared-wall entry for each edge of its outline.
@@ -215,9 +217,10 @@ inline constexpr std::int64_t kMaxBlockOnLinesSquareM = 50;
 ///   tree, a footpath and the Centre against the grid limit. A footpath's centre line and half
 ///   width are checked as a street's, but its land needn't fit within the grid limit, since no
 ///   geometry check uses it. The rings of the river, the railway and the Passages are checked as
-///   those of a Block, and the centre lines of the river and the railway as a footpath's, with
-///   the width of the water for its half width. A Passage names a street of the Layout, and a line
-///   that it has.
+///   those of a Block, and the centre lines of the river and the railway as a street's: the
+///   railway's band, at most kEmbankmentWidthM (Layout/Passages.hpp) wide, has to fit within the
+///   grid limit, as a street's land does. The river's water has a width above 0. A Passage names a
+///   street of the Layout, and a line that it has.
 /// - Buildings overlap: two Footprints whose common area keeps something after it has been shrunk
 ///   by kRoundingGu from every side. Neighbours may share a wall. Along a wall that runs along a
 ///   grid axis, an overlap of up to 4 grid units passes and one of 5 is a mistake. Along a slanted

@@ -8,6 +8,7 @@
 #include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/Passages.hpp"
 #include "Layout/StreetLand.hpp"
 
 #include <algorithm>
@@ -274,11 +275,15 @@ void CheckFootpaths(const Layout& layout, Mistakes& mistakes) {
     }
 }
 
-// Checks the centre line of the river or the railway, `element`, as a footpath's, with `widthGu`,
-// the width of the river's water, for its half width.
-void CheckLineData(const Path& centreLine, std::int64_t widthGu, ElementIndex element,
-                   Mistakes& mistakes) {
-    if (!std::ranges::all_of(centreLine, [](const GridPoint& p) { return IsWithinGridLimit(p); })) {
+// Checks the centre line of the river or the railway, `element`, as a street's: every point lies
+// within the grid limit less `marginGu`, how far its band reaches from it at a mitred corner.
+void CheckCentreLineOfLine(const Path& centreLine, std::int64_t marginGu, ElementIndex element,
+                           Mistakes& mistakes) {
+    const std::int64_t limitGu = kGridLimitGu - marginGu;
+    if (!std::ranges::all_of(centreLine, [&](const GridPoint& point) {
+            return point.mEast >= -limitGu && point.mEast <= limitGu && point.mNorth >= -limitGu &&
+                   point.mNorth <= limitGu;
+        })) {
         Report(mistakes, Kind::PointOutsideGridLimit, element);
     }
     if (centreLine.size() < 2) {
@@ -287,19 +292,21 @@ void CheckLineData(const Path& centreLine, std::int64_t widthGu, ElementIndex el
     if (std::ranges::adjacent_find(centreLine) != centreLine.end()) {
         Report(mistakes, Kind::CentreLineRepeatsPoint, element);
     }
-    if (widthGu <= 0) {
-        Report(mistakes, Kind::HalfWidthNotPositive, element);
-    }
 }
 
 void CheckLines(const Layout& layout, Mistakes& mistakes) {
     if (layout.mRiver.has_value()) {
-        CheckLineData(layout.mRiver->mCentreLine, layout.mRiver->mWaterWidthGu,
-                      At(LayoutElement::River, 0), mistakes);
+        // No step widens the river's centre line: its water and land are rings of their own.
+        CheckCentreLineOfLine(layout.mRiver->mCentreLine, 0, At(LayoutElement::River, 0), mistakes);
+        if (layout.mRiver->mWaterWidthGu <= 0) {
+            Report(mistakes, Kind::WaterWidthNotPositive, At(LayoutElement::River, 0));
+        }
     }
     if (layout.mRailway.has_value()) {
-        // The railway's width follows from the Rank, and is never 0.
-        CheckLineData(layout.mRailway->mCentreLine, 1, At(LayoutElement::Railway, 0), mistakes);
+        // VisibleRailway widens it by half its width, which follows from the Rank and is at most
+        // kEmbankmentWidthM, and a mitred corner reaches twice as far.
+        CheckCentreLineOfLine(layout.mRailway->mCentreLine, MetresToGu(kEmbankmentWidthM),
+                              At(LayoutElement::Railway, 0), mistakes);
     }
 }
 
@@ -975,6 +982,8 @@ std::string Describe(const LayoutMistake& mistake) {
         return std::format("{} has a centre line of fewer than two points", first);
     case Kind::CentreLineRepeatsPoint:
         return std::format("{} has a point twice in a row on its centre line", first);
+    case Kind::WaterWidthNotPositive:
+        return std::format("{} has water of a width of 0 or less", first);
     case Kind::HalfWidthNotPositive:
         return std::format("{} has a half width of 0 or less", first);
     case Kind::TooFewStoreys:
