@@ -52,7 +52,8 @@ using CityGrammar::Testing::StoppingExecutor;
 namespace {
 
 // The bytes of one triangle with points of its own: three points and three indices.
-constexpr std::uint64_t kTriangleBytes = (3 * sizeof(MeshPoint)) + (3 * sizeof(std::uint32_t));
+constexpr std::uint64_t kTriangleWithPointsBytes =
+    (3 * sizeof(MeshPoint)) + (3 * sizeof(std::uint32_t));
 
 // The Centre of the Layouts, far from the grid's origin.
 GridPoint Centre() {
@@ -199,7 +200,7 @@ TEST(PartsOfBuildings, OrdersThePartsByDistrictThenBySquareFromSouthToNorthAndWe
 
 TEST(PartsOfBuildings, FillsSeveralPartsOfASquareThatHasTooMuchInTheOrderOfTheObjects) {
     // Three of these fill a part to just 2 MB, and a fourth doesn't fit.
-    const std::size_t triangles = kMostPartBytes / 3 / kTriangleBytes;
+    const std::size_t triangles = kMostPartBytes / 3 / kTriangleWithPointsBytes;
     const Layout layout = LayoutOf(1, {0, 0, 0, 0, 0, 0, 0});
     std::vector<BuildingObject> objects;
     for (std::uint32_t i = 0; i < 7; ++i) {
@@ -215,12 +216,12 @@ TEST(PartsOfBuildings, FillsSeveralPartsOfASquareThatHasTooMuchInTheOrderOfTheOb
         EXPECT_EQ(part.mSquareNorth, 0);
         EXPECT_LE(PartBytesOf(part.mMesh), kMostPartBytes);
     }
-    EXPECT_EQ(PartBytesOf(parts[0].mMesh), 3 * triangles * kTriangleBytes);
-    EXPECT_GT(PartBytesOf(parts[0].mMesh) + (triangles * kTriangleBytes), kMostPartBytes);
+    EXPECT_EQ(PartBytesOf(parts[0].mMesh), 3 * triangles * kTriangleWithPointsBytes);
+    EXPECT_GT(PartBytesOf(parts[0].mMesh) + (triangles * kTriangleWithPointsBytes), kMostPartBytes);
 }
 
 TEST(PartsOfBuildings, MakesABuildingAbove2MbAPartByItselfAndLeavesOutOneWithoutTriangles) {
-    const std::size_t large = (kMostPartBytes / kTriangleBytes) + 1;
+    const std::size_t large = (kMostPartBytes / kTriangleWithPointsBytes) + 1;
     const Layout layout = LayoutOf(1, {0, 0, 0, 0});
     const std::vector<BuildingObject> objects = {
         ObjectOf(0, FromCentre(1.0, 1.0), 10),
