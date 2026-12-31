@@ -2,6 +2,7 @@
 
 #include "Geometry/Grid.hpp"
 #include "Growth/Directions.hpp"
+#include "Layout/Layout.hpp"
 
 #include <CityGrammar/Result.hpp>
 
@@ -82,12 +83,6 @@ inline constexpr double kLeastPartBehindSquareM = 1000.0;
 
 /// How far beyond the ends of a line the land behind it reaches, in metres, away from the Centre.
 inline constexpr double kBehindReachM = 6000.0;
-
-/// One of the two lines.
-enum class LineKind : std::uint8_t {
-    River,
-    Railway,
-};
 
 /// The question a random value of a line answers: a coordinate of
 /// Hash(seed, StreamId::RiverAndRailway, LineKind, LineRoll, ...).
@@ -204,6 +199,8 @@ struct RiverAndRailway {
     /// Where the centre lines of the river and the railway cross or touch, in order along the
     /// river; empty when they don't, or when one is missing.
     std::vector<GridPoint> mCrossings = {};
+    /// Whether they were laid out for a Borough: LinesInput::mBorough.
+    bool mBorough = false;
 };
 
 /// `points` without those that lie no farther than `toleranceM`, in metres, from the straight line
@@ -249,6 +246,16 @@ struct RiverAndRailway {
 /// is our bug. Precondition: every point of the lines and the land behind them, which reaches
 /// about 13 km from the Centre, lies within the grid limit.
 [[nodiscard]] Result<RiverAndRailway> LayRiverAndRailway(const LinesInput& input) noexcept;
+
+/// Takes `lines`, laid out by LayRiverAndRailway, over into `layout`: each line that is there, its
+/// centre line and land, and for the river its water and the width of the water rounded to the
+/// grid, and whether they lie in a Borough (RiverAndRailway::mBorough). Then it adds the Passages
+/// that FindPassages finds and `layout` hasn't yet, in the order found, at the end of the list, so
+/// that the Passages already there stay (ADR 0005). Returns false when Clipper2 fails, which on the
+/// grid is our bug: the lines are taken over then, and no Passage is added. Preconditions: a line
+/// that `layout` has already is the one of `lines`, and its streets meet FindPassages'
+/// preconditions.
+[[nodiscard]] bool TakeOverLines(Layout& layout, const RiverAndRailway& lines) noexcept;
 
 /// A part of an area that the river and the railway cut it into.
 struct PartBehind {

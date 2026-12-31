@@ -51,6 +51,7 @@ add_executable(
     unit/Export/Json.hpp
     unit/Export/ExampleMaps.hpp
     unit/Export/JsonTest.cpp
+    unit/Export/MakeMapTest.cpp
     unit/Export/MapTest.cpp
     unit/Export/SettlementGlbTest.cpp
     unit/Export/XmlTree.hpp
@@ -94,12 +95,14 @@ add_executable(
     unit/Layout/LayoutHashTest.cpp
     unit/Layout/LayoutMeasuresTest.cpp
     unit/Layout/LotsFactsTest.cpp
+    unit/Layout/PassagesTest.cpp
     unit/Layout/RoundingTest.cpp
     unit/Layout/StoreysCheckTest.cpp
     unit/Layout/StoreysTable.hpp
     unit/Layout/StreetLandTest.cpp
     unit/Layout/WhatIsHereTest.cpp
     unit/LegendTest.cpp
+    unit/LinesOnPlanTest.cpp
     unit/LogTest.cpp
     unit/Lots/LotChecks.hpp
     unit/Lots/LotsTest.cpp
@@ -173,6 +176,7 @@ add_executable(
     unit/Settlement/ExampleSettlementsTest.cpp
     unit/Settlement/HostQuestionsTest.cpp
     unit/Settlement/HostSettlements.hpp
+    unit/Settlement/MakePlanTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/Settlement/SettlementList.hpp
     unit/Settlement/SettlementListTest.cpp
@@ -242,9 +246,27 @@ city_grammar_compiler_settings(city-grammar-tests)
 # ParallelStreets and of SettlementStatistics: each of them shares Layouts that take most of their
 # time to make, so one process runs its tests. The list of 200 Settlements runs its eight checks in
 # parts, each a test of its own, so CTest spreads them over all cores.
+#
+# The tests in `timedTests` have a limit in wall-clock time, 100 ms from a stop flag to the return.
+# They run alone: most presets start all other tests at once, and then a process may wait longer
+# than that for its turn on a core, however soon the library stops.
+string(
+    JOIN
+    ":"
+    timedTests
+    MakeGlb.StopsSoonWhenATaskSetsTheFlag
+    MakeSettlement.StopsInEveryStepSoonAfterTheFlagIsSet
+    MakeSettlement.StopsSoonWhenTheFlagIsSetDuringATask
+)
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
-    TEST_FILTER "-GrowLaterPhase.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*"
+    TEST_FILTER "-GrowLaterPhase.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*:${timedTests}"
+)
+gtest_discover_tests(
+    city-grammar-tests DISCOVERY_MODE PRE_TEST
+    TEST_FILTER "${timedTests}"
+    TEST_LIST city-grammar-timed-tests
+    PROPERTIES RUN_SERIAL TRUE
 )
 add_test(NAME GrowLaterPhase COMMAND city-grammar-tests --gtest_filter=GrowLaterPhase.*)
 add_test(NAME LanesPhase COMMAND city-grammar-tests --gtest_filter=LanesPhase.*)
@@ -278,6 +300,15 @@ add_test(
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tools/check_glb.py" --self-test
 )
 
+# Checks a GLB file or the XML of a Map that the command-line tool wrote, for its tests below:
+# city-grammar-check-export <glb|xml> <file>.
+add_executable(
+    city-grammar-check-export tools/CheckExport.cpp unit/Export/GlbChecks.hpp unit/Export/Json.hpp
+        unit/Export/XmlTree.hpp
+)
+target_include_directories(city-grammar-check-export PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+city_grammar_compiler_settings(city-grammar-check-export)
+
 # The command-line tool, run as a program.
 foreach(
     case
@@ -291,7 +322,12 @@ foreach(
     generate-out-of-range
     generate-bad-phase
     generate-plan-not-written
-    generate-unknown-plan-ending
+    generate-plan-gone
+    generate-every-export
+    generate-export-mistakes
+    generate-export-over-input
+    generate-export-not-made
+    generate-no-private-names
     generate-save-open
     generate-open-mistakes
     generate-save-no-folder
@@ -299,6 +335,7 @@ foreach(
     rules-unknown
     check-accepts
     check-mistakes
+    check-export-rejects
     umlaut-paths
 )
     add_test(
@@ -306,6 +343,7 @@ foreach(
         COMMAND
             "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:city-grammar-cli> -DVERSION=${PROJECT_VERSION}
             -DCASE=${case} -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli
+            -DCHECK_EXPORT=$<TARGET_FILE:city-grammar-check-export>
             -DRULES=${PROJECT_SOURCE_DIR}/rules -DTEST_RULES=${CMAKE_CURRENT_SOURCE_DIR}/rules -P
             "${CMAKE_CURRENT_SOURCE_DIR}/cli/CheckTool.cmake"
     )

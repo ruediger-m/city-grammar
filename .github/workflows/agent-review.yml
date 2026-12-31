@@ -45,6 +45,10 @@ name: Agent — Review A Pull Request
 #   not approved. A failing verdict is for a human to read, and the merge is
 #   still a human's.
 #
+#   A run that breaks before its fixes are pushed has no verdict, whatever the
+#   agent wrote until then. The comment says so, the draft verdict goes to the
+#   log, and the PR stays a draft with the `agent:blocked` label.
+#
 # WHAT IT NEEDS
 #   secrets.CLAUDE_CODE_OAUTH_TOKEN — the agent's auth token.
 #   secrets.FACTORY_PAT — the factory's one token. Only the steps that call
@@ -256,13 +260,32 @@ jobs:
           echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
 
       - name: Post the verdict on the pull request
+        # The agent may write its verdict before its fixes are committed. The push step succeeds
+        # only when the review finished and its fixes, if any, were pushed. Without that, the
+        # verdict claims fixes that nobody can find, so it goes to the log and not on the PR.
         if: always()
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          PUSH_OUTCOME: ${{ steps.push.outcome }}
           FALLBACK: ${{ steps.push.outputs.fallback }}
           FALLBACK_URL: ${{ steps.fallback.outputs.url }}
         run: |
           set -euo pipefail
+          if [ "$PUSH_OUTCOME" != "success" ]; then
+            if [ -s /tmp/review-verdict.md ]; then
+              echo "::group::The draft verdict, which does not count"
+              cat /tmp/review-verdict.md
+              echo "::endgroup::"
+            fi
+            {
+              echo "## The review run broke"
+              echo ""
+              echo "This pull request has **no verdict**, and none of the run's fixes were pushed."
+              echo "Add \`agent:review\` again to retry. The [logs](${RUN_URL}) say what went wrong."
+            } > /tmp/review-broken.md
+            gh pr comment "$PR_NUMBER" --body-file /tmp/review-broken.md
+            exit 0
+          fi
           [ -s /tmp/review-verdict.md ] || \
             echo "The review run produced no verdict. See the logs. Re-add \`agent:review\` to retry." \
               > /tmp/review-verdict.md

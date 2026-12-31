@@ -43,7 +43,8 @@ jobs:
           .sandcastle/node_modules/.bin/tsx --version
 
       - name: Commit through the hook
-        timeout-minutes: 10
+        # The hook runs every check again: 6 to 8 minutes, and about 11 on a slow machine.
+        timeout-minutes: 20
         run: |
           git config user.name "factory-check"
           git config user.email "factory-check@users.noreply.github.com"

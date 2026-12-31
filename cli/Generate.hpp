@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Exports.hpp"
+
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -26,8 +28,8 @@ struct GenerateOptions {
     bool mBorough = false;
     /// The Rule File to use in place of the built-in one for its Era, or empty.
     std::string mRules;
-    /// The file to write the Plan to, a .png or a .svg, or empty.
-    std::string mPlan;
+    /// The files of the exports and how they are made.
+    ExportOptions mExports;
     /// The Settlement File to write the Settlement to, or empty.
     std::string mSave;
     /// The Settlement File to make the Settlement from, in place of the settings and --rules, or
@@ -36,9 +38,11 @@ struct GenerateOptions {
 };
 
 /// Makes the Settlement that `options` ask for, prints the table of its Phases, and writes its
-/// Settlement File and its Plan when asked to. Returns the exit code: 0 when it is made, and 1
-/// after a message on stderr for a mistake in the settings, in a Rule File or in the Settlement
-/// File, or a file that can't be written.
+/// Settlement File and its exports when asked to. A mistake in the options of the exports is found
+/// before the Settlement is made, and every file is made before any is written, so that one that
+/// can't be made leaves none behind. Returns the exit code: 0 when it is made, and 1 after a
+/// message on stderr for a mistake in the settings or the exports, in a Rule File or in the
+/// Settlement File, an export that can't be made, or a file that can't be written.
 [[nodiscard]] int Generate(const GenerateOptions& options);
 
 } // namespace CityGrammar::Cli
