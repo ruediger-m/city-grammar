@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <format>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -29,8 +30,6 @@
 namespace CityGrammar::Detail {
 
 namespace {
-
-constexpr double kPi = 3.141592653589793;
 
 // About 57 degrees, one radian, beyond which a side gets two points on its edge at least. Its
 // cosine and sine are constants.
@@ -186,7 +185,8 @@ public:
 
     // The radius of a circle as large as the old place, in metres.
     [[nodiscard]] double OldRadiusM() const noexcept {
-        return std::sqrt(TwiceAreaToSquareMetres(TwiceSignedArea(mMain->mOldEdge)) / kPi);
+        return std::sqrt(TwiceAreaToSquareMetres(TwiceSignedArea(mMain->mOldEdge)) /
+                         std::numbers::pi);
     }
 
     // The side `side` at the reach `reachM`, with the sides `built` built, or a part of it.

@@ -38,6 +38,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -49,8 +50,6 @@
 namespace CityGrammar::Detail {
 
 namespace {
-
-constexpr double kPi = 3.141592653589793;
 
 // How often the place where a street or an edge of land gets kShortOfOlderM off an older road is
 // halved while it is looked for.
@@ -1127,10 +1126,11 @@ Result<LaterPhaseChoice> GrowLaterPhase(Layout& layout, const ResolvedPhase& pha
     }
     const double oldSquareM = TwiceAreaToSquareMetres(TwiceSignedArea(oldEdge));
     const LaterMainStreets mainStreets = PlanMainStreets(
-        layout, {.mSeed = seed,
-                 .mPhase = phaseIndex,
-                 .mWidthM = mainStreetM,
-                 .mReachM = kPlannedReach * std::sqrt((landSquareM + oldSquareM) / kPi)});
+        layout,
+        {.mSeed = seed,
+         .mPhase = phaseIndex,
+         .mWidthM = mainStreetM,
+         .mReachM = kPlannedReach * std::sqrt((landSquareM + oldSquareM) / std::numbers::pi)});
 
     const Phase written{.mEra = phase.mEra,
                         .mRank = std::string(RankWord(phase.mRank)),
