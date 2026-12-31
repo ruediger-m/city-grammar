@@ -12,9 +12,8 @@
 
 // The Layout as data: the Phases, Districts, streets, Blocks, Lots, Footprints, open land, walls,
 // trees, footpaths, water, Corner land, river, railway and Passages of a Settlement, before
-// anything is 3D. Every generation
-// step reads and writes it, so it holds only what the glossary names. It stays private until the
-// spec decides what a host sees of a Layout.
+// anything is 3D. Every generation step reads and writes it, so it holds only what the glossary
+// names. It stays private until the spec decides what a host sees of a Layout.
 //
 // The rules every step keeps:
 // - Elements name each other by their index in their list. New ones go at the end of their list,
