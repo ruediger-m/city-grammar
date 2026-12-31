@@ -22,5 +22,6 @@ node_modules/
 # Your own CMake presets
 CMakeUserPresets.json
 
-# Built vcpkg packages, on GitHub's machines
+# Built vcpkg packages and compiled files, on GitHub's machines
 /.vcpkg-cache/
+/.ccache/
