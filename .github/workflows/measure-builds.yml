@@ -1,0 +1,54 @@
+name: Measure builds
+
+# Temporary: compares ways to build and test faster, each pair on one machine. Goes before the merge.
+on:
+  push:
+    branches: [claude/faster-builds-189437]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: measure-builds
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: ${{ matrix.what }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { what: sanitizer-debug-info, runner: ubuntu-26.04, preset: linux-sanitizers }
+          - { what: sanitizer-ccache, runner: ubuntu-26.04, preset: linux-sanitizers }
+          - { what: sanitizer-optimise, runner: ubuntu-26.04, preset: linux-sanitizers }
+          - { what: windows-build, runner: windows-2025, preset: windows-release }
+          - { what: windows-tests, runner: windows-2025, preset: windows-release }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Use the vcpkg on the machine
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+
+      - uses: actions/cache/restore@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ matrix.preset }}-
+          restore-keys: vcpkg-${{ matrix.preset }}-
+
+      - name: Measure
+        env:
+          WHAT: ${{ matrix.what }}
+          PRESET: ${{ matrix.preset }}
+        run: bash tools/measure-builds.sh "$WHAT" "$PRESET"
