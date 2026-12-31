@@ -397,11 +397,11 @@ inline constexpr std::array<FirstPhase, 3> kFirstPhases = {{
     {"planned-town-130", "planned_town", 130, CityGrammar::Rank::SmallTown},
 }};
 
-/// The built-in Rule File of the Pre-industrial Era with the values of the tests of Growth, read
-/// once; empty when it can't be read.
+/// The built-in Rule File of the Pre-industrial Era, read once; empty when it can't be read.
 inline const CityGrammar::Detail::RuleFile& PreIndustrial() {
     static const CityGrammar::Detail::RuleFile file =
-        RuleFileChecks::ReadPreIndustrialOfGrowthTests().value_or(CityGrammar::Detail::RuleFile{});
+        RuleFileChecks::ReadBuiltInOfEra("Pre-industrial")
+            .value_or(CityGrammar::Detail::RuleFile{});
     return file;
 }
 
