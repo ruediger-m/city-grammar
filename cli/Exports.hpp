@@ -57,8 +57,11 @@ struct ExportOptions {
 
 /// What the exports are made with, read from ExportOptions.
 struct Exports {
+    /// How the Plan of --svg and --png is drawn.
     PlanOptions mPlan = {};
+    /// How the Map of --map is laid out.
     MapOptions mMap = {};
+    /// How much the GLB file of --glb shows.
     GlbOptions mGlb = {};
 };
 
