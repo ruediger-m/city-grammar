@@ -51,6 +51,7 @@ using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Block;
 using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::CentreForm;
+using CityGrammar::Detail::CentreSketch;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::DrawLayout;
@@ -58,6 +59,9 @@ using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GrowFirstPhase;
 using CityGrammar::Detail::GrowthChoice;
 using CityGrammar::Detail::GuToMetres;
+using CityGrammar::Detail::kCrossingDrawings;
+using CityGrammar::Detail::kLanesCrossingReachM;
+using CityGrammar::Detail::kLanesCrossingStreets;
 using CityGrammar::Detail::kLaneWidthChange;
 using CityGrammar::Detail::kMaxBlockSquareM;
 using CityGrammar::Detail::kNarrowLaneM;
@@ -65,10 +69,12 @@ using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutMistake;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::OffsetJoin;
+using CityGrammar::Detail::Path;
 using CityGrammar::Detail::ResolvedPhase;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::SketchCentre;
 using CityGrammar::Detail::Street;
 using CityGrammar::Detail::StreetLand;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
@@ -465,6 +471,27 @@ TEST(LanesPhase, DrawsTheMainStreetsAgainWhenNoSizeOfTheFirstDrawingComesCloseTo
     // street front is a third of the one 113 Main Buildings ask for.
     const Grown grown = Grow("village", 113, 340368);
     EXPECT_NEAR(grown.mChoice.mStreetFrontM / grown.mChoice.mAskedFrontM, 1.0, kFrontShare);
+    // The case still shows what it is for: its Main Streets are those of a later drawing. A change
+    // to the generator that lets the first drawing come close fails here, not silently.
+    ASSERT_FALSE(grown.mLayout.mStreets.empty());
+    std::optional<std::size_t> drawn;
+    for (std::size_t drawing = 0; drawing < kCrossingDrawings && !drawn; ++drawing) {
+        const CentreSketch sketch =
+            SketchCentre(CentreForm::Crossing, {.mSeed = 340368,
+                                                .mFactor = grown.mChoice.mFactor,
+                                                .mCrossingStreets = kLanesCrossingStreets,
+                                                .mCrossingReachM = kLanesCrossingReachM,
+                                                .mCrossingDrawing = drawing});
+        // The Layout's Main Street runs on beyond the sketch's, so its first points tell.
+        const Path& sketched = sketch.mStreets.front().mCentreLine;
+        const Path& laidOut = grown.mLayout.mStreets.front().mCentreLine;
+        if (sketched.size() >= 3 && laidOut.size() >= 3 &&
+            std::equal(sketched.begin(), sketched.begin() + 3, laidOut.begin())) {
+            drawn = drawing;
+        }
+    }
+    ASSERT_TRUE(drawn.has_value());
+    EXPECT_GT(*drawn, 0U);
     for (const LayoutMistake& mistake : CheckLayout(grown.mLayout)) {
         ADD_FAILURE() << Describe(mistake);
     }
