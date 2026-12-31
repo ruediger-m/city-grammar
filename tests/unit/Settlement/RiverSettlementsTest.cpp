@@ -328,9 +328,9 @@ bool OnSideOfCentre(const Path& line, const GridPoint& centre, const GridPoint& 
 }
 
 // Checks that nothing of `layout` lies behind its river: no point of a street, a Block, a Lot or a
-// building on the far side of the river's centre line; that every street is joined to the others
-// through points they share; and that neither a street's land nor a Block reaches into the
-// river's land. Fails with `name`.
+// building on the far side of the river's centre line; that every street is joined to the one
+// nearest the Centre through points they share; and that neither a street's land nor a Block
+// reaches into the river's land. Fails with `name`.
 void ExpectNothingBehindTheRiver(const Layout& layout, std::string_view name) {
     ASSERT_TRUE(layout.mRiver.has_value()) << name;
     const Path& line = layout.mRiver->mCentreLine;
@@ -358,10 +358,13 @@ void ExpectNothingBehindTheRiver(const Layout& layout, std::string_view name) {
     }
     EXPECT_EQ(behind, 0U) << name << ": points behind the river";
 
-    // Joined: every street reached from the first through shared points.
+    // Joined: every street reached from the one nearest the Centre through shared points.
+    const std::optional<std::size_t> nearest =
+        CityGrammar::Detail::NearestStreet(layout.mStreets, layout.mCentre);
+    ASSERT_TRUE(nearest.has_value()) << name << ": no street";
     std::vector<std::uint8_t> joined(layout.mStreets.size(), 0);
-    std::vector<std::size_t> open{0};
-    joined[0] = 1;
+    std::vector<std::size_t> open{*nearest};
+    joined[*nearest] = 1;
     while (!open.empty()) {
         const std::size_t street = open.back();
         open.pop_back();
@@ -378,7 +381,7 @@ void ExpectNothingBehindTheRiver(const Layout& layout, std::string_view name) {
             }
         }
     }
-    EXPECT_EQ(std::ranges::count(joined, 0), 0) << name << ": streets not joined to the others";
+    EXPECT_EQ(std::ranges::count(joined, 0), 0) << name << ": streets not joined to the Centre";
 
     const std::optional<Rings> streetLand = CityGrammar::Detail::StreetLand(layout.mStreets);
     ASSERT_TRUE(streetLand.has_value());
@@ -406,8 +409,9 @@ bool RiverReachesDistrict(const Layout& layout) {
     return common.has_value() && !common->empty();
 }
 
-// A Settlement of the list of 240 for each District Kind and width, with the first seed: nothing
-// lies behind the river, every street is joined, and no street reaches into the river's land.
+// A Settlement of the list of 240 for each District Kind and width, with the second seed: nothing
+// lies behind the river, every street is joined to the Centre, and no street reaches into the
+// river's land.
 TEST(RiverSettlements, LeaveNothingBehindTheRiverAndNoStreetOnItsLand) {
     CityGrammar::ThreadPool pool(SettlementList::kManyThreads);
     std::size_t reached = 0;
