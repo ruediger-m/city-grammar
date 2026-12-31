@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <limits>
 #include <optional>
 #include <ostream>
 #include <string>
@@ -23,15 +24,22 @@ namespace CityGrammar::Bench {
 namespace {
 
 // The place of a step's name in the order in which the steps run, or past them all for a name
-// that Step doesn't know.
+// that Step doesn't know. The steps are the values of Step up to the first that ToString calls
+// "Unknown", so one added at the end counts without a change here.
 std::size_t StepOrder(std::string_view name) {
-    constexpr std::size_t kKnownSteps = static_cast<std::size_t>(Step::Encoding) + 1;
-    for (std::size_t index = 0; index < kKnownSteps; ++index) {
-        if (ToString(static_cast<Step>(index)) == name) {
+    constexpr std::size_t kValues = std::size_t{std::numeric_limits<std::uint8_t>::max()} + 1;
+    static_assert(sizeof(Step) == sizeof(std::uint8_t));
+    std::size_t index = 0;
+    for (; index < kValues; ++index) {
+        const std::string_view step = ToString(static_cast<Step>(index));
+        if (step == "Unknown") {
+            break;
+        }
+        if (step == name) {
             return index;
         }
     }
-    return kKnownSteps;
+    return index;
 }
 
 // The columns of HeadLine and LineOf: the name, in a width given after it, the mean, least, middle
