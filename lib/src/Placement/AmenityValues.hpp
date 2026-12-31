@@ -22,6 +22,12 @@ namespace CityGrammar::Detail {
 [[nodiscard]] double SettlementMainBuildingsUpTo(const Layout& layout,
                                                  std::uint32_t phase) noexcept;
 
+/// The facts for everywhere (EverywhereFacts) of Phase `phase` of `layout`: with its Rank, Region
+/// `region`, the Main Buildings it asked for and those that it and the Phases before it asked for
+/// (SettlementMainBuildingsUpTo). A Rank that is no word of the fact counts as a village.
+/// Precondition: `phase` indexes a Phase of `layout`.
+[[nodiscard]] FactValues PhaseFacts(const Layout& layout, std::uint32_t phase, Region region);
+
 /// The facts and the Evaluator that the lines of `amenities` of one District are worked out with:
 /// the facts for everywhere (EverywhereFacts) of the District's Phase, with its Rank, the Region
 /// of the settings, the Main Buildings the Phase asked for and those that it and the Phases before

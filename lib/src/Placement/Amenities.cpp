@@ -330,11 +330,7 @@ private:
         if (kinds.empty()) {
             return kinds;
         }
-        const Phase& thePhase = mLayout.mPhases[phase];
-        const FactValues facts =
-            EverywhereFacts(RankOfWord(thePhase.mRank).value_or(Rank::Village), mSettings.mRegion,
-                            static_cast<double>(thePhase.mMainBuildingsAsked),
-                            SettlementMainBuildingsUpTo(mLayout, phase));
+        const FactValues facts = PhaseFacts(mLayout, phase, mSettings.mRegion);
         double sum = 0.0;
         for (PhaseKind& kind : kinds) {
             const std::vector<double> shares = BelongsShares(*kind.mKind.mFile, facts);
