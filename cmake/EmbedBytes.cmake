@@ -1,7 +1,7 @@
-# What cmake/EmbedRuleFiles.cmake, cmake/EmbedPresets.cmake and cmake/EmbedRuleFilePrompt.cmake
-# share: they build files into the library as text, each as a list of bytes, not as a string literal. A compiler turns the line ends
-# of a string literal into its own, and Visual Studio limits how long one may be. So the text stays
-# the file's, byte for byte.
+# What the scripts cmake/Embed*.cmake share: they build files into the library as text, each as a
+# list of bytes, not as a string literal. A compiler turns the line ends of a string literal into
+# its own, and Visual Studio limits how long one may be. So the text stays the file's, byte for
+# byte.
 
 # The C++ array `name` of the bytes of the hexadecimal digits `hex`, two for each, as a definition
 # `constexpr std::array<char, size> name = {...};` and a line end.
