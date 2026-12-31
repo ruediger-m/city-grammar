@@ -427,22 +427,27 @@ streets = { technique = "grid" }
                                                          {"farms", Rank::BigCity}}));
 }
 
-TEST(Phases, TheDistrictKindIsPickedBeforeTheMarketSquareRaisesTheRank) {
+TEST(Phases, ALaterPhaseOfATownTakesItsDistrictKindsByTheRaisedRank) {
+    // The market square of `fair` raises both Ranks. The first Phase picked `fair` as a village,
+    // the later one takes only what belongs to a small town.
     const std::vector<RuleFile> files = SmallFile(R"(
 [fair]
+belongs = [ { when = "rank is village", share = 100 } ]
 streets = { technique = "grown_lanes", centre = "market" }
 [fair.amenities]
 market_square = { at_most = 1, where = "centre", area = 1400 }
 
-[farms]
-belongs = [ { when = "rank is village", share = 100 } ]
-
 [rows]
 belongs = [ { when = "not rank is village", share = 100 } ]
 )");
-    EXPECT_EQ(KindsAndRanks(Settings({PreIndustrial(100, "fair"), PreIndustrial(100)}), files),
+    const SettlementSettings settings = Settings({PreIndustrial(100), PreIndustrial(100)});
+    EXPECT_EQ(KindsAndRanks(settings, files),
               (std::vector<std::pair<std::string, Rank>>{{"fair", Rank::SmallTown},
-                                                         {"farms", Rank::SmallTown}}));
+                                                         {"rows", Rank::SmallTown}}));
+    const Result<std::vector<ResolvedPhase>> resolved = ResolvePhases(settings, files);
+    ASSERT_TRUE(resolved.has_value()) << resolved.error().mMessage;
+    EXPECT_EQ((*resolved)[0].mShares, (std::vector<double>{1.0, 0.0}));
+    EXPECT_EQ((*resolved)[1].mShares, (std::vector<double>{0.0, 1.0}));
 }
 
 TEST(Phases, ARankThatIsSetIsUsedAsItIs) {

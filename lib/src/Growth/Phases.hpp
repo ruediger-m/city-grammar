@@ -62,13 +62,14 @@ struct ResolvedPhase {
 /// Each Phase's Rank comes first: the one it sets, or big city in a Borough, except for a
 /// Pre-industrial first Phase, or else the one that the Main Buildings of this Phase and all
 /// before it give, a village up to 500, a small town up to 2,000, a middle-sized town up to 10,000
-/// and a big city above. Then its District Kind: the one it names, or one picked by the shares of
-/// `belongs` with that Rank, rolled with Hash(seed, StreamId::DistrictKind, phase index). Then the
-/// shares of its District Kinds (ResolvedPhase::mShares): 1 for the one it names, and for the first
-/// Phase 1 for the one it picked; a Phase after the first that names none takes the shares of
-/// `belongs` with its Rank (BelongsShares), scaled to 1. Then,
-/// when the first Phase's District Kind has a `market_square`, a Rank that was not set is raised to
-/// at least small town. A later Phase never changes the Rank of an earlier one (ADR 0005).
+/// and a big city above. When the first Phase's District Kind has a `market_square`, a Rank that
+/// was not set is raised to at least small town: that of the first Phase once its District Kind is
+/// picked, that of a later one before. Then its District Kind: the one it names, or one picked by
+/// the shares of `belongs` with that Rank, rolled with Hash(seed, StreamId::DistrictKind, phase
+/// index). Then the shares of its District Kinds (ResolvedPhase::mShares): 1 for the one it names,
+/// and for the first Phase 1 for the one it picked; a Phase after the first that names none takes
+/// the shares of `belongs` with that same Rank (BelongsShares), scaled to 1. A later Phase never
+/// changes the Rank of an earlier one (ADR 0005).
 ///
 /// Every mistake in the settings is an ErrorCode::OutOfRange, with a sentence and the key path of
 /// the setting, such as "phases[1].main_buildings": Main Buildings outside 20 to 10,000 in total,

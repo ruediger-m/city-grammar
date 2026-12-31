@@ -247,10 +247,12 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
                 PhaseKey(phase, "era"));
         }
 
-        // The order is the simplest reading: the Rank from the setting, the Borough rule or the
-        // Main Buildings first, then the District Kind, then the market square raises a Rank that
-        // was not set. The Rank counts this Phase and those before it, never later ones
-        // (ADR 0005).
+        // The order: the Rank from the setting, the Borough rule or the Main Buildings first, then
+        // the District Kind. A Settlement that began as a town raises a Rank that was not set: that
+        // of the first Phase after its District Kind is picked, since the market square of that
+        // kind is what makes it a town, and that of a later one before, so that its District Kinds
+        // are those of the Rank it ends with. The Rank counts this Phase and those before it, never
+        // later ones (ADR 0005).
         Rank rank = RankOfMainBuildings(mainBuildingsSoFar);
         const bool rankSet = asked.mRank.has_value();
         if (rankSet) {
@@ -258,6 +260,12 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
         } else if (settings.mBorough && !(phase == 0 && asked.mEra == kPreIndustrial)) {
             rank = Rank::BigCity;
         }
+        const auto raiseRankOfATown = [&] {
+            if (beganAsTown && !rankSet) {
+                rank = std::max(rank, Rank::SmallTown);
+            }
+        };
+        raiseRankOfATown();
 
         std::size_t kind = 0;
         if (asked.mDistrictKind.has_value()) {
@@ -284,6 +292,7 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
                 return Unexpected(std::move(checked).error());
             }
             beganAsTown = HasMarketSquare(districtKind);
+            raiseRankOfATown();
         } else if (const std::string_view technique = FirstPhaseTechnique(districtKind);
                    !technique.empty()) {
             // Later Phases are checked, but making them is not part of this work (simplest
@@ -294,11 +303,6 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
                            PhaseKey(phase, "district_kind"));
         }
 
-        if (beganAsTown && !rankSet) {
-            rank = std::max(rank, Rank::SmallTown);
-        }
-        // The shares are those of the Rank as it ends, after the market square raised it (simplest
-        // reading).
         std::vector<double> shares(file->mDistrictKinds.size(), 0.0);
         if (phase == 0 || asked.mDistrictKind.has_value()) {
             shares[kind] = 1.0;
