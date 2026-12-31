@@ -69,9 +69,10 @@ std::string_view ToString(Step step) noexcept {
     return "Unknown";
 }
 
-Plan MakePlan(const Settlement& settlement, LogSink* logSink) noexcept {
-    return Detail::DrawLayout(Detail::LayoutOf(settlement), logSink,
-                              {.mStyle = Detail::PlanStyle::Coloured, .mScaleBar = true});
+Plan MakePlan(const Settlement& settlement, const PlanOptions& options, LogSink* logSink) noexcept {
+    CITY_GRAMMAR_ASSERT(Detail::IsPlanStyle(options.mStyle),
+                        "the style is one of the values of PlanStyle");
+    return Detail::DrawLayout(Detail::LayoutOf(settlement), logSink, options);
 }
 
 namespace Detail {

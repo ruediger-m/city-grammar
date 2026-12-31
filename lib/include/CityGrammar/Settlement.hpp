@@ -159,23 +159,25 @@ private:
 /// that names each Amenity that is due but found no room, or no room for its building.
 ///
 /// Returns ErrorCode::RuleFileInvalid for the first mistake in a Rule File, with its line, column
-/// and key path as ReadRuleFile gives them, and a message that names the Rule File by its place in
-/// `ruleFiles`, counted from 0. Returns ErrorCode::OutOfRange for a mistake in the settings, with
-/// its key path, such as "phases[0].main_buildings"; for settings with more than one Phase, since
-/// only one Phase can be made yet; and for a mistake that a step finds in the values of a Rule
-/// File, such as a District Kind without `main_buildings_per_100_m`. Returns ErrorCode::Stopped
-/// when it was stopped. Preconditions: it isn't called from inside a task of `executor`, and the
-/// texts of `ruleFiles` stay valid until it returns.
+/// and key path as ReadRuleFile gives them, and the Rule File's place in `ruleFiles` as
+/// Error::mRuleFile. Its message doesn't name the Rule File. Returns ErrorCode::OutOfRange for a
+/// mistake in the settings, with its key path, such as "phases[0].main_buildings"; for settings
+/// with more than one Phase, since only one Phase can be made yet; and for a mistake that a step
+/// finds in the values of a Rule File, such as a District Kind without `main_buildings_per_100_m`.
+/// Returns ErrorCode::Stopped when it was stopped. Preconditions: it isn't called from inside a
+/// task of `executor`, and the texts of `ruleFiles` stay valid until it returns.
 [[nodiscard]] Result<Settlement> MakeSettlement(const SettlementSettings& settings,
                                                 std::span<const std::string_view> ruleFiles,
                                                 Executor* executor, LogSink* logSink,
                                                 ProgressRef progress = {},
                                                 const std::atomic<bool>* stop = nullptr) noexcept;
 
-/// The Plan of `settlement` in its coloured style, with a scale bar below it. When the land of the
-/// streets can't be worked out, which is our bug, it logs an error under `LogSource::Plan` to
-/// `logSink`, if there is one, and leaves that land out. Precondition: `settlement` was not moved
-/// from.
-[[nodiscard]] Plan MakePlan(const Settlement& settlement, LogSink* logSink = nullptr) noexcept;
+/// The Plan of `settlement` in the style of `options`, with a scale bar below it when they ask
+/// for one. Without options it is the coloured Plan with a scale bar. When the land of the streets
+/// can't be worked out, which is our bug, it logs an error under `LogSource::Plan` to `logSink`,
+/// if there is one, and leaves that land out. Preconditions: `settlement` was not moved from, and
+/// the style is one of the values of PlanStyle.
+[[nodiscard]] Plan MakePlan(const Settlement& settlement, const PlanOptions& options = {},
+                            LogSink* logSink = nullptr) noexcept;
 
 } // namespace CityGrammar

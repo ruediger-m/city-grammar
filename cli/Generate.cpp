@@ -1,12 +1,12 @@
 #include "Generate.hpp"
 
+#include "Exports.hpp"
 #include "Files.hpp"
 #include "Messages.hpp"
 #include "Words.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Log.hpp>
-#include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/RuleFiles.hpp>
 #include <CityGrammar/Settlement.hpp>
@@ -44,9 +44,6 @@ std::string RankWordList() {
 }
 
 namespace {
-
-/// What the Plan is written as, from the ending of its file name.
-enum class PlanFormat : std::uint8_t { Png, Svg };
 
 /// The word's Rank, or none when it isn't one of the words of the fact `rank`.
 std::optional<CityGrammar::Rank> RankOfWord(std::string_view word) {
@@ -142,34 +139,6 @@ Result<CityGrammar::SettlementSettings> ReadSettings(const GenerateOptions& opti
     return settings;
 }
 
-/// The format that the ending of the Plan's file name asks for, in any case.
-Result<PlanFormat> PlanFormatOf(std::string_view path) {
-    const std::u8string extension = PathOf(path).extension().u8string();
-    const std::string ending = InSmallLetters(
-        std::string_view(reinterpret_cast<const char*>(extension.data()), extension.size()));
-    if (ending == ".png") {
-        return PlanFormat::Png;
-    }
-    if (ending == ".svg") {
-        return PlanFormat::Svg;
-    }
-    return SettingsMistake(std::format("--plan \"{}\": the Plan is written as .png or .svg, so the "
-                                       "file name has to end in one of them.",
-                                       path));
-}
-
-/// The bytes of the Plan of `settlement` as a file of `format`.
-Result<std::vector<std::uint8_t>> EncodePlan(const CityGrammar::Settlement& settlement,
-                                             PlanFormat format, CityGrammar::Executor& executor,
-                                             CityGrammar::LogSink& logSink) {
-    const CityGrammar::Plan plan = CityGrammar::MakePlan(settlement, &logSink);
-    if (format == PlanFormat::Svg) {
-        return CityGrammar::EncodeSvg(plan, CityGrammar::kDefaultPlanSidePx);
-    }
-    return CityGrammar::EncodePng(
-        CityGrammar::RasterisePlan(plan, CityGrammar::kDefaultPlanSidePx, &executor, &logSink));
-}
-
 /// The number of characters that a terminal shows for UTF-8 `text`, such as "Gründerzeit": every
 /// byte that doesn't continue a character.
 std::size_t ShownWidth(std::string_view text) {
@@ -260,25 +229,6 @@ Result<Source> ReadSource(const GenerateOptions& options) {
     return source;
 }
 
-/// The place in the list of Rule Files that MakeSettlement names a Rule File with a mistake by, at
-/// the start of `message`, such as "Rule File 0: ", taken out of it. None, and `message` stays as
-/// it is, when it starts otherwise.
-std::optional<std::size_t> TakePlaceOfRuleFile(std::string& message) {
-    constexpr std::string_view kStart = "Rule File ";
-    if (!message.starts_with(kStart)) {
-        return std::nullopt;
-    }
-    std::size_t place = 0;
-    const char* const first = message.data() + kStart.size();
-    const char* const last = message.data() + message.size();
-    const auto [end, error] = std::from_chars(first, last, place);
-    if (error != std::errc{} || std::string_view(end, last).substr(0, 2) != ": ") {
-        return std::nullopt;
-    }
-    message.erase(0, static_cast<std::size_t>(end - message.data()) + 2);
-    return place;
-}
-
 /// Prints `error` on stderr, with the file, line and column it is at, or its key path, and
 /// returns the exit code 1. A mistake in a Rule File or a Settlement File names the file by the
 /// path that `options` give it, and one in a Rule File of the Settlement File names its Era.
@@ -291,24 +241,23 @@ int PrintGenerateError(const Error& error, const GenerateOptions& options,
     if (error.mCode != ErrorCode::RuleFileInvalid) {
         return PrintError(error);
     }
-    Error named = error;
-    const std::optional<std::size_t> place = TakePlaceOfRuleFile(named.mMessage);
-    if (!place) {
+    if (!error.mRuleFile) {
         // CheckRuleFile's mistake in the --rules file, which --save checks first.
         return PrintError(error, PlaceInFile(options.mRules, error));
     }
-    if (*place >= ruleFiles.size()) {
-        // A built-in Rule File, which only a bug can give a mistake: it keeps its name.
-        return PrintError(error);
+    const std::uint32_t place = *error.mRuleFile;
+    if (place >= ruleFiles.size()) {
+        // A built-in Rule File, which only a bug can give a mistake: it is named by its place.
+        return PrintError(error, std::format("{}Rule File {}: ", KeyPathOf(error), place));
     }
     if (options.mOpen.empty()) {
-        return PrintError(named, PlaceInFile(options.mRules, named));
+        return PrintError(error, PlaceInFile(options.mRules, error));
     }
     const std::string where = std::format(
         "{}: the Rule File of the Era \"{}\" in it, at line {}, column {}, counted "
         "within that Rule File: {}",
-        options.mOpen, ruleFiles[*place].mEra, named.mLine, named.mColumn, KeyPathOf(named));
-    return PrintError(named, where);
+        options.mOpen, ruleFiles[place].mEra, error.mLine, error.mColumn, KeyPathOf(error));
+    return PrintError(error, where);
 }
 
 } // namespace
@@ -318,14 +267,12 @@ int Generate(const GenerateOptions& options) {
     const auto fail = [&](const Error& error) {
         return PrintGenerateError(error, options, ruleFiles);
     };
-    std::optional<PlanFormat> planFormat;
-    if (!options.mPlan.empty()) {
-        // Before the work, so that a wrong ending doesn't cost a Settlement.
-        const Result<PlanFormat> format = PlanFormatOf(options.mPlan);
-        if (!format) {
-            return fail(format.error());
-        }
-        planFormat = *format;
+    // Before the work, so that a mistake in them doesn't cost a Settlement.
+    const Result<Exports> exports =
+        ReadExports(options.mExports,
+                    {.mSave = options.mSave, .mOpen = options.mOpen, .mRules = options.mRules});
+    if (!exports) {
+        return fail(exports.error());
     }
     Result<Source> source = ReadSource(options);
     if (!source) {
@@ -349,28 +296,29 @@ int Generate(const GenerateOptions& options) {
         return fail(settlement.error());
     }
     std::cout << PhaseTable(settlement->Phases()) << std::flush;
+    // Every file is made before any is written, so that one that can't be made leaves none behind.
+    std::string settlementFile;
     if (!options.mSave.empty()) {
-        const Result<std::string> text = WriteSettlementFile(
+        Result<std::string> text = WriteSettlementFile(
             SettlementFile{.mSettings = source->mSettings, .mRuleFiles = ruleFiles});
         if (!text) {
             return fail(text.error());
         }
-        if (const Result<void> written = WriteFile(options.mSave, "--save", text.value());
+        settlementFile = std::move(text).value();
+    }
+    const Result<std::vector<MadeExport>> made =
+        MakeExports(options.mExports, *exports, settlement.value(), pool, logSink);
+    if (!made) {
+        return fail(made.error());
+    }
+    if (!options.mSave.empty()) {
+        if (const Result<void> written = WriteFile(options.mSave, "--save", settlementFile);
             !written) {
             return fail(written.error());
         }
     }
-    if (planFormat) {
-        const Result<std::vector<std::uint8_t>> bytes =
-            EncodePlan(settlement.value(), *planFormat, pool, logSink);
-        if (!bytes) {
-            return fail(bytes.error());
-        }
-        // The bytes of a PNG, written as they are.
-        const std::string_view plan(reinterpret_cast<const char*>(bytes->data()), bytes->size());
-        if (const Result<void> written = WriteFile(options.mPlan, "--plan", plan); !written) {
-            return fail(written.error());
-        }
+    if (const Result<void> written = WriteExports(*made); !written) {
+        return fail(written.error());
     }
     return EXIT_SUCCESS;
 }

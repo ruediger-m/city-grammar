@@ -424,4 +424,10 @@ struct KeysOrWords {
 /// ErrorCode::RuleFileInvalid for the first mistake, as the top of this file says.
 [[nodiscard]] Result<RuleFile> ReadRuleFile(std::string_view text) noexcept;
 
+/// Reads the texts of the Rule Files that a host passed in, in their order. Returns the mistake of
+/// the first text that has one, as ReadRuleFile does, with the text's place in `texts` as
+/// Error::mRuleFile.
+[[nodiscard]] Result<std::vector<RuleFile>>
+ReadRuleFiles(std::span<const std::string_view> texts) noexcept;
+
 } // namespace CityGrammar::Detail
