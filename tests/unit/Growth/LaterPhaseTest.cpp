@@ -317,7 +317,9 @@ TEST(PhaseOutline, SaysSoWhenNoSizeGivesTheLandAskedFor) {
     EXPECT_EQ(tooMuch.error().mCode, CityGrammar::ErrorCode::OutOfRange);
     EXPECT_NE(tooMuch.error().mMessage.find("No size"), std::string::npos);
     // A part of a side whose land jumps past the 2 ha asked for: the search ends at more than
-    // kLandWithin over it, which is no size that gives it.
+    // kLandWithin over it, which is no size that gives it. Of the seeds below 60, only 30 shows it.
+    // If a change to the generator ends that, the expectations fail and another seed has to be
+    // found.
     const std::optional<Layout> village = LaterPhases::Grow(LaterPhases::kFirstPhases[0], 30);
     ASSERT_TRUE(village.has_value());
     const LaterPhases::Later jumps =
