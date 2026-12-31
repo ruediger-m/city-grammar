@@ -19,7 +19,6 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -191,17 +190,29 @@ void Measure(benchmark::State& state, const MakeFunction& make, std::optional<Fi
     }
 }
 
-// The settings of every measurement that its registration shares with the others.
-void Register(const std::string& name, const std::function<void(benchmark::State&)>& run) {
-    // Neither manual nor real time, whose names would end in `/manual_time` or `/real_time`.
-    // Google Benchmark's real time is the wall-clock time anyway.
-    benchmark::RegisterBenchmark(name, run)->Unit(benchmark::kMillisecond);
-}
-
 struct Threads {
     std::string_view mName;
     Executor* mExecutor;
 };
+
+// Registers the measurement `what` of `settlement` on each of `threadsOfEach`, named as
+// RegisterMeasurements says: `run(state, executor, first)` runs it with the executor of its
+// threads, for Measure.
+template <class RunFunction>
+void RegisterOnEach(std::string_view what, const BenchSettlement& settlement,
+                    std::span<const Threads> threadsOfEach, const RunFunction& run) {
+    for (const Threads& threads : threadsOfEach) {
+        auto first = std::make_shared<std::optional<FirstRun>>();
+        const std::string name = std::string(what) + "/" + std::string(settlement.mName) + "/" +
+                                 std::string(threads.mName);
+        // Neither manual nor real time, whose names would end in `/manual_time` or `/real_time`.
+        // Google Benchmark's real time is the wall-clock time anyway.
+        benchmark::RegisterBenchmark(name, [run, executor = threads.mExecutor,
+                                            first](benchmark::State& state) {
+            run(state, executor, *first);
+        })->Unit(benchmark::kMillisecond);
+    }
+}
 
 // The measurements that start from a Settlement that is made: `make(made, seedIndex, executor,
 // progress)` makes the thing.
@@ -209,25 +220,22 @@ template <class MakeFunction>
 void RegisterExport(std::string_view what, const BenchSettlement& settlement,
                     std::span<const Threads> threadsOfEach,
                     const std::shared_ptr<MadeSettlements>& made, const MakeFunction& make) {
-    for (const Threads& threads : threadsOfEach) {
-        auto first = std::make_shared<std::optional<FirstRun>>();
-        Register(std::string(what) + "/" + std::string(settlement.mName) + "/" +
-                     std::string(threads.mName),
-                 [&settlement, threads, made, make, first](benchmark::State& state) {
-                     const Result<const Made*> from = made->Of(settlement);
-                     if (!from) {
-                         state.SkipWithError(from.error().mMessage);
-                         return;
-                     }
-                     const Made& start = *from.value();
-                     Measure(
-                         state,
-                         [&](std::size_t index, ProgressRef progress) {
-                             return make(start, index, threads.mExecutor, progress);
-                         },
-                         *first);
-                 });
-    }
+    RegisterOnEach(what, settlement, threadsOfEach,
+                   [&settlement, made, make](benchmark::State& state, Executor* executor,
+                                             std::optional<FirstRun>& first) {
+                       const Result<const Made*> from = made->Of(settlement);
+                       if (!from) {
+                           state.SkipWithError(from.error().mMessage);
+                           return;
+                       }
+                       const Made& start = *from.value();
+                       Measure(
+                           state,
+                           [&](std::size_t index, ProgressRef progress) {
+                               return make(start, index, executor, progress);
+                           },
+                           first);
+                   });
 }
 
 } // namespace
@@ -239,19 +247,16 @@ void RegisterMeasurements(Executor& allThreads) {
     const auto made = std::make_shared<MadeSettlements>(allThreads);
 
     for (const BenchSettlement& settlement : kSettlements) {
-        for (const Threads& threads : bothThreads) {
-            auto first = std::make_shared<std::optional<FirstRun>>();
-            Register(
-                "settlement/" + std::string(settlement.mName) + "/" + std::string(threads.mName),
-                [&settlement, threads, first](benchmark::State& state) {
-                    Measure(
-                        state,
-                        [&](std::size_t index, ProgressRef progress) {
-                            return Make(settlement, kSeeds.at(index), threads.mExecutor, progress);
-                        },
-                        *first);
-                });
-        }
+        RegisterOnEach("settlement", settlement, bothThreads,
+                       [&settlement](benchmark::State& state, Executor* executor,
+                                     std::optional<FirstRun>& first) {
+                           Measure(
+                               state,
+                               [&](std::size_t index, ProgressRef progress) {
+                                   return Make(settlement, kSeeds.at(index), executor, progress);
+                               },
+                               first);
+                       });
         RegisterExport("plan", settlement, oneThread, made,
                        [](const Made& start, std::size_t index, Executor* /*executor*/,
                           ProgressRef /*progress*/) {
