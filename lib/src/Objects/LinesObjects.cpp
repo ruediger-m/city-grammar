@@ -385,15 +385,6 @@ void AddRiverLand(const Layout& layout, const River& river, const Given& given, 
     land.mQuay = combine.Pieces(BooleanOperation::Difference, bank.mQuay, taken);
 }
 
-// The rings of `pieces`, one piece after another.
-Rings Flattened(std::span<const Rings> pieces) {
-    Rings rings;
-    for (const Rings& piece : pieces) {
-        rings.insert(rings.end(), piece.begin(), piece.end());
-    }
-    return rings;
-}
-
 // The gaps in an embankment whose land is `visible`: where `streets` pass under it and where it
 // crosses the cut, joined where less than kLeastBetweenGapsM would be left between two of them.
 Rings GapsOf(const Rings& streets, const Rings& visible, const Rings& cut, Combiner& combine) {

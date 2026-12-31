@@ -41,4 +41,12 @@ std::optional<std::vector<Rings>> PiecesOf(BooleanOperation operation,
     return pieces;
 }
 
+Rings Flattened(std::span<const Rings> pieces) {
+    Rings rings;
+    for (const Rings& piece : pieces) {
+        rings.insert(rings.end(), piece.begin(), piece.end());
+    }
+    return rings;
+}
+
 } // namespace CityGrammar::Detail

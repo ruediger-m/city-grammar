@@ -26,4 +26,7 @@ inline constexpr double kLeastPieceWidthM = 0.01;
                                                          std::span<const Ring> subjects,
                                                          std::span<const Ring> clips) noexcept;
 
+/// The rings of `pieces`, one piece after another.
+[[nodiscard]] Rings Flattened(std::span<const Rings> pieces);
+
 } // namespace CityGrammar::Detail

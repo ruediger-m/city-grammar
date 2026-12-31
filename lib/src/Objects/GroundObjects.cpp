@@ -388,12 +388,8 @@ LinesObjects LinesOf(const Layout& layout, std::span<const Rings> streets, const
     if (!layout.mRiver.has_value() && !layout.mRailway.has_value()) {
         return {};
     }
-    Rings streetLand;
-    for (const Rings& piece : streets) {
-        streetLand.insert(streetLand.end(), piece.begin(), piece.end());
-    }
     std::optional<LinesObjects> lines =
-        MakeLinesObjects(layout, streetLand, fields, executor, stop);
+        MakeLinesObjects(layout, Flattened(streets), fields, executor, stop);
     if (!lines.has_value()) {
         Log(logSink, LogLevel::Error, LogSource::Settlement,
             "The land of the river and the railway could not be worked out, so the ground leaves "
@@ -415,9 +411,7 @@ Rings NotDistrictLand(const LinesObjects& lines) {
     Rings land = lines.mCut;
     for (const std::vector<Rings>* pieces :
          {&lines.mGreenBank, &lines.mQuay, &lines.mRailwayLand}) {
-        for (const Rings& piece : *pieces) {
-            land.insert(land.end(), piece.begin(), piece.end());
-        }
+        std::ranges::move(Flattened(*pieces), std::back_inserter(land));
     }
     return land;
 }
