@@ -97,7 +97,8 @@ public:
                                         phases.value().size()),
                 .mKeyPath = "phases"});
         }
-        if (Result<void> lines = Detail::CheckLinesToMake(settings); !lines.has_value()) {
+        if (Result<void> lines = Detail::CheckLinesToMake(settings, phases.value());
+            !lines.has_value()) {
             return Unexpected(std::move(lines).error());
         }
         const Detail::ResolvedPhase& phase = phases.value().front();
@@ -142,7 +143,8 @@ private:
         std::vector<Detail::PointM> greenMiddle;
         Result<void> step = Run(Step::Growth, [&]() -> Result<void> {
             Result<Detail::GrowthChoice> grown =
-                Detail::GrowFirstPhase(layout, phase, file, seed, mLogSink, mStop);
+                Detail::GrowFirstPhase(layout, phase, file, seed, mLogSink, mStop,
+                                       {.mRiver = settings.mRiver, .mBorough = settings.mBorough});
             if (!grown.has_value()) {
                 return Unexpected(grown.error());
             }

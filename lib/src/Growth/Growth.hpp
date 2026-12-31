@@ -8,6 +8,7 @@
 
 #include <CityGrammar/Log.hpp>
 #include <CityGrammar/Result.hpp>
+#include <CityGrammar/SettlementSettings.hpp>
 
 #include <atomic>
 #include <cstddef>
@@ -56,6 +57,26 @@ inline constexpr double kGreenFrontShare = 0.6;
 /// churchyard, in metres.
 inline constexpr double kChurchyardInGreenM = 2.0;
 inline constexpr double kPondInGreenM = 3.0;
+
+/// How many times at most Growth lays out a first Phase beside the river, each time asking for as
+/// much more street front as the river took the time before.
+inline constexpr std::size_t kRiverRounds = 4;
+
+/// Growth beside the river stops after a round whose street front left lies within this share of
+/// the one asked for: a tolerance that picks between Layouts that are all right (ADR 0009).
+inline constexpr double kRiverFrontWithin = 0.02;
+
+/// How far the river's land keeps from the land of the Amenities at the Centre, in metres: room for
+/// the streets round them.
+inline constexpr double kRiverClearOfAmenitiesM = 20.0;
+
+/// The river of a first Phase, and whether the Settlement is a Borough.
+struct FirstPhaseLines {
+    /// The river, if there is one.
+    std::optional<RiverSettings> mRiver = std::nullopt;
+    /// Whether the Settlement is a Borough.
+    bool mBorough = false;
+};
 
 /// What GrowFirstPhase chose.
 struct GrowthChoice {
@@ -125,6 +146,21 @@ struct GrowthChoice {
 ///   `main_street` and `lane` of `streets`, without a `centre`. The market square is a Block of the
 ///   Amenity `market_square`, as large as the `area` of the `market_square` at the Centre, and the
 ///   churchyard one of the Amenity `church`, as large as its `area`, each up to 0.2 %.
+/// - With a river (`lines`): the river is laid out by LayRiverAndRailway, from the seed, the river
+///   of `lines`, the Borough, the District's outline, the directions of the Main Streets, and the
+///   land of the green, the market square and the churchyard grown by kRiverClearOfAmenitiesM as
+///   the land to keep out of. CutAtRiver takes from the District and the streets what the river
+///   takes and what lies behind it. The size is then found in up to kRiverRounds rounds: each
+///   lays out the Phase as above for a street front, the first for the one asked for, each later
+///   one for that of the round before times the street front asked for over the one left
+///   (mStreetFrontM less the share of the street front of the District's land that the river
+///   took, DistrictFrontM), and the round whose street front left
+///   comes closest is taken, the first when two are as close. The rounds end early when the river
+///   takes nothing, when the street front left lies within kRiverFrontWithin of the one asked for,
+///   when a round gives the same size factor and street front as the one before, or would ask for
+///   the same street front again, when a later round finds no size, and when `stop` is set. The
+///   river goes into the Layout with TakeOverLines. When it had to move outwards, an Info line
+///   under `LogSource::Settlement` says how far, and how far from the Centre it now lies.
 ///
 /// Returns what it chose, or ErrorCode::OutOfRange, and changes nothing: when the District Kind
 /// lacks `main_buildings_per_100_m`, or its `streets` lack `centre` or `main_street`; when `centre`
@@ -139,13 +175,15 @@ struct GrowthChoice {
 /// `rows`, `row_distance`, `cross_streets` or `lane`, or `rows` gives no whole number from 2 to
 /// 12, the other three no number above 0 up to 2048 m, or `row_distance` one of at most half of
 /// `main_street` and `lane` together; when there is no `market_square` at the Centre with an
-/// `area` above 0; and when GrowParallelStreets finds no size. When Clipper2 fails, which on the
-/// grid is our bug, it logs an error under `LogSource::Settlement` to `logSink`, if there is one,
-/// and returns ErrorCode::OutOfRange. Preconditions: `layout` has no Phase yet, and `phase` was
-/// resolved with `file` as its Rule File.
+/// `area` above 0; and when GrowParallelStreets finds no size. With a river also: the mistakes
+/// of LayRiverAndRailway, and when the river leaves no land or no street on the Centre's side.
+/// When Clipper2 fails, which on the grid is our bug, it logs an error under
+/// `LogSource::Settlement` to `logSink`, if there is one, and returns ErrorCode::OutOfRange.
+/// Preconditions: `layout` has no Phase yet, and `phase` was resolved with `file` as its Rule File.
 [[nodiscard]] Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
                                                   const RuleFile& file, std::uint64_t seed,
                                                   LogSink* logSink = nullptr,
-                                                  const std::atomic<bool>* stop = nullptr) noexcept;
+                                                  const std::atomic<bool>* stop = nullptr,
+                                                  const FirstPhaseLines& lines = {}) noexcept;
 
 } // namespace CityGrammar::Detail
