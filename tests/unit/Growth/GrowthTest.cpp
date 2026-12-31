@@ -60,6 +60,7 @@ using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GrowFirstPhase;
 using CityGrammar::Detail::GrowthChoice;
 using CityGrammar::Detail::GuToMetres;
+using CityGrammar::Detail::kLargestSize;
 using CityGrammar::Detail::kMaxBlockSquareM;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutMistake;
@@ -388,6 +389,26 @@ TEST(Growth, LeadsSideRoadsFromTheGreenOnlyWhenItsTwoRoadsLeaveBlocksTooLarge) {
     }
     // At 45, the two roads at the ends would leave Blocks over 5 ha beside the green in most.
     EXPECT_GT(withSideRoads, kSeeds / 2);
+}
+
+TEST(Growth, LeadsSideRoadsFromTheRoadOnlyBeyondTheLargestSizeOfTheOtherForms) {
+    std::size_t roads = 0;
+    std::size_t withSideRoads = 0;
+    ForEachGrown([&](const Grown& grown, std::int64_t) {
+        if (grown.mChoice.mForm != CentreForm::Road) {
+            return;
+        }
+        ++roads;
+        const std::size_t streets = grown.mLayout.mStreets.size();
+        EXPECT_TRUE(streets == 2 || streets == 4) << streets;
+        if (streets == 4) {
+            ++withSideRoads;
+            EXPECT_GT(grown.mChoice.mFactor, kLargestSize);
+        }
+    });
+    std::printf("%zu of %zu roads have side roads.\n", withSideRoads, roads);
+    EXPECT_GT(withSideRoads, 0U);
+    EXPECT_LT(withSideRoads, roads);
 }
 
 TEST(Growth, MakesAChurchyardOfAbout1350SquareMetres) {
