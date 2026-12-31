@@ -161,6 +161,31 @@ TEST(Blocks, LeaveOutTheLandThatBlocksOfTheDistrictAlreadyTake) {
     EXPECT_EQ(std::vector<Rings>(blocks.begin() + 2, blocks.end()), expected);
 }
 
+TEST(Blocks, AGreenThatFillsTheCornerBetweenTwoStreetsGetsNoBlockOnTopOfIt) {
+    // The green of a later Phase, taken from one of #306 with only the two streets beside it: it
+    // fills the corner between them to within rounding, so its points are grid units. The union of
+    // the streets' land and the green held the two as rings of their own that touch along both
+    // sides, and Clipper2 left the green in the difference with them: a Block on top of it.
+    const std::vector<Street> streets = {
+        {.mCentreLine = {{25770, -420454}, {62347, -559800}}, .mHalfWidthGu = MetresToGu(12.0)},
+        {.mCentreLine = {{17054, -405624}, {-16250, -540375}}, .mHalfWidthGu = MetresToGu(7.5)}};
+    Rings green = {{{48761, -556442}, {17307, -436610}, {-8793, -542217}}};
+    CityGrammar::Detail::MakeCanonicalArea(green);
+    Layout layout =
+        OneDistrict({{{62347, -559800}, {430080, -286720}, {-222464, -489408}}}, streets);
+    layout.mBlocks.push_back({.mDistrict = 0, .mArea = green, .mAmenity = AmenityKind::Green});
+    AddBlocks(layout, 0);
+    // The green, and a Block on the far side of each street.
+    ASSERT_EQ(layout.mBlocks.size(), 3U);
+    EXPECT_EQ(layout.mBlocks[0].mArea, green);
+    for (std::size_t i = 1; i < layout.mBlocks.size(); ++i) {
+        const std::optional<Rings> common =
+            Boolean(BooleanOperation::Intersection, green, layout.mBlocks[i].mArea);
+        ASSERT_TRUE(common.has_value());
+        EXPECT_LT(TwiceAreaToSquareMetres(TwiceSignedArea(*common)), 1.0);
+    }
+}
+
 TEST(Blocks, AHairBetweenAStreetAndAnAmenityJoinsNoBlocks) {
     // The churchyard reaches from the street to the edge of the District and parts the land north
     // of the street. Rounding moved the points of its south side a grid unit, as where Growth cuts

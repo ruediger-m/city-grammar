@@ -280,6 +280,9 @@ TEST(CompleteRuleFile, FindsEachKindOfMistake) {
          "small_apartment_building", 0, "housing.lots.small_apartment_building",
          "`small_apartment_building` goes together with `semi_detached`, which the `lots` of "
          "`housing` lack"},
+        {Replaced(fifties, "depth = 32\n", "depth = 32\nleast_depth = 15.5\n"), "least_depth", 0,
+         "housing.lots.least_depth",
+         "`least_depth` goes together with `semi_detached`, which the `lots` of `housing` lack"},
         {Replaced(fifties, "depth = 32\n",
                   "depth = 32\nsemi_detached = 10\nsemi_detached_share = 22\nrun = 4\n"),
          "run = 4", 0, "housing.lots.run",
@@ -427,7 +430,8 @@ std::vector<TechniqueCase> TechniqueCases() {
          {"width", "depth", "leftover"}},
         {TechniqueTable::Lots,
          "technique = \"strips\"\nwidth = 18\ndepth = 28\nvary = 13\nsemi_detached = 10\n"
-         "semi_detached_share = 22\nsmall_apartment_building = 27\nshort_side_depth = 0\n"
+         "semi_detached_share = 22\nsmall_apartment_building = 27\nleast_depth = 15.5\n"
+         "short_side_depth = 0\n"
          "leftover = \"join\"\n",
          {"width", "depth", "leftover"}},
         {TechniqueTable::Lots, "technique = \"whole_block\"\n", {}},

@@ -135,8 +135,8 @@ constexpr std::array<TechniqueKey, 5> kNearestFront = {{
 // Lots/Lots.cpp, ReadLotsValues, with `run` from 1. A `short_side_depth` of 0 means that short
 // sides get no Lots. With `semi_detached`, a side is cut by draws, for the village edge: that needs
 // the share of the pairs too, has no runs and no corner Lots, and only it has small apartment
-// buildings.
-constexpr std::array<TechniqueKey, 10> kStrips = {{
+// buildings and a least depth.
+constexpr std::array<TechniqueKey, 11> kStrips = {{
     Length("width", kNeeded),
     Length("depth", kNeeded),
     NotWith(Length("corner_width", kOptional), "semi_detached"),
@@ -146,6 +146,7 @@ constexpr std::array<TechniqueKey, 10> kStrips = {{
     With(Length("semi_detached", kOptional), "semi_detached_share"),
     With(Percentage("semi_detached_share", kOptional), "semi_detached"),
     With(Length("small_apartment_building", kOptional), "semi_detached"),
+    With(Length("least_depth", kOptional), "semi_detached"),
     Leftover(),
 }};
 

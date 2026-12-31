@@ -282,6 +282,9 @@ vary = 13   # percent, for single houses only
 semi_detached = 10   # each of the two Lots of a pair of semi-detached houses
 semi_detached_share = 22   # the percentage of draws that give a pair of semi-detached houses
 small_apartment_building = 27
+# The shallowest house that the choices and rules below give: 3.5 m of setback, 9 m of house and 3 m
+# of garden. A shallower Lot goes to its neighbours.
+least_depth = 15.5
 short_side_depth = 0   # short sides get no Lots
 leftover = "join"
 

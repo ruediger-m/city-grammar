@@ -205,14 +205,19 @@ std::optional<std::vector<Rings>> FindBlocks(const Layout& layout, std::uint32_t
             taken.insert(taken.end(), block.mArea.begin(), block.mArea.end());
         }
     }
-    std::optional<Rings> land = streets;
+    // The streets first, then the Blocks the District has, rather than the union of the two: where
+    // such a Block fills the corner between two streets to within rounding, as a green of a later
+    // Phase does, their union can hold the streets' land and the Block as rings of their own that
+    // touch along both sides, and Clipper2 then leaves the Block in the difference with them.
+    std::optional<Rings> outline = district.mOutline;
     if (!taken.empty()) {
-        land = Boolean(BooleanOperation::Union, *streets, taken);
-        if (!land) {
+        outline = Boolean(BooleanOperation::Difference, district.mOutline, *streets);
+        if (!outline) {
             return std::nullopt;
         }
     }
-    std::optional<std::vector<Rings>> blocks = PiecesBetween(district.mOutline, *land);
+    std::optional<std::vector<Rings>> blocks =
+        PiecesBetween(*outline, taken.empty() ? *streets : Rings(taken));
     if (!blocks) {
         return std::nullopt;
     }
@@ -227,7 +232,7 @@ std::optional<std::vector<Rings>> FindBlocks(const Layout& layout, std::uint32_t
         }
         // Only then, so that every other Block keeps its corners where they are.
         if (hair) {
-            land = JoinedWithoutHairs(*streets, taken);
+            const std::optional<Rings> land = JoinedWithoutHairs(*streets, taken);
             if (!land) {
                 return std::nullopt;
             }

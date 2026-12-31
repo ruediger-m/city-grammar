@@ -1,8 +1,8 @@
-#include "Placement/LotFrame.hpp"
+#include "Layout/LotFrame.hpp"
 
 #include "Geometry/Grid.hpp"
-#include "HandMadeLots.hpp"
 #include "Layout/Layout.hpp"
+#include "unit/Placement/HandMadeLots.hpp"
 
 #include <gtest/gtest.h>
 
@@ -12,21 +12,27 @@
 #include <utility>
 #include <vector>
 
+using CityGrammar::Detail::AcrossSpan;
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Block;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::CornerEdges;
+using CityGrammar::Detail::DepthAtM;
 using CityGrammar::Detail::DrawKind;
 using CityGrammar::Detail::Footprint;
+using CityGrammar::Detail::FrameOfEdge;
 using CityGrammar::Detail::FrameOfLot;
+using CityGrammar::Detail::FrontAcrossM;
 using CityGrammar::Detail::FrontOfLot;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::LooksAtStreet;
 using CityGrammar::Detail::Lot;
 using CityGrammar::Detail::LotDraw;
+using CityGrammar::Detail::LotFrame;
 using CityGrammar::Detail::LotFront;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
+using CityGrammar::Detail::RulesAcrossM;
 using CityGrammar::Detail::StreetEdges;
 using CityGrammar::Detail::StreetFront;
 using HandMadeLots::AtM;
@@ -188,6 +194,89 @@ TEST(LotFrame, MeasuresAWholeBlockFromItsLongestSideAndOneWithoutAStreetOnlyForA
     ASSERT_TRUE(townHall.mFrame.has_value());
     EXPECT_EQ(townHall.mFrame->mFrontEdge, 0U);
     EXPECT_FALSE(FrontOfLot(part, block, none).mFrame.has_value());
+}
+
+// The front of a Lot 20 m along its street, edge 0, whose east side leans out by `outM` to its
+// back 30 m behind. The frame reaches that far beyond the front on the right: up to 2 m
+// (kBeyondFrontM), the rules keep the frame's side, and beyond that they end with the front.
+TEST(LotFrame, CutsTheRulesOfALotOverItsFrontWhereTheFrameReachesMoreThan2MetresBeyondIt) {
+    const auto across = [](double outM) {
+        const Ring outline{AtM(0, 0), AtM(20, 0), AtM(20 + outM, 30), AtM(0, 30)};
+        const LotFrame frame = FrameOfEdge(outline, 0);
+        EXPECT_NEAR(frame.mRightM, 20 + outM, 0.001);
+        return FrontAcrossM(outline, frame, std::vector<std::size_t>{0});
+    };
+    const AcrossSpan within = across(1.9);
+    EXPECT_EQ(within.mLeftM, 0.0);
+    EXPECT_NEAR(within.mRightM, 21.9, 0.001);
+    const AcrossSpan beyond = across(2.1);
+    EXPECT_EQ(beyond.mLeftM, 0.0);
+    EXPECT_NEAR(beyond.mRightM, 20.0, 0.001);
+    const AcrossSpan far = across(80.0);
+    EXPECT_NEAR(far.mRightM, 20.0, 0.001);
+}
+
+// The front holds every edge at a street that turns by 45 degrees or less from the front edge, not
+// one round a corner nor one at the back, and is the whole frame where none faces that way.
+TEST(LotFrame, TakesTheEdgesAtTheStreetThatFaceTheWayOfTheFrontEdge) {
+    // Edges 0 and 1 run along the street, bending by about 11 degrees; edge 2 leans out to 30 m
+    // across, turning by about 74 degrees; edge 3 is the back, along another street.
+    const Ring outline{AtM(0, 0), AtM(12, 0), AtM(22, 2), AtM(30, 30), AtM(0, 30)};
+    const LotFrame frame = FrameOfEdge(outline, 0);
+    const auto [leftM, rightM] = FrontAcrossM(outline, frame, std::vector<std::size_t>{0, 1, 3});
+    EXPECT_NEAR(leftM, 0.0, 0.001);
+    EXPECT_NEAR(rightM, 22.0, 0.001);
+    // Round a corner, edge 2 is at a street too, but faces another way.
+    const auto [cornerLeftM, cornerRightM] =
+        FrontAcrossM(outline, frame, std::vector<std::size_t>{0, 1, 2});
+    EXPECT_NEAR(cornerLeftM, 0.0, 0.001);
+    EXPECT_NEAR(cornerRightM, 22.0, 0.001);
+    // A frame from another edge than those at a street keeps its sides.
+    const LotFrame back = FrameOfEdge(outline, 3);
+    const auto [backLeftM, backRightM] = FrontAcrossM(outline, back, std::vector<std::size_t>{0});
+    EXPECT_EQ(backLeftM, back.mLeftM);
+    EXPECT_EQ(backRightM, back.mRightM);
+}
+
+// The rules of a Lot cut by draws, 27 m along its street but 100 m wide behind, as at the slanted
+// end of a Block, cut only its front, and so `lot.width` is 27 m. Any other Lot keeps its whole
+// frame: one not cut by draws, a corner Lot and a whole Block (#299).
+TEST(LotFrame, CutsTheRulesOnlyOverTheFrontOfALotCutByDrawsThatIsNeitherACornerNorAWholeBlock) {
+    const Block block{.mArea = {RectangleM(0, 0, 200, 60)}};
+    const std::vector<Ring> south{RectangleM(-8, -8, 208, 0)};
+    const std::vector<Ring> southAndWest{RectangleM(-8, -8, 208, 0), RectangleM(-8, -8, 0, 68)};
+    const LotDraw draw{.mCutFor = DrawKind::SingleHouse, .mFacing = AtM(1, 0)};
+    const Lot slanted{.mArea = {{AtM(0, 0), AtM(27, 0), AtM(100, 28), AtM(0, 28)}}, .mDraw = draw};
+    const auto across = [](const Lot& lot, const Block& itsBlock, const std::vector<Ring>& reach) {
+        const LotFront front = FrontOfLot(lot, itsBlock, reach);
+        EXPECT_TRUE(front.mFrame.has_value());
+        return front.mFrame.has_value() ? RulesAcrossM(lot, front) : AcrossSpan{};
+    };
+    const AcrossSpan drawn = across(slanted, block, south);
+    EXPECT_NEAR(drawn.mLeftM, 0.0, 0.001);
+    EXPECT_NEAR(drawn.mRightM, 27.0, 0.001);
+    EXPECT_NEAR(drawn.WidthM(), 27.0, 0.001);
+    EXPECT_NEAR(drawn.MiddleM(), 13.5, 0.001);
+
+    Lot notDrawn = slanted;
+    notDrawn.mDraw.reset();
+    EXPECT_NEAR(across(notDrawn, block, south).WidthM(), 100.0, 0.001);
+    const LotFront corner = FrontOfLot(slanted, block, southAndWest);
+    EXPECT_TRUE(corner.mCorner.has_value());
+    EXPECT_NEAR(across(slanted, block, southAndWest).WidthM(), 100.0, 0.001);
+    const Block itself{.mArea = slanted.mArea};
+    EXPECT_NEAR(across(slanted, itself, south).WidthM(), 100.0, 0.001);
+}
+
+// The depth of a Lot at a place along its front: from where the line along `back` there enters it
+// to where it leaves, and 0 beside it.
+TEST(LotFrame, MeasuresTheDepthOfALotAtAPlaceAlongItsFront) {
+    const Ring outline{AtM(0, 0), AtM(20, 0), AtM(20, 10), AtM(10, 30), AtM(0, 30)};
+    const LotFrame frame = FrameOfEdge(outline, 0);
+    EXPECT_NEAR(DepthAtM(frame, outline, 5.0), 30.0, 0.001);
+    EXPECT_NEAR(DepthAtM(frame, outline, 15.0), 20.0, 0.001);
+    EXPECT_NEAR(DepthAtM(frame, outline, 20.0), 10.0, 0.001);
+    EXPECT_EQ(DepthAtM(frame, outline, 25.0), 0.0);
 }
 
 TEST(LotFrame, SeesTheStreetFromAWallAcrossNothingButOpenLandOfItsLot) {
