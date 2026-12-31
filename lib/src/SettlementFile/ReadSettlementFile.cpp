@@ -34,11 +34,14 @@ namespace {
 
 constexpr std::array<std::string_view, 9> kTopKeys = {
     "format", "made_with", "seed", "borough", "region", "river", "railway", "phases", "rule_files"};
-// A Preset's keys: those of a Settlement File and its `title`. Its `rule_files` is a mistake of its
-// own, which says why.
-constexpr std::array<std::string_view, 10> kPresetTopKeys = {
-    "format", "made_with", "title",   "seed",   "borough",
-    "region", "river",     "railway", "phases", "rule_files"};
+// A Preset's keys: those of a Settlement File and its `title`, so that a new key of a Settlement
+// File is one of a Preset too. Its `rule_files` is a mistake of its own, which says why.
+constexpr std::array<std::string_view, kTopKeys.size() + 1> kPresetTopKeys = [] {
+    std::array<std::string_view, kTopKeys.size() + 1> keys = {};
+    std::ranges::copy(kTopKeys, keys.begin());
+    keys.back() = "title";
+    return keys;
+}();
 constexpr std::array<std::string_view, 3> kRiverKeys = {"side", "distance", "width"};
 constexpr std::array<std::string_view, 2> kRailwayKeys = {"side", "distance"};
 constexpr std::array<std::string_view, 4> kPhaseKeys = {"era", "main_buildings", "district_kind",
