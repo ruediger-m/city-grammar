@@ -161,28 +161,28 @@ TEST(Blocks, LeaveOutTheLandThatBlocksOfTheDistrictAlreadyTake) {
     EXPECT_EQ(std::vector<Rings>(blocks.begin() + 2, blocks.end()), expected);
 }
 
-TEST(Blocks, AGreenThatFillsTheLandBetweenStreetsExactlyGetsNoBlockOnTopOfIt) {
-    // A green that a later Phase lays out fills a hole of the land of the streets exactly. In #306,
-    // a green of a grown Phase came back as a Block of its own, on top of it, because the union of
-    // the two held that hole and the green as two rings on the same points; this small case keeps
-    // the behaviour, though Clipper2 joins its rings even without the fix.
-    const std::vector<Street> streets = {StreetM({AtM(50, 50), AtM(170, 60), AtM(110, 160)}, 10.0),
-                                         StreetM({AtM(110, 160), AtM(50, 50)}, 10.0)};
-    const std::optional<Rings> land = StreetLand(streets);
-    ASSERT_TRUE(land.has_value());
-    ASSERT_EQ(land->size(), 2U);
-    Rings green = {land->back()};
-    std::ranges::reverse(green.front());
+TEST(Blocks, AGreenThatFillsTheCornerBetweenTwoStreetsGetsNoBlockOnTopOfIt) {
+    // The green of a later Phase, taken from one of #306 with only the two streets beside it: it
+    // fills the corner between them to within rounding, so its points are grid units. The union of
+    // the streets' land and the green held the two as rings of their own that touch along both
+    // sides, and Clipper2 left the green in the difference with them: a Block on top of it.
+    const std::vector<Street> streets = {
+        {.mCentreLine = {{25770, -420454}, {62347, -559800}}, .mHalfWidthGu = MetresToGu(12.0)},
+        {.mCentreLine = {{17054, -405624}, {-16250, -540375}}, .mHalfWidthGu = MetresToGu(7.5)}};
+    Rings green = {{{48761, -556442}, {17307, -436610}, {-8793, -542217}}};
     CityGrammar::Detail::MakeCanonicalArea(green);
-    const Ring hole = green.front();
-    Layout layout = OneDistrict({RectangleM(0, 0, 220, 220)}, streets);
-    layout.mBlocks.push_back({.mDistrict = 0, .mArea = {hole}, .mAmenity = AmenityKind::Green});
+    Layout layout =
+        OneDistrict({{{62347, -559800}, {430080, -286720}, {-222464, -489408}}}, streets);
+    layout.mBlocks.push_back({.mDistrict = 0, .mArea = green, .mAmenity = AmenityKind::Green});
     AddBlocks(layout, 0);
-    ASSERT_EQ(layout.mBlocks.size(), 2U);
-    EXPECT_EQ(layout.mBlocks[0].mArea, Rings{hole});
-    EXPECT_EQ(layout.mBlocks[1].mArea.size(), 2U);
-    for (const LayoutMistake& mistake : CheckLayout(layout)) {
-        ADD_FAILURE() << Describe(mistake);
+    // The green, and a Block on the far side of each street.
+    ASSERT_EQ(layout.mBlocks.size(), 3U);
+    EXPECT_EQ(layout.mBlocks[0].mArea, green);
+    for (std::size_t i = 1; i < layout.mBlocks.size(); ++i) {
+        const std::optional<Rings> common =
+            Boolean(BooleanOperation::Intersection, green, layout.mBlocks[i].mArea);
+        ASSERT_TRUE(common.has_value());
+        EXPECT_LT(TwiceAreaToSquareMetres(TwiceSignedArea(*common)), 1.0);
     }
 }
 

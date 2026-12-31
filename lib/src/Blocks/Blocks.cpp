@@ -205,10 +205,10 @@ std::optional<std::vector<Rings>> FindBlocks(const Layout& layout, std::uint32_t
             taken.insert(taken.end(), block.mArea.begin(), block.mArea.end());
         }
     }
-    // The streets first, then the Blocks the District has, rather than the union of the two:
-    // where such a Block fills a hole of the land of the streets exactly, as a green between
-    // streets does, their union holds that hole and the Block as two rings on the same points,
-    // and Clipper2 leaves the Block in the difference with them.
+    // The streets first, then the Blocks the District has, rather than the union of the two: where
+    // such a Block fills the corner between two streets to within rounding, as a green of a later
+    // Phase does, their union can hold the streets' land and the Block as rings of their own that
+    // touch along both sides, and Clipper2 then leaves the Block in the difference with them.
     std::optional<Rings> outline = district.mOutline;
     if (!taken.empty()) {
         outline = Boolean(BooleanOperation::Difference, district.mOutline, *streets);
