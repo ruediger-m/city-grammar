@@ -47,10 +47,6 @@ inline constexpr double kRailWideM = 0.1;
 inline constexpr double kRailHighM = 0.15;
 inline constexpr double kRailOnStreetUpM = 0.01;
 
-/// How short an edge of a line is that a line beside it leaves out, in metres: rounding and
-/// Clipper2 leave edges of a few grid units, which point anywhere.
-inline constexpr double kShortEdgeM = 0.05;
-
 /// The river and the railway of a Layout in 3D, and what the ground needs to know of them. All of
 /// it ends at the edge of the fields. Every list of land is pieces, each an outer ring and its
 /// holes, as PiecesOf gives them.

@@ -118,6 +118,7 @@ add_executable(
     unit/Objects/HandMadeObjectsTest.cpp
     unit/Objects/LinesChecks.hpp
     unit/Objects/LinesLayouts.hpp
+    unit/Objects/LineBesideTest.cpp
     unit/Objects/LinesObjectsTest.cpp
     unit/Objects/ObjectChecks.hpp
     unit/Objects/ObjectChecksTest.cpp

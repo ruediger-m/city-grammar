@@ -152,6 +152,8 @@ target_sources(
         src/Objects/CutSheet.hpp
         src/Objects/GroundObjects.cpp
         src/Objects/GroundObjects.hpp
+        src/Objects/LineBeside.cpp
+        src/Objects/LineBeside.hpp
         src/Objects/LinesObjects.cpp
         src/Objects/LinesObjects.hpp
         src/Placement/Amenities.cpp
