@@ -687,7 +687,8 @@ Result<LanesLand> GrowWithLanes(const LanesValues& values, std::uint64_t seed, s
     for (std::size_t round = 0; round < drawings * (sizes + 1); ++round) {
         const std::size_t drawing = round / (sizes + 1);
         const std::size_t size = round % (sizes + 1);
-        if (best.has_value() && size == 0) {
+        if (best.has_value() && size == 0 &&
+            best->mStreetFrontM >= targetM * (1.0 - kFrontShortShare)) {
             break;
         }
         if (best.has_value() && IsStopped(stop)) {

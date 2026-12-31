@@ -27,6 +27,7 @@
 #include <CityGrammar/Result.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
@@ -333,41 +334,6 @@ Result<GrowthValues> ReadValues(const ResolvedPhase& phase, const RuleFile& file
     return values;
 }
 
-// A sketch and the size factor it was made with.
-struct SizedSketch {
-    CentreSketch mSketch = {};
-    double mFactor = 1.0;
-};
-
-// The sketch whose street front comes closest to `values`, of the sizes GrowFirstPhase tries, or
-// none when no size has Main Streets that meet only at shared points.
-std::optional<SizedSketch> PickSize(const GrowthValues& values, std::uint64_t seed,
-                                    std::size_t phase, const std::atomic<bool>* stop) {
-    const auto sizes =
-        static_cast<std::size_t>(std::round((kLargestSize - kSmallestSize) / kSizeStep));
-    std::optional<SizedSketch> best;
-    double bestOffM = 0.0;
-    for (std::size_t size = 0; size <= sizes; ++size) {
-        if (size > 0 && IsStopped(stop)) {
-            break;
-        }
-        const double factor = kSmallestSize + (static_cast<double>(size) * kSizeStep);
-        CentreSketch sketch = SketchCentre(values.mForm, {.mSeed = seed,
-                                                          .mPhase = phase,
-                                                          .mFactor = factor,
-                                                          .mStreetWidthM = values.mStreetWidthM});
-        if (!MeetOnlyAtSharedPoints(sketch.mStreets)) {
-            continue;
-        }
-        const double offM = std::abs(StreetFrontM(sketch) - values.mAskedFrontM);
-        if (!best.has_value() || offM < bestOffM) {
-            best = SizedSketch{.mSketch = std::move(sketch), .mFactor = factor};
-            bestOffM = offM;
-        }
-    }
-    return best;
-}
-
 // What Growth lays out besides the streets.
 struct CentreLand {
     Rings mGreen = {};
@@ -528,6 +494,172 @@ std::optional<CentreLand> LayOut(const CentreSketch& sketch, const GrowthValues&
     return land;
 }
 
+// The Main Streets of `sketch`, each `halfWidthGu` either side of its centre line.
+std::vector<Street> MainStreetsOf(const CentreSketch& sketch, std::int64_t halfWidthGu) {
+    std::vector<Street> streets;
+    for (const SketchedStreet& street : sketch.mStreets) {
+        streets.push_back({.mCentreLine = street.mCentreLine,
+                           .mHalfWidthGu = halfWidthGu,
+                           .mIsMainStreet = true});
+    }
+    return streets;
+}
+
+// Whether every Block that `sketch` leaves is at most kMaxBlockSquareM (BlocksFit), with the land
+// LayOut gives it; std::nullopt when Clipper2 failed.
+std::optional<bool> SketchBlocksFit(const CentreSketch& sketch, const GrowthValues& values,
+                                    std::uint64_t seed, std::size_t phase) {
+    const std::vector<Street> streets =
+        MainStreetsOf(sketch, MetresToGu(values.mStreetWidthM / 2.0));
+    const std::optional<CentreLand> land = LayOut(sketch, values, streets, seed, phase, nullptr);
+    if (!land) {
+        return std::nullopt;
+    }
+    if (land->mOutline.empty()) {
+        return false;
+    }
+    const std::array<const Rings*, 2> amenities = {&land->mGreen, &land->mChurchyard};
+    return BlocksFit(streets, land->mOutline, amenities);
+}
+
+// A sketch and the size factor it was made with.
+struct SizedSketch {
+    CentreSketch mSketch = {};
+    double mFactor = 1.0;
+};
+
+// The sketch of `values` at `factor`, whose roads that leave the green, for the form `green`, are
+// built `roadBuiltM` each, and whose side roads `sideRoadBuiltM` each, none when it is 0.
+CentreSketch SketchAt(const GrowthValues& values, std::uint64_t seed, std::size_t phase,
+                      double factor, double roadBuiltM, double sideRoadBuiltM) {
+    return SketchCentre(values.mForm, {.mSeed = seed,
+                                       .mPhase = phase,
+                                       .mFactor = factor,
+                                       .mStreetWidthM = values.mStreetWidthM,
+                                       .mRoadBuiltM = roadBuiltM,
+                                       .mSideRoadBuiltM = sideRoadBuiltM});
+}
+
+// The longest of the lengths from `fullM` down, in steps of kStreetStepM, whose sketch
+// (`sketchOf` the length) has Main Streets that meet only at shared points and Blocks that fit, and
+// its sketch; none when no length above 0 does. Sets `clipperFailed` when Clipper2 failed.
+std::optional<std::pair<double, CentreSketch>>
+LongestThatFits(double fullM, const std::function<CentreSketch(double)>& sketchOf,
+                const GrowthValues& values, std::uint64_t seed, std::size_t phase,
+                bool& clipperFailed) {
+    const auto steps = static_cast<std::size_t>(std::ceil(fullM / kStreetStepM));
+    for (std::size_t step = 0; step < steps; ++step) {
+        const double lengthM = fullM - (static_cast<double>(step) * kStreetStepM);
+        CentreSketch sketch = sketchOf(lengthM);
+        if (!MeetOnlyAtSharedPoints(sketch.mStreets)) {
+            continue;
+        }
+        const std::optional<bool> fit = SketchBlocksFit(sketch, values, seed, phase);
+        if (!fit) {
+            clipperFailed = true;
+            return std::nullopt;
+        }
+        if (*fit) {
+            return std::pair<double, CentreSketch>(lengthM, std::move(sketch));
+        }
+    }
+    return std::nullopt;
+}
+
+// For the form `green`, `sized` with its roads built, as GrowFirstPhase says, or as it is when
+// `stop` is set; std::nullopt when Clipper2 failed.
+std::optional<SizedSketch> BuildRoads(SizedSketch sized, const GrowthValues& values,
+                                      std::uint64_t seed, std::size_t phase,
+                                      const std::atomic<bool>* stop) {
+    const double missingM = values.mAskedFrontM - StreetFrontM(sized.mSketch);
+    if (!(missingM > 0.0) || IsStopped(stop)) {
+        return sized;
+    }
+    bool clipperFailed = false;
+    // Each road has Main Buildings on both sides, and there are two of each kind.
+    const double fullM = missingM / 4.0;
+    std::optional<std::pair<double, CentreSketch>> ends = LongestThatFits(
+        fullM,
+        [&](double lengthM) { return SketchAt(values, seed, phase, sized.mFactor, lengthM, 0.0); },
+        values, seed, phase, clipperFailed);
+    if (clipperFailed) {
+        return std::nullopt;
+    }
+    const double endsM = ends.has_value() ? ends->first : 0.0;
+    if (ends.has_value()) {
+        sized.mSketch = std::move(ends->second);
+    }
+    if (endsM >= fullM) {
+        return sized;
+    }
+    std::optional<std::pair<double, CentreSketch>> sides = LongestThatFits(
+        fullM - endsM,
+        [&](double lengthM) {
+            return SketchAt(values, seed, phase, sized.mFactor, endsM, lengthM);
+        },
+        values, seed, phase, clipperFailed);
+    if (clipperFailed) {
+        return std::nullopt;
+    }
+    if (sides.has_value()) {
+        sized.mSketch = std::move(sides->second);
+    }
+    return sized;
+}
+
+// The sketch that GrowFirstPhase takes for `values`, of the sizes it tries, or none when no size
+// has Main Streets that meet only at shared points. Sets `clipperFailed` when Clipper2 failed.
+std::optional<SizedSketch> PickSize(const GrowthValues& values, std::uint64_t seed,
+                                    std::size_t phase, const std::atomic<bool>* stop,
+                                    bool& clipperFailed) {
+    const bool green = values.mForm == CentreForm::Green;
+    const double largest = green ? kLargestSize : kRoadsLargestSize;
+    const auto sizes = static_cast<std::size_t>(std::round((largest - kSmallestSize) / kSizeStep));
+    // The green takes its share of the street front, and its roads the rest.
+    const double targetM = green ? values.mAskedFrontM * kGreenFrontShare : values.mAskedFrontM;
+    std::optional<SizedSketch> best;
+    double bestOffM = 0.0;
+    for (std::size_t size = 0; size <= sizes; ++size) {
+        if (size > 0 && IsStopped(stop)) {
+            break;
+        }
+        const double factor = kSmallestSize + (static_cast<double>(size) * kSizeStep);
+        // Up to kLargestSize, every Block of these forms fits; beyond, only some do, and the road
+        // is tried with side roads too, which cut its long Blocks in two.
+        const bool beyond = factor > kLargestSize;
+        const std::size_t tries = beyond && values.mForm == CentreForm::Road ? 2 : 1;
+        for (std::size_t sideRoads = 0; sideRoads < tries; ++sideRoads) {
+            // Each side road is built half as far as it lies from the Centre.
+            const double sideRoadM = sideRoads == 1 ? kRoadLengthM * factor / 8.0 : 0.0;
+            CentreSketch sketch = SketchAt(values, seed, phase, factor, 0.0, sideRoadM);
+            if (!MeetOnlyAtSharedPoints(sketch.mStreets)) {
+                continue;
+            }
+            const double offM = std::abs(StreetFrontM(sketch) - targetM);
+            if (best.has_value() && offM >= bestOffM) {
+                continue;
+            }
+            if (beyond) {
+                const std::optional<bool> fit = SketchBlocksFit(sketch, values, seed, phase);
+                if (!fit) {
+                    clipperFailed = true;
+                    return std::nullopt;
+                }
+                if (!*fit) {
+                    continue;
+                }
+            }
+            best = SizedSketch{.mSketch = std::move(sketch), .mFactor = factor};
+            bestOffM = offM;
+        }
+    }
+    if (best.has_value() && green) {
+        best = BuildRoads(std::move(*best), values, seed, phase, stop);
+        clipperFailed = !best.has_value();
+    }
+    return best;
+}
+
 } // namespace
 
 Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
@@ -584,7 +716,14 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
                 "Growth found no place for the churchyard at the Centre, so it has none.");
         }
     } else {
-        const std::optional<SizedSketch> sized = PickSize(values.value(), seed, phaseIndex, stop);
+        bool clipperFailed = false;
+        const std::optional<SizedSketch> sized =
+            PickSize(values.value(), seed, phaseIndex, stop, clipperFailed);
+        if (clipperFailed) {
+            Log(logSink, LogLevel::Error, LogSource::Settlement,
+                "The land of the first Phase could not be worked out, so Growth made nothing.");
+            return Mistake("Growth could not work out the land of the first Phase");
+        }
         if (!sized.has_value()) {
             return Mistake(
                 "Growth found no size whose Main Streets meet only where they share a point");
@@ -596,12 +735,7 @@ Result<GrowthChoice> GrowFirstPhase(Layout& layout, const ResolvedPhase& phase,
         }
         choice.mStreetFrontM = StreetFrontM(sketch);
         centre = sketch.mCentre;
-        const std::int64_t halfWidthGu = MetresToGu(values.value().mStreetWidthM / 2.0);
-        for (const SketchedStreet& street : sketch.mStreets) {
-            streets.push_back({.mCentreLine = street.mCentreLine,
-                               .mHalfWidthGu = halfWidthGu,
-                               .mIsMainStreet = true});
-        }
+        streets = MainStreetsOf(sketch, MetresToGu(values.value().mStreetWidthM / 2.0));
         std::optional<CentreLand> laidOut =
             LayOut(sketch, values.value(), streets, seed, phaseIndex, logSink);
         if (!laidOut || laidOut->mOutline.empty()) {

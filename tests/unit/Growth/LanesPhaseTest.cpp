@@ -51,6 +51,7 @@ using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Block;
 using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::CentreForm;
+using CityGrammar::Detail::CentreSketch;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::Describe;
 using CityGrammar::Detail::DrawLayout;
@@ -58,6 +59,9 @@ using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GrowFirstPhase;
 using CityGrammar::Detail::GrowthChoice;
 using CityGrammar::Detail::GuToMetres;
+using CityGrammar::Detail::kCrossingDrawings;
+using CityGrammar::Detail::kLanesCrossingReachM;
+using CityGrammar::Detail::kLanesCrossingStreets;
 using CityGrammar::Detail::kLaneWidthChange;
 using CityGrammar::Detail::kMaxBlockSquareM;
 using CityGrammar::Detail::kNarrowLaneM;
@@ -65,15 +69,17 @@ using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutMistake;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::OffsetJoin;
+using CityGrammar::Detail::Path;
 using CityGrammar::Detail::ResolvedPhase;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::SketchCentre;
 using CityGrammar::Detail::Street;
 using CityGrammar::Detail::StreetLand;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
-using RuleFileChecks::ReadPreIndustrialOfGrowthTests;
+using RuleFileChecks::ReadBuiltInOfEra;
 
 namespace {
 
@@ -103,9 +109,8 @@ constexpr double kFrontShare = 0.08;
 
 // How far the street front of a grown town of 80 to 200 may lie above the one asked for. The
 // market square, the churchyard, the lanes round them and round the town and the Main Streets
-// between them already hold more street front than `main_buildings_per_100_m` asks for below about
-// 160 Main Buildings: the worst of the seeds tried is 108 %, a town of 80. Tuning that value is
-// for later.
+// between them already hold more street front than `main_buildings_per_100_m` asks for in a small
+// town: with the 7.5 of the Rule File, the worst of the seeds tried is 41.5 %.
 constexpr double kSmallTownFrontShare = 1.15;
 
 // How close the market square comes to its area, as a share of it: the streets round it are
@@ -113,7 +118,7 @@ constexpr double kSmallTownFrontShare = 1.15;
 constexpr double kSquareShare = 0.02;
 
 const RuleFile& PreIndustrial() {
-    static const RuleFile file = ReadPreIndustrialOfGrowthTests().value_or(RuleFile{});
+    static const RuleFile file = ReadBuiltInOfEra("Pre-industrial").value_or(RuleFile{});
     return file;
 }
 
@@ -458,6 +463,37 @@ TEST(LanesPhase, GrowsVillagesWhoseMainStreetsCrossAtFirstOrWhoseChurchyardLeave
                 ADD_FAILURE() << Describe(mistake);
             }
         }
+    }
+}
+
+TEST(LanesPhase, DrawsTheMainStreetsAgainWhenNoSizeOfTheFirstDrawingComesCloseToTheFront) {
+    // With seed 340368, the Main Streets of the first drawing meet well at only one size, whose
+    // street front is a third of the one 113 Main Buildings ask for.
+    const Grown grown = Grow("village", 113, 340368);
+    EXPECT_NEAR(grown.mChoice.mStreetFrontM / grown.mChoice.mAskedFrontM, 1.0, kFrontShare);
+    // The case still shows what it is for: its Main Streets are those of a later drawing. A change
+    // to the generator that lets the first drawing come close fails here, not silently.
+    ASSERT_FALSE(grown.mLayout.mStreets.empty());
+    std::optional<std::size_t> drawn;
+    for (std::size_t drawing = 0; drawing < kCrossingDrawings && !drawn; ++drawing) {
+        const CentreSketch sketch =
+            SketchCentre(CentreForm::Crossing, {.mSeed = 340368,
+                                                .mFactor = grown.mChoice.mFactor,
+                                                .mCrossingStreets = kLanesCrossingStreets,
+                                                .mCrossingReachM = kLanesCrossingReachM,
+                                                .mCrossingDrawing = drawing});
+        // The Layout's Main Street runs on beyond the sketch's, so its first points tell.
+        const Path& sketched = sketch.mStreets.front().mCentreLine;
+        const Path& laidOut = grown.mLayout.mStreets.front().mCentreLine;
+        if (sketched.size() >= 3 && laidOut.size() >= 3 &&
+            std::equal(sketched.begin(), sketched.begin() + 3, laidOut.begin())) {
+            drawn = drawing;
+        }
+    }
+    ASSERT_TRUE(drawn.has_value());
+    EXPECT_GT(*drawn, 0U);
+    for (const LayoutMistake& mistake : CheckLayout(grown.mLayout)) {
+        ADD_FAILURE() << Describe(mistake);
     }
 }
 
