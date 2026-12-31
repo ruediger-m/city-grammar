@@ -84,7 +84,7 @@ struct Face {
     std::vector<WallPoint> mCorners;
 };
 
-Face FaceOf(const WallFace& face, double outByM = 0.0) {
+Face FaceOf(const ShapeFace& face, double outByM = 0.0) {
     Face made{.mColour = face.mColour, .mNormal = DirectionOf(face.mSide), .mCorners = {}};
     for (const WallPoint& corner : face.mCorners) {
         made.mCorners.push_back(
@@ -277,10 +277,10 @@ private:
                                    .mAtStreet = mSettings.mAtStreet,
                                    .mLook = look,
                                    .mGroundFloorHeightM = 0.0};
-        std::vector<WallFace> windowFaces;
+        std::vector<ShapeFace> windowFaces;
         AddWindowAt(leftM + kDormerWindowSideM, rightM - kDormerWindowSideM,
                     *footM + kDormerWindowBottomM, eavesM - kDormerWindowTopM, window, windowFaces);
-        for (const WallFace& face : windowFaces) {
+        for (const ShapeFace& face : windowFaces) {
             mFaces.push_back(FaceOf(face, -frontM));
         }
     }
@@ -427,20 +427,20 @@ public:
                                     .mTopM = piece.mTopM,
                                     .mFloorM = piece.mBottomM,
                                     .mStorey = mTopStorey};
-        std::vector<WallFace> made;
+        std::vector<ShapeFace> made;
         AddShape(shape, shapePiece, mSettings, made);
         const bool timber = shape == "TimberWall" || shape == "TimberWindow";
         const std::size_t timberColour = ColourIndex("timber");
         // Its faces in the full level decide whether it fits, so that both levels have the same
         // Shapes.
-        std::vector<WallFace> full;
+        std::vector<ShapeFace> full;
         if (mSettings.mDetail != LevelOfDetail::Full) {
             ShapeSettings settings = mSettings;
             settings.mDetail = LevelOfDetail::Full;
             AddShape(shape, shapePiece, settings, full);
         }
         std::optional<FlatRect> box;
-        for (const WallFace& face : full.empty() ? made : full) {
+        for (const ShapeFace& face : full.empty() ? made : full) {
             if (timber && face.mColour == timberColour) {
                 continue;
             }
@@ -450,7 +450,7 @@ public:
             }
         }
         const bool fits = box.has_value() && mGable.Holds(*box, kGableMarginM);
-        for (const WallFace& face : made) {
+        for (const ShapeFace& face : made) {
             if (timber && face.mColour == timberColour) {
                 AddCutOff(face);
             } else if (fits) {
@@ -461,7 +461,7 @@ public:
 
 private:
     // Adds what of `face`, a front face, lies inside the gable.
-    void AddCutOff(const WallFace& face) {
+    void AddCutOff(const ShapeFace& face) {
         std::vector<FlatPoint> ring;
         for (const WallPoint& corner : face.mCorners) {
             ring.push_back({.mX = corner.mAlongM, .mY = corner.mUpM});

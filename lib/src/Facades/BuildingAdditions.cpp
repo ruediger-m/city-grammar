@@ -918,7 +918,7 @@ void AddSetBackFloor(const Building& building, const BuildingMesh& mesh,
                                      .mAtStreet = sides[tag] == EdgeSide::Street,
                                      .mLook = look,
                                      .mGroundFloorHeightM = 0.0};
-        std::vector<WallFace> windowFaces;
+        std::vector<ShapeFace> windowFaces;
         for (std::size_t w = 0; w < windows; ++w) {
             const double middleM =
                 wall.mLengthM * (static_cast<double>(w) + 0.5) / static_cast<double>(windows);
@@ -926,7 +926,7 @@ void AddSetBackFloor(const Building& building, const BuildingMesh& mesh,
                         middleM + (kSetBackWindowWidthM / 2.0), eavesM + kSetBackWindowBottomM,
                         eavesM + kSetBackWindowTopM, settings, windowFaces);
         }
-        for (const WallFace& face : windowFaces) {
+        for (const ShapeFace& face : windowFaces) {
             std::vector<SpacePoint> corners;
             for (const WallPoint& corner : face.mCorners) {
                 corners.push_back(wall.At(corner.mAlongM, corner.mUpM, corner.mOutM));
