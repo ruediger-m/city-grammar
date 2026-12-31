@@ -14,7 +14,7 @@ Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks th
 | Macros | `CITY_GRAMMAR_` + UPPER_CASE | `CITY_GRAMMAR_ASSERT` |
 | C++ files and their folders | PascalCase, after the main type or topic | `lib/src/Basics/RunTasks.hpp` |
 
-- Use the terms of the [glossary](../GLOSSARY.md) word for word, and British spelling (`Colour`, `Neighbours`).
+- Use the terms of the [glossary](../GLOSSARY.md) word for word, and British spelling (`Colour`, `Neighbours`). An _Avoid_ list forbids its words only for the thing it stands under: "part" is no word for a **Shape**, but names a **Part of buildings**.
 - A new word of the rules, such as a value of `building.part` or the name of a Shape, gets a glossary entry in the same change when it means something narrower here than in everyday speech, as **Bay** does. `garage` and `shed` need none. It needs no ADR just for being new.
 - A quantity ends in its unit: `M` for metres, `Gu` for grid units, `S` for seconds, `Ms` for milliseconds, `Px` for pixels (`mWidthM`). A `std::chrono` type already says its unit, so its name needs none. An area puts `Square` before the unit (`mAreaSquareM`). Twice an area starts with `Twice` and ends in the same unit (`mTwiceBlocksSquareGu`).
 - A list of the values that a sum or a `Spread` is taken from says `OfEach` (`mTwiceSquareGuOfEachBlock`), so its name can't be mistaken for the sum.
