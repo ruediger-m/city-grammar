@@ -5,7 +5,7 @@
 find_package(benchmark CONFIG REQUIRED)
 
 # The table, apart from the program, so that its tests can link it.
-add_library(city-grammar-bench-table STATIC Settlements.hpp Table.cpp Table.hpp)
+add_library(city-grammar-bench-table STATIC Counters.hpp Settlements.hpp Table.cpp Table.hpp)
 target_link_libraries(city-grammar-bench-table PUBLIC city-grammar benchmark::benchmark)
 city_grammar_compiler_settings(city-grammar-bench-table)
 

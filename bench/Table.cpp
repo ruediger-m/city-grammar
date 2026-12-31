@@ -1,5 +1,6 @@
 #include "Table.hpp"
 
+#include "Counters.hpp"
 #include "Settlements.hpp"
 
 #include <CityGrammar/Settlement.hpp>
@@ -20,9 +21,6 @@
 namespace CityGrammar::Bench {
 
 namespace {
-
-constexpr std::string_view kSeedPrefix = "seed_";
-constexpr std::string_view kStepPrefix = "step_";
 
 // The place of a step's name in the order in which the steps run, or past them all for a name
 // that Step doesn't know.
@@ -58,20 +56,21 @@ TableRow RowOf(const benchmark::BenchmarkReporter::Run& run) {
     std::vector<std::pair<std::uint64_t, double>> seeds;
     for (const auto& [name, counter] : run.counters) {
         const std::string_view text(name);
-        if (text.starts_with(kSeedPrefix)) {
-            const std::string_view number = text.substr(kSeedPrefix.size());
+        if (text.starts_with(kSeedCounterPrefix)) {
+            const std::string_view number = text.substr(kSeedCounterPrefix.size());
             std::uint64_t seed = 0;
             const auto [end, error] =
                 std::from_chars(number.data(), number.data() + number.size(), seed);
             if (error == std::errc() && end == number.data() + number.size()) {
                 seeds.emplace_back(seed, counter.value);
             }
-        } else if (text.starts_with(kStepPrefix)) {
-            row.mSteps.push_back(StepTime{.mStep = std::string(text.substr(kStepPrefix.size())),
-                                          .mTimeS = counter.value});
-        } else if (text == "peak_heap_bytes") {
+        } else if (text.starts_with(kStepCounterPrefix)) {
+            row.mSteps.push_back(
+                StepTime{.mStep = std::string(text.substr(kStepCounterPrefix.size())),
+                         .mTimeS = counter.value});
+        } else if (text == kPeakHeapCounter) {
             row.mPeakHeapBytes = counter.value;
-        } else if (text == "file_bytes") {
+        } else if (text == kFileCounter) {
             row.mFileBytes = counter.value;
         }
     }

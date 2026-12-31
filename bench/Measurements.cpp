@@ -1,5 +1,6 @@
 #include "Measurements.hpp"
 
+#include "Counters.hpp"
 #include "HeapCount.hpp"
 #include "Settlements.hpp"
 
@@ -173,18 +174,18 @@ void Measure(benchmark::State& state, const MakeFunction& make, std::optional<Fi
     }
 
     for (std::size_t index = 0; index < kSeeds.size(); ++index) {
-        state.counters["seed_" + std::to_string(kSeeds.at(index))] =
+        state.counters[std::string(kSeedCounterPrefix) + std::to_string(kSeeds.at(index))] =
             benchmark::Counter(timeSOfEachSeed.at(index), benchmark::Counter::kAvgIterations);
     }
     for (const auto& [step, seconds] : timeSOfEachStep) {
-        state.counters["step_" + step] = benchmark::Counter(
+        state.counters[std::string(kStepCounterPrefix) + step] = benchmark::Counter(
             seconds / static_cast<double>(kSeeds.size()), benchmark::Counter::kAvgIterations);
     }
-    state.counters["peak_heap_bytes"] =
+    state.counters[std::string(kPeakHeapCounter)] =
         benchmark::Counter(static_cast<double>(first->mPeakHeapBytes),
                            benchmark::Counter::kDefaults, benchmark::Counter::kIs1024);
     if (first->mFileBytes.has_value()) {
-        state.counters["file_bytes"] =
+        state.counters[std::string(kFileCounter)] =
             benchmark::Counter(static_cast<double>(*first->mFileBytes),
                                benchmark::Counter::kDefaults, benchmark::Counter::kIs1024);
     }
