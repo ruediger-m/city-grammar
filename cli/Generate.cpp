@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -118,9 +119,114 @@ Result<CityGrammar::PhaseSettings> ReadPhase(std::string_view text) {
     return phase;
 }
 
+/// The words of the sides of the Centre, in the order of CompassSide, as SettlementSettings.hpp
+/// lists them.
+constexpr std::array<std::string_view, 4> kSideWords = {"north", "east", "south", "west"};
+
+/// The values of a --river or a --railway: those that stand in its text.
+struct LineOptionValues {
+    std::optional<CityGrammar::CompassSide> mSide;
+    std::optional<double> mDistanceM;
+    std::optional<double> mWidthM;
+};
+
+/// The finite number that is all of `text`, whole or with decimals, or none.
+std::optional<double> Number(std::string_view text) {
+    double number = 0.0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
+    if (error != std::errc{} || end != text.data() + text.size() || text.empty() ||
+        !std::isfinite(number)) {
+        return std::nullopt;
+    }
+    return number;
+}
+
+/// The values in the text of the option `option`, --river or --railway: names and values joined by
+/// `=` and separated by commas, in any order, each name at most once. `width` stands only for
+/// --river, as `withWidth` says.
+Result<LineOptionValues> ReadLine(std::string_view option, std::string_view text, bool withWidth) {
+    const std::string takes =
+        withWidth ? std::format("side=north|east|south|west, distance=metres from {} to {} and "
+                                "width=metres from {} to {}, separated by commas, each of them or "
+                                "none, such as side=west,distance=280,width=50",
+                                kLeastLineDistanceM, kMostLineDistanceM, kLeastWaterWidthM,
+                                kMostWaterWidthM)
+                  : std::format("side=north|east|south|west and distance=metres from {} to {}, "
+                                "separated by a comma, each of them or none, such as "
+                                "side=east,distance=430",
+                                kLeastLineDistanceM, kMostLineDistanceM);
+    const auto mistake = [&](std::string_view why) {
+        return SettingsMistake(std::format("{} \"{}\": {} It takes {}.", option, text, why, takes));
+    };
+    LineOptionValues values;
+    if (text.empty()) {
+        return values;
+    }
+    std::vector<std::string_view> seen;
+    for (std::size_t start = 0;;) {
+        const std::size_t comma = text.find(',', start);
+        const std::string_view part = text.substr(start, comma - start);
+        const std::size_t equals = part.find('=');
+        if (equals == std::string_view::npos) {
+            return mistake(std::format("\"{}\" has no \"=\" between a name and its value.", part));
+        }
+        const std::string_view name = part.substr(0, equals);
+        const std::string_view value = part.substr(equals + 1);
+        if (name != "side" && name != "distance" && (name != "width" || !withWidth)) {
+            return mistake(std::format("there is no value called \"{}\".", name));
+        }
+        if (std::ranges::find(seen, name) != seen.end()) {
+            return mistake(std::format("\"{}\" stands twice.", name));
+        }
+        seen.push_back(name);
+        if (name == "side") {
+            const auto found = std::ranges::find(kSideWords, value);
+            if (found == kSideWords.end()) {
+                return mistake(std::format("there is no side \"{}\".", value));
+            }
+            values.mSide = static_cast<CityGrammar::CompassSide>(found - kSideWords.begin());
+        } else {
+            const std::optional<double> metres = Number(value);
+            if (!metres) {
+                return mistake(
+                    std::format("the {} \"{}\" is not a number of metres.", name, value));
+            }
+            (name == "distance" ? values.mDistanceM : values.mWidthM) = metres;
+        }
+        if (comma == std::string_view::npos) {
+            return values;
+        }
+        start = comma + 1;
+    }
+}
+
+/// Adds the river and the railway of `options`, each if it is asked for, to `settings`.
+Result<void> ReadLines(const GenerateOptions& options, CityGrammar::SettlementSettings& settings) {
+    if (options.mRiver) {
+        const Result<LineOptionValues> river = ReadLine("--river", *options.mRiver, true);
+        if (!river) {
+            return Unexpected(river.error());
+        }
+        settings.mRiver = CityGrammar::RiverSettings{
+            .mSide = river->mSide, .mDistanceM = river->mDistanceM, .mWidthM = river->mWidthM};
+    }
+    if (options.mRailway) {
+        const Result<LineOptionValues> railway = ReadLine("--railway", *options.mRailway, false);
+        if (!railway) {
+            return Unexpected(railway.error());
+        }
+        settings.mRailway = CityGrammar::RailwaySettings{.mSide = railway->mSide,
+                                                         .mDistanceM = railway->mDistanceM};
+    }
+    return {};
+}
+
 /// The settings of the Settlement that `options` ask for.
 Result<CityGrammar::SettlementSettings> ReadSettings(const GenerateOptions& options) {
     CityGrammar::SettlementSettings settings{.mSeed = options.mSeed, .mBorough = options.mBorough};
+    if (Result<void> lines = ReadLines(options, settings); !lines) {
+        return Unexpected(std::move(lines).error());
+    }
     if (options.mPhases.empty()) {
         if (options.mEra.empty() || !options.mMainBuildings) {
             return SettingsMistake("generate needs --era and --main-buildings, or --phase.");

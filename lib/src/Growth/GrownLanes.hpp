@@ -66,9 +66,11 @@ struct LaneArea {
 /// - A lane leaves its street at about a right angle, in steps of 13 to 20 m, each of which bends
 ///   a little and is pulled by `follow_centre` towards the direction round the Centre or away
 ///   from it, whichever lies nearest. It joins a street that it crosses or comes near ahead of it,
-///   unless that is a road through the fields. It is dropped when it runs too close beside another
-///   street, joins its own street too soon, stays short, or leaves too little room for Lots beside
-///   it. Five directions are tried for each junction.
+///   unless that is a road through the fields. It is dropped when a step, the one to the join
+///   included, comes within mKeepOutM of mKeepOut, when it runs too close beside another street,
+///   joins its own street too soon, stays short, or leaves too little room for Lots beside it. The
+///   join itself may lie that near, because the street it joins may border mKeepOut. Five
+///   directions are tried for each junction.
 /// - A lane that reaches the fields ends there, by the chance `dead_ends`, as an open end. Every
 ///   other one is linked within kLinkReachM to the nearest open end or point on a street that it
 ///   can reach without crossing another street, or else dropped.

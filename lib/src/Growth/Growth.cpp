@@ -15,6 +15,7 @@
 #include "Growth/LanesPhase.hpp"
 #include "Growth/ParallelStreets.hpp"
 #include "Growth/Phases.hpp"
+#include "Growth/StreetsValues.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Rules/Evaluation.hpp"
@@ -74,42 +75,6 @@ struct GrowthValues {
     std::optional<LanesValues> mLanes = std::nullopt;
     // What parallel streets need, for a Phase with `parallel_streets`.
     std::optional<ParallelValues> mParallel = std::nullopt;
-};
-
-// Works out the values of one District Kind with the facts for everywhere of a Phase.
-class ValueReader {
-public:
-    ValueReader(const RuleFile& file, std::size_t kind, std::uint64_t seed, FactValues facts,
-                const Place& place)
-        : mEvaluator(file, kind, seed), mFacts(std::move(facts)), mPlace(place) {}
-
-    // What the first case of `cases` that applies gives: a number or a word, or none.
-    std::optional<NumberOrWord> ResultOf(const Cases<Value>& cases, std::string_view key) {
-        const std::optional<std::size_t> found = mEvaluator.FirstCase(cases, key, mFacts, mPlace);
-        if (!found.has_value()) {
-            return std::nullopt;
-        }
-        return mEvaluator.ValueResult(cases[*found].mDo.mValue, mFacts, mPlace);
-    }
-
-    // What the first case of `cases` that applies calculates, or none.
-    std::optional<double> Calculate(const Cases<Calculation>& cases, std::string_view key) {
-        const std::optional<std::size_t> found = mEvaluator.FirstCase(cases, key, mFacts, mPlace);
-        if (!found.has_value()) {
-            return std::nullopt;
-        }
-        return mEvaluator.Calculate(cases[*found].mDo.mValue, mFacts, mPlace);
-    }
-
-    // Whether `when` holds, or none.
-    std::optional<bool> Holds(const Condition& when) {
-        return mEvaluator.Holds(when, mFacts, mPlace);
-    }
-
-private:
-    Evaluator mEvaluator;
-    FactValues mFacts;
-    Place mPlace;
 };
 
 // The area of the `church` at the Centre of `kind`, none when it has none there or its `when`
@@ -189,34 +154,6 @@ Result<MarketSquareSize> MarketSquare(const DistrictKind& kind, ValueReader& rea
                                kind.mName, needs));
 }
 
-// The word that the `technique` of the streets of `kind` gives, or empty.
-std::string Technique(const DistrictKind& kind, ValueReader& reader) {
-    const Cases<Value>* technique = CasesOf(kind.mStreets, "technique");
-    const std::optional<NumberOrWord> word = technique != nullptr
-                                                 ? reader.ResultOf(*technique, "technique")
-                                                 : std::optional<NumberOrWord>();
-    const std::string* text = word.has_value() ? std::get_if<std::string>(&*word) : nullptr;
-    return text != nullptr ? *text : std::string();
-}
-
-// The width that `main_street` of the streets of `kind` gives, in metres, or the mistake
-// GrowFirstPhase returns.
-Result<double> MainStreetWidth(const DistrictKind& kind, ValueReader& reader) {
-    const Cases<Value>* mainStreet = CasesOf(kind.mStreets, "main_street");
-    if (mainStreet == nullptr) {
-        return Mistake(
-            std::format("The streets of the District Kind {} lack main_street", kind.mName));
-    }
-    const std::optional<NumberOrWord> width = reader.ResultOf(*mainStreet, "main_street");
-    const double* widthM = width.has_value() ? std::get_if<double>(&*width) : nullptr;
-    if (widthM == nullptr || !(*widthM > 0.0) || !MetresFitGrid(*widthM)) {
-        return Mistake(std::format("The main_street of the streets of the District Kind {} gives "
-                                   "no width above 0",
-                                   kind.mName));
-    }
-    return *widthM;
-}
-
 // What a Phase with parallel streets reads from the streets and Amenities of `kind`, besides the
 // width of the Main Street, which `values` holds, or the mistake GrowFirstPhase returns.
 Result<ParallelValues> ReadParallelValues(const DistrictKind& kind, ValueReader& reader,
@@ -275,7 +212,7 @@ Result<ParallelValues> ReadParallelValues(const DistrictKind& kind, ValueReader&
 // GrowFirstPhase returns.
 Result<LanesValues> ReadLanesValues(const DistrictKind& kind, ValueReader& reader,
                                     const GrowthValues& values, std::int64_t mainBuildings) {
-    if (Technique(kind, reader) != "grown_lanes") {
+    if (StreetTechnique(kind, reader) != "grown_lanes") {
         return Mistake(std::format("The first Phase asks for {} Main Buildings of the form {}, but "
                                    "Growth lays out more than {}, and the form market, only with "
                                    "the streets grown_lanes, which the District Kind {} lacks",
@@ -349,7 +286,7 @@ Result<GrowthValues> ReadValues(const ResolvedPhase& phase, const RuleFile& file
                                        static_cast<double>(phase.mSettlementMainBuildings)),
                        place);
     GrowthValues values;
-    const bool parallel = Technique(kind, reader) == "parallel_streets";
+    const bool parallel = StreetTechnique(kind, reader) == "parallel_streets";
     if (!parallel) {
         const Cases<Value>* centre = CasesOf(kind.mStreets, "centre");
         if (centre == nullptr) {
