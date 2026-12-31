@@ -28,7 +28,7 @@ One run can write every export beside the others: `--png village.png` and `--svg
 
 `--phase "Pre-industrial:130:grown_town:small_town"` asks for an old town centre instead, with a District Kind and a Rank, `--rules <file>` uses a Rule File of your own, and `city-grammar generate --help` lists the rest. `--save town.citygrammar` keeps the Settlement in a Settlement File, with your Rule File in it, and `--open town.citygrammar` makes it again.
 
-`city-grammar presets` lists the Presets, ready-made Settlements to start from, and `--preset "Village round a green"` makes one in place of the settings. Most of them have several Phases, some with a river and a railway too, which can't be made yet, and the tool says so.
+`city-grammar presets` lists the Presets, ready-made Settlements to start from, and `--preset "Village round a green"` makes one in place of the settings. Those with a river and a railway, and the village with new houses at its edge, can't be made yet, and the tool says so.
 
 `city-grammar rules` lists the Rule Files that ship and `city-grammar rules gruenderzeit` prints one, to start your own from. `city-grammar check my_era.toml` says whether a Settlement can be made with your Rule File, or where its first mistake is.
 

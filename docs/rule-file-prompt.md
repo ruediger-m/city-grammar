@@ -49,7 +49,7 @@ A **District Kind** is one pattern that an Era builds, such as villages or dense
 
 A Rule File is a [TOML](https://toml.io) file: plain text, with a name, `=` and a value on each line. Any text editor opens it. A `#` starts a comment, which the program skips. The rules themselves are short texts in quotation marks, in a small notation of their own: [The notation of the rules](#the-notation-of-the-rules) explains it.
 
-What the program carries out today: it grows the first **Phase** of a Settlement, with the techniques `grown_lanes` and `parallel_streets` for its streets, so the first Phase is of the Pre-industrial Rule File. Later Phases grow round it with `grids_between_main_streets` and `cut_in_two`, and so far they are made and checked with the Gründerzeit's. The Contemporary Rule File is read and checked, and its Lots, Placement and Buildings work, but no Settlement has a Phase of it yet.
+What the program carries out today: it grows the first **Phase** of a Settlement, with the techniques `grown_lanes` and `parallel_streets` for its streets, so the first Phase is of the Pre-industrial Rule File. Later Phases grow round it with `grids_between_main_streets` and `cut_in_two`, and so far only those of the Gründerzeit are checked. Of the Contemporary Rule File, `apartments` and `inner_city` can be a later Phase, but it makes far fewer Main Buildings than you ask for, and `village_edge` can't yet, because the program doesn't lay out `plain_rows` in a Settlement.
 
 #### A first change
 

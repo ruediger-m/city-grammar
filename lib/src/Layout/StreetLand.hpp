@@ -11,7 +11,8 @@ namespace CityGrammar::Detail {
 
 /// How far a piece of land between streets is shrunk to tell whether it is too thin to use, in
 /// metres: a piece of which nothing is left is no Block. An estimate. Growth uses it for the green
-/// it lays out, and AddBlocks for the rest.
+/// it lays out, and AddBlocks, which asks more of a Block (kThinBlockShrinkM), for the loops that
+/// it cuts off.
 inline constexpr double kThinPieceShrinkM = 1.0;
 
 /// The land that `streets` cover, as canonical rings: outer rings counter-clockwise and holes

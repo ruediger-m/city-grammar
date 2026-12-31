@@ -340,6 +340,19 @@ TEST(ExampleSettlements, ExamplesThreeAndFourPassTheEightChecks) {
     EXPECT_EQ(checked, kExamplesOfSeveralPhases.size());
 }
 
+// Another seed of example 4, whose later Phases left strips along the old edge too long for a limit
+// on their area, but too narrow for a Lot (kThinBlockShrinkM): their Lots reached no street.
+TEST(ExampleSettlements, ExampleFourWithStripsAlongTheOldEdgePassesTheEightChecks) {
+    SettlementList::Checker checker(BuiltInTexts());
+    ASSERT_TRUE(checker.Ready()) << checker.Error();
+    std::optional<SettlementSettings> settings = SettingsOfExample("example-4");
+    ASSERT_TRUE(settings.has_value());
+    settings->mSeed = 2;
+    const SettlementList::Checked found = checker.Check(*settings);
+    EXPECT_EQ(found.mFailures, std::vector<std::string>{});
+    EXPECT_TRUE(found.mLayout.has_value());
+}
+
 // Check 6 compares with the Settlement without the last Phase: a change to an older Phase fails
 // it, and so does a Layout of other settings.
 TEST(ExampleSettlements, CheckSixFindsAnOlderPhaseThatChanged) {
