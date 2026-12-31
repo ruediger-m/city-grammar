@@ -100,6 +100,7 @@ add_executable(
     unit/Layout/StreetLandTest.cpp
     unit/Layout/WhatIsHereTest.cpp
     unit/LegendTest.cpp
+    unit/LinesOnPlanTest.cpp
     unit/LogTest.cpp
     unit/Lots/LotChecks.hpp
     unit/Lots/LotsTest.cpp
