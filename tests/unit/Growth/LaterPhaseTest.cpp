@@ -221,23 +221,27 @@ TEST(LaterMainStreets, ForkAtTheSamePlaceWhateverOtherGapIsFilledBefore) {
 
 TEST(LaterMainStreets, ForkOnlyWhereTheForkHasTurnedOffItsNeighbourByTheReach) {
     // The roads through the fields have points 160 m and 300 m from the Centre, where the forks
-    // part. With a reach of 170 m neither lies kForkWithinReachM inside it: a fork from 160 m
-    // would still lie on its neighbour at the reach, and the gaps get new roads instead.
+    // part. With a reach just under 185 m neither lies kForkWithinReachM inside it: a fork from
+    // 160 m would still lie on its neighbour at the reach, and the gaps get new roads instead.
+    static_assert(CityGrammar::Detail::kForkWithinReachM == 25.0);
     const Layout layout = CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {});
     for (std::uint64_t seed = 1; seed <= 20; ++seed) {
-        const LaterMainStreets planned = PlanOn(layout, 170.0, seed);
+        const LaterMainStreets planned = PlanOn(layout, 184.9, seed);
         EXPECT_EQ(CountOf(planned, MainStreetStart::Fork), 0U) << "seed " << seed;
         EXPECT_EQ(CountOf(planned, MainStreetStart::NewRoad), 3U) << "seed " << seed;
         EXPECT_EQ(LaterPhases::GapMistake(planned), "") << "seed " << seed;
         EXPECT_FALSE(LaterPhases::WaysCross(planned)) << "seed " << seed;
     }
-    // With a reach of 250 m the forks part at 160 m.
-    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
-        const LaterMainStreets planned = PlanOn(layout, 250.0, seed);
-        EXPECT_EQ(CountOf(planned, MainStreetStart::Fork), 3U) << "seed " << seed;
-        for (const LaterMainStreet& street : planned.mStreets) {
-            if (street.mStart == MainStreetStart::Fork) {
-                EXPECT_NEAR(DistanceBetweenM(ToMetres(street.mWay.front()), {}), 160.0, 0.01);
+    // With a reach just over 185 m, and with one of 250 m, the forks part at 160 m.
+    for (const double reachM : {185.1, 250.0}) {
+        SCOPED_TRACE(std::format("reach {} m", reachM));
+        for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+            const LaterMainStreets planned = PlanOn(layout, reachM, seed);
+            EXPECT_EQ(CountOf(planned, MainStreetStart::Fork), 3U) << "seed " << seed;
+            for (const LaterMainStreet& street : planned.mStreets) {
+                if (street.mStart == MainStreetStart::Fork) {
+                    EXPECT_NEAR(DistanceBetweenM(ToMetres(street.mWay.front()), {}), 160.0, 0.01);
+                }
             }
         }
     }
