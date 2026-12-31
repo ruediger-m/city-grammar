@@ -118,6 +118,8 @@ target_sources(
         src/Growth/RiverAndRailway.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
+        src/Growth/StreetsValues.cpp
+        src/Growth/StreetsValues.hpp
         src/Layout/FootprintKinds.cpp
         src/Layout/FootprintKinds.hpp
         src/Layout/Layout.hpp

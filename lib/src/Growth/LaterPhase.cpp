@@ -19,6 +19,7 @@
 #include "Growth/PhaseOutline.hpp"
 #include "Growth/Phases.hpp"
 #include "Growth/PieceStreets.hpp"
+#include "Growth/StreetsValues.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Rules/Evaluation.hpp"
@@ -80,64 +81,29 @@ struct PhaseKind {
     double mDensity = 0.0;
 };
 
-// Works out the values of the `streets` of one District Kind with the facts of the Phase.
-class StreetsReader {
-public:
-    StreetsReader(const RuleFile& file, std::size_t kind, std::uint64_t seed, FactValues facts,
-                  const Place& place)
-        : mKind(&file.mDistrictKinds[kind]), mEvaluator(file, kind, seed), mFacts(std::move(facts)),
-          mPlace(place) {}
-
-    // What the first case of `key` that applies gives, or none when it has no case that applies
-    // or the District Kind has no `streets` with `key`.
-    std::optional<NumberOrWord> ResultOf(std::string_view key) {
-        const Cases<Value>* cases = CasesOf(mKind->mStreets, key);
-        if (cases == nullptr) {
-            return std::nullopt;
-        }
-        const std::optional<std::size_t> found = mEvaluator.FirstCase(*cases, key, mFacts, mPlace);
-        if (!found.has_value()) {
-            return std::nullopt;
-        }
-        return mEvaluator.ValueResult((*cases)[*found].mDo.mValue, mFacts, mPlace);
+// The number that `key` of the streets of `kind` gives, above 0, or from 0 when `fromZero` is
+// set, or the mistake that GrowLaterPhase returns.
+Result<double> StreetsNumber(const DistrictKind& kind, ValueReader& reader, std::string_view key,
+                             bool fromZero = false) {
+    const Cases<Value>* cases = CasesOf(kind.mStreets, key);
+    const std::optional<NumberOrWord> result =
+        cases != nullptr ? reader.ResultOf(*cases, key) : std::optional<NumberOrWord>();
+    const double* number = result.has_value() ? std::get_if<double>(&*result) : nullptr;
+    if (number == nullptr || !(fromZero ? *number >= 0.0 : *number > 0.0) ||
+        !MetresFitGrid(*number)) {
+        return Mistake(std::format("The {} of the streets of the District Kind {} gives no "
+                                   "number {} 0",
+                                   key, kind.mName, fromZero ? "from" : "above"));
     }
+    return *number;
+}
 
-    // The number that `key` gives, above 0, or from 0 when `fromZero` is set, or the mistake that
-    // GrowLaterPhase returns.
-    Result<double> Number(std::string_view key, bool fromZero = false) {
-        const std::optional<NumberOrWord> result = ResultOf(key);
-        const double* number = result.has_value() ? std::get_if<double>(&*result) : nullptr;
-        if (number == nullptr || !(fromZero ? *number >= 0.0 : *number > 0.0) ||
-            !MetresFitGrid(*number)) {
-            return Mistake(std::format("The {} of the streets of the District Kind {} gives no "
-                                       "number {} 0",
-                                       key, mKind->mName, fromZero ? "from" : "above"));
-        }
-        return *number;
-    }
-
-    // The word that `technique` gives, or empty.
-    std::string Technique() {
-        const std::optional<NumberOrWord> word = ResultOf("technique");
-        const std::string* text = word.has_value() ? std::get_if<std::string>(&*word) : nullptr;
-        return text != nullptr ? *text : std::string();
-    }
-
-    [[nodiscard]] const DistrictKind& Kind() const noexcept { return *mKind; }
-
-private:
-    const DistrictKind* mKind;
-    Evaluator mEvaluator;
-    FactValues mFacts;
-    Place mPlace;
-};
-
-// The street technique of the District Kind of `reader`, or the mistake GrowLaterPhase returns.
-Result<PieceTechnique> ReadTechnique(StreetsReader& reader) {
-    const std::string technique = reader.Technique();
+// The street technique of `kind`, or the mistake GrowLaterPhase returns.
+Result<PieceTechnique> ReadTechnique(const DistrictKind& kind, ValueReader& reader) {
+    const std::string technique = StreetTechnique(kind, reader);
     // Each value in the order of the table of the ticket; the first mistake is returned.
-    const auto read = [&reader](std::string_view key, double& to, bool fromZero = false) {
-        Result<double> number = reader.Number(key, fromZero);
+    const auto read = [&](std::string_view key, double& to, bool fromZero = false) {
+        Result<double> number = StreetsNumber(kind, reader, key, fromZero);
         if (number.has_value()) {
             to = number.value();
         }
@@ -169,15 +135,14 @@ Result<PieceTechnique> ReadTechnique(StreetsReader& reader) {
         if (rounds < 1.0) {
             return Mistake(std::format("The first_rounds of the streets of the District Kind {} "
                                        "gives no whole number from 1",
-                                       reader.Kind().mName));
+                                       kind.mName));
         }
         cut.mFirstRounds = static_cast<std::size_t>(std::floor(rounds));
         return PieceTechnique(cut);
     }
     return Mistake(std::format("The District Kind {} lays out its streets as {}, but a Phase after "
                                "the first builds only grids_between_main_streets and cut_in_two",
-                               reader.Kind().mName,
-                               technique.empty() ? std::string("nothing") : technique));
+                               kind.mName, technique.empty() ? std::string("nothing") : technique));
 }
 
 // Main Buildings for each square metre of District of `kind`, as GrowLaterPhase says.
@@ -219,12 +184,12 @@ Result<std::vector<PhaseKind>> ReadKinds(const ResolvedPhase& phase, const RuleF
                                        "main_buildings_per_hectare",
                                        kind.mName));
         }
-        StreetsReader reader(file, index, seed, facts, place);
-        Result<PieceTechnique> technique = ReadTechnique(reader);
+        ValueReader reader(file, index, seed, facts, place);
+        Result<PieceTechnique> technique = ReadTechnique(kind, reader);
         if (!technique.has_value()) {
             return Unexpected(std::move(technique).error());
         }
-        const Result<double> mainStreetM = reader.Number("main_street");
+        const Result<double> mainStreetM = MainStreetWidth(kind, reader);
         if (!mainStreetM.has_value()) {
             return Unexpected(mainStreetM.error());
         }
