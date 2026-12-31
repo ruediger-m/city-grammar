@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: measure-builds-2
+  group: measure-builds-3
   cancel-in-progress: true
 
 jobs:
@@ -20,7 +20,6 @@ jobs:
       matrix:
         include:
           - { what: windows-ccache, runner: windows-2025, preset: windows-release }
-          - { what: windows-pch, runner: windows-2025, preset: windows-release }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:

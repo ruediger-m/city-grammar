@@ -53,9 +53,11 @@ windows-build)
 windows-ccache)
     curl -sSfL --retry 3 -o "$RUNNER_TEMP/ccache.zip" https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-windows-x86_64.zip
     echo "e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e *$RUNNER_TEMP/ccache.zip" | sha256sum --check
-    unzip -qj "$RUNNER_TEMP/ccache.zip" '*/ccache.exe' -d "$RUNNER_TEMP/ccache-bin"
+    7z l "$RUNNER_TEMP/ccache.zip" | grep -i exe
+    7z e -y -bso0 -bsp0 -r -o"$(cygpath -w "$RUNNER_TEMP/ccache-bin")" "$(cygpath -w "$RUNNER_TEMP/ccache.zip")" ccache.exe
+    ls "$RUNNER_TEMP/ccache-bin" || exit 1
     ccache=$RUNNER_TEMP/ccache-bin/ccache.exe; cp "$ccache" "$RUNNER_TEMP/ccache-bin/cl.exe"; "$ccache" --version | head -1
-    export CCACHE_DIR=$RUNNER_TEMP/ccache CCACHE_COMPILERCHECK=content CCACHE_BASEDIR=$PWD
+    export CCACHE_DIR="$(cygpath -m "$RUNNER_TEMP")/ccache" CCACHE_COMPILERCHECK=content CCACHE_BASEDIR="$(cygpath -m "$PWD")"
     globals="-DCMAKE_VS_GLOBALS=CLToolExe=cl.exe;CLToolPath=$(cygpath -w "$RUNNER_TEMP/ccache-bin");TrackFileAccess=false;UseMultiToolTask=true;EnforceProcessCountAcrossBuilds=true"
     configure out/a "$globals"; timed ccache-empty cmake --build out/a --config Release --parallel
     "$ccache" -s -v; du -sh "$CCACHE_DIR"
