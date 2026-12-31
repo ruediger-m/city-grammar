@@ -78,7 +78,7 @@ struct PhaseKind {
     PieceTechnique mTechnique = GridValues{};
     double mMainStreetM = 0.0;
     // Main Buildings for each square metre of District.
-    double mDensity = 0.0;
+    double mMainBuildingsPerSquareM = 0.0;
 };
 
 // The number that `key` of the streets of `kind` gives, above 0, or from 0 when `fromZero` is
@@ -146,7 +146,7 @@ Result<PieceTechnique> ReadTechnique(const DistrictKind& kind, ValueReader& read
 }
 
 // Main Buildings for each square metre of District of `kind`, as GrowLaterPhase says.
-double DensityOf(const PieceTechnique& technique, const MainBuildingsFit& fit) {
+double MainBuildingsPerSquareMOf(const PieceTechnique& technique, const MainBuildingsFit& fit) {
     double lengthM = 0.0;
     double depthM = 0.0;
     if (const auto* grid = std::get_if<GridValues>(&technique)) {
@@ -197,7 +197,8 @@ Result<std::vector<PhaseKind>> ReadKinds(const ResolvedPhase& phase, const RuleF
                        .mShare = phase.mShares[index],
                        .mTechnique = std::move(technique).value(),
                        .mMainStreetM = mainStreetM.value()};
-        read.mDensity = DensityOf(read.mTechnique, *kind.mMainBuildingsFit);
+        read.mMainBuildingsPerSquareM =
+            MainBuildingsPerSquareMOf(read.mTechnique, *kind.mMainBuildingsFit);
         kinds.push_back(read);
     }
     return kinds;
@@ -1108,8 +1109,8 @@ Result<LaterPhaseChoice> GrowLaterPhase(Layout& layout, const ResolvedPhase& pha
     double landShares = 0.0;
     double mainStreetM = 0.0;
     for (PhaseKind& kind : kinds) {
-        landSquareM += asked * kind.mShare / kind.mDensity;
-        kind.mLandShare = kind.mShare / kind.mDensity;
+        landSquareM += asked * kind.mShare / kind.mMainBuildingsPerSquareM;
+        kind.mLandShare = kind.mShare / kind.mMainBuildingsPerSquareM;
         landShares += kind.mLandShare;
         mainStreetM = std::max(mainStreetM, kind.mMainStreetM);
     }
