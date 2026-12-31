@@ -5,6 +5,7 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Predicates.hpp"
+#include "Growth/Directions.hpp"
 #include "Layout/Layout.hpp"
 
 #include <algorithm>
@@ -113,6 +114,44 @@ bool MeetWell(const GridPoint& p, const GridPoint& q, const GridPoint& r,
     }
     return meet.mContact == SegmentContact::Touching && (meet.mPoint == p || meet.mPoint == q) &&
            (meet.mPoint == r || meet.mPoint == s);
+}
+
+bool SegmentMeetsStreets(const GridPoint& from, const GridPoint& to,
+                         std::span<const Street> streets, const Street* own) noexcept {
+    for (const Street& street : streets) {
+        const Path& line = street.mCentreLine;
+        for (std::size_t i = 0; &street != own && i + 1 < line.size(); ++i) {
+            if (IntersectSegments(from, to, line[i], line[i + 1]).mContact !=
+                SegmentContact::None) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+std::optional<std::size_t> SegmentBetween(const Path& line, const GridPoint& a,
+                                          const GridPoint& b) {
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        if ((line[i] == a && line[i + 1] == b) || (line[i] == b && line[i + 1] == a)) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+std::pair<std::size_t, double> NearestSegment(const Path& line, const PointM& point) {
+    std::size_t nearest = 0;
+    double nearestM = -1.0;
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        const double distanceM = DistanceBetweenM(
+            point, NearestOnSegment(point, ToMetres(line[i]), ToMetres(line[i + 1])));
+        if (nearestM < 0.0 || distanceM < nearestM) {
+            nearest = i;
+            nearestM = distanceM;
+        }
+    }
+    return {nearest, nearestM};
 }
 
 bool StreetNet::TryAdd(Way way, std::span<const Joint> joints) {

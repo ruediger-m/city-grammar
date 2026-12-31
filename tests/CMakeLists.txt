@@ -69,6 +69,7 @@ add_executable(
     unit/Ground/FlatAreaChecksTest.cpp
     unit/Ground/FlatAreaTest.cpp
     unit/Ground/TreesTest.cpp
+    unit/Growth/BesideOlderRoadsTest.cpp
     unit/Growth/CentreFormsTest.cpp
     unit/Growth/DirectionsTest.cpp
     unit/Growth/FillLandTest.cpp
@@ -76,14 +77,17 @@ add_executable(
     unit/Growth/GrowLaterPhaseTest.cpp
     unit/Growth/GrownLanesTest.cpp
     unit/Growth/LanesPhaseTest.cpp
+    unit/Growth/LaterPhaseSeedsTest.cpp
     unit/Growth/LaterPhaseTest.cpp
     unit/Growth/LaterPhases.hpp
     unit/Growth/NewLands.hpp
     unit/Growth/ParallelStreetsTest.cpp
+    unit/Growth/PhaseStreetsTest.cpp
     unit/Growth/PhasesTest.cpp
     unit/Growth/PieceStreetsTest.cpp
     unit/Growth/PlainRowsTest.cpp
     unit/Growth/RiverAndRailwayTest.cpp
+    unit/Growth/SeparateAreasTest.cpp
     unit/Growth/StreetPieces.hpp
     unit/Growth/StreetNetTest.cpp
     unit/HashTest.cpp

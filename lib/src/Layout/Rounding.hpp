@@ -9,6 +9,10 @@
 
 namespace CityGrammar::Detail {
 
+/// Whether `a` and `b` lie no more than kRoundingGu apart on each axis, as two points that rounding
+/// to the grid left where one was meant. Exact. Precondition: both lie within the grid limit.
+[[nodiscard]] bool WithinRounding(const GridPoint& a, const GridPoint& b) noexcept;
+
 /// Whether `area` is no more than rounding to the grid explains, such as where a building overlaps
 /// another or reaches outside its Lot, as CheckLayout tells: nothing of it is left once it is
 /// shrunk by kRoundingGu. Outer rings run counter-clockwise and holes clockwise. False when

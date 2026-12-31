@@ -42,12 +42,6 @@ inline constexpr double kLargestCorrection = 1.6;
 /// place and the land asked for together.
 inline constexpr double kPlannedReach = 0.95;
 
-/// How far beside an older road the new land along it ends, in metres. An older street never
-/// changes (ADR 0005), so it can't take the points where new streets would meet it: the land of
-/// a side that runs along an older road through the fields ends this far beside the road instead,
-/// with a new street of its own along that edge.
-inline constexpr double kShortOfOlderM = 1.0;
-
 /// Estimates the Main Buildings of Phase `phase` of `layout`, into which Growth has just written
 /// the Phase: it may add Blocks and Amenities to `layout`, a copy. GrowLaterPhase calls it for each
 /// try. It runs any batch of its own on `executor`, and logs to `logSink`.
@@ -128,6 +122,10 @@ struct LaterPhaseChoice {
 /// - Where that leaves such a street without a connection to the older streets, a link: a street
 ///   from its end further out on to the next point that the older road holds there, twice
 ///   kShortOfOlderM narrower than the road and on its land.
+/// - Two points next to each other on a new street no more than kRoundingGu apart on each axis,
+///   which rounding to the grid leaves, are one point in every new street: the one an older street
+///   holds, else the first. A street of a side that runs on beyond the outline and meets another
+///   street there ends at the outline, where no other street holds its end.
 /// - The green that FillLand leaves (FilledLand::mGreen), without the land of the streets, as
 ///   Blocks of the Amenity green of their Districts, each covered by open land of the kind green,
 ///   but for pieces too thin to use (kThinPieceShrinkM).
