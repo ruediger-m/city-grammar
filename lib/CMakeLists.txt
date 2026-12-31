@@ -234,6 +234,7 @@ target_sources(
         src/Settlement/Settlement.cpp
         src/Settlement/SettlementAccess.hpp
         src/Settlement/WhatIsHere.cpp
+        src/SettlementFile/CompassSides.hpp
         src/SettlementFile/ReadSettlementFile.cpp
         src/SettlementFile/SettlementFile.cpp
         src/SettlementFile/SettlementFileText.hpp

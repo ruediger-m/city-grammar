@@ -36,15 +36,17 @@ struct SettlementFile {
 /// The text of a Settlement File that keeps `file`, made with this version of City Grammar. The
 /// same `file` gives the same bytes, and lines end with a line feed. Returns ErrorCode::OutOfRange,
 /// with a sentence and the key path, such as "phases[1].era", for a seed above
-/// 9,223,372,036,854,775,807, a text that isn't valid UTF-8, two Rule Files for one Era, or no
-/// Phase.
+/// 9,223,372,036,854,775,807, a text that isn't valid UTF-8, two Rule Files for one Era, no
+/// Phase, or a distance or width of the river or the railway that isn't a finite number, such as
+/// "river.width".
 [[nodiscard]] Result<std::string> WriteSettlementFile(const SettlementFile& file) noexcept;
 
 /// Reads the text of a Settlement File, which the host has read from its file. It checks the form
-/// of the file, not what its values mean: whether an Era exists, a number of Main Buildings is
-/// allowed or a Rule File is right is found when the Settlement is made. Returns
-/// ErrorCode::SettlementFileInvalid for the first mistake in the file, with its line, column and
-/// key path, and for a file from a version of City Grammar that this one is too old to open.
+/// of the file, not what its values mean: whether an Era exists, a number of Main Buildings, a
+/// distance or a width is allowed or a Rule File is right is found when the Settlement is made.
+/// Returns ErrorCode::SettlementFileInvalid for the first mistake in the file, with its line,
+/// column and key path, and for a file from a version of City Grammar that this one is too old to
+/// open.
 [[nodiscard]] Result<SettlementFile> ReadSettlementFile(std::string_view text) noexcept;
 
 } // namespace CityGrammar

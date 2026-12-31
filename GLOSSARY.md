@@ -58,12 +58,16 @@ _Avoid_: Village type, layout
 The land between streets, always inside one **District**. The railway or the edge of the District can take the place of a street. An **Amenity** can take a piece of one, right across it, which is then a Block of its own, with no street between it and the rest.
 _Avoid_: City block, superblock
 
+**Line**:
+The river or the railway of a **Settlement**, where a rule holds for both: how far its middle lies from the **Centre**, on which side, and the land it takes. A Settlement has at most one of each. Where only one of them is meant, it is called the river or the railway. A line that a **Plan** draws or that a file holds is not one.
+_Avoid_: Obstacle, barrier, route
+
 **Bank**:
 The land between the river and the nearest **Blocks**: a green strip or a quay, with a street along it.
 _Avoid_: Shore, waterfront, embankment (that is the railway's)
 
 **Passage**:
-Where a street crosses the river or the railway: the land of the street on the water, which is a bridge, or on the part of the railway that shows. In a village or a small town the street crosses the railway on the ground; from a middle-sized town on, and in every **Borough**, it passes under the embankment. A street that crosses a line twice has two Passages.
+Where a street crosses the river or the railway: the land of the street on the water, which is a bridge, or on the part of the railway that shows. In a village or a small town the street crosses the railway on the ground; from a middle-sized town on, and in every **Borough**, it passes under the embankment. A street that crosses a **Line** twice has two Passages.
 _Avoid_: Crossing (that is a **Form of the Centre**), level crossing, underpass
 
 **Lot**:
