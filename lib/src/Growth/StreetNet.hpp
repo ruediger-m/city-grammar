@@ -58,6 +58,11 @@ struct Joint {
 [[nodiscard]] bool MeetWell(const GridPoint& p, const GridPoint& q, const GridPoint& r,
                             const GridPoint& s) noexcept;
 
+/// Whether the segment from `from` to `to` meets the centre line of any of `streets` but `own`,
+/// which may be null, a touch at an end included. Exact.
+[[nodiscard]] bool SegmentMeetsStreets(const GridPoint& from, const GridPoint& to,
+                                       std::span<const Street> streets, const Street* own) noexcept;
+
 /// The streets of a first Phase while Growth lays them out.
 class StreetNet {
 public:

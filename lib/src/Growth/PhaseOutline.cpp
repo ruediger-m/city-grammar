@@ -699,7 +699,8 @@ private:
             // One that would meet another older street on the way, as one beside an older road
             // that bends towards it, isn't led on: it ends where it did.
             if (hit.has_value() &&
-                !MeetsOlder(layout, end.mStreet, end.mPoint, hit->second.mPoint)) {
+                !SegmentMeetsStreets(end.mPoint, hit->second.mPoint, layout.mStreets,
+                                     &layout.mStreets[end.mStreet])) {
                 mLedOn.push_back({.mEnd = {.mPoint = hit->second.mPoint,
                                            .mArriving = end.mArriving,
                                            .mWidthM = end.mWidthM},
@@ -709,22 +710,6 @@ private:
             }
         }
         return true;
-    }
-
-    // Whether the segment from `from` to `to` meets a street of `layout` other than street
-    // `own`.
-    [[nodiscard]] static bool MeetsOlder(const Layout& layout, std::size_t own,
-                                         const GridPoint& from, const GridPoint& to) noexcept {
-        for (std::size_t index = 0; index < layout.mStreets.size(); ++index) {
-            const Path& line = layout.mStreets[index].mCentreLine;
-            for (std::size_t i = 0; index != own && i + 1 < line.size(); ++i) {
-                if (IntersectSegments(from, to, line[i], line[i + 1]).mContact !=
-                    SegmentContact::None) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     static Direction DirectionAt(const SideFrame& frame, double share) noexcept {

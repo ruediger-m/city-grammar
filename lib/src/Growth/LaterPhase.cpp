@@ -19,6 +19,7 @@
 #include "Growth/PhaseOutline.hpp"
 #include "Growth/Phases.hpp"
 #include "Growth/PieceStreets.hpp"
+#include "Growth/StreetNet.hpp"
 #include "Growth/StreetsValues.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
@@ -35,6 +36,7 @@
 #include <CityGrammar/SettlementSettings.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
@@ -353,18 +355,21 @@ void SplitRing(const Ring& ring, std::vector<Ring>& out) {
     }
 }
 
+// Whether `a` and `b` lie no more than kRoundingGu apart on each axis, as two points that rounding
+// to the grid left where one was meant.
+bool WithinRounding(const GridPoint& a, const GridPoint& b) noexcept {
+    return std::abs(a.mEast - b.mEast) <= kRoundingGu &&
+           std::abs(a.mNorth - b.mNorth) <= kRoundingGu;
+}
+
 // Cuts off the hairs of `ring`: a corner whose neighbours lie no more than kRoundingGu apart on
 // each axis is the tip of a spike that rounding to the grid left, as where the land of a piece
 // runs out to a point and back, and goes with the second neighbour.
 void CutHairs(Ring& ring) {
-    const auto near = [](const GridPoint& a, const GridPoint& b) {
-        return std::abs(a.mEast - b.mEast) <= kRoundingGu &&
-               std::abs(a.mNorth - b.mNorth) <= kRoundingGu;
-    };
     for (std::size_t i = 0; ring.size() > 3 && i < ring.size();) {
         const std::size_t before = (i + ring.size() - 1) % ring.size();
         const std::size_t after = (i + 1) % ring.size();
-        if (!near(ring[before], ring[after])) {
+        if (!WithinRounding(ring[before], ring[after])) {
             ++i;
             continue;
         }
@@ -1132,16 +1137,13 @@ private:
             }
             return point;
         };
-        const auto near = [](const GridPoint& a, const GridPoint& b) {
-            return std::abs(a.mEast - b.mEast) <= kRoundingGu &&
-                   std::abs(a.mNorth - b.mNorth) <= kRoundingGu;
-        };
         for (const std::vector<Street>* streets : {&mRound, &mFill}) {
             for (const Street& street : *streets) {
                 for (std::size_t i = 1; i < street.mCentreLine.size(); ++i) {
                     const GridPoint a = kept(street.mCentreLine[i - 1]);
                     const GridPoint b = kept(street.mCentreLine[i]);
-                    if (a == b || !near(a, b) || (older.contains(a) && older.contains(b))) {
+                    if (a == b || !WithinRounding(a, b) ||
+                        (older.contains(a) && older.contains(b))) {
                         continue;
                     }
                     if (older.contains(b)) {
@@ -1195,19 +1197,11 @@ private:
                    });
         };
         const auto meets = [&](const Street* own, const GridPoint& from, const GridPoint& to) {
-            const std::vector<Street>* const all[] = {&mLayout->mStreets, &mRound, &mFill};
-            for (const std::vector<Street>* streets : all) {
-                for (const Street& street : *streets) {
-                    const Path& line = street.mCentreLine;
-                    for (std::size_t i = 0; &street != own && i + 1 < line.size(); ++i) {
-                        if (IntersectSegments(from, to, line[i], line[i + 1]).mContact !=
-                            SegmentContact::None) {
-                            return true;
-                        }
-                    }
-                }
-            }
-            return false;
+            return std::ranges::any_of(
+                std::array<const std::vector<Street>*, 3>{&mLayout->mStreets, &mRound, &mFill},
+                [&](const std::vector<Street>* streets) {
+                    return SegmentMeetsStreets(from, to, *streets, own);
+                });
         };
         for (Street& street : mFill) {
             Path& line = street.mCentreLine;

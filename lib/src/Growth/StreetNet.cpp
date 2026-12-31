@@ -115,6 +115,20 @@ bool MeetWell(const GridPoint& p, const GridPoint& q, const GridPoint& r,
            (meet.mPoint == r || meet.mPoint == s);
 }
 
+bool SegmentMeetsStreets(const GridPoint& from, const GridPoint& to,
+                         std::span<const Street> streets, const Street* own) noexcept {
+    for (const Street& street : streets) {
+        const Path& line = street.mCentreLine;
+        for (std::size_t i = 0; &street != own && i + 1 < line.size(); ++i) {
+            if (IntersectSegments(from, to, line[i], line[i + 1]).mContact !=
+                SegmentContact::None) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool StreetNet::TryAdd(Way way, std::span<const Joint> joints) {
     CITY_GRAMMAR_ASSERT(way.mLine.size() >= 2 &&
                             way.mHalfWidthGuOfEachSegment.size() + 1 == way.mLine.size(),
