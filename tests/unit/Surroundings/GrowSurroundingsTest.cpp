@@ -183,11 +183,11 @@ void ForEachBorough(const Check& check) {
 
 // The area of `rings`, in square metres.
 double SquareMetresOf(const Rings& rings) {
-    Int128 twice = 0;
+    Int128 twiceSquareGu = 0;
     for (const Ring& ring : rings) {
-        twice = twice + TwiceSignedArea(ring);
+        twiceSquareGu = twiceSquareGu + TwiceSignedArea(ring);
     }
-    return TwiceAreaToSquareMetres(twice);
+    return TwiceAreaToSquareMetres(twiceSquareGu);
 }
 
 // The outlines of the Districts of `layout`, joined.

@@ -45,6 +45,9 @@ namespace CityGrammar::Detail {
 
 namespace {
 
+// The square metres of a hectare.
+constexpr double kSquareMetresPerHectare = 10'000.0;
+
 // The name of the built-in Rule File of the Gründerzeit, without its ending.
 constexpr std::string_view kGruenderzeitFile = "gruenderzeit";
 
@@ -83,11 +86,11 @@ std::optional<double> DistrictsSquareM(const Layout& layout) {
     if (!joined.has_value()) {
         return std::nullopt;
     }
-    Int128 twiceArea = 0;
+    Int128 twiceSquareGu = 0;
     for (const Ring& ring : *joined) {
-        twiceArea = twiceArea + TwiceSignedArea(ring);
+        twiceSquareGu = twiceSquareGu + TwiceSignedArea(ring);
     }
-    return TwiceAreaToSquareMetres(twiceArea);
+    return TwiceAreaToSquareMetres(twiceSquareGu);
 }
 
 // The Phase of the Surroundings, after the Phases of `layout`, with `files` the built-in Rule Files
@@ -300,8 +303,8 @@ std::int64_t SurroundingsMainBuildings(double districtsSquareM) noexcept {
     const double radiusM = std::sqrt(std::max(districtsSquareM, 0.0) / std::numbers::pi);
     const double outerM = radiusM + kSurroundingsDepthM;
     const double ringSquareM = std::numbers::pi * ((outerM * outerM) - (radiusM * radiusM));
-    const double asked =
-        std::floor((ringSquareM / 10'000.0 * kSurroundingsMainBuildingsPerHectare) + 0.5);
+    const double asked = std::floor(
+        (ringSquareM / kSquareMetresPerHectare * kSurroundingsMainBuildingsPerHectare) + 0.5);
     return std::max(static_cast<std::int64_t>(asked), kFewestMainBuildings);
 }
 
