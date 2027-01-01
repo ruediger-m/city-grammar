@@ -6,6 +6,7 @@
 #include "Layout/Layout.hpp"
 #include "Layout/Passages.hpp"
 #include "Objects/GroundObjects.hpp"
+#include "Objects/LineBeside.hpp"
 #include "Objects/LinesObjects.hpp"
 #include "Rules/Colours.hpp"
 #include "unit/Facades/ChurchChecks.hpp"
@@ -158,6 +159,8 @@ void ExpectPlatforms(const Path& line, const GridPoint& nearest, double middleM,
         double toM = -std::numeric_limits<double>::infinity();
         std::size_t inner = 0;
         std::size_t outer = 0;
+        std::vector<Beside> atInnerEdge;
+        std::vector<Beside> atOuterEdge;
         for (const SolidFace& face : platform.mFaces) {
             for (const SpacePoint& point : face.mPoints) {
                 const Beside beside = BesideOf(flat, GroundOf(point));
@@ -171,6 +174,7 @@ void ExpectPlatforms(const Path& line, const GridPoint& nearest, double middleM,
                     << " m along";
                 inner += atInner ? 1U : 0U;
                 outer += atOuter ? 1U : 0U;
+                (atInner ? atInnerEdge : atOuterEdge).push_back(beside);
                 fromM = std::min(fromM, beside.mAlongM);
                 toM = std::max(toM, beside.mAlongM);
                 EXPECT_TRUE(std::abs(point.mUp - baseM) < 1e-6 ||
@@ -181,6 +185,14 @@ void ExpectPlatforms(const Path& line, const GridPoint& nearest, double middleM,
         EXPECT_GT(inner, 0U);
         EXPECT_GT(outer, 0U);
         EXPECT_NEAR(toM - fromM, kPlatformLongM, kNearM);
+        // Straight ends at right angles to the line: both edges reach each end.
+        for (const double endM : {fromM, toM}) {
+            const auto atEnd = [endM](const Beside& beside) {
+                return std::abs(beside.mAlongM - endM) < kNearM;
+            };
+            EXPECT_TRUE(std::ranges::any_of(atInnerEdge, atEnd)) << "inner edge, " << endM;
+            EXPECT_TRUE(std::ranges::any_of(atOuterEdge, atEnd)) << "outer edge, " << endM;
+        }
         EXPECT_NEAR((fromM + toM) / 2.0, middleM, kNearM);
     }
 }
@@ -230,6 +242,21 @@ TEST(Platforms, EndAtRightAnglesBesideAPointOfTheLineNearTheirEnd) {
     }
     EXPECT_GT(west, 0U);
     EXPECT_GT(east, 0U);
+}
+
+TEST(Platforms, KeepAPointOfTheLineMoreThanAShortEdgeFromTheirEnd) {
+    // The point of the line at (99.94, 0) lies 6 cm inside the east end, more than kShortEdgeM: it
+    // is kept, so the platforms turn there with the line and end at right angles to its second
+    // segment, whose normal leans 0.76 m to the east 7.6 m from the line.
+    static_assert(CityGrammar::Detail::kShortEdgeM < 0.06);
+    const Path line{At(-500.0, 0.0), At(100.0 - 0.06, 0.0), At(500.0, 40.0)};
+    const FacadeMesh mesh = MakePlatforms(line, At(30.0, -20.0), 0.0, GridPoint{});
+    EXPECT_EQ(FacadeChecks::FaultOf(mesh), "");
+    std::size_t beyond = 0;
+    for (const auto& point : mesh.mPoints) {
+        beyond += static_cast<double>(point.mPosition[0]) > 100.0 + 0.5 ? 1U : 0U;
+    }
+    EXPECT_GT(beyond, 0U);
 }
 
 TEST(Platforms, AreShorterAtTheEndOfTheLine) {
