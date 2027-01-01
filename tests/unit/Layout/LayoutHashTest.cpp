@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <format>
 #include <functional>
@@ -207,6 +208,24 @@ TEST(LayoutHash, CountsTheCornerLandOnlyWhenThereIsAny) {
     EXPECT_NE(HashLayout(moved), HashLayout(one));
 }
 
+// A street that is no green axis leaves the hash as it was before the green axis came (#369), so
+// the pinned hash of the example holds; a street that is one changes it, and so does which one.
+TEST(LayoutHash, CountsTheGreenAxisOnlyForAStreetThatIsOne) {
+    const Layout plain = Example();
+    ASSERT_GE(plain.mStreets.size(), 1U);
+    Layout axis = plain;
+    axis.mStreets[0].mIsGreenAxis = true;
+    EXPECT_NE(HashLayout(axis), HashLayout(plain));
+    Layout other = plain;
+    other.mStreets.push_back(other.mStreets[0]);
+    Layout otherAxis = other;
+    otherAxis.mStreets[1].mIsGreenAxis = true;
+    Layout firstAxis = other;
+    firstAxis.mStreets[0].mIsGreenAxis = true;
+    EXPECT_NE(HashLayout(otherAxis), HashLayout(other));
+    EXPECT_NE(HashLayout(otherAxis), HashLayout(firstAxis));
+}
+
 TEST(LayoutHash, TellsBlocksOfOneAmenityWithAndWithoutCornerLandApart) {
     Layout partOf = Example();
     partOf.mBlocks[0].mPartOf = 0;
@@ -288,4 +307,13 @@ TEST(LayoutDifferences, ReportsADifferenceThatTheHashLeavesOut) {
     EXPECT_EQ(LayoutDifferences(Example(), named),
               std::vector<std::string>{
                   "Their Footprints differ: 1 and 1 of them, the first different at 0"});
+}
+
+TEST(LayoutDifferences, NamesAStreetThatIsAGreenAxisInOneLayoutAlone) {
+    Layout axis = Example();
+    axis.mStreets[0].mIsGreenAxis = true;
+    const std::vector<std::string> lines = LayoutDifferences(Example(), axis);
+    EXPECT_NE(std::ranges::find(lines, std::string("Street 0 is a green axis in one and not in the "
+                                                   "other")),
+              lines.end());
 }

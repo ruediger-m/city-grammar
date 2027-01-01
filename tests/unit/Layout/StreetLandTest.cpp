@@ -26,6 +26,7 @@ using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::MiddleInsideLand;
 using CityGrammar::Detail::MiddleOnLand;
 using CityGrammar::Detail::NearestStreet;
+using CityGrammar::Detail::ReachesStreet;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::Street;
@@ -184,6 +185,33 @@ TEST(StreetLand, AddsUpTheEdgesOfAnAreaWhoseMiddlesLieOnTheReach) {
     EXPECT_DOUBLE_EQ(StreetFrontM(Rings{RectangleM(0, 20, 6, 28)}, *reach), 0.0);
     // Nor has anything when there is no street.
     EXPECT_DOUBLE_EQ(StreetFrontM(Rings{RectangleM(6, 2, 12, 10)}, Rings{}), 0.0);
+}
+
+TEST(StreetLand, AnAreaReachesAStreetWithAFrontOfAMetre) {
+    // A street of 10 m, whose land ends 2 m north of its middle, and Lots beside it that reach past
+    // its east end, all but the first stretch of their south edge. The part of a Lot on the reach
+    // is kStreetReachGu wide and runs that much past the end, so the limit lies 8 grid units under
+    // kMinStreetFrontM.
+    Layout layout;
+    layout.mStreets.push_back(StreetM({AtM(0, 0), AtM(10, 0)}, 4.0));
+    const std::optional<Rings> reach = StreetReach(layout);
+    ASSERT_TRUE(reach.has_value());
+    const std::int64_t metreGu = AtM(1, 0).mEast;
+    const auto lotWithFront = [&](std::int64_t frontGu) {
+        Ring ring = RectangleM(9, 2, 16, 10);
+        for (GridPoint& point : ring) {
+            point.mEast += metreGu - frontGu;
+        }
+        return Rings{ring};
+    };
+    EXPECT_EQ(ReachesStreet(lotWithFront(metreGu), *reach), true);
+    EXPECT_EQ(ReachesStreet(lotWithFront(metreGu - 8), *reach), true);
+    EXPECT_EQ(ReachesStreet(lotWithFront(metreGu - 9), *reach), false);
+    EXPECT_EQ(ReachesStreet(Rings{RectangleM(0, 20, 6, 28)}, *reach), false);
+    EXPECT_EQ(ReachesStreet(lotWithFront(metreGu), Rings{}), false);
+    // Asked for two metres, a front of two reaches it and one of a metre does not.
+    EXPECT_EQ(ReachesStreet(lotWithFront(2 * metreGu), *reach, 2.0), true);
+    EXPECT_EQ(ReachesStreet(lotWithFront(metreGu), *reach, 2.0), false);
 }
 
 TEST(StreetLand, FindsTheStreetWhoseCentreLineLiesNearest) {

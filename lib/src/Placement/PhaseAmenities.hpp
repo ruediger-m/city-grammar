@@ -236,8 +236,9 @@ struct StreetSides {
 ///   reaches `area`: the best, then each time the Block nearest the first, centroid to centroid,
 ///   within kAreaNextToM. The others name the first as Block::mPartOf, so they count as one.
 /// - The Amenities of one District Kind take at most kAmenityLandShare of the land of its
-///   Districts in the Phase. A Block that goes beyond that, or whose Lot doesn't fit, doesn't work,
-///   and the next best is tried. When none works, the Amenity is left out; WarnOfMissingAmenities
+///   Districts in the Phase, the park that Growth laid out there included (Growth/PhasePark.hpp).
+///   A Block that goes beyond that, or whose Lot doesn't fit, doesn't work, and the next best is
+///   tried. When none works, the Amenity is left out; WarnOfMissingAmenities
 ///   says so.
 ///
 /// What it gets: a square open land of the kind OpenLandKind::Square, unless a church takes it; a

@@ -74,7 +74,7 @@ PlacementSettings Settings(std::uint64_t seed, std::string rank) {
                                              .mMainBuildings = 600.0,
                                              .mSettlementMainBuildings = 1'000.0},
                              .mCentre = AtM(0.0, -500.0),
-                             .mParkBlocks = {}};
+                             .mBlockSides = {}};
 }
 
 // `count` Lots of `widthM` x `depthM` of the District Kind `kind` in a row along the street, as

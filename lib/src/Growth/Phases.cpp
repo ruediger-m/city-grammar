@@ -101,10 +101,10 @@ bool HasMarketSquare(const DistrictKind& kind) {
     });
 }
 
-// The technique of the streets of `kind` that lays out grids, as FirstPhaseTechnique gives one that
-// keeps it to the first Phase.
-std::string_view GridTechnique(const DistrictKind& kind) {
-    return TechniqueAmong(kind, {"grids_between_main_streets", "cut_in_two"});
+// The technique of the streets of `kind` that a Phase after the first lays out too, grids or
+// `plain_rows`, as FirstPhaseTechnique gives one that keeps it to the first Phase.
+std::string_view LaterTechnique(const DistrictKind& kind) {
+    return TechniqueAmong(kind, {"grids_between_main_streets", "cut_in_two", "plain_rows"});
 }
 
 } // namespace
@@ -114,7 +114,7 @@ std::string_view FirstPhaseTechnique(const DistrictKind& kind) {
 }
 
 bool StartsAsLaterPhase(const DistrictKind& kind) {
-    return CasesOf(kind.mStreets, "centre") == nullptr && !GridTechnique(kind).empty();
+    return CasesOf(kind.mStreets, "centre") == nullptr && !LaterTechnique(kind).empty();
 }
 
 // The limits apply to the District Kind once it is picked (simplest reading). One that later
@@ -140,16 +140,17 @@ MainBuildingsRange FirstPhaseMainBuildings(const DistrictKind& kind) {
 namespace {
 
 // The mistake of a first Phase with Districts of `kind`, when its `technique` can give both streets
-// that only a first Phase builds and grids: how the Phase grows would hang on a roll or a case.
+// that only a first Phase builds and those of a later Phase: how the Phase grows would hang on a
+// roll or a case.
 Result<void> CheckOneWayToGrow(const DistrictKind& kind) {
     const std::string_view lanes = FirstPhaseTechnique(kind);
-    const std::string_view grids = GridTechnique(kind);
-    if (lanes.empty() || grids.empty()) {
+    const std::string_view later = LaterTechnique(kind);
+    if (lanes.empty() || later.empty()) {
         return {};
     }
     return Mistake(std::format("The District Kind {} can lay out its streets as {} or as {}, so it "
                                "isn't clear how the first Phase grows. Give it one technique.",
-                               kind.mName, lanes, grids),
+                               kind.mName, lanes, later),
                    PhaseKey(0, "district_kind"));
 }
 

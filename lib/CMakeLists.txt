@@ -120,12 +120,16 @@ target_sources(
         src/Growth/LongSide.hpp
         src/Growth/MainStreets.cpp
         src/Growth/MainStreets.hpp
+        src/Growth/MainStreetThroughCentre.cpp
+        src/Growth/MainStreetThroughCentre.hpp
         src/Growth/ParallelStreets.cpp
         src/Growth/ParallelStreets.hpp
         src/Growth/ParkAndAxis.cpp
         src/Growth/ParkAndAxis.hpp
         src/Growth/PhaseOutline.cpp
         src/Growth/PhaseOutline.hpp
+        src/Growth/PhasePark.cpp
+        src/Growth/PhasePark.hpp
         src/Growth/PhaseStreets.cpp
         src/Growth/PhaseStreets.hpp
         src/Growth/Phases.cpp
@@ -167,6 +171,8 @@ target_sources(
         src/Layout/LotsFacts.hpp
         src/Layout/Passages.cpp
         src/Layout/Passages.hpp
+        src/Layout/PhaseEnds.cpp
+        src/Layout/PhaseEnds.hpp
         src/Layout/Rounding.cpp
         src/Layout/Rounding.hpp
         src/Layout/StreetLand.cpp
@@ -207,6 +213,8 @@ target_sources(
         src/Placement/AmenityLots.hpp
         src/Placement/AmenityValues.cpp
         src/Placement/AmenityValues.hpp
+        src/Placement/AxisTrees.cpp
+        src/Placement/AxisTrees.hpp
         src/Placement/DistrictPlacement.cpp
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
@@ -215,6 +223,8 @@ target_sources(
         src/Placement/LotAmenities.hpp
         src/Placement/LotPlace.cpp
         src/Placement/LotPlace.hpp
+        src/Placement/ParkFacts.cpp
+        src/Placement/ParkFacts.hpp
         src/Placement/PhaseAmenities.cpp
         src/Placement/PhaseAmenities.hpp
         src/Placement/PhaseEstimate.cpp
@@ -289,6 +299,8 @@ target_sources(
         src/Rules/TomlLibrary.cpp
         src/Rules/Utf8.cpp
         src/Rules/Utf8.hpp
+        src/Settlement/KeptPhases.cpp
+        src/Settlement/KeptPhases.hpp
         src/Settlement/MakeSettlement.cpp
         src/Settlement/RuleFileTrial.cpp
         src/Settlement/Settlement.cpp

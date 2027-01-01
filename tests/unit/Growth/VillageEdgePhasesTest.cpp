@@ -270,17 +270,3 @@ TEST(VillageEdgePhases, AreTheSameWithOneThreadOrSeveralAndOnEverySystem) {
         EXPECT_EQ(hash, pinned[e]);
     }
 }
-
-// A Settlement that starts with the village edge is still refused, as before #351.
-TEST(VillageEdgePhases, ASettlementThatStartsWithTheVillageEdgeIsStillRefused) {
-    const std::vector<std::string_view> texts = BuiltInTexts();
-    CityGrammar::ThreadPool pool;
-    SettlementSettings settings{.mSeed = 1};
-    settings.mPhases.push_back(PhaseSettings{
-        .mEra = "Contemporary", .mMainBuildings = 120, .mDistrictKind = "village_edge"});
-    const Result<Settlement> settlement =
-        CityGrammar::MakeSettlement(settings, texts, &pool, nullptr);
-    ASSERT_FALSE(settlement.has_value());
-    EXPECT_EQ(settlement.error().mMessage,
-              "The streets of the District Kind village_edge lack centre");
-}

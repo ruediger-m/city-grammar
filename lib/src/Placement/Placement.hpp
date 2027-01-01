@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Geometry/Grid.hpp"
+#include "Layout/BlockSides.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LotsFacts.hpp"
 #include "Rules/RuleFile.hpp"
@@ -40,8 +41,10 @@ struct PlacementSettings {
     PhaseFacts mPhaseFacts = {};
     /// The Centre.
     GridPoint mCentre = {};
-    /// The indices in Layout::mBlocks of the Blocks that are parks, for the fact `block.park`.
-    std::vector<std::uint32_t> mParkBlocks = {};
+    /// What each side of each Block of the Layout faces (FindBlockSides), in the order of
+    /// Layout::mBlocks, for the facts `block.park` and `street.park`. A Block beyond its end is at
+    /// no park.
+    std::vector<SidesOfBlock> mBlockSides = {};
 };
 
 /// What Placement makes of one Lot, to be added to the Layout with AddLotPlacement.
@@ -150,6 +153,12 @@ struct LotPlacement {
 /// on the longest side, the first of them when two are as long, and counts on round the rings, so
 /// counter-clockwise round a Block. In the inner area, `back` and `across` measure from its longest
 /// side, and `side.number` is 0, as outside any ring.
+///
+/// `block.park` holds on a Lot whose Block lies at a park (SidesOfBlock::mAtPark of
+/// PlacementSettings::mBlockSides). `street.park` holds where the Lot's front, the edge its frame
+/// starts from, lies along a side of its Block that faces a park (EdgeFacesPark); in a ring piece
+/// of `around`, where the side of that piece does. Its inner area keeps the facts of the land it
+/// lies in.
 ///
 /// On a Lot that is a whole Block, in the order the buildings were placed, a building nearer than 6
 /// m to an earlier kept one that it doesn't touch is left out, unless a third kept building touches

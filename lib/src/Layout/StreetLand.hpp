@@ -2,6 +2,7 @@
 
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
 
 #include <cstddef>
 #include <optional>
@@ -55,6 +56,14 @@ inline constexpr double kThinPieceShrinkM = 1.0;
 /// How long the edges of `area` whose middles lie on the land `reach` (MiddleOnLand) are together,
 /// in metres: the street front of `area` when `reach` is what StreetReach gives.
 [[nodiscard]] double StreetFrontM(std::span<const Ring> area, std::span<const Ring> reach) noexcept;
+
+/// Whether `area` runs along the land of the streets for at least `leastM` metres, where `reach` is
+/// what StreetReach gives, or its rings near `area`: with kMinStreetFrontM, what CheckLayout asks
+/// of a Lot. It measures half the perimeter of the part of `area` on `reach`. std::nullopt when
+/// Clipper2 fails, which on the grid is our bug.
+[[nodiscard]] std::optional<bool> ReachesStreet(std::span<const Ring> area,
+                                                std::span<const Ring> reach,
+                                                double leastM = kMinStreetFrontM);
 
 /// Whether the middle of the edge from `from` to `to` lies inside the land `land`, not on its
 /// edges: inside an outer ring and neither inside a hole nor on its edge. Exact.
