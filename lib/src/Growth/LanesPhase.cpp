@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -260,25 +261,33 @@ private:
         }
         const double reachM = kLanesCrossingReachM * factor;
         const PointM centre = ToMetres(sketch.mCentre);
-        LaneArea area{
-            .mCentre = centre,
-            .mInside =
-                [this, centre, reachM](const PointM& point) {
-                    const Direction out = DirectionFrom(centre, point);
-                    std::size_t sector = 0;
-                    for (std::size_t step = 1; step < kDirectionsRoundCircle; ++step) {
-                        if (Dot(DirectionRoundCircle(step), out) >
-                            Dot(DirectionRoundCircle(sector), out)) {
-                            sector = step;
-                        }
-                    }
-                    const double share =
-                        kLaneReachLeast +
-                        (kLaneReachSpread * RollOf(mSeed, mPhase, GrowthRoll::LaneReach, sector));
-                    return DistanceBetweenM(centre, point) < reachM * share;
-                },
-            .mKeepOutM =
-                (mValues.mLanes.mWidthM * (1.0 + kLaneWidthChange) / 2.0) + kKeepOutBeyondM};
+        // How far the lanes reach in each direction round the circle, in metres.
+        std::array<Direction, kDirectionsRoundCircle> directions{};
+        std::array<double, kDirectionsRoundCircle> reachesM{};
+        for (std::size_t sector = 0; sector < kDirectionsRoundCircle; ++sector) {
+            directions.at(sector) = DirectionRoundCircle(sector);
+            const double share =
+                kLaneReachLeast +
+                (kLaneReachSpread * RollOf(mSeed, mPhase, GrowthRoll::LaneReach, sector));
+            reachesM.at(sector) = reachM * share;
+        }
+        LaneArea area{.mCentre = centre,
+                      .mInside =
+                          [centre, directions, reachesM](const PointM& point) {
+                              const Direction out = DirectionFrom(centre, point);
+                              std::size_t sector = 0;
+                              double nearest = Dot(directions.front(), out);
+                              for (std::size_t step = 1; step < kDirectionsRoundCircle; ++step) {
+                                  const double cosine = Dot(directions.at(step), out);
+                                  if (cosine > nearest) {
+                                      sector = step;
+                                      nearest = cosine;
+                                  }
+                              }
+                              return DistanceBetweenM(centre, point) < reachesM.at(sector);
+                          },
+                      .mKeepOutM = (mValues.mLanes.mWidthM * (1.0 + kLaneWidthChange) / 2.0) +
+                                   kKeepOutBeyondM};
         if (!attempt.mChurchyard.empty()) {
             area.mKeepOut.push_back(InMetres(attempt.mChurchyard.front()));
         }
@@ -671,6 +680,60 @@ private:
     bool mClipperFailed = false;
 };
 
+// A size that was tried, and how far its street front lies from the target, in metres.
+struct TriedSize {
+    Attempt mAttempt = {};
+    double mFactor = 1.0;
+    double mOffM = 0.0;
+};
+
+// The sizes that were tried and may still be taken. Whether the Blocks of one fit is worked out
+// only when it would be taken: most sizes are too small, and a later one comes closer.
+class TriedSizes {
+public:
+    explicit TriedSizes(LanesGrower& grower) noexcept : mGrower(grower) {}
+
+    void Add(TriedSize size) {
+        const auto after = std::ranges::upper_bound(mClosestFirst, size.mOffM, {},
+                                                    [](const TriedSize& s) { return s.mOffM; });
+        mClosestFirst.insert(after, std::move(size));
+    }
+
+    // What the size that comes closest to the target lays out, the first of them when two are as
+    // close, of those at most `mostOffM` from it whose Blocks fit. None when there is none, or when
+    // Clipper2 failed, as ClipperFailed then says. Forgets the sizes that don't fit.
+    std::optional<LanesLand> Closest(double mostOffM = std::numeric_limits<double>::max()) {
+        while (!mClosestFirst.empty() && mClosestFirst.front().mOffM <= mostOffM) {
+            const TriedSize& size = mClosestFirst.front();
+            std::optional<LanesLand> land = mGrower.Land(size.mAttempt, size.mFactor);
+            if (!land.has_value()) {
+                mClipperFailed = true;
+                return std::nullopt;
+            }
+            const std::array<const Rings*, 2> amenities = {&land->mMarketSquare,
+                                                           &land->mChurchyard};
+            const std::optional<bool> blocksFit =
+                BlocksFit(land->mStreets, land->mOutline, amenities);
+            if (!blocksFit.has_value()) {
+                mClipperFailed = true;
+                return std::nullopt;
+            }
+            if (*blocksFit && !land->mOutline.empty()) {
+                return land;
+            }
+            mClosestFirst.erase(mClosestFirst.begin());
+        }
+        return std::nullopt;
+    }
+
+    [[nodiscard]] bool ClipperFailed() const noexcept { return mClipperFailed; }
+
+private:
+    LanesGrower& mGrower;
+    std::vector<TriedSize> mClosestFirst;
+    bool mClipperFailed = false;
+};
+
 } // namespace
 
 Result<LanesLand> GrowWithLanes(const LanesValues& values, std::uint64_t seed, std::size_t phase,
@@ -679,25 +742,22 @@ Result<LanesLand> GrowWithLanes(const LanesValues& values, std::uint64_t seed, s
     const double targetM = values.mLanes.mTargetFrontM;
     const auto sizes = static_cast<std::size_t>(
         std::round((kLanesLargestSize - kLanesSmallestSize) / kLanesSizeStep));
+    TriedSizes tried(grower);
     std::optional<LanesLand> best;
-    double bestOffM = 0.0;
-    bool clipperFailed = false;
-    // Every size of the first drawing, then of the next one when none of them fits.
+    // Every size of the first drawing, then of the next one when none of them is taken.
     const std::size_t drawings = values.mForm == CentreForm::Crossing ? kCrossingDrawings : 1;
     for (std::size_t round = 0; round < drawings * (sizes + 1); ++round) {
+        if (IsStopped(stop)) {
+            best = tried.Closest();
+            if (best.has_value() || tried.ClipperFailed()) {
+                break;
+            }
+        }
         const std::size_t drawing = round / (sizes + 1);
         const std::size_t size = round % (sizes + 1);
-        if (best.has_value() && size == 0 &&
-            best->mStreetFrontM >= targetM * (1.0 - kFrontShortShare)) {
-            break;
-        }
-        if (best.has_value() && IsStopped(stop)) {
-            break;
-        }
         const double factor = kLanesSmallestSize + (static_cast<double>(size) * kLanesSizeStep);
-        const std::optional<Attempt> attempt = grower.TrySize(factor, drawing);
+        std::optional<Attempt> attempt = grower.TrySize(factor, drawing);
         if (grower.ClipperFailed()) {
-            clipperFailed = true;
             break;
         }
         if (!attempt.has_value()) {
@@ -705,33 +765,21 @@ Result<LanesLand> GrowWithLanes(const LanesValues& values, std::uint64_t seed, s
         }
         const double frontM = attempt->mNet.FrontM();
         const double offM = std::abs(frontM - targetM);
-        if (best.has_value() && offM >= bestOffM) {
-            if (frontM >= targetM * (1.0 - kFrontShortShare)) {
+        tried.Add({.mAttempt = std::move(*attempt), .mFactor = factor, .mOffM = offM});
+        if (frontM >= targetM * (1.0 - kFrontShortShare)) {
+            best = tried.Closest(offM);
+            if (best.has_value() || tried.ClipperFailed()) {
                 break;
             }
-            continue;
-        }
-        std::optional<LanesLand> land = grower.Land(*attempt, factor);
-        if (!land.has_value()) {
-            clipperFailed = true;
-            break;
-        }
-        const std::array<const Rings*, 2> amenities = {&land->mMarketSquare, &land->mChurchyard};
-        const std::optional<bool> blocksFit = BlocksFit(land->mStreets, land->mOutline, amenities);
-        if (!blocksFit.has_value()) {
-            clipperFailed = true;
-            break;
-        }
-        if (!*blocksFit || land->mOutline.empty()) {
-            continue;
-        }
-        best = std::move(land);
-        bestOffM = offM;
-        if (frontM >= targetM * (1.0 - kFrontShortShare)) {
-            break;
         }
     }
-    if (clipperFailed) {
+    const auto clipperFailed = [&] {
+        return grower.ClipperFailed() || tried.ClipperFailed();
+    };
+    if (!best.has_value() && !clipperFailed()) {
+        best = tried.Closest();
+    }
+    if (clipperFailed()) {
         Log(logSink, LogLevel::Error, LogSource::Settlement,
             "The land of the first Phase could not be worked out, so Growth made nothing.");
         return Mistake("Growth could not work out the land of the first Phase");
