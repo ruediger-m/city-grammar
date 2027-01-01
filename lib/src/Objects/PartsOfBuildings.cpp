@@ -1,6 +1,7 @@
 #include "Objects/PartsOfBuildings.hpp"
 
 #include "Basics/Assert.hpp"
+#include "Basics/NotEnoughMemory.hpp"
 #include "Basics/RunTasks.hpp"
 #include "Basics/Stop.hpp"
 #include "Buildings/BuildingMesh.hpp"
@@ -202,12 +203,6 @@ PartOfBuildings MakePart(const PlannedPart& planned, std::span<const BuildingObj
     return part;
 }
 
-// The error when there isn't enough memory, as MakeBuildings has it.
-Error NotEnoughMemory() {
-    return Error{.mCode = ErrorCode::FileWriteFailed,
-                 .mMessage = "There was not enough memory to join the buildings into parts"};
-}
-
 // Joins `objects` as MakePartsOfBuildings says, but throws when there isn't enough memory outside
 // its tasks.
 Result<std::vector<PartOfBuildings>> JoinObjects(const Layout& layout,
@@ -236,7 +231,7 @@ Result<std::vector<PartOfBuildings>> JoinObjects(const Layout& layout,
         return Unexpected(StoppedError());
     }
     if (!enoughMemory) {
-        return Unexpected(NotEnoughMemory());
+        return Unexpected(NotEnoughMemory("join the buildings into parts"));
     }
     std::vector<PartOfBuildings> parts;
     parts.reserve(made.size());
@@ -265,7 +260,7 @@ Result<std::vector<PartOfBuildings>> MakePartsOfBuildings(const Layout& layout,
     try {
         return JoinObjects(layout, objects, executor, stop);
     } catch (...) {
-        return Unexpected(NotEnoughMemory());
+        return Unexpected(NotEnoughMemory("join the buildings into parts"));
     }
 }
 

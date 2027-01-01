@@ -2,6 +2,7 @@
 
 #include "Basics/Assert.hpp"
 #include "Basics/Logging.hpp"
+#include "Basics/NotEnoughMemory.hpp"
 #include "Basics/RunTasks.hpp"
 #include "Basics/Stop.hpp"
 #include "Buildings/BuildingMesh.hpp"
@@ -629,12 +630,6 @@ std::vector<std::vector<std::uint32_t>> GroupsOf(const Layout& layout) {
     return groups;
 }
 
-// The error when there isn't enough memory, as MakeGlb and MakeBuildings have it.
-Error NotEnoughMemory() {
-    return Error{.mCode = ErrorCode::FileWriteFailed,
-                 .mMessage = "There was not enough memory to make the buildings"};
-}
-
 // Makes the objects as MakeBuildingObjects says, but throws when there isn't enough memory outside
 // its tasks.
 Result<std::vector<BuildingObject>> MakeObjects(const Layout& layout,
@@ -673,7 +668,7 @@ Result<std::vector<BuildingObject>> MakeObjects(const Layout& layout,
     // Clipper2 runs out of memory. Going on without it would turn the buildings from the streets.
     const std::optional<Rings> reach = StreetReach(layout);
     if (!reach.has_value()) {
-        return Unexpected(NotEnoughMemory());
+        return Unexpected(NotEnoughMemory("make the buildings"));
     }
     std::vector<std::optional<Result<Made>>> made(groups.size());
     const bool enoughMemory = TryTasks(executor, groups.size(), [&](std::size_t task) {
@@ -688,7 +683,7 @@ Result<std::vector<BuildingObject>> MakeObjects(const Layout& layout,
         return Unexpected(StoppedError());
     }
     if (!enoughMemory) {
-        return Unexpected(NotEnoughMemory());
+        return Unexpected(NotEnoughMemory("make the buildings"));
     }
     std::vector<BuildingObject> objects;
     objects.reserve(groups.size());
@@ -726,7 +721,7 @@ Result<std::vector<BuildingObject>> MakeBuildingObjects(const Layout& layout,
     try {
         return MakeObjects(layout, settings, executor, logSink, stop);
     } catch (...) {
-        return Unexpected(NotEnoughMemory());
+        return Unexpected(NotEnoughMemory("make the buildings"));
     }
 }
 

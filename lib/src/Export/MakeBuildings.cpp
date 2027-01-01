@@ -1,6 +1,7 @@
 #include "Basics/Assert.hpp"
 #include "Basics/Hash.hpp"
 #include "Basics/Logging.hpp"
+#include "Basics/NotEnoughMemory.hpp"
 #include "Basics/RunTasks.hpp"
 #include "Basics/Stop.hpp"
 #include "Export/LevelOfGlbDetail.hpp"
@@ -289,8 +290,7 @@ Result<BuildingsOfSettlement> MakeBuildings(const Settlement& settlement, GlbDet
     try {
         return BuildingsMaker(executor, logSink, progress, stop).Make(settlement, detail, last);
     } catch (...) {
-        return Unexpected(Error{.mCode = ErrorCode::FileWriteFailed,
-                                .mMessage = "There was not enough memory to make the buildings"});
+        return Unexpected(Detail::NotEnoughMemory("make the buildings"));
     }
 }
 

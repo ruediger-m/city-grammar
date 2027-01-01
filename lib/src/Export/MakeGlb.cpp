@@ -1,4 +1,5 @@
 #include "Basics/Logging.hpp"
+#include "Basics/NotEnoughMemory.hpp"
 #include "Basics/Stop.hpp"
 #include "Export/Glb.hpp"
 #include "Export/LevelOfGlbDetail.hpp"
@@ -208,8 +209,7 @@ Result<std::vector<std::uint8_t>> MakeGlb(const Settlement& settlement, const Gl
     try {
         return GlbMaker(executor, logSink, progress, stop).Make(settlement, options);
     } catch (...) {
-        return Unexpected(Error{.mCode = ErrorCode::FileWriteFailed,
-                                .mMessage = "There was not enough memory to make the GLB file"});
+        return Unexpected(Detail::NotEnoughMemory("make the GLB file"));
     }
 }
 
