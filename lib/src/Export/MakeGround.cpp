@@ -55,13 +55,24 @@ std::uint64_t HashOfTrees(const TreesOfSettlement& trees) noexcept {
     }
     hash.Add(static_cast<std::uint64_t>(trees.mTrees.size()));
     for (const TreeOfSettlement& tree : trees.mTrees) {
-        hash.Add(tree.mPosition[0]);
-        hash.Add(tree.mPosition[1]);
-        hash.Add(tree.mPosition[2]);
-        hash.Add(tree.mSize);
+        hash.Add(tree.mPositionM[0]);
+        hash.Add(tree.mPositionM[1]);
+        hash.Add(tree.mPositionM[2]);
+        hash.Add(tree.mCrownRadiusM);
         hash.Add(static_cast<std::uint64_t>(tree.mModel));
     }
     return hash.Value();
+}
+
+// The four groups of `ground`, in the order of GroundObjects: the ground, the walls on open land,
+// the river and the railway.
+std::array<GroupOfGround*, 4> GroupsOf(GroundOfSettlement& ground) noexcept {
+    return {&ground.mGround, &ground.mWalls, &ground.mRiver, &ground.mRailway};
+}
+
+// The four groups of `ground`, as GroupsOf above, to read.
+std::array<const GroupOfGround*, 4> GroupsOf(const GroundOfSettlement& ground) noexcept {
+    return {&ground.mGround, &ground.mWalls, &ground.mRiver, &ground.mRailway};
 }
 
 // `mesh` for the host, measured from `zero`, its points and triangles moved over, not copied.
@@ -120,14 +131,12 @@ public:
                                 .mRailway = {},
                                 .mTrees = {},
                                 .mColours = Detail::MeshColours()};
-        const std::array<std::pair<GroupOfGround*, Detail::FacadeMesh*>, 4> groups = {
-            {{&made.mGround, &objects.mGround},
-             {&made.mWalls, &objects.mWalls},
-             {&made.mRiver, &objects.mRiver},
-             {&made.mRailway, &objects.mRailway}}};
-        for (const auto& [group, mesh] : groups) {
-            for (Detail::FacadeMesh& part : Detail::CutIntoParts(std::move(*mesh))) {
-                group->mParts.push_back(PublicPart(std::move(part), zero));
+        const std::array<GroupOfGround*, 4> groups = GroupsOf(made);
+        const std::array<Detail::FacadeMesh*, 4> meshes = {&objects.mGround, &objects.mWalls,
+                                                           &objects.mRiver, &objects.mRailway};
+        for (std::size_t g = 0; g < groups.size(); ++g) {
+            for (Detail::FacadeMesh& part : Detail::CutIntoParts(std::move(*meshes.at(g)))) {
+                groups.at(g)->mParts.push_back(PublicPart(std::move(part), zero));
             }
             // Cutting a large group takes a while.
             if (IsStopped(mStop)) {
@@ -140,8 +149,8 @@ public:
         }
         made.mTrees.mTrees.reserve(objects.mTrees.size());
         for (const Detail::PlacedTree& tree : objects.mTrees) {
-            made.mTrees.mTrees.push_back({.mPosition = tree.mPositionM,
-                                          .mSize = tree.mSize,
+            made.mTrees.mTrees.push_back({.mPositionM = tree.mPositionM,
+                                          .mCrownRadiusM = tree.mSize,
                                           .mModel = static_cast<std::uint32_t>(tree.mModel)});
         }
         objects = {};
@@ -156,7 +165,7 @@ public:
 
         std::size_t parts = 0;
         std::size_t changed = made.mTrees.mChanged ? 1U : 0U;
-        for (const auto& [group, mesh] : groups) {
+        for (const GroupOfGround* group : groups) {
             parts += group->mParts.size();
             changed += group->mChanged ? 1U : 0U;
         }
@@ -181,8 +190,7 @@ private:
     // the trees, and whether each changed since `last`. Leaves the rest when the host stops the
     // work.
     void Compare(GroundOfSettlement& made, const GroundOfSettlement* last) {
-        const std::array<GroupOfGround*, 4> groups = {&made.mGround, &made.mWalls, &made.mRiver,
-                                                      &made.mRailway};
+        const std::array<GroupOfGround*, 4> groups = GroupsOf(made);
         std::vector<const PartOfGround*> parts;
         for (const GroupOfGround* group : groups) {
             for (const PartOfGround& part : group->mParts) {
@@ -201,9 +209,7 @@ private:
             return;
         }
         const std::array<const GroupOfGround*, 4> before =
-            last == nullptr ? std::array<const GroupOfGround*, 4>{}
-                            : std::array<const GroupOfGround*, 4>{&last->mGround, &last->mWalls,
-                                                                  &last->mRiver, &last->mRailway};
+            last == nullptr ? std::array<const GroupOfGround*, 4>{} : GroupsOf(*last);
         std::size_t next = 0;
         for (std::size_t g = 0; g < groups.size(); ++g) {
             GroupOfGround& group = *groups.at(g);

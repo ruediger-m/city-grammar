@@ -142,6 +142,7 @@ add_executable(
     unit/Objects/LinesLayouts.hpp
     unit/Objects/LineBesideTest.cpp
     unit/Objects/LinesObjectsTest.cpp
+    unit/Objects/MeshKeys.hpp
     unit/Objects/ObjectChecks.hpp
     unit/Objects/ObjectChecksTest.cpp
     unit/Objects/PartChecks.hpp

@@ -4,8 +4,6 @@
 #include "Facades/Facade.hpp"
 #include "Objects/PartsOfBuildings.hpp"
 
-#include <CityGrammar/Mesh.hpp>
-
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -16,10 +14,6 @@
 namespace CityGrammar::Detail {
 
 namespace {
-
-// The bytes of one triangle and of one point, as PartBytesOf counts them.
-constexpr std::uint64_t kTriangleBytes = 3 * sizeof(std::uint32_t);
-constexpr std::uint64_t kPointBytes = sizeof(MeshPoint);
 
 // No index in the part that is being filled yet.
 constexpr std::uint32_t kNotInPart = std::numeric_limits<std::uint32_t>::max();
@@ -138,10 +132,7 @@ std::vector<FacadeMesh> CutIntoParts(FacadeMesh&& mesh, std::uint64_t mostBytes)
     if (mesh.mTriangles.empty()) {
         return parts;
     }
-    const std::uint64_t bytes =
-        (static_cast<std::uint64_t>(mesh.mPoints.size()) * kPointBytes) +
-        (static_cast<std::uint64_t>(mesh.mTriangles.size()) * kTriangleBytes);
-    if (bytes <= mostBytes && UsesEveryPoint(mesh)) {
+    if (PartBytesOf(mesh) <= mostBytes && UsesEveryPoint(mesh)) {
         parts.push_back(std::move(mesh));
         return parts;
     }
