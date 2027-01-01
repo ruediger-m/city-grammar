@@ -169,6 +169,9 @@ Made MakeWith(const SettlementSettings& settings, const Texts& texts, const Sett
     return {.mSettlement = std::move(made), .mHeard = std::move(heard), .mRecords = sink.Records()};
 }
 
+// How the info record that says how many Phases were kept starts.
+constexpr std::string_view kKeptRecord = "Kept ";
+
 // How many Phases the info record of `made` says were kept, or std::nullopt when it has none, or
 // more than one.
 std::optional<std::size_t> KeptOf(const Made& made) {
@@ -177,12 +180,12 @@ std::optional<std::size_t> KeptOf(const Made& made) {
     for (const RecordingLogSink::Record& record : made.mRecords) {
         const std::string_view message = record.mMessage;
         if (record.mLevel != LogLevel::Info || record.mSource != LogSource::Settlement ||
-            !message.starts_with("Kept ")) {
+            !message.starts_with(kKeptRecord)) {
             continue;
         }
         ++records;
         std::size_t number = 0;
-        const std::string_view rest = message.substr(5);
+        const std::string_view rest = message.substr(kKeptRecord.size());
         const auto [end, error] = std::from_chars(rest.data(), rest.data() + rest.size(), number);
         if (error == std::errc{}) {
             kept = number;
@@ -575,7 +578,7 @@ TEST(KeptPhases, TheHostHearsTheStepsOfThePhasesMadeAndTheLogSaysHowManyWereKept
     // Without a last Settlement, no record says how many were kept.
     EXPECT_EQ(KeptOf(last), std::nullopt);
     EXPECT_TRUE(std::ranges::none_of(last.mRecords, [](const RecordingLogSink::Record& record) {
-        return record.mMessage.starts_with("Kept ");
+        return record.mMessage.starts_with(kKeptRecord);
     }));
 
     const Made made = MakeWith(edited, texts, &*last.mSettlement, pool);
@@ -619,7 +622,7 @@ public:
     [[nodiscard]] LogLevel HighestLevel() const noexcept override { return LogLevel::Info; }
 
     void Write(const CityGrammar::LogRecord& record) noexcept override {
-        if (record.mMessage.starts_with("Kept ")) {
+        if (record.mMessage.starts_with(kKeptRecord)) {
             mStop = true;
         }
     }
