@@ -407,7 +407,8 @@ TowerTop TopOf(Evaluator& evaluator, const DistrictKind& kind, const FactValues&
     return towerHeightM < kGruenderzeitChurchM ? TowerTop::Pyramid : TowerTop::Spire;
 }
 
-// Where an object's rules are: its District Kind and the file that has it. The station has none.
+// Where an object's rules are: its District Kind and the file that has it. The station has none
+// (StationOf).
 struct KindOf {
     const RuleFile* mFile = nullptr;
     std::size_t mKind = 0;
@@ -624,11 +625,15 @@ Made MakeStationObject(const Layout& layout, const Station& station,
     return made;
 }
 
-// Whether the object whose first Footprint is `footprint` is the station's building.
-bool IsStation(const Layout& layout, std::uint32_t footprint) {
+// The station whose building is the object whose first Footprint is `footprint`, or nothing when
+// it is another building.
+const Station* StationOf(const Layout& layout, std::uint32_t footprint) {
     const Footprint& main = layout.mFootprints[footprint];
-    return layout.mStation.has_value() && main.mPart == BuildingPart::MainBuilding &&
-           main.mLot == layout.mStation->mLot;
+    if (!layout.mStation.has_value() || main.mPart != BuildingPart::MainBuilding ||
+        main.mLot != layout.mStation->mLot) {
+        return nullptr;
+    }
+    return &*layout.mStation;
 }
 
 // The Footprints of each object, in the order of their first Footprint.
@@ -669,7 +674,7 @@ Result<std::vector<BuildingObject>> MakeObjects(const Layout& layout,
     std::vector<KindOf> kinds;
     kinds.reserve(groups.size());
     for (const std::vector<std::uint32_t>& group : groups) {
-        if (IsStation(layout, group.front())) {
+        if (StationOf(layout, group.front()) != nullptr) {
             // MakeStation needs no Rule File.
             kinds.emplace_back();
             continue;
@@ -710,10 +715,8 @@ Result<std::vector<BuildingObject>> MakeObjects(const Layout& layout,
         if (IsStopped(stop)) {
             return;
         }
-        if (kinds[task].mFile == nullptr) {
-            // Only the station's building has no rules (IsStation).
-            made[task] = MakeStationObject(layout, layout.mStation.value_or(Station{}),
-                                           groups[task], settings.mDetail);
+        if (const Station* station = StationOf(layout, groups[task].front())) {
+            made[task] = MakeStationObject(layout, *station, groups[task], settings.mDetail);
             return;
         }
         ObjectMaker maker(layout, settings, *reach, kinds[task], groups[task]);
