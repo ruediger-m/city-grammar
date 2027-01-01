@@ -31,12 +31,14 @@ Rules for the C++ code. `.clang-format` owns the layout. `.clang-tidy` checks th
 - `bench/` holds `city-grammar-bench`, which measures how long the library takes, in `CityGrammar::Bench`. Like the tool, it sees only the public headers. Its list of Settlements is `bench/Settlements.hpp`.
 - The headers of a library we use stay in `.cpp` files. godot-cpp's may be in the headers of `app/src/`, because a class for Godot derives from one of its classes. Google Benchmark's may be in the headers of `bench/` for the same reason: `TableReporter` derives from its `BenchmarkReporter`.
 - A type that all buildings or Lots share, such as `PlacedBuilding`, may have one field that only some of them use. Two or more that belong together go into a struct of their own, held as one `std::optional`, as `CornerLot` is.
+- Code that lists every field of a struct again has a guard that fails when the struct gets a new one, such as a structured binding that names all its fields, as in `EndOf` in `Layout/PhaseEnds.cpp`.
 
 ## Errors
 
 - A failure that a correct host can meet, such as a bad value in a file, comes back as a `Result`.
 - A mistake in the calling code is a `CITY_GRAMMAR_ASSERT(condition, "message")`. It is on in Debug builds and in the preset `linux-sanitizers`.
 - Our own code never throws. Public functions are `noexcept`, and one that calls a library that may throw catches everything and returns a `Result`.
+- A function that takes a stop flag and can skip all its steps checks the flag itself before it returns, as `MakeSettlement` does when it keeps every Phase.
 - A program's `main` catches every exception, says on stderr what went wrong, and returns an exit code other than 0. A failed `Result` that stops the program ends it the same way.
 - Public functions that return something are `[[nodiscard]]`.
 
