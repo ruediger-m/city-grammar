@@ -26,6 +26,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -161,6 +162,25 @@ TEST(Station, GivesEachSideItsWindowsAndTheFrontAndThePlatformsSideAWideDoor) {
     EXPECT_EQ(CountsOf(simpler, 1.0, 0.0), plain) << "short side, to the east";
     EXPECT_EQ(CountsOf(simpler, 0.0, 1.0), door) << "towards the platforms, to the north";
     EXPECT_EQ(CountsOf(simpler, -1.0, 0.0), plain) << "short side, to the west";
+}
+
+TEST(Station, GivesAFrontTheDoorWhereRoundingToTheGridLeavesALittleLessRoomBesideIt) {
+    // A front of 9.6 m leaves 3 m beside the door of 3.6 m on each side. Rounded to the grid, it
+    // may be up to kFacadeRoundingGu shorter on each side: 9826.4 grid units or more still have the
+    // door, and 9826 don't.
+    static_assert(CityGrammar::Detail::kFacadeRoundingGu == 2);
+    for (const auto& [longGu, doors] :
+         std::array<std::pair<std::int64_t, std::size_t>, 2>{{{9827, 2}, {9826, 0}}}) {
+        const std::int64_t deepGu = MetresToGu(kDeepM);
+        const StationInput input{.mOutline = {GridPoint{.mEast = 0, .mNorth = 0},
+                                              GridPoint{.mEast = longGu, .mNorth = 0},
+                                              GridPoint{.mEast = longGu, .mNorth = deepGu},
+                                              GridPoint{.mEast = 0, .mNorth = deepGu}},
+                                 .mFront = 0,
+                                 .mZero = GridPoint{},
+                                 .mDetail = LevelOfDetail::Simpler};
+        EXPECT_EQ(LookChecks::DoorWidthsM(Checked(input)).size(), doors) << longGu;
+    }
 }
 
 TEST(Station, GivesItsWindowsTheSizesOfASchool) {
@@ -332,6 +352,49 @@ TEST(Station, TakesTheValuesOfASchoolFromTheRuleFileThatShips) {
     // A school has brick walls two times in three, and the station always.
     EXPECT_TRUE(walls.contains("brick"));
     EXPECT_EQ(LookChecks::NameOf(station.mWallColour), "brick");
+}
+
+// The faces of `colour` of `mesh` that look south, below `topM`, each to a millimetre, sorted.
+std::vector<std::array<long, 4>> SouthBelow(const FacadeMesh& mesh, std::string_view colour,
+                                            double topM) {
+    std::vector<std::array<long, 4>> faces;
+    for (const Seen& face : SouthFacesOf(mesh, Colour(colour))) {
+        if (face.mTopM < topM + kNearM) {
+            faces.push_back({std::lround(face.mLeftM * 1000.0), std::lround(face.mRightM * 1000.0),
+                             std::lround(face.mBottomM * 1000.0),
+                             std::lround(face.mTopM * 1000.0)});
+        }
+    }
+    std::ranges::sort(faces);
+    return faces;
+}
+
+TEST(Station, LaysOutItsFrontAsTheRuleFileThatShipsLaysOutTheFrontOfASchool) {
+    // The pieces of the windows and of the door, the room beside the door, the band and the
+    // cornice are constants too, from `PublicFront` of a school: a change there shows here.
+    const CityGrammar::Result<RuleFile> file = GruenderzeitBuildings::ReadShipped();
+    ASSERT_TRUE(file.has_value());
+    EraBuildings::Shown school =
+        EraBuildings::Make(*file,
+                           {.mName = "school",
+                            .mKind = "tenements",
+                            .mAmenity = "school",
+                            .mWidthM = kLongM,
+                            .mDepthM = kDeepM,
+                            .mSides = {GruenderzeitBuildings::kStreet, GruenderzeitBuildings::kFree,
+                                       GruenderzeitBuildings::kFree, GruenderzeitBuildings::kFree},
+                            .mRank = "big_city"},
+                           0);
+    EraBuildings::SetStoreys(school, 2, kStationGroundFloorM, kStationStoreyM);
+    const CityGrammar::Result<FacadeMesh> rules =
+        EraBuildings::MeshOf(*file, school, LevelOfDetail::Full);
+    ASSERT_TRUE(rules.has_value());
+    const FacadeMesh station = Checked(Station(LevelOfDetail::Full));
+    for (const std::string_view colour : {"glass", "door", "white_frame", "light_trim"}) {
+        const auto expected = SouthBelow(*rules, colour, kEavesM);
+        EXPECT_FALSE(expected.empty()) << colour;
+        EXPECT_EQ(SouthBelow(station, colour, kEavesM), expected) << colour;
+    }
 }
 
 TEST(Station, GivesTheSameMeshOnEverySystem) {
