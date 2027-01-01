@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <format>
 #include <memory>
 #include <optional>
@@ -32,6 +33,11 @@ static_assert(sizeof(Rgba8) == 4, "the pixels are packed RGBA bytes");
 // The rows that EncodePng turns into RGB between two looks at the flag `stop`: a few
 // milliseconds even in the widest picture.
 constexpr std::size_t kRowsBetweenStops = 64;
+
+// Gives back a block that lodepng took with malloc.
+struct FreeBlock {
+    void operator()(unsigned char* block) const noexcept { std::free(block); }
+};
 
 Unexpected Malformed(std::string message) {
     return Unexpected(Error{.mCode = ErrorCode::FileWriteFailed, .mMessage = std::move(message)});
@@ -106,12 +112,18 @@ Result<std::vector<std::uint8_t>> Encode(const PlanImage& image,
                                          value.mName, lodepng_error_text(textError)));
         }
     }
-    std::vector<unsigned char> png;
     // lodepng filters the rows, then packs them, and looks at the flag only in between, through
     // ZlibUnlessStopped: in the largest picture, each of the two takes a second or more.
+    //
+    // This is lodepng's C function, because its C++ one, lodepng::encode, loses the block with the
+    // PNG when there is no memory to copy it into a vector. The block may be there after an error
+    // too, so it gets its owner before anything else happens.
+    unsigned char* block = nullptr;
+    std::size_t blockSize = 0;
     const unsigned encodeError =
-        lodepng::encode(png, rgb->get(), static_cast<unsigned>(image.mWidth),
-                        static_cast<unsigned>(image.mHeight), state);
+        lodepng_encode(&block, &blockSize, rgb->get(), static_cast<unsigned>(image.mWidth),
+                       static_cast<unsigned>(image.mHeight), &state);
+    const std::unique_ptr<unsigned char[], FreeBlock> png(block);
     if (IsStopped(stop)) {
         return Unexpected(StoppedError());
     }
@@ -119,7 +131,7 @@ Result<std::vector<std::uint8_t>> Encode(const PlanImage& image,
         return Malformed(
             std::format("lodepng could not encode the PNG: {}", lodepng_error_text(encodeError)));
     }
-    return png;
+    return std::vector<std::uint8_t>(png.get(), png.get() + blockSize);
 }
 
 } // namespace
