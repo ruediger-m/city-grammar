@@ -43,10 +43,10 @@ struct LinesLook {
 
 /// The visible railway of `layout`: its centre line widened by half LinesLook::mRailwayWidthGu on
 /// each side, with mitred corners and flat ends, in canonical form. Empty without a railway, and
-/// std::nullopt when Clipper2 fails, which on the grid is our bug. Precondition: the railway's
-/// centre line has at least two points, none twice in a row, and the band lies within the grid
-/// limit.
-[[nodiscard]] std::optional<Rings> VisibleRailway(const Layout& layout) noexcept;
+/// std::nullopt when Clipper2 fails, which on the grid is our bug. Throws std::bad_alloc when there
+/// isn't enough memory. Precondition: the railway's centre line has at least two points, none twice
+/// in a row, and the band lies within the grid limit.
+[[nodiscard]] std::optional<Rings> VisibleRailway(const Layout& layout);
 
 /// The Passages of `layout`: for each street, in their order, and for the river and then the
 /// railway, each piece of the street's land (StreetLand of the street alone) that lies on the water

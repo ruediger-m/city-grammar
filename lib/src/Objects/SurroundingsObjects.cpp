@@ -1,6 +1,7 @@
 #include "Objects/SurroundingsObjects.hpp"
 
 #include "Basics/Assert.hpp"
+#include "Basics/NotEnoughMemory.hpp"
 #include "Basics/RunTasks.hpp"
 #include "Basics/Stop.hpp"
 #include "Facades/Facade.hpp"
@@ -25,12 +26,16 @@
 #include <numeric>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace CityGrammar::Detail {
 
 namespace {
+
+// What MakeSurroundingsObjects does, for the error when memory runs out.
+constexpr std::string_view kMakeSurroundings = "make the Surroundings";
 
 // The strengths above which a place takes the first, second and third grey; up to the last of
 // them it takes the fourth, from the spec.
@@ -202,12 +207,16 @@ std::optional<GroundMesh> MakeBoxMesh(const Ring& outline, double highM, const G
     return mesh;
 }
 
-SurroundingsObjects MakeSurroundingsObjects(const Layout& layout, const Surroundings& surroundings,
-                                            std::span<const Ring> without, const GridPoint& zero,
-                                            Executor* executor, const std::atomic<bool>* stop) {
+namespace {
+
+// Makes the Surroundings in 3D as MakeSurroundingsObjects says, but throws when there isn't enough
+// memory outside its tasks.
+Result<SurroundingsObjects> MakeObjects(const Layout& layout, const Surroundings& surroundings,
+                                        std::span<const Ring> without, const GridPoint& zero,
+                                        Executor* executor, const std::atomic<bool>* stop) {
     SurroundingsObjects objects;
     if (IsStopped(stop)) {
-        return objects;
+        return Unexpected(StoppedError());
     }
     const SurroundingsStrengths strengths = StrengthsOf(layout, surroundings);
     const std::vector<double>& blockStrengths = strengths.mStrengthOfEachBlock;
@@ -231,7 +240,7 @@ SurroundingsObjects MakeSurroundingsObjects(const Layout& layout, const Surround
         objects.mStreetsFailed = true;
     }
     if (IsStopped(stop)) {
-        return objects;
+        return Unexpected(StoppedError());
     }
 
     std::vector<SurroundingsTask> tasks;
@@ -259,14 +268,18 @@ SurroundingsObjects MakeSurroundingsObjects(const Layout& layout, const Surround
 
     const BoundedRings withoutRings(Rings(without.begin(), without.end()));
     std::vector<TaskMeshes> meshes(tasks.size());
-    RunTasks(executor, tasks.size(), [&](std::size_t task) {
+    const bool enoughMemory = TryTasks(executor, tasks.size(), [&](std::size_t task) {
         if (IsStopped(stop)) {
             return;
         }
         meshes[task] = MeshesOf(tasks[task], withoutRings, zero);
     });
+    // Tasks that saw the flag made nothing.
     if (IsStopped(stop)) {
-        return objects;
+        return Unexpected(StoppedError());
+    }
+    if (!enoughMemory) {
+        return Unexpected(NotEnoughMemory(kMakeSurroundings));
     }
 
     // One part for each grey, in the order of Colours(), and within it the order of the tasks.
@@ -280,6 +293,20 @@ SurroundingsObjects MakeSurroundingsObjects(const Layout& layout, const Surround
         objects.mLeftOut += meshes[i].mLeftOut;
     }
     return objects;
+}
+
+} // namespace
+
+Result<SurroundingsObjects> MakeSurroundingsObjects(const Layout& layout,
+                                                    const Surroundings& surroundings,
+                                                    std::span<const Ring> without,
+                                                    const GridPoint& zero, Executor* executor,
+                                                    const std::atomic<bool>* stop) noexcept {
+    try {
+        return MakeObjects(layout, surroundings, without, zero, executor, stop);
+    } catch (...) {
+        return Unexpected(NotEnoughMemory(kMakeSurroundings));
+    }
 }
 
 } // namespace CityGrammar::Detail

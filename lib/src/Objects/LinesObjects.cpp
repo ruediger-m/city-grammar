@@ -1,5 +1,6 @@
 #include "Objects/LinesObjects.hpp"
 
+#include "Basics/NotEnoughMemory.hpp"
 #include "Basics/RunTasks.hpp"
 #include "Basics/Stop.hpp"
 #include "Facades/FaceMesh.hpp"
@@ -29,12 +30,16 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace CityGrammar::Detail {
 
 namespace {
+
+// What MakeLinesObjects does, for the error when memory runs out.
+constexpr std::string_view kMakeLines = "make the river and the railway";
 
 // The colours of the river and the railway, as indices in Colours().
 struct LinesColours {
@@ -648,14 +653,13 @@ void AddRailwaySteps(const Railway& railway, const LinesLand& land, const Given&
     }
 }
 
-} // namespace
-
-std::optional<LinesObjects> MakeLinesObjects(const Layout& layout, std::span<const Ring> streetLand,
-                                             const Ring& fields, Executor* executor,
-                                             const std::atomic<bool>* stop) noexcept {
-    LinesObjects objects;
+// Makes the river and the railway as MakeLinesObjects says, but throws when there isn't enough
+// memory outside its tasks.
+Result<std::optional<LinesObjects>> MakeLines(const Layout& layout,
+                                              std::span<const Ring> streetLand, const Ring& fields,
+                                              Executor* executor, const std::atomic<bool>* stop) {
     if (IsStopped(stop)) {
-        return objects;
+        return Unexpected(StoppedError());
     }
     const Given given{.mZero = layout.mCentre,
                       .mLook = LookOfLines(layout),
@@ -669,13 +673,13 @@ std::optional<LinesObjects> MakeLinesObjects(const Layout& layout, std::span<con
         AddRiverLand(layout, *layout.mRiver, given, land, combine);
     }
     if (IsStopped(stop)) {
-        return objects;
+        return Unexpected(StoppedError());
     }
     if (layout.mRailway.has_value()) {
         AddRailwayLand(layout, *layout.mRailway, given, land, combine);
     }
     if (combine.Failed()) {
-        return std::nullopt;
+        return std::optional<LinesObjects>();
     }
     if (layout.mRiver.has_value()) {
         AddRiverSteps(*layout.mRiver, land, given, steps);
@@ -685,14 +689,19 @@ std::optional<LinesObjects> MakeLinesObjects(const Layout& layout, std::span<con
     }
 
     std::vector<Part> parts(steps.size());
-    RunTasks(executor, steps.size(), [&](std::size_t task) {
+    const bool enoughMemory = TryTasks(executor, steps.size(), [&](std::size_t task) {
         if (!IsStopped(stop)) {
             parts[task] = steps[task].mMake();
         }
     });
+    // Tasks that saw the flag made nothing.
     if (IsStopped(stop)) {
-        return objects;
+        return Unexpected(StoppedError());
     }
+    if (!enoughMemory) {
+        return Unexpected(NotEnoughMemory(kMakeLines));
+    }
+    LinesObjects objects;
     std::vector<MeshFace> river;
     std::vector<MeshFace> railway;
     for (std::size_t i = 0; i < steps.size(); ++i) {
@@ -706,7 +715,20 @@ std::optional<LinesObjects> MakeLinesObjects(const Layout& layout, std::span<con
     objects.mGreenBank = std::move(land.mGreenBank);
     objects.mQuay = std::move(land.mQuay);
     objects.mRailwayLand = std::move(land.mRailwayLand);
-    return objects;
+    return std::optional<LinesObjects>(std::move(objects));
+}
+
+} // namespace
+
+Result<std::optional<LinesObjects>> MakeLinesObjects(const Layout& layout,
+                                                     std::span<const Ring> streetLand,
+                                                     const Ring& fields, Executor* executor,
+                                                     const std::atomic<bool>* stop) noexcept {
+    try {
+        return MakeLines(layout, streetLand, fields, executor, stop);
+    } catch (...) {
+        return Unexpected(NotEnoughMemory(kMakeLines));
+    }
 }
 
 } // namespace CityGrammar::Detail
