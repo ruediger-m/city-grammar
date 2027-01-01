@@ -373,7 +373,7 @@ std::string DifferenceFromObjects(const Settlement& settlement, const GroundOfSe
     for (std::size_t t = 0; t < objects.mTrees.size(); ++t) {
         const TreeOfSettlement& tree = made.mTrees.mTrees[t];
         const CityGrammar::Detail::PlacedTree& expected = objects.mTrees[t];
-        if (tree.mPosition != expected.mPositionM || tree.mSize != expected.mSize ||
+        if (tree.mPositionM != expected.mPositionM || tree.mCrownRadiusM != expected.mSize ||
             tree.mModel != static_cast<std::uint32_t>(expected.mModel)) {
             return std::format("tree {} differs", t);
         }

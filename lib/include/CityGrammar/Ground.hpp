@@ -65,9 +65,10 @@ struct TreeModelMesh {
 struct TreeOfSettlement {
     /// Where its trunk stands on the ground, in metres from TreesOfSettlement::mZero: x to the
     /// east, y up, which is 0, and z to the south.
-    std::array<double, 3> mPosition = {};
-    /// How much larger it is than its model in every direction: the radius of its crown, in metres.
-    double mSize = 1.0;
+    std::array<double, 3> mPositionM = {};
+    /// The radius of its crown, in metres, which is also how much larger it is than its model in
+    /// every direction.
+    double mCrownRadiusM = 1.0;
     /// Its model, an index in TreesOfSettlement::mModels: 0 the light one, 1 the dark one.
     std::uint32_t mModel = 0;
 

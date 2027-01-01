@@ -55,10 +55,10 @@ std::uint64_t HashOfTrees(const TreesOfSettlement& trees) noexcept {
     }
     hash.Add(static_cast<std::uint64_t>(trees.mTrees.size()));
     for (const TreeOfSettlement& tree : trees.mTrees) {
-        hash.Add(tree.mPosition[0]);
-        hash.Add(tree.mPosition[1]);
-        hash.Add(tree.mPosition[2]);
-        hash.Add(tree.mSize);
+        hash.Add(tree.mPositionM[0]);
+        hash.Add(tree.mPositionM[1]);
+        hash.Add(tree.mPositionM[2]);
+        hash.Add(tree.mCrownRadiusM);
         hash.Add(static_cast<std::uint64_t>(tree.mModel));
     }
     return hash.Value();
@@ -140,8 +140,8 @@ public:
         }
         made.mTrees.mTrees.reserve(objects.mTrees.size());
         for (const Detail::PlacedTree& tree : objects.mTrees) {
-            made.mTrees.mTrees.push_back({.mPosition = tree.mPositionM,
-                                          .mSize = tree.mSize,
+            made.mTrees.mTrees.push_back({.mPositionM = tree.mPositionM,
+                                          .mCrownRadiusM = tree.mSize,
                                           .mModel = static_cast<std::uint32_t>(tree.mModel)});
         }
         objects = {};
