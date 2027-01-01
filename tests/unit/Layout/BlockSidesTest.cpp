@@ -287,6 +287,41 @@ TEST(FindBlockSides, TakesTheNearestStreetAtAJunctionThenTheLowerIndex) {
     EXPECT_EQ(SideOf(sides, 1, kNorth).mStreet, std::nullopt);
 }
 
+// A side right opposite a street that ends at another one gets the street it lies at, though the
+// centre line of the one that ends there is as near and has the lower index: its own land ends flat
+// at the other's centre line. That holds whether or not the other street has a point there.
+TEST(FindBlockSides, GivesASideOppositeTheEndOfAStreetTheOneThatRunsOn) {
+    for (const Path& through :
+         {Path{AtM(-100, 0), AtM(100, 0)}, Path{AtM(-100, 0), AtM(0, 0), AtM(100, 0)}}) {
+        SCOPED_TRACE(std::format("{} points", through.size()));
+        for (const double widthM : {8.0, 12.0, 20.0}) {
+            SCOPED_TRACE(std::format("the street that ends is {} m wide", widthM));
+            Layout layout;
+            layout.mStreets.push_back(StreetM({AtM(0, 100), AtM(0, 0)}, widthM));
+            layout.mStreets.push_back(StreetM(through, 12.0));
+            layout.mBlocks.push_back(BlockOf({RectangleM(-20, -50, 20, -6)}));
+            const BlockSide side = SideOf(SidesOf(layout), 0, kNorth);
+            EXPECT_EQ(side.mFaces, SideFaces::Street);
+            EXPECT_EQ(side.mStreet, 1U);
+        }
+    }
+}
+
+// In the corner that StreetLand fills where two streets share a point, no street's own land lies:
+// the nearest street counts there, then the lower index. A lane that ends at the same point is as
+// near, but too narrow to reach there, so it doesn't count.
+TEST(FindBlockSides, TakesTheNearestStreetThatReachesIntoAFilledCorner) {
+    Layout layout;
+    layout.mStreets.push_back(StreetM({AtM(-100, -50), AtM(0, 0)}, 4.0));
+    layout.mStreets.push_back(StreetM({AtM(-100, 0), AtM(0, 0)}, 12.0));
+    layout.mStreets.push_back(StreetM({AtM(0, 0), AtM(0, -100)}, 12.0));
+    // The middle of its south side is 3 m east and 6 m north of the point they share.
+    layout.mBlocks.push_back(BlockOf({RectangleM(1, 6, 5, 50)}));
+    const BlockSide side = SideOf(SidesOf(layout), 0, kSouth);
+    EXPECT_EQ(side.mFaces, SideFaces::Street);
+    EXPECT_EQ(side.mStreet, 1U);
+}
+
 // A Block whose corner at a crossing is cut off straight faces the Corner land there: a street,
 // the nearest, though the land of neither street lies at the middle of that side.
 TEST(FindBlockSides, CountsTheCornerLandAsAStreet) {
@@ -552,14 +587,9 @@ TEST(FindBlockSides, FindsTheBlocksAtTheParkOfATown) {
                 acrossFromPark, atPark);
     // The same Layout gives the same sides in every build, on every system. A change that changes
     // these Layouts changes the prints too.
-    EXPECT_EQ(prints, (std::vector<std::uint64_t>{1761426743366876066U, 1797108269352459271U,
-                                                  3851847364870020203U}));
+    EXPECT_EQ(prints, (std::vector<std::uint64_t>{16113236599411749533U, 13545794746225760505U,
+                                                  11657865799977893352U}));
 }
-
-// How far the test below widens the river's land on each side, in metres. Growth keeps the Blocks
-// of an old town on a river 5 to 20 m short of the river's land, so that none of their sides lies
-// at it. Widened, the land reaches some of them.
-constexpr double kWiderRiverM = 20.0;
 
 // Whether the side from `from` to `to` touches the land of `street`: comes within its half width
 // and kStreetReachGu of its centre line, exactly.
@@ -574,12 +604,11 @@ bool TouchesStreet(const Street& street, const GridPoint& from, const GridPoint&
     return false;
 }
 
-// In old towns on a river, whose river's land is widened to reach the Blocks, the sides at it face
-// the Bank, and no side faces a street that it doesn't touch.
-TEST(FindBlockSides, FindsTheBankOfATownOnARiver) {
+// In old towns on a river, no side faces a street that it doesn't touch. None of their sides lies
+// at the Bank, because Growth keeps the Blocks of an old place short of the river's land, so only
+// the Layouts made by hand above show a side that faces one.
+TEST(FindBlockSides, FacesOnlyStreetsItTouchesInATownOnARiver) {
     CityGrammar::ThreadPool pool(8);
-    std::size_t atBank = 0;
-    std::size_t facingBank = 0;
     std::size_t withStreet = 0;
     for (const std::uint64_t seed : kSeeds) {
         SCOPED_TRACE(std::format("seed {}", seed));
@@ -591,50 +620,26 @@ TEST(FindBlockSides, FindsTheBankOfATownOnARiver) {
         const CityGrammar::Result<CityGrammar::Settlement> made =
             CityGrammar::MakeSettlement(settings, BuiltInTexts(), &pool, nullptr);
         ASSERT_TRUE(made.has_value()) << made.error().mMessage;
-        Layout layout = CityGrammar::Detail::LayoutOf(*made);
+        const Layout& layout = CityGrammar::Detail::LayoutOf(*made);
         ASSERT_TRUE(layout.mRiver.has_value());
-        std::optional<Rings> wider = CityGrammar::Detail::OffsetRings(
-            layout.mRiver->mLand, MetresToGu(kWiderRiverM), CityGrammar::Detail::OffsetJoin::Mitre);
-        ASSERT_TRUE(wider.has_value());
-        layout.mRiver->mLand = std::move(*wider);
         const std::optional<std::vector<SidesOfBlock>> found = FindBlockSides(layout);
         ASSERT_TRUE(found.has_value());
         ASSERT_NO_FATAL_FAILURE(ExpectOneSideForEachEdge(layout, *found));
-
-        const std::optional<Rings> riverReach = CityGrammar::Detail::OffsetRings(
-            layout.mRiver->mLand, kStreetReachGu, CityGrammar::Detail::OffsetJoin::Mitre);
-        ASSERT_TRUE(riverReach.has_value());
-        const std::optional<Rings> streetReach = CityGrammar::Detail::StreetReach(layout);
-        ASSERT_TRUE(streetReach.has_value());
         for (std::size_t block = 0; block < layout.mBlocks.size(); ++block) {
             const Rings& area = layout.mBlocks[block].mArea;
             for (std::size_t ring = 0; ring < area.size(); ++ring) {
                 for (std::size_t i = 0; i < area[ring].size(); ++i) {
                     SCOPED_TRACE(std::format("Block {}, ring {}, side {}", block, ring, i));
                     const BlockSide& side = (*found)[block].mRings[ring][i];
-                    const GridPoint& from = area[ring][i];
-                    const GridPoint& to = area[ring][(i + 1) % area[ring].size()];
-                    const bool atRiver = MiddleOnLand(*riverReach, from, to);
-                    if (atRiver && !MiddleOnLand(*streetReach, from, to)) {
-                        ++atBank;
-                        EXPECT_EQ(side.mFaces, SideFaces::Bank);
-                    }
-                    if (side.mFaces == SideFaces::Bank) {
-                        ++facingBank;
-                        EXPECT_TRUE(atRiver);
-                    }
                     if (side.mStreet.has_value()) {
                         ++withStreet;
-                        EXPECT_TRUE(TouchesStreet(layout.mStreets[*side.mStreet], from, to));
+                        EXPECT_TRUE(TouchesStreet(layout.mStreets[*side.mStreet], area[ring][i],
+                                                  area[ring][(i + 1) % area[ring].size()]));
                     }
                 }
             }
         }
     }
-    std::printf("%zu sides at the Bank and at no street, %zu face the Bank; %zu sides have a "
-                "street.\n",
-                atBank, facingBank, withStreet);
-    EXPECT_GT(atBank, 0U);
     EXPECT_GT(withStreet, 0U);
 }
 

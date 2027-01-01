@@ -204,11 +204,17 @@ std::int64_t SquareOf(std::int64_t gu) {
     return gu >> kSquareShift;
 }
 
+// How much farther than its half width the land of a street may reach from its centre line, at the
+// tip of a mitred corner: a mitre reaches at most twice as far (OffsetJoin::Mitre).
+constexpr std::int64_t kMitreReach = 2;
+
 // The segments of the streets' centre lines by the squares of the grid they reach, to find the
-// streets near a point without going over all of them.
+// streets near a point without going over all of them, and the land of each street by itself.
 class StreetIndex {
 public:
-    explicit StreetIndex(std::span<const Street> streets);
+    // The index of `streets`, which must outlive it; std::nullopt when Clipper2 fails, which on the
+    // grid is our bug.
+    static std::optional<StreetIndex> Of(std::span<const Street> streets);
 
     // The street of the side from `from` to `to`, as BlockSide::mStreet says; std::nullopt without
     // streets.
@@ -216,6 +222,8 @@ public:
                                                             const GridPoint& to) const;
 
 private:
+    explicit StreetIndex(std::span<const Street> streets);
+
     struct Entry {
         std::int64_t mSquareNorth = 0;
         std::int64_t mSquareEast = 0;
@@ -228,12 +236,19 @@ private:
     // The nearest street, as (squared distance, street), so that a tie goes to the lower index.
     using Nearest = std::optional<std::pair<double, std::uint32_t>>;
 
-    // Takes every segment in the square (`east`, `north`) into `nearest`, those only whose land
-    // lies at `middle` when `onlyAt`.
-    void Visit(std::int64_t east, std::int64_t north, const Middle& middle, bool onlyAt,
-               Nearest& nearest) const;
+    // Takes every segment in the square (`east`, `north`) into `nearest`, by its distance from the
+    // middle of the side from `from` to `to`: with `reach`, which has the land of each street, only
+    // those of a street whose land there lies at that middle.
+    void Visit(std::int64_t east, std::int64_t north, const GridPoint& from, const GridPoint& to,
+               const std::vector<Rings>* reach, Nearest& nearest) const;
 
     std::span<const Street> mStreets;
+    // The land of each street alone (StreetLand), with its flat ends and without the corners filled
+    // where streets meet, grown by kStreetReachGu.
+    std::vector<Rings> mOwnReach;
+    // The same with each end of the street run on by its half width, which reaches into the corners
+    // filled where it meets others.
+    std::vector<Rings> mCornerReach;
     std::vector<Entry> mEntries;
     std::int64_t mLargestHalfWidthGu = 0;
     Bounds mSquares = {};
@@ -265,8 +280,33 @@ StreetIndex::StreetIndex(std::span<const Street> streets) : mStreets(streets) {
     mSquares = BoundsOf(squares);
 }
 
-void StreetIndex::Visit(std::int64_t east, std::int64_t north, const Middle& middle, bool onlyAt,
+std::optional<StreetIndex> StreetIndex::Of(std::span<const Street> streets) {
+    StreetIndex index(streets);
+    index.mOwnReach.reserve(streets.size());
+    index.mCornerReach.reserve(streets.size());
+    for (const Street& street : streets) {
+        const std::optional<Rings> own = StreetLand(std::span(&street, 1));
+        const std::optional<Rings> longer =
+            WidenPaths(std::span(&street.mCentreLine, 1), street.mHalfWidthGu, OffsetJoin::Mitre,
+                       PathCap::Square);
+        if (!own.has_value() || !longer.has_value()) {
+            return std::nullopt;
+        }
+        std::optional<Rings> ownReach = OffsetRings(*own, kStreetReachGu, OffsetJoin::Mitre);
+        std::optional<Rings> cornerReach = OffsetRings(*longer, kStreetReachGu, OffsetJoin::Mitre);
+        if (!ownReach.has_value() || !cornerReach.has_value()) {
+            return std::nullopt;
+        }
+        index.mOwnReach.push_back(std::move(*ownReach));
+        index.mCornerReach.push_back(std::move(*cornerReach));
+    }
+    return index;
+}
+
+void StreetIndex::Visit(std::int64_t east, std::int64_t north, const GridPoint& from,
+                        const GridPoint& to, const std::vector<Rings>* reach,
                         Nearest& nearest) const {
+    const Middle middle = MiddleOf(from, to);
     const Entry key{.mSquareNorth = north, .mSquareEast = east, .mStreet = 0, .mSegment = 0};
     auto each = std::ranges::lower_bound(mEntries, key);
     for (; each != mEntries.end() && each->mSquareNorth == north && each->mSquareEast == east;
@@ -274,16 +314,11 @@ void StreetIndex::Visit(std::int64_t east, std::int64_t north, const Middle& mid
         const Street& street = mStreets[each->mStreet];
         const double squaredGu = SquaredDistanceGu(middle, street.mCentreLine[each->mSegment],
                                                    street.mCentreLine[each->mSegment + 1]);
-        if (onlyAt) {
-            // Within its half width and kStreetReachGu of its centre line: its land, grown as
-            // StreetReach grows it, lies at the middle.
-            const auto reachGu = static_cast<double>(street.mHalfWidthGu + kStreetReachGu);
-            if (squaredGu > reachGu * reachGu) {
-                continue;
-            }
-        }
         const std::pair<double, std::uint32_t> candidate{squaredGu, each->mStreet};
-        if (!nearest.has_value() || candidate < *nearest) {
+        if (nearest.has_value() && candidate >= *nearest) {
+            continue;
+        }
+        if (reach == nullptr || MiddleOnLand((*reach)[each->mStreet], from, to)) {
             nearest = candidate;
         }
     }
@@ -294,20 +329,29 @@ std::optional<std::uint32_t> StreetIndex::StreetOfSide(const GridPoint& from,
     if (mEntries.empty()) {
         return std::nullopt;
     }
-    const Middle middle = MiddleOf(from, to);
-    const Bounds around = Grown(MiddleBounds(from, to), mLargestHalfWidthGu + kStreetReachGu);
+    // Far enough for every street whose land lies at the middle, with kRoundingGu for its points
+    // rounded to the grid.
+    const Bounds around =
+        Grown(MiddleBounds(from, to),
+              (kMitreReach * (mLargestHalfWidthGu + kStreetReachGu)) + kRoundingGu);
     Nearest nearest;
-    for (std::int64_t north = SquareOf(around.mSouth); north <= SquareOf(around.mNorth); ++north) {
-        for (std::int64_t east = SquareOf(around.mWest); east <= SquareOf(around.mEast); ++east) {
-            Visit(east, north, middle, true, nearest);
+    // The corner filled where streets meet belongs to none of them alone, so the streets that reach
+    // into it count only where no street's own land lies.
+    for (const std::vector<Rings>* reach : {&mOwnReach, &mCornerReach}) {
+        for (std::int64_t north = SquareOf(around.mSouth); north <= SquareOf(around.mNorth);
+             ++north) {
+            for (std::int64_t east = SquareOf(around.mWest); east <= SquareOf(around.mEast);
+                 ++east) {
+                Visit(east, north, from, to, reach, nearest);
+            }
+        }
+        if (nearest.has_value()) {
+            return nearest->second;
         }
     }
-    if (nearest.has_value()) {
-        return nearest->second;
-    }
-    // No street's land lies at the middle, as beside Corner land: the nearest centre line, found
-    // square by square outwards. A segment not yet visited after ring `ring` lies wholly in squares
-    // farther out, so at least `ring` squares away.
+    // No street reaches the middle, as beside Corner land: the nearest centre line, found square by
+    // square outwards. A segment not yet visited after ring `ring` lies wholly in squares farther
+    // out, so at least `ring` squares away.
     const Bounds at = MiddleBounds(from, to);
     const std::int64_t east = SquareOf(at.mWest);
     const std::int64_t north = SquareOf(at.mSouth);
@@ -320,7 +364,7 @@ std::optional<std::uint32_t> StreetIndex::StreetOfSide(const GridPoint& from,
             const std::int64_t step = edgeRow || ring == 0 ? 1 : 2 * ring;
             for (std::int64_t squareEast = east - ring; squareEast <= east + ring;
                  squareEast += step) {
-                Visit(squareEast, squareNorth, middle, false, nearest);
+                Visit(squareEast, squareNorth, from, to, nullptr, nearest);
             }
         }
         const auto clearGu = static_cast<double>(ring << kSquareShift);
@@ -433,9 +477,10 @@ std::optional<Look> LookAcross(const SideFrame& side, std::int64_t depthGu,
 //
 // Along each point of the side, the look meets first the ring whose edge lies nearest the side
 // there. That order changes only where an edge starts or ends, or where two edges cross, so it is
-// decided once between each two such places, in the middle. Every value is worked out with `+ - *
-// /` and `sqrt` alone from points on the grid, the same on every system (ADR 0001), so the sum
-// compared with half the length is too.
+// decided once between each two such places, in the middle. That is decided in `double`s, because
+// the direction of a side isn't on the grid: the seventh exception of the coding conventions, under
+// Geometry. Every value is worked out with `+ - * /` and `sqrt` alone from points on the grid, the
+// same on every system (ADR 0001), so the sum compared with half the length is too.
 std::optional<bool> MostlyAcross(const SideFrame& side, const Look& look,
                                  std::span<const Ring> sought) {
     const std::span<const Ring> lookRing(&look.mRing, 1);
@@ -664,7 +709,10 @@ std::optional<std::vector<SidesOfBlock>> FindBlockSides(const Layout& layout) no
     if (!around.has_value()) {
         return std::nullopt;
     }
-    const StreetIndex streets(layout.mStreets);
+    const std::optional<StreetIndex> streets = StreetIndex::Of(layout.mStreets);
+    if (!streets.has_value()) {
+        return std::nullopt;
+    }
     std::vector<SidesOfBlock> sides(layout.mBlocks.size());
     for (std::size_t index = 0; index < layout.mBlocks.size(); ++index) {
         const Block& block = layout.mBlocks[index];
@@ -677,7 +725,7 @@ std::optional<std::vector<SidesOfBlock>> FindBlockSides(const Layout& layout) no
             std::vector<BlockSide>& ofRing = ofBlock.mRings.emplace_back();
             for (std::size_t i = 0; i < ring.size(); ++i) {
                 const std::optional<BlockSide> side =
-                    SideOf(layout, *around, streets, park, ring[i], ring[(i + 1) % ring.size()]);
+                    SideOf(layout, *around, *streets, park, ring[i], ring[(i + 1) % ring.size()]);
                 if (!side.has_value()) {
                     return std::nullopt;
                 }

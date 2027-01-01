@@ -33,10 +33,14 @@ struct BlockSide {
     /// What it faces.
     SideFaces mFaces = SideFaces::Nothing;
     /// The index of its street in Layout::mStreets, where its middle lies at the land of the
-    /// streets: the street whose land lies at that middle, the one whose centre line lies nearest
-    /// of them, then the one with the lowest index; where no street's land lies there, as beside
-    /// Corner land, the street whose centre line lies nearest. Set for every side that faces a
-    /// street, and for a side that faces a park and lies at the land of the streets, unless the
+    /// streets: the street whose own land lies at that middle, the one whose centre line lies
+    /// nearest of them, then the one with the lowest index. A street's own land ends flat at the
+    /// ends of its centre line, so a side opposite a street that ends at another one gets the other
+    /// one. In the corner that StreetLand fills where streets share a point, where no street's own
+    /// land lies, the same goes for the streets wide enough to reach there, each run on past its
+    /// ends by its half width. Where none does, as beside Corner land, it is the street whose
+    /// centre line lies nearest, then the one with the lowest index. Set for every side that faces
+    /// a street, and for a side that faces a park and lies at the land of the streets, unless the
     /// Layout has Corner land but no street; std::nullopt for any other side.
     std::optional<std::uint32_t> mStreet = std::nullopt;
     /// Its length, in metres.
