@@ -113,4 +113,4 @@ city-grammar-bench --benchmark_out=after.json --benchmark_out_format=json
 python compare.py benchmarks before.json after.json
 ```
 
-Google Benchmark's time of an iteration is that of all seeds together, so `compare.py` compares those. The JSON file holds the time of each seed, each step, the peak heap and the size of the file as counters such as `seed_1`, `step_Growth`, `peak_heap_bytes` and `file_bytes`, in seconds and bytes.
+Google Benchmark's time of an iteration is that of all seeds together, so `compare.py` compares those. It includes throwing away what was made, except for an edit. The JSON file holds the time of each seed, each step, the peak heap and the size of the file as counters such as `seed_1`, `step_Growth`, `peak_heap_bytes` and `file_bytes`, in seconds and bytes.

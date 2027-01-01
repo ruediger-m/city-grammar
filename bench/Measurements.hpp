@@ -52,7 +52,8 @@ inline constexpr std::string_view kEdit3dPrefix = "edit_3d_";
 /// then MakePlan, and kEdit3dPrefix and its name for the same, then MakeBuildings in the level
 /// `simpler` and MakeGround. Each starts from the finished Settlement of a seed, with its 3D
 /// buildings and its ground for kEdit3dPrefix, applies the edit with ApplyEdit, and passes the last
-/// results in. The edit itself isn't timed, and every iteration starts from the same results. An
+/// results in. Neither the edit itself nor throwing away what was made is timed, not even in Google
+/// Benchmark's time of an iteration, and every iteration starts from the same results. An
 /// edit that finds nothing to change fails with ApplyEdit's error.
 ///
 /// An iteration makes the thing for each of kSeeds, so its time, which Google Benchmark reports and

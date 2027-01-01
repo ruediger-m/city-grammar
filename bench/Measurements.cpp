@@ -191,11 +191,20 @@ struct FirstRun {
     std::optional<std::int64_t> mFileBytes;
 };
 
+// Whether Google Benchmark's time of an iteration includes throwing away what was made. The
+// time of each seed never does. An edit's doesn't, as #386 asks; the others' do, as they did
+// before, so that older runs still compare.
+enum class Teardown : std::uint8_t {
+    Timed,
+    Untimed,
+};
+
 // Runs a measurement: `make(seedIndex, progress)` makes the thing for kSeeds[seedIndex] and
 // returns it as a Result. Fills in the counters that RegisterMeasurements describes. `first` keeps
 // the first run's findings between the calls that Google Benchmark makes, so it happens once.
 template <class MakeFunction>
-void Measure(benchmark::State& state, const MakeFunction& make, std::optional<FirstRun>& first) {
+void Measure(benchmark::State& state, const MakeFunction& make, std::optional<FirstRun>& first,
+             Teardown teardown = Teardown::Timed) {
     if (!first.has_value()) {
         FirstRun found;
         for (std::size_t index = 0; index < kSeeds.size(); ++index) {
@@ -238,6 +247,14 @@ void Measure(benchmark::State& state, const MakeFunction& make, std::optional<Fi
                 return;
             }
             timeSOfEachSeed.at(index) += std::chrono::duration<double>(end - start).count();
+            if (teardown == Teardown::Untimed) {
+                state.PauseTiming();
+                {
+                    // Takes what was made, and throws it away at the end of this block.
+                    const auto thrownAway = std::move(made);
+                }
+                state.ResumeTiming();
+            }
         }
     }
 
@@ -346,7 +363,7 @@ void RegisterEdit(const BenchEdit& edit, const BenchSettlement& settlement,
                                       .mPlan = std::move(plan)};
                 };
                 if (!threeD) {
-                    Measure(state, remakePlan, first);
+                    Measure(state, remakePlan, first, Teardown::Untimed);
                     return;
                 }
                 Measure(
@@ -372,7 +389,7 @@ void RegisterEdit(const BenchEdit& edit, const BenchSettlement& settlement,
                                         .mBuildings = std::move(buildings).value(),
                                         .mGround = std::move(ground).value()};
                     },
-                    first);
+                    first, Teardown::Untimed);
             });
     }
 }
