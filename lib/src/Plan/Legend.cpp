@@ -4,6 +4,7 @@
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Plan/DrawLayout.hpp"
+#include "Plan/DrawSurroundings.hpp"
 
 #include <CityGrammar/Colour.hpp>
 
@@ -49,9 +50,9 @@ bool HasMainBuilding(const Layout& layout, bool amenity) {
     });
 }
 
-std::vector<LegendLine> ColouredLegend(const Layout& layout) {
+std::vector<LegendLine> ColouredLegend(const Layout& layout, const Surroundings* surroundings) {
     // When it can't be worked out, which is our bug, the Plan leaves it out, and so does this.
-    const LinesOnPlan drawn = LinesOnPlanOf(layout).value_or(LinesOnPlan{});
+    const LinesOnPlan drawn = LinesOnPlanOf(layout, surroundings).value_or(LinesOnPlan{});
     std::vector<LegendLine> lines;
     const auto add = [&](bool has, std::string_view name, Rgb8 colour,
                          LegendMark mark = LegendMark::Area) {
@@ -81,8 +82,10 @@ std::vector<LegendLine> ColouredLegend(const Layout& layout) {
     add(!layout.mTrees.empty(), "Tree", kColoured.mTree);
     add(HasLand(layout, kColoured.mBlock), "Block", kColoured.mBlock);
     add(!layout.mDistricts.empty(), "District", kColoured.mDistrict);
-    // The paper shows in the margin around every Layout, even an empty one.
-    add(true, "Fields", kColoured.mPaper);
+    // The paper shows in the margin around every Layout, even an empty one. Around a Borough with
+    // Surroundings it shows no fields.
+    add(surroundings != nullptr, "Surroundings", kSurroundingsColours.mBuilding);
+    add(surroundings == nullptr, "Fields", kColoured.mPaper);
     add(!layout.mLots.empty(), "Border of a Lot", kColoured.mLotBorder, LegendMark::Line);
     add(!layout.mWalls.empty(), "Wall", kColoured.mWall, LegendMark::Line);
     add(!layout.mFootpaths.empty(), "Footpath", kColoured.mFootpath, LegendMark::Line);
@@ -98,7 +101,7 @@ struct EraEntry {
     bool mHasOtherBuilding = false;
 };
 
-std::vector<LegendLine> ByEraLegend(const Layout& layout) {
+std::vector<LegendLine> ByEraLegend(const Layout& layout, const Surroundings* surroundings) {
     // The Eras in the order in which the Districts first name them, in the colours that DrawLayout
     // gives their buildings.
     const std::vector<EraColours> colours = EraColoursOfDistricts(layout);
@@ -142,22 +145,26 @@ std::vector<LegendLine> ByEraLegend(const Layout& layout) {
     if (HasStreetLand(layout)) {
         lines.push_back({.mName = "Street", .mColour = kByEraStreetLand});
     }
+    if (surroundings != nullptr) {
+        lines.push_back({.mName = "Surroundings", .mColour = kSurroundingsColours.mBuilding});
+    }
     return lines;
 }
 
 } // namespace
 
-std::vector<LegendLine> LegendOf(const Layout& layout, PlanStyle style) {
+std::vector<LegendLine> LegendOf(const Layout& layout, PlanStyle style,
+                                 const Surroundings* surroundings) {
     switch (style) {
     case PlanStyle::Coloured:
-        return ColouredLegend(layout);
+        return ColouredLegend(layout, surroundings);
     case PlanStyle::BlackPlan:
         if (layout.mFootprints.empty()) {
             return {};
         }
         return {{.mName = "Building", .mColour = kBlackPlanBuilding}};
     case PlanStyle::ByEra:
-        return ByEraLegend(layout);
+        return ByEraLegend(layout, surroundings);
     }
     return {};
 }

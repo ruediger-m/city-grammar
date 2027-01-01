@@ -962,7 +962,7 @@ roof_colour = "10%: red | 10%: red_brown | 10%: brown | 10%: slate | 10%: tin | 
 frame_colour = "75%: dark_frame | 25%: white_frame"
 ```
 
-The program has more colours of its own, for the parts of buildings, the ground and trees. A Rule File can't name them: they are listed here so that a message that names one makes sense.
+The program has more colours of its own, for the parts of buildings, the ground, trees and the Surroundings of a Borough. A Rule File can't name them: they are listed here so that a message that names one makes sense.
 
 | Colour | For | Hex |
 |---|---|---|
@@ -991,6 +991,10 @@ The program has more colours of its own, for the parts of buildings, the ground 
 | `light_leaves` | trees | `#86a84d` |
 | `dark_leaves` | trees | `#6b9647` |
 | `trunk` | trees | `#6b5443` |
+| `surroundings_1` | Surroundings | `#c2bcb0` |
+| `surroundings_2` | Surroundings | `#ccc7bc` |
+| `surroundings_3` | Surroundings | `#d5d2c8` |
+| `surroundings_4` | Surroundings | `#dfddd4` |
 
 ##### Words of the notation
 
