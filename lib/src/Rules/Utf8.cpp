@@ -38,7 +38,7 @@ Lead ReadLead(std::uint8_t lead) {
 
 } // namespace
 
-CodePoints DecodeUtf8(std::string_view text) noexcept {
+CodePoints DecodeUtf8(std::string_view text) {
     CodePoints result;
     std::size_t at = 0;
     while (at < text.size()) {

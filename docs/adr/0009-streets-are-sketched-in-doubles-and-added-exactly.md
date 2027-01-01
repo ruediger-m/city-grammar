@@ -24,7 +24,7 @@ Once the sketch is on the grid, `kRoundingGu`, 2 grid units, says what rounding 
 
 - whether two points next to each other were meant as one, no more than that apart on each axis (`WithinRounding`): two on a street of a later Phase become one point (`MergeNearPoints`), and a hair on the outline of a District or a green goes (`SeparateAreas`);
 - whether a cut through new land may start beside an inward corner instead of at it, where the ring folds within rounding and no cut from a corner divides the land (`LandSketch::MakeConvex`);
-- whether a point lies on a segment it was rounded onto: one of the border street on the last segment of an older street that ends beyond it (`OutlinePhase`), and the end of an older street on an edge of new land (`FillLand`);
+- whether a point lies on a segment it was rounded onto: one of the border street on the last segment of an older street that ends beyond it (`OutlinePhase`), and the end of an older street on an edge of new land (`FillLand`) or of the piece with the park of a District (`ParkAndAxis`);
 - whether a street that ends on the real edge of a piece ends at a point of that edge (`FillLand`);
 - whether the last segment of a Main Street that joins another way keeps off the land of a Line, whose edge a point of that way may lie on (`LayWaysAtLines`).
 

@@ -87,9 +87,9 @@ struct GlbOptions {
 ///
 /// Returns ErrorCode::OutOfRange for an option that isn't one of its values, and the first mistake
 /// in making a building from the Rule Files that the Settlement was made from. Returns
-/// ErrorCode::FileWriteFailed when the file would be larger than 4 GB, or there isn't enough
-/// memory. Preconditions: `settlement` was not moved from, and it isn't called from inside a task
-/// of `executor`.
+/// ErrorCode::FileWriteFailed when the file would be larger than 4 GB, and
+/// ErrorCode::NotEnoughMemory when there isn't enough memory. Preconditions: `settlement` was not
+/// moved from, and it isn't called from inside a task of `executor`.
 [[nodiscard]] Result<std::vector<std::uint8_t>>
 MakeGlb(const Settlement& settlement, const GlbOptions& options, Executor* executor,
         LogSink* logSink, ProgressRef progress = {},
@@ -135,7 +135,7 @@ struct MapOptions {
 /// Returns ErrorCode::OutOfRange for a style or a paper that isn't one of its values, for a title
 /// that isn't valid UTF-8, with a sentence that says so, for a Settlement that doesn't fit on the
 /// paper even at 1 : 25,000, with a sentence that names the paper, and when the column beside the
-/// Plan can't hold everything even with the smallest text. Returns ErrorCode::FileWriteFailed when
+/// Plan can't hold everything even with the smallest text. Returns ErrorCode::NotEnoughMemory when
 /// there isn't enough memory.
 ///
 /// `progress` hears, on the calling thread, first the step Step::Plan, while it draws the Plan,

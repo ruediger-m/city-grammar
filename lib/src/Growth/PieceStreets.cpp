@@ -33,9 +33,6 @@ constexpr double kOlderEndNearM = 1.0;
 // to the edge at its end.
 constexpr double kLeastBendCosine = 0.3;
 
-// How far beyond an edge without a street a new street runs past half its width, in metres.
-constexpr double kBeyondEdgeM = 1.0;
-
 // The cross product of the vectors from `from` to `a` and from `from` to `b`.
 double Cross(const PointM& from, const PointM& a, const PointM& b) noexcept {
     return ((a.mEastM - from.mEastM) * (b.mNorthM - from.mNorthM)) -
@@ -356,12 +353,16 @@ PieceStreets PieceSketch::Finish() const {
                                      .mHalfWidthGu = MetresToGu(street.mWidthM / 2.0),
                                      .mIsMainStreet = false});
     }
-    const Ring& ring = mPiece->mRing;
     for (const SketchEdgePoint& edgePoint : mEdgePoints) {
         finished.mEdgePoints.push_back(
             {.mEdge = edgePoint.mEdge, .mPoint = toGrid(edgePoint.mPoint)});
     }
-    std::ranges::sort(finished.mEdgePoints, [&ring](const EdgePoint& a, const EdgePoint& b) {
+    SortEdgePoints(mPiece->mRing, finished.mEdgePoints);
+    return finished;
+}
+
+void SortEdgePoints(const Ring& ring, std::vector<EdgePoint>& points) {
+    std::ranges::sort(points, [&ring](const EdgePoint& a, const EdgePoint& b) {
         if (a.mEdge != b.mEdge) {
             return a.mEdge < b.mEdge;
         }
@@ -371,9 +372,8 @@ PieceStreets PieceSketch::Finish() const {
                               : std::pair(a.mPoint.mEast, a.mPoint.mNorth) <
                                     std::pair(b.mPoint.mEast, b.mPoint.mNorth);
     });
-    const auto repeated = std::ranges::unique(finished.mEdgePoints);
-    finished.mEdgePoints.erase(repeated.begin(), repeated.end());
-    return finished;
+    const auto repeated = std::ranges::unique(points);
+    points.erase(repeated.begin(), repeated.end());
 }
 
 } // namespace CityGrammar::Detail

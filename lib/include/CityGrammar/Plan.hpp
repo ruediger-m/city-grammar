@@ -292,7 +292,8 @@ struct PlanImage {
 /// hold `mWidth × mHeight` of them, and `ErrorCode::OutOfRange` when the name of an origin value
 /// isn't 1 to 79 characters of printable ASCII, has a space at either end or two spaces in a row,
 /// or its value isn't valid UTF-8, with a sentence that says which one. A value may hold line
-/// breaks and may be empty.
+/// breaks and may be empty. Returns `ErrorCode::NotEnoughMemory` when there isn't enough memory,
+/// also while it checks them.
 ///
 /// `progress` hears, on the calling thread, the step Step::Encoding with the share 0 when it
 /// starts and 1 when it is done. When the host sets the flag `stop`, from any thread, it returns

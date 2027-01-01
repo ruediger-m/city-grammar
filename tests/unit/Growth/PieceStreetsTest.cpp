@@ -645,6 +645,148 @@ TEST(CutInTwo, LetsACutGoOnFromAnOlderStreetButNotFromOneAtTooFlatAnAngle) {
     }
 }
 
+namespace {
+
+// The streets of `kind` in `piece` along the east, with the green axis ending on edge `axisEdge`.
+PieceStreets WithAxisOn(const Kind& kind, const StreetPiece& piece, std::uint64_t seed,
+                        std::size_t axisEdge) {
+    return CityGrammar::Detail::CutInTwo(piece, kEast, StreetPieces::CutValuesOf(kind), true,
+                                         {.mSeed = seed, .mPhase = 1, .mPiece = 0}, axisEdge);
+}
+
+// The end of the green axis of `streets` that lies on the line north = 0, if one does.
+std::optional<GridPoint> AxisEndOnTheSouth(const PieceStreets& streets) {
+    if (!streets.mGreenAxis.has_value()) {
+        return std::nullopt;
+    }
+    const Path& axis = streets.mStreets[*streets.mGreenAxis].mCentreLine;
+    for (const GridPoint& end : {axis.front(), axis.back()}) {
+        if (end.mNorth == 0) {
+            return end;
+        }
+    }
+    return std::nullopt;
+}
+
+// A trapezoid 400 m high with streets 12 m wide, whose south edge runs from `westM` to `eastM`
+// and whose north edge from 0 to 600 m east.
+StreetPiece Trapezoid(double westM, double eastM) {
+    const std::array<PointM, 4> ring = {{{.mEastM = westM, .mNorthM = 0.0},
+                                         {.mEastM = eastM, .mNorthM = 0.0},
+                                         {.mEastM = 600.0, .mNorthM = 400.0},
+                                         {.mEastM = 0.0, .mNorthM = 400.0}}};
+    return StreetPieces::PieceOf(ring, 6.0);
+}
+
+} // namespace
+
+TEST(CutInTwo, EndsTheGreenAxisOnTheEdgeItIsGivenAtAPointThatEdgeHolds) {
+    const StreetPiece piece = Rectangle(600.0, 400.0, 12.0);
+    for (const std::size_t kind : {3U, 4U}) {
+        SCOPED_TRACE(kKinds[kind].mName);
+        for (std::uint64_t seed = 0; seed < 50; ++seed) {
+            SCOPED_TRACE(std::format("seed {}", seed));
+            const PieceStreets laidOut = WithAxisOn(kKinds[kind], piece, seed, 0);
+            const std::optional<GridPoint> end = AxisEndOnTheSouth(laidOut);
+            ASSERT_TRUE(end.has_value());
+            EXPECT_NE(std::ranges::find(laidOut.mEdgePoints,
+                                        CityGrammar::Detail::EdgePoint{.mEdge = 0, .mPoint = *end}),
+                      laidOut.mEdgePoints.end());
+        }
+    }
+}
+
+TEST(CutInTwo, KeepsWhereTheGreenAxisCrossesItsEdgeAsFarAsItIsWideFromTheEndsOfTheEdge) {
+    // The south edge is 200 m long: the axis of apartments, which doesn't lean, ends from 240 to
+    // 360 m east, and its place by chance lies beyond that for some seeds. A leaning axis turns
+    // square to the edge at its end, as every new street does, so its end moves off that line.
+    const StreetPiece piece = Trapezoid(200.0, 400.0);
+    std::size_t kept = 0;
+    for (std::uint64_t seed = 0; seed < 50; ++seed) {
+        SCOPED_TRACE(std::format("seed {}", seed));
+        const std::optional<GridPoint> end =
+            AxisEndOnTheSouth(WithAxisOn(kKinds[3], piece, seed, 0));
+        ASSERT_TRUE(end.has_value());
+        EXPECT_GE(end->mEast, MetresToGu(240.0));
+        EXPECT_LE(end->mEast, MetresToGu(360.0));
+        kept += end->mEast == MetresToGu(240.0) || end->mEast == MetresToGu(360.0) ? 1U : 0U;
+    }
+    EXPECT_GT(kept, 0U);
+}
+
+TEST(CutInTwo, LetsTheGreenAxisCrossTheMiddleOfAnEdgeTooShortToKeepItFromItsEnds) {
+    // The south edge is 60 m long, less than twice the width of the axis of apartments.
+    const StreetPiece piece = Trapezoid(270.0, 330.0);
+    for (std::uint64_t seed = 0; seed < 20; ++seed) {
+        SCOPED_TRACE(std::format("seed {}", seed));
+        EXPECT_EQ(AxisEndOnTheSouth(WithAxisOn(kKinds[3], piece, seed, 0)),
+                  ToGrid({.mEastM = 300.0, .mNorthM = 0.0}));
+    }
+}
+
+TEST(CutInTwo, LetsTheGreenAxisGoOnFromAnOlderStreetOnlyWhereItStillCrossesItsEdge) {
+    // An older street arrives at the north edge 340 m east. apartments' axis doesn't lean: from
+    // there it crosses a south edge from 270 to 350 m east, but not one from 270 to 330 m east.
+    const auto withOlder = [](double southEastM) {
+        StreetPiece piece = Trapezoid(270.0, southEastM);
+        piece.mOlderStreets.push_back({.mPoint = ToGrid({.mEastM = 340.0, .mNorthM = 400.0}),
+                                       .mArriving = {.mEast = 0.0, .mNorth = -1.0},
+                                       .mWidthM = 12.0});
+        return piece;
+    };
+    const auto fromOlder = [](const PieceStreets& laidOut, const StreetPiece& piece) {
+        const Path& axis = laidOut.mStreets[*laidOut.mGreenAxis].mCentreLine;
+        return axis.front() == piece.mOlderStreets[0].mPoint ||
+               axis.back() == piece.mOlderStreets[0].mPoint;
+    };
+    const StreetPiece crosses = withOlder(350.0);
+    const StreetPiece missesIt = withOlder(330.0);
+    std::size_t goneOn = 0;
+    for (std::uint64_t seed = 0; seed < 20; ++seed) {
+        SCOPED_TRACE(std::format("seed {}", seed));
+        const PieceStreets wide = WithAxisOn(kKinds[3], crosses, seed, 0);
+        const PieceStreets narrow = WithAxisOn(kKinds[3], missesIt, seed, 0);
+        ASSERT_TRUE(wide.mGreenAxis.has_value());
+        ASSERT_TRUE(narrow.mGreenAxis.has_value());
+        goneOn += fromOlder(wide, crosses) ? 1U : 0U;
+        EXPECT_FALSE(fromOlder(narrow, missesIt));
+        EXPECT_TRUE(AxisEndOnTheSouth(narrow).has_value());
+    }
+    EXPECT_GT(goneOn, 0U);
+}
+
+TEST(CutInTwo, LeadsTheGreenAxisThroughTheMiddleOfTheLandWhereItsLeanWouldLeaveTooSmallAPart) {
+    // Narrow and deep, its west side leaning by 13 %, less than the axis of inner_city: where the
+    // axis ends 40 m from the west end of the south edge and leans west, it meets that side and
+    // leaves less than kLeastCutPartSquareM beside it.
+    const std::array<PointM, 4> ring = {{{.mEastM = 0.0, .mNorthM = 0.0},
+                                         {.mEastM = 220.0, .mNorthM = 0.0},
+                                         {.mEastM = 220.0, .mNorthM = 500.0},
+                                         {.mEastM = -65.0, .mNorthM = 500.0}}};
+    const StreetPiece piece = StreetPieces::PieceOf(ring, 6.0);
+    const PointM middle = CityGrammar::Detail::CentroidOf(
+        CityGrammar::Detail::PieceSketch(piece).PieceLand().mPoints);
+    std::size_t throughMiddle = 0;
+    for (std::uint64_t seed = 0; seed < 50; ++seed) {
+        SCOPED_TRACE(std::format("seed {}", seed));
+        const PieceStreets laidOut = WithAxisOn(kKinds[4], piece, seed, 0);
+        ASSERT_TRUE(AxisEndOnTheSouth(laidOut).has_value());
+        const Path& axis = laidOut.mStreets[*laidOut.mGreenAxis].mCentreLine;
+        // How far the axis, a street of several points, passes the middle of the land.
+        double offM = 1e12;
+        for (std::size_t i = 0; i + 1 < axis.size(); ++i) {
+            offM =
+                std::min(offM, CityGrammar::Detail::DistanceBetweenM(
+                                   middle, CityGrammar::Detail::NearestOnSegment(
+                                               middle, ToMetres(axis[i]), ToMetres(axis[i + 1]))));
+        }
+        throughMiddle += offM < 0.01 ? 1U : 0U;
+    }
+    // Most axes keep their lean, and some can't.
+    EXPECT_GT(throughMiddle, 0U);
+    EXPECT_LT(throughMiddle, 25U);
+}
+
 TEST(PieceStreets, EndsAStreetOnTheOlderStreetItGoesOnFromAtAnEdgeWithoutAStreet) {
     // The south edge has no street, and an older one arrives at it, square to it or leaning, much
     // narrower than the new street or about as wide. The new street must not run on over it.

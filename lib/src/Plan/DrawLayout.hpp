@@ -172,7 +172,8 @@ struct LinesOnPlan {
     Rings mEmbankment = {};
     /// With LinesLook::mEmbankment, the lines along both of its edges.
     std::vector<PlanLine> mEmbankmentEdges = {};
-    /// On the ground, the Passages of the railway, each by itself.
+    /// On the ground, the part of each Passage of the railway that lies on the visible railway
+    /// (VisibleRailway), each by itself.
     std::vector<Rings> mRailwayPassagesOnGround = {};
     /// The middle lines of the two tracks, kTracksApartM apart.
     std::vector<PlanLine> mTracks = {};

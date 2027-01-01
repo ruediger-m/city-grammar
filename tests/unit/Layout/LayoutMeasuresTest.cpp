@@ -68,9 +68,10 @@ void ExpectSpread(const std::optional<Spread<T>>& spread, T smallest, T middle, 
     EXPECT_EQ(spread->mLargest, largest);
 }
 
-// Checks that all four sizes of `measures` are missing.
+// Checks that all five sizes of `measures` are missing.
 void ExpectNoSizes(const Measures& measures) {
     EXPECT_FALSE(measures.mBlockSquareM.has_value());
+    EXPECT_FALSE(measures.mMainBuildingsPerBlock.has_value());
     EXPECT_FALSE(measures.mLotSquareM.has_value());
     EXPECT_FALSE(measures.mLotBuiltShare.has_value());
     EXPECT_FALSE(measures.mMainBuildingStoreys.has_value());
@@ -187,11 +188,20 @@ TEST(LayoutMeasures, CountsASquareForTheDistrictOfItsBlockAsLandOfItsOwn) {
 
 TEST(LayoutMeasures, CountsAGreenOrAMarketSquareFromTheOpenLandOnItsBlockNeverFromItsAmenity) {
     // Blocks of the Amenities green and market square, with the open land they had before: the
-    // Amenity adds nothing, so that no land counts twice.
+    // Amenity adds nothing, so that no land counts twice. Only the Main Buildings per Block change,
+    // which leave out a Block that an Amenity takes whole.
     Layout layout = ExampleLayout::Example();
     layout.mBlocks[0].mAmenity = CityGrammar::Detail::AmenityKind::Green;
     layout.mBlocks[1].mAmenity = CityGrammar::Detail::AmenityKind::MarketSquare;
-    EXPECT_EQ(MeasureChecked(layout), MeasureExample());
+    LayoutMeasures measures = MeasureChecked(layout);
+    const LayoutMeasures example = MeasureExample();
+    ASSERT_EQ(measures.mDistricts.size(), example.mDistricts.size());
+    for (std::size_t d = 0; d < example.mDistricts.size(); ++d) {
+        measures.mDistricts[d].mMainBuildingsPerBlock =
+            example.mDistricts[d].mMainBuildingsPerBlock;
+    }
+    measures.mSettlement.mMainBuildingsPerBlock = example.mSettlement.mMainBuildingsPerBlock;
+    EXPECT_EQ(measures, example);
 }
 
 TEST(LayoutMeasures, CountsMainBuildingsAndOtherBuildings) {
@@ -314,6 +324,36 @@ TEST(LayoutMeasures, TakesTheSizesOfAllDistrictsTogetherForTheSettlement) {
     ExpectSpread(settlement.mLotSquareM, 1020.0, 2904.0, 5040.0);
     ExpectSpread(settlement.mLotBuiltShare, 480.0 / 5040.0, 400.0 / 3036.0, 504.0 / 1020.0);
     ExpectSpread<std::int32_t>(settlement.mMainBuildingStoreys, 2, 2, 4);
+}
+
+// Block 0 holds four Main Buildings, Blocks 1 and 3 one each, and Block 2 two, the church on a Lot
+// of it among them; the rear building and the side wing don't count. Block 4, a green, is no Block
+// of Lots, so it is left out rather than counted as 0.
+TEST(LayoutMeasures, CountsTheMainBuildingsOnEachBlockOfLots) {
+    const LayoutMeasures measures = MeasureExample();
+    ASSERT_EQ(measures.mDistricts.size(), 2U);
+    ExpectSpread<std::uint32_t>(measures.mDistricts[0].mMainBuildingsPerBlock, 4, 4, 4);
+    ExpectSpread<std::uint32_t>(measures.mDistricts[1].mMainBuildingsPerBlock, 1, 1, 2);
+    ExpectSpread<std::uint32_t>(measures.mSettlement.mMainBuildingsPerBlock, 1, 1, 4);
+}
+
+// Block 5, of one Lot without Footprints, counts as 0.
+TEST(LayoutMeasures, CountsABlockOfLotsWithoutMainBuildingsAsZero) {
+    const LayoutMeasures measures = MeasureChecked(ExampleWithEmptyLot());
+    ASSERT_EQ(measures.mDistricts.size(), 2U);
+    ExpectSpread<std::uint32_t>(measures.mDistricts[1].mMainBuildingsPerBlock, 0, 1, 2);
+}
+
+// With Block 0, the only one of the older District, taken whole by an Amenity, that District has no
+// Block of Lots, though it still has a Block.
+TEST(LayoutMeasures, GivesNoMainBuildingsPerBlockWhereAmenitiesTakeEveryBlock) {
+    Layout layout = ExampleLayout::Example();
+    layout.mBlocks[0].mAmenity = CityGrammar::Detail::AmenityKind::School;
+    const LayoutMeasures measures = MeasureChecked(layout);
+    ASSERT_EQ(measures.mDistricts.size(), 2U);
+    EXPECT_TRUE(measures.mDistricts[0].mBlockSquareM.has_value());
+    EXPECT_FALSE(measures.mDistricts[0].mMainBuildingsPerBlock.has_value());
+    ExpectSpread<std::uint32_t>(measures.mSettlement.mMainBuildingsPerBlock, 1, 1, 2);
 }
 
 TEST(LayoutMeasures, GivesALotWithoutFootprintsTheBuiltShareZero) {

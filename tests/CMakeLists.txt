@@ -43,6 +43,7 @@ add_executable(
     unit/Facades/RoofSideTest.cpp
     unit/Facades/ShippedBuildings.hpp
     unit/Facades/SolidsTest.cpp
+    unit/Facades/StationTest.cpp
     unit/Facades/WholeBuildingTest.cpp
     unit/Facades/WholeBuildings.hpp
     unit/Export/GlbChecks.hpp
@@ -87,6 +88,7 @@ add_executable(
     unit/Growth/LinesVillages.hpp
     unit/Growth/NewLands.hpp
     unit/Growth/ParallelStreetsTest.cpp
+    unit/Growth/ParkAndAxisTest.cpp
     unit/Growth/PhaseStreetsTest.cpp
     unit/Growth/PhasesTest.cpp
     unit/Growth/PieceStreetsTest.cpp
@@ -142,6 +144,7 @@ add_executable(
     unit/Objects/ObjectChecksTest.cpp
     unit/Objects/PartChecks.hpp
     unit/Objects/PartsOfBuildingsTest.cpp
+    unit/Objects/PlatformsTest.cpp
     unit/Objects/SettlementPartsTest.cpp
     unit/Objects/WholeDistricts.hpp
     unit/OriginValuesTest.cpp
@@ -155,6 +158,8 @@ add_executable(
     unit/Placement/HandMadeDistricts.hpp
     unit/Placement/HandMadeLots.hpp
     unit/Placement/JoinLandTest.cpp
+    unit/Placement/LotAmenitiesPiecesTest.cpp
+    unit/Placement/LotAmenitiesTest.cpp
     unit/Placement/LotPlaceTest.cpp
     unit/Placement/PhaseAmenitiesPiecesTest.cpp
     unit/Placement/PhaseAmenitiesTest.cpp

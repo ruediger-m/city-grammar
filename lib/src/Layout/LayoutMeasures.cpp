@@ -46,6 +46,8 @@ struct Sums {
     // Indexed by OpenLandKind.
     std::array<Int128, kOpenLandKinds> mTwiceOpenLandSquareGu = {};
     std::vector<Int128> mTwiceSquareGuOfEachBlock = {};
+    // Of each Block of Lots: a Block that an Amenity takes whole is left out.
+    std::vector<std::uint32_t> mMainBuildingsOfEachBlock = {};
     std::vector<Int128> mTwiceSquareGuOfEachLot = {};
     std::vector<double> mBuiltShareOfEachLot = {};
     std::vector<std::int32_t> mStoreysOfEachMainBuilding = {};
@@ -63,6 +65,7 @@ struct Sums {
                 mTwiceOpenLandSquareGu[kind] + other.mTwiceOpenLandSquareGu[kind];
         }
         Append(mTwiceSquareGuOfEachBlock, other.mTwiceSquareGuOfEachBlock);
+        Append(mMainBuildingsOfEachBlock, other.mMainBuildingsOfEachBlock);
         Append(mTwiceSquareGuOfEachLot, other.mTwiceSquareGuOfEachLot);
         Append(mBuiltShareOfEachLot, other.mBuiltShareOfEachLot);
         Append(mStoreysOfEachMainBuilding, other.mStoreysOfEachMainBuilding);
@@ -121,6 +124,7 @@ Measures MeasuresOf(const Sums& sums) noexcept {
             .mGardens = openLand(OpenLandKind::Garden),
             .mSquares = openLand(OpenLandKind::Square),
             .mBlockSquareM = SquareMetresOf(sums.mTwiceSquareGuOfEachBlock),
+            .mMainBuildingsPerBlock = SpreadOf(sums.mMainBuildingsOfEachBlock),
             .mLotSquareM = SquareMetresOf(sums.mTwiceSquareGuOfEachLot),
             .mLotBuiltShare = SpreadOf(sums.mBuiltShareOfEachLot),
             .mMainBuildingStoreys = SpreadOf(sums.mStoreysOfEachMainBuilding)};
@@ -272,6 +276,7 @@ std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
         district.mTwiceSquareGuOfEachBlock.push_back(twiceBlockSquareGu);
     }
     std::vector<Int128> twiceBuiltSquareGu(layout.mLots.size());
+    std::vector<std::uint32_t> mainBuildingsOfBlock(layout.mBlocks.size(), 0);
     for (const Footprint& footprint : layout.mFootprints) {
         CITY_GRAMMAR_ASSERT(footprint.mLot < layout.mLots.size(), "A Footprint names its Lot");
         const Lot& lot = layout.mLots[footprint.mLot];
@@ -279,6 +284,7 @@ std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
         Sums& district = sumsOf(layout.mBlocks[lot.mBlock]);
         if (footprint.mPart == BuildingPart::MainBuilding) {
             ++district.mMainBuildings;
+            ++mainBuildingsOfBlock[lot.mBlock];
             district.mStoreysOfEachMainBuilding.push_back(footprint.mStoreys);
         } else {
             ++district.mOtherBuildings;
@@ -288,6 +294,11 @@ std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
             district.mTwiceFootprintsSquareGu + twiceFootprintSquareGu;
         twiceBuiltSquareGu[footprint.mLot] =
             twiceBuiltSquareGu[footprint.mLot] + twiceFootprintSquareGu;
+    }
+    for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
+        if (!layout.mBlocks[i].mAmenity.has_value()) {
+            sumsOf(layout.mBlocks[i]).mMainBuildingsOfEachBlock.push_back(mainBuildingsOfBlock[i]);
+        }
     }
     for (const OpenLand& land : layout.mOpenLand) {
         CITY_GRAMMAR_ASSERT(land.mBlock < layout.mBlocks.size(), "Open land names its Block");
