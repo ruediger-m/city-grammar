@@ -71,31 +71,37 @@ struct LaterPhaseChoice {
     std::vector<std::size_t> mSides = {};
     /// Whether the try it kept is a full ring.
     bool mIsFullRing = false;
+    /// The values of the outline it grew with.
+    OutlineValues mOutlineValues = kBlockOutline;
 };
 
 /// Grows `phase`, a Phase after the first, into `layout`, with the Rule File of its Era among
 /// `files` and every random value from `settings.mSeed`.
 ///
 /// The District Kinds: each with a share above 0 (ResolvedPhase::mShares). Each has its street
-/// technique, `grids_between_main_streets` (GridValues) or `cut_in_two` (CutValues), and its
-/// `main_buildings_per_100_m` or `main_buildings_per_hectare`, worked out from its `streets` with
-/// the facts for everywhere of the Phase (EverywhereFacts). Its density, Main Buildings for each
-/// square metre of District, with Block length L, depth D and street width s (`side_street`, or
-/// `street` for `cut_in_two`), is c / 100 * 2 (L + D) / ((L + s)(D + s)) for c Main Buildings per
-/// 100 m, and h / 10000 * L D / ((L + s)(D + s)) for h per hectare. The land asked for is the sum
-/// over the kinds of the Main Buildings times its share divided by its density, and each kind's
-/// share of the land is its share divided by its density, scaled so that they add up to 1.
+/// technique, `grids_between_main_streets` (GridValues), `cut_in_two` (CutValues) or `plain_rows`
+/// (PlainRowsValues), and its `main_buildings_per_100_m` or `main_buildings_per_hectare`, worked
+/// out from its `streets` with the facts for everywhere of the Phase (EverywhereFacts). Its
+/// density, Main Buildings for each square metre of District, with Block length L, depth D
+/// (kPlainBlockDepthM for `plain_rows`) and street width s (`side_street`, or `street` for
+/// `cut_in_two` and `plain_rows`), is c / 100 * F / ((L + s)(D + s)) for c Main Buildings per
+/// 100 m, with the street front F = 2 (L + D), or 2 L where the short sides of its Blocks get no
+/// Lots (ShortSidesGetNoLots), and h / 10000 * L D / ((L + s)(D + s)) for h per hectare. The land
+/// asked for is the sum over the kinds of the Main Buildings times its share divided by its
+/// density, and each kind's share of the land is its share divided by its density, scaled so that
+/// they add up to 1.
 ///
 /// The steps:
 /// 1. The Main Streets (PlanMainStreets), once, as wide as the widest `main_street` of the kinds,
 ///    for a reach of kPlannedReach of the radius of a circle as large as the old place (OldEdgeOf)
 ///    and the land asked for together.
-/// 2. Up to kLaterPhaseTries tries, each: the outline (OutlinePhase, with kBlockOutline, and a
-///    Borough from `settings`) for the land asked for; each side filled (FillLand), in order round
-///    the Centre, counter-clockwise from the first side of PhaseOutline::mSides, the pieces
-///    numbered on across the sides. Going round, the kinds in file order each take one connected
-///    stretch of the land, and a side gets the kinds whose stretch covers part of it, with their
-///    shares of that side.
+/// 2. Up to kLaterPhaseTries tries, each: the outline (OutlinePhase, with kPlainRowsOutline when
+///    every kind lays out `plain_rows`, else kBlockOutline, and a Borough from `settings`) for the
+///    land asked for; each side filled (FillLand), in order round the Centre, counter-clockwise
+///    from the first side of PhaseOutline::mSides, the pieces numbered on across the sides, with
+///    kPlainLongPieces when every kind lays out `plain_rows`. Going round, the kinds in file order
+///    each take one connected stretch of the land, and a side gets the kinds whose stretch covers
+///    part of it, with their shares of that side.
 /// 3. Each try is written into a copy of `layout`, as below, and `estimate` gives its Main
 ///    Buildings. The miss is the estimate divided by the Main Buildings asked for, less 1.
 /// 4. The try with the smallest miss is kept, the first of those as small. It stops when one
