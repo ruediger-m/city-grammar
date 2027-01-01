@@ -144,7 +144,7 @@ The table of a District Kind has its name, such as `[village]`. Its name is free
 | `based_on` | Another District Kind that it takes everything over from. | It takes nothing over. |
 | `belongs` | When it is picked, and for what share. | It is only built where a person names it. |
 | `main_buildings_per_100_m` | How many **Main Buildings** fit on 100 m of street front. | With neither it nor `main_buildings_per_hectare`, or with a technique of `streets` that needs it, no Settlement is made with the file. Otherwise the program can't grow it as a first Phase: it says the key is missing. |
-| `main_buildings_per_hectare` | How many Main Buildings fit on a hectare of **Blocks**. It is read, but the program can't grow a District Kind with it yet: it says that `main_buildings_per_100_m` is missing. | — |
+| `main_buildings_per_hectare` | How many Main Buildings fit on a hectare of **Blocks**. A later Phase grows a District Kind with it, but a first Phase can't yet: it says that `main_buildings_per_100_m` is missing. | — |
 | `choices` | Results picked by chance. | It has none. |
 | `streets` | How its streets are laid out. | No Settlement is made with the file. |
 | `lots` | How its Blocks are cut into **Lots**. | No Settlement is made with the file. |
