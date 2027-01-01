@@ -3,9 +3,11 @@
 #include "Basics/Assert.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Geometry/Predicates.hpp"
 #include "Growth/Directions.hpp"
 #include "Growth/RiverAndRailway.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -589,48 +591,142 @@ struct JointOn {
     PointM mPoint = {};
 };
 
-// Ends `way` where it first meets another way, on a point that both hold: see LayWaysAtLines.
-// Returns the point the other way has to take for that, if it hasn't got it, so that it takes it
-// only once `way` is laid out.
-std::optional<JointOn> Join(const Context& context, WaySketch& way, std::size_t self) {
+// Whether the segment from `from` to `to` keeps off the land of every Line, but for the street of
+// the Bank, up to what rounding to the grid leaves (ADR 0009).
+bool KeepsOffLand(const Context& context, const PointM& from, const PointM& to) {
+    return std::ranges::all_of(context.mLines, [&](const LineSketch& line) {
+        return MetresToGu(DistanceToLineM(from, to, line.mLandLine)) + kRoundingGu >=
+               MetresToGu(line.mHalfLandM - line.mBankStreetM);
+    });
+}
+
+// Whether the segment from `from` to `to` meets `path`, exactly on the grid. Touching it at `to`
+// doesn't count, nor, where `nearStartM` is above 0, touching it within that of `from`.
+bool MeetsPath(const PointM& from, const PointM& to, std::span<const PointM> path,
+               double nearStartM) {
+    const GridPoint start = ToGrid(from);
+    const GridPoint end = ToGrid(to);
+    if (start == end) {
+        return false;
+    }
+    for (std::size_t i = 0; i + 1 < path.size(); ++i) {
+        const GridPoint a = ToGrid(path[i]);
+        const GridPoint b = ToGrid(path[i + 1]);
+        if (a == b) {
+            continue;
+        }
+        const SegmentIntersection meet = IntersectSegments(start, end, a, b);
+        const bool atAnEnd =
+            meet.mPoint == end || (nearStartM > 0.0 && DistanceM(meet.mPoint, start) <= nearStartM);
+        if (meet.mContact != SegmentContact::None &&
+            (meet.mContact != SegmentContact::Touching || !atAnEnd)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Whether `way`, the way `self`, may end with a segment from its point `last` to `end`, a point of
+// another way, instead of where it meets that way: the segment keeps off the land of the Lines,
+// meets no way on its way there, the one it joins and its own included, and doesn't cross the old
+// edge before the way follows a Line.
+bool MayEndAt(const Context& context, const WaySketch& way, std::size_t self, std::size_t last,
+              const PointM& end) {
+    const PointM& from = way.mPoints[last];
+    const double nearStartM = last == 0 ? kJoinsBeyondStartM : 0.0;
+    if (!KeepsOffLand(context, from, end)) {
+        return false;
+    }
+    const bool follows = way.mFollows.has_value() && way.mFollows->mFromPoint <= last;
+    if (!follows && CrossesOldEdge(context, from, end, last == 0 ? kLeavesEdgeM : 0.0)) {
+        return false;
+    }
+    const auto meets = [&](const std::vector<PointM>& other) {
+        return MeetsPath(from, end, other, nearStartM);
+    };
+    if (std::ranges::any_of(context.mFixed, meets)) {
+        return false;
+    }
+    for (std::size_t w = 0; w < context.mLaid.size(); ++w) {
+        const std::optional<LaidSoFar>& laid = context.mLaid[w];
+        if (w != self && laid.has_value() && meets(laid->mPoints)) {
+            return false;
+        }
+    }
+    // Its own segments before the one that ends at `last`, which it shares only that point with.
+    return !MeetsPath(from, end, std::span(way.mPoints).first(last), 0.0);
+}
+
+// How a way ends where it first meets another.
+struct Joining {
+    // Whether it can't end on a point that both hold, so that it finds no way.
+    bool mFindsNoWay = false;
+    // The point the other way has to take, if it hasn't got it.
+    std::optional<JointOn> mTakes = std::nullopt;
+};
+
+// Ends `way` where it first meets another way, on a point that both hold: see LayWaysAtLines. The
+// point the other way has to take for that is returned, so that it takes it only once `way` is laid
+// out.
+Joining Join(const Context& context, WaySketch& way, std::size_t self) {
     const std::optional<MeetsWay> meets = FirstMeetsWay(context, way, self);
     if (!meets.has_value()) {
-        return std::nullopt;
+        return {};
     }
-    const PointM& p = way.mPoints[meets->mEnd - 1];
-    const PointM& q = way.mPoints[meets->mEnd];
-    PointM joint = Mix(p, q, meets->mShare);
+    const std::size_t last = meets->mEnd - 1;
+    PointM joint = Mix(way.mPoints[last], way.mPoints[meets->mEnd], meets->mShare);
     const LaidSoFar* laid = nullptr;
     if (!meets->mWay.mFixed) {
         const std::optional<LaidSoFar>& laidOther = context.mLaid[meets->mWay.mIndex];
         if (!laidOther.has_value()) {
-            return std::nullopt;
+            return {};
         }
         laid = &*laidOther;
     }
+    // A Passage counts up to where the way meets the other, if it is over the middle of the Line by
+    // then: the other way lies behind the Line. Its crossing stays at right angles, so the end of
+    // such a way never moves.
+    const auto made = [&](const NewPassage& passage) {
+        return passage.mBeyond < meets->mEnd ||
+               (passage.mBeyond == meets->mEnd &&
+                DotTo(passage.mPassage.mAcross, ToMetres(passage.mPassage.mMiddle), joint) > 0.0);
+    };
+    std::erase_if(way.mPassages, [&](const NewPassage& passage) { return !made(passage); });
+    const bool crossing = !way.mPassages.empty() && way.mPassages.back().mBeyond == meets->mEnd;
+
     const std::vector<PointM>& other =
         laid == nullptr ? context.mFixed[meets->mWay.mIndex] : laid->mPoints;
-    const PointM a = other[meets->mSegment];
-    const PointM b = other[meets->mSegment + 1];
-    const double toAM = DistanceBetweenM(joint, a);
-    const double toBM = DistanceBetweenM(joint, b);
+    PointM nearer = other[meets->mSegment];
+    PointM further = other[meets->mSegment + 1];
+    if (DistanceBetweenM(joint, further) < DistanceBetweenM(joint, nearer)) {
+        std::swap(nearer, further);
+    }
+    Joining joining;
     // The points that a way had already stay as they are, as a fixed way does.
     const bool keeps = laid == nullptr || meets->mSegment + 1 < laid->mGiven;
-    std::optional<JointOn> takes;
-    if (keeps || std::min(toAM, toBM) < kJoinAtPointM) {
-        joint = toAM <= toBM ? a : b;
+    if (crossing && ToGrid(joint) == ToGrid(nearer)) {
+        joint = nearer;
+    } else if (keeps) {
+        if (!crossing && MayEndAt(context, way, self, last, nearer)) {
+            joint = nearer;
+        } else if (!crossing && MayEndAt(context, way, self, last, further)) {
+            joint = further;
+        } else {
+            return {.mFindsNoWay = true};
+        }
+    } else if (!crossing && DistanceBetweenM(joint, nearer) < kJoinAtPointM) {
+        joint = nearer;
     } else {
-        takes = JointOn{.mWay = meets->mWay.mIndex, .mSegment = meets->mSegment, .mPoint = joint};
+        joining.mTakes =
+            JointOn{.mWay = meets->mWay.mIndex, .mSegment = meets->mSegment, .mPoint = joint};
     }
     way.mPoints.resize(meets->mEnd);
     way.mPoints.push_back(joint);
-    std::erase_if(way.mPassages,
-                  [&](const NewPassage& passage) { return passage.mBeyond >= meets->mEnd; });
     if (way.mFollows.has_value() && way.mFollows->mFromPoint >= meets->mEnd) {
         way.mFollows = std::nullopt;
     }
     way.mJoins = meets->mWay;
-    return takes;
+    return joining;
 }
 
 // Gives the way laid out that `joint` is on its point.
@@ -831,12 +927,12 @@ std::vector<std::optional<LaidWay>> LayWaysAtLines(const RiverAndRailway& lines,
             continue;
         }
         WaySketch& way = *sketched;
-        const std::optional<JointOn> joint = Join(context, way, index);
-        if (ReentersOldEdge(context, way)) {
+        const Joining joining = Join(context, way, index);
+        if (joining.mFindsNoWay || ReentersOldEdge(context, way)) {
             continue;
         }
-        if (joint.has_value()) {
-            Take(context, *joint);
+        if (joining.mTakes.has_value()) {
+            Take(context, *joining.mTakes);
         }
         LaidSoFar laid{.mPoints = InMetres(toLay.mPoints), .mJoins = way.mJoins};
         laid.mGiven = laid.mPoints.size();

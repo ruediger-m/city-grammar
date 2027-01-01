@@ -749,6 +749,37 @@ TEST(WaysAtLines,
     EXPECT_NEAR(NorthM(both[0]->mPassages[1].mMiddle), 500.0, kRoundingM);
 }
 
+// The rules for a Passage hold for a way that follows a Line too: where they forbid one over the
+// other Line, the way ends at its land.
+TEST(WaysAtLines, AWayThatFollowsOneLineEndsWhereItMayNotCrossTheOther) {
+    RiverAndRailway lines = StraightRiver();
+    lines.mRailway = StraightRailway(At(800.0, -5000.0), At(800.0, 5000.0));
+    const WaysRequest open{.mMainStreetWidthM = kMainStreetWidthM,
+                           .mWays = {Way({At(0.0, 0.0)}, 1.0, 0.58)}};
+    Counts counts;
+    const std::vector<std::optional<LaidWay>> across = LayAndCheck(lines, open, counts);
+    ASSERT_TRUE(across[0].has_value());
+    ASSERT_EQ(across[0]->mPassages.size(), 1U);
+    const GridPoint middle = across[0]->mPassages[0].mMiddle;
+
+    WaysRequest kept = open;
+    kept.mKeepFree = KeepFree{.mPlace = middle, .mWithinM = 120.0};
+    WaysRequest near = open;
+    const double northM = NorthM(middle) - 200.0;
+    near.mFixed = {{.mWay = {At(780.0, northM), At(900.0, northM)},
+                    .mPassages = {{.mLine = LineKind::Railway,
+                                   .mMiddle = At(800.0, northM),
+                                   .mAcross = {.mEast = 1.0, .mNorth = 0.0}}}}};
+    for (const WaysRequest& request : {kept, near}) {
+        const std::vector<std::optional<LaidWay>> result = LayAndCheck(lines, request, counts);
+        ASSERT_TRUE(result[0].has_value());
+        EXPECT_TRUE(result[0]->mPassages.empty());
+        EXPECT_TRUE(result[0]->mFollows.has_value());
+        EXPECT_NEAR(EastM(result[0]->mWay.back()), 800.0 - lines.mRailway->mValues.mHalfLandM,
+                    kRoundingM);
+    }
+}
+
 // ---- A bent river
 
 TEST(WaysAtLines, AtABentRiverEachCaseHolds) {
@@ -814,6 +845,90 @@ TEST(WaysAtLines, AWayThatFindsNoWayLeavesTheWayItWouldHaveJoinedAsItWas) {
     EXPECT_EQ(joined[1]->mJoins, (JoinedWay{.mFixed = false, .mIndex = 0}));
     EXPECT_EQ(joined[0]->mWay.size(), 3U);
     EXPECT_EQ(joined[1]->mWay.back(), At(200.0, 0.0));
+}
+
+// A way that meets another just behind a Line has crossed that Line, so it keeps its Passage.
+// Before, it lost the Passage and crossed without one (#347).
+TEST(WaysAtLines, AWayThatMeetsAnotherJustBehindALineKeepsItsPassage) {
+    RiverAndRailway lines;
+    lines.mRailway = StraightRailway(At(5000.0, kStraightNorthM), At(-5000.0, kStraightNorthM));
+    // The centre line of a street that runs along the far side of the railway.
+    const double behindM =
+        kStraightNorthM + lines.mRailway->mValues.mHalfLandM + (kMainStreetWidthM / 2.0);
+    const WayToLay north = Way({At(0.0, 0.0)}, 0.0, 1.0);
+    const WaysRequest request{.mMainStreetWidthM = kMainStreetWidthM,
+                              .mWays = {Way({At(-600.0, behindM)}, 1.0, 0.0), north}};
+    Counts counts;
+    const std::vector<std::optional<LaidWay>> result = LayAndCheck(lines, request, counts);
+    ASSERT_TRUE(result[1].has_value());
+    EXPECT_EQ(result[1]->mJoins, (JoinedWay{.mFixed = false, .mIndex = 0}));
+    EXPECT_EQ(result[1]->mWay.back(), At(0.0, behindM));
+    EXPECT_EQ(result[1]->mPassages.size(), 1U);
+
+    // A fixed way takes no new point, and to lead the end to one it has would bend the crossing: it
+    // finds no way, unless the fixed one has a point right there.
+    for (const bool hasPoint : {false, true}) {
+        SCOPED_TRACE(hasPoint ? "with a point" : "without a point");
+        WaysRequest later{.mMainStreetWidthM = kMainStreetWidthM,
+                          .mWays = {north},
+                          .mFixed = {FixedWay{.mWay = {At(-600.0, behindM), At(600.0, behindM)}}}};
+        if (hasPoint) {
+            later.mFixed[0].mWay.insert(later.mFixed[0].mWay.begin() + 1, At(0.0, behindM));
+        }
+        const std::vector<std::optional<LaidWay>> joined = LayAndCheck(lines, later, counts);
+        ASSERT_EQ(joined[0].has_value(), hasPoint);
+        if (hasPoint) {
+            EXPECT_EQ(joined[0]->mWay.back(), At(0.0, behindM));
+            EXPECT_EQ(joined[0]->mPassages.size(), 1U);
+        }
+    }
+}
+
+// A way ends on a point that a fixed way has, so its last segment turns. Where that would lead it
+// over the land of a Line or through another way, it takes the other end of the segment it meets.
+// Before, nothing checked the turned segment (#347).
+TEST(WaysAtLines, AWayThatJoinsAFixedOneTakesTheEndItReachesWithoutCrossingAnything) {
+    const GridPoint nearEnd = At(-400.0, -200.0);
+    const GridPoint farEnd = At(2000.0, 1000.0);
+    // It starts at (200, -400) and meets the fixed way at (200, 100).
+    const WaysRequest request{.mMainStreetWidthM = kMainStreetWidthM,
+                              .mWays = {Way({At(200.0, -400.0)}, 0.0, 1.0)},
+                              .mFixed = {FixedWay{.mWay = {nearEnd, farEnd}}}};
+    Counts counts;
+    const std::vector<std::optional<LaidWay>> open =
+        LayAndCheck(RiverAndRailway{}, request, counts);
+    ASSERT_TRUE(open[0].has_value());
+    EXPECT_EQ(open[0]->mWay.back(), nearEnd);
+
+    // A railway with a bend that reaches up between the way and the nearer end.
+    const GridPoint bend = At(0.0, -150.0);
+    const Line east = StraightRailway(At(600.0, -4000.0), bend);
+    const Line west = StraightRailway(bend, At(-600.0, -4000.0));
+    Line railway = east;
+    railway.mCentreLine.push_back(west.mCentreLine.back());
+    railway.mLandLine = railway.mCentreLine;
+    const std::optional<Rings> land = CityGrammar::Detail::Boolean(
+        CityGrammar::Detail::BooleanOperation::Union, east.mLand, west.mLand);
+    ASSERT_TRUE(land.has_value());
+    railway.mLand = *land;
+    const std::vector<std::optional<LaidWay>> atBend =
+        LayAndCheck(RiverAndRailway{.mRailway = railway}, request, counts);
+    ASSERT_TRUE(atBend[0].has_value());
+    EXPECT_EQ(atBend[0]->mWay.back(), farEnd);
+
+    // Another fixed way that ends between the way and the nearer end.
+    WaysRequest between = request;
+    between.mFixed.push_back({.mWay = {At(0.0, -600.0), At(0.0, -100.0)}});
+    const std::vector<std::optional<LaidWay>> past =
+        LayAndCheck(RiverAndRailway{}, between, counts);
+    ASSERT_TRUE(past[0].has_value());
+    EXPECT_EQ(past[0]->mWay.back(), farEnd);
+
+    // One in front of the farther end too: it finds no way.
+    between.mFixed.push_back({.mWay = {At(600.0, -600.0), At(600.0, 200.0)}});
+    const std::vector<std::optional<LaidWay>> none =
+        LayAndCheck(RiverAndRailway{}, between, counts);
+    EXPECT_FALSE(none[0].has_value());
 }
 
 // The tolerances of ADR 0009, each on both sides of its edge.
@@ -1147,12 +1262,37 @@ void DrawCase(const SeedCase& made, const std::vector<std::optional<LaidWay>>& r
 // village and in a Borough.
 constexpr std::array<std::uint64_t, 6> kDrawnSeeds = {0, 1, 2, 3, 4, 5};
 
+// Lays out every other Main Street of `made` first and fixes its way, as an earlier Phase does, and
+// checks the ways of the rest beside them. Returns how many of those join a fixed one.
+std::size_t CheckBesideFixed(const SeedCase& made, Counts& counts) {
+    WaysRequest earlier = made.mRequest;
+    WaysRequest later = made.mRequest;
+    earlier.mWays.clear();
+    later.mWays.clear();
+    for (std::size_t i = 0; i < made.mRequest.mWays.size(); ++i) {
+        (i % 2 == 0 ? earlier : later).mWays.push_back(made.mRequest.mWays[i]);
+    }
+    for (const std::optional<LaidWay>& way : LayWaysAtLines(made.mLines, earlier)) {
+        if (way.has_value()) {
+            later.mFixed.push_back({.mWay = way->mWay, .mPassages = way->mPassages});
+        }
+    }
+    std::size_t joinsFixed = 0;
+    for (const std::optional<LaidWay>& way : LayAndCheck(made.mLines, later, counts)) {
+        joinsFixed += way.has_value() && way->mJoins.has_value() && way->mJoins->mFixed ? 1U : 0U;
+    }
+    return joinsFixed;
+}
+
 } // namespace
 
-// Over 200 seeds, the ways keep every rule, and the pictures `ways-at-lines-*.png` among the tests'
-// pictures show six of them, and one that comes back to the old edge if there is one.
+// Over 200 seeds, the ways keep every rule, laid out all at once and beside fixed ones, and the
+// pictures `ways-at-lines-*.png` among the tests' pictures show six of them, and one that comes
+// back to the old edge if there is one.
 TEST(WaysAtLines, WaysHoldOverManySeedsWithEveryLineSideAndWidth) {
     Counts counts;
+    Counts besideFixed;
+    std::size_t joinsFixed = 0;
     std::size_t cases = 0;
     std::optional<std::uint64_t> comesBack;
     for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
@@ -1170,6 +1310,8 @@ TEST(WaysAtLines, WaysHoldOverManySeedsWithEveryLineSideAndWidth) {
             comesBack = seed;
             DrawCase(*made, result, "ways-at-lines-back.png");
         }
+        SCOPED_TRACE("beside fixed ways");
+        joinsFixed += CheckBesideFixed(*made, besideFixed);
     }
     std::printf("Over %zu seeds: %zu ways, %zu found none; %zu Passages, %zu follow a Line, %zu "
                 "join another, %zu cross both Lines; %zu of those that follow a Line come back to "
@@ -1177,6 +1319,8 @@ TEST(WaysAtLines, WaysHoldOverManySeedsWithEveryLineSideAndWidth) {
                 cases, counts.mWays, counts.mNoWay, counts.mPassages, counts.mFollows,
                 counts.mJoins, counts.mBothLines, counts.mComesBack,
                 comesBack.has_value() ? static_cast<int>(*comesBack) : -1);
+    std::printf("Beside fixed ways: %zu ways, %zu found none; %zu join a fixed one.\n",
+                besideFixed.mWays, besideFixed.mNoWay, joinsFixed);
     EXPECT_EQ(cases, kSeeds);
     // The checks ran: many ways cross, follow and join, and some run on the street of the Bank.
     EXPECT_GE(counts.mWays, 4U * kSeeds * 9U / 10U);
@@ -1184,6 +1328,7 @@ TEST(WaysAtLines, WaysHoldOverManySeedsWithEveryLineSideAndWidth) {
     EXPECT_GE(counts.mFollows, kSeeds);
     EXPECT_GE(counts.mJoins, kSeeds / 5U);
     EXPECT_GT(counts.mSamplesOnLand, 0U);
+    EXPECT_GE(joinsFixed, kSeeds / 5U);
 }
 
 // ---- The same on every system

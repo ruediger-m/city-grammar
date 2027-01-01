@@ -14,7 +14,7 @@ This is an exception to the rule in the [coding conventions](../coding-conventio
 - how large and how deep the Blocks in the sketch of a piece are, and how pointed. This decides which of its streets are laid out, and which way the long side of its Blocks runs;
 - how new land is cut and shared out: which way a cut runs and which edge it reaches, how large, how deep and how long the parts are, and which of them lie next to each other;
 - where the Main Streets of a later Phase leave the old edge and run on, how wide the gaps between them are and what fills them, and how far the Phase reaches on each side, which sides it takes and how deep they are;
-- the way a Main Street of a later Phase takes where it meets the river or the railway (`LayWaysAtLines`): where it meets the land of a Line, whether it goes across, which way it follows the Line, where it turns to the Bank at once, and where it first meets another Main Street;
+- the way a Main Street of a later Phase takes where it meets the river or the railway (`LayWaysAtLines`): where it meets the land of a Line, whether it goes across, which way it follows the Line, where it turns to the Bank at once, and where it first meets another Main Street and how near it then comes to a Line. Whether its last segment meets another way before its end is decided exactly;
 - where the border street of a later Phase runs straight through the end of an older street instead of through a corner behind that end: whether the corner lies behind the end and on the older street's land, and where the line through the end meets the next edge of the border street. Whether the border street then meets an older street is decided exactly;
 - how the new land and streets of a later Phase keep beside an older road through the fields, which can't take new points ([ADR 0005](0005-growth-never-changes-what-is-already-there.md)): which segment of the road is nearest, on which side of it the land lies, where an edge or a street that ends on the road first lies `kShortOfOlderM` off it, and which end of a street beside it lies further out.
 
@@ -25,7 +25,8 @@ Once the sketch is on the grid, `kRoundingGu`, 2 grid units, says what rounding 
 - whether two points next to each other were meant as one, no more than that apart on each axis (`WithinRounding`): two on a street of a later Phase become one point (`MergeNearPoints`), and a hair on the outline of a District or a green goes (`SeparateAreas`);
 - whether a cut through new land may start beside an inward corner instead of at it, where the ring folds within rounding and no cut from a corner divides the land (`LandSketch::MakeConvex`);
 - whether a point lies on a segment it was rounded onto: one of the border street on the last segment of an older street that ends beyond it (`OutlinePhase`), and the end of an older street on an edge of new land (`FillLand`);
-- whether a street that ends on the real edge of a piece ends at a point of that edge (`FillLand`).
+- whether a street that ends on the real edge of a piece ends at a point of that edge (`FillLand`);
+- whether the last segment of a Main Street that joins another way keeps off the land of a Line, whose edge a point of that way may lie on (`LayWaysAtLines`).
 
 It never says that two streets meet: that still takes a point that both hold.
 

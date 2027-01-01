@@ -190,10 +190,15 @@ struct LaidWay {
 ///   on as after any other.
 /// - Where it meets another way that has its way already, fixed or laid out before it, it joins
 ///   that one and ends there, on a point that both hold: on a point of the other within
-///   kJoinAtPointM, else, on a fixed way or between the points a new one had already, the nearer
-///   end of the segment it meets, and elsewhere on a new one the point where they meet, which that
-///   way then holds too. Not within kJoinsBeyondStartM of
-///   where it starts. Its Passages and the Line it follows after that point don't count.
+///   kJoinAtPointM, else on the point where they meet, which a new way then holds too. Not within
+///   kJoinsBeyondStartM of where it starts. Its Passages and the Line it follows after that point
+///   don't count; a Passage whose Line it is over by then does.
+/// - A fixed way takes no new point (ADR 0005), nor does a new one between the points it had
+///   already. There, the joining way ends on an end of the segment it meets: on the nearer one, or
+///   on the further one where its last segment would otherwise run over the land of a Line, but for
+///   the street of the Bank, meet a way before its end, or cross the old edge before it follows a
+///   Line. Where neither end will do, it finds no way; nor does it where that segment crosses a
+///   Line, unless an end lies right where it meets the way, because it crosses at right angles.
 /// - It goes on for kWayReachM from its last point, unless it joins another before or the Line it
 ///   follows ends, and meets Lines at most kMostMeetings times. A crossing that would reach
 ///   beyond kWayReachM isn't begun: the way ends on the edge of the land.
