@@ -113,6 +113,12 @@ struct DueAmenity {
 void AddAmenityLots(Layout& layout, std::uint32_t district, const RuleFile& file,
                     const SettlementSettings& settings, LogSink* logSink = nullptr);
 
+/// How many places of the Amenity `kind` the Districts of Phase `phase` of `layout` have, as
+/// MissingAmenities counts them: Lots with it, and Blocks with it that hold no such Lot and aren't
+/// part of another (Block::mPartOf).
+[[nodiscard]] std::int64_t PlacesInPhase(const Layout& layout, AmenityKind kind,
+                                         std::uint32_t phase);
+
 /// One Amenity that is due (DueAmenities) and has no place, or no building where it needs one.
 struct MissingAmenity {
     /// The name of its line of `amenities`, such as "town_hall".

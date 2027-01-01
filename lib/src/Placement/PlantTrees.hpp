@@ -30,6 +30,8 @@ enum class TreeSite : std::uint8_t {
     Park = 4,
     /// A cemetery of FurnishAmenityLand, keyed by its Block.
     Cemetery = 5,
+    /// A playground of AddLotAmenities, keyed by its Lot.
+    Playground = 6,
 };
 
 /// The questions whose answers are drawn for each tree of PlantTrees. The numbers go into Hash, so

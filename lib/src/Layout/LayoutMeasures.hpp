@@ -63,6 +63,10 @@ struct Measures {
     Land mSquares = {};
     /// The area of each Block, in square metres; std::nullopt when there is no Block.
     std::optional<Spread<double>> mBlockSquareM = std::nullopt;
+    /// The Main Buildings on each Block of Lots, 0 for one without any. A Block that an Amenity
+    /// takes whole (Block::mAmenity), such as a square, a park or a churchyard, is left out;
+    /// std::nullopt when there is no Block of Lots. MeasuresTable leaves it out.
+    std::optional<Spread<std::uint32_t>> mMainBuildingsPerBlock = std::nullopt;
     /// The area of each Lot, in square metres; std::nullopt when there is no Lot.
     std::optional<Spread<double>> mLotSquareM = std::nullopt;
     /// The share of each Lot that its Footprints cover, 0 for a Lot without any; std::nullopt when
@@ -99,12 +103,12 @@ struct LayoutMeasures {
 ///   green or a market square, is counted from the open land on it alone, so that no land counts
 ///   twice.
 /// - The Settlement's area, land and counts are the sums of the Districts'.
-/// - The Spreads cover the areas of the Blocks and of the Lots, the built share of each Lot and the
-///   storeys of each Main Building. The built share of a Lot is the summed area of the Footprints
-///   whose Footprint::mLot names it, divided by the Lot's area, and 0 when no Footprint does. Only
-///   Footprints that are Main Buildings give storeys. The Settlement's Spreads are taken from the
-///   values of all Districts together, not from the Districts' Spreads. A Spread with no value to
-///   take is std::nullopt, never 0.
+/// - The Spreads cover the areas of the Blocks and of the Lots, the Main Buildings on each Block of
+///   Lots, the built share of each Lot and the storeys of each Main Building. The built share of a
+///   Lot is the summed area of the Footprints whose Footprint::mLot names it, divided by the Lot's
+///   area, and 0 when no Footprint does. Only Footprints that are Main Buildings give storeys. The
+///   Settlement's Spreads are taken from the values of all Districts together, not from the
+///   Districts' Spreads. A Spread with no value to take is std::nullopt, never 0.
 /// Areas are summed exactly, as twice square grid units, and each share is the quotient of two such
 /// sums, so the numbers are the same on every system. An empty Layout gives no District entries and
 /// a Settlement of zeros, with every share and every Spread missing.

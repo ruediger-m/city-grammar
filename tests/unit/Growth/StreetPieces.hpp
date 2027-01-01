@@ -203,6 +203,9 @@ struct RandomPieceOptions {
     /// The least and the largest area of a piece, in square metres.
     double mLeastSquareM = 10'000.0;
     double mLargestSquareM = 200'000.0;
+    /// The most corners a piece has, from 4 to 8: a triangle and up to four cut-off corners of a
+    /// quadrilateral.
+    std::size_t mMostCorners = 8;
     /// The share of the pieces with an edge without a street, and of those with at least four
     /// corners and a second one, next to it.
     double mWithoutStreetShare = 1.0 / 6.0;
@@ -221,7 +224,8 @@ inline StreetPiece RandomPiece(std::uint64_t index, const RandomPieceOptions& op
         const auto roll = [&](std::uint64_t question) {
             return Roll(index, attempt, question);
         };
-        const std::size_t corners = 3 + static_cast<std::size_t>(roll(0) * 6.0);
+        const std::size_t corners =
+            3 + static_cast<std::size_t>(roll(0) * static_cast<double>(options.mMostCorners - 2));
         const double areaSquareM =
             options.mLeastSquareM + (roll(1) * (options.mLargestSquareM - options.mLeastSquareM));
         const double stretch = 1.0 + (roll(2) * 1.5);

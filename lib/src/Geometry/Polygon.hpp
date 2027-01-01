@@ -39,6 +39,10 @@ enum class RingSide : std::uint8_t {
 /// rings, counter-clockwise, count positive, and holes, clockwise, negative. Exact.
 [[nodiscard]] Int128 TwiceSignedArea(std::span<const Ring> rings) noexcept;
 
+/// The signed area of the regions the rings enclose, in square metres, as TwiceSignedArea counts
+/// it.
+[[nodiscard]] double SignedSquareMetres(std::span<const Ring> rings) noexcept;
+
 /// The centroid of the regions the rings enclose, rounded to the grid by the grid's one rule, or
 /// std::nullopt when their area is zero. Exact up to that rounding: each triangle of a fan
 /// contributes its area, at most 2^62, times the sum of its corners' offsets from the origin, at

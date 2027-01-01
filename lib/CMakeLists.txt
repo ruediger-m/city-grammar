@@ -116,6 +116,8 @@ target_sources(
         src/Growth/MainStreets.hpp
         src/Growth/ParallelStreets.cpp
         src/Growth/ParallelStreets.hpp
+        src/Growth/ParkAndAxis.cpp
+        src/Growth/ParkAndAxis.hpp
         src/Growth/PhaseOutline.cpp
         src/Growth/PhaseOutline.hpp
         src/Growth/PhaseStreets.cpp
@@ -193,6 +195,8 @@ target_sources(
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
         src/Placement/JoinLand.hpp
+        src/Placement/LotAmenities.cpp
+        src/Placement/LotAmenities.hpp
         src/Placement/LotPlace.cpp
         src/Placement/LotPlace.hpp
         src/Placement/PhaseAmenities.cpp

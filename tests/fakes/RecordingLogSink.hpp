@@ -64,4 +64,16 @@ private:
     std::vector<Record> mRecords;
 };
 
+/// The records as the log hands them on, which refer to `records`, so they must not outlive it.
+inline std::vector<LogRecord> AsLogRecords(const std::vector<RecordingLogSink::Record>& records) {
+    std::vector<LogRecord> all;
+    for (const RecordingLogSink::Record& record : records) {
+        all.push_back({.mLevel = record.mLevel,
+                       .mSource = record.mSource,
+                       .mMessage = record.mMessage,
+                       .mTime = record.mTime});
+    }
+    return all;
+}
+
 } // namespace CityGrammar::Testing

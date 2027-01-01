@@ -126,6 +126,10 @@ Int128 TwiceSignedArea(std::span<const Ring> rings) noexcept {
     return twiceAreaSquareGu;
 }
 
+double SignedSquareMetres(std::span<const Ring> rings) noexcept {
+    return TwiceAreaToSquareMetres(TwiceSignedArea(rings));
+}
+
 std::optional<GridPoint> Centroid(std::span<const Ring> rings) noexcept {
     // Each ring as a fan of triangles from its first point: a triangle's centroid is its corners'
     // mean, weighted by its signed area, so holes subtract.
