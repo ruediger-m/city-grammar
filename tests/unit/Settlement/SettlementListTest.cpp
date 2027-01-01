@@ -448,7 +448,7 @@ std::vector<std::pair<std::string, std::int64_t>> ExampleGroups() {
 //   the strays of the Phases of 500 or more within 10 %, but moved the mistakes of Growth in later
 //   Phases onto other seeds: with these three, a building of example 4 itself stands on the land of
 //   a street, and two Blocks of a grown town of LaterPhaseSeeds overlap. So none of them could go
-//   in without a change to Growth, which the ticket leaves out.
+//   in without a change to Growth, which the ticket leaves out: #365 mends it, then tunes them.
 // - So the Phases of 500 or more stray beyond 10 % in 5 of 97, all of them later Phases that
 //   make 10 to 15 % too few, one Settlement of 500 or more in all strays with them, and example 3
 //   makes 5.5 % too few in the middle.
