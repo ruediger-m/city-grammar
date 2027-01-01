@@ -35,6 +35,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <variant>
 #include <vector>
 
 // FillLand: one side of new land cut into convex pieces at its inward corners, shared out among
@@ -985,6 +986,9 @@ TEST(FillLand, LaysAFieldRowOfPlainRowsAlongTheOuterEdgeOfTheSettlement) {
     field.mEdges[2].mHalfWidthGu.reset();
     const double fieldRowM = topRowM(field);
     EXPECT_GE(fieldRowM, CityGrammar::Detail::kLeastFieldRowDepthM);
-    EXPECT_LE(fieldRowM, CityGrammar::Detail::kMostFieldRowDepthM + 4.0);
+    // topRowM measures to the centre line of the row street, and the row ends at its edge.
+    const double halfStreetM =
+        std::get<CityGrammar::Detail::PlainRowsValues>(kVillageEdge.mTechnique).mStreetM / 2.0;
+    EXPECT_LE(fieldRowM, CityGrammar::Detail::kMostFieldRowDepthM + halfStreetM);
     EXPECT_GE(topRowM(LandOf(ring, 4.5)), CityGrammar::Detail::kLeastRowDepthM);
 }

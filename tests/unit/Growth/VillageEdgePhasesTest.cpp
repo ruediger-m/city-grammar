@@ -39,11 +39,9 @@ namespace {
 // How many seeds each test makes.
 constexpr std::uint64_t kSeedsOfEachPart = 10;
 
-// The seed of the village whose Phase of 120 CheckLayout finds mistakes in, left out: there the
-// border street of 9 m and the street beside the older road that the northern Main Street takes
-// over cross where both their ends move beside that road (Growth/BesideOlderRoads.hpp), and the
-// land of that side, whose border street has small steps, stays one green Block of more than
-// 5 ha. Neither is code of the village edge; the pull request of #351 says more.
+// The seed of the village whose Phase of 120 CheckLayout finds mistakes in, left out: a border
+// street and a street beside an older road cross, which isn't code of the village edge. The pull
+// request of #351 says more.
 constexpr std::uint64_t kVillageSeedLeftOut = 33;
 
 std::vector<std::string_view> BuiltInTexts() {
@@ -194,4 +192,18 @@ TEST(VillageEdgePhases, AreTheSameWithOneThreadOrSeveralAndOnEverySystem) {
                     static_cast<unsigned long long>(hash));
         EXPECT_EQ(hash, pinned[e]);
     }
+}
+
+// A Settlement that starts with the village edge is still refused, as before #351.
+TEST(VillageEdgePhases, ASettlementThatStartsWithTheVillageEdgeIsStillRefused) {
+    const std::vector<std::string_view> texts = BuiltInTexts();
+    CityGrammar::ThreadPool pool;
+    SettlementSettings settings{.mSeed = 1};
+    settings.mPhases.push_back(PhaseSettings{
+        .mEra = "Contemporary", .mMainBuildings = 120, .mDistrictKind = "village_edge"});
+    const Result<Settlement> settlement =
+        CityGrammar::MakeSettlement(settings, texts, &pool, nullptr);
+    ASSERT_FALSE(settlement.has_value());
+    EXPECT_EQ(settlement.error().mMessage,
+              "The streets of the District Kind village_edge lack centre");
 }
