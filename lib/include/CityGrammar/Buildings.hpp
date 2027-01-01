@@ -143,8 +143,9 @@ MakeBuildings(const Settlement& settlement, GlbDetail detail, Executor* executor
                                                std::size_t triangle) noexcept;
 
 /// The triangles of building `building` in `part`, one run for each of its colours, in the order
-/// of the triangles; none when the part doesn't hold it.
-[[nodiscard]] std::vector<BuildingTriangles> TrianglesOfBuilding(const PartOfBuildings& part,
-                                                                 std::uint32_t building) noexcept;
+/// of the triangles; none when the part doesn't hold it. Returns ErrorCode::FileWriteFailed, as
+/// MakeBuildings does, when there isn't enough memory for the list.
+[[nodiscard]] Result<std::vector<BuildingTriangles>>
+TrianglesOfBuilding(const PartOfBuildings& part, std::uint32_t building) noexcept;
 
 } // namespace CityGrammar

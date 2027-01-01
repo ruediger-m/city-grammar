@@ -303,15 +303,19 @@ std::uint32_t BuildingOfTriangle(const PartOfBuildings& part, std::size_t triang
     return std::prev(after)->mBuilding;
 }
 
-std::vector<BuildingTriangles> TrianglesOfBuilding(const PartOfBuildings& part,
-                                                   std::uint32_t building) noexcept {
-    std::vector<BuildingTriangles> runs;
-    for (const BuildingTriangles& run : part.mBuildings) {
-        if (run.mBuilding == building) {
-            runs.push_back(run);
+Result<std::vector<BuildingTriangles>> TrianglesOfBuilding(const PartOfBuildings& part,
+                                                           std::uint32_t building) noexcept {
+    try {
+        std::vector<BuildingTriangles> runs;
+        for (const BuildingTriangles& run : part.mBuildings) {
+            if (run.mBuilding == building) {
+                runs.push_back(run);
+            }
         }
+        return runs;
+    } catch (...) {
+        return Unexpected(Detail::NotEnoughMemory("list the triangles of a building"));
     }
-    return runs;
 }
 
 } // namespace CityGrammar

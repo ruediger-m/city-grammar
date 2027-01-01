@@ -22,15 +22,18 @@
 // end of its program (#325).
 
 using CityGrammar::BuildingsOfSettlement;
+using CityGrammar::BuildingTriangles;
 using CityGrammar::DistrictBuildings;
 using CityGrammar::ErrorCode;
 using CityGrammar::Executor;
 using CityGrammar::GlbDetail;
 using CityGrammar::MakeBuildings;
+using CityGrammar::PartOfBuildings;
 using CityGrammar::Result;
 using CityGrammar::Settlement;
 using CityGrammar::TaskRef;
 using CityGrammar::ThreadPool;
+using CityGrammar::TrianglesOfBuilding;
 using CityGrammar::Testing::FailAllocation;
 using CityGrammar::Testing::StopFailing;
 
@@ -140,6 +143,23 @@ TEST(NotEnoughMemory, MakeBuildingsReturnsAnErrorOnSeveralThreads) {
         ASSERT_FALSE(made.has_value());
         EXPECT_EQ(made.error().mCode, ErrorCode::FileWriteFailed);
     }
+}
+
+TEST(NotEnoughMemory, TrianglesOfBuildingReturnsAnErrorWhenItHasNoMemoryForTheList) {
+    PartOfBuildings part;
+    part.mBuildings = {{.mBuilding = 4, .mFirstTriangle = 0, .mTriangleCount = 2},
+                       {.mBuilding = 9, .mFirstTriangle = 2, .mTriangleCount = 1}};
+    FailAllocation(0);
+    const Result<std::vector<BuildingTriangles>> runs = TrianglesOfBuilding(part, 9);
+    EXPECT_GT(StopFailing(), 0U);
+    ASSERT_FALSE(runs.has_value());
+    EXPECT_EQ(runs.error().mCode, ErrorCode::FileWriteFailed);
+    EXPECT_TRUE(runs.error().mMessage.starts_with("There was not enough memory"));
+
+    // With enough memory again, it finds them.
+    const Result<std::vector<BuildingTriangles>> again = TrianglesOfBuilding(part, 9);
+    ASSERT_TRUE(again.has_value());
+    EXPECT_EQ(*again, std::vector<BuildingTriangles>{part.mBuildings[1]});
 }
 
 TEST(NotEnoughMemory, MakeGlbReturnsAnErrorWhileItMakesTheBuildings) {

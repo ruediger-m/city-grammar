@@ -367,8 +367,10 @@ TEST(MakeBuildings, LeadsFromATriangleToTheBuildingThatThePlanFindsThere) {
                     const std::size_t triangle = run.mFirstTriangle + (run.mTriangleCount / 2);
                     const std::uint32_t building = BuildingOfTriangle(part, triangle);
                     EXPECT_EQ(building, run.mBuilding);
-                    const std::vector<BuildingTriangles> runs = TrianglesOfBuilding(part, building);
-                    EXPECT_TRUE(std::ranges::any_of(runs, [&](const BuildingTriangles& one) {
+                    const Result<std::vector<BuildingTriangles>> runs =
+                        TrianglesOfBuilding(part, building);
+                    ASSERT_TRUE(runs.has_value());
+                    EXPECT_TRUE(std::ranges::any_of(*runs, [&](const BuildingTriangles& one) {
                         return triangle >= one.mFirstTriangle &&
                                triangle < one.mFirstTriangle + one.mTriangleCount;
                     }));
@@ -392,6 +394,22 @@ TEST(MakeBuildings, LeadsFromATriangleToTheBuildingThatThePlanFindsThere) {
     // Every building of the three Settlements, nearly all of them Main Buildings.
     EXPECT_GT(checked, 350U);
     EXPECT_GT(mainBuildings, checked * 9 / 10);
+}
+
+TEST(TrianglesOfBuilding, GivesEachRunOfTheBuildingAndNoneForABuildingThatThePartLacks) {
+    PartOfBuildings part;
+    part.mTriangles.resize(6);
+    part.mBuildings = {{.mBuilding = 4, .mFirstTriangle = 0, .mTriangleCount = 2},
+                       {.mBuilding = 9, .mFirstTriangle = 2, .mTriangleCount = 1},
+                       {.mBuilding = 4, .mFirstTriangle = 3, .mTriangleCount = 3}};
+    const Result<std::vector<BuildingTriangles>> ofFour = TrianglesOfBuilding(part, 4);
+    ASSERT_TRUE(ofFour.has_value());
+    EXPECT_EQ(*ofFour, (std::vector<BuildingTriangles>{part.mBuildings[0], part.mBuildings[2]}));
+    const Result<std::vector<BuildingTriangles>> ofSeven = TrianglesOfBuilding(part, 7);
+    ASSERT_TRUE(ofSeven.has_value());
+    EXPECT_TRUE(ofSeven->empty());
+    EXPECT_EQ(BuildingOfTriangle(part, 2), 9U);
+    EXPECT_EQ(BuildingOfTriangle(part, 5), 4U);
 }
 
 TEST(MakeBuildings, FindsNoDistrictChangedWhenTheSameSettlementIsMadeAgain) {
