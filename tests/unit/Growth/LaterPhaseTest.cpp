@@ -623,6 +623,34 @@ TEST(PhaseOutline, LetsTheLandBetweenAMainStreetAndItsForkWaitForASideNextToIt) 
     EXPECT_GE(forkLands, 1U);
 }
 
+TEST(PhaseOutline, TakesNoPartOfASideThatMeetsNoOlderStreet) {
+    // The gap of 255 degrees between the Main Streets at 105 and 0 degrees gets three new roads,
+    // and the old edge is notched in the middle of it, so that the side there lies nearest the
+    // Centre. A small Phase took a part of that side before, beside a new road, whose streets met
+    // no older one.
+    const Layout layout = CircleLayout(std::array<std::size_t, 2>{0, 7}, {},
+                                       std::array<std::size_t, 5>{12, 13, 14, 17, 18});
+    const auto isNew = [](const LaterMainStreet& street) {
+        return street.mStart == MainStreetStart::NewRoad;
+    };
+    std::size_t parts = 0;
+    for (std::uint64_t seed = 1; seed <= 24; ++seed) {
+        SCOPED_TRACE(std::format("seed {}", seed));
+        const LaterPhases::Later later =
+            LaterPhases::GrowLater(layout, seed, 1.5 * kHectare, kBlockOutline);
+        ASSERT_TRUE(later.mOutline.has_value()) << later.mOutline.error().mMessage;
+        const std::vector<LaterMainStreet>& streets = later.mMainStreets.mStreets;
+        ASSERT_GE(std::ranges::count_if(streets, isNew), 2);
+        bool meets = false;
+        for (std::size_t i = 0; i < streets.size(); ++i) {
+            meets = meets || (later.mOutline->mStreetOf[i].has_value() && !isNew(streets[i]));
+        }
+        EXPECT_TRUE(meets);
+        parts += later.mOutline->mPart.has_value() ? 1U : 0U;
+    }
+    EXPECT_GE(parts, 12U);
+}
+
 // The cases below each broke a check before, with some of the seeds; OutlineOn asserts them all.
 // They go through many seeds, so that a change to the random values doesn't leave them untested.
 

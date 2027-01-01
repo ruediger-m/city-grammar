@@ -564,6 +564,48 @@ TEST(Strips, CutsABlockWithAStreetOnOneSideOnlyThere) {
     EXPECT_EQ(LotsTileTheirBlocks(layout), 1U);
 }
 
+// An older road runs north along the west of the Block, with a wider street beside it that ends
+// where the Block does, 0.7 m short at the road. There the road sticks out beside the end of the
+// street, so the Block has a side of 0.7 m along the road. It got a Lot of its own before, under
+// 1 m wide, which CheckLayout finds too short to reach a street. The Lot next to it takes its land.
+TEST(Strips, GivesASideShorterThanAMetreNoLotOfItsOwn) {
+    const std::optional<RuleFile> file = Gruenderzeit();
+    ASSERT_TRUE(file.has_value());
+    const double endM = 100.0;
+    const double stickOutM = 0.7;
+    const double roadHalfM = 5.0;
+    Layout layout =
+        OneDistrict(kGruenderzeit, "tenements",
+                    {AtM(0.0, 0.0), AtM(90.0, 0.0), AtM(90.0, endM), AtM(0.0, endM + stickOutM)},
+                    {Street{.mCentreLine = {AtM(0.0, -30.0), AtM(0.0, 0.0), AtM(0.0, 200.0)},
+                            .mHalfWidthGu = MetresToGu(roadHalfM)},
+                     Street{.mCentreLine = {AtM(0.0, 0.0), AtM(1.0, 1.0), AtM(1.0, endM)},
+                            .mHalfWidthGu = MetresToGu(11.0)},
+                     Street{.mCentreLine = {AtM(0.0, 0.0), AtM(120.0, 0.0)},
+                            .mHalfWidthGu = MetresToGu(kHalfWidthM)}});
+    ASSERT_EQ(layout.mBlocks.size(), 1U);
+    // The side: an edge of the Block of about stickOutM along the road.
+    const Ring& block = layout.mBlocks[0].mArea.front();
+    bool hasSide = false;
+    for (std::size_t i = 0; i < block.size(); ++i) {
+        const GridPoint& from = block[i];
+        const GridPoint& to = block[(i + 1) % block.size()];
+        hasSide = hasSide || (from.mEast == MetresToGu(roadHalfM) && to.mEast == from.mEast &&
+                              LengthM(from, to) < 1.0);
+    }
+    ASSERT_TRUE(hasSide);
+    ASSERT_TRUE(Cut(layout, *file));
+    ExpectNoMistake(layout);
+    EXPECT_GT(layout.mLots.size(), 5U);
+    EXPECT_EQ(LotsTileTheirBlocks(layout), 1U);
+    // A Lot holds the land beside that side.
+    EXPECT_TRUE(std::ranges::any_of(layout.mLots, [&](const Lot& lot) {
+        return std::ranges::any_of(lot.mArea.front(), [&](const GridPoint& point) {
+            return point.mEast == MetresToGu(roadHalfM) && point.mNorth > MetresToGu(endM);
+        });
+    }));
+}
+
 // A new width of one side never changes another side: a south street wider than the others gives
 // its side Lots of 12 m, and the other sides keep their Lots, front for front.
 TEST(Strips, ChangesNoOtherSideWithTheWidthOfOne) {
