@@ -1,0 +1,838 @@
+#include "Growth/WaysAtLines.hpp"
+
+#include "Basics/Assert.hpp"
+#include "Geometry/Grid.hpp"
+#include "Geometry/Polygon.hpp"
+#include "Growth/Directions.hpp"
+#include "Growth/RiverAndRailway.hpp"
+#include "Layout/Layout.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <numeric>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
+namespace CityGrammar::Detail {
+
+namespace {
+
+// A way starts on the land of a Line, other than the one it just crossed, when the point this far
+// ahead, in metres, lies on it, as the prototype asks.
+constexpr double kStartsOnLandM = 1.0;
+
+// A point of a line beside another moves at most twice as far as the line lies beside it: it
+// divides by the dot product of the directions, but by no less than this.
+constexpr double kLeastMitreDot = 0.5;
+
+// ---- Points and directions in metres
+
+PointM Plus(const PointM& point, double east, double north) noexcept {
+    return {.mEastM = point.mEastM + east, .mNorthM = point.mNorthM + north};
+}
+
+// The cross product of the vector from `from` to `to` with `direction`, scaled by nothing.
+double CrossTo(const Direction& direction, const PointM& from, const PointM& to) noexcept {
+    return (direction.mEast * (to.mNorthM - from.mNorthM)) -
+           (direction.mNorth * (to.mEastM - from.mEastM));
+}
+
+// How far `to` lies from `from` in `direction`.
+double DotTo(const Direction& direction, const PointM& from, const PointM& to) noexcept {
+    return (direction.mEast * (to.mEastM - from.mEastM)) +
+           (direction.mNorth * (to.mNorthM - from.mNorthM));
+}
+
+Direction Sum(const Direction& a, const Direction& b, double share) noexcept {
+    return Normalised(a.mEast + (share * b.mEast), a.mNorth + (share * b.mNorth));
+}
+
+// The place on a line nearest a point.
+struct LinePlace {
+    // The segment: from its point mSegment to the next.
+    std::size_t mSegment = 0;
+    PointM mPoint = {};
+    double mDistanceM = 0.0;
+    // The direction of the segment.
+    Direction mAlong = {};
+};
+
+// The place on `line` nearest `point`, on the first segment of those that are as near. Segments
+// without length are left out. Precondition: `line` has a segment with a length.
+LinePlace NearestOnLine(const PointM& point, std::span<const PointM> line) {
+    std::optional<LinePlace> best;
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        if (DistanceBetweenM(line[i], line[i + 1]) == 0.0) {
+            continue;
+        }
+        const PointM nearest = NearestOnSegment(point, line[i], line[i + 1]);
+        const double distanceM = DistanceBetweenM(point, nearest);
+        if (!best.has_value() || distanceM < best->mDistanceM) {
+            best = LinePlace{.mSegment = i,
+                             .mPoint = nearest,
+                             .mDistanceM = distanceM,
+                             .mAlong = DirectionFrom(line[i], line[i + 1])};
+        }
+    }
+    CITY_GRAMMAR_ASSERT(best.has_value(), "a line has a segment with a length");
+    return best.value_or(LinePlace{});
+}
+
+// The distance along the ray from `from` in `direction` at which it first meets the segment from
+// `a` to `b`, above 0 and at most `reachM`.
+std::optional<double> RayMeetsM(const PointM& from, const Direction& direction, const PointM& a,
+                                const PointM& b, double reachM) noexcept {
+    const double edgeEast = b.mEastM - a.mEastM;
+    const double edgeNorth = b.mNorthM - a.mNorthM;
+    const double across = (direction.mEast * edgeNorth) - (direction.mNorth * edgeEast);
+    if (across == 0.0) {
+        return std::nullopt;
+    }
+    const double toEast = a.mEastM - from.mEastM;
+    const double toNorth = a.mNorthM - from.mNorthM;
+    const double alongM = ((toEast * edgeNorth) - (toNorth * edgeEast)) / across;
+    const double onEdge = ((toEast * direction.mNorth) - (toNorth * direction.mEast)) / across;
+    if (onEdge < 0.0 || onEdge > 1.0 || alongM <= 0.0 || alongM > reachM) {
+        return std::nullopt;
+    }
+    return alongM;
+}
+
+// The distance along the ray from `from` in `direction` at which it first meets an edge of
+// `rings`, above 0 and at most `reachM`.
+std::optional<double> RayMeetsRingsM(const PointM& from, const Direction& direction,
+                                     const std::vector<std::vector<PointM>>& rings, double reachM) {
+    std::optional<double> first;
+    for (const std::vector<PointM>& ring : rings) {
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            const std::optional<double> alongM =
+                RayMeetsM(from, direction, ring[i], ring[(i + 1) % ring.size()], reachM);
+            if (alongM.has_value() && (!first.has_value() || *alongM < *first)) {
+                first = alongM;
+            }
+        }
+    }
+    return first;
+}
+
+// The least distance between the segment from `a` to `b` and `line`, in metres: 0 where they
+// cross.
+double DistanceToLineM(const PointM& a, const PointM& b, std::span<const PointM> line) {
+    const double lengthM = DistanceBetweenM(a, b);
+    double leastM = DistanceBetweenM(a, NearestOnLine(a, line).mPoint);
+    leastM = std::min(leastM, DistanceBetweenM(b, NearestOnLine(b, line).mPoint));
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        leastM = std::min(leastM, DistanceBetweenM(line[i], NearestOnSegment(line[i], a, b)));
+        if (i + 1 < line.size() && lengthM > 0.0 &&
+            RayMeetsM(a, DirectionFrom(a, b), line[i], line[i + 1], lengthM).has_value()) {
+            return 0.0;
+        }
+    }
+    return leastM;
+}
+
+// Whether `point` lies inside `rings`, by the even-odd rule, exactly on the grid.
+bool Inside(const Rings& rings, const PointM& point) {
+    const GridPoint onGrid = ToGrid(point);
+    std::size_t around = 0;
+    for (const Ring& ring : rings) {
+        around += Locate(ring, onGrid) == RingSide::Inside ? 1U : 0U;
+    }
+    return around % 2U == 1U;
+}
+
+// The line `awayM` to the left of `line`, or to its right when that is negative, one point for
+// each point of `line`, as the prototype's `beside` makes it: each point moves along the middle of
+// the directions to the left of its two segments, by at most twice `awayM`.
+std::vector<PointM> Beside(std::span<const PointM> line, double awayM) {
+    std::vector<PointM> beside;
+    beside.reserve(line.size());
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        const Direction before =
+            i > 0 ? DirectionFrom(line[i - 1], line[i]) : DirectionFrom(line[i], line[i + 1]);
+        const Direction after = i + 1 < line.size() ? DirectionFrom(line[i], line[i + 1]) : before;
+        const Direction leftBefore = LeftOf(before);
+        const Direction leftAfter = LeftOf(after);
+        const Direction middle =
+            Normalised(leftBefore.mEast + leftAfter.mEast, leftBefore.mNorth + leftAfter.mNorth);
+        beside.push_back(
+            Moved(line[i], middle, awayM / std::max(kLeastMitreDot, Dot(middle, leftBefore))));
+    }
+    return beside;
+}
+
+// ---- The Lines
+
+// One Line, in metres.
+struct LineSketch {
+    LineKind mKind = LineKind::River;
+    std::vector<PointM> mLandLine = {};
+    Rings mLand = {};
+    std::vector<std::vector<PointM>> mLandM = {};
+    double mHalfLandM = 0.0;
+    // How much of the land a street beside it may cover: the street of the Bank, or none.
+    double mBankStreetM = 0.0;
+    double mLeastBetweenM = 0.0;
+    // The centre line of a street that follows it, to its right and to its left.
+    std::vector<PointM> mRight = {};
+    std::vector<PointM> mLeft = {};
+};
+
+LineSketch SketchOf(const Line& line, double mainStreetWidthM) {
+    LineSketch sketch{.mKind = line.mKind,
+                      .mLandLine = InMetres(line.mLandLine),
+                      .mLand = line.mLand,
+                      .mHalfLandM = line.mValues.mHalfLandM,
+                      .mBankStreetM = line.mValues.mBankStreetM,
+                      .mLeastBetweenM = line.mValues.mLeastBetweenCrossingsM};
+    for (const Ring& ring : line.mLand) {
+        sketch.mLandM.push_back(InMetres(ring));
+    }
+    // At the river, the street covers the street of the Bank and reaches no nearer the water; at
+    // the railway, it lies outside the land.
+    const double awayM =
+        line.mValues.mHalfLandM - line.mValues.mBankStreetM + (mainStreetWidthM / 2.0);
+    sketch.mLeft = Beside(sketch.mLandLine, awayM);
+    sketch.mRight = Beside(sketch.mLandLine, -awayM);
+    return sketch;
+}
+
+// ---- Laying out one way
+
+// A Passage of the way being laid out, and the index of its point beyond the land.
+struct NewPassage {
+    WayPassage mPassage = {};
+    std::size_t mBeyond = 0;
+};
+
+// The new part of the way being laid out.
+struct WaySketch {
+    // Its last point it had already, then the points of its way.
+    std::vector<PointM> mPoints = {};
+    std::vector<NewPassage> mPassages = {};
+    // Where it first follows a Line, by the index in mPoints.
+    std::optional<Following> mFollows = std::nullopt;
+    std::optional<JoinedWay> mJoins = std::nullopt;
+};
+
+// What LayWaysAtLines keeps while it lays out the ways.
+struct Context {
+    const WaysRequest& mRequest;
+    std::vector<LineSketch> mLines = {};
+    // The Passages of the fixed ways and of those laid out.
+    std::vector<WayPassage> mPassages = {};
+    // The points of each way laid out so far, in metres, those it had already included.
+    std::vector<std::optional<std::vector<PointM>>> mLaid = {};
+    // The Following of each way laid out, whose index moves when another joins it.
+    std::vector<std::optional<Following>> mLaidFollows = {};
+    // How many of the points of each way laid out it had already.
+    std::vector<std::size_t> mLaidGiven = {};
+    std::vector<std::vector<PointM>> mFixed = {};
+    std::vector<PointM> mOldEdge = {};
+};
+
+double LengthM(std::span<const PointM> points) {
+    double lengthM = 0.0;
+    for (std::size_t i = 1; i < points.size(); ++i) {
+        lengthM += DistanceBetweenM(points[i - 1], points[i]);
+    }
+    return lengthM;
+}
+
+double LeftM(const WaySketch& way) {
+    return kWayReachM - LengthM(way.mPoints);
+}
+
+// Adds `point` to `way`, or as much of the way towards it as is left; returns whether all of it.
+bool Add(WaySketch& way, const PointM& point) {
+    const double leftM = LeftM(way);
+    const double toM = DistanceBetweenM(way.mPoints.back(), point);
+    if (toM == 0.0) {
+        return leftM > 0.0;
+    }
+    if (toM <= leftM) {
+        way.mPoints.push_back(point);
+        return true;
+    }
+    if (leftM > 0.0) {
+        way.mPoints.push_back(
+            Moved(way.mPoints.back(), DirectionFrom(way.mPoints.back(), point), leftM));
+    }
+    return false;
+}
+
+// Whether the segment from `from` to `to` crosses the old edge beyond `clearM` from `from`, or
+// lies inside it there.
+bool CrossesOldEdge(const Context& context, const PointM& from, const PointM& to, double clearM) {
+    const std::vector<PointM>& edge = context.mOldEdge;
+    const double lengthM = DistanceBetweenM(from, to);
+    if (edge.size() < 3 || lengthM <= clearM) {
+        return false;
+    }
+    const Direction direction = DirectionFrom(from, to);
+    for (std::size_t i = 0; i < edge.size(); ++i) {
+        const std::optional<double> alongM =
+            RayMeetsM(from, direction, edge[i], edge[(i + 1) % edge.size()], lengthM);
+        if (alongM.has_value() && *alongM > clearM) {
+            return true;
+        }
+    }
+    return Locate(context.mRequest.mOldEdge, ToGrid(Moved(from, direction, clearM))) ==
+           RingSide::Inside;
+}
+
+// A crossing of a Line that the rules allow.
+struct Crossing {
+    Direction mAcross = {};
+    PointM mBeyond = {};
+    WayPassage mPassage = {};
+};
+
+// The crossing of `line` from `at`, on the edge of its land, that the rules allow, if there is one:
+// for a way in `direction` only within kAcrossDot of straight across, for one that follows the
+// other Line at any angle. `own` are the Passages of the way so far.
+std::optional<Crossing> CrossingAt(const Context& context, std::size_t line, const PointM& at,
+                                   const std::optional<Direction>& direction,
+                                   std::span<const NewPassage> own) {
+    const LineSketch& sketch = context.mLines[line];
+    const LinePlace place = NearestOnLine(at, sketch.mLandLine);
+    const Direction left = LeftOf(place.mAlong);
+    const Direction across = CrossTo(place.mAlong, place.mPoint, at) >= 0.0 ? Opposite(left) : left;
+    if (direction.has_value() && Dot(*direction, across) <= kAcrossDot) {
+        return std::nullopt;
+    }
+    const PointM middle = Moved(at, across, sketch.mHalfLandM);
+    if (NearestOnLine(middle, sketch.mLandLine).mSegment != place.mSegment) {
+        return std::nullopt;
+    }
+    const GridPoint middleOnGrid = ToGrid(middle);
+    const auto tooNear = [&](const WayPassage& passage) {
+        return passage.mLine == sketch.mKind &&
+               DistanceM(passage.mMiddle, middleOnGrid) <= sketch.mLeastBetweenM;
+    };
+    if (std::ranges::any_of(context.mPassages, tooNear) ||
+        std::ranges::any_of(own, [&](const NewPassage& p) { return tooNear(p.mPassage); })) {
+        return std::nullopt;
+    }
+    const std::optional<KeepFree>& keepFree = context.mRequest.mKeepFree;
+    if (sketch.mKind == LineKind::Railway && keepFree.has_value() &&
+        DistanceM(keepFree->mPlace, middleOnGrid) < keepFree->mWithinM) {
+        return std::nullopt;
+    }
+    const double overM = (2.0 * sketch.mHalfLandM) + kBeyondPassageM;
+    const PointM beyond = Moved(at, across, overM);
+    for (std::size_t other = 0; other < context.mLines.size(); ++other) {
+        const LineSketch& otherSketch = context.mLines[other];
+        if (other != line && DistanceToLineM(at, beyond, otherSketch.mLandLine) <
+                                 otherSketch.mHalfLandM - otherSketch.mBankStreetM) {
+            return std::nullopt;
+        }
+    }
+    return Crossing{
+        .mAcross = across,
+        .mBeyond = beyond,
+        .mPassage = {.mLine = sketch.mKind, .mMiddle = middleOnGrid, .mAcross = across}};
+}
+
+// Adds the crossing to `way`, which ends at its start; returns whether all of it fit.
+bool AddCrossing(WaySketch& way, const Crossing& crossing) {
+    if (!Add(way, crossing.mBeyond)) {
+        return false;
+    }
+    way.mPassages.push_back({.mPassage = crossing.mPassage, .mBeyond = way.mPoints.size() - 1});
+    return true;
+}
+
+// The Line whose land the ray from `from` in `direction` meets first within `reachM`, and how far,
+// or the Line whose land lies kStartsOnLandM ahead, other than `past`, at 0.
+struct Meeting {
+    std::size_t mLine = 0;
+    double mAlongM = 0.0;
+};
+
+std::optional<Meeting> FirstMeeting(const Context& context, const PointM& from,
+                                    const Direction& direction, double reachM,
+                                    std::optional<std::size_t> past) {
+    std::optional<Meeting> first;
+    for (std::size_t line = 0; line < context.mLines.size(); ++line) {
+        const std::optional<double> alongM =
+            RayMeetsRingsM(from, direction, context.mLines[line].mLandM, reachM);
+        if (alongM.has_value() && (!first.has_value() || *alongM < first->mAlongM)) {
+            first = Meeting{.mLine = line, .mAlongM = *alongM};
+        }
+    }
+    for (std::size_t line = 0; line < context.mLines.size(); ++line) {
+        if (past != line &&
+            Inside(context.mLines[line].mLand, Moved(from, direction, kStartsOnLandM))) {
+            first = Meeting{.mLine = line, .mAlongM = 0.0};
+        }
+    }
+    return first;
+}
+
+// Follows `line` on `side` (above 0 on the left), `turn` (1 along its land line, -1 against it),
+// from `from`, adding the points to `way`.
+void Follow(const Context& context, WaySketch& way, std::size_t line, bool leftSide, int turn,
+            const PointM& from) {
+    const LineSketch& sketch = context.mLines[line];
+    const std::vector<PointM>& beside = leftSide ? sketch.mLeft : sketch.mRight;
+    const LinePlace place = NearestOnLine(from, beside);
+    const double sign = static_cast<double>(turn);
+    const PointM corner = Moved(place.mPoint, place.mAlong, sign * kFollowCornerM);
+    if (!way.mFollows.has_value()) {
+        way.mFollows = Following{.mLine = sketch.mKind,
+                                 .mFromPoint = way.mPoints.size(),
+                                 .mWay = turn > 0 ? AlongLine::Along : AlongLine::Against};
+    }
+    if (!Add(way, corner)) {
+        return;
+    }
+    std::ptrdiff_t next = static_cast<std::ptrdiff_t>(place.mSegment) + (turn > 0 ? 1 : 0);
+    for (; next >= 0 && next < static_cast<std::ptrdiff_t>(beside.size()); next += turn) {
+        const PointM& point = beside[static_cast<std::size_t>(next)];
+        if (DotTo(place.mAlong, corner, point) * sign < kFollowSkipM) {
+            continue;
+        }
+        if (!Add(way, point)) {
+            return;
+        }
+    }
+}
+
+// Where the points of `way` from index `from` on first meet the land of a Line other than
+// `followed`: the segment that ends at the index, the Line and where.
+struct MeetsOther {
+    std::size_t mEnd = 0;
+    std::size_t mLine = 0;
+    PointM mPoint = {};
+    Direction mAlong = {};
+};
+
+std::optional<MeetsOther> MeetsOtherLine(const Context& context, const WaySketch& way,
+                                         std::size_t from, std::size_t followed) {
+    for (std::size_t i = std::max<std::size_t>(from, 1); i < way.mPoints.size(); ++i) {
+        const PointM& start = way.mPoints[i - 1];
+        const double lengthM = DistanceBetweenM(start, way.mPoints[i]);
+        if (lengthM == 0.0) {
+            continue;
+        }
+        const Direction along = DirectionFrom(start, way.mPoints[i]);
+        std::optional<MeetsOther> first;
+        double firstM = 0.0;
+        for (std::size_t line = 0; line < context.mLines.size(); ++line) {
+            if (line == followed) {
+                continue;
+            }
+            const std::optional<double> alongM =
+                RayMeetsRingsM(start, along, context.mLines[line].mLandM, lengthM);
+            if (alongM.has_value() && (!first.has_value() || *alongM < firstM)) {
+                first = MeetsOther{.mEnd = i,
+                                   .mLine = line,
+                                   .mPoint = Moved(start, along, *alongM),
+                                   .mAlong = along};
+                firstM = *alongM;
+            }
+        }
+        if (first.has_value()) {
+            return first;
+        }
+    }
+    return std::nullopt;
+}
+
+// Which way a way that meets `line` at `at` in `direction` follows it: away from the nearest
+// Passage of the Line if that is nearer than kAwayFromPassageM, else the way `direction` points.
+int TurnAt(const Context& context, std::span<const NewPassage> own, std::size_t line,
+           const PointM& at, const Direction& direction, const Direction& along) {
+    const LineKind kind = context.mLines[line].mKind;
+    std::optional<PointM> nearest;
+    double nearestM = kAwayFromPassageM;
+    const auto consider = [&](const WayPassage& passage) {
+        const PointM middle = ToMetres(passage.mMiddle);
+        const double distanceM = DistanceBetweenM(middle, at);
+        if (passage.mLine == kind && distanceM < nearestM) {
+            nearest = middle;
+            nearestM = distanceM;
+        }
+    };
+    std::ranges::for_each(context.mPassages, consider);
+    for (const NewPassage& passage : own) {
+        consider(passage.mPassage);
+    }
+    if (nearest.has_value()) {
+        return DotTo(along, *nearest, at) >= 0.0 ? 1 : -1;
+    }
+    return Dot(direction, along) >= 0.0 ? 1 : -1;
+}
+
+// Where a way that meets `line` at `at`, from `from`, turns to its land at once, if it does.
+std::optional<PointM> TurnToBank(const Context& context, std::size_t line, const PointM& from,
+                                 const PointM& at, int turn) {
+    const LineSketch& sketch = context.mLines[line];
+    const LinePlace atPlace = NearestOnLine(at, sketch.mLandLine);
+    const Direction left = LeftOf(atPlace.mAlong);
+    const Direction across =
+        CrossTo(atPlace.mAlong, atPlace.mPoint, at) >= 0.0 ? Opposite(left) : left;
+    const double offM = std::abs(DotTo(across, at, from));
+    const double alongM = std::abs(DotTo(atPlace.mAlong, from, at));
+    if (offM <= 0.0 || offM >= kTurnToBankWithinM || alongM <= kTurnToBankAlong * offM) {
+        return std::nullopt;
+    }
+    const LinePlace fromPlace = NearestOnLine(from, sketch.mLandLine);
+    for (const double share : kTurnToBankShares) {
+        const PointM target = Moved(
+            Moved(fromPlace.mPoint, fromPlace.mAlong, static_cast<double>(turn) * offM * share),
+            across, -sketch.mHalfLandM);
+        if (!CrossesOldEdge(context, from, target, kLeavesEdgeM)) {
+            return target;
+        }
+    }
+    return std::nullopt;
+}
+
+// The first segment of `way` from its point `from` on that meets another way laid out or fixed:
+// the segment that ends at the index, how far along it, and the way and its segment.
+struct MeetsWay {
+    std::size_t mEnd = 0;
+    double mShare = 0.0;
+    JoinedWay mWay = {};
+    std::size_t mSegment = 0;
+};
+
+// Where the segment from `p` to `q` meets the segment from `a` to `b`, as a share of the first,
+// within (`least`, 1]; an end `q` within kJoinAtPointM of the other segment meets it at 1.
+std::optional<double> SegmentMeets(const PointM& p, const PointM& q, const PointM& a,
+                                   const PointM& b, double least) {
+    const double lengthM = DistanceBetweenM(p, q);
+    const std::optional<double> alongM = RayMeetsM(p, DirectionFrom(p, q), a, b, lengthM);
+    std::optional<double> share;
+    if (alongM.has_value() && *alongM / lengthM > least) {
+        share = *alongM / lengthM;
+    }
+    if (!share.has_value() && least < 1.0 &&
+        DistanceBetweenM(q, NearestOnSegment(q, a, b)) < kJoinAtPointM) {
+        share = 1.0;
+    }
+    return share;
+}
+
+std::optional<MeetsWay> FirstMeetsWay(const Context& context, const WaySketch& way,
+                                      std::size_t self) {
+    for (std::size_t i = 1; i < way.mPoints.size(); ++i) {
+        const PointM& p = way.mPoints[i - 1];
+        const PointM& q = way.mPoints[i];
+        const double lengthM = DistanceBetweenM(p, q);
+        if (lengthM == 0.0) {
+            continue;
+        }
+        const double least = i == 1 ? kJoinsBeyondStartM / lengthM : 0.0;
+        std::optional<MeetsWay> first;
+        const auto consider = [&](std::span<const PointM> other, JoinedWay joined) {
+            for (std::size_t k = 0; k + 1 < other.size(); ++k) {
+                const std::optional<double> share =
+                    SegmentMeets(p, q, other[k], other[k + 1], least);
+                if (share.has_value() && (!first.has_value() || *share < first->mShare)) {
+                    first = MeetsWay{.mEnd = i, .mShare = *share, .mWay = joined, .mSegment = k};
+                }
+            }
+        };
+        for (std::size_t f = 0; f < context.mFixed.size(); ++f) {
+            consider(context.mFixed[f], {.mFixed = true, .mIndex = f});
+        }
+        for (std::size_t w = 0; w < context.mLaid.size(); ++w) {
+            const std::optional<std::vector<PointM>>& laid = context.mLaid[w];
+            if (w != self && laid.has_value()) {
+                consider(*laid, {.mFixed = false, .mIndex = w});
+            }
+        }
+        if (first.has_value()) {
+            return first;
+        }
+    }
+    return std::nullopt;
+}
+
+// Ends `way` where it first meets another way, on a point that both hold: see LayWaysAtLines.
+void Join(Context& context, WaySketch& way, std::size_t self) {
+    const std::optional<MeetsWay> meets = FirstMeetsWay(context, way, self);
+    if (!meets.has_value()) {
+        return;
+    }
+    const PointM& p = way.mPoints[meets->mEnd - 1];
+    const PointM& q = way.mPoints[meets->mEnd];
+    PointM joint =
+        Plus(p, meets->mShare * (q.mEastM - p.mEastM), meets->mShare * (q.mNorthM - p.mNorthM));
+    std::vector<PointM>* other = nullptr;
+    if (meets->mWay.mFixed) {
+        other = &context.mFixed[meets->mWay.mIndex];
+    } else if (std::optional<std::vector<PointM>>& laid = context.mLaid[meets->mWay.mIndex];
+               laid.has_value()) {
+        other = &*laid;
+    }
+    if (other == nullptr) {
+        return;
+    }
+    const PointM a = (*other)[meets->mSegment];
+    const PointM b = (*other)[meets->mSegment + 1];
+    const double toA = DistanceBetweenM(joint, a);
+    const double toB = DistanceBetweenM(joint, b);
+    // The points that a way had already stay as they are, as a fixed way does.
+    const bool keeps =
+        meets->mWay.mFixed || meets->mSegment + 1 < context.mLaidGiven[meets->mWay.mIndex];
+    if (keeps || std::min(toA, toB) < kJoinAtPointM) {
+        joint = toA <= toB ? a : b;
+    } else {
+        other->insert(other->begin() + static_cast<std::ptrdiff_t>(meets->mSegment + 1), joint);
+        std::optional<Following>& follows = context.mLaidFollows[meets->mWay.mIndex];
+        if (follows.has_value() && follows->mFromPoint > meets->mSegment) {
+            ++follows->mFromPoint;
+        }
+    }
+    way.mPoints.resize(meets->mEnd);
+    way.mPoints.push_back(joint);
+    std::erase_if(way.mPassages,
+                  [&](const NewPassage& passage) { return passage.mBeyond >= meets->mEnd; });
+    if (way.mFollows.has_value() && way.mFollows->mFromPoint >= meets->mEnd) {
+        way.mFollows = std::nullopt;
+    }
+    way.mJoins = meets->mWay;
+}
+
+// Whether the way crosses the old edge again before it follows a Line.
+bool ReentersOldEdge(const Context& context, const WaySketch& way) {
+    const std::size_t last =
+        way.mFollows.has_value() ? way.mFollows->mFromPoint : way.mPoints.size() - 1;
+    for (std::size_t i = 1; i <= last && i < way.mPoints.size(); ++i) {
+        if (CrossesOldEdge(context, way.mPoints[i - 1], way.mPoints[i],
+                           i == 1 ? kLeavesEdgeM : 0.0)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The index of the Line of `kind` in the context, if it is there.
+std::optional<std::size_t> LineOf(const Context& context, LineKind kind) {
+    for (std::size_t line = 0; line < context.mLines.size(); ++line) {
+        if (context.mLines[line].mKind == kind) {
+            return line;
+        }
+    }
+    return std::nullopt;
+}
+
+// Whether `point` lies on the left of the land line of `line`, by the segment nearest it.
+bool OnLeft(const Context& context, std::size_t line, const PointM& point) {
+    const LinePlace place = NearestOnLine(point, context.mLines[line].mLandLine);
+    return CrossTo(place.mAlong, place.mPoint, point) >= 0.0;
+}
+
+// After following `followed` from the point `from` of `way`, where it meets the other Line: it
+// goes across it, if the rules allow, and returns where it goes on and in which direction; else it
+// ends there.
+struct GoesOn {
+    PointM mFrom = {};
+    Direction mDirection = {};
+    std::size_t mPast = 0;
+};
+
+std::optional<GoesOn> AcrossTheOther(const Context& context, WaySketch& way, std::size_t from,
+                                     std::size_t followed) {
+    const std::optional<MeetsOther> meets = MeetsOtherLine(context, way, from, followed);
+    if (!meets.has_value()) {
+        return std::nullopt;
+    }
+    way.mPoints.resize(meets->mEnd);
+    if (way.mFollows.has_value() && way.mFollows->mFromPoint >= way.mPoints.size()) {
+        way.mFollows = std::nullopt;
+    }
+    if (!Add(way, meets->mPoint)) {
+        return std::nullopt;
+    }
+    const std::optional<Crossing> crossing =
+        CrossingAt(context, meets->mLine, meets->mPoint, std::nullopt, way.mPassages);
+    if (!crossing.has_value() || !AddCrossing(way, *crossing)) {
+        return std::nullopt;
+    }
+    return GoesOn{.mFrom = crossing->mBeyond,
+                  .mDirection = Sum(meets->mAlong, crossing->mAcross, kTurnAfterPassage),
+                  .mPast = meets->mLine};
+}
+
+// The way of `toLay` before it joins another: see LayWaysAtLines.
+// Returns std::nullopt when it starts to follow a Line that isn't there.
+std::optional<WaySketch> Sketch(const Context& context, const WayToLay& toLay) {
+    WaySketch way;
+    way.mPoints.push_back(ToMetres(toLay.mPoints.back()));
+    PointM from = way.mPoints.back();
+    Direction direction = toLay.mDirection;
+    std::optional<std::size_t> past;
+    if (toLay.mFollow.has_value()) {
+        const std::optional<std::size_t> line = LineOf(context, toLay.mFollow->mLine);
+        if (!line.has_value()) {
+            return std::nullopt;
+        }
+        const std::size_t start = way.mPoints.size();
+        Follow(context, way, *line, OnLeft(context, *line, from),
+               toLay.mFollow->mWay == AlongLine::Along ? 1 : -1, from);
+        const std::optional<GoesOn> goesOn = AcrossTheOther(context, way, start, *line);
+        if (!goesOn.has_value()) {
+            return way;
+        }
+        from = goesOn->mFrom;
+        direction = goesOn->mDirection;
+        past = goesOn->mPast;
+    }
+    for (int meeting = 0; meeting < kMostMeetings && LeftM(way) > 0.0; ++meeting) {
+        const std::optional<Meeting> met = FirstMeeting(context, from, direction, LeftM(way), past);
+        if (!met.has_value()) {
+            static_cast<void>(Add(way, Moved(from, direction, LeftM(way))));
+            return way;
+        }
+        const PointM at = Moved(from, direction, met->mAlongM);
+        const std::optional<Crossing> crossing =
+            CrossingAt(context, met->mLine, at, direction, way.mPassages);
+        if (crossing.has_value()) {
+            if (!Add(way, at) || !AddCrossing(way, *crossing)) {
+                return way;
+            }
+            from = crossing->mBeyond;
+            direction = Sum(direction, crossing->mAcross, kTurnAfterPassage);
+            past = met->mLine;
+            continue;
+        }
+        const LineSketch& sketch = context.mLines[met->mLine];
+        const LinePlace place = NearestOnLine(at, sketch.mLandLine);
+        const int turn = TurnAt(context, way.mPassages, met->mLine, at, direction, place.mAlong);
+        PointM followFrom = at;
+        if (meeting == 0 && !toLay.mFollow.has_value()) {
+            followFrom = TurnToBank(context, met->mLine, from, at, turn).value_or(at);
+        }
+        const std::size_t start = way.mPoints.size();
+        Follow(context, way, met->mLine, OnLeft(context, met->mLine, at), turn, followFrom);
+        const std::optional<GoesOn> goesOn = AcrossTheOther(context, way, start, met->mLine);
+        if (!goesOn.has_value()) {
+            return way;
+        }
+        from = goesOn->mFrom;
+        direction = goesOn->mDirection;
+        past = goesOn->mPast;
+    }
+    return way;
+}
+
+// How well the way of `toLay` meets its first Line: the sine of the angle between them, 2 when it
+// meets none, and -1 for one that starts to follow a Line at once.
+double Aim(const Context& context, const WayToLay& toLay) {
+    if (toLay.mFollow.has_value()) {
+        return -1.0;
+    }
+    const PointM from = ToMetres(toLay.mPoints.back());
+    const std::optional<Meeting> met =
+        FirstMeeting(context, from, toLay.mDirection, kWayReachM, std::nullopt);
+    if (!met.has_value()) {
+        return 2.0;
+    }
+    const PointM at = Moved(from, toLay.mDirection, met->mAlongM);
+    return std::abs(
+        Cross(toLay.mDirection, NearestOnLine(at, context.mLines[met->mLine].mLandLine).mAlong));
+}
+
+// Appends `point` to `path` unless it is the last point there already.
+void Append(Path& path, const GridPoint& point) {
+    if (path.empty() || path.back() != point) {
+        path.push_back(point);
+    }
+}
+
+} // namespace
+
+std::vector<std::optional<LaidWay>> LayWaysAtLines(const RiverAndRailway& lines,
+                                                   const WaysRequest& request) {
+    CITY_GRAMMAR_ASSERT(request.mMainStreetWidthM > 0.0, "a Main Street has a width");
+    Context context{.mRequest = request};
+    for (const std::optional<Line>* line : {&lines.mRiver, &lines.mRailway}) {
+        if (line->has_value()) {
+            context.mLines.push_back(SketchOf(**line, request.mMainStreetWidthM));
+        }
+    }
+    for (const FixedWay& fixed : request.mFixed) {
+        CITY_GRAMMAR_ASSERT(fixed.mWay.size() >= 2, "a fixed way has two points");
+        context.mFixed.push_back(InMetres(fixed.mWay));
+        context.mPassages.insert(context.mPassages.end(), fixed.mPassages.begin(),
+                                 fixed.mPassages.end());
+    }
+    context.mOldEdge = InMetres(request.mOldEdge);
+    context.mLaid.resize(request.mWays.size());
+    context.mLaidFollows.resize(request.mWays.size());
+    context.mLaidGiven.resize(request.mWays.size());
+
+    std::vector<double> aims;
+    aims.reserve(request.mWays.size());
+    for (const WayToLay& toLay : request.mWays) {
+        CITY_GRAMMAR_ASSERT(!toLay.mPoints.empty(), "a way to lay out has a point");
+        aims.push_back(Aim(context, toLay));
+    }
+    std::vector<std::size_t> order(request.mWays.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::ranges::sort(order, [&](std::size_t a, std::size_t b) {
+        return aims[a] > aims[b] || (aims[a] == aims[b] && a < b);
+    });
+
+    std::vector<std::vector<WayPassage>> passages(request.mWays.size());
+    std::vector<std::optional<JoinedWay>> joins(request.mWays.size());
+    for (const std::size_t index : order) {
+        const WayToLay& toLay = request.mWays[index];
+        std::optional<WaySketch> sketched = Sketch(context, toLay);
+        if (!sketched.has_value()) {
+            continue;
+        }
+        WaySketch& way = *sketched;
+        Join(context, way, index);
+        if (ReentersOldEdge(context, way)) {
+            continue;
+        }
+        std::vector<PointM> points = InMetres(toLay.mPoints);
+        const std::size_t given = points.size();
+        points.insert(points.end(), way.mPoints.begin() + 1, way.mPoints.end());
+        context.mLaid[index] = std::move(points);
+        context.mLaidGiven[index] = given;
+        if (way.mFollows.has_value()) {
+            // The index counted from the last point it had already.
+            way.mFollows->mFromPoint += given - 1;
+            context.mLaidFollows[index] = way.mFollows;
+        }
+        for (const NewPassage& passage : way.mPassages) {
+            passages[index].push_back(passage.mPassage);
+            context.mPassages.push_back(passage.mPassage);
+        }
+        joins[index] = way.mJoins;
+    }
+
+    std::vector<std::optional<LaidWay>> result(request.mWays.size());
+    for (std::size_t index = 0; index < request.mWays.size(); ++index) {
+        const std::optional<std::vector<PointM>>& laidPoints = context.mLaid[index];
+        if (!laidPoints.has_value()) {
+            continue;
+        }
+        const std::vector<PointM>& points = *laidPoints;
+        const std::optional<Following>& follows = context.mLaidFollows[index];
+        LaidWay laid{.mPassages = std::move(passages[index]), .mJoins = joins[index]};
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            // The points it had already come back exactly, since they are on the grid.
+            Append(laid.mWay, ToGrid(points[i]));
+            if (follows.has_value() && follows->mFromPoint == i) {
+                laid.mFollows = Following{.mLine = follows->mLine,
+                                          .mFromPoint = laid.mWay.size() - 1,
+                                          .mWay = follows->mWay};
+            }
+        }
+        result[index] = std::move(laid);
+    }
+    return result;
+}
+
+} // namespace CityGrammar::Detail
