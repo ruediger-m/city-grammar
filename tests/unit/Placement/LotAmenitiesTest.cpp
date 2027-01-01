@@ -401,6 +401,43 @@ TEST(LotAmenities, TakesNoLotsTooShallowForTheBuildingOfAKindergarten) {
     EXPECT_EQ(LotsWith(deep, AmenityKind::Kindergarten).size(), 1U);
 }
 
+TEST(LotAmenities, TakesNoLotsTooShallowAtTheEndOfTheBuildingOfAKindergarten) {
+    // Lots 1, 2 and 3 reach from 18 to 72 m, so the building, 30 m wide, from 30 to 60 m. The back
+    // of Lot 3 comes nearer the street from 54 m on: at 60 m the Lot is `depthM` deep.
+    const auto layOut = [](double depthM) {
+        Layout layout = MakeRows({.mSouth = Singles(5), .mAsked = 200});
+        const double slope = (kDepthM - depthM) / 6.0;
+        layout.mLots[3].mArea = {{AtM(54.0, 0.0), AtM(72.0, 0.0),
+                                  AtM(72.0, kDepthM - (18.0 * slope)), AtM(54.0, kDepthM)}};
+        LayOut(layout, kKindergarten);
+        return layout;
+    };
+    const double leastM = CityGrammar::Detail::kKindergartenLeastDepthM;
+    // Joining the Lots moves their slanted edge by a grid unit or two, less than 0.05 m.
+    // Deep enough 1.5 m before its end, but not at it: Placement would make it only 27 m wide.
+    EXPECT_TRUE(LotsWith(layOut(leastM - 0.05), AmenityKind::Kindergarten).empty());
+    EXPECT_EQ(LotsWith(layOut(leastM + 0.05), AmenityKind::Kindergarten),
+              std::vector<std::uint32_t>{1});
+}
+
+TEST(LotAmenities, TakesNoLotsWithANotchBehindTheBuildingOfAKindergarten) {
+    // The back of Lots 1 and 2 meets `depthM` from the street at 36 m, away from both ends and the
+    // middle of the building, from 30 to 60 m.
+    const auto layOut = [](double depthM) {
+        Layout layout = MakeRows({.mSouth = Singles(5), .mAsked = 200});
+        layout.mLots[1].mArea = {{AtM(18.0, 0.0), AtM(36.0, 0.0), AtM(36.0, depthM),
+                                  AtM(31.0, kDepthM), AtM(18.0, kDepthM)}};
+        layout.mLots[2].mArea = {{AtM(36.0, 0.0), AtM(54.0, 0.0), AtM(54.0, kDepthM),
+                                  AtM(41.0, kDepthM), AtM(36.0, depthM)}};
+        LayOut(layout, kKindergarten);
+        return layout;
+    };
+    const double leastM = CityGrammar::Detail::kKindergartenLeastDepthM;
+    EXPECT_TRUE(LotsWith(layOut(leastM - 0.05), AmenityKind::Kindergarten).empty());
+    EXPECT_EQ(LotsWith(layOut(leastM + 0.05), AmenityKind::Kindergarten),
+              std::vector<std::uint32_t>{1});
+}
+
 TEST(LotAmenities, KeepsASecondKindergartenAwayFromTheFirst) {
     // 30 Lots of 18 m, the Centre south of the middle: the first takes the Lots whose middle lies
     // at 261 m, the first of two as near; the second the three nearest the Centre whose middle

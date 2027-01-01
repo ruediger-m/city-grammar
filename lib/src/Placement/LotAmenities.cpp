@@ -504,18 +504,26 @@ private:
     }
 
     // Whether `lot`, three Lots joined, is a Lot for a kindergarten: its front turns at no corner,
-    // and it is kKindergartenLeastDepthM deep where its building stands.
+    // and it is kKindergartenLeastDepthM deep all along its building.
     [[nodiscard]] bool HoldsKindergarten(const Lot& lot) const {
         const LotFront front = FrontOfLot(lot, mLayout.mBlocks[lot.mBlock], mReaches.mAll);
         if (!front.mFrame.has_value() || front.mCorner.has_value()) {
             return false;
         }
-        const AcrossSpan span = RulesAcrossM(lot, front);
-        const double quarterM = span.WidthM() / 4.0;
-        return std::ranges::all_of(std::array{-quarterM, 0.0, quarterM}, [&](double offsetM) {
-            return DepthAtM(*front.mFrame, lot.mArea.front(), span.MiddleM() + offsetM) >=
-                   kKindergartenLeastDepthM;
-        });
+        const Ring& outline = lot.mArea.front();
+        const auto deepAt = [&](double acrossM) {
+            return DepthAtM(*front.mFrame, outline, acrossM) >= kKindergartenLeastDepthM;
+        };
+        const double middleM = RulesAcrossM(lot, front).MiddleM();
+        const double leftM = middleM - (kKindergartenBuildingWidthM / 2.0);
+        const double rightM = middleM + (kKindergartenBuildingWidthM / 2.0);
+        // Between the corners of the Lot its depth changes evenly, so it is least at one of them or
+        // at an end of the building.
+        return deepAt(leftM) && deepAt(rightM) &&
+               std::ranges::all_of(outline, [&](const GridPoint& point) {
+                   const double acrossM = front.mFrame->AcrossOf(point);
+                   return acrossM <= leftM || acrossM >= rightM || deepAt(acrossM);
+               });
     }
 
     // RemoveLot, keeping the Lots to furnish right. Only Lots of this Phase move (ADR 0005).

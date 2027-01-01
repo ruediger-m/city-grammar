@@ -29,10 +29,14 @@ inline constexpr std::size_t kKindergartenLots = 3;
 /// How much of the `width` of its line the Lots of a kindergarten are wide together, at least.
 inline constexpr double kKindergartenWidthShare = 0.85;
 
-/// How deep the Lot of a kindergarten is at least, in metres, at the middle of where its rules cut
-/// it along its front (RulesAcrossM) and a quarter of that on both sides: the 4 m of green and 18 m
-/// of building that the rule `Kindergarten` of the village edge asks for. Placement shrinks the
-/// whole building on a shallower Lot, its width too.
+/// How wide the building of a kindergarten is, in metres, as the rule `Kindergarten` of the village
+/// edge asks for. It stands in the middle of where the rules cut its Lot along its front
+/// (RulesAcrossM).
+inline constexpr double kKindergartenBuildingWidthM = 30.0;
+
+/// How deep the Lot of a kindergarten is at least all along its building, in metres: the 4 m of
+/// green and 18 m of building that the rule `Kindergarten` of the village edge asks for. Placement
+/// shrinks the whole building where the Lot is shallower, its width too.
 inline constexpr double kKindergartenLeastDepthM = 22.0;
 
 /// How far a second kindergarten keeps from the others, where it can, centroid to centroid, in
@@ -91,11 +95,12 @@ struct DueLotAmenity {
 /// - A kindergarten takes three Lots that follow each other in a row, none at its ends, at a Main
 ///   Street or at a corner (FrontOfLot), whose points reach kKindergartenWidthShare of the line's
 ///   `width` along the row together, and which, joined, have a front without a corner and are
-///   kKindergartenLeastDepthM deep: the three whose middle one lies nearest the Centre. One after
-///   the first keeps more than kKindergartensApartM from every kindergarten of the Settlement,
-///   where any three can. The three become one Lot of the Amenity AmenityKind::Kindergarten, their
-///   land joined (JoinLand) in the place of the first of them in Layout::mLots, with the Draw, and
-///   so the front, of the middle one. Placement gives it its building.
+///   kKindergartenLeastDepthM deep all along the building, kKindergartenBuildingWidthM wide: the
+///   three whose middle one lies nearest the Centre. One after the first keeps more than
+///   kKindergartensApartM from every kindergarten of the Settlement, where any three can. The three
+///   become one Lot of the Amenity AmenityKind::Kindergarten, their land joined (JoinLand) in the
+///   place of the first of them in Layout::mLots, with the Draw, and so the front, of the middle
+///   one. Placement gives it its building.
 /// - A playground takes a Lot at no Main Street, or any Lot when there is none: the first of the
 ///   Phase the one nearest the middle of the Districts of the Phase whose District Kind has the
 ///   line, each further one the one furthest from the nearest playground of the Settlement. It
