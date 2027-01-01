@@ -273,6 +273,7 @@ target_sources(
             include/CityGrammar/Log.hpp
             include/CityGrammar/Plan.hpp
             include/CityGrammar/Presets.hpp
+            include/CityGrammar/Progress.hpp
             include/CityGrammar/Result.hpp
             include/CityGrammar/RuleFiles.hpp
             include/CityGrammar/Settlement.hpp

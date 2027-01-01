@@ -54,6 +54,7 @@ add_executable(
     unit/Export/MakeMapTest.cpp
     unit/Export/MapTest.cpp
     unit/Export/SettlementGlbTest.cpp
+    unit/Export/StopExportsTest.cpp
     unit/Export/XmlTree.hpp
     unit/Export/XmlTreeTest.cpp
     unit/FloatingPointTest.cpp
@@ -530,6 +531,13 @@ add_executable(
 target_include_directories(city-grammar-what-is-here-speed PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-what-is-here-speed PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-what-is-here-speed)
+
+# Says how long each export of the Plan takes for the largest Settlement of one Phase, and how long
+# it takes at most from setting the flag `stop` until it returns. Not a test:
+# city-grammar-export-speed.
+add_executable(city-grammar-export-speed speed/ExportSpeed.cpp)
+target_link_libraries(city-grammar-export-speed PRIVATE city-grammar)
+city_grammar_compiler_settings(city-grammar-export-speed)
 
 # Writes the buildings of the tests of eaves, plinths and floors that are set back into one GLB
 # file, whole, to look at by hand, and with `pictures` draws them from the front and the side as PNG

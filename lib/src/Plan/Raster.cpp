@@ -1,9 +1,12 @@
 #include "Plan/Raster.hpp"
 
+#include "Basics/Stop.hpp"
+
 #include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Plan.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -129,7 +132,7 @@ std::size_t Raster::BandCount() const noexcept {
     return static_cast<std::size_t>((std::int64_t{mHeight} + kRowsPerBand - 1) / kRowsPerBand);
 }
 
-void Raster::DrawBand(std::size_t band, PlanImage& image) const {
+void Raster::DrawBand(std::size_t band, PlanImage& image, const std::atomic<bool>* stop) const {
     const std::int32_t firstRow = static_cast<std::int32_t>(band) * kRowsPerBand;
     const std::int32_t rowCount = std::min(kRowsPerBand, mHeight - firstRow);
 
@@ -148,6 +151,11 @@ void Raster::DrawBand(std::size_t band, PlanImage& image) const {
     scratch.mSamples.resize(static_cast<std::size_t>(mSamplesAcross));
     scratch.mSums.resize(static_cast<std::size_t>(mWidth));
     for (std::int32_t row = 0; row < rowCount; ++row) {
+        // A row takes less than a millisecond in the widest picture, a band of them more, and
+        // many times that in a build with the sanitizers.
+        if (IsStopped(stop)) {
+            return;
+        }
         const std::int64_t pixelRow = std::int64_t{firstRow} + row;
         std::ranges::fill(scratch.mSums, SampleColour{});
         for (std::int64_t sub = 0; sub < kSamplesPerSide; ++sub) {

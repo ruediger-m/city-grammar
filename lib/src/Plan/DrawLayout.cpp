@@ -2,6 +2,7 @@
 
 #include "Basics/Assert.hpp"
 #include "Basics/Logging.hpp"
+#include "Basics/Stop.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Growth/RiverAndRailway.hpp"
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -525,10 +527,24 @@ Rgb8 ColouredColourOf(const Block& block) noexcept {
     return kColoured.mSquare;
 }
 
-Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& options) noexcept {
+Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& options,
+                const std::atomic<bool>* stop) noexcept {
+    Plan plan;
+    // Whether the host has stopped the work, looked at for every kShapesBetweenStops-th shape of a
+    // kind: the shape with the index `index`, 0 between two kinds.
+    const auto stopped = [stop](std::size_t index = 0) {
+        return index % kShapesBetweenStops == 0 && IsStopped(stop);
+    };
+    if (stopped()) {
+        return plan;
+    }
     std::optional<Rings> streetLand;
     if (HasStreetLand(layout)) {
         streetLand = StreetLandOf(layout);
+        // The land of the streets is one call to Clipper2, so the flag waits for its end.
+        if (stopped()) {
+            return plan;
+        }
         if (!streetLand) {
             Log(logSink, LogLevel::Error, LogSource::Plan,
                 "The land of {} streets and {} pieces of Corner land could not be worked out, so "
@@ -539,13 +555,16 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
 
     const PlanStyle style = options.mStyle;
     const bool coloured = style == PlanStyle::Coloured;
-    Plan plan;
     plan.mPaper = PaperOf(style);
     PlanBuilder builder(plan);
 
     if (coloured) {
-        for (const District& district : layout.mDistricts) {
-            builder.AddArea(PlanLayer::Districts, kColoured.mDistrict, district.mOutline);
+        for (std::size_t i = 0; i < layout.mDistricts.size(); ++i) {
+            if (stopped(i)) {
+                return plan;
+            }
+            builder.AddArea(PlanLayer::Districts, kColoured.mDistrict,
+                            layout.mDistricts[i].mOutline);
         }
     }
 
@@ -555,19 +574,35 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
     }
 
     if (coloured) {
-        for (const Block& block : layout.mBlocks) {
+        for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
+            if (stopped(i)) {
+                return plan;
+            }
+            const Block& block = layout.mBlocks[i];
             builder.AddArea(PlanLayer::Blocks, ColouredColourOf(block), block.mArea);
         }
-        for (const OpenLand& land : layout.mOpenLand) {
+        for (std::size_t i = 0; i < layout.mOpenLand.size(); ++i) {
+            if (stopped(i)) {
+                return plan;
+            }
+            const OpenLand& land = layout.mOpenLand[i];
             builder.AddArea(PlanLayer::Blocks, ColouredColourOf(land.mKind), land.mArea);
         }
-        for (const CornerLand& land : layout.mCornerLand) {
+        for (std::size_t i = 0; i < layout.mCornerLand.size(); ++i) {
+            if (stopped(i)) {
+                return plan;
+            }
+            const CornerLand& land = layout.mCornerLand[i];
             if (const std::optional<Rgb8> colour = ColouredColourOf(land.mKind)) {
                 builder.AddArea(PlanLayer::Blocks, *colour, land.mArea);
             }
         }
         // Each footpath has a width of its own, and a stroke has one width, so each is a shape.
-        for (const Footpath& footpath : layout.mFootpaths) {
+        for (std::size_t i = 0; i < layout.mFootpaths.size(); ++i) {
+            if (stopped(i)) {
+                return plan;
+            }
+            const Footpath& footpath = layout.mFootpaths[i];
             builder.BeginShape(PlanLayer::Blocks, ShapeKind::Stroke, kColoured.mFootpath,
                                2.0 * GuToMetres(footpath.mHalfWidthGu));
             builder.AddLine(footpath.mCentreLine, false);
@@ -575,23 +610,36 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
         if (!layout.mLots.empty()) {
             builder.BeginShape(PlanLayer::Lots, ShapeKind::Stroke, kColoured.mLotBorder,
                                kLotBorderWidthM);
-            for (const Lot& lot : layout.mLots) {
-                for (const Ring& ring : lot.mArea) {
+            // One shape, but as many rings as a shape of each Lot would have.
+            for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
+                if (stopped(i)) {
+                    return plan;
+                }
+                for (const Ring& ring : layout.mLots[i].mArea) {
                     builder.AddRing(ring);
                 }
             }
         }
         if (!layout.mWalls.empty()) {
             builder.BeginShape(PlanLayer::Lots, ShapeKind::Stroke, kColoured.mWall, kWallWidthM);
-            for (const WallLine& wall : layout.mWalls) {
-                builder.AddLine(wall.mLine, false);
+            for (std::size_t i = 0; i < layout.mWalls.size(); ++i) {
+                if (stopped(i)) {
+                    return plan;
+                }
+                builder.AddLine(layout.mWalls[i].mLine, false);
             }
         }
         for (const Rings& water : layout.mWater) {
             builder.AddArea(PlanLayer::WaterAndRailway, kColoured.mWater, water);
         }
         if (HasLines(layout)) {
+            if (stopped()) {
+                return plan;
+            }
             const std::optional<LinesOnPlan> lines = LinesOnPlanWith(layout, streetLand);
+            if (stopped()) {
+                return plan;
+            }
             if (lines.has_value()) {
                 AddLines(builder, *lines);
             } else {
@@ -604,7 +652,11 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
 
     const std::vector<EraColours> eraColours =
         style == PlanStyle::ByEra ? EraColoursOfDistricts(layout) : std::vector<EraColours>{};
-    for (const Footprint& footprint : layout.mFootprints) {
+    for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
+        if (stopped(i)) {
+            return plan;
+        }
+        const Footprint& footprint = layout.mFootprints[i];
         Rgb8 colour = kBlackPlanBuilding;
         if (style == PlanStyle::Coloured) {
             colour = ColouredColourOf(layout, footprint);
@@ -615,13 +667,20 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
     }
 
     if (coloured) {
-        for (const Tree& tree : layout.mTrees) {
+        for (std::size_t i = 0; i < layout.mTrees.size(); ++i) {
+            if (stopped(i)) {
+                return plan;
+            }
+            const Tree& tree = layout.mTrees[i];
             builder.BeginShape(PlanLayer::Trees, ShapeKind::Stroke, kColoured.mTree,
                                2.0 * GuToMetres(tree.mCrownRadiusGu));
             builder.AddLine(std::span(&tree.mPlace, 1), false);
         }
     }
 
+    if (stopped()) {
+        return plan;
+    }
     plan.mArea = ExtentOf(layout, streetLand).Area();
     if (options.mScaleBar) {
         AddScaleBar(plan);
