@@ -4,6 +4,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <set>
@@ -12,18 +15,29 @@
 namespace CityGrammar::Bench {
 namespace {
 
+// The Settlement of kSettlements called `name`, or null without one.
+const BenchSettlement* Find(std::string_view name) {
+    const auto* const found = std::ranges::find(kSettlements, name, &BenchSettlement::mName);
+    return found == kSettlements.end() ? nullptr : found;
+}
+
 // The sum of the Main Buildings of the Settlement called `name`, or none without one.
 std::optional<std::int64_t> MainBuildingsOf(std::string_view name) {
-    for (const BenchSettlement& settlement : kSettlements) {
-        if (settlement.mName == name) {
-            std::int64_t sum = 0;
-            for (const BenchPhase& phase : settlement.mPhases) {
-                sum += phase.mMainBuildings;
-            }
-            return sum;
-        }
+    const BenchSettlement* const settlement = Find(name);
+    if (settlement == nullptr) {
+        return std::nullopt;
     }
-    return std::nullopt;
+    std::int64_t sum = 0;
+    for (const BenchPhase& phase : settlement->mPhases) {
+        sum += phase.mMainBuildings;
+    }
+    return sum;
+}
+
+// Whether two Phases ask for the same.
+bool SamePhase(const BenchPhase& first, const BenchPhase& second) {
+    return first.mEra == second.mEra && first.mMainBuildings == second.mMainBuildings &&
+           first.mDistrictKind == second.mDistrictKind && first.mRank == second.mRank;
 }
 
 TEST(BenchSettlements, NameEachOnceWithLowerCaseLettersDigitsAndUnderscores) {
@@ -96,12 +110,7 @@ TEST(BenchSettlements, KeepTheFirstFiveAsTheyWere) {
 
 TEST(BenchSettlements, GrowTheTownsFromTheFirstPhaseOfExample3) {
     for (const std::string_view name : {"town_1030", "town_5000", "town_10000"}) {
-        const BenchSettlement* found = nullptr;
-        for (const BenchSettlement& settlement : kSettlements) {
-            if (settlement.mName == name) {
-                found = &settlement;
-            }
-        }
+        const BenchSettlement* const found = Find(name);
         ASSERT_NE(found, nullptr) << name;
         ASSERT_GE(found->mPhases.size(), 2U) << name;
         const BenchPhase& first = found->mPhases.front();
@@ -115,6 +124,17 @@ TEST(BenchSettlements, GrowTheTownsFromTheFirstPhaseOfExample3) {
             EXPECT_EQ(later.mRank, std::nullopt) << name;
         }
     }
+}
+
+TEST(BenchSettlements, GrowTheLargestFromThePhasesOfTheNextLargest) {
+    const BenchSettlement* const town5000 = Find("town_5000");
+    const BenchSettlement* const town10000 = Find("town_10000");
+    ASSERT_NE(town5000, nullptr);
+    ASSERT_NE(town10000, nullptr);
+    ASSERT_EQ(town10000->mPhases.size(), town5000->mPhases.size() + 1);
+    EXPECT_TRUE(std::ranges::equal(town5000->mPhases,
+                                   town10000->mPhases.first(town5000->mPhases.size()), SamePhase));
+    EXPECT_EQ(town10000->mPhases.back().mMainBuildings, 5000);
 }
 
 } // namespace
