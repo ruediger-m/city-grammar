@@ -125,6 +125,8 @@ target_sources(
         src/Growth/RiverBank.hpp
         src/Growth/SeparateAreas.cpp
         src/Growth/SeparateAreas.hpp
+        src/Growth/StationPlace.cpp
+        src/Growth/StationPlace.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
         src/Growth/StreetsValues.cpp
