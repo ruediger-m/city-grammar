@@ -1,16 +1,16 @@
 #include "Basics/Assert.hpp"
-#include "Basics/Hash.hpp"
 #include "Basics/Logging.hpp"
 #include "Basics/NotEnoughMemory.hpp"
 #include "Basics/RunTasks.hpp"
 #include "Basics/Stop.hpp"
+#include "Basics/WordHash.hpp"
+#include "Export/HostMeshes.hpp"
 #include "Export/LevelOfGlbDetail.hpp"
 #include "Facades/Facade.hpp"
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
 #include "Objects/BuildingObjects.hpp"
 #include "Objects/PartsOfBuildings.hpp"
-#include "Rules/Colours.hpp"
 #include "Settlement/SettlementAccess.hpp"
 
 #include <CityGrammar/Buildings.hpp>
@@ -24,13 +24,11 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <optional>
 #include <span>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -40,56 +38,14 @@ namespace {
 
 using Detail::IsStopped;
 using Detail::StoppedError;
-
-// A hash that takes one word after the other, each mixed in as Hash mixes a coordinate. It only
-// compares two results on one system, so it needs no StreamId and draws no random value.
-class WordHash {
-public:
-    void Add(std::uint64_t word) noexcept {
-        mState = Detail::MixBits(mState ^ (word * Detail::kGoldenGamma));
-    }
-
-    void Add(double value) noexcept { Add(std::bit_cast<std::uint64_t>(value)); }
-
-    // Two words of 32 bits as one, so that a mesh takes half as many steps.
-    void Add(std::uint32_t low, std::uint32_t high) noexcept {
-        Add(static_cast<std::uint64_t>(low) | (static_cast<std::uint64_t>(high) << 32U));
-    }
-
-    void Add(float low, float high) noexcept {
-        Add(std::bit_cast<std::uint32_t>(low), std::bit_cast<std::uint32_t>(high));
-    }
-
-    [[nodiscard]] std::uint64_t Value() const noexcept { return mState; }
-
-private:
-    std::uint64_t mState = 0;
-};
+using Detail::WordHash;
 
 // The hash of every byte of `part` that DistrictBuildings::mChanged compares.
 std::uint64_t HashOfPart(const PartOfBuildings& part) noexcept {
     WordHash hash;
     hash.Add(part.mZero.mEast);
     hash.Add(part.mZero.mNorth);
-    hash.Add(static_cast<std::uint64_t>(part.mPoints.size()));
-    for (const MeshPoint& point : part.mPoints) {
-        hash.Add(point.mPosition[0], point.mPosition[1]);
-        hash.Add(point.mPosition[2], point.mNormal[0]);
-        hash.Add(point.mNormal[1], point.mNormal[2]);
-    }
-    hash.Add(static_cast<std::uint64_t>(part.mTriangles.size()));
-    for (const std::array<std::uint32_t, 3>& triangle : part.mTriangles) {
-        hash.Add(triangle[0], triangle[1]);
-        hash.Add(static_cast<std::uint64_t>(triangle[2]));
-    }
-    hash.Add(static_cast<std::uint64_t>(part.mColours.size()));
-    for (const ColourTriangles& colour : part.mColours) {
-        hash.Add(static_cast<std::uint64_t>(colour.mColour));
-        hash.Add(static_cast<std::uint64_t>(colour.mFirstPoint));
-        hash.Add(static_cast<std::uint64_t>(colour.mPointCount));
-        hash.Add(static_cast<std::uint64_t>(colour.mFirstTriangle));
-        hash.Add(static_cast<std::uint64_t>(colour.mTriangleCount));
-    }
+    Detail::AddMesh(hash, part.mPoints, part.mTriangles, part.mColours);
     hash.Add(static_cast<std::uint64_t>(part.mBuildings.size()));
     for (const BuildingTriangles& building : part.mBuildings) {
         hash.Add(static_cast<std::uint64_t>(building.mBuilding));
@@ -107,14 +63,7 @@ PartOfBuildings PublicPart(Detail::PartOfBuildings&& part) {
                   .mNorth = Detail::GuToMetres(part.mZero.mNorth)};
     made.mPoints = std::move(part.mMesh.mPoints);
     made.mTriangles = std::move(part.mMesh.mTriangles);
-    made.mColours.reserve(part.mMesh.mParts.size());
-    for (const Detail::FacadePart& colour : part.mMesh.mParts) {
-        made.mColours.push_back({.mColour = static_cast<std::uint32_t>(colour.mColour),
-                                 .mFirstPoint = colour.mFirstPoint,
-                                 .mPointCount = colour.mPointCount,
-                                 .mFirstTriangle = colour.mFirstTriangle,
-                                 .mTriangleCount = colour.mTriangleCount});
-    }
+    made.mColours = Detail::ColourRunsOf(part.mMesh.mParts);
     made.mBuildings.reserve(part.mRuns.size());
     for (const Detail::BuildingTriangles& run : part.mRuns) {
         made.mBuildings.push_back({.mBuilding = run.mBuilding,
@@ -124,15 +73,6 @@ PartOfBuildings PublicPart(Detail::PartOfBuildings&& part) {
     part.mRuns = {};
     part.mMesh.mParts = {};
     return made;
-}
-
-// Every colour of the library, in the order of Colours().
-std::vector<MeshColour> MeshColours() {
-    std::vector<MeshColour> colours;
-    for (const Detail::NamedColour& colour : Detail::Colours()) {
-        colours.push_back({.mName = std::string(colour.mName), .mRgb = colour.mRgb});
-    }
-    return colours;
 }
 
 // Makes the 3D buildings of a Settlement in their parts, one sub-step after the other.
@@ -169,7 +109,8 @@ public:
         }
 
         stopwatch = Detail::Stopwatch(timed);
-        BuildingsOfSettlement made{.mDetail = detail, .mDistricts = {}, .mColours = MeshColours()};
+        BuildingsOfSettlement made{
+            .mDetail = detail, .mDistricts = {}, .mColours = Detail::MeshColours()};
         made.mDistricts.resize(layout.mDistricts.size());
         for (Detail::PartOfBuildings& part : *parts) {
             CITY_GRAMMAR_ASSERT(part.mDistrict < made.mDistricts.size(), "its District exists");

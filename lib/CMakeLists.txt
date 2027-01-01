@@ -20,6 +20,7 @@ target_sources(
         src/Basics/RunTasks.hpp
         src/Basics/Stop.hpp
         src/Basics/ThreadPool.cpp
+        src/Basics/WordHash.hpp
         src/Blocks/BlockCorners.cpp
         src/Blocks/Blocks.cpp
         src/Blocks/Blocks.hpp
@@ -31,9 +32,12 @@ target_sources(
         src/Buildings/Triangulate.hpp
         src/Export/Glb.cpp
         src/Export/Glb.hpp
+        src/Export/HostMeshes.cpp
+        src/Export/HostMeshes.hpp
         src/Export/LevelOfGlbDetail.hpp
         src/Export/MakeBuildings.cpp
         src/Export/MakeGlb.cpp
+        src/Export/MakeGround.cpp
         src/Export/MakeMap.cpp
         src/Export/Map.cpp
         src/Export/Map.hpp
@@ -181,6 +185,8 @@ target_sources(
         src/Objects/LinesObjects.hpp
         src/Objects/PartsOfBuildings.cpp
         src/Objects/PartsOfBuildings.hpp
+        src/Objects/PartsOfGround.cpp
+        src/Objects/PartsOfGround.hpp
         src/Placement/Amenities.cpp
         src/Placement/Amenities.hpp
         src/Placement/AmenityLand.cpp
@@ -286,6 +292,7 @@ target_sources(
             include/CityGrammar/Colour.hpp
             include/CityGrammar/Executor.hpp
             include/CityGrammar/Export.hpp
+            include/CityGrammar/Ground.hpp
             include/CityGrammar/Log.hpp
             include/CityGrammar/Mesh.hpp
             include/CityGrammar/Plan.hpp

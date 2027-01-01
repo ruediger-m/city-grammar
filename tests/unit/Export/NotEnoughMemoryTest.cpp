@@ -1,9 +1,12 @@
+#include "Objects/GroundObjects.hpp"
+#include "Settlement/SettlementAccess.hpp"
 #include "fakes/FailingHeap.hpp"
 #include "unit/Settlement/HostSettlements.hpp"
 
 #include <CityGrammar/Buildings.hpp>
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Export.hpp>
+#include <CityGrammar/Ground.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/Settlement.hpp>
 
@@ -19,7 +22,7 @@
 #include <vector>
 
 // What a host gets when memory runs out while the 3D buildings are made: an error, and never the
-// end of its program (#325).
+// end of its program (#325). The same for the Parts of the ground and the trees (#362).
 
 using CityGrammar::BuildingsOfSettlement;
 using CityGrammar::BuildingTriangles;
@@ -27,7 +30,9 @@ using CityGrammar::DistrictBuildings;
 using CityGrammar::ErrorCode;
 using CityGrammar::Executor;
 using CityGrammar::GlbDetail;
+using CityGrammar::GroundOfSettlement;
 using CityGrammar::MakeBuildings;
+using CityGrammar::MakeGround;
 using CityGrammar::PartOfBuildings;
 using CityGrammar::Result;
 using CityGrammar::Settlement;
@@ -174,6 +179,54 @@ TEST(NotEnoughMemory, MakeGlbReturnsAnErrorWhileItMakesTheBuildings) {
         ASSERT_FALSE(made.has_value());
         EXPECT_EQ(made.error().mCode, ErrorCode::FileWriteFailed);
     }
+}
+
+// MakeGroundObjects, which makes the meshes that MakeGround cuts into parts, is noexcept: memory
+// that runs out there still ends the program, and the ticket (#362) leaves it as it is. So the
+// blocks that fail here are those that MakeGround asks for after it, counted on one thread, where
+// the order of the blocks is always the same.
+TEST(NotEnoughMemory, MakeGroundReturnsAnErrorWhereverMemoryRunsOutForThePartsAndTheTrees) {
+    const std::shared_ptr<const Settlement> settlement = HostSettlements::Make(80, "grown_town");
+    ASSERT_NE(settlement, nullptr);
+    const Result<GroundOfSettlement> last = MakeGround(*settlement, nullptr, nullptr);
+    ASSERT_TRUE(last.has_value());
+
+    FailAllocation(kNone);
+    {
+        const CityGrammar::Detail::GroundObjects objects = CityGrammar::Detail::MakeGroundObjects(
+            CityGrammar::Detail::SettlementAccess::LayoutOf(*settlement), nullptr, nullptr);
+    }
+    const std::size_t ofObjects = StopFailing();
+    FailAllocation(kNone);
+    {
+        const Result<GroundOfSettlement> counted =
+            MakeGround(*settlement, nullptr, nullptr, &last.value());
+        ASSERT_TRUE(counted.has_value());
+    }
+    const std::size_t count = StopFailing();
+    ASSERT_GT(ofObjects, 100U);
+    ASSERT_GT(count, ofObjects + 20);
+
+    std::size_t checked = 0;
+    for (const std::size_t after : Failing(count - ofObjects, 20, 10)) {
+        const std::size_t number = ofObjects + after;
+        SCOPED_TRACE(number);
+        FailAllocation(number);
+        const Result<GroundOfSettlement> made =
+            MakeGround(*settlement, nullptr, nullptr, &last.value());
+        ASSERT_GT(StopFailing(), number);
+        ASSERT_FALSE(made.has_value());
+        EXPECT_EQ(made.error().mCode, ErrorCode::FileWriteFailed);
+        EXPECT_TRUE(made.error().mMessage.starts_with("There was not enough memory"));
+        ++checked;
+    }
+    EXPECT_GE(checked, 20U);
+
+    // With enough memory again, it makes them as before.
+    const Result<GroundOfSettlement> again =
+        MakeGround(*settlement, nullptr, nullptr, &last.value());
+    ASSERT_TRUE(again.has_value());
+    EXPECT_FALSE(again->mGround.mChanged || again->mWalls.mChanged || again->mTrees.mChanged);
 }
 
 } // namespace

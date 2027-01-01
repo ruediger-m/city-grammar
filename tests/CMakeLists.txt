@@ -48,10 +48,12 @@ add_executable(
     unit/Export/GlbChecks.hpp
     unit/Export/GlbChecksTest.cpp
     unit/Export/GlbTest.cpp
+    unit/Export/GroundHeaderTest.cpp
     unit/Export/Json.hpp
     unit/Export/ExampleMaps.hpp
     unit/Export/JsonTest.cpp
     unit/Export/MakeBuildingsTest.cpp
+    unit/Export/MakeGroundTest.cpp
     unit/Export/MakeMapTest.cpp
     unit/Export/MapTest.cpp
     unit/Export/SettlementGlbTest.cpp
@@ -142,6 +144,7 @@ add_executable(
     unit/Objects/ObjectChecksTest.cpp
     unit/Objects/PartChecks.hpp
     unit/Objects/PartsOfBuildingsTest.cpp
+    unit/Objects/PartsOfGroundTest.cpp
     unit/Objects/SettlementPartsTest.cpp
     unit/Objects/WholeDistricts.hpp
     unit/OriginValuesTest.cpp
@@ -288,6 +291,7 @@ string(
     EncodeSvg.StopsSoonFromAnotherThread
     MakeBuildings.StopsSoonWhenATaskSetsTheFlagAndLeavesTheLastResultUsable
     MakeGlb.StopsSoonWhenATaskSetsTheFlag
+    MakeGround.StopsSoonFromAnotherThreadInASettlementOf2000MainBuildings
     MakeMap.StopsSoonFromAnotherThread
     MakePlan.StopsSoonFromAnotherThreadWithTheShapesItHasSoFar
     MakeSettlement.StopsInEveryStepSoonAfterTheFlagIsSet
