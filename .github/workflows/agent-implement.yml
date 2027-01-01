@@ -112,9 +112,9 @@ jobs:
     # Every other label on every other issue stops here, for free.
     if: github.event.label.name == 'agent:implement'
     runs-on: ubuntu-26.04
-    # AGENT_MINUTES, up to 25 for setting up, and the rest for the steps after the agent. GitHub
+    # AGENT_MINUTES, up to 45 for setting up, and the rest for the steps after the agent. GitHub
     # allows 360 at most.
-    timeout-minutes: 300
+    timeout-minutes: 320
 
     env:
       # How long the agent may work. Every commit takes 10 to 15 of them, as its hook runs every
@@ -154,7 +154,7 @@ jobs:
       - name: Set up the machine
         # Node for the factory's scripts, Claude Code, the C++ libraries, and one build with
         # every check, so the agent starts from a tree that passes.
-        timeout-minutes: 25
+        timeout-minutes: 45
         uses: ./.github/actions/factory-setup
 
       - name: Open the branch

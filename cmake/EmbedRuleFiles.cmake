@@ -8,17 +8,13 @@
 # `era = "..."`, which ReadRuleFile then also reads. Its file name without the ending, such as
 # gruenderzeit, is how a host may name it too.
 
-if(NOT DEFINED OUTPUT)
-    message(FATAL_ERROR "EmbedRuleFiles.cmake needs OUTPUT, the C++ file to write")
-endif()
-
 include("${CMAKE_CURRENT_LIST_DIR}/EmbedBytes.cmake")
+embed_arguments("EmbedRuleFiles.cmake" files)
 
 set(arrays "")
 set(entries "")
 set(index 0)
-string(REPLACE "|" ";" FILES "${FILES}")
-foreach(file IN LISTS FILES)
+foreach(file IN LISTS files)
     file_char_array("kText${index}" "${file}" textArray)
     file(READ "${file}" text)
     if(NOT text MATCHES "(^|\n)era = \"([^\"\n]*)\"")

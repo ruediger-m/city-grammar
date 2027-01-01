@@ -1,12 +1,15 @@
 #include "Basics/Assert.hpp"
 #include "Basics/Logging.hpp"
 #include "Basics/RunTasks.hpp"
+#include "Basics/Stop.hpp"
 #include "Plan/Raster.hpp"
 
 #include <CityGrammar/Log.hpp>
 #include <CityGrammar/Plan.hpp>
+#include <CityGrammar/Progress.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -61,23 +64,44 @@ PlanGrid PlanGridOf(const PlanArea& area, std::int32_t sizePx) noexcept {
     };
 }
 
-PlanImage RasterisePlan(const Plan& plan, std::int32_t sizePx, Executor* executor,
-                        LogSink* logSink) noexcept {
+PlanImage RasterisePlan(const Plan& plan, std::int32_t sizePx, Executor* executor, LogSink* logSink,
+                        ProgressRef progress, const std::atomic<bool>* stop) noexcept {
     CITY_GRAMMAR_ASSERT(RunsLieInLists(plan), "every run of a Plan lies within its list");
+    if (Detail::IsStopped(stop)) {
+        return PlanImage{};
+    }
+    progress({.mStep = Step::Plan, .mShare = 0.0});
     const Detail::Stopwatch time(Detail::Wants(logSink, LogLevel::Info));
     const PlanGrid grid = PlanGridOf(plan.mArea, sizePx);
 
-    PlanImage image{
-        .mWidth = grid.mWidth,
-        .mHeight = grid.mHeight,
-        .mPixels = std::vector<Rgba8>(static_cast<std::size_t>(grid.mWidth) *
-                                      static_cast<std::size_t>(grid.mHeight)),
-    };
+    PlanImage image{.mWidth = grid.mWidth, .mHeight = grid.mHeight, .mPixels = {}};
+    // The room for every pixel at once, but its pixels set to 0 a band's worth at a time, with a
+    // look at the flag in between: in the largest picture that takes a few hundred milliseconds.
+    const std::size_t pixelCount =
+        static_cast<std::size_t>(grid.mWidth) * static_cast<std::size_t>(grid.mHeight);
+    const std::size_t bandPixels =
+        static_cast<std::size_t>(grid.mWidth) * static_cast<std::size_t>(Detail::kRowsPerBand);
+    image.mPixels.reserve(pixelCount);
+    while (image.mPixels.size() < pixelCount) {
+        if (Detail::IsStopped(stop)) {
+            return PlanImage{};
+        }
+        image.mPixels.resize(std::min(pixelCount, image.mPixels.size() + bandPixels));
+    }
+    if (Detail::IsStopped(stop)) {
+        return PlanImage{};
+    }
     const Detail::Raster raster(plan, grid);
     // One task per band, so the task count comes from the picture alone, never from the number of
-    // threads. Each task draws its own rows, so nothing is combined.
-    Detail::RunTasks(executor, raster.BandCount(),
-                     [&raster, &image](std::size_t band) { raster.DrawBand(band, image); });
+    // threads. Each task draws its own rows, so nothing is combined. A band stops after the row it
+    // draws when the host stops the work, and one that begins later draws none.
+    Detail::RunTasks(executor, raster.BandCount(), [&raster, &image, stop](std::size_t band) {
+        raster.DrawBand(band, image, stop);
+    });
+    // A picture that was stopped is incomplete, so neither the log nor the host hears of it.
+    if (Detail::IsStopped(stop)) {
+        return image;
+    }
 
     // Logged after every task is done, on the calling thread.
     if (Detail::Wants(logSink, LogLevel::Info)) {
@@ -86,6 +110,7 @@ PlanImage RasterisePlan(const Plan& plan, std::int32_t sizePx, Executor* executo
                     image.mWidth, image.mHeight, grid.mPixelM, plan.mShapes.size(),
                     time.ElapsedMs());
     }
+    progress({.mStep = Step::Plan, .mShare = 1.0});
     return image;
 }
 

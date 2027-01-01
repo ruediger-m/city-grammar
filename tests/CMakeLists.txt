@@ -54,6 +54,7 @@ add_executable(
     unit/Export/MakeMapTest.cpp
     unit/Export/MapTest.cpp
     unit/Export/SettlementGlbTest.cpp
+    unit/Export/StopExportsTest.cpp
     unit/Export/XmlTree.hpp
     unit/Export/XmlTreeTest.cpp
     unit/FloatingPointTest.cpp
@@ -71,6 +72,7 @@ add_executable(
     unit/Ground/TreesTest.cpp
     unit/Growth/BesideOlderRoadsTest.cpp
     unit/Growth/CentreFormsTest.cpp
+    unit/Growth/CentreLandTest.cpp
     unit/Growth/CentreSquareTest.cpp
     unit/Growth/DirectionsTest.cpp
     unit/Growth/FillLandTest.cpp
@@ -117,12 +119,14 @@ add_executable(
     unit/Lots/StripsTest.cpp
     unit/Lots/VillageEdgeTest.cpp
     unit/Objects/AreaPiecesTest.cpp
+    unit/Objects/CornerLandLayouts.hpp
     unit/Objects/CutSheetTest.cpp
     unit/Objects/DistrictObjectsTest.cpp
     unit/Objects/GroundChecks.hpp
     unit/Objects/GroundChecksTest.cpp
     unit/Objects/GroundLayouts.hpp
     unit/Objects/GroundObjectsTest.cpp
+    unit/Objects/GroundOfCornerLandTest.cpp
     unit/Objects/GroundOfLayoutsTest.cpp
     unit/Objects/HandMadeObjectsTest.cpp
     unit/Objects/LinesChecks.hpp
@@ -184,6 +188,7 @@ add_executable(
     unit/Rules/NotationTest.cpp
     unit/Rules/RuleFileChecks.hpp
     unit/Rules/RuleFileGuideTest.cpp
+    unit/Rules/RuleFilePromptTest.cpp
     unit/Rules/RuleFileTest.cpp
     unit/Rules/SlidersTest.cpp
     unit/Rules/SuggestionTest.cpp
@@ -274,9 +279,13 @@ string(
     JOIN
     ":"
     timedTests
+    EncodeSvg.StopsSoonFromAnotherThread
     MakeGlb.StopsSoonWhenATaskSetsTheFlag
+    MakeMap.StopsSoonFromAnotherThread
+    MakePlan.StopsSoonFromAnotherThreadWithTheShapesItHasSoFar
     MakeSettlement.StopsInEveryStepSoonAfterTheFlagIsSet
     MakeSettlement.StopsSoonWhenTheFlagIsSetDuringATask
+    RasterisePlan.StopsSoonInTheWidestPicture
 )
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
@@ -450,7 +459,7 @@ add_executable(
     city-grammar-ground-of-layout-glb tools/GroundOfLayoutGlb.cpp tools/FacadeTools.hpp
         tools/LayoutTools.hpp unit/SpaceVectors.hpp unit/Objects/GroundLayouts.hpp
         unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp unit/Growth/LinesVillages.hpp
-        unit/Objects/LinesLayouts.hpp
+        unit/Objects/LinesLayouts.hpp unit/Objects/CornerLandLayouts.hpp
 )
 target_include_directories(city-grammar-ground-of-layout-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-ground-of-layout-glb PRIVATE city-grammar-internal)
@@ -532,6 +541,13 @@ add_executable(
 target_include_directories(city-grammar-what-is-here-speed PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-what-is-here-speed PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-what-is-here-speed)
+
+# Says how long each export of the Plan takes for the largest Settlement of one Phase, and how long
+# it takes at most from setting the flag `stop` until it returns. Not a test:
+# city-grammar-export-speed.
+add_executable(city-grammar-export-speed speed/ExportSpeed.cpp)
+target_link_libraries(city-grammar-export-speed PRIVATE city-grammar)
+city_grammar_compiler_settings(city-grammar-export-speed)
 
 # Writes the buildings of the tests of eaves, plinths and floors that are set back into one GLB
 # file, whole, to look at by hand, and with `pictures` draws them from the front and the side as PNG

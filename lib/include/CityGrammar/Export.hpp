@@ -1,6 +1,7 @@
 #pragma once
 
 #include <CityGrammar/Plan.hpp>
+#include <CityGrammar/Progress.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/Settlement.hpp>
 
@@ -135,9 +136,15 @@ struct MapOptions {
 /// that isn't valid UTF-8, with a sentence that says so, for a Settlement that doesn't fit on the
 /// paper even at 1 : 25,000, with a sentence that names the paper, and when the column beside the
 /// Plan can't hold everything even with the smallest text. Returns ErrorCode::FileWriteFailed when
-/// there isn't enough memory. Precondition: `settlement` was not moved from.
-[[nodiscard]] Result<std::vector<std::uint8_t>> MakeMap(const Settlement& settlement,
-                                                        const MapOptions& options,
-                                                        LogSink* logSink = nullptr) noexcept;
+/// there isn't enough memory.
+///
+/// `progress` hears, on the calling thread, first the step Step::Plan, while it draws the Plan,
+/// then Step::Encoding, while it writes the file, each with the share 0 when it starts and 1 when
+/// it ends. When the host sets the flag `stop`, from any thread, it returns ErrorCode::Stopped and
+/// nothing else. Without `stop`, or with a flag that is never set, the bytes are the same as
+/// without it. Precondition: `settlement` was not moved from.
+[[nodiscard]] Result<std::vector<std::uint8_t>>
+MakeMap(const Settlement& settlement, const MapOptions& options, LogSink* logSink = nullptr,
+        ProgressRef progress = {}, const std::atomic<bool>* stop = nullptr) noexcept;
 
 } // namespace CityGrammar

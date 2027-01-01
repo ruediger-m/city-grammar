@@ -3,6 +3,7 @@
 #include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Plan.hpp>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -34,8 +35,10 @@ public:
     [[nodiscard]] std::size_t BandCount() const noexcept;
 
     /// Draws the rows of one band into `image`, which is the grid's size. Bands touch only their
-    /// own rows, so they can be drawn at once on different threads.
-    void DrawBand(std::size_t band, PlanImage& image) const;
+    /// own rows, so they can be drawn at once on different threads. When the host has set the flag
+    /// `stop`, it draws no further row, and leaves the rows it hasn't drawn as they were.
+    void DrawBand(std::size_t band, PlanImage& image,
+                  const std::atomic<bool>* stop = nullptr) const;
 
 private:
     // One colour of a sample, sRGB from 0 to 255 per channel, kept unrounded until the pixel.

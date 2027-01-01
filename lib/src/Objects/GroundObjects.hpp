@@ -101,16 +101,19 @@ struct GroundObjects {
 /// - at kFieldsUpM, `field`: the rectangle round all Districts and the land of all streets,
 ///   kFieldsBeyondM larger on each side;
 /// - at kDistrictsUpM, `land`: each District's outline;
-/// - at kStreetsUpM, `street`: StreetLand of all streets, each piece by itself;
+/// - at kStreetsUpM, `street`: the land of the streets, StreetLandOf, which has the Corner land in
+///   it, each piece by itself; it is there too when the Layout has Corner land but no streets;
 /// - at kBlocksUpM, each Block: `land` without an Amenity; `park` for a green, a park, a cemetery,
-///   a church or a rain basin, `path` for a playground, and `square` for any other;
+///   a church or a rain basin, `path` for a playground, and `square` for any other; and each small
+///   square of the Corner land, `square`, as the Plan draws it. A cut-off corner shows the street;
 /// - at kOpenLandUpM, each piece of open land: a green `park` on a Block or a Lot with an Amenity
 ///   and else `garden`, a garden `garden`, a courtyard `courtyard`, a playground `path` and a
 ///   square `square`; and the water, `water`;
 /// - at kFootpathsUpM, `path`: all footpaths, each widened by its half width with mitred joins
 ///   and flat ends, joined, each piece by itself.
 ///
-/// A Layout with a river or a railway has them as MakeLinesObjects makes them, within the fields.
+/// A Layout with a river or a railway has them as MakeLinesObjects makes them, within the fields,
+/// with the same land of the streets as the ground, Corner land included.
 /// Then nothing of the ground lies over the river's cut, and three more flat areas lie at
 /// kDistrictsUpM, which the Districts leave out: the Bank beside the cut, `park` for a green strip
 /// and `square` for a quay, and the railway's land, `land`.
@@ -121,10 +124,11 @@ struct GroundObjects {
 /// One task for each flat area, through RunTasks on `executor`, so the number of threads changes
 /// nothing. An area that MakeFlatAreaMesh can't mesh is left out, and once all are made one line
 /// in the log says how many those were; none when there were none. When Clipper2 fails, which on
-/// the grid is our bug, the streets, the footpaths, or the river and the railway are left out and
-/// an error says so. An empty Layout gives no ground, no walls and no trees. Preconditions: every
-/// point of the Layout lies within kFlatAreaReachGu of its Centre, east and north, with the fields;
-/// and it must not be called from inside a task of `executor`.
+/// the grid is our bug, the streets with the Corner land, the footpaths, or the river and the
+/// railway are left out and an error says so, the first with how many streets and pieces of Corner
+/// land it left out, as the Plan's does. An empty Layout gives no ground, no walls and no trees.
+/// Preconditions: every point of the Layout lies within kFlatAreaReachGu of its Centre, east and
+/// north, with the fields; and it must not be called from inside a task of `executor`.
 ///
 /// When the host sets the flag `stop`, from any thread, the tasks that haven't begun skip their
 /// work, and it returns soon with what it has made so far, which is incomplete, and logs nothing

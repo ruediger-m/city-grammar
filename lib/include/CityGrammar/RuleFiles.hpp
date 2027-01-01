@@ -24,6 +24,12 @@ struct BuiltInRuleFile {
 /// valid as long as the program runs.
 [[nodiscard]] std::span<const BuiltInRuleFile> BuiltInRuleFiles() noexcept;
 
+/// The prompt that has an AI agent write a Rule File, with the guide to Rule Files and the Rule
+/// File of the Pre-industrial Era in it: the text of docs/rule-file-prompt.md, built into the
+/// library, in UTF-8 and with LF line ends on every system. A host may offer it to copy. The text
+/// stays valid as long as the program runs.
+[[nodiscard]] std::string_view RuleFilePrompt() noexcept;
+
 /// What CheckRuleFile learns of a Rule File with which a Settlement can be made.
 struct CheckedRuleFile {
     /// The Era it builds, as its line `era = "..."` says, such as "Pre-industrial".

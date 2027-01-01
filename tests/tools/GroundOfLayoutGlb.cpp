@@ -6,19 +6,21 @@
 // made by MakeSettlement with the seed 1; `village_with_lines` or `big_city_with_lines`, the
 // village of 150 of LinesVillages with its river and its railway, its last Phase of the Rank
 // village or big city; `railway_over_river` or `embankment_over_river`, the empty District of
-// LinesLayouts where a railway crosses a river; or another District Kind of WholeDistricts, such as
-// `tenements` or `apartments`, as bent net 1 of BentNet, cut into Lots and placed.
+// LinesLayouts where a railway crosses a river; `corner_land` or `corner_land_beside_river`, the
+// pointed Block of CornerLandLayouts with its small square and cut-off corners; or another District
+// Kind of WholeDistricts, such as `tenements` or `apartments`, as bent net 1 of BentNet, cut into
+// Lots and placed.
 //
 //     out/build/linux/tests/city-grammar-ground-of-layout-glb ground.glb grown_town
 //
 // With `pictures` and a beginning of a path, it also draws it at an angle from above,
-// <beginning>-above.png, and from a street at the height of a person's eyes,
-// <beginning>-street.png. With a river or a railway it also draws, each from the height of a
-// person's eyes, the bridge of a street over the river nearest the Centre, <beginning>-bridge.png,
-// the Passage of the railway nearest it, <beginning>-passage.png, and the first bridge of the
-// railway over the river, <beginning>-railway-bridge.png, as far as there are any. With `stats`, it
-// says how many triangles the ground, the walls, the river and the railway have, and how long they
-// take on 1 and on 8 threads, without the buildings.
+// <beginning>-above.png, from a street at the height of a person's eyes, <beginning>-street.png,
+// and its Plan, coloured, <beginning>-plan.png. With a river or a railway it also draws, each from
+// the height of a person's eyes, the bridge of a street over the river nearest the Centre,
+// <beginning>-bridge.png, the Passage of the railway nearest it, <beginning>-passage.png, and the
+// first bridge of the railway over the river, <beginning>-railway-bridge.png, as far as there are
+// any. With `stats`, it says how many triangles the ground, the walls, the river and the railway
+// have, and how long they take on 1 and on 8 threads, without the buildings.
 //
 //     out/build/linux/tests/city-grammar-ground-of-layout-glb ground.glb village pictures /tmp/v
 
@@ -31,11 +33,13 @@
 #include "Layout/Passages.hpp"
 #include "Objects/BuildingObjects.hpp"
 #include "Objects/GroundObjects.hpp"
+#include "Plan/DrawLayout.hpp"
 #include "Rules/RuleFile.hpp"
 #include "Settlement/SettlementAccess.hpp"
 #include "tools/FacadeTools.hpp"
 #include "tools/LayoutTools.hpp"
 #include "unit/Growth/LinesVillages.hpp"
+#include "unit/Objects/CornerLandLayouts.hpp"
 #include "unit/Objects/GroundLayouts.hpp"
 #include "unit/Objects/LinesLayouts.hpp"
 #include "unit/Objects/WholeDistricts.hpp"
@@ -88,8 +92,9 @@ constexpr double kCrossedWaterM = 40.0;
 constexpr double kMarginM = 30.0;
 constexpr double kMarginWithLinesM = 170.0;
 
-// The Layout with a river and a railway called `name`, or none when none is.
-std::optional<Layout> LayoutWithLinesCalled(std::string_view name) {
+// The Layout made by hand called `name`, with a river and a railway or with Corner land, or none
+// when none is.
+std::optional<Layout> LayoutMadeByHandCalled(std::string_view name) {
     if (name == "village_with_lines") {
         return LinesVillages::VillageWithLines(LinesLayouts::kVillage);
     }
@@ -102,13 +107,19 @@ std::optional<Layout> LayoutWithLinesCalled(std::string_view name) {
     if (name == "embankment_over_river") {
         return LinesLayouts::RailwayOverRiver(LinesLayouts::kBigCity, kCrossedWaterM);
     }
+    if (name == "corner_land") {
+        return CornerLandLayouts::Pointed();
+    }
+    if (name == "corner_land_beside_river") {
+        return CornerLandLayouts::PointedBesideRiver();
+    }
     return std::nullopt;
 }
 
-// The Layout called `name`: one of the four Settlements, one with a river and a railway, or a net
-// of a District Kind.
+// The Layout called `name`: one of the four Settlements, one made by hand with a river and a
+// railway or with Corner land, or a net of a District Kind.
 LayoutToShow LayoutCalled(std::string_view name, CityGrammar::Executor* executor) {
-    if (std::optional<Layout> layout = LayoutWithLinesCalled(name)) {
+    if (std::optional<Layout> layout = LayoutMadeByHandCalled(name)) {
         std::optional<CityGrammar::Detail::RuleFile> file =
             WholeDistricts::ShippedFile(GroundLayouts::kEra);
         if (!file.has_value()) {
@@ -405,6 +416,10 @@ int Run(const std::vector<std::string>& arguments) {
                 LayoutTools::StreetPicture(SeenFrom(
                     LayoutTools::FromStreet(layout, objects.mZero, middle), objects, buildings)),
                 beginning + "-street.png");
+            FacadeTools::WritePng(
+                CityGrammar::RasterisePlan(CityGrammar::Detail::DrawLayout(layout),
+                                           LayoutTools::kPicturePx),
+                beginning + "-plan.png");
             for (const LinesPicture& picture : LinesPicturesOf(layout, objects.mZero)) {
                 std::string path = beginning;
                 path += '-';

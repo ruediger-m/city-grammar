@@ -12,6 +12,7 @@ target_sources(
         src/Basics/Logging.hpp
         src/Basics/LogLine.cpp
         src/Basics/LogLine.hpp
+        src/Basics/Progress.cpp
         src/Basics/Result.cpp
         src/Basics/RunTasks.cpp
         src/Basics/RunTasks.hpp
@@ -275,6 +276,7 @@ target_sources(
             include/CityGrammar/Log.hpp
             include/CityGrammar/Plan.hpp
             include/CityGrammar/Presets.hpp
+            include/CityGrammar/Progress.hpp
             include/CityGrammar/Result.hpp
             include/CityGrammar/RuleFiles.hpp
             include/CityGrammar/Settlement.hpp
@@ -315,6 +317,14 @@ city_grammar_embed_files(
     "${PROJECT_SOURCE_DIR}/presets/*.citygrammar" "${PROJECT_SOURCE_DIR}/cmake/EmbedPresets.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/generated/Presets.cpp"
     "Building the Presets of presets/ into the library"
+)
+# The prompt that has an AI agent write a Rule File, for RuleFilePrompt(). The pattern is the one
+# file, so a missing one leaves the list empty, and the script fails.
+city_grammar_embed_files(
+    "${PROJECT_SOURCE_DIR}/docs/rule-file-prompt.md"
+    "${PROJECT_SOURCE_DIR}/cmake/EmbedRuleFilePrompt.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/RuleFilePrompt.cpp"
+    "Building docs/rule-file-prompt.md into the library"
 )
 
 # Private headers are included as "Topic/Header.hpp".
