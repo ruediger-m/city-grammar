@@ -17,8 +17,8 @@ namespace {
 
 // The Settlement of kSettlements called `name`, or null without one.
 const BenchSettlement* Find(std::string_view name) {
-    const auto* const found = std::ranges::find(kSettlements, name, &BenchSettlement::mName);
-    return found == kSettlements.end() ? nullptr : found;
+    const auto found = std::ranges::find(kSettlements, name, &BenchSettlement::mName);
+    return found == kSettlements.end() ? nullptr : &*found;
 }
 
 // The sum of the Main Buildings of the Settlement called `name`, or none without one.
