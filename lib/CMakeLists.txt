@@ -183,6 +183,8 @@ target_sources(
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
         src/Placement/JoinLand.hpp
+        src/Placement/LotAmenities.cpp
+        src/Placement/LotAmenities.hpp
         src/Placement/LotPlace.cpp
         src/Placement/LotPlace.hpp
         src/Placement/PhaseAmenities.cpp

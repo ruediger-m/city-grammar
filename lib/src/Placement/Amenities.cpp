@@ -406,6 +406,10 @@ private:
 
 } // namespace
 
+std::int64_t PlacesInPhase(const Layout& layout, AmenityKind kind, std::uint32_t phase) {
+    return CountOf(layout, kind, phase, phase + 1).mPlaces;
+}
+
 bool FirstPhaseGrowsAsLater(const Layout& layout, std::span<const RuleFile> files) {
     const std::optional<std::uint32_t> district = FirstDistrictOf(layout, 0);
     if (!district.has_value()) {

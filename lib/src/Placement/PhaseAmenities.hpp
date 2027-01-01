@@ -7,6 +7,7 @@
 #include <CityGrammar/SettlementSettings.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <span>
 
 // The Amenities of a Phase after the first, and of a first Phase that grows as one: which Blocks of
@@ -114,6 +115,41 @@ struct PhaseBlock {
     std::uint32_t mNumber = 0;
 };
 
+/// The land that tells where the edges of a Block or a Lot lie, for the Amenities.
+struct AmenityReaches {
+    /// The land of the streets grown by kStreetReachGu (StreetReach).
+    Rings mAll = {};
+    /// The land of the Main Streets grown by kStreetReachGu.
+    Rings mMain = {};
+    /// All Districts together, shrunk by kOuterEdgeWithinM.
+    Rings mInner = {};
+};
+
+/// The land that tells where the edges of the Blocks and Lots of `layout` lie; std::nullopt when
+/// Clipper2 fails, which on the grid is our bug. Preconditions: the Layout's streets meet
+/// StreetLand's preconditions.
+[[nodiscard]] std::optional<AmenityReaches> ReachesOf(const Layout& layout);
+
+/// Whether the edge from `from` to `to` lies at a Main Street: its middle lies on
+/// AmenityReaches::mMain. Exact.
+[[nodiscard]] bool AtMainStreet(const AmenityReaches& reaches, const GridPoint& from,
+                                const GridPoint& to);
+
+/// Whether the edge from `from` to `to` lies at the outer edge: at no Main Street (AtMainStreet),
+/// and its middle not inside AmenityReaches::mInner. Exact.
+[[nodiscard]] bool AtOuterEdge(const AmenityReaches& reaches, const GridPoint& from,
+                               const GridPoint& to);
+
+/// How long the edges of an area are at a Main Street and at the outer edge, in metres.
+struct StreetSides {
+    double mMainSideM = 0.0;
+    double mOuterSideM = 0.0;
+};
+
+/// How long the edges of all rings of `area` are at a Main Street (AtMainStreet) and at the outer
+/// edge (AtOuterEdge), in metres, each edge by its length.
+[[nodiscard]] StreetSides SidesOf(std::span<const Ring> area, const AmenityReaches& reaches);
+
 /// The points by chance that `block` gets for the Amenity `kind` with the number `number` among
 /// those of its kind in the Phase, from 0 to kMostChancePoints: Hash(seed,
 /// StreamId::PhaseAmenities, block.mPhase, block.mNumber, kind, number, AmenityRoll::Points).
@@ -126,7 +162,8 @@ struct PhaseBlock {
 /// The Amenities go in this order: square, church, school, town hall, court, park, cemetery, market
 /// hall, kindergarten, each as many as are due. A line with `where` of `centre` or `field_side`,
 /// one with `width` and `outer_edge`, which a strip before the streets takes, and a playground, a
-/// rain basin or a kindergarten without `length`, which take Lots, are left out without a word.
+/// rain basin or a kindergarten without `length`, which take Lots once they are cut
+/// (AddLotAmenities in Placement/LotAmenities.hpp), are left out without a word.
 ///
 /// Which Block: the one with the fewest points among the Blocks of the Phase without an Amenity
 /// whose District Kind has a line of that name, the first of them when two have as many. Each Block

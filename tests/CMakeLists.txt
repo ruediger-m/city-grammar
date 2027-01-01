@@ -150,6 +150,8 @@ add_executable(
     unit/Placement/HandMadeDistricts.hpp
     unit/Placement/HandMadeLots.hpp
     unit/Placement/JoinLandTest.cpp
+    unit/Placement/LotAmenitiesPiecesTest.cpp
+    unit/Placement/LotAmenitiesTest.cpp
     unit/Placement/LotPlaceTest.cpp
     unit/Placement/PhaseAmenitiesPiecesTest.cpp
     unit/Placement/PhaseAmenitiesTest.cpp
