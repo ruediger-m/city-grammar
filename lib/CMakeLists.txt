@@ -285,6 +285,8 @@ target_sources(
         src/Rules/TomlLibrary.cpp
         src/Rules/Utf8.cpp
         src/Rules/Utf8.hpp
+        src/Settlement/GrowSurroundings.cpp
+        src/Settlement/GrowSurroundings.hpp
         src/Settlement/MakeSettlement.cpp
         src/Settlement/RuleFileTrial.cpp
         src/Settlement/Settlement.cpp
