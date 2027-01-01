@@ -1894,7 +1894,8 @@ private:
 
     // The land that each Lot of the Block keeps of its `pieces`, by its number, as AddLots says:
     // empty where nothing is left. std::nullopt when Clipper2 fails.
-    std::optional<std::vector<Rings>> AreasOf(const std::vector<Piece>& pieces) const {
+    [[nodiscard]] std::optional<std::vector<Rings>>
+    AreasOf(const std::vector<Piece>& pieces) const {
         // The land each piece keeps: its area without what pieces of other Lots, whose edges'
         // lines lie nearer, take of it.
         std::vector<Rings> landOfLot(mNumbered.size());
