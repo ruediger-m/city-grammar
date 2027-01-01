@@ -128,7 +128,7 @@ struct BuildingsOfSettlement {
 ///
 /// Returns ErrorCode::OutOfRange for a `detail` that isn't one of its values, and the first mistake
 /// in making a building from the Rule Files that the Settlement was made from, as MakeGlb does.
-/// Returns ErrorCode::FileWriteFailed, as MakeGlb does, when there isn't enough memory.
+/// Returns ErrorCode::NotEnoughMemory, as MakeGlb does, when there isn't enough memory.
 /// Preconditions: `settlement` was not moved from, `last` stays valid until it returns, and it
 /// isn't called from inside a task of `executor`.
 [[nodiscard]] Result<BuildingsOfSettlement>
@@ -143,7 +143,7 @@ MakeBuildings(const Settlement& settlement, GlbDetail detail, Executor* executor
                                                std::size_t triangle) noexcept;
 
 /// The triangles of building `building` in `part`, one run for each of its colours, in the order
-/// of the triangles; none when the part doesn't hold it. Returns ErrorCode::FileWriteFailed, as
+/// of the triangles; none when the part doesn't hold it. Returns ErrorCode::NotEnoughMemory, as
 /// MakeBuildings does, when there isn't enough memory for the list.
 [[nodiscard]] Result<std::vector<BuildingTriangles>>
 TrianglesOfBuilding(const PartOfBuildings& part, std::uint32_t building) noexcept;
