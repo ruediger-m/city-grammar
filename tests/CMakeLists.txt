@@ -96,6 +96,7 @@ add_executable(
     unit/Growth/SeparateAreasTest.cpp
     unit/Growth/StreetPieces.hpp
     unit/Growth/StreetNetTest.cpp
+    unit/Growth/WaysAtLinesTest.cpp
     unit/HashTest.cpp
     unit/Layout/EraNets.hpp
     unit/Layout/ExampleLayout.hpp

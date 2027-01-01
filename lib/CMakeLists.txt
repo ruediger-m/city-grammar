@@ -136,6 +136,8 @@ target_sources(
         src/Growth/StreetNet.hpp
         src/Growth/StreetsValues.cpp
         src/Growth/StreetsValues.hpp
+        src/Growth/WaysAtLines.cpp
+        src/Growth/WaysAtLines.hpp
         src/Layout/Bank.cpp
         src/Layout/Bank.hpp
         src/Layout/FootprintKinds.cpp
