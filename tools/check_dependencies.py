@@ -59,6 +59,7 @@ PUBLIC_HEADERS = {
     "Colour.hpp": "Basics",
     "Executor.hpp": "Basics",
     "Export.hpp": "Export",
+    "Ground.hpp": "Export",
     "Log.hpp": "Basics",
     "Mesh.hpp": "Basics",
     "Plan.hpp": "Plan",

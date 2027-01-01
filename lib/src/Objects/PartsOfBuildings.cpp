@@ -30,9 +30,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// The bytes of one triangle: three indices of 4 bytes.
-constexpr std::uint64_t kTriangleBytes = 3 * sizeof(std::uint32_t);
-
 // `value` divided by `divisor`, rounded down, so that each square holds its west and south line.
 // Precondition: `divisor` is above 0.
 std::int64_t FloorDivide(std::int64_t value, std::int64_t divisor) noexcept {
@@ -247,7 +244,7 @@ Result<std::vector<PartOfBuildings>> JoinObjects(const Layout& layout,
 std::uint64_t PartBytesOf(const FacadeMesh& mesh) noexcept {
     std::uint64_t bytes = 0;
     for (const FacadePart& part : mesh.mParts) {
-        bytes += (static_cast<std::uint64_t>(part.mPointCount) * sizeof(MeshPoint)) +
+        bytes += (static_cast<std::uint64_t>(part.mPointCount) * kPointBytes) +
                  (static_cast<std::uint64_t>(part.mTriangleCount) * kTriangleBytes);
     }
     return bytes;
