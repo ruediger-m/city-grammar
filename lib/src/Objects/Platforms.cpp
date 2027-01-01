@@ -171,7 +171,7 @@ std::vector<MeshFace> PlatformFaces(std::span<const GridPoint> centreLine, const
     kept.reserve(sheet.mTriangles.size());
     for (const SheetTriangle& triangle : sheet.mTriangles) {
         kept.push_back((land.mWithin.empty() || LiesIn(sheet, triangle, land.mWithin, zero)) &&
-                       !(!land.mWithout.empty() && LiesIn(sheet, triangle, land.mWithout, zero)));
+                       (land.mWithout.empty() || !LiesIn(sheet, triangle, land.mWithout, zero)));
     }
     std::vector<MeshFace> faces;
     AddSheetTriangles(faces, sheet, kept);

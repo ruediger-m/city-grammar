@@ -142,7 +142,7 @@ struct Given {
     std::span<const Ring> mFields;
     LinesColours mColours;
     // The middle of the station's place, or nothing without a station.
-    const GridPoint* mStation = nullptr;
+    const GridPoint* mStationMiddle = nullptr;
 };
 
 // The land of the lines, worked out before their faces: rings as Boolean and PiecesOf give them.
@@ -296,9 +296,9 @@ void AddRailwayLand(const Layout& layout, const Railway& railway, const Given& g
         Rings band = combine.Checked(WidenPaths(std::span(&railway.mCentreLine, 1),
                                                 MetresToGu(kEmbankmentTopWideM / 2.0),
                                                 OffsetJoin::Mitre, PathCap::Butt));
-        if (given.mStation != nullptr) {
+        if (given.mStationMiddle != nullptr) {
             // The piers of the wider top along the platforms.
-            const Path stretch = PlatformStretch(railway.mCentreLine, *given.mStation);
+            const Path stretch = PlatformStretch(railway.mCentreLine, *given.mStationMiddle);
             band = combine.Region(BooleanOperation::Union, band,
                                   combine.Checked(WidenPaths(std::span(&stretch, 1),
                                                              MetresToGu(kTopAtPlatformsWideM / 2.0),
@@ -313,7 +313,7 @@ void AddRailwayLand(const Layout& layout, const Railway& railway, const Given& g
     land.mBed = combine.Pieces(BooleanOperation::Difference, open, land.mCut);
     land.mRailwayBridges = combine.Pieces(BooleanOperation::Intersection, open, land.mCut);
     land.mRailwayPiers = PiersOf(land.mPierStrips, open, {}, combine);
-    if (given.mStation != nullptr) {
+    if (given.mStationMiddle != nullptr) {
         land.mBesidePlatforms =
             combine.Region(BooleanOperation::Union, given.mStreetLand, land.mCut);
     }
@@ -362,7 +362,7 @@ Part SlopesAlong(const Ring& water, const Path& edge, const LinesLand& land, con
 // The embankment with the bridges over its gaps.
 Part Embankment(const Railway& railway, const LinesLand& land, const Given& given) {
     // Wider along the platforms of a station, where its bottom stays as wide, so no land changes.
-    const EmbankmentTop top = EmbankmentTopOf(railway.mCentreLine, given.mStation);
+    const EmbankmentTop top = EmbankmentTopOf(railway.mCentreLine, given.mStationMiddle);
     const double bottomM = kEmbankmentWidthM / 2.0;
     const std::array<StripLine, 4> lines{
         StripLine{.mPoints = LineBeside(top.mLine, LineEnds::Open, -bottomM), .mUpM = 0.0},
@@ -532,11 +532,11 @@ void AddRailwaySteps(const Railway& railway, const LinesLand& land, const Given&
                              }});
         }
     }
-    if (given.mStation != nullptr) {
+    if (given.mStationMiddle != nullptr) {
         steps.push_back({.mLine = LineKind::Railway, .mMake = [&, baseM] {
                              return Part{
                                  .mFaces = PlatformFaces(
-                                     railway.mCentreLine, *given.mStation, baseM, given.mZero,
+                                     railway.mCentreLine, *given.mStationMiddle, baseM, given.mZero,
                                      {.mWithin = given.mFields, .mWithout = land.mBesidePlatforms}),
                                  .mLeftOut = 0};
                          }});
@@ -557,9 +557,9 @@ std::optional<LinesObjects> MakeLinesObjects(const Layout& layout, std::span<con
                       .mStreetLand = streetLand,
                       .mFields = std::span(&fields, 1),
                       .mColours = {},
-                      .mStation = layout.mStation.has_value() && layout.mRailway.has_value()
-                                      ? &layout.mStation->mMiddle
-                                      : nullptr};
+                      .mStationMiddle = layout.mStation.has_value() && layout.mRailway.has_value()
+                                            ? &layout.mStation->mMiddle
+                                            : nullptr};
     LinesLand land;
     Combiner combine;
     std::vector<Step> steps;
