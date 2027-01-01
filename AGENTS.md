@@ -1,4 +1,4 @@
-City Grammar generates Settlements from rules that differ by Era. The library makes a Settlement of several Phases and draws its Plan: it starts with a Pre-industrial Phase, a village or an old town centre, or with a first Phase of the Gründerzeit round a square at the Centre, and later Phases of the Gründerzeit, or of the village edge, grow round it. The command-line tool offers that with `city-grammar generate`, with a `--phase` for each Phase; the app doesn't yet.
+City Grammar generates Settlements from rules that differ by Era. The library makes a Settlement of several Phases and draws its Plan: it starts with a Pre-industrial Phase, a village or an old town centre, or with a first Phase of the Gründerzeit or the Contemporary Era, round a square at the Centre or, for the village edge, along one Main Street through it, and later Phases of the Gründerzeit, or of the village edge, grow round it. The command-line tool offers that with `city-grammar generate`, with a `--phase` for each Phase; the app doesn't yet.
 
 ## Before you work
 
