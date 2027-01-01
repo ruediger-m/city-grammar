@@ -73,8 +73,8 @@ struct PhaseKind {
     double mLandShare = 0.0;
     PieceTechnique mTechnique = GridValues{};
     double mMainStreetM = 0.0;
-    // Whether the short sides of its Blocks get no Lots (ShortSidesGetNoLots).
-    bool mNoShortSideLots = false;
+    // Whether the short sides of its Blocks get no Lots.
+    bool mShortSidesGetNoLots = false;
     // Main Buildings for each square metre of District.
     double mMainBuildingsPerSquareM = 0.0;
 };
@@ -156,7 +156,7 @@ Result<PieceTechnique> ReadTechnique(const DistrictKind& kind, ValueReader& read
 
 // Main Buildings for each square metre of District of `kind`, as GrowLaterPhase says.
 double MainBuildingsPerSquareMOf(const PieceTechnique& technique, const MainBuildingsFit& fit,
-                                 bool noShortSideLots) {
+                                 bool shortSidesGetNoLots) {
     double lengthM = 0.0;
     double depthM = 0.0;
     if (const auto* grid = std::get_if<GridValues>(&technique)) {
@@ -172,7 +172,7 @@ double MainBuildingsPerSquareMOf(const PieceTechnique& technique, const MainBuil
     const double streetM = StreetWidthM(technique);
     const double withStreetsSquareM = (lengthM + streetM) * (depthM + streetM);
     if (fit.mPer == MainBuildingsPer::HundredMetresOfStreetFront) {
-        const double frontM = 2.0 * (noShortSideLots ? lengthM : lengthM + depthM);
+        const double frontM = 2.0 * (shortSidesGetNoLots ? lengthM : lengthM + depthM);
         return fit.mCount.mValue / 100.0 * frontM / withStreetsSquareM;
     }
     return fit.mCount.mValue / 10000.0 * (lengthM * depthM) / withStreetsSquareM;
@@ -211,9 +211,9 @@ Result<std::vector<PhaseKind>> ReadKinds(const ResolvedPhase& phase, const RuleF
                        .mShare = phase.mShares[index],
                        .mTechnique = std::move(technique).value(),
                        .mMainStreetM = mainStreetM.value(),
-                       .mNoShortSideLots = ShortSidesGetNoLots(kind)};
+                       .mShortSidesGetNoLots = ShortSidesGetNoLots(kind)};
         read.mMainBuildingsPerSquareM = MainBuildingsPerSquareMOf(
-            read.mTechnique, *kind.mMainBuildingsFit, read.mNoShortSideLots);
+            read.mTechnique, *kind.mMainBuildingsFit, read.mShortSidesGetNoLots);
         kinds.push_back(read);
     }
     return kinds;
