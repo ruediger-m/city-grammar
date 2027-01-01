@@ -610,6 +610,45 @@ TEST(KeptPhases, TheHostHearsTheStepsOfThePhasesMadeAndTheLogSaysHowManyWereKept
     EXPECT_EQ(WarningsOf(made), WarningsOf(scratch));
 }
 
+// A log that stops the work when it hears how many Phases were kept, after the Rule Files were read
+// and the Phases resolved.
+class StopWhenKept : public CityGrammar::LogSink {
+public:
+    explicit StopWhenKept(std::atomic<bool>& stop) noexcept : mStop(stop) {}
+
+    [[nodiscard]] LogLevel HighestLevel() const noexcept override { return LogLevel::Info; }
+
+    void Write(const CityGrammar::LogRecord& record) noexcept override {
+        if (record.mMessage.starts_with("Kept ")) {
+            mStop = true;
+        }
+    }
+
+private:
+    std::atomic<bool>& mStop;
+};
+
+TEST(KeptPhases, StoppingWhenEveryPhaseIsKeptStopsTheWork) {
+    ThreadPool pool(8);
+    const Texts texts = ShippedTexts();
+    const SettlementSettings settings = SettingsOf(Towns().front());
+    const Made last = MakeWith(settings, texts, nullptr, pool);
+    ASSERT_TRUE(last.mSettlement.has_value());
+    std::atomic<bool> stop = false;
+    StopWhenKept sink(stop);
+    std::size_t heard = 0;
+    const auto progress = [&](const Progress&) {
+        ++heard;
+    };
+    const std::vector<std::string_view> views = ViewsOf(texts);
+    const Result<Settlement> made =
+        MakeSettlement(settings, views, &pool, &sink, progress, &stop, &*last.mSettlement);
+    ASSERT_TRUE(stop);
+    ASSERT_FALSE(made.has_value());
+    EXPECT_EQ(made.error().mCode, ErrorCode::Stopped);
+    EXPECT_EQ(heard, 0U);
+}
+
 // The warnings about Amenities that found no room come for the kept Phases too: a grown_town whose
 // town hall is too large for its market square, with an edit of its last Phase.
 TEST(KeptPhases, TheWarningsAboutAmenitiesComeForKeptPhasesToo) {

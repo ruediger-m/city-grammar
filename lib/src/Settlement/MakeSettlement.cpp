@@ -135,6 +135,11 @@ public:
                 "Kept {} of the {} Phases of the last Settlement.", taken.mKept,
                 Detail::SettlementAccess::LayoutOf(*last).mPhases.size());
         }
+        // Without a Phase to make, no step would see that the host stopped the work while the Rule
+        // Files were read.
+        if (Detail::IsStopped(mStop)) {
+            return Unexpected(Detail::StoppedError());
+        }
         for (std::size_t p = taken.mKept; p < phases.value().size(); ++p) {
             const Detail::ResolvedPhase& phase = phases.value()[p];
             const Detail::Stopwatch ofPhase(Detail::Wants(mLogSink, LogLevel::Info));
