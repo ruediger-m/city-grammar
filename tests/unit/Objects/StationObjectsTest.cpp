@@ -89,8 +89,8 @@ Made MadeOf(std::optional<Made> made) {
     return std::move(made).value_or(Made{});
 }
 
-// The Layout of `one` with its station, and with a street and a river across the railway under
-// its platforms when `crossed` says so.
+// The Layout of `one` with its station, and with a street across the railway under its platforms
+// when `street` says so, and a river when `river` does.
 Layout LayoutOf(const Case& one, bool street = false, bool river = false) {
     Layout layout = MadeOf(StationLayouts::WithStation(one)).mLayout;
     if (street) {
@@ -523,7 +523,8 @@ TEST(StationObjects, GivesTheSameOnOneAndOnManyThreadsAndInAnyOrder) {
 TEST(StationObjects, EveryLayoutWithoutAStationGivesTheSameMeshesAsBefore) {
     // Pinned before the station came into 3D (#384), on Linux: the ground, the river, the railway
     // and the walls of each Layout of StationLayouts without its station, alone and with a street
-    // and a river across the railway, bit for bit.
+    // and a river across the railway, bit for bit. Debug and Release, and Windows, must give the
+    // same, as they do for the pinned ground of LinesObjectsTest.
     std::uint64_t hash = 0xcbf29ce484222325U;
     for (const Case& one : AllCases()) {
         for (const bool crossed : {false, true}) {
