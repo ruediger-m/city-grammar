@@ -44,12 +44,17 @@ std::vector<std::string_view> RuleFileTexts() {
 }
 
 SettlementSettings SettingsOf(const BenchSettlement& settlement, std::uint64_t seed) {
-    return SettlementSettings{
-        .mSeed = seed,
-        .mPhases = {PhaseSettings{.mEra = std::string(kEra),
-                                  .mMainBuildings = settlement.mMainBuildings,
-                                  .mDistrictKind = std::string(settlement.mDistrictKind)}},
-    };
+    SettlementSettings settings{.mSeed = seed};
+    for (const BenchPhase& phase : settlement.mPhases) {
+        settings.mPhases.push_back(PhaseSettings{
+            .mEra = std::string(phase.mEra),
+            .mMainBuildings = phase.mMainBuildings,
+            .mDistrictKind = phase.mDistrictKind.empty()
+                                 ? std::nullopt
+                                 : std::optional<std::string>(std::string(phase.mDistrictKind)),
+            .mRank = phase.mRank});
+    }
+    return settings;
 }
 
 Result<Settlement> Make(const BenchSettlement& settlement, std::uint64_t seed, Executor* executor,
@@ -240,13 +245,46 @@ void RegisterExport(std::string_view what, const BenchSettlement& settlement,
 
 } // namespace
 
-void RegisterMeasurements(Executor& allThreads) {
+bool TakeLargeOption(int& argc, char** argv) noexcept {
+    if (argc < 1) {
+        return false;
+    }
+    bool large = false;
+    int kept = 1;
+    for (int index = 1; index < argc; ++index) {
+        if (std::string_view(argv[index]) == kLargeOption) {
+            large = true;
+        } else {
+            argv[kept] = argv[index];
+            ++kept;
+        }
+    }
+    argc = kept;
+    argv[argc] = nullptr;
+    return large;
+}
+
+std::string LeftOutNote() {
+    std::string names;
+    for (const BenchSettlement& settlement : kSettlements) {
+        if (settlement.mLarge) {
+            names += (names.empty() ? "" : ", ") + std::string(settlement.mName);
+        }
+    }
+    return "Leaves out the large Settlements " + names + ", which can take minutes: add " +
+           std::string(kLargeOption) + " to measure them.";
+}
+
+void RegisterMeasurements(Executor& allThreads, bool large) {
     const std::array bothThreads = {Threads{.mName = "one_thread", .mExecutor = nullptr},
                                     Threads{.mName = "all_threads", .mExecutor = &allThreads}};
     const std::span<const Threads> oneThread(bothThreads.data(), 1);
     const auto made = std::make_shared<MadeSettlements>(allThreads);
 
     for (const BenchSettlement& settlement : kSettlements) {
+        if (settlement.mLarge && !large) {
+            continue;
+        }
         RegisterOnEach("settlement", settlement, bothThreads,
                        [&settlement](benchmark::State& state, Executor* executor,
                                      std::optional<FirstRun>& first) {

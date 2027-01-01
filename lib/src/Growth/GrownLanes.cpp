@@ -109,19 +109,6 @@ PointM Minus(const PointM& a, const PointM& b) {
     return {.mEastM = a.mEastM - b.mEastM, .mNorthM = a.mNorthM - b.mNorthM};
 }
 
-PointM Mix(const PointM& a, const PointM& b, double share) {
-    return {.mEastM = a.mEastM + ((b.mEastM - a.mEastM) * share),
-            .mNorthM = a.mNorthM + ((b.mNorthM - a.mNorthM) * share)};
-}
-
-double LengthM(std::span<const PointM> points) {
-    double lengthM = 0.0;
-    for (std::size_t i = 1; i < points.size(); ++i) {
-        lengthM += DistanceBetweenM(points[i - 1], points[i]);
-    }
-    return lengthM;
-}
-
 // A point `alongM` along a line, its direction there, and the segment it lies on.
 struct PointAlong {
     PointM mPoint = {};
