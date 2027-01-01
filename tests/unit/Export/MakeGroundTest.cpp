@@ -502,12 +502,17 @@ TEST(MakeGround, StopsWhenTheHostHearsOfTheStep) {
     }
 }
 
-// A thread that sets the flag `stop` `delay` after it starts, and keeps when it did.
+// A thread that sets the flag `stop` `delay` after it starts, and keeps when it did. It watches the
+// clock and doesn't sleep: on Windows the shortest sleep takes about 15 ms, a large part of the
+// time that MakeGround takes, so flags would come after its end.
 class Stopper final {
 public:
     Stopper(std::atomic<bool>& stop, std::chrono::microseconds delay)
         : mThread([this, &stop, delay] {
-              std::this_thread::sleep_for(delay);
+              const Clock::time_point due = Clock::now() + delay;
+              while (Clock::now() < due) {
+                  std::this_thread::yield();
+              }
               mStoppedAt = Clock::now();
               stop.store(true);
           }) {}
@@ -549,10 +554,14 @@ TEST(MakeGround, StopsSoonFromAnotherThreadInASettlementOf2000MainBuildings) {
     ASSERT_GE(ExampleMaps::MainBuildingCount(SettlementAccess::LayoutOf(settlement)), 2000U);
     const GroundOfSettlement last = GroundOf(settlement, &Pool());
     const GroundOfSettlement copy = GroundOf(settlement, &Pool());
-    const Clock::time_point started = Clock::now();
-    ASSERT_TRUE(MakeGround(settlement, &Pool(), nullptr).has_value());
-    const auto whole =
-        std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - started);
+    // The shortest of three full runs: after a slow one, the last flags would come after the end.
+    std::chrono::microseconds whole = std::chrono::microseconds::max();
+    for (int run = 0; run < 3; ++run) {
+        const Clock::time_point started = Clock::now();
+        ASSERT_TRUE(MakeGround(settlement, &Pool(), nullptr).has_value());
+        whole = std::min(
+            whole, std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - started));
+    }
     std::size_t stopped = 0;
     // From its start to near its end, where it cuts and compares.
     for (std::int64_t tenth = 0; tenth < 10; ++tenth) {

@@ -188,7 +188,7 @@ TEST(NotEnoughMemory, MakeGlbReturnsAnErrorWhileItMakesTheBuildings) {
 }
 
 // MakeGroundObjects, which makes the meshes that MakeGround cuts into parts, is noexcept: memory
-// that runs out there still ends the program, and the ticket (#362) leaves it as it is. So the
+// that runs out there gives no error yet, as Ground.hpp says, and #377 changes that. So the
 // blocks that fail here are those that MakeGround asks for after it, counted on one thread, where
 // the order of the blocks is always the same.
 TEST(NotEnoughMemory, MakeGroundReturnsAnErrorWhereverMemoryRunsOutForThePartsAndTheTrees) {
