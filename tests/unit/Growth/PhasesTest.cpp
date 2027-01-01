@@ -689,3 +689,32 @@ TEST(Phases, AFirstPhaseThatStartsAsALaterOneTakesTheSharesOfEveryDistrictKind) 
     ASSERT_TRUE(named.has_value()) << named.error().mMessage;
     EXPECT_EQ(named->front().mShares, (std::vector<double>{0.0, 0.0, 1.0}));
 }
+
+TEST(Phases, OnlyGridsWithoutACentreStartAsALaterPhaseAWordOrAChoice) {
+    const std::vector<RuleFile> files = SmallFile(R"(
+[grids_with_centre]
+streets = { technique = "grids_between_main_streets", centre = "crossing" }
+
+[lanes]
+streets = { technique = "grown_lanes" }
+
+[rolled]
+streets = { technique = "layout" }
+[rolled.choices]
+layout = { per = "district", from = "50%: grids_between_main_streets | 50%: cut_in_two" }
+
+[rolled_lanes]
+streets = { technique = "layout" }
+[rolled_lanes.choices]
+layout = { per = "district", from = "50%: grown_lanes | 50%: parallel_streets" }
+)");
+    ASSERT_EQ(files.size(), 1U);
+    std::map<std::string, bool> starts;
+    for (const CityGrammar::Detail::DistrictKind& kind : files.front().mDistrictKinds) {
+        starts[kind.mName] = CityGrammar::Detail::StartsAsLaterPhase(kind);
+    }
+    EXPECT_EQ(starts, (std::map<std::string, bool>{{"grids_with_centre", false},
+                                                   {"lanes", false},
+                                                   {"rolled", true},
+                                                   {"rolled_lanes", false}}));
+}

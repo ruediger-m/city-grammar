@@ -1,4 +1,6 @@
+#include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Growth/Directions.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutHash.hpp"
 #include "Placement/Amenities.hpp"
@@ -15,11 +17,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 // A Settlement that starts in the Gründerzeit (#275): a first Phase whose District Kinds lay out
@@ -34,14 +39,19 @@ using CityGrammar::Detail::Block;
 using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::DueAmenities;
 using CityGrammar::Detail::DueAmenity;
+using CityGrammar::Detail::Footprint;
+using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutDifferences;
 using CityGrammar::Detail::Locate;
 using CityGrammar::Detail::Lot;
 using CityGrammar::Detail::OpenLandKind;
+using CityGrammar::Detail::PointM;
 using CityGrammar::Detail::RingSide;
 using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::Street;
+using CityGrammar::Detail::ToMetres;
 using SettlementList::Checked;
 using SettlementList::Checker;
 
@@ -94,19 +104,19 @@ std::vector<std::size_t> AmenityBlocksAtCentre(const Layout& layout) {
     for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
         const Block& block = layout.mBlocks[i];
         if (block.mAmenity.has_value() && !block.mArea.empty() &&
-            Locate(block.mArea.front(), layout.mCentre) != RingSide::Outside) {
+            Locate(block.mArea.front(), layout.mCentre) == RingSide::Inside) {
             blocks.push_back(i);
         }
     }
     return blocks;
 }
 
-// How many churches Phase 1 of `layout` is due.
-std::int64_t DueChurches(const Layout& layout, const std::vector<RuleFile>& files,
-                         const SettlementSettings& settings) {
+// How many of `kind` the first Phase of `layout` is due.
+std::int64_t DueOfFirstPhase(const Layout& layout, const std::vector<RuleFile>& files,
+                             const SettlementSettings& settings, AmenityKind kind) {
     std::int64_t count = 0;
     for (const DueAmenity& due : DueAmenities(layout, files, settings)) {
-        if (due.mPhase == 0 && due.mDefinition->mKind == AmenityKind::Church) {
+        if (due.mPhase == 0 && due.mDefinition->mKind == kind) {
             count += due.mCount;
         }
     }
@@ -169,6 +179,35 @@ TEST(GruenderzeitStart, TheCentreHasASquareWithItsChurch) {
     EXPECT_TRUE(std::ranges::any_of(layout->mFootprints, [&](const auto& footprint) {
         return footprint.mLot == *church && footprint.mPart == BuildingPart::MainBuilding;
     }));
+    // Built with the Shape Church: 50 by 26 m along the sides of the square, with its tower of
+    // 37 m.
+    const PointM corner = ToMetres(block.mArea.front()[0]);
+    const PointM next = ToMetres(block.mArea.front()[1]);
+    const double sideM = std::hypot(next.mEastM - corner.mEastM, next.mNorthM - corner.mNorthM);
+    const double alongEast = (next.mEastM - corner.mEastM) / sideM;
+    const double alongNorth = (next.mNorthM - corner.mNorthM) / sideM;
+    std::vector<double> along;
+    std::vector<double> across;
+    bool tower = false;
+    for (const Footprint& footprint : layout->mFootprints) {
+        if (footprint.mLot != *church) {
+            continue;
+        }
+        tower = tower || std::abs(GuToMetres(footprint.mEavesHeightGu) - 37.0) < 0.001;
+        for (const GridPoint& point : footprint.mOutline) {
+            const PointM metres = ToMetres(point);
+            along.push_back((metres.mEastM * alongEast) + (metres.mNorthM * alongNorth));
+            across.push_back((metres.mNorthM * alongEast) - (metres.mEastM * alongNorth));
+        }
+    }
+    ASSERT_FALSE(along.empty());
+    const auto [alongLeast, alongMost] = std::ranges::minmax(along);
+    const auto [acrossLeast, acrossMost] = std::ranges::minmax(across);
+    std::vector<double> sides = {alongMost - alongLeast, acrossMost - acrossLeast};
+    std::ranges::sort(sides);
+    EXPECT_TRUE(tower);
+    EXPECT_NEAR(sides[0], 26.0, 0.05);
+    EXPECT_NEAR(sides[1], 50.0, 0.05);
     // Open land of the kind square, and trees along its edges.
     EXPECT_TRUE(std::ranges::any_of(layout->mOpenLand, [&](const auto& land) {
         return land.mBlock == square && land.mKind == OpenLandKind::Square;
@@ -210,7 +249,7 @@ TEST(GruenderzeitStart, InABoroughTheCentreIsAnOrdinaryJunction) {
 
 TEST(GruenderzeitStart, CountsTheSquareAndTheChurchOfTheCentreAsAlreadyThere) {
     const SettlementSettings settings = Start(1, 900);
-    std::optional<Layout> layout = Made(settings);
+    const std::optional<Layout> layout = Made(settings);
     ASSERT_TRUE(layout.has_value());
     std::vector<RuleFile> files;
     for (const std::string_view text : SettlementList::BuiltInTexts()) {
@@ -218,12 +257,21 @@ TEST(GruenderzeitStart, CountsTheSquareAndTheChurchOfTheCentreAsAlreadyThere) {
         ASSERT_TRUE(file.has_value());
         files.push_back(std::move(file).value());
     }
-    const std::int64_t withChurch = DueChurches(*layout, files, settings);
-    // Without the church of the Centre, one more is due.
-    for (Lot& lot : layout->mLots) {
-        if (lot.mBlock == AmenityBlocksAtCentre(*layout).front()) {
+    const std::vector<std::size_t> atCentre = AmenityBlocksAtCentre(*layout);
+    ASSERT_EQ(atCentre.size(), 1U);
+    const std::size_t square = atCentre.front();
+    // Without the church of the Centre, one more church is due.
+    Layout withoutChurch = *layout;
+    for (Lot& lot : withoutChurch.mLots) {
+        if (lot.mBlock == square) {
             lot.mAmenity = std::nullopt;
         }
     }
-    EXPECT_EQ(DueChurches(*layout, files, settings), withChurch + 1);
+    EXPECT_EQ(DueOfFirstPhase(withoutChurch, files, settings, AmenityKind::Church),
+              DueOfFirstPhase(*layout, files, settings, AmenityKind::Church) + 1);
+    // Without the square of the Centre, and so without its church, one more square is due.
+    Layout withoutSquare = withoutChurch;
+    withoutSquare.mBlocks[square].mAmenity = std::nullopt;
+    EXPECT_EQ(DueOfFirstPhase(withoutSquare, files, settings, AmenityKind::Square),
+              DueOfFirstPhase(*layout, files, settings, AmenityKind::Square) + 1);
 }
