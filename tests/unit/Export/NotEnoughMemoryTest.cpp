@@ -313,23 +313,36 @@ TEST(NotEnoughMemory, MakeGroundReturnsAnErrorOnSeveralThreads) {
     ASSERT_NE(settlement, nullptr);
     const Result<GroundOfSettlement> last = MakeGround(*settlement, nullptr, nullptr);
     ASSERT_TRUE(last.has_value());
-    ThreadPool pool(4);
-    // Before the first batch, while Clipper2 works out the land.
-    for (const std::size_t number : {std::size_t{0}, std::size_t{100}, std::size_t{1000}}) {
-        SCOPED_TRACE(number);
-        FailAllocation(number);
-        const Result<GroundOfSettlement> made = MakeGround(*settlement, &pool, nullptr);
-        EXPECT_GT(StopFailing(), number);
-        ASSERT_FALSE(made.has_value());
-        EXPECT_EQ(made.error().mCode, ErrorCode::NotEnoughMemory);
+    CountingExecutor counting;
+    FailAllocation(kNone);
+    {
+        const Result<GroundOfSettlement> counted =
+            MakeGround(*settlement, &counting, nullptr, &last.value());
+        ASSERT_TRUE(counted.has_value());
     }
-    // From the first batch on, in the tasks of the river, the railway and the ground.
-    for (const std::size_t number :
-         {std::size_t{0}, std::size_t{100}, std::size_t{1000}, std::size_t{10000}}) {
+    const std::size_t afterTasks = StopFailing();
+    ASSERT_TRUE(counting.BeforeTasks().has_value());
+    const std::size_t beforeTasks = *counting.BeforeTasks();
+    ASSERT_GT(beforeTasks, 1000U);
+    ASSERT_GT(afterTasks, 1000U);
+
+    ThreadPool pool(4);
+    for (const std::size_t number : FailingInGround(beforeTasks + afterTasks, beforeTasks, 40)) {
         SCOPED_TRACE(number);
-        FailingExecutor failing(number, &pool);
+        if (number < beforeTasks) {
+            // Before the first batch, while Clipper2 works out the land.
+            FailAllocation(number);
+            const Result<GroundOfSettlement> made = MakeGround(*settlement, &pool, nullptr);
+            EXPECT_GT(StopFailing(), number);
+            ASSERT_FALSE(made.has_value());
+            EXPECT_EQ(made.error().mCode, ErrorCode::NotEnoughMemory);
+            continue;
+        }
+        // From the first batch on, in the tasks of the river, the railway and the ground, where
+        // the blocks come in another order.
+        FailingExecutor failing(number - beforeTasks, &pool);
         const Result<GroundOfSettlement> made = MakeGround(*settlement, &failing, nullptr);
-        EXPECT_GT(StopFailing(), number);
+        EXPECT_GT(StopFailing(), number - beforeTasks);
         ASSERT_FALSE(made.has_value());
         EXPECT_EQ(made.error().mCode, ErrorCode::NotEnoughMemory);
     }
@@ -465,7 +478,9 @@ TEST(NotEnoughMemory, MakeGroundObjectsWithSurroundingsReturnsAnErrorWhereverMem
     ASSERT_TRUE(whole->mSurroundings.has_value());
     ASSERT_FALSE(whole->mRiver.mTriangles.empty());
     ASSERT_FALSE(whole->mRailway.mTriangles.empty());
+    ASSERT_GT(count, 1000U);
 
+    ThreadPool pool(4);
     for (const std::size_t number : Failing(count, 40, 10)) {
         SCOPED_TRACE(number);
         FailAllocation(number);
@@ -474,16 +489,27 @@ TEST(NotEnoughMemory, MakeGroundObjectsWithSurroundingsReturnsAnErrorWhereverMem
         ASSERT_GT(StopFailing(), number);
         ASSERT_FALSE(made.has_value());
         EXPECT_EQ(made.error().mCode, ErrorCode::NotEnoughMemory);
+
+        // On several threads too.
+        FailAllocation(number);
+        const Result<GroundObjects> onPool =
+            MakeGroundObjects(borough, &pool, nullptr, nullptr, &surroundings);
+        EXPECT_GT(StopFailing(), number);
+        ASSERT_FALSE(onPool.has_value());
+        EXPECT_EQ(onPool.error().mCode, ErrorCode::NotEnoughMemory);
     }
 
-    const Result<GroundObjects> again =
-        MakeGroundObjects(borough, nullptr, nullptr, nullptr, &surroundings);
-    ASSERT_TRUE(again.has_value());
-    EXPECT_TRUE(GroundChecks::SameMesh(again->mGround, whole->mGround));
-    EXPECT_TRUE(GroundChecks::SameMesh(again->mRiver, whole->mRiver));
-    EXPECT_TRUE(GroundChecks::SameMesh(again->mRailway, whole->mRailway));
-    ASSERT_TRUE(again->mSurroundings.has_value());
-    EXPECT_TRUE(GroundChecks::SameMesh(*again->mSurroundings, *whole->mSurroundings));
+    // With enough memory again, it makes the same meshes, on any number of threads.
+    for (Executor* executor : {static_cast<Executor*>(nullptr), static_cast<Executor*>(&pool)}) {
+        const Result<GroundObjects> again =
+            MakeGroundObjects(borough, executor, nullptr, nullptr, &surroundings);
+        ASSERT_TRUE(again.has_value());
+        EXPECT_TRUE(GroundChecks::SameMesh(again->mGround, whole->mGround));
+        EXPECT_TRUE(GroundChecks::SameMesh(again->mRiver, whole->mRiver));
+        EXPECT_TRUE(GroundChecks::SameMesh(again->mRailway, whole->mRailway));
+        ASSERT_TRUE(again->mSurroundings.has_value());
+        EXPECT_TRUE(GroundChecks::SameMesh(*again->mSurroundings, *whole->mSurroundings));
+    }
 }
 
 // Clipper2 itself takes memory: what runs out there reaches the caller as std::bad_alloc, and
