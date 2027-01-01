@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Growth/PhaseOutline.hpp"
 #include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
 #include "Rules/RuleFile.hpp"
@@ -15,11 +16,11 @@
 #include <span>
 #include <vector>
 
-// The Growth step of a Phase after the first: its Main Streets (Growth/MainStreets.hpp), how far
-// it grows on each side (Growth/PhaseOutline.hpp), the streets that fill its land
-// (Growth/FillLand.hpp), its Districts of several District Kinds, and how much land it takes to
-// hit the number of Main Buildings it asks for. Nothing of the Layout changes (ADR 0005), and
-// every random value comes from the steps it calls (ADR 0001).
+// The Growth step of a Phase after the first, and of a first Phase that grows as one: its Main
+// Streets (Growth/MainStreets.hpp), how far it grows on each side (Growth/PhaseOutline.hpp), the
+// streets that fill its land (Growth/FillLand.hpp), its Districts of several District Kinds, and
+// how much land it takes to hit the number of Main Buildings it asks for. Nothing of the Layout
+// changes (ADR 0005), and every random value comes from the steps it calls (ADR 0001).
 
 namespace CityGrammar::Detail {
 
@@ -41,6 +42,12 @@ inline constexpr double kLargestCorrection = 1.6;
 /// The Main Streets are planned for this share of the radius of a circle as large as the old
 /// place and the land asked for together.
 inline constexpr double kPlannedReach = 0.95;
+
+/// The values of the outline of a first Phase that grows as a later one: those of kBlockOutline,
+/// but a full ring from 60 m of least depth, as in a Borough.
+inline constexpr OutlineValues kCentreOutline = {.mBorderWidthM = kBlockOutline.mBorderWidthM,
+                                                 .mLeastDepthM = kBoroughLeastDepthM,
+                                                 .mLargestDepthM = kBlockOutline.mLargestDepthM};
 
 /// Estimates the Main Buildings of Phase `phase` of `layout`, into which Growth has just written
 /// the Phase: it may add Blocks and Amenities to `layout`, a copy. GrowLaterPhase calls it for each
@@ -146,5 +153,36 @@ GrowLaterPhase(Layout& layout, const ResolvedPhase& phase, std::span<const RuleF
                const SettlementSettings& settings, PhaseEstimate estimate,
                Executor* executor = nullptr, LogSink* logSink = nullptr,
                const std::atomic<bool>* stop = nullptr) noexcept;
+
+/// Grows `phase`, a first Phase whose District Kind grows as a later one (StartsAsLaterPhase), into
+/// `layout`, which holds nothing but the Centre (Layout::mCentre), with the Rule File of its Era
+/// among `files` and every random value from `settings.mSeed`.
+///
+/// - The District Kinds, the land asked for and the width of the Main Streets are those of
+///   GrowLaterPhase.
+/// - The Centre (SketchCentreSquare): a square of kCentreSquareSideM round it, lined up with the
+///   first of its four or five Main Streets, the first District of the Layout, of the Phase's first
+///   District Kind with a share. It is one Block of the Amenity square, with open land of the kind
+///   OpenLandKind::Square, and a Lot of the Amenity church with all of the Block, as
+///   AddPhaseAmenities places a church on a square: the first square and the first church of the
+///   Settlement. In a Borough (`settings.mBorough`) the Centre is an ordinary junction: the
+///   District has no Block, and the Main Streets of the Centre cross it to meet at the Centre,
+///   so that AddBlocks cuts it into Blocks of that District Kind.
+/// - The rest: steps 1 to 5 of GrowLaterPhase, with the square as the old edge, the directions of
+///   the Centre as the Main Streets it plans (MainStreetsRequest::mCentreStreets), each starting
+///   where it meets the border street round the square, and kCentreOutline, so that a full ring
+///   starts at 60 m of least depth. It writes the Phase as GrowLaterPhase does.
+/// - So four or five Main Streets leave the Centre of a full ring, and a large Phase gets more
+///   further out, where the gaps between them are too wide. A Phase too small for a full ring
+///   keeps only those beside the sides it takes, often two.
+///
+/// Returns what it chose, or the mistakes of GrowLaterPhase, and then changes nothing.
+/// Preconditions: `layout` has no Phase, District, street or Block yet, `phase` was resolved with
+/// `files`, and `estimate` isn't null.
+[[nodiscard]] Result<LaterPhaseChoice>
+GrowFirstPhaseAsLater(Layout& layout, const ResolvedPhase& phase, std::span<const RuleFile> files,
+                      const SettlementSettings& settings, PhaseEstimate estimate,
+                      Executor* executor = nullptr, LogSink* logSink = nullptr,
+                      const std::atomic<bool>* stop = nullptr) noexcept;
 
 } // namespace CityGrammar::Detail

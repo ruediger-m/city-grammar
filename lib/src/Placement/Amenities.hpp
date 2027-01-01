@@ -49,18 +49,26 @@ struct DueAmenity {
     std::int64_t mCount = 0;
 };
 
+/// Whether the first Phase of `layout` grows as a later one: the District Kind of its first
+/// District, in the Rule File of its Era among `files`, does (StartsAsLaterPhase). False without
+/// such a District or District Kind.
+[[nodiscard]] bool FirstPhaseGrowsAsLater(const Layout& layout, std::span<const RuleFile> files);
+
 /// The Amenities that each Phase of `layout` is due, in the Rule File of its Era among `files`. A
 /// line counts when its `when` holds, or it has none, with the facts for everywhere
 /// (EverywhereFacts) of the Phase's Rank, `settings.mRegion` and the Main Buildings it and those
 /// before it asked for, and its Choices rolled with `settings.mSeed`. What a Phase has of an
 /// Amenity is what MissingAmenities counts as its place.
 ///
-/// The first Phase counts by the lines of the District Kind of its first District. Without
+/// A first Phase that doesn't grow as a later one (FirstPhaseGrowsAsLater) counts by the lines of
+/// the District Kind of its first District. Without
 /// `one_per` and `at_most`, it gets one. With `one_per`, one for each `one_per` Main Buildings that
 /// it asked for, rounded down. `at_most` limits it.
 ///
 /// A Phase after the first counts by the lines of every District Kind it has Districts of, those
-/// of one name together:
+/// of one name together, and so does a first Phase whose first District's District Kind grows as a
+/// later one (StartsAsLaterPhase), with what its Centre has, the Block of the first Phase with an
+/// Amenity that holds the Centre and its Lots, as already there:
 /// - With `one_per`, each District Kind adds its part: the Main Buildings the Phase asked for,
 ///   times the kind's share (BelongsShares) scaled to the kinds of the Phase, divided by `one_per`.
 ///   A Phase of one kind gives it all, and kinds without a share share alike. The parts of every

@@ -40,6 +40,9 @@ struct ResolvedPhase {
     std::int64_t mSettlementMainBuildings = 0;
     /// The Region of the Settlement.
     Region mRegion = Region::CentreAndSouth;
+    /// Whether it is a first Phase that grows as a later one (StartsAsLaterPhase of its District
+    /// Kind); false for a Phase after the first.
+    bool mGrowsAsLater = false;
 
     friend bool operator==(const ResolvedPhase&, const ResolvedPhase&) = default;
 };
@@ -60,6 +63,12 @@ struct ResolvedPhase {
 /// Choice that it names; empty otherwise.
 [[nodiscard]] std::string_view FirstPhaseTechnique(const DistrictKind& kind);
 
+/// Whether a first Phase of `kind` grows as a Phase after the first does, round a square at the
+/// Centre (GrowFirstPhaseAsLater in Growth/LaterPhase.hpp): its `streets` have no `centre`, and a
+/// case of their `technique` can give `grids_between_main_streets` or `cut_in_two`, as a word or as
+/// a result of a Choice that it names.
+[[nodiscard]] bool StartsAsLaterPhase(const DistrictKind& kind);
+
 /// One entry for each Phase of `settings`, in their order, with `ruleFiles` the Rule Files read.
 ///
 /// Each Phase's Rank comes first: the one it sets, or big city in a Borough, except for a
@@ -71,16 +80,20 @@ struct ResolvedPhase {
 /// the shares of `belongs` with that Rank, rolled with Hash(seed, StreamId::DistrictKind, phase
 /// index). Then the shares of its District Kinds (ResolvedPhase::mShares): 1 for the one it names,
 /// and for the first Phase 1 for the one it picked; a Phase after the first that names none takes
-/// the shares of `belongs` with that same Rank (BelongsShares), scaled to 1. A later Phase never
-/// changes the Rank of an earlier one (ADR 0005).
+/// the shares of `belongs` with that same Rank (BelongsShares), scaled to 1, and so does a first
+/// Phase that names none and picked one that grows as a later Phase (StartsAsLaterPhase). Such a
+/// first Phase, named or picked, has ResolvedPhase::mGrowsAsLater. A later Phase never changes the
+/// Rank of an earlier one (ADR 0005).
 ///
 /// Every mistake in the settings is an ErrorCode::OutOfRange, with a sentence and the key path of
 /// the setting, such as "phases[1].main_buildings": Main Buildings outside 20 to 10,000 in total,
 /// or below 20 in any Phase; an Era that no Rule File builds, or a District Kind that its Rule File
 /// lacks; a District Kind with `grown_lanes` or `parallel_streets` streets in a Phase after the
-/// first, or in the first with more or fewer Main Buildings than it allows; and no District Kind
-/// that belongs at the Rank. The first mistake is returned: the total, then a Phase after the first
-/// that asks for too few, then the rest of each Phase in order.
+/// first, or in the first with more or fewer Main Buildings than it allows; a first Phase that
+/// builds, by its name, its roll or its share, a District Kind whose `technique` can give one of
+/// those two and grids as well, by a Choice or its cases ("phases[0].district_kind"); and no
+/// District Kind that belongs at the Rank. The first mistake is returned: the total, then a Phase
+/// after the first that asks for too few, then the rest of each Phase in order.
 [[nodiscard]] Result<std::vector<ResolvedPhase>>
 ResolvePhases(const SettlementSettings& settings, std::span<const RuleFile> ruleFiles) noexcept;
 

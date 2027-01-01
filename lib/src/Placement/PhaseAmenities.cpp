@@ -874,7 +874,9 @@ double ChancePoints(std::uint64_t seed, const PhaseBlock& block, AmenityKind kin
 
 void AddPhaseAmenities(Layout& layout, std::uint32_t phase, std::span<const RuleFile> files,
                        const SettlementSettings& settings, LogSink* logSink) {
-    CITY_GRAMMAR_ASSERT(phase > 0 && phase < layout.mPhases.size(), "a Phase after the first");
+    CITY_GRAMMAR_ASSERT(phase < layout.mPhases.size(), "the Phase exists");
+    CITY_GRAMMAR_ASSERT(phase > 0 || FirstPhaseGrowsAsLater(layout, files),
+                        "a Phase after the first, or a first Phase that grows as a later one");
     PhasePlanner planner(layout, phase, files, settings, logSink);
     planner.Run();
 }
