@@ -4,3 +4,16 @@
 #   random-7 #250
 # The test over the list skips the eight checks of a Settlement named here, and fails when one of
 # them passes again, so that its line goes. The list must be empty before v1.
+#
+# Found by the list of #276, with the Rule Files as they were: mistakes of Growth and Placement in
+# the later Phases of the Gründerzeit, a Footprint on the land of the streets, a Lot that doesn't
+# reach a street, and streets that meet without a shared point. They wait for a ticket of their
+# own, which takes the place of #276 here.
+gruenderzeit-1588 #276
+random-5 #276
+random-14 #276
+random-26 #276
+random-29 #276
+random-32 #276
+random-42 #276
+random-49 #276

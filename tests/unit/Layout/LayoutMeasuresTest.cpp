@@ -68,9 +68,10 @@ void ExpectSpread(const std::optional<Spread<T>>& spread, T smallest, T middle, 
     EXPECT_EQ(spread->mLargest, largest);
 }
 
-// Checks that all four sizes of `measures` are missing.
+// Checks that all five sizes of `measures` are missing.
 void ExpectNoSizes(const Measures& measures) {
     EXPECT_FALSE(measures.mBlockSquareM.has_value());
+    EXPECT_FALSE(measures.mMainBuildingsPerBlock.has_value());
     EXPECT_FALSE(measures.mLotSquareM.has_value());
     EXPECT_FALSE(measures.mLotBuiltShare.has_value());
     EXPECT_FALSE(measures.mMainBuildingStoreys.has_value());
@@ -314,6 +315,16 @@ TEST(LayoutMeasures, TakesTheSizesOfAllDistrictsTogetherForTheSettlement) {
     ExpectSpread(settlement.mLotSquareM, 1020.0, 2904.0, 5040.0);
     ExpectSpread(settlement.mLotBuiltShare, 480.0 / 5040.0, 400.0 / 3036.0, 504.0 / 1020.0);
     ExpectSpread<std::int32_t>(settlement.mMainBuildingStoreys, 2, 2, 4);
+}
+
+// Block 0 holds four Main Buildings, Blocks 1 and 3 one each, Block 2 two, the church among
+// them, and the green Block 4 none; the rear building and the side wing don't count.
+TEST(LayoutMeasures, CountsTheMainBuildingsOnEachBlock) {
+    const LayoutMeasures measures = MeasureExample();
+    ASSERT_EQ(measures.mDistricts.size(), 2U);
+    ExpectSpread<std::uint32_t>(measures.mDistricts[0].mMainBuildingsPerBlock, 4, 4, 4);
+    ExpectSpread<std::uint32_t>(measures.mDistricts[1].mMainBuildingsPerBlock, 0, 1, 2);
+    ExpectSpread<std::uint32_t>(measures.mSettlement.mMainBuildingsPerBlock, 0, 1, 4);
 }
 
 TEST(LayoutMeasures, GivesALotWithoutFootprintsTheBuiltShareZero) {
