@@ -76,7 +76,7 @@ struct PartOfBuildings {
 ///
 /// One task for each part, through RunTasks on `executor`, so the number of threads changes
 /// nothing. When the host sets the flag `stop`, from any thread, the tasks that haven't begun skip
-/// their work, and it returns ErrorCode::Stopped. Returns ErrorCode::FileWriteFailed when there
+/// their work, and it returns ErrorCode::Stopped. Returns ErrorCode::NotEnoughMemory when there
 /// isn't enough memory. Preconditions: `objects` were made from `layout`,
 /// every index of the Layout names an element that exists, and it must not be called from inside a
 /// task of `executor`.

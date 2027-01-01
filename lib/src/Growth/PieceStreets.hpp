@@ -108,6 +108,14 @@ struct EdgePoint {
     friend bool operator==(const EdgePoint&, const EdgePoint&) = default;
 };
 
+/// How far beyond an edge without a street a new street runs past half its width, in metres.
+inline constexpr double kBeyondEdgeM = 1.0;
+
+/// Sorts `points` on the edges of `ring` by edge, then by their distance from the first point of
+/// their edge, then east and north, and drops the repeated ones, as PieceStreets::mEdgePoints has
+/// them. Precondition: each edge indexes `ring`.
+void SortEdgePoints(const Ring& ring, std::vector<EdgePoint>& points);
+
 /// How a row of a grid was laid out, for the tests of its shares.
 struct GridRow {
     /// For each cross street the row was given, from the one with the least distance along the

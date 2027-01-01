@@ -19,7 +19,9 @@ struct CodePoints {
 };
 
 /// Splits `text` into code points. Overlong forms, surrogates and values above U+10FFFF are not
-/// valid, and decoding stops at the first byte that doesn't start a valid code point.
-[[nodiscard]] CodePoints DecodeUtf8(std::string_view text) noexcept;
+/// valid, and decoding stops at the first byte that doesn't start a valid code point. Throws
+/// std::bad_alloc when there isn't enough memory for the lists, so that a public function can
+/// return ErrorCode::NotEnoughMemory instead of ending the program.
+[[nodiscard]] CodePoints DecodeUtf8(std::string_view text);
 
 } // namespace CityGrammar::Detail

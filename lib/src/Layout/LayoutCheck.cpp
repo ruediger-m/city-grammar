@@ -302,8 +302,8 @@ void CheckLines(const Layout& layout, Mistakes& mistakes) {
         }
     }
     if (layout.mRailway.has_value()) {
-        // VisibleRailway widens it by half its width, which follows from the Rank and is at most
-        // kEmbankmentWidthM, and a mitred corner reaches twice as far.
+        // VisibleRailway widens it by half its width, which follows from the Rank, and FindPassages
+        // by half of kEmbankmentWidthM, the widest, and a mitred corner reaches twice as far.
         CheckCentreLineOfLine(layout.mRailway->mCentreLine, MetresToGu(kEmbankmentWidthM),
                               At(LayoutElement::Railway, 0), mistakes);
     }

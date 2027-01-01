@@ -1944,6 +1944,10 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     if (kind == nullptr || theLot.mArea.empty()) {
         return AllGreen(theLot, lot);
     }
+    // A rain basin and a playground have their land already (Placement/LotAmenities.hpp).
+    if (theLot.mAmenity == AmenityKind::RainBasin || theLot.mAmenity == AmenityKind::Playground) {
+        return LotPlacement{};
+    }
     const auto lotRule =
         std::ranges::find(kind->mPlacementRules, std::string_view("Lot"), &RuleDefinition::mName);
     const Ring& outline = theLot.mArea.front();
