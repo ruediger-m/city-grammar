@@ -653,22 +653,22 @@ Result<std::vector<BuildingObject>> MakeObjects(const Layout& layout,
         const std::uint32_t districtIndex =
             layout.mBlocks[layout.mLots[main.mLot].mBlock].mDistrict;
         const District& district = layout.mDistricts[districtIndex];
-        const auto file = std::ranges::find(settings.mFiles, district.mEra, &RuleFile::mEra);
-        if (file == settings.mFiles.end()) {
+        const RulesOfDistrict rules = RulesFor(settings.mFiles, district);
+        if (rules.mFile == nullptr) {
             return Unexpected(
                 Error{.mCode = ErrorCode::OutOfRange,
                       .mMessage = std::format("no Rule File has the Era `{}` of District {}",
                                               district.mEra, districtIndex)});
         }
-        const DistrictKind* kind = DistrictKindNamed(*file, district.mDistrictKind);
-        if (kind == nullptr) {
+        if (rules.mKind == nullptr) {
             return Unexpected(Error{
                 .mCode = ErrorCode::OutOfRange,
                 .mMessage = std::format("the Rule File of the Era `{}` has no District Kind `{}`, "
                                         "which District {} is",
                                         district.mEra, district.mDistrictKind, districtIndex)});
         }
-        kinds.push_back(KindOf{.mFile = &*file, .mKind = DistrictKindIndex(*file, *kind)});
+        kinds.push_back(
+            KindOf{.mFile = rules.mFile, .mKind = DistrictKindIndex(*rules.mFile, *rules.mKind)});
     }
     if (IsStopped(stop)) {
         return Unexpected(StoppedError());
@@ -728,6 +728,14 @@ FactValues FactsOfLot(const Layout& layout, std::uint32_t lot, Region region,
                       std::span<const Ring> reach) {
     CITY_GRAMMAR_ASSERT(lot < layout.mLots.size(), "the Lot exists");
     return LotFactsOf(layout, lot, region, reach);
+}
+
+RulesOfDistrict RulesFor(std::span<const RuleFile> files, const District& district) noexcept {
+    const auto file = std::ranges::find(files, district.mEra, &RuleFile::mEra);
+    if (file == files.end()) {
+        return {};
+    }
+    return {.mFile = &*file, .mKind = DistrictKindNamed(*file, district.mDistrictKind)};
 }
 
 std::vector<std::vector<std::uint32_t>> ObjectFootprints(const Layout& layout) {

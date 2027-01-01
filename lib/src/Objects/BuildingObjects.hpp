@@ -92,6 +92,20 @@ struct BuildingObject {
 [[nodiscard]] FactValues FactsOfLot(const Layout& layout, std::uint32_t lot, Region region,
                                     std::span<const Ring> reach);
 
+/// The rules that the buildings of a District are made by.
+struct RulesOfDistrict {
+    /// The Rule File of its Era, or null when no file has it.
+    const RuleFile* mFile = nullptr;
+    /// Its District Kind in `mFile`, or null when there is no file or the file lacks it.
+    const DistrictKind* mKind = nullptr;
+};
+
+/// The rules of `files` that MakeBuildingObjects makes the buildings of `district` by, found by its
+/// Era and the name of its District Kind. They point into `files`. MadeFromHashes hashes the same
+/// ones, so that a District is never taken over after an edit to the rules it is made by.
+[[nodiscard]] RulesOfDistrict RulesFor(std::span<const RuleFile> files,
+                                       const District& district) noexcept;
+
 /// The Footprints of each object that MakeBuildingObjects makes of `layout`, in its order: those of
 /// each Main Building, or of a Footprint that belongs to none, as BuildingObject::mFootprints says.
 [[nodiscard]] std::vector<std::vector<std::uint32_t>> ObjectFootprints(const Layout& layout);

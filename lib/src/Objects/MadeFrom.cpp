@@ -219,12 +219,11 @@ MakeHashes(const Layout& layout, const BuildingObjectsSettings& settings, Execut
     std::vector<std::optional<std::uint64_t>> hashes(layout.mDistricts.size());
     for (std::size_t d = 0; d < layout.mDistricts.size(); ++d) {
         // Its outline is drawn on the Plan, and none of its buildings reads it; its Era and
-        // District Kind say which rules go in; and its Phase is in the Place of each Lot.
-        const auto& [outline, era, districtKind, phase] = layout.mDistricts[d];
-        const auto file = std::ranges::find(files, era, &RuleFile::mEra);
-        const DistrictKind* kind =
-            file != files.end() ? DistrictKindNamed(*file, districtKind) : nullptr;
-        if (kind == nullptr) {
+        // District Kind say which rules go in (RulesFor); and its Phase is in the Place of each
+        // Lot.
+        [[maybe_unused]] const auto& [outline, era, districtKind, phase] = layout.mDistricts[d];
+        const RulesOfDistrict rules = RulesFor(files, layout.mDistricts[d]);
+        if (rules.mKind == nullptr) {
             continue;
         }
         WordHash hash;
@@ -233,7 +232,7 @@ MakeHashes(const Layout& layout, const BuildingObjectsSettings& settings, Execut
         hash.Add(static_cast<std::uint64_t>(layout.mCentre.mEast));
         hash.Add(static_cast<std::uint64_t>(layout.mCentre.mNorth));
         hash.Add(static_cast<std::uint64_t>(d));
-        AddBuildingRules(hash, *file, *kind);
+        AddBuildingRules(hash, *rules.mFile, *rules.mKind);
         hash.Add(static_cast<std::uint64_t>(objectsOf[d].size()));
         for (const std::size_t object : objectsOf[d]) {
             hash.Add(ofObject[object]);
