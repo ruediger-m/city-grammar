@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Layout/Layout.hpp"
+#include "Layout/Surroundings.hpp"
 
 #include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Log.hpp>
@@ -186,9 +187,10 @@ struct LinesOnPlan {
 };
 
 /// What a Plan in the style PlanStyle::Coloured shows of the river and the railway of `layout`,
-/// cut off at the area DrawLayout shows. Empty without them, and std::nullopt when Clipper2 fails,
-/// which is our bug. Preconditions: as for DrawLayout.
-[[nodiscard]] std::optional<LinesOnPlan> LinesOnPlanOf(const Layout& layout) noexcept;
+/// cut off at the area DrawLayout shows, with `surroundings` if there are any. Empty without them,
+/// and std::nullopt when Clipper2 fails, which is our bug. Preconditions: as for DrawLayout.
+[[nodiscard]] std::optional<LinesOnPlan>
+LinesOnPlanOf(const Layout& layout, const Surroundings* surroundings = nullptr) noexcept;
 
 /// The paper of the style PlanStyle::BlackPlan.
 inline constexpr Rgb8 kBlackPlanPaper = HexColour(0xffffff);
@@ -280,12 +282,22 @@ inline constexpr double kLayoutMarginM = 10.0;
 /// streets meet StreetLand's preconditions and each Footprint names a Lot of the Layout; for
 /// PlanStyle::ByEra, each Lot also names a Block of the Layout, and each Block a District.
 ///
+/// With `surroundings`, the Plan of a Borough, PlanStyle::Coloured and PlanStyle::ByEra first draw
+/// them as AddSurroundings does, at the very bottom, and the area grows so that it holds every
+/// Block and building of them with a strength above 0 (SurroundingsOnPlan::mDrawn); the river and
+/// the railway run on to its edge. The paper of PlanStyle::Coloured is then
+/// kSurroundingsColours.mPaper instead of the fields. PlanStyle::BlackPlan leaves them out, and its
+/// area stays as it is. Everything of the Layout is drawn in its own layers as without them. When
+/// what they show can't be worked out, which is our bug, it logs an error and leaves them out.
+///
 /// When the host sets the flag `stop`, it returns soon with the shapes it has so far, perhaps
 /// without its area and its scale bar, and logs nothing more: it looks at the flag before and
-/// after the land of the streets, which is one call to Clipper2, between the kinds of elements and
-/// every few hundred shapes of one kind. The caller tells such a Plan from the flag.
+/// after the land of the streets, which is one call to Clipper2, between the pieces of the land of
+/// the streets of the Surroundings, between the kinds of elements and every few hundred shapes of
+/// one kind. The caller tells such a Plan from the flag.
 [[nodiscard]] Plan DrawLayout(const Layout& layout, LogSink* logSink = nullptr,
                               const DrawOptions& options = {},
-                              const std::atomic<bool>* stop = nullptr) noexcept;
+                              const std::atomic<bool>* stop = nullptr,
+                              const Surroundings* surroundings = nullptr) noexcept;
 
 } // namespace CityGrammar::Detail

@@ -4,6 +4,7 @@
 #include "Geometry/Grid.hpp"
 #include "Ground/Trees.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/Surroundings.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Log.hpp>
@@ -11,6 +12,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -35,6 +37,10 @@ inline constexpr double kFootpathsUpM = 3.0 * kGroundLayerM;
 
 /// How far the fields reach beyond the Districts and streets on each side, in metres.
 inline constexpr double kFieldsBeyondM = 150.0;
+
+/// How far the fields reach beyond the Blocks and buildings of the Surroundings that are drawn, in
+/// metres: as far as the area of the Plan, which has the same margin (kLayoutMarginM).
+inline constexpr double kFieldsBeyondSurroundingsM = 10.0;
 
 /// The size of a wall on open land, in metres: how high it stands above the ground, how deep it
 /// stands in it, and how thick it is.
@@ -71,6 +77,8 @@ struct GroundObjects {
     FacadeMesh mRailway = {};
     /// The walls on open land, in the colour `plinth`.
     FacadeMesh mWalls = {};
+    /// With Surroundings, MakeSurroundingsObjects's mesh of them; without them, none.
+    std::optional<FacadeMesh> mSurroundings = std::nullopt;
     /// The two tree models, in the order of TreeModel, for a crown radius of 1 m on the ground at
     /// their zero points: each a part for its crown, in `light_leaves` or `dark_leaves`, then one
     /// for its trunk, in `trunk`. Both are empty when the Layout has no trees.
@@ -130,11 +138,22 @@ struct GroundObjects {
 /// Preconditions: every point of the Layout lies within kFlatAreaReachGu of its Centre, east and
 /// north, with the fields; and it must not be called from inside a task of `executor`.
 ///
+/// With `surroundings`, the Surroundings of a Borough, the fields are `surroundings_4`, the palest
+/// grey, instead of `field`, and reach at least kFieldsBeyondSurroundingsM beyond every Block and
+/// building of the Surroundings whose strength is above 0 (SurroundingsStrengths::mDrawn), as far
+/// as the Plan's area, so the river and the railway run on to their edge.
+/// GroundObjects::mSurroundings is then MakeSurroundingsObjects's mesh of them, which leaves out
+/// the Districts, the land of the streets, the river's cut, the Bank and the railway's land. What
+/// it leaves out because it can't be cut into triangles, a warning of its own counts, and when
+/// Clipper2 fails, an error says that the land of their streets is left out. Without them,
+/// everything is as it was before they existed.
+///
 /// When the host sets the flag `stop`, from any thread, the tasks that haven't begun skip their
 /// work, and it returns soon with what it has made so far, which is incomplete, and logs nothing
 /// more. The caller tells that from the flag.
 [[nodiscard]] GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor,
                                               LogSink* logSink,
-                                              const std::atomic<bool>* stop = nullptr) noexcept;
+                                              const std::atomic<bool>* stop = nullptr,
+                                              const Surroundings* surroundings = nullptr) noexcept;
 
 } // namespace CityGrammar::Detail

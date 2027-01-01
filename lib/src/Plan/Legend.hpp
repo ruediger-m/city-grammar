@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Layout/Layout.hpp"
+#include "Layout/Surroundings.hpp"
 #include "Plan/DrawLayout.hpp"
 
 #include <CityGrammar/Colour.hpp>
@@ -50,8 +51,14 @@ struct LegendLine {
 /// `<Era>: main building` and `<Era>: other building`, each only when a Footprint of that kind
 /// stands in a District of that Era; then `Street`. The colours are those of DrawLayout.hpp.
 ///
+/// With `surroundings`, which DrawLayout then draws too, PlanStyle::Coloured has a line
+/// `Surroundings` in kSurroundingsColours.mBuilding where `Fields` stands without them, and no line
+/// `Fields`, since the paper shows no fields then; PlanStyle::ByEra has that line after `Street`.
+/// PlanStyle::BlackPlan leaves them out, as its Plan does.
+///
 /// Preconditions: each Footprint names a Lot of the Layout; for PlanStyle::ByEra, each Lot also
 /// names a Block of the Layout, and each Block a District.
-[[nodiscard]] std::vector<LegendLine> LegendOf(const Layout& layout, PlanStyle style);
+[[nodiscard]] std::vector<LegendLine> LegendOf(const Layout& layout, PlanStyle style,
+                                               const Surroundings* surroundings = nullptr);
 
 } // namespace CityGrammar::Detail

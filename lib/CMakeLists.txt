@@ -171,6 +171,8 @@ target_sources(
         src/Layout/Rounding.hpp
         src/Layout/StreetLand.cpp
         src/Layout/StreetLand.hpp
+        src/Layout/Surroundings.cpp
+        src/Layout/Surroundings.hpp
         src/Layout/WhatIsHere.cpp
         src/Layout/WhatIsHere.hpp
         src/Lots/Lots.cpp
@@ -187,12 +189,16 @@ target_sources(
         src/Objects/LineBeside.hpp
         src/Objects/LinesObjects.cpp
         src/Objects/LinesObjects.hpp
+        src/Objects/MeshParts.cpp
+        src/Objects/MeshParts.hpp
         src/Objects/PartsOfBuildings.cpp
         src/Objects/PartsOfBuildings.hpp
         src/Objects/PartsOfGround.cpp
         src/Objects/PartsOfGround.hpp
         src/Objects/Platforms.cpp
         src/Objects/Platforms.hpp
+        src/Objects/SurroundingsObjects.cpp
+        src/Objects/SurroundingsObjects.hpp
         src/Placement/Amenities.cpp
         src/Placement/Amenities.hpp
         src/Placement/AmenityLand.cpp
@@ -225,6 +231,8 @@ target_sources(
         src/Placement/TreePlanter.hpp
         src/Plan/DrawLayout.cpp
         src/Plan/DrawLayout.hpp
+        src/Plan/DrawSurroundings.cpp
+        src/Plan/DrawSurroundings.hpp
         src/Plan/Legend.cpp
         src/Plan/Legend.hpp
         src/Plan/OriginValues.cpp
