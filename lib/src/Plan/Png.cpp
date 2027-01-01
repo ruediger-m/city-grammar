@@ -1,3 +1,4 @@
+#include "Basics/NotEnoughMemory.hpp"
 #include "Basics/Stop.hpp"
 #include "Plan/OriginValues.hpp"
 
@@ -159,7 +160,7 @@ Result<std::vector<std::uint8_t>> EncodePng(const PlanImage& image,
         }
         return png;
     } catch (...) {
-        return Malformed("There was not enough memory to encode the PNG");
+        return Unexpected(Detail::NotEnoughMemory("encode the PNG"));
     }
 }
 

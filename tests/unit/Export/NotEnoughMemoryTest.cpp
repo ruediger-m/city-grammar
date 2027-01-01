@@ -1,9 +1,12 @@
+#include "Export/Glb.hpp"
 #include "fakes/FailingHeap.hpp"
 #include "unit/Settlement/HostSettlements.hpp"
 
 #include <CityGrammar/Buildings.hpp>
+#include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Export.hpp>
+#include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/Settlement.hpp>
 
@@ -18,8 +21,8 @@
 #include <string>
 #include <vector>
 
-// What a host gets when memory runs out while the 3D buildings are made: an error, and never the
-// end of its program (#325).
+// What a host gets when memory runs out while the 3D buildings are made or a file is encoded: the
+// error ErrorCode::NotEnoughMemory, and never the end of its program (#325, #358).
 
 using CityGrammar::BuildingsOfSettlement;
 using CityGrammar::BuildingTriangles;
@@ -29,6 +32,7 @@ using CityGrammar::Executor;
 using CityGrammar::GlbDetail;
 using CityGrammar::MakeBuildings;
 using CityGrammar::PartOfBuildings;
+using CityGrammar::PlanImage;
 using CityGrammar::Result;
 using CityGrammar::Settlement;
 using CityGrammar::TaskRef;
@@ -107,7 +111,7 @@ TEST(NotEnoughMemory, MakeBuildingsReturnsAnErrorWhereverMemoryRunsOut) {
             // Nothing else takes memory meanwhile, so the block was asked for.
             ASSERT_GT(StopFailing(), number);
             ASSERT_FALSE(made.has_value());
-            EXPECT_EQ(made.error().mCode, ErrorCode::FileWriteFailed);
+            EXPECT_EQ(made.error().mCode, ErrorCode::NotEnoughMemory);
             EXPECT_TRUE(made.error().mMessage.starts_with("There was not enough memory"));
         }
 
@@ -127,7 +131,7 @@ TEST(NotEnoughMemory, MakeBuildingsReturnsAnErrorWhenItRunsOutAtOnce) {
         MakeBuildings(*settlement, GlbDetail::Simpler, nullptr, nullptr);
     EXPECT_GT(StopFailing(), 0U);
     ASSERT_FALSE(made.has_value());
-    EXPECT_EQ(made.error().mCode, ErrorCode::FileWriteFailed);
+    EXPECT_EQ(made.error().mCode, ErrorCode::NotEnoughMemory);
 }
 
 TEST(NotEnoughMemory, MakeBuildingsReturnsAnErrorOnSeveralThreads) {
@@ -141,7 +145,7 @@ TEST(NotEnoughMemory, MakeBuildingsReturnsAnErrorOnSeveralThreads) {
             MakeBuildings(*settlement, GlbDetail::Full, &failing, nullptr);
         EXPECT_GT(StopFailing(), number);
         ASSERT_FALSE(made.has_value());
-        EXPECT_EQ(made.error().mCode, ErrorCode::FileWriteFailed);
+        EXPECT_EQ(made.error().mCode, ErrorCode::NotEnoughMemory);
     }
 }
 
@@ -153,7 +157,7 @@ TEST(NotEnoughMemory, TrianglesOfBuildingReturnsAnErrorWhenItHasNoMemoryForTheLi
     const Result<std::vector<BuildingTriangles>> runs = TrianglesOfBuilding(part, 9);
     EXPECT_GT(StopFailing(), 0U);
     ASSERT_FALSE(runs.has_value());
-    EXPECT_EQ(runs.error().mCode, ErrorCode::FileWriteFailed);
+    EXPECT_EQ(runs.error().mCode, ErrorCode::NotEnoughMemory);
     EXPECT_TRUE(runs.error().mMessage.starts_with("There was not enough memory"));
 
     // With enough memory again, it finds them.
@@ -172,8 +176,57 @@ TEST(NotEnoughMemory, MakeGlbReturnsAnErrorWhileItMakesTheBuildings) {
             CityGrammar::MakeGlb(*settlement, {.mDetail = GlbDetail::Full}, &failing, nullptr);
         EXPECT_GT(StopFailing(), number);
         ASSERT_FALSE(made.has_value());
-        EXPECT_EQ(made.error().mCode, ErrorCode::FileWriteFailed);
+        EXPECT_EQ(made.error().mCode, ErrorCode::NotEnoughMemory);
     }
+}
+
+TEST(NotEnoughMemory, EncodePngReturnsAnErrorWhereverMemoryRunsOut) {
+    const PlanImage image{.mWidth = 3, .mHeight = 2, .mPixels = std::vector<CityGrammar::Rgba8>(6)};
+    FailAllocation(kNone);
+    const Result<std::vector<std::uint8_t>> whole = CityGrammar::EncodePng(image);
+    const std::size_t count = StopFailing();
+    ASSERT_TRUE(whole.has_value());
+    ASSERT_GT(count, 0U);
+
+    for (std::size_t number = 0; number < count; ++number) {
+        SCOPED_TRACE(number);
+        FailAllocation(number);
+        const Result<std::vector<std::uint8_t>> png = CityGrammar::EncodePng(image);
+        ASSERT_GT(StopFailing(), number);
+        ASSERT_FALSE(png.has_value());
+        EXPECT_EQ(png.error().mCode, ErrorCode::NotEnoughMemory);
+        EXPECT_EQ(png.error().mMessage, "There was not enough memory to encode the PNG");
+    }
+
+    // With enough memory again, it gives the same bytes.
+    const Result<std::vector<std::uint8_t>> again = CityGrammar::EncodePng(image);
+    ASSERT_TRUE(again.has_value());
+    EXPECT_EQ(*again, *whole);
+}
+
+TEST(NotEnoughMemory, EncodeGlbReturnsAnErrorWhereverMemoryRunsOut) {
+    CityGrammar::Detail::GlbScene scene;
+    scene.mObjects = {{.mName = "street"}};
+    FailAllocation(kNone);
+    const Result<std::vector<std::uint8_t>> whole = CityGrammar::Detail::EncodeGlb(scene);
+    const std::size_t count = StopFailing();
+    ASSERT_TRUE(whole.has_value());
+    ASSERT_GT(count, 0U);
+
+    for (std::size_t number = 0; number < count; ++number) {
+        SCOPED_TRACE(number);
+        FailAllocation(number);
+        const Result<std::vector<std::uint8_t>> glb = CityGrammar::Detail::EncodeGlb(scene);
+        ASSERT_GT(StopFailing(), number);
+        ASSERT_FALSE(glb.has_value());
+        EXPECT_EQ(glb.error().mCode, ErrorCode::NotEnoughMemory);
+        EXPECT_EQ(glb.error().mMessage, "There was not enough memory to write the GLB file");
+    }
+
+    // With enough memory again, it gives the same bytes.
+    const Result<std::vector<std::uint8_t>> again = CityGrammar::Detail::EncodeGlb(scene);
+    ASSERT_TRUE(again.has_value());
+    EXPECT_EQ(*again, *whole);
 }
 
 } // namespace
