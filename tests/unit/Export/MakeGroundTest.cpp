@@ -5,6 +5,7 @@
 #include "Objects/PartsOfBuildings.hpp"
 #include "Settlement/SettlementAccess.hpp"
 #include "fakes/FakeExecutors.hpp"
+#include "unit/Export/ExampleMaps.hpp"
 #include "unit/Objects/LinesLayouts.hpp"
 #include "unit/Objects/MeshKeys.hpp"
 #include "unit/Settlement/HostSettlements.hpp"
@@ -531,19 +532,21 @@ private:
     std::thread mThread;
 };
 
-// A Settlement of 2,000 Main Buildings: a village and a Phase of the Gründerzeit round it.
+// A Settlement of at least 2,000 Main Buildings: a village and a Phase of the Gründerzeit round it.
+// A Phase may make fewer than it asks for, so together they ask for more.
 const Settlement& Large() {
     static const std::unique_ptr<const Settlement> sMade =
         MakeOne({.mSeed = 1,
                  .mBorough = false,
                  .mRegion = CityGrammar::Region::CentreAndSouth,
                  .mPhases = {{.mEra = "Pre-industrial", .mMainBuildings = 300},
-                             {.mEra = "Gründerzeit", .mMainBuildings = 1700}}});
+                             {.mEra = "Gründerzeit", .mMainBuildings = 1850}}});
     return *sMade;
 }
 
 TEST(MakeGround, StopsSoonFromAnotherThreadInASettlementOf2000MainBuildings) {
     const Settlement& settlement = Large();
+    ASSERT_GE(ExampleMaps::MainBuildingCount(SettlementAccess::LayoutOf(settlement)), 2000U);
     const GroundOfSettlement last = GroundOf(settlement, &Pool());
     const GroundOfSettlement copy = GroundOf(settlement, &Pool());
     const Clock::time_point started = Clock::now();
