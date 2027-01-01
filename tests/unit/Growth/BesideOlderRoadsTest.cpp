@@ -145,3 +145,42 @@ TEST(BesideOlderRoads, AnEndOfAStreetThatMovesOntoItsNextPointIsThatPoint) {
     roads.MoveEndsBeside(line);
     EXPECT_EQ(line, (Path{AtM(50, kShortOfOlderM), AtM(50, 100)}));
 }
+
+TEST(BesideOlderRoads, AnEndPassesTheBendWhereItsStreetComesBackToTheRoad) {
+    // A street leaves the road, gets further than kShortOfOlderM off it, comes back to 0.7 m, and
+    // only then leaves the road's land. Its end stayed before that bend, so the street beside the
+    // road crossed it there (#351, seed 33 of the village).
+    const Path road = {AtM(-50, 0), AtM(0, 0), AtM(100, 0), AtM(200, 0)};
+    const Path leaves = {AtM(0, 0), AtM(2, 2), AtM(5, 0.7), AtM(5, 150)};
+    const std::array<Street, 1> streets = {
+        Street{.mCentreLine = road, .mHalfWidthGu = kRoadHalfGu}};
+    OlderRoads roads(streets);
+    roads.Add({.mLine = road, .mOlder = 0});
+    Path line = leaves;
+    roads.MoveEndsBeside(line);
+    EXPECT_EQ(line, (Path{AtM(5, kShortOfOlderM), AtM(5, 150)}));
+    // The corner of the land moves to the same place, so the two streets meet there.
+    const LandBeside beside = BesideRoads(
+        LandOf({road[1], road[2], road[3], AtM(200, 150), leaves[3], leaves[2], leaves[1]}),
+        {road});
+    EXPECT_FALSE(FindDefect(beside.mLand.mRing).has_value());
+    ASSERT_EQ(beside.mStreets.size(), 1U);
+    EXPECT_EQ(beside.mStreets[0].mStreet.mCentreLine,
+              (Path{line.front(), AtM(100, 0), AtM(200, kShortOfOlderM)}));
+}
+
+TEST(BesideOlderRoads, AnEndStaysAtTheFirstPlaceOffTheRoadWhereItsStreetComesBackOnlyFurtherOn) {
+    const std::array<Street, 1> streets = {
+        Street{.mCentreLine = {AtM(0, 0), AtM(100, 0), AtM(200, 0)}, .mHalfWidthGu = kRoadHalfGu}};
+    OlderRoads roads(streets);
+    roads.Add({.mLine = streets[0].mCentreLine, .mOlder = 0});
+    // It comes back to the same road from beyond the road's land: each end moves on its own.
+    Path round = {AtM(0, 0), AtM(0, 50), AtM(100, 50), AtM(100, 0)};
+    roads.MoveEndsBeside(round);
+    EXPECT_EQ(round,
+              (Path{AtM(0, kShortOfOlderM), AtM(0, 50), AtM(100, 50), AtM(100, kShortOfOlderM)}));
+    // It never leaves the road's land, 6 m on each side: the first place counts as well.
+    Path within = {AtM(0, 0), AtM(0, 3), AtM(4, 0.5), AtM(4, 5)};
+    roads.MoveEndsBeside(within);
+    EXPECT_EQ(within, (Path{AtM(0, kShortOfOlderM), AtM(0, 3), AtM(4, 0.5), AtM(4, 5)}));
+}

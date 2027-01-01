@@ -406,6 +406,10 @@ struct KeysOrWords {
 [[nodiscard]] const Cases<Value>* CasesOf(const std::optional<Technique>& technique,
                                           std::string_view key) noexcept;
 
+/// Whether the short sides of the Blocks of `kind` get no Lots: it has `lots` whose
+/// `short_side_depth` gives the number 0 in every case.
+[[nodiscard]] bool ShortSidesGetNoLots(const DistrictKind& kind) noexcept;
+
 /// The District Kind of `file` whose name is `name`, or null when `file` has none of that name.
 /// DistrictKindIndex gives its index.
 [[nodiscard]] const DistrictKind* DistrictKindNamed(const RuleFile& file,
