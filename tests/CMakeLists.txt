@@ -87,6 +87,7 @@ add_executable(
     unit/Growth/LinesVillages.hpp
     unit/Growth/NewLands.hpp
     unit/Growth/ParallelStreetsTest.cpp
+    unit/Growth/ParkAndAxisTest.cpp
     unit/Growth/PhaseStreetsTest.cpp
     unit/Growth/PhasesTest.cpp
     unit/Growth/PieceStreetsTest.cpp

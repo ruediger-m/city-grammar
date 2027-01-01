@@ -28,9 +28,9 @@ struct CutPart {
 class Cutter {
 public:
     Cutter(const StreetPiece& piece, const Direction& longSide, const CutValues& values,
-           bool greenAxis, const PieceKey& key)
+           bool greenAxis, const PieceKey& key, std::optional<std::size_t> axisEdge)
         : mPiece(piece), mSketch(piece), mLong(longSide), mValues(values), mGreenAxis(greenAxis),
-          mKey(key), mOlderUsed(piece.mOlderStreets.size(), false) {}
+          mKey(key), mAxisEdge(axisEdge), mOlderUsed(piece.mOlderStreets.size(), false) {}
 
     PieceStreets Run() {
         SketchRegion land = mSketch.PieceLand();
@@ -59,6 +59,32 @@ private:
             return std::nullopt;
         }
         return std::pair(std::move(left), std::move(right));
+    }
+
+    // The edge of `region` that is edge mAxisEdge of the piece, as its two points, if it has one.
+    [[nodiscard]] std::optional<std::pair<PointM, PointM>>
+    AxisEdgeOf(const SketchRegion& region) const {
+        const std::size_t count = region.mPoints.size();
+        for (std::size_t i = 0; i < count; ++i) {
+            const EdgeOwner& owner = region.mOwners[i];
+            if (mAxisEdge.has_value() && owner.mIsPieceEdge && owner.mIndex == *mAxisEdge) {
+                return std::pair(region.mPoints[i], region.mPoints[(i + 1) % count]);
+            }
+        }
+        return std::nullopt;
+    }
+
+    // The point of the edge from `from` to `to` at the distance `atM` along `normal`, kept
+    // CutValues::mGreenAxisM from its ends, or its middle when it is too short for that.
+    [[nodiscard]] PointM OnAxisEdge(const PointM& from, const PointM& to, const Direction& normal,
+                                    double atM) const {
+        const double fromM = Along(from, normal);
+        const double toM = Along(to, normal);
+        const double lengthM = DistanceBetweenM(from, to);
+        double share = fromM != toM ? (atM - fromM) / (toM - fromM) : 0.5;
+        const double keepShare = lengthM > 0.0 ? mValues.mGreenAxisM / lengthM : 0.5;
+        share = keepShare >= 0.5 ? 0.5 : std::clamp(share, keepShare, 1.0 - keepShare);
+        return Between(from, to, share);
     }
 
     void Cut(CutPart part) {
@@ -113,7 +139,12 @@ private:
                                                                    : mValues.mStreetM;
 
         const PointM centroid = CentroidOf(part.mLand.mPoints);
-        const PointM placed = Moved(centroid, normal, atM - Along(centroid, normal));
+        PointM placed = Moved(centroid, normal, atM - Along(centroid, normal));
+        const std::optional<std::pair<PointM, PointM>> axisEdge =
+            axis ? AxisEdgeOf(part.mRegion) : std::nullopt;
+        if (axisEdge.has_value()) {
+            placed = OnAxisEdge(axisEdge->first, axisEdge->second, normal, atM);
+        }
         std::optional<std::size_t> older;
         double nearestM = kCutGoesOnShare * stepM;
         for (std::size_t i = 0; i < mPiece.mOlderStreets.size(); ++i) {
@@ -130,7 +161,10 @@ private:
         std::optional<std::pair<SketchRegion, SketchRegion>> parts;
         if (older.has_value()) {
             line.mThrough = ToMetres(mPiece.mOlderStreets[*older].mPoint);
-            parts = Parts(part.mLand, line, widthM);
+            const bool crossesAxisEdge =
+                !axisEdge.has_value() ||
+                ((SideOf(line, axisEdge->first) > 0.0) != (SideOf(line, axisEdge->second) > 0.0));
+            parts = crossesAxisEdge ? Parts(part.mLand, line, widthM) : std::nullopt;
             if (parts.has_value()) {
                 mOlderUsed[*older] = true;
             } else {
@@ -138,6 +172,13 @@ private:
             }
         }
         if (!parts.has_value()) {
+            parts = Parts(part.mLand, line, widthM);
+        }
+        if (!parts.has_value() && axisEdge.has_value()) {
+            // Near an end of its edge, the lean may lead the axis into the side there. A line
+            // through the centroid has at least four ninths of convex land on either side.
+            const Direction through = DirectionFrom(centroid, placed);
+            line.mAlong = Dot(through, LeftOf(normal)) < 0.0 ? through : Opposite(through);
             parts = Parts(part.mLand, line, widthM);
         }
         const std::optional<std::size_t> street =
@@ -170,6 +211,7 @@ private:
     CutValues mValues;
     bool mGreenAxis;
     PieceKey mKey;
+    std::optional<std::size_t> mAxisEdge;
     std::vector<bool> mOlderUsed;
     std::optional<std::size_t> mAxis;
     std::vector<std::vector<PointM>> mBlocks;
@@ -178,8 +220,8 @@ private:
 } // namespace
 
 PieceStreets CutInTwo(const StreetPiece& piece, const Direction& longSide, const CutValues& values,
-                      bool greenAxis, const PieceKey& key) {
-    return Cutter(piece, longSide, values, greenAxis, key).Run();
+                      bool greenAxis, const PieceKey& key, std::optional<std::size_t> axisEdge) {
+    return Cutter(piece, longSide, values, greenAxis, key, axisEdge).Run();
 }
 
 } // namespace CityGrammar::Detail
