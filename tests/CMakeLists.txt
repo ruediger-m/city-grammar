@@ -115,6 +115,7 @@ add_executable(
     unit/Layout/LotFrameTest.cpp
     unit/Layout/LotsFactsTest.cpp
     unit/Layout/PassagesTest.cpp
+    unit/Layout/PhaseEndsTest.cpp
     unit/Layout/RoundingTest.cpp
     unit/Layout/StoreysCheckTest.cpp
     unit/Layout/StoreysTable.hpp
@@ -215,6 +216,7 @@ add_executable(
     unit/Settlement/HostQuestionsTest.cpp
     unit/Settlement/HostSettlements.hpp
     unit/Settlement/IncompleteRuleFileTest.cpp
+    unit/Settlement/KeptPhasesTest.cpp
     unit/Settlement/MakePlanTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/Settlement/RiverSettlementsTest.cpp
