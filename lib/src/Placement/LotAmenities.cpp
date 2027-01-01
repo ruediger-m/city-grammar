@@ -89,7 +89,10 @@ struct LotSite {
 // Three Lots that follow each other in a row, for a kindergarten.
 struct Three {
     std::array<std::uint32_t, kKindergartenLots> mLots = {};
+    // How far its middle Lot lies from the Centre, in metres.
     double mToCentreM = 0.0;
+    // The centroid of the three together, which the kindergarten's Lot has once they are joined.
+    GridPoint mCentroid = {};
 };
 
 // Lays out the Amenities that take Lots of one Phase.
@@ -431,7 +434,13 @@ private:
                 if (!HasRoom(kind, squareM)) {
                     continue;
                 }
-                Three three{.mToCentreM = DistanceM(sites[lots[1]].mCentroid, mLayout.mCentre)};
+                Rings together;
+                for (const std::uint32_t lot : lots) {
+                    const Rings& area = mLayout.mLots[lot].mArea;
+                    together.insert(together.end(), area.begin(), area.end());
+                }
+                Three three{.mToCentreM = DistanceM(sites[lots[1]].mCentroid, mLayout.mCentre),
+                            .mCentroid = CentroidOf(together)};
                 std::ranges::copy(lots, three.mLots.begin());
                 threes.push_back(three);
             }
@@ -443,8 +452,7 @@ private:
         });
         const std::vector<GridPoint> others = PlacesOf(AmenityKind::Kindergarten);
         const auto apart = [&](const Three& three) {
-            const std::optional<double> nearestM =
-                NearestM(others, sites[three.mLots[1]].mCentroid);
+            const std::optional<double> nearestM = NearestM(others, three.mCentroid);
             return !nearestM.has_value() || *nearestM > kKindergartensApartM;
         };
         if (std::ranges::any_of(threes, apart)) {

@@ -419,6 +419,22 @@ TEST(LotAmenities, KeepsASecondKindergartenAwayFromTheFirst) {
     EXPECT_EQ(LotsWith(short12, AmenityKind::Kindergarten).size(), 2U);
 }
 
+TEST(LotAmenities, MeasuresHowFarKindergartensKeepApartFromTheCentroidOfAllThreeLots) {
+    // The first takes Lots 1, 2 and 3, whose centroid lies at 45 m. Lot 10 is 60 m wide, from 180
+    // to 240 m: with Lots 11 and 12 after it, the middle one lies at 249 m, more than 190 m away,
+    // but the three together at 228 m, nearer. So the second takes Lots 11, 12 and 13, from 240 m.
+    std::vector<HandLot> lots = Singles(10);
+    lots.push_back({.mWidthM = 60.0});
+    const std::vector<HandLot> after = Singles(5);
+    lots.insert(lots.end(), after.begin(), after.end());
+    Layout layout = MakeRows({.mSouth = lots, .mCentreEastM = 45.0, .mAsked = 400});
+    LayOut(layout, kKindergarten);
+    const std::vector<std::uint32_t> kindergartens = LotsWith(layout, AmenityKind::Kindergarten);
+    ASSERT_EQ(kindergartens.size(), 2U);
+    EXPECT_EQ(layout.mLots[kindergartens[0]].mArea, Rings{RectangleM(18.0, 0.0, 72.0, kDepthM)});
+    EXPECT_EQ(layout.mLots[kindergartens[1]].mArea, Rings{RectangleM(240.0, 0.0, 294.0, kDepthM)});
+}
+
 // ---- The playgrounds
 
 TEST(LotAmenities, PutsTheFirstPlaygroundNearestTheMiddleOfTheDistrict) {
