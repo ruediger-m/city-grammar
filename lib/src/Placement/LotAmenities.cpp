@@ -77,7 +77,7 @@ double AlongM(const GridPoint& point, const Direction& direction) {
 }
 
 // What a Lot offers the Amenities.
-struct LotSite {
+struct LotOffer {
     GridPoint mCentroid = {};
     double mAreaSquareM = 0.0;
     bool mAtMainStreet = false;
@@ -86,8 +86,8 @@ struct LotSite {
     bool mAtCorner = false;
 };
 
-// Three Lots that follow each other in a row, for a kindergarten.
-struct Three {
+// ThreeLots Lots that follow each other in a row, for a kindergarten.
+struct ThreeLots {
     std::array<std::uint32_t, kKindergartenLots> mLots = {};
     // How far its middle Lot lies from the Centre, in metres.
     double mToCentreM = 0.0;
@@ -183,7 +183,7 @@ private:
     }
 
     // Whether Lot `lot` may take an Amenity of a District Kind of `kinds`.
-    [[nodiscard]] bool Counts(std::uint32_t lot, std::span<const std::size_t> kinds) const {
+    [[nodiscard]] bool MayTake(std::uint32_t lot, std::span<const std::size_t> kinds) const {
         const Lot& theLot = mLayout.mLots[lot];
         if (!theLot.mDraw.has_value() || theLot.mDraw->mCutFor != DrawKind::SingleHouse ||
             theLot.mAmenity.has_value() || theLot.mArea.empty() ||
@@ -194,14 +194,14 @@ private:
         return kind.has_value() && std::ranges::find(kinds, *kind) != kinds.end();
     }
 
-    [[nodiscard]] LotSite SiteOf(std::uint32_t lot) const {
+    [[nodiscard]] LotOffer OfferOf(std::uint32_t lot) const {
         const Rings& area = mLayout.mLots[lot].mArea;
-        LotSite site{.mCentroid = CentroidOf(area),
-                     .mAreaSquareM = SignedSquareMetres(area),
-                     .mAtCorner =
-                         FrontOfLot(mLayout.mLots[lot], mLayout.mBlocks[mLayout.mLots[lot].mBlock],
-                                    mReaches.mAll)
-                             .mCorner.has_value()};
+        LotOffer offer{.mCentroid = CentroidOf(area),
+                       .mAreaSquareM = SignedSquareMetres(area),
+                       .mAtCorner =
+                           FrontOfLot(mLayout.mLots[lot],
+                                      mLayout.mBlocks[mLayout.mLots[lot].mBlock], mReaches.mAll)
+                               .mCorner.has_value()};
         for (const Ring& ring : area) {
             for (std::size_t i = 0; i < ring.size(); ++i) {
                 const GridPoint& from = ring[i];
@@ -209,11 +209,11 @@ private:
                 if (from == to) {
                     continue;
                 }
-                site.mAtMainStreet = site.mAtMainStreet || AtMainStreet(mReaches, from, to);
-                site.mAtOuterEdge = site.mAtOuterEdge || AtOuterEdge(mReaches, from, to);
+                offer.mAtMainStreet = offer.mAtMainStreet || AtMainStreet(mReaches, from, to);
+                offer.mAtOuterEdge = offer.mAtOuterEdge || AtOuterEdge(mReaches, from, to);
             }
         }
-        return site;
+        return offer;
     }
 
     // The rows of the Blocks of this Phase: the Lots of a Block cut by Draws whose fronts face the
@@ -275,30 +275,30 @@ private:
 
     // The Lots of this Phase that may take an Amenity of `kinds` and have room for it.
     [[nodiscard]] std::vector<std::uint32_t> Candidates(std::span<const std::size_t> kinds,
-                                                        const std::vector<LotSite>& sites) const {
+                                                        const std::vector<LotOffer>& offers) const {
         std::vector<std::uint32_t> lots;
         for (std::size_t i = 0; i < mLayout.mLots.size(); ++i) {
             const auto lot = static_cast<std::uint32_t>(i);
-            if (Counts(lot, kinds) && HasRoom(KindOfLot(lot), sites[i].mAreaSquareM)) {
+            if (MayTake(lot, kinds) && HasRoom(KindOfLot(lot), offers[i].mAreaSquareM)) {
                 lots.push_back(lot);
             }
         }
         return lots;
     }
 
-    [[nodiscard]] std::vector<LotSite> Sites(std::span<const std::size_t> kinds) const {
-        std::vector<LotSite> sites(mLayout.mLots.size());
+    [[nodiscard]] std::vector<LotOffer> Offers(std::span<const std::size_t> kinds) const {
+        std::vector<LotOffer> offers(mLayout.mLots.size());
         for (std::size_t i = 0; i < mLayout.mLots.size(); ++i) {
-            if (Counts(static_cast<std::uint32_t>(i), kinds)) {
-                sites[i] = SiteOf(static_cast<std::uint32_t>(i));
+            if (MayTake(static_cast<std::uint32_t>(i), kinds)) {
+                offers[i] = OfferOf(static_cast<std::uint32_t>(i));
             }
         }
-        return sites;
+        return offers;
     }
 
     void PlaceRainBasin(std::span<const std::size_t> kinds) {
-        const std::vector<LotSite> sites = Sites(kinds);
-        const std::vector<std::uint32_t> candidates = Candidates(kinds, sites);
+        const std::vector<LotOffer> offers = Offers(kinds);
+        const std::vector<std::uint32_t> candidates = Candidates(kinds, offers);
         std::vector<bool> atRowEnd(mLayout.mLots.size(), false);
         for (const std::vector<std::uint32_t>& row : Rows()) {
             atRowEnd[row.front()] = true;
@@ -318,12 +318,12 @@ private:
             if (atRowEnd[lot] && blockOuter(mLayout.mLots[lot].mBlock)) {
                 rowEnds.push_back(lot);
             }
-            if (sites[lot].mAtOuterEdge) {
+            if (offers[lot].mAtOuterEdge) {
                 outer.push_back(lot);
             }
         }
         const auto fromCentre = [&](std::uint32_t lot) {
-            return DistanceM(sites[lot].mCentroid, mLayout.mCentre);
+            return DistanceM(offers[lot].mCentroid, mLayout.mCentre);
         };
         const std::array<const std::vector<std::uint32_t>*, 3> tiers = {&rowEnds, &outer,
                                                                         &candidates};
@@ -409,8 +409,8 @@ private:
             kinds.push_back(line.mKind);
         }
         const std::vector<double> leastWidthsM = LeastWidthsM(lines);
-        const std::vector<LotSite> sites = Sites(kinds);
-        std::vector<Three> threes;
+        const std::vector<LotOffer> offers = Offers(kinds);
+        std::vector<ThreeLots> threes;
         for (const std::vector<std::uint32_t>& row : Rows()) {
             if (row.size() < kKindergartenLots + 2) {
                 continue;
@@ -422,14 +422,15 @@ private:
             for (std::size_t first = 1; first + kKindergartenLots < row.size(); ++first) {
                 const std::span<const std::uint32_t> lots(&row[first], kKindergartenLots);
                 const bool fits = std::ranges::all_of(lots, [&](std::uint32_t lot) {
-                    return Counts(lot, kinds) && !sites[lot].mAtMainStreet && !sites[lot].mAtCorner;
+                    return MayTake(lot, kinds) && !offers[lot].mAtMainStreet &&
+                           !offers[lot].mAtCorner;
                 });
                 if (!fits || WidthAlongM(lots, along) < leastWidthsM[kind]) {
                     continue;
                 }
                 double squareM = 0.0;
                 for (const std::uint32_t lot : lots) {
-                    squareM += sites[lot].mAreaSquareM;
+                    squareM += offers[lot].mAreaSquareM;
                 }
                 if (!HasRoom(kind, squareM)) {
                     continue;
@@ -439,26 +440,26 @@ private:
                     const Rings& area = mLayout.mLots[lot].mArea;
                     together.insert(together.end(), area.begin(), area.end());
                 }
-                Three three{.mToCentreM = DistanceM(sites[lots[1]].mCentroid, mLayout.mCentre),
-                            .mCentroid = CentroidOf(together)};
+                ThreeLots three{.mToCentreM = DistanceM(offers[lots[1]].mCentroid, mLayout.mCentre),
+                                .mCentroid = CentroidOf(together)};
                 std::ranges::copy(lots, three.mLots.begin());
                 threes.push_back(three);
             }
         }
         // Nearest the Centre, the one with the first middle Lot first: a total order (ADR 0001).
-        std::ranges::sort(threes, [](const Three& a, const Three& b) {
+        std::ranges::sort(threes, [](const ThreeLots& a, const ThreeLots& b) {
             return a.mToCentreM != b.mToCentreM ? a.mToCentreM < b.mToCentreM
                                                 : a.mLots[1] < b.mLots[1];
         });
         const std::vector<GridPoint> others = PlacesOf(AmenityKind::Kindergarten);
-        const auto apart = [&](const Three& three) {
+        const auto apart = [&](const ThreeLots& three) {
             const std::optional<double> nearestM = NearestM(others, three.mCentroid);
             return !nearestM.has_value() || *nearestM > kKindergartensApartM;
         };
         if (std::ranges::any_of(threes, apart)) {
-            std::erase_if(threes, [&](const Three& three) { return !apart(three); });
+            std::erase_if(threes, [&](const ThreeLots& three) { return !apart(three); });
         }
-        for (const Three& three : threes) {
+        for (const ThreeLots& three : threes) {
             std::optional<bool> joined = Join(three);
             if (!joined.has_value()) {
                 LogFailure("a kindergarten");
@@ -472,7 +473,7 @@ private:
 
     // Joins the three Lots of `three` into one of a kindergarten: whether they make one area
     // without holes, and then it is joined; std::nullopt when Clipper2 failed.
-    std::optional<bool> Join(const Three& three) {
+    std::optional<bool> Join(const ThreeLots& three) {
         Rings pieces;
         double squareM = 0.0;
         for (const std::uint32_t lot : three.mLots) {
@@ -490,7 +491,7 @@ private:
         const Lot& middle = mLayout.mLots[three.mLots[1]];
         const Lot joinedLot{
             .mBlock = middle.mBlock, .mArea = joined->front(), .mDraw = middle.mDraw};
-        if (!DeepEnough(joinedLot)) {
+        if (!HoldsKindergarten(joinedLot)) {
             return false;
         }
         const std::uint32_t first = std::ranges::min(three.mLots);
@@ -514,7 +515,7 @@ private:
 
     // Whether `lot`, three Lots joined, is a Lot for a kindergarten: its front turns at no corner,
     // and it is kKindergartenLeastDepthM deep where its building stands.
-    [[nodiscard]] bool DeepEnough(const Lot& lot) const {
+    [[nodiscard]] bool HoldsKindergarten(const Lot& lot) const {
         const LotFront front = FrontOfLot(lot, mLayout.mBlocks[lot.mBlock], mReaches.mAll);
         if (!front.mFrame.has_value() || front.mCorner.has_value()) {
             return false;
@@ -544,11 +545,11 @@ private:
     }
 
     void PlacePlayground(std::span<const std::size_t> kinds) {
-        const std::vector<LotSite> sites = Sites(kinds);
-        std::vector<std::uint32_t> candidates = Candidates(kinds, sites);
+        const std::vector<LotOffer> offers = Offers(kinds);
+        std::vector<std::uint32_t> candidates = Candidates(kinds, offers);
         if (std::ranges::any_of(candidates,
-                                [&](std::uint32_t lot) { return !sites[lot].mAtMainStreet; })) {
-            std::erase_if(candidates, [&](std::uint32_t lot) { return sites[lot].mAtMainStreet; });
+                                [&](std::uint32_t lot) { return !offers[lot].mAtMainStreet; })) {
+            std::erase_if(candidates, [&](std::uint32_t lot) { return offers[lot].mAtMainStreet; });
         }
         std::optional<std::uint32_t> lot;
         if (mPlaygrounds == 0) {
@@ -562,12 +563,12 @@ private:
             }
             const GridPoint middle = CentroidOf(districts);
             lot = Largest(candidates, [&](std::uint32_t candidate) {
-                return -DistanceM(sites[candidate].mCentroid, middle);
+                return -DistanceM(offers[candidate].mCentroid, middle);
             });
         } else {
             const std::vector<GridPoint> playgrounds = PlacesOf(AmenityKind::Playground);
             lot = Largest(candidates, [&](std::uint32_t candidate) {
-                return NearestM(playgrounds, sites[candidate].mCentroid).value_or(0.0);
+                return NearestM(playgrounds, offers[candidate].mCentroid).value_or(0.0);
             });
         }
         if (lot.has_value()) {
