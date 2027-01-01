@@ -79,11 +79,7 @@ Result<BuiltInFiles> ReadBuiltInFiles() {
 // The area of all Districts of `layout` together, in square metres; std::nullopt when Clipper2
 // fails, which is our bug.
 std::optional<double> DistrictsSquareM(const Layout& layout) {
-    Rings outlines;
-    for (const District& district : layout.mDistricts) {
-        outlines.insert(outlines.end(), district.mOutline.begin(), district.mOutline.end());
-    }
-    const std::optional<Rings> joined = Boolean(BooleanOperation::Union, outlines, {});
+    const std::optional<Rings> joined = DistrictLand(layout);
     if (!joined.has_value()) {
         return std::nullopt;
     }

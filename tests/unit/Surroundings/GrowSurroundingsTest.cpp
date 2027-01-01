@@ -192,11 +192,7 @@ double SquareMetresOf(const Rings& rings) {
 
 // The outlines of the Districts of `layout`, joined.
 Rings DistrictsOf(const Layout& layout) {
-    Rings outlines;
-    for (const CityGrammar::Detail::District& district : layout.mDistricts) {
-        outlines.insert(outlines.end(), district.mOutline.begin(), district.mOutline.end());
-    }
-    return Boolean(BooleanOperation::Union, outlines, {}).value_or(Rings{});
+    return CityGrammar::Detail::DistrictLand(layout).value_or(Rings{});
 }
 
 // Whether `point` lies inside `rings`, rings that don't cross, such as canonical ones: inside an

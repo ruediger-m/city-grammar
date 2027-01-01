@@ -59,6 +59,10 @@ struct Surroundings {
 /// for a strength from 0 to 1.
 [[nodiscard]] double DistanceOfStrengthM(double strength) noexcept;
 
+/// The outlines of the Districts of `layout`, joined. Empty without Districts; std::nullopt when
+/// Clipper2 fails, which is our bug.
+[[nodiscard]] std::optional<Rings> DistrictLand(const Layout& layout);
+
 /// How far places lie from the outlines of a Layout's Districts.
 class DistrictDistance final {
 public:
