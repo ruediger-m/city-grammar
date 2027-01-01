@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -263,10 +264,11 @@ private:
             WordHash hash;
             hash.Add(static_cast<std::uint64_t>(made.mDetail));
             hash.Add(static_cast<std::uint64_t>(district.mParts.size()));
-            for (std::size_t p = 0; p < district.mParts.size(); ++p) {
-                hash.Add(hashes[next]);
-                ++next;
+            for (const std::uint64_t ofPart :
+                 std::span(hashes).subspan(next, district.mParts.size())) {
+                hash.Add(ofPart);
             }
+            next += district.mParts.size();
             district.mHash = hash.Value();
             district.mChanged = !(sameDetail && d < last->mDistricts.size() &&
                                   last->mDistricts[d].mHash == district.mHash);
