@@ -440,7 +440,7 @@ public:
         : mLayout(&layout), mMain(&mainStreets), mOutline(&outline), mKinds(kinds), mFile(&file),
           mSeed(seed), mPhase(phase), mBorough(borough),
           mLongPieces(AllPlainRows(kinds) ? kPlainLongPieces : LongPieces{}),
-          mOlder(layout.mStreets) {}
+          mOlder(layout.mStreets, layout.mFootprints) {}
 
     // What it writes; none when Clipper2 failed.
     std::optional<PhaseWrite> Make() {

@@ -1202,7 +1202,7 @@ public:
             AddPiecesOfFront(mFronts[index], index, lots.value(), pieces);
             firstSide += sides;
         }
-        return Share(pieces);
+        return Share(std::move(pieces));
     }
 
 private:
@@ -1892,9 +1892,9 @@ private:
             atStreet, {}, [&](std::size_t part) { return TwiceSignedArea(parts[part]); });
     }
 
-    // Shares the Block among the Lots of `pieces`, as AddLots says, with what mNumbered keeps
-    // for each Lot; std::nullopt when Clipper2 fails.
-    std::optional<BlockLots> Share(const std::vector<Piece>& pieces) {
+    // The land that each Lot of the Block keeps of its `pieces`, by its number, as AddLots says:
+    // empty where nothing is left. std::nullopt when Clipper2 fails.
+    std::optional<std::vector<Rings>> AreasOf(const std::vector<Piece>& pieces) const {
         // The land each piece keeps: its area without what pieces of other Lots, whose edges'
         // lines lie nearer, take of it.
         std::vector<Rings> landOfLot(mNumbered.size());
@@ -1928,12 +1928,8 @@ private:
             landOfLot[piece.mLot].insert(landOfLot[piece.mLot].end(), keptLand->begin(),
                                          keptLand->end());
         }
-        BlockLots result;
-        // The least depth of each Lot of `result` (NumberedLot::mLeastDepthM).
-        std::vector<double> leastDepthsM;
+        std::vector<Rings> areas(landOfLot.size());
         Rings allLots;
-        // The index of each Lot among those of the Block that get land.
-        std::vector<std::optional<std::size_t>> indexOf(landOfLot.size());
         for (std::size_t lot = 0; lot < landOfLot.size(); ++lot) {
             // Joins the parts of a Lot where rounding the points at which other Lots claim its land
             // parted them.
@@ -1957,7 +1953,62 @@ private:
             if (parts->empty()) {
                 continue;
             }
-            Rings area = std::move((*parts)[KeptPart(*parts)]);
+            areas[lot] = std::move((*parts)[KeptPart(*parts)]);
+            allLots.insert(allLots.end(), areas[lot].begin(), areas[lot].end());
+        }
+        return areas;
+    }
+
+    // Shares the Block among the Lots of `pieces`, as AddLots says, with what mNumbered keeps
+    // for each Lot; std::nullopt when Clipper2 fails.
+    std::optional<BlockLots> Share(std::vector<Piece> pieces) {
+        std::optional<std::vector<Rings>> kept = AreasOf(pieces);
+        // The ring around the whole network has far more points than the Block, so the Lots are
+        // measured against the reach on the Block. That is rounded to the grid, so a Lot that
+        // doesn't pass twice the least front there is asked again as CheckLayout does.
+        const std::optional<Rings> reachOnBlock =
+            Boolean(BooleanOperation::Intersection, mBlock.mArea, mReach);
+        if (!reachOnBlock.has_value()) {
+            return std::nullopt;
+        }
+        // Without the Lots that don't reach a street, the others share the land again, until each
+        // of them does. Every round takes out at least one.
+        while (kept.has_value()) {
+            std::vector<bool> away(kept->size(), false);
+            for (std::size_t lot = 0; lot < kept->size(); ++lot) {
+                if ((*kept)[lot].empty()) {
+                    continue;
+                }
+                std::optional<bool> reaches =
+                    ReachesStreet((*kept)[lot], *reachOnBlock, 2.0 * kMinStreetFrontM);
+                if (reaches == false) {
+                    reaches = ReachesStreet((*kept)[lot], mReach);
+                }
+                if (!reaches.has_value()) {
+                    return std::nullopt;
+                }
+                away[lot] = !*reaches;
+            }
+            if (std::ranges::none_of(away, [](bool each) { return each; })) {
+                break;
+            }
+            std::erase_if(pieces, [&](const Piece& piece) { return away[piece.mLot]; });
+            kept = AreasOf(pieces);
+        }
+        if (!kept.has_value()) {
+            return std::nullopt;
+        }
+        BlockLots result;
+        // The least depth of each Lot of `result` (NumberedLot::mLeastDepthM).
+        std::vector<double> leastDepthsM;
+        Rings allLots;
+        // The index of each Lot among those of the Block that get land.
+        std::vector<std::optional<std::size_t>> indexOf(kept->size());
+        for (std::size_t lot = 0; lot < kept->size(); ++lot) {
+            Rings& area = (*kept)[lot];
+            if (area.empty()) {
+                continue;
+            }
             allLots.insert(allLots.end(), area.begin(), area.end());
             indexOf[lot] = result.mLots.size();
             result.mLots.push_back(Lot{.mBlock = mBlockIndex,
@@ -1966,8 +2017,8 @@ private:
                                        .mDraw = mNumbered[lot].mDraw});
             leastDepthsM.push_back(mNumbered[lot].mLeastDepthM);
         }
-        // A Lot whose partner got no land has none.
-        for (std::size_t lot = 0; lot < landOfLot.size(); ++lot) {
+        // A Lot whose partner got no land has none, and one cut by a draw is for a single house.
+        for (std::size_t lot = 0; lot < indexOf.size(); ++lot) {
             const std::optional<std::size_t> partner = mNumbered[lot].mPartner;
             const std::optional<std::size_t> index = indexOf[lot];
             if (!index.has_value() || !partner.has_value()) {
@@ -1975,6 +2026,8 @@ private:
             }
             if (const std::optional<std::size_t> partnerIndex = indexOf[*partner]) {
                 result.mLots[*index].mPartner = static_cast<std::uint32_t>(*partnerIndex);
+            } else if (std::optional<LotDraw>& draw = result.mLots[*index].mDraw) {
+                draw->mCutFor = DrawKind::SingleHouse;
             }
         }
         if (mValues.mLeastDepth != nullptr) {

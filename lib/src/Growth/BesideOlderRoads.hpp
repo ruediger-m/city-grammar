@@ -52,8 +52,10 @@ struct LandBeside {
 /// The older roads through the fields that the Main Streets of a later Phase take over.
 class OlderRoads {
 public:
-    /// None yet, of the older streets `streets`, which have to outlive it.
-    explicit OlderRoads(std::span<const Street> streets) : mStreets(streets) {}
+    /// None yet, of the older streets `streets`, beside which the older buildings `buildings`
+    /// stand. Both have to outlive it.
+    explicit OlderRoads(std::span<const Street> streets, std::span<const Footprint> buildings = {})
+        : mStreets(streets), mBuildings(buildings) {}
 
     /// Adds `stretch`. Precondition: its line isn't empty, and mOlder names an older street.
     void Add(OlderStretch stretch) { mStretches.push_back(std::move(stretch)); }
@@ -66,7 +68,10 @@ public:
     void MoveEndsBeside(Path& line) const;
 
     /// `land` with its edges along the roads, where a street runs, moved kShortOfOlderM beside
-    /// them. Each run of such edges is a street of its own, of half the width `halfWidthGu`.
+    /// them. Each run of such edges is a street of its own, of half the width `halfWidthGu`. But
+    /// where a street that wide would cover more than kMaxBuildingOnLandSquareM of an older
+    /// building, as where the road runs along the old edge with houses on its other side, the new
+    /// streets beside that road are only as wide as the road.
     /// - A point between two such edges moves square to the road. But in each run the first of them
     ///   that the road holds, with neighbours that move, stays on it, so that the street beside the
     ///   road meets it there. Not one next to an end of the run that lies nearer to it than
@@ -82,6 +87,11 @@ public:
     [[nodiscard]] LandBeside Beside(const NewLand& land, std::int64_t halfWidthGu) const;
 
 private:
+    /// The index of `stretch`, one of mStretches, among them.
+    [[nodiscard]] std::size_t IndexOf(const OlderStretch& stretch) const noexcept {
+        return static_cast<std::size_t>(&stretch - mStretches.data());
+    }
+
     /// The stretch that holds `point`, if any.
     [[nodiscard]] const OlderStretch* StretchOf(const GridPoint& point) const;
 
@@ -122,9 +132,20 @@ private:
     /// For each corner of `land`, whether it stays on the road between two edges `along` it, as
     /// Beside says.
     [[nodiscard]] std::vector<bool> StaysOf(const NewLand& land, const std::vector<bool>& along,
-                                            std::int64_t halfWidthGu) const;
+                                            std::span<const std::int64_t> halfWidthsGu) const;
+
+    /// Beside, with half the width of the streets beside each road in `halfWidthsGu`, by stretch.
+    /// Beside which stretch each street of LandBeside::mStreets runs goes to `stretchOf`.
+    [[nodiscard]] LandBeside BesideAsWide(const NewLand& land,
+                                          std::span<const std::int64_t> halfWidthsGu,
+                                          std::vector<std::size_t>& stretchOf) const;
+
+    /// Whether `street` covers more than kMaxBuildingOnLandSquareM of an older building. Not when
+    /// Clipper2 fails, which on the grid is our bug.
+    [[nodiscard]] bool CoversABuilding(const Street& street) const;
 
     std::span<const Street> mStreets;
+    std::span<const Footprint> mBuildings;
     std::vector<OlderStretch> mStretches;
 };
 

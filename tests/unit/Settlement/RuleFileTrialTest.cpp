@@ -249,15 +249,12 @@ TEST(TryRuleFile, PassesAllSixSettlementsOfThePreIndustrialRuleFile) {
     }
 }
 
-TEST(TryRuleFile, PassesTheFirstFiveSettlementsOfTheGruenderzeitRuleFile) {
+TEST(TryRuleFile, PassesAllSixSettlementsOfTheGruenderzeitRuleFile) {
     const std::optional<RuleFileTrial> trial = Try(BuiltInText("Gründerzeit"));
     ASSERT_TRUE(trial.has_value());
     ASSERT_EQ(trial->mSettlements.size(), 6U);
-    // The sixth, villas grown after a grown_town, is left out: a Lot of it doesn't reach a street.
-    // That is a known mistake of Growth or Lots in later Phases, not of the Rule File. Once it is
-    // mended, all six have to pass.
-    for (std::size_t i = 0; i < 5; ++i) {
-        EXPECT_TRUE(trial->mSettlements[i].Passed()) << Report(trial->mSettlements[i]);
+    for (const TrialSettlement& settlement : trial->mSettlements) {
+        EXPECT_TRUE(settlement.Passed()) << Report(settlement);
     }
 }
 

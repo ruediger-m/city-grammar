@@ -1216,6 +1216,35 @@ double DepthOf(const OutlineSketch& sketch, const std::vector<std::size_t>& side
     return depthM / static_cast<double>(sides.size());
 }
 
+// The sides that a Phase too small for a full ring takes, how far they reach from the Centre, in
+// metres, and how much of its only side it takes, if not all.
+struct TakenSides {
+    std::vector<std::size_t> mSides = {};
+    double mReachM = 0.0;
+    std::optional<double> mPart = std::nullopt;
+};
+
+// Whether one of the streets of `taken` starts at an older one, so that they aren't a network of
+// their own: one of its Main Streets that isn't a new road, nor forks off one, or an older street
+// led on to its border street.
+bool MeetsAnOlderStreet(const OutlineSketch& sketch, const LaterMainStreets& mainStreets,
+                        const TakenSides& taken) {
+    const auto startsAtOlder = [&](std::size_t street) {
+        while (mainStreets.mStreets[street].mForkOf.has_value()) {
+            street = *mainStreets.mStreets[street].mForkOf;
+        }
+        return mainStreets.mStreets[street].mStart != MainStreetStart::NewRoad;
+    };
+    const std::vector<bool> built = sketch.BuiltOf(taken.mSides);
+    return std::ranges::any_of(taken.mSides, [&](std::size_t side) {
+        // A part of a side lies beside its first Main Street only.
+        const SideFrame& frame = sketch.Frame(side);
+        return startsAtOlder(frame.mFirst) ||
+               (!taken.mPart.has_value() && startsAtOlder(frame.mSecond)) ||
+               !sketch.Shape(side, taken.mReachM, built, taken.mPart).mLedOn.empty();
+    });
+}
+
 // Whether `line` runs from `from` straight to `to`.
 bool HasSegment(const Path& line, const GridPoint& from, const GridPoint& to) {
     for (std::size_t i = 0; i + 1 < line.size(); ++i) {
@@ -1345,73 +1374,111 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
         }
         std::ranges::stable_sort(firsts,
                                  [&](std::size_t a, std::size_t b) { return offOf(a) < offOf(b); });
-        // Where the sides grown from the best one are too thin, those from the next one that
-        // aren't are taken instead.
-        auto [taken, sidesReach] = grow(firsts.front());
-        for (std::size_t k = 1; k < firsts.size() && taken.size() > 1 && sidesReach.has_value() &&
-                                DepthOf(sketch, taken, *sidesReach) < kWholeSideDepth * leastDepthM;
-             ++k) {
-            auto [nextTaken, nextReach] = grow(firsts[k]);
-            if (nextReach.has_value() &&
-                (nextTaken.size() == 1 ||
-                 DepthOf(sketch, nextTaken, *nextReach) >= kWholeSideDepth * leastDepthM)) {
-                taken = std::move(nextTaken);
-                sidesReach = nextReach;
+        // The sides that are built, from the first of `candidates` that gives the land, and how.
+        const auto take =
+            [&](std::span<const std::size_t> candidates) -> std::optional<TakenSides> {
+            // Where the sides grown from the best one are too thin, those from the next one that
+            // aren't are taken instead.
+            auto [taken, sidesReach] = grow(candidates.front());
+            for (std::size_t k = 1;
+                 k < candidates.size() && taken.size() > 1 && sidesReach.has_value() &&
+                 DepthOf(sketch, taken, *sidesReach) < kWholeSideDepth * leastDepthM;
+                 ++k) {
+                auto [nextTaken, nextReach] = grow(candidates[k]);
+                if (nextReach.has_value() &&
+                    (nextTaken.size() == 1 ||
+                     DepthOf(sketch, nextTaken, *nextReach) >= kWholeSideDepth * leastDepthM)) {
+                    taken = std::move(nextTaken);
+                    sidesReach = nextReach;
+                }
             }
-        }
-        if (!sidesReach.has_value()) {
-            return Mistake("No size of the later Phase gives the land it asks for.");
-        }
-        reach = sidesReach;
-        sides = taken;
-        if (sides.size() == 1) {
-            const double partReachM =
-                sketch.Frame(sides.front()).mOldAcrossM + (kPartDepth * leastDepthM);
-            // A part, too, where no size of the whole side gives the land, as one whose edge has
-            // to go round an older Phase in front of it.
-            if (sketch.SquareMAt(sides, partReachM, std::nullopt) > askedM * kPartOver) {
-                double low = 0.0;
-                double high = 1.0;
-                for (int step = 0; step < kSearchSteps; ++step) {
-                    const double middle = (low + high) / 2.0;
-                    (sketch.SquareMAt(sides, partReachM, middle) < askedM ? low : high) = middle;
-                }
-                // Where even the least part is larger than asked, as beside a Main Street that
-                // bends away from the side, the whole side is less deep instead. Where that would
-                // be too thin, or gives no land asked for, the least part is less deep, as deep as
-                // gives the land, but at least as deep as a whole side; else the part stays, and
-                // no size gives the land.
-                const bool partGives =
-                    std::abs((sketch.SquareMAt(sides, partReachM, high) / askedM) - 1.0) <=
-                    kLandWithin;
-                const bool wholeGives =
-                    GivesLand(sketch, sides, askedM) &&
-                    DepthOf(sketch, sides, *reach) >= kWholeSideDepth * leastDepthM;
-                if (partGives || !wholeGives) {
-                    part = high;
-                    reach = partReachM;
-                }
-                if (!partGives && !wholeGives) {
-                    double nearM =
-                        sketch.Frame(sides.front()).mOldAcrossM + (kWholeSideDepth * leastDepthM);
-                    double farM = partReachM;
-                    if (sketch.SquareMAt(sides, nearM, 0.0) < askedM) {
-                        for (int step = 0; step < kSearchSteps; ++step) {
-                            const double middle = (nearM + farM) / 2.0;
-                            (sketch.SquareMAt(sides, middle, 0.0) < askedM ? nearM : farM) = middle;
+            if (!sidesReach.has_value()) {
+                return std::nullopt;
+            }
+            TakenSides result{.mSides = std::move(taken), .mReachM = *sidesReach};
+            if (result.mSides.size() == 1) {
+                const double partReachM =
+                    sketch.Frame(result.mSides.front()).mOldAcrossM + (kPartDepth * leastDepthM);
+                // A part, too, where no size of the whole side gives the land, as one whose edge
+                // has to go round an older Phase in front of it.
+                if (sketch.SquareMAt(result.mSides, partReachM, std::nullopt) >
+                    askedM * kPartOver) {
+                    double low = 0.0;
+                    double high = 1.0;
+                    for (int step = 0; step < kSearchSteps; ++step) {
+                        const double middle = (low + high) / 2.0;
+                        (sketch.SquareMAt(result.mSides, partReachM, middle) < askedM ? low
+                                                                                      : high) =
+                            middle;
+                    }
+                    // Where even the least part is larger than asked, as beside a Main Street that
+                    // bends away from the side, the whole side is less deep instead. Where that
+                    // would be too thin, or gives no land asked for, the least part is less deep,
+                    // as deep as gives the land, but at least as deep as a whole side; else the
+                    // part stays, and no size gives the land.
+                    const bool partGives =
+                        std::abs((sketch.SquareMAt(result.mSides, partReachM, high) / askedM) -
+                                 1.0) <= kLandWithin;
+                    const bool wholeGives = GivesLand(sketch, result.mSides, askedM) &&
+                                            DepthOf(sketch, result.mSides, result.mReachM) >=
+                                                kWholeSideDepth * leastDepthM;
+                    if (partGives || !wholeGives) {
+                        result.mPart = high;
+                        result.mReachM = partReachM;
+                    }
+                    if (!partGives && !wholeGives) {
+                        double nearM = sketch.Frame(result.mSides.front()).mOldAcrossM +
+                                       (kWholeSideDepth * leastDepthM);
+                        double farM = partReachM;
+                        if (sketch.SquareMAt(result.mSides, nearM, 0.0) < askedM) {
+                            for (int step = 0; step < kSearchSteps; ++step) {
+                                const double middle = (nearM + farM) / 2.0;
+                                (sketch.SquareMAt(result.mSides, middle, 0.0) < askedM ? nearM
+                                                                                       : farM) =
+                                    middle;
+                            }
+                            low = 0.0;
+                            high = 1.0;
+                            for (int step = 0; step < kSearchSteps; ++step) {
+                                const double middle = (low + high) / 2.0;
+                                (sketch.SquareMAt(result.mSides, farM, middle) < askedM ? low
+                                                                                        : high) =
+                                    middle;
+                            }
+                            result.mPart = high;
+                            result.mReachM = farM;
                         }
-                        low = 0.0;
-                        high = 1.0;
-                        for (int step = 0; step < kSearchSteps; ++step) {
-                            const double middle = (low + high) / 2.0;
-                            (sketch.SquareMAt(sides, farM, middle) < askedM ? low : high) = middle;
-                        }
-                        part = high;
-                        reach = farM;
                     }
                 }
             }
+            return result;
+        };
+        std::optional<TakenSides> best = take(firsts);
+        if (!best.has_value()) {
+            return Mistake("No size of the later Phase gives the land it asks for.");
         }
+        // Where no street there would meet an older one, as in a part of a side beside a new road,
+        // those from the next first side whose streets do are taken instead, if there is one.
+        if (!MeetsAnOlderStreet(sketch, mainStreets, *best)) {
+            const auto gives = [&](const TakenSides& each) {
+                return std::abs((sketch.SquareMAt(each.mSides, each.mReachM, each.mPart) / askedM) -
+                                1.0) <= kLandWithin &&
+                       (each.mPart.has_value() || each.mSides.size() == count ||
+                        DepthOf(sketch, each.mSides, each.mReachM) >=
+                            kWholeSideDepth * leastDepthM);
+            };
+            for (std::size_t k = 1; k < firsts.size(); ++k) {
+                std::optional<TakenSides> next = take(std::span(firsts).subspan(k));
+                if (next.has_value() && gives(*next) &&
+                    MeetsAnOlderStreet(sketch, mainStreets, *next)) {
+                    best = std::move(next);
+                    break;
+                }
+            }
+        }
+        sides = std::move(best->mSides);
+        reach = best->mReachM;
+        part = best->mPart;
     }
     // A Phase of whole sides that isn't a full ring, one side or several, is at least
     // kWholeSideDepth times the least depth deep, or no size gives the land.

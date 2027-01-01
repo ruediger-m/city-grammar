@@ -17,7 +17,9 @@
 // southern edge of the land, so an edge beside it lies kShortOfOlderM north of it.
 
 using CityGrammar::Detail::FindDefect;
+using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::kShortOfOlderM;
 using CityGrammar::Detail::LandBeside;
 using CityGrammar::Detail::MetresToGu;
@@ -99,6 +101,35 @@ TEST(BesideOlderRoads, TheStreetBesideARoadMeetsItNotNearerAnEndThanHalfItsWidth
     const LandBeside half = BesideRoads(
         LandOf({atHalf[0], atHalf[1], atHalf[2], atHalf[3], AtM(200, 150), AtM(0, 150)}), {atHalf});
     EXPECT_TRUE(HasPoint(half, atHalf[1]));
+}
+
+TEST(BesideOlderRoads, TheStreetIsAsWideAsTheRoadWhereAWiderOneWouldCoverAnOlderHouse) {
+    // The road runs along the old edge: houses stand on its other side, right at its land. The new
+    // street beside it reached across the road onto them before.
+    const std::int64_t wideGu = MetresToGu(11.0);
+    const std::array<Street, 1> streets = {
+        Street{.mCentreLine = {AtM(0, 0), AtM(120, 0), AtM(200, 0)}, .mHalfWidthGu = kRoadHalfGu}};
+    const NewLand land = LandOf({AtM(0, 0), AtM(120, 0), AtM(200, 0), AtM(200, 150), AtM(0, 150)});
+    const auto besideHouse = [&](double northM) {
+        const std::array<Footprint, 1> houses = {
+            Footprint{.mOutline = {AtM(50, northM - 10.0), AtM(62, northM - 10.0), AtM(62, northM),
+                                   AtM(50, northM)}}};
+        OlderRoads roads(streets, houses);
+        roads.Add({.mLine = streets[0].mCentreLine, .mOlder = 0});
+        return roads.Beside(land, wideGu);
+    };
+    const LandBeside narrow = besideHouse(-GuToMetres(kRoadHalfGu));
+    ASSERT_EQ(narrow.mStreets.size(), 1U);
+    EXPECT_EQ(narrow.mStreets[0].mStreet.mHalfWidthGu, kRoadHalfGu);
+    // So are the edges of the land along it, and no others.
+    EXPECT_EQ(
+        std::ranges::count_if(narrow.mLand.mEdges,
+                              [](const auto& edge) { return edge.mHalfWidthGu == kRoadHalfGu; }),
+        2);
+    // A house out of the wider street's reach leaves the street as it is.
+    const LandBeside wide = besideHouse(-10.5);
+    ASSERT_EQ(wide.mStreets.size(), 1U);
+    EXPECT_EQ(wide.mStreets[0].mStreet.mHalfWidthGu, wideGu);
 }
 
 TEST(BesideOlderRoads, APointThatTheEndOfTheStreetPassesGoes) {

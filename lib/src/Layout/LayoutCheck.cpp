@@ -13,7 +13,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -660,22 +659,6 @@ void CheckFootprintsInLots(const Layout& layout, Mistakes& mistakes) {
     }
 }
 
-// The length of the rings' edges, in grid units. Rounded, but the same on every system: sqrt is
-// exact to the last bit, and the edges are summed in the rings' canonical order.
-double PerimeterGu(std::span<const Ring> rings) {
-    double lengthGu = 0.0;
-    for (const Ring& ring : rings) {
-        for (std::size_t i = 0; i < ring.size(); ++i) {
-            const GridPoint& from = ring[i];
-            const GridPoint& to = ring[(i + 1) % ring.size()];
-            const auto eastGu = static_cast<double>(to.mEast - from.mEast);
-            const auto northGu = static_cast<double>(to.mNorth - from.mNorth);
-            lengthGu += std::sqrt((eastGu * eastGu) + (northGu * northGu));
-        }
-    }
-    return lengthGu;
-}
-
 void CheckLotsReachStreets(const Layout& layout, Mistakes& mistakes) {
     const std::optional<Rings> land = StreetLandOf(layout);
     std::optional<Rings> grown =
@@ -684,7 +667,6 @@ void CheckLotsReachStreets(const Layout& layout, Mistakes& mistakes) {
     if (grown.has_value()) {
         reach.emplace(std::move(*grown));
     }
-    const double minFrontGu = static_cast<double>(MetresToGu(kMinStreetFrontM));
     for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
         const Lot& lot = layout.mLots[i];
         // The Lot of an Amenity that takes the whole Block of an Amenity, such as a churchyard on
@@ -696,16 +678,10 @@ void CheckLotsReachStreets(const Layout& layout, Mistakes& mistakes) {
             continue;
         }
         const Rings& area = lot.mArea;
-        std::optional<Rings> band;
-        if (reach.has_value()) {
-            // The rings away from the Lot don't change the land on it. The giant ring around a
-            // whole network stays, but the holes of the other Blocks go.
-            band =
-                Boolean(BooleanOperation::Intersection, area, reach->Near(BoundsOf(area.front())));
-        }
-        // A band of width w along a front of length l has a perimeter of 2 * (l + w), and w is at
-        // most kStreetReachGu.
-        if (!band.has_value() || PerimeterGu(*band) / 2.0 < minFrontGu) {
+        // The rings away from the Lot don't change the land on it. The giant ring around a whole
+        // network stays, but the holes of the other Blocks go.
+        if (!reach.has_value() ||
+            !ReachesStreet(area, reach->Near(BoundsOf(area.front()))).value_or(false)) {
             Report(mistakes, Kind::LotAwayFromStreets, At(LayoutElement::Lot, i));
         }
     }
