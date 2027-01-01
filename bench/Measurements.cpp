@@ -1,11 +1,14 @@
 #include "Measurements.hpp"
 
 #include "Counters.hpp"
+#include "Edits.hpp"
 #include "HeapCount.hpp"
 #include "Settlements.hpp"
 
+#include <CityGrammar/Buildings.hpp>
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Export.hpp>
+#include <CityGrammar/Ground.hpp>
 #include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/RuleFiles.hpp>
@@ -43,58 +46,81 @@ std::vector<std::string_view> RuleFileTexts() {
     return texts;
 }
 
-SettlementSettings SettingsOf(const BenchSettlement& settlement, std::uint64_t seed) {
-    SettlementSettings settings{.mSeed = seed};
-    for (const BenchPhase& phase : settlement.mPhases) {
-        settings.mPhases.push_back(PhaseSettings{
-            .mEra = std::string(phase.mEra),
-            .mMainBuildings = phase.mMainBuildings,
-            .mDistrictKind = phase.mDistrictKind.empty()
-                                 ? std::nullopt
-                                 : std::optional<std::string>(std::string(phase.mDistrictKind)),
-            .mRank = phase.mRank});
-    }
-    return settings;
-}
-
 Result<Settlement> Make(const BenchSettlement& settlement, std::uint64_t seed, Executor* executor,
                         ProgressRef progress) {
     const std::vector<std::string_view> texts = RuleFileTexts();
     return MakeSettlement(SettingsOf(settlement, seed), texts, executor, nullptr, progress);
 }
 
-// What the exports start from: the Settlement of each seed, made on all threads, and its Plan
-// and origin values.
+// What the exports and the edits start from: the Settlement of each seed, made on all threads,
+// and, when a measurement needs them, its Plan and origin values, and its 3D buildings in the level
+// `simpler` and its ground, each made on all threads without a last result.
 struct Made {
+    std::vector<MadeFrom> mFrom;
     std::vector<Settlement> mSettlements;
     std::vector<Plan> mPlans;
     std::vector<std::vector<OriginValue>> mOriginValues;
+    std::vector<BuildingsOfSettlement> mBuildings;
+    std::vector<GroundOfSettlement> mGround;
 };
 
-// The Settlements that the exports of one Settlement of kSettlements start from. It keeps only
-// those of the last one asked for, because the measurements run Settlement after Settlement, and
-// makes them only when a measurement needs them.
+// What of Made a measurement needs beside the Settlements.
+struct Needs {
+    bool mPlans = false;
+    bool m3d = false;
+};
+
+// The Settlements that the exports and edits of one Settlement of kSettlements start from. It keeps
+// only those of the last one asked for, because the measurements run Settlement after Settlement,
+// and makes only what a measurement needs, when it needs it.
 class MadeSettlements {
 public:
     explicit MadeSettlements(Executor& executor) noexcept : mExecutor(&executor) {}
 
-    // Those of `settlement`, or the first error in making them.
-    Result<const Made*> Of(const BenchSettlement& settlement) {
-        if (mName == settlement.mName) {
-            return &mMade;
-        }
-        mName = {};
-        mMade = {};
-        for (const std::uint64_t seed : kSeeds) {
-            Result<Settlement> made = Make(settlement, seed, mExecutor, {});
-            if (!made) {
-                return Unexpected(made.error());
+    // Those of `settlement`, with what `needs` asks for, or the first error in making them.
+    Result<const Made*> Of(const BenchSettlement& settlement, Needs needs) {
+        if (mName != settlement.mName) {
+            mName = {};
+            mMade = {};
+            for (const std::uint64_t seed : kSeeds) {
+                MadeFrom from = MadeFromOf(settlement, seed);
+                const std::vector<std::string_view> texts(from.mRuleFiles.begin(),
+                                                          from.mRuleFiles.end());
+                Result<Settlement> made = MakeSettlement(from.mSettings, texts, mExecutor, nullptr);
+                if (!made) {
+                    mMade = {};
+                    return Unexpected(made.error());
+                }
+                mMade.mSettlements.push_back(std::move(made).value());
+                mMade.mFrom.push_back(std::move(from));
             }
-            mMade.mPlans.push_back(MakePlan(made.value()));
-            mMade.mOriginValues.push_back(OriginValuesOf(made.value()));
-            mMade.mSettlements.push_back(std::move(made).value());
+            mName = settlement.mName;
         }
-        mName = settlement.mName;
+        if (needs.mPlans && mMade.mPlans.empty()) {
+            for (const Settlement& made : mMade.mSettlements) {
+                mMade.mPlans.push_back(MakePlan(made));
+                mMade.mOriginValues.push_back(OriginValuesOf(made));
+            }
+        }
+        if (needs.m3d && mMade.mBuildings.empty()) {
+            std::vector<BuildingsOfSettlement> buildingsOfEach;
+            std::vector<GroundOfSettlement> groundOfEach;
+            for (const Settlement& made : mMade.mSettlements) {
+                Result<BuildingsOfSettlement> buildings =
+                    MakeBuildings(made, GlbDetail::Simpler, mExecutor, nullptr);
+                if (!buildings) {
+                    return Unexpected(buildings.error());
+                }
+                Result<GroundOfSettlement> ground = MakeGround(made, mExecutor, nullptr);
+                if (!ground) {
+                    return Unexpected(ground.error());
+                }
+                buildingsOfEach.push_back(std::move(buildings).value());
+                groundOfEach.push_back(std::move(ground).value());
+            }
+            mMade.mBuildings = std::move(buildingsOfEach);
+            mMade.mGround = std::move(groundOfEach);
+        }
         return &mMade;
     }
 
@@ -104,14 +130,53 @@ private:
     Made mMade;
 };
 
+// What an edit makes until the Plan can be drawn again.
+struct EditedPlan {
+    Settlement mSettlement;
+    Plan mPlan;
+};
+
+// What an edit makes until the 3D view is complete.
+struct Edited3d {
+    Settlement mSettlement;
+    Plan mPlan;
+    BuildingsOfSettlement mBuildings;
+    GroundOfSettlement mGround;
+};
+
+// What an edit starts from, for one seed: what the Settlement is made from after the edit, as
+// MakeSettlement takes it.
+struct EditStart {
+    MadeFrom mFrom;
+    std::vector<std::string_view> mTexts;
+};
+
+// The edit `kind` of what each seed of `made` was made from, or the first error of ApplyEdit,
+// with the edit's name in its message.
+Result<std::vector<EditStart>> EditsOf(const Made& made, const BenchEdit& edit) {
+    std::vector<EditStart> starts;
+    starts.reserve(made.mFrom.size());
+    for (const MadeFrom& from : made.mFrom) {
+        Result<MadeFrom> edited = ApplyEdit(edit.mKind, from);
+        if (!edited) {
+            Error error = std::move(edited).error();
+            error.mMessage = "The edit " + std::string(edit.mName) + ": " + error.mMessage;
+            return Unexpected(std::move(error));
+        }
+        EditStart& start =
+            starts.emplace_back(EditStart{.mFrom = std::move(edited).value(), .mTexts = {}});
+        start.mTexts.assign(start.mFrom.mRuleFiles.begin(), start.mFrom.mRuleFiles.end());
+    }
+    return starts;
+}
+
 // The size of what was made, when it is the bytes of a file.
 std::optional<std::int64_t> FileBytes(const std::vector<std::uint8_t>& bytes) noexcept {
     return static_cast<std::int64_t>(bytes.size());
 }
-std::optional<std::int64_t> FileBytes(const Settlement& /*settlement*/) noexcept {
-    return std::nullopt;
-}
-std::optional<std::int64_t> FileBytes(const Plan& /*plan*/) noexcept {
+// Anything else isn't a file.
+template <class T>
+std::optional<std::int64_t> FileBytes(const T& /*made*/) noexcept {
     return std::nullopt;
 }
 
@@ -219,16 +284,17 @@ void RegisterOnEach(std::string_view what, const BenchSettlement& settlement,
     }
 }
 
-// The measurements that start from a Settlement that is made: `make(made, seedIndex, executor,
-// progress)` makes the thing.
+// The measurements that start from a Settlement that is made, with what `needs` asks for:
+// `make(made, seedIndex, executor, progress)` makes the thing.
 template <class MakeFunction>
 void RegisterExport(std::string_view what, const BenchSettlement& settlement,
                     std::span<const Threads> threadsOfEach,
-                    const std::shared_ptr<MadeSettlements>& made, const MakeFunction& make) {
+                    const std::shared_ptr<MadeSettlements>& made, Needs needs,
+                    const MakeFunction& make) {
     RegisterOnEach(what, settlement, threadsOfEach,
-                   [&settlement, made, make](benchmark::State& state, Executor* executor,
-                                             std::optional<FirstRun>& first) {
-                       const Result<const Made*> from = made->Of(settlement);
+                   [&settlement, made, needs, make](benchmark::State& state, Executor* executor,
+                                                    std::optional<FirstRun>& first) {
+                       const Result<const Made*> from = made->Of(settlement, needs);
                        if (!from) {
                            state.SkipWithError(from.error().mMessage);
                            return;
@@ -243,17 +309,89 @@ void RegisterExport(std::string_view what, const BenchSettlement& settlement,
                    });
 }
 
+// The two measurements of `edit` on `settlement`, `edit_plan_` and `edit_3d_` and its name, as
+// RegisterMeasurements says.
+void RegisterEdit(const BenchEdit& edit, const BenchSettlement& settlement,
+                  std::span<const Threads> threadsOfEach,
+                  const std::shared_ptr<MadeSettlements>& made) {
+    for (const bool threeD : {false, true}) {
+        const std::string what =
+            std::string(threeD ? kEdit3dPrefix : kEditPlanPrefix) + std::string(edit.mName);
+        RegisterOnEach(
+            what, settlement, threadsOfEach,
+            [&edit, &settlement, made, threeD](benchmark::State& state, Executor* executor,
+                                               std::optional<FirstRun>& first) {
+                const Result<const Made*> from = made->Of(settlement, Needs{.m3d = threeD});
+                if (!from) {
+                    state.SkipWithError(from.error().mMessage);
+                    return;
+                }
+                const Made& start = *from.value();
+                const Result<std::vector<EditStart>> edits = EditsOf(start, edit);
+                if (!edits) {
+                    state.SkipWithError(edits.error().mMessage);
+                    return;
+                }
+                const auto remake = [&](std::size_t index, ProgressRef progress) {
+                    const EditStart& edited = edits.value().at(index);
+                    return MakeSettlement(edited.mFrom.mSettings, edited.mTexts, executor, nullptr,
+                                          progress, nullptr, &start.mSettlements.at(index));
+                };
+                if (!threeD) {
+                    Measure(
+                        state,
+                        [&](std::size_t index, ProgressRef progress) -> Result<EditedPlan> {
+                            Result<Settlement> remade = remake(index, progress);
+                            if (!remade) {
+                                return Unexpected(std::move(remade).error());
+                            }
+                            Plan plan = MakePlan(remade.value(), {}, nullptr, progress);
+                            return EditedPlan{.mSettlement = std::move(remade).value(),
+                                              .mPlan = std::move(plan)};
+                        },
+                        first);
+                    return;
+                }
+                Measure(
+                    state,
+                    [&](std::size_t index, ProgressRef progress) -> Result<Edited3d> {
+                        Result<Settlement> remade = remake(index, progress);
+                        if (!remade) {
+                            return Unexpected(std::move(remade).error());
+                        }
+                        Plan plan = MakePlan(remade.value(), {}, nullptr, progress);
+                        Result<BuildingsOfSettlement> buildings =
+                            MakeBuildings(remade.value(), GlbDetail::Simpler, executor, nullptr,
+                                          &start.mBuildings.at(index), progress);
+                        if (!buildings) {
+                            return Unexpected(std::move(buildings).error());
+                        }
+                        Result<GroundOfSettlement> ground = MakeGround(
+                            remade.value(), executor, nullptr, &start.mGround.at(index), progress);
+                        if (!ground) {
+                            return Unexpected(std::move(ground).error());
+                        }
+                        return Edited3d{.mSettlement = std::move(remade).value(),
+                                        .mPlan = std::move(plan),
+                                        .mBuildings = std::move(buildings).value(),
+                                        .mGround = std::move(ground).value()};
+                    },
+                    first);
+            });
+    }
+}
+
 } // namespace
 
-bool TakeLargeOption(int& argc, char** argv) noexcept {
+bool TakeOption(int& argc, char** argv, std::string_view option) noexcept {
     if (argc < 1) {
         return false;
     }
-    bool large = false;
+    bool found = false;
     int kept = 1;
     for (int index = 1; index < argc; ++index) {
-        if (std::string_view(argv[index]) == kLargeOption) {
-            large = true;
+        if (std::string_view(argv[index]) == option) {
+            found = true;
         } else {
             argv[kept] = argv[index];
             ++kept;
@@ -261,7 +399,11 @@ bool TakeLargeOption(int& argc, char** argv) noexcept {
     }
     argc = kept;
     argv[argc] = nullptr;
-    return large;
+    return found;
+}
+
+bool TakeLargeOption(int& argc, char** argv) noexcept {
+    return TakeOption(argc, argv, kLargeOption);
 }
 
 std::string LeftOutNote() {
@@ -279,6 +421,7 @@ void RegisterMeasurements(Executor& allThreads, bool large) {
     const std::array bothThreads = {Threads{.mName = "one_thread", .mExecutor = nullptr},
                                     Threads{.mName = "all_threads", .mExecutor = &allThreads}};
     const std::span<const Threads> oneThread(bothThreads.data(), 1);
+    const std::span<const Threads> allThreadsOnly(bothThreads.data() + 1, 1);
     const auto made = std::make_shared<MadeSettlements>(allThreads);
 
     for (const BenchSettlement& settlement : kSettlements) {
@@ -295,25 +438,25 @@ void RegisterMeasurements(Executor& allThreads, bool large) {
                                },
                                first);
                        });
-        RegisterExport("plan", settlement, oneThread, made,
+        RegisterExport("plan", settlement, oneThread, made, Needs{},
                        [](const Made& start, std::size_t index, Executor* /*executor*/,
                           ProgressRef /*progress*/) {
                            return Succeeded(MakePlan(start.mSettlements.at(index)));
                        });
-        RegisterExport("svg", settlement, oneThread, made,
+        RegisterExport("svg", settlement, oneThread, made, Needs{.mPlans = true},
                        [](const Made& start, std::size_t index, Executor* /*executor*/,
                           ProgressRef /*progress*/) {
                            return EncodeSvg(start.mPlans.at(index), kDefaultPlanSidePx,
                                             start.mOriginValues.at(index));
                        });
         RegisterExport(
-            "png", settlement, bothThreads, made,
+            "png", settlement, bothThreads, made, Needs{.mPlans = true},
             [](const Made& start, std::size_t index, Executor* executor, ProgressRef /*progress*/) {
                 return EncodePng(
                     RasterisePlan(start.mPlans.at(index), kDefaultPlanSidePx, executor),
                     start.mOriginValues.at(index));
             });
-        RegisterExport("map", settlement, oneThread, made,
+        RegisterExport("map", settlement, oneThread, made, Needs{},
                        [](const Made& start, std::size_t index, Executor* /*executor*/,
                           ProgressRef /*progress*/) {
                            return MakeMap(start.mSettlements.at(index), MapOptions{});
@@ -323,13 +466,30 @@ void RegisterMeasurements(Executor& allThreads, bool large) {
                                        std::pair{"glb_full", GlbDetail::Full}};
         for (const auto& glb : glbDetails) {
             const GlbDetail detail = glb.second;
-            RegisterExport(glb.first, settlement, bothThreads, made,
+            RegisterExport(glb.first, settlement, bothThreads, made, Needs{},
                            [detail](const Made& start, std::size_t index, Executor* executor,
                                     ProgressRef progress) {
                                return MakeGlb(start.mSettlements.at(index),
                                               GlbOptions{.mDetail = detail}, executor, nullptr,
                                               progress);
                            });
+        }
+        RegisterExport(
+            "buildings", settlement, bothThreads, made, Needs{},
+            [](const Made& start, std::size_t index, Executor* executor, ProgressRef progress) {
+                return MakeBuildings(start.mSettlements.at(index), GlbDetail::Simpler, executor,
+                                     nullptr, nullptr, progress);
+            });
+        RegisterExport(
+            "ground", settlement, bothThreads, made, Needs{},
+            [](const Made& start, std::size_t index, Executor* executor, ProgressRef progress) {
+                return MakeGround(start.mSettlements.at(index), executor, nullptr, nullptr,
+                                  progress);
+            });
+        if (settlement.mEdited) {
+            for (const BenchEdit& edit : kEdits) {
+                RegisterEdit(edit, settlement, allThreadsOnly, made);
+            }
         }
     }
 }
