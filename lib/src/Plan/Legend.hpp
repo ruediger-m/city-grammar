@@ -39,12 +39,11 @@ struct LegendLine {
 /// PlanStyle::Coloured: `Main building`; `Public building`, for a Main Building on a Lot with an
 /// Amenity; `Side wing or bay`; `Rear building`; `Garage or shed`; `Street`; `Courtyard`; `Garden
 /// or green`; `Playground`; `Square`; `Park`; `Cemetery or churchyard`; `Water`; `Bank`; `Quay`;
-/// `Land of the railway`; `Embankment`; `Platform`, in the colour of PlatformColourOf;
-/// `Tree`; `Block`, for a Block without an Amenity;
-/// `District`; `Fields`, the paper, which every Plan shows around the Layout; then, as lines,
-/// `Border of a Lot`, `Wall`, `Footpath` and `Track`. Each of the river and the railway, from
-/// `Bank` to `Platform` and `Track`, has its line when the Plan shows it (LinesOnPlanOf), and
-/// `Water` also for the river's water. A colour of land, from
+/// `Land of the railway`; `Embankment`; `Platform`, in the colour of PlatformColourOf; `Tree`;
+/// `Block`, for a Block without an Amenity; `District`; `Fields`, the paper, which every Plan shows
+/// around the Layout; then, as lines, `Border of a Lot`, `Wall`, `Footpath` and `Track`. Each of
+/// the river and the railway, from `Bank` to `Platform` and `Track`, has its line when the Plan
+/// shows it (LinesOnPlanOf), and `Water` also for the river's water. A colour of land, from
 /// `Courtyard` to `Cemetery or churchyard` and `Block`, has its line when a Block or a piece of
 /// open land shows in it, as ColouredColourOf gives them. PlanStyle::BlackPlan: `Building`.
 /// PlanStyle::ByEra: for each Era, in the order in which the Districts first name it,

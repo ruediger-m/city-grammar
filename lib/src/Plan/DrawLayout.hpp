@@ -254,19 +254,18 @@ inline constexpr double kLayoutMarginM = 10.0;
 /// (layer `blocks`), one stroke with the borders of all Lots and one with all wall lines (layer
 /// `lots`), one area for each piece of water, then the river and the railway as LinesOnPlan gives
 /// them, in this order: the Bank, the quay, the river's water, the railway's land and the
-/// embankment, as areas; each platform of the station as an area, in PlatformColourOf;
-/// the edges of the embankment as one stroke; each Passage of the railway on
-/// the ground as an area; the tracks as one stroke; the sides of the streets under the embankment
-/// as one stroke; and each bridge as an area, in the colours of kLineColours, the water's and the
-/// land of the streets' (layer `water-and-railway`), then one area for each Footprint, in the
-/// colour of its BuildingPart, and a Main Building on a Lot with an Amenity in a colour of its own
-/// (layer `buildings`), and last a dot for each tree, a stroke of one point as wide as its crown
-/// (layer `trees`). Footpaths lie on the land of the Blocks, under the borders of the Lots.
-/// PlanStyle::BlackPlan draws only the Footprints, and PlanStyle::ByEra the land of the streets and
-/// the Footprints, each in the colour of the Era of the District that its Lot's Block lies in. Each
-/// District, Block, piece of open land and Footprint is a shape of its own because the rings of one
-/// area shape cancel each other where they overlap: that is how a hole shows, and it must not
-/// happen between two elements.
+/// embankment, as areas; each platform of the station as an area, in PlatformColourOf; the edges of
+/// the embankment as one stroke; each Passage of the railway on the ground as an area; the tracks
+/// as one stroke; the sides of the streets under the embankment as one stroke; and each bridge as
+/// an area, in the colours of kLineColours, the water's and the land of the streets' (layer
+/// `water-and-railway`), then one area for each Footprint, in the colour of its BuildingPart, and a
+/// Main Building on a Lot with an Amenity in a colour of its own (layer `buildings`), and last a
+/// dot for each tree, a stroke of one point as wide as its crown (layer `trees`). Footpaths lie on
+/// the land of the Blocks, under the borders of the Lots. PlanStyle::BlackPlan draws only the
+/// Footprints, and PlanStyle::ByEra the land of the streets and the Footprints, each in the colour
+/// of the Era of the District that its Lot's Block lies in. Each District, Block, piece of open
+/// land and Footprint is a shape of its own because the rings of one area shape cancel each other
+/// where they overlap: that is how a hole shows, and it must not happen between two elements.
 ///
 /// Every style shows the same area: every point of the Layout and of its streets' land, the place
 /// of each tree and the centre line of each footpath among them, with

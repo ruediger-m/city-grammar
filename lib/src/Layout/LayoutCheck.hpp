@@ -118,8 +118,7 @@ struct LayoutMistake {
         /// The station, mFirst, names Lot mSecond, on which not exactly one Main Building stands.
         StationBuildingsNotOne,
         /// The station, mFirst, names as its front an edge that the outline of its building,
-        /// mSecond,
-        /// hasn't.
+        /// mSecond, hasn't.
         StationFrontNotAnEdge,
 
         // The geometry.
