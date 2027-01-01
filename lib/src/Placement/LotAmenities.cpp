@@ -195,25 +195,15 @@ private:
     }
 
     [[nodiscard]] LotOffer OfferOf(std::uint32_t lot) const {
-        const Rings& area = mLayout.mLots[lot].mArea;
-        LotOffer offer{.mCentroid = CentroidOf(area),
-                       .mAreaSquareM = SignedSquareMetres(area),
-                       .mAtCorner =
-                           FrontOfLot(mLayout.mLots[lot],
-                                      mLayout.mBlocks[mLayout.mLots[lot].mBlock], mReaches.mAll)
-                               .mCorner.has_value()};
-        for (const Ring& ring : area) {
-            for (std::size_t i = 0; i < ring.size(); ++i) {
-                const GridPoint& from = ring[i];
-                const GridPoint& to = ring[(i + 1) % ring.size()];
-                if (from == to) {
-                    continue;
-                }
-                offer.mAtMainStreet = offer.mAtMainStreet || AtMainStreet(mReaches, from, to);
-                offer.mAtOuterEdge = offer.mAtOuterEdge || AtOuterEdge(mReaches, from, to);
-            }
-        }
-        return offer;
+        const Lot& theLot = mLayout.mLots[lot];
+        // Every edge that SidesOf counts is longer than 0.
+        const StreetSides sides = SidesOf(theLot.mArea, mReaches);
+        return {.mCentroid = CentroidOf(theLot.mArea),
+                .mAreaSquareM = SignedSquareMetres(theLot.mArea),
+                .mAtMainStreet = sides.mMainSideM > 0.0,
+                .mAtOuterEdge = sides.mOuterSideM > 0.0,
+                .mAtCorner = FrontOfLot(theLot, mLayout.mBlocks[theLot.mBlock], mReaches.mAll)
+                                 .mCorner.has_value()};
     }
 
     // The rows of the Blocks of this Phase: the Lots of a Block cut by Draws whose fronts face the

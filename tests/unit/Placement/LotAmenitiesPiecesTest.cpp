@@ -10,14 +10,13 @@
 #include "Placement/DistrictPlacement.hpp"
 #include "Placement/LotAmenities.hpp"
 #include "Placement/Placement.hpp"
-#include "Plan/DrawLayout.hpp"
 #include "Rules/RuleFile.hpp"
 #include "fakes/RecordingLogSink.hpp"
 #include "unit/Growth/StreetPieces.hpp"
+#include "unit/Placement/PlacementChecks.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Log.hpp>
-#include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
 
@@ -30,7 +29,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <format>
-#include <fstream>
 #include <map>
 #include <optional>
 #include <span>
@@ -240,21 +238,6 @@ INSTANTIATE_TEST_SUITE_P(MainBuildings, LotAmenitiesOnPieces,
 
 // ---- Plans
 
-namespace {
-
-void WritePlan(const Layout& layout, const std::string& name) {
-    const CityGrammar::PlanImage image =
-        CityGrammar::RasterisePlan(CityGrammar::Detail::DrawLayout(layout), 1400);
-    const Result<std::vector<std::uint8_t>> png = CityGrammar::EncodePng(image);
-    ASSERT_TRUE(png.has_value());
-    std::ofstream out(std::string(CITY_GRAMMAR_TEST_OUTPUT "/") + name, std::ios::binary);
-    out.write(reinterpret_cast<const char*>(png->data()),
-              static_cast<std::streamsize>(png->size()));
-    EXPECT_TRUE(out.good());
-}
-
-} // namespace
-
 TEST(LotAmenities, DrawsPlansOfFourVillageEdgesWithAndWithoutTheirAmenities) {
     ThreadPool pool(4);
     for (std::size_t i = 0; i < kAsked.size(); ++i) {
@@ -275,8 +258,9 @@ TEST(LotAmenities, DrawsPlansOfFourVillageEdgesWithAndWithoutTheirAmenities) {
                 AddLotAmenities(layout, 0, Files(), SettlementSettings{.mSeed = seed});
             }
             ASSERT_NO_FATAL_FAILURE(Place(layout, seed, asked, &pool));
-            WritePlan(layout, std::format("lot-amenities-{}-{}.png", asked,
-                                          amenities ? "after" : "before"));
+            PlacementChecks::WritePlan(layout, std::format("{}/lot-amenities-{}-{}.png",
+                                                           CITY_GRAMMAR_TEST_OUTPUT, asked,
+                                                           amenities ? "after" : "before"));
         }
     }
 }
