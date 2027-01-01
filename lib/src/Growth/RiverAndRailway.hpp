@@ -91,7 +91,15 @@ enum class LineRoll : std::uint8_t {
     Turn,
     /// How far one point is moved towards the Centre or away from it, keyed by the point's number.
     Bend,
+    /// To which side the street to the station turns round the corner of its square, when no
+    /// Passage of the railway decides (Growth/StationPlace.hpp).
+    StationTurn,
 };
+
+/// A random value in [0, 1) of `line` for `roll` and `point`:
+/// Hash(seed, StreamId::RiverAndRailway, line, roll, point) (ADR 0001).
+[[nodiscard]] double RollOfLine(std::uint64_t seed, LineKind line, LineRoll roll,
+                                std::int64_t point = 0) noexcept;
 
 /// What the course of the river and the railway is worked out from.
 struct LinesInput {

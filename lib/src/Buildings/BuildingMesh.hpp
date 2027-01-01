@@ -4,6 +4,8 @@
 #include "Roofs/RoofProfiles.hpp"
 #include "Rules/Facts.hpp"
 
+#include <CityGrammar/Mesh.hpp>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -64,13 +66,9 @@ enum class PieceKind : std::uint8_t {
 };
 
 /// A point of a mesh, with its normal. Positions are metres from the building's zero point: x to
-/// the east, y up, z to the south.
-struct MeshPoint {
-    std::array<float, 3> mPosition{};
-    /// Of unit length, pointing out of the side that is seen: out of a building or a tree, or up
-    /// from a flat area.
-    std::array<float, 3> mNormal{};
-};
+/// the east, y up, z to the south. It is the public type, so that MakeBuildings hands a host the
+/// points of the parts without a copy.
+using MeshPoint = CityGrammar::MeshPoint;
 
 /// One flat piece of a mesh: its own points, all with one normal, and its triangles.
 struct MeshPiece {

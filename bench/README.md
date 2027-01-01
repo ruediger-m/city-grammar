@@ -16,7 +16,27 @@ cmake --workflow --preset windows-release
 out\build\windows-release\bench\Release\city-grammar-bench.exe
 ```
 
-The whole run takes a few minutes. Close other programs first, and leave the PC alone while it runs: anything else that runs on it spoils the times.
+A whole run takes a few minutes, without the large Settlements. Close other programs first, and leave the PC alone while it runs: anything else that runs on it spoils the times.
+
+## The Settlements
+
+`Settlements.hpp` lists them, each with its Phases, in the order in which they are measured:
+
+- `green_village_20`, `village_150`, `village_350`, `grown_town_130` and `planned_town_130`: one Pre-industrial Phase each, of the District Kind and the Main Buildings of their names.
+- `town_1030`: example 3, `tests/examples/example-3.toml`. A `grown_town` of 130 Main Buildings at Rank `small_town`, then 900 of the Gründerzeit.
+- `town_5000`: the same first Phase, then 870, 1,500 and 2,500 Main Buildings of the Gründerzeit. It stands in for example 6, which needs the Contemporary Era.
+- `town_10000`: the Phases of `town_5000`, then 5,000 more of the Gründerzeit, the most Main Buildings that a Settlement may have.
+
+## The large Settlements: `--large`
+
+`town_5000` and `town_10000` can take minutes each, so a run leaves them out, and says so in one line on its error stream. `--large` measures them too, and `--benchmark_filter` and `--benchmark_list_tests` then work for them as for the others:
+
+```sh
+city-grammar-bench --large
+city-grammar-bench --large --benchmark_filter='^settlement/town_5000/'
+```
+
+On a machine with 4 threads, a whole run took about 2 minutes without `--large`, and about 8½ with it. `settlement/town_10000/one_thread` alone, which makes each seed twice, took about a minute.
 
 ## One Settlement, or one measurement
 

@@ -55,6 +55,11 @@ inline constexpr double kEdgePointsApartM = 330.0;
 /// its distance from the Centre.
 inline constexpr double kEdgeMoves = 0.07;
 
+/// Over what share of the turn from a Main Street to the first point of the edge beside it a
+/// point of the edge near a tip fades into the straight line between its neighbours, the nearer
+/// the tip the more.
+inline constexpr double kTipFade = 0.5;
+
 /// How far out a Phase reaches where it stops at a Main Street, as a share of how far it reaches
 /// beyond the old edge otherwise.
 inline constexpr double kStopShare = 0.6;
@@ -133,7 +138,8 @@ struct PhaseOutline {
     /// which don't depend on the size.
     std::vector<std::vector<Direction>> mEdgeDirections = {};
     /// The outline of the Phase's land, from the old edge outwards: its pieces, each an area of one
-    /// outer ring and its holes. One, unless the sketch failed.
+    /// outer ring and its holes. One, unless the sketch failed: a piece that the old place cuts
+    /// off from the largest one is left out when it holds no land of a side.
     std::vector<Rings> mOutline = {};
     /// The streets of the Phase: first each Main Street that it builds, as far out as it builds it,
     /// then the border streets, by side.
@@ -147,8 +153,8 @@ struct PhaseOutline {
     std::vector<std::optional<std::size_t>> mStreetOf = {};
     /// How far the sides reach from the Centre on average, in metres.
     double mReachM = 0.0;
-    /// How deep the sides that are built are on average, beyond the old edge in their middles, in
-    /// metres.
+    /// How deep the sides that are built are on average, beyond the old edge, in metres: the old
+    /// edge measured as the average over the directions of their edge's anchors.
     double mDepthM = 0.0;
     /// The land that came out, in square metres: the area of the rings of mLands.
     double mLandSquareM = 0.0;
@@ -162,7 +168,12 @@ struct PhaseOutline {
 ///   a point about every kEdgePointsApartM along the edge at the reach of the Main Streets, in
 ///   equal steps between their directions there, at least one, and two beyond about 57 degrees.
 ///   Each point and each tip moves by up to kEdgeMoves in or out at random, by the Phase, the side
-///   and the point. The edge and the tips stay kOutsideBorderM outside the border street. Where
+///   and the point; along a part of a side, its end moves as the points beside it do. An edge point
+///   less than kTipFade of the turn to its first point away from a tip lies the more on the line
+///   between its neighbours the nearer it is to the tip, so that the edge doesn't jump when a tip
+///   turns past it. The edge and the tips stay kOutsideBorderM outside the border street: where a
+///   point of the border street lies inside the wedge of two edge points, both move out, equally,
+///   just far enough. Where
 ///   the edge would cross the border street or a Main Street of its side, as in the land of a fork
 ///   that turns off steeply, its points and tips move further out. A Main Street, and the land
 ///   beside it, holds the tips of both its sides.
@@ -175,7 +186,12 @@ struct PhaseOutline {
 ///   When one side at kPartDepth times the least depth gives kPartOver more than asked, it takes a
 ///   part of it, from its first Main Street on, at that depth, unless even the least part gives
 ///   more than kLandWithin over the land asked for: then the whole side, less deep, but at least
-///   kWholeSideDepth times the least depth, or no size gives the land. Where the Phase stops at a
+///   kWholeSideDepth times the least depth. Where neither gives the land, it takes the least part
+///   at the depth that gives it, between kWholeSideDepth times the least depth and kPartDepth
+///   times it. A part never ends behind its first Main Street. Several whole sides are never less
+///   deep than kWholeSideDepth times the least depth either: where the sides grown from the first
+///   side would be, the next side in that order is tried first, and where none gives land deep
+///   enough, no size gives the land. Where the Phase stops at a
 ///   Main Street, it reaches only kStopShare as far beyond the old edge there, tapered over
 ///   1 / kStopTaper of the side.
 /// - The border street runs along the old edge, half its width outside it, with bends narrower
@@ -186,7 +202,13 @@ struct PhaseOutline {
 ///   kLedOnM, unless that would meet another older street on the way. One that ends beyond it, as
 ///   a street of a later Phase that runs on out of its land does, and a Main Street that goes on
 ///   from such a street, start where the border street bends out through their end instead, and
-///   the border street leaves out its points on their last segment.
+///   the border street leaves out its points on their last segment. Where a corner of the border
+///   street lies behind such an end, less than half the older street's width from it, the border
+///   street runs straight through the end instead of through the corner: on from the corner before
+///   it to a point on the edge after it, or the other way round, whichever point lies nearer the
+///   end of those from which the border street meets no older street on the way. So no corner of
+///   the land of the streets there, as between the border street and a street that goes on from
+///   the end, reaches over the old edge.
 /// - A Main Street that crosses the border street more than once, as one that runs along the old
 ///   edge, is the border street between its crossings: the side counter-clockwise of it leaves
 ///   the border street at the crossing furthest counter-clockwise along it, the other side at

@@ -235,9 +235,20 @@ inline std::vector<std::string> OutlineMistakes(const Layout& layout,
         mistakes.push_back(
             std::format("{} sides {:.0f} m deep", outline.mSides.size(), outline.mDepthM));
     }
-    if (!outline.mIsFullRing && outline.mSides.size() == 1 && !outline.mPart.has_value() &&
+    // A Phase of whole sides that isn't a full ring, one side or several, is at least as deep as
+    // kWholeSideDepth of the least depth (#302).
+    if (!outline.mIsFullRing && !outline.mPart.has_value() &&
         outline.mDepthM < CityGrammar::Detail::kWholeSideDepth * values.mLeastDepthM) {
-        mistakes.push_back(std::format("a whole side only {:.0f} m deep", outline.mDepthM));
+        mistakes.push_back(outline.mSides.size() == 1
+                               ? std::format("a whole side only {:.0f} m deep", outline.mDepthM)
+                               : std::format("{} whole sides only {:.0f} m deep",
+                                             outline.mSides.size(), outline.mDepthM));
+    }
+    // A part of a side, since it may be less deep than kPartDepth of the least depth where that
+    // alone gives the land (#302), is no less deep than a whole side may be.
+    if (outline.mPart.has_value() &&
+        outline.mDepthM < CityGrammar::Detail::kWholeSideDepth * values.mLeastDepthM) {
+        mistakes.push_back(std::format("a part of a side only {:.0f} m deep", outline.mDepthM));
     }
     // One connected area that touches the old one and overlaps it by at most 1 m².
     const std::array<Ring, 1> old = {planned.mOldEdge};

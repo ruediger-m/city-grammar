@@ -53,6 +53,10 @@ int Run(int argc, char** argv) {
                   << std::flush;
         benchmark::AddCustomContext("times_mean_nothing", std::string(kWhyTimesMeanNothing));
     }
+    const bool large = CityGrammar::Bench::TakeLargeOption(argc, argv);
+    if (!large) {
+        std::cerr << CityGrammar::Bench::LeftOutNote() << '\n' << std::flush;
+    }
     const bool otherFormat = AsksForAnotherFormat(argc, argv);
     benchmark::Initialize(&argc, argv);
     if (benchmark::ReportUnrecognizedArguments(argc, argv)) {
@@ -63,7 +67,7 @@ int Run(int argc, char** argv) {
     benchmark::AddCustomContext("peak_heap_bytes",
                                 "what operator new hands out, on every thread, without what "
                                 "lodepng takes with malloc for a PNG");
-    CityGrammar::Bench::RegisterMeasurements(allThreads);
+    CityGrammar::Bench::RegisterMeasurements(allThreads, large);
     if (otherFormat) {
         benchmark::RunSpecifiedBenchmarks();
     } else {
