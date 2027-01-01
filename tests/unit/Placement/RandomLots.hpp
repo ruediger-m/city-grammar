@@ -254,7 +254,7 @@ inline CityGrammar::Detail::PlacementSettings RandomSettings(std::uint64_t seed,
                         .mRegion = std::move(region),
                         .mMainBuildings = draws.Between(10.0, 2000.0)},
         .mCentre = centre,
-        .mParkBlocks = {}};
+        .mBlockSides = {}};
 }
 
 } // namespace RandomLots

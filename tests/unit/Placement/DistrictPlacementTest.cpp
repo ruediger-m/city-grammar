@@ -137,7 +137,7 @@ PlacementSettings Settings() {
         .mPhase = 0,
         .mPhaseFacts = {.mRank = "small_town", .mRegion = "north", .mMainBuildings = 400.0},
         .mCentre = AtM(0.0, 0.0),
-        .mParkBlocks = {}};
+        .mBlockSides = {}};
 }
 
 // Places every District of `layout`, in their order, with `file`. Whether every one was placed;

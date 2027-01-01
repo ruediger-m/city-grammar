@@ -108,7 +108,7 @@ PlacementSettings Settings(std::uint64_t seed = 7) {
         .mPhase = 0,
         .mPhaseFacts = {.mRank = "big_city", .mRegion = "north", .mMainBuildings = 400.0},
         .mCentre = AtM(0.0, -500.0),
-        .mParkBlocks = {}};
+        .mBlockSides = {}};
 }
 
 // The open land of `placement` that is `kind`.

@@ -197,7 +197,7 @@ Result<std::vector<std::uint32_t>> GrowPhase(Layout& layout, const ResolvedPhase
                                       .mPhase = index,
                                       .mPhaseFacts = facts,
                                       .mCentre = layout.mCentre,
-                                      .mParkBlocks = {}};
+                                      .mBlockSides = {}};
     for (const std::uint32_t district : districts) {
         Result<void> placed = PlaceDistrict(layout, district, files, placement, executor, stop);
         if (!placed.has_value()) {

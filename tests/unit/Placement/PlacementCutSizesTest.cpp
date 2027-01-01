@@ -102,7 +102,7 @@ PlacementSettings Settings() {
         .mPhase = 0,
         .mPhaseFacts = {.mRank = "big_city", .mRegion = "north", .mMainBuildings = 400.0},
         .mCentre = AtM(0.0, -500.0),
-        .mParkBlocks = {}};
+        .mBlockSides = {}};
 }
 
 // From west to east.
