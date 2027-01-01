@@ -42,8 +42,13 @@ using SettlementList::Describe;
 constexpr std::uint64_t kSeedOfNewSettings = 20'261'231;
 
 // The seed of the random values that pick the Settlements with random Slider positions, and their
-// positions.
+// positions. The Rule Files take the seeds after it (WithRandomSlidersOfEveryEra).
 constexpr std::uint64_t kSeedOfSliders = 20'261'232;
+
+// The seed that the Settlements of the Gründerzeit alone are drawn from, with each seed as the
+// index: another than kSeedOfNewSettings, so that their draws are not those of the random settings,
+// and beyond the seeds of the Rule Files after kSeedOfSliders.
+constexpr std::uint64_t kSeedOfNewGruenderzeitAlone = 20'261'300;
 
 // One Settlement in four gets random Slider positions.
 constexpr std::uint64_t kSliderShare = 4;
@@ -91,7 +96,7 @@ int Run(std::uint64_t first, std::uint64_t last, bool sliders) {
         for (const SettlementList::ExampleOfPhases& example : SettlementList::kExamplesOfPhases) {
             all.push_back(SettlementList::OfPhases(example, seed));
         }
-        all.push_back(SettlementList::RandomGruenderzeitAlone(kSeedOfNewSettings, seed));
+        all.push_back(SettlementList::RandomGruenderzeitAlone(kSeedOfNewGruenderzeitAlone, seed));
         all.push_back(SettlementList::RandomSettings(kSeedOfNewSettings, seed));
         for (std::size_t i = 0; i < all.size(); ++i) {
             const CityGrammar::SettlementSettings& settings = all[i];
