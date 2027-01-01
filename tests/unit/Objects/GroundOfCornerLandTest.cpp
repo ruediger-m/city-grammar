@@ -264,3 +264,23 @@ TEST(GroundOfCornerLand, LeavesTheGroundOfALayoutWithoutCornerLandAsItWas) {
     EXPECT_EQ(HashOf(lines.mRailway), 0x5836279eff3cfca8U)
         << std::format("{:#x}", HashOf(lines.mRailway));
 }
+
+TEST(GroundOfCornerLand, GivesTheSameGroundOfCornerLandOnEverySystem) {
+    // Debug and Release, on Linux and Windows, give these, on 1 thread and on 4: the ground of
+    // the Layout with Corner land, and beside a river its ground and river.
+    CityGrammar::ThreadPool pool(4);
+    for (CityGrammar::Executor* executor : {static_cast<CityGrammar::Executor*>(nullptr),
+                                            static_cast<CityGrammar::Executor*>(&pool)}) {
+        SCOPED_TRACE(executor == nullptr ? "1 thread" : "4 threads");
+        const GroundObjects pointed =
+            MakeGroundObjects(CornerLandLayouts::Pointed(), executor, nullptr);
+        EXPECT_EQ(HashOf(pointed.mGround), 0x3e4cc99f4b37f154U)
+            << std::format("{:#x}", HashOf(pointed.mGround));
+        const GroundObjects river =
+            MakeGroundObjects(CornerLandLayouts::PointedBesideRiver(), executor, nullptr);
+        EXPECT_EQ(HashOf(river.mGround), 0x69a87877c2f9c65bU)
+            << std::format("{:#x}", HashOf(river.mGround));
+        EXPECT_EQ(HashOf(river.mRiver), 0xb3fe8560431aeeafU)
+            << std::format("{:#x}", HashOf(river.mRiver));
+    }
+}
