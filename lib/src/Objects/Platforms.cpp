@@ -4,7 +4,9 @@
 #include "Facades/Facade.hpp"
 #include "Facades/Solids.hpp"
 #include "Geometry/Grid.hpp"
+#include "Layout/Passages.hpp"
 #include "Objects/LineBeside.hpp"
+#include "Objects/LinesObjects.hpp"
 #include "Rules/Colours.hpp"
 
 #include <algorithm>
@@ -17,6 +19,11 @@
 namespace CityGrammar::Detail {
 
 namespace {
+
+// How far the outer edge of the outer rail of a track lies from the centre line, in metres, by the
+// railway's own sizes: the inner edge of a platform keeps clear of it.
+constexpr double kOuterRailM = (kTracksApartM / 2.0) + (kRailsApartM / 2.0) + (kRailWideM / 2.0);
+static_assert(kPlatformFromM > kOuterRailM);
 
 // The centre line in metres from its first point, which keeps the numbers small, and how far
 // along it each point lies.
