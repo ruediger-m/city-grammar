@@ -371,6 +371,54 @@ TEST(Platforms, DoNotTouchTheRailsOnTheGroundOrOnAnEmbankment) {
     }
 }
 
+// The top of the embankment of a straight line from -300 m to 300 m with a point at `pointM` east,
+// for platforms from -70 m to 70 m: widening from -80 m, as wide as along the platforms from
+// -70 m to 70 m, and narrowing again up to 80 m.
+CityGrammar::Detail::EmbankmentTop TopWithPointAt(double pointM) {
+    const Path line{At(-300.0, 0.0), At(pointM, 0.0), At(300.0, 0.0)};
+    const GridPoint nearest = At(0.0, 20.0);
+    return CityGrammar::Detail::EmbankmentTopOf(line, &nearest);
+}
+
+TEST(Platforms, TheTopOfTheEmbankmentIsWiderAlongThemAndNarrowsBeyondTheirEnds) {
+    const CityGrammar::Detail::EmbankmentTop top = TopWithPointAt(0.0);
+    // The line, with a point where each of the four pieces begins or ends.
+    ASSERT_EQ(top.mLine.size(), 7U);
+    constexpr double kNarrowM = CityGrammar::Detail::kEmbankmentTopWideM / 2.0;
+    constexpr double kWideM = CityGrammar::Detail::kTopAtPlatformsWideM / 2.0;
+    const std::array<std::pair<double, double>, 7> expected{{{-300.0, kNarrowM},
+                                                             {-80.0, kNarrowM},
+                                                             {-70.0, kWideM},
+                                                             {0.0, kWideM},
+                                                             {70.0, kWideM},
+                                                             {80.0, kNarrowM},
+                                                             {300.0, kNarrowM}}};
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        const auto [eastM, halfM] = expected.at(i);
+        SCOPED_TRACE(eastM);
+        EXPECT_NEAR(GuToMetres(top.mLine[i].mEast), eastM, kNearM);
+        EXPECT_NEAR(GuToMetres(top.mLine[i].mNorth), 0.0, kNearM);
+        // The line runs east, so its left edge lies to the north.
+        EXPECT_NEAR(GuToMetres(top.mLeft[i].mNorth), halfM, kNearM);
+        EXPECT_NEAR(GuToMetres(top.mRight[i].mNorth), -halfM, kNearM);
+        EXPECT_NEAR(GuToMetres(top.mLeft[i].mEast), eastM, kNearM);
+    }
+}
+
+TEST(Platforms, TheTopOfTheEmbankmentAddsNoPointWithinAShortEdgeOfOneOfTheLine) {
+    static_assert(CityGrammar::Detail::kShortEdgeM > 0.04 &&
+                  CityGrammar::Detail::kShortEdgeM < 0.06);
+    // A point of the line 4 cm inside the east end of the platforms, at 70 m, is where the top
+    // stops being as wide: no point is added at 70 m.
+    const CityGrammar::Detail::EmbankmentTop near = TopWithPointAt(70.0 - 0.04);
+    EXPECT_EQ(near.mLine.size(), 6U);
+    EXPECT_EQ(std::ranges::find(near.mLine, At(70.0, 0.0)), near.mLine.end());
+    // 6 cm inside, one is.
+    const CityGrammar::Detail::EmbankmentTop far = TopWithPointAt(70.0 - 0.06);
+    EXPECT_EQ(far.mLine.size(), 7U);
+    EXPECT_NE(std::ranges::find(far.mLine, At(70.0, 0.0)), far.mLine.end());
+}
+
 TEST(Platforms, AreTheSameOnEverySystem) {
     // Pinned on Linux, again when the platforms became a sheet that can be cut (#384); Debug and
     // Release, and Windows, must give the same. Positions count to a millimetre, because meshes
