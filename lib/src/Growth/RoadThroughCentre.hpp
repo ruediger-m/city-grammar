@@ -15,8 +15,9 @@
 
 // A first Phase of the village edge, whose District Kinds all lay out `plain_rows`, grows along one
 // Main Street through the Centre (GrowFirstPhaseAsLater in Growth/LaterPhase.hpp): the road, its
-// outline and the land on both sides of it. The sketch is in metres, with doubles, and every point
-// is on the grid as soon as it is decided (ADR 0009). Directions come from PickDirection and Turn,
+// outline and the land on both sides of it. The sketch is in metres, with doubles, until its ways
+// and its outline, scaled to the land asked for, are rounded to the grid (ADR 0009). Where the road
+// leaves the outline is decided on the grid. Directions come from PickDirection and Turn,
 // with square roots alone, never from angles (ADR 0001). Every random value comes from
 // Hash(seed, StreamId::Growth, Phase 0, GrowthRoll, ...). Nothing of the Layout changes (ADR 0005).
 
