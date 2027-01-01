@@ -873,7 +873,7 @@ private:
             }
             // Only the Lot at a corner, the court's, gets the wider piece. A kindergarten is
             // refused for the same reason, but one more often in its best Block makes a Settlement
-            // of the Contemporary Rule File another one, which meets a known mistake (#383).
+            // of the Contemporary Rule File another one, which meets a known mistake of #365.
             if (wider || !line.mLengthM.has_value() || LotAtOf(kind) != LotAt::MainStreetCorner) {
                 return Tried::NotHere;
             }
