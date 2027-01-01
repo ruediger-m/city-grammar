@@ -1,8 +1,12 @@
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 #include "Layout/LayoutHash.hpp"
+#include "Placement/Amenities.hpp"
+#include "Rules/RuleFile.hpp"
 #include "Settlement/SettlementAccess.hpp"
 #include "fakes/FakeExecutors.hpp"
+#include "fakes/RecordingLogSink.hpp"
+#include "unit/Placement/PlacementChecks.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Result.hpp>
@@ -17,21 +21,27 @@
 #include <cstdint>
 #include <cstdio>
 #include <format>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // Later Phases of the village edge, made by MakeSettlement (#351): a village of 150 with two
 // Phases of village_edge of 120 and 100, example 2 of #93, and a grown town of 130 with one of
 // 250, each for 40 seeds, in parts that ctest runs side by side. CheckLayout and
-// CheckOlderPhasesKept find nothing after any Phase.
+// CheckOlderPhasesKept find nothing after any Phase, and every Amenity that a Phase is due has its
+// place, or the log says why not (#352).
 
 using CityGrammar::PhaseSettings;
 using CityGrammar::Result;
 using CityGrammar::Settlement;
 using CityGrammar::SettlementSettings;
+using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Layout;
+using CityGrammar::Detail::RuleFile;
+using CityGrammar::Testing::RecordingLogSink;
 
 namespace {
 
@@ -82,20 +92,86 @@ SettlementSettings SettingsOf(const Example& example, std::uint64_t seed, std::s
     return settings;
 }
 
+std::vector<RuleFile> FilesOf(const std::vector<std::string_view>& texts) {
+    std::vector<RuleFile> files;
+    for (const std::string_view text : texts) {
+        Result<RuleFile> file = CityGrammar::Detail::ReadRuleFile(text);
+        EXPECT_TRUE(file.has_value());
+        if (file.has_value()) {
+            files.push_back(std::move(file).value());
+        }
+    }
+    return files;
+}
+
+// How many Amenities the last Phases of some Settlements are due, by the name of their line, and
+// how many of them were left out.
+struct AmenityCounts {
+    std::map<std::string, std::size_t> mDue = {};
+    std::map<std::string, std::size_t> mLeftOut = {};
+};
+
+// Adds to `counts` the Amenities of the last Phase of `layout`, one of the village edge made with
+// the log `sink`, and a failure for each that is due but has no place without a word in the log,
+// for a kindergarten without its building, and for a building on a rain basin or a playground.
+void CheckVillageEdgeAmenities(const Layout& layout, const std::vector<RuleFile>& files,
+                               const SettlementSettings& settings, const RecordingLogSink& sink,
+                               AmenityCounts& counts) {
+    const std::vector<RecordingLogSink::Record> records = sink.Records();
+    for (const RecordingLogSink::Record& record : records) {
+        EXPECT_NE(record.mLevel, CityGrammar::LogLevel::Error) << record.mMessage;
+    }
+    for (const std::string& mistake : CityGrammar::Detail::CheckAmenities(
+             layout, files, settings, CityGrammar::Testing::AsLogRecords(records))) {
+        ADD_FAILURE() << mistake;
+    }
+    const std::size_t last = layout.mPhases.size() - 1;
+    for (const auto& due : CityGrammar::Detail::DueAmenities(layout, files, settings)) {
+        if (due.mPhase == last) {
+            counts.mDue[due.mDefinition->mName] += static_cast<std::size_t>(due.mCount);
+        }
+    }
+    for (const auto& missing : CityGrammar::Detail::MissingAmenities(layout, files, settings)) {
+        if (missing.mPhase == last) {
+            ++counts.mLeftOut[missing.mName];
+        }
+    }
+    std::vector<std::size_t> buildings(layout.mLots.size(), 0);
+    for (const CityGrammar::Detail::Footprint& footprint : layout.mFootprints) {
+        ++buildings[footprint.mLot];
+        if (layout.mLots[footprint.mLot].mAmenity == AmenityKind::Kindergarten) {
+            PlacementChecks::ExpectKindergarten(footprint);
+        }
+    }
+    for (std::size_t lot = 0; lot < layout.mLots.size(); ++lot) {
+        const std::optional<AmenityKind>& amenity = layout.mLots[lot].mAmenity;
+        if (amenity == AmenityKind::Kindergarten) {
+            EXPECT_EQ(buildings[lot], 1U) << "the kindergarten on Lot " << lot;
+        } else if (amenity == AmenityKind::RainBasin || amenity == AmenityKind::Playground) {
+            EXPECT_EQ(buildings[lot], 0U) << "the rain basin or playground on Lot " << lot;
+        }
+    }
+}
+
 // Makes `example` with its first Phase, then with each Phase more, for the seeds of part `part`,
 // kSeedsOfEachPart of them, and adds a failure for each mistake that CheckLayout finds, and that
-// CheckOlderPhasesKept finds against the Settlement without the last Phase.
+// CheckOlderPhasesKept finds against the Settlement without the last Phase, and checks the
+// Amenities of each Phase of the village edge (CheckVillageEdgeAmenities).
 void CheckPart(const Example& example, std::uint64_t part) {
     const std::vector<std::string_view> texts = BuiltInTexts();
+    const std::vector<RuleFile> files = FilesOf(texts);
     CityGrammar::ThreadPool pool;
+    AmenityCounts counts;
     const std::uint64_t firstSeed = 1 + (part * kSeedsOfEachPart);
     std::size_t checked = 0;
     for (std::uint64_t seed = firstSeed; seed < firstSeed + kSeedsOfEachPart; ++seed) {
         std::optional<Layout> before;
         for (std::size_t phases = 1; phases <= example.mLater.size() + 1; ++phases) {
             SCOPED_TRACE(std::format("{}, seed {}, {} Phases", example.mName, seed, phases));
-            const Result<Settlement> settlement = CityGrammar::MakeSettlement(
-                SettingsOf(example, seed, phases), texts, &pool, nullptr);
+            const SettlementSettings settings = SettingsOf(example, seed, phases);
+            RecordingLogSink sink;
+            const Result<Settlement> settlement =
+                CityGrammar::MakeSettlement(settings, texts, &pool, &sink);
             if (!settlement.has_value()) {
                 ADD_FAILURE() << settlement.error().mMessage;
                 break;
@@ -112,11 +188,23 @@ void CheckPart(const Example& example, std::uint64_t part) {
                 }
             }
             ASSERT_EQ(layout.mPhases.size(), phases);
+            if (phases > 1) {
+                CheckVillageEdgeAmenities(layout, files, settings, sink, counts);
+            }
             checked += phases > 1 ? 1U : 0U;
             before = layout;
         }
     }
     EXPECT_EQ(checked, kSeedsOfEachPart * example.mLater.size());
+    for (const std::string_view name : {"rain_basin", "playground", "kindergarten"}) {
+        const std::string line(name);
+        std::printf("%s, seeds from %llu: %s due %zu, left out %zu\n",
+                    std::string(example.mName).c_str(), static_cast<unsigned long long>(firstSeed),
+                    line.c_str(), counts.mDue[line], counts.mLeftOut[line]);
+        // Each is due, and most find a place, so the checks above ran on them.
+        EXPECT_GT(counts.mDue[line], 0U) << line;
+        EXPECT_LE(counts.mLeftOut[line] * 4, counts.mDue[line]) << line;
+    }
 }
 
 } // namespace

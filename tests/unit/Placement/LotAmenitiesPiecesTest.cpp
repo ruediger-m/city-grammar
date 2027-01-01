@@ -1,5 +1,6 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Geometry/Rings.hpp"
 #include "Growth/Directions.hpp"
 #include "Growth/PieceStreets.hpp"
 #include "Growth/PlainRows.hpp"
@@ -13,6 +14,7 @@
 #include "Rules/RuleFile.hpp"
 #include "fakes/RecordingLogSink.hpp"
 #include "unit/Growth/StreetPieces.hpp"
+#include "unit/Placement/HandMadeLots.hpp"
 #include "unit/Placement/PlacementChecks.hpp"
 
 #include <CityGrammar/Executor.hpp>
@@ -39,14 +41,12 @@
 // `plain_rows` at random and cut into Lots, through Placement, and Plans of four of them.
 
 using CityGrammar::LogLevel;
-using CityGrammar::LogRecord;
 using CityGrammar::Region;
 using CityGrammar::Result;
 using CityGrammar::SettlementSettings;
 using CityGrammar::ThreadPool;
 using CityGrammar::Detail::AddLotAmenities;
 using CityGrammar::Detail::AmenityKind;
-using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutMistake;
@@ -72,14 +72,6 @@ constexpr StreetPieces::Kind kVillageEdge = {
 const std::vector<RuleFile>& Files() {
     static const std::vector<RuleFile> files = {StreetPieces::FileOf(StreetPieces::kContemporary)};
     return files;
-}
-
-double LotsSquareM(const Layout& layout) {
-    double sum = 0.0;
-    for (const Lot& lot : layout.mLots) {
-        sum += SignedSquareMetres(lot.mArea);
-    }
-    return sum;
 }
 
 PhaseFacts FactsOf(std::uint32_t asked) {
@@ -122,26 +114,71 @@ void Place(Layout& layout, std::uint64_t seed, std::uint32_t asked,
     ASSERT_TRUE(placed.has_value()) << placed.error().mMessage;
 }
 
-std::vector<LogRecord> AsLogRecords(const std::vector<RecordingLogSink::Record>& records) {
-    std::vector<LogRecord> all;
-    for (const RecordingLogSink::Record& record : records) {
-        all.push_back({.mLevel = record.mLevel,
-                       .mSource = record.mSource,
-                       .mMessage = record.mMessage,
-                       .mTime = record.mTime});
+// How much the land of a kindergarten's Lot may differ from that of the three Lots it joins, in
+// square metres: JoinLand lays slanted edges up to kRoundingGu beside those of its pieces.
+double JoiningSquareM(const Lot& kindergarten) {
+    const Ring& ring = kindergarten.mArea.front();
+    double perimeterM = 0.0;
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+        perimeterM += CityGrammar::Detail::DistanceM(ring[i], ring[(i + 1) % ring.size()]);
     }
-    return all;
+    return perimeterM * CityGrammar::Detail::GuToMetres(CityGrammar::Detail::kRoundingGu);
 }
 
-// The lengths of the sides of a Footprint of four corners, the shorter first, in metres.
-std::array<double, 2> SidesM(const Footprint& footprint) {
-    const Ring& outline = footprint.mOutline;
-    if (outline.size() != 4) {
-        return {0.0, 0.0};
+// What is wrong with the land of the Lots `after` the Amenities took theirs, against those
+// `before`: every Lot is one of before, unchanged to the grid unit, but a kindergarten, which joins
+// three of them and has their land, up to JoiningSquareM. No other Lot is gone.
+std::vector<std::string> LandMistakes(const std::vector<Lot>& before,
+                                      const std::vector<Lot>& after) {
+    std::vector<std::string> mistakes;
+    std::vector<bool> found(before.size(), false);
+    for (std::size_t i = 0; i < after.size(); ++i) {
+        if (after[i].mAmenity == AmenityKind::Kindergarten) {
+            continue;
+        }
+        std::size_t same = 0;
+        while (same < before.size() && (found[same] || before[same].mArea != after[i].mArea)) {
+            ++same;
+        }
+        if (same == before.size()) {
+            mistakes.push_back(std::format("Lot {} is none of those before", i));
+        } else {
+            found[same] = true;
+        }
     }
-    const double a = CityGrammar::Detail::DistanceM(outline[0], outline[1]);
-    const double b = CityGrammar::Detail::DistanceM(outline[1], outline[2]);
-    return {std::min(a, b), std::max(a, b)};
+    for (std::size_t i = 0; i < after.size(); ++i) {
+        if (after[i].mAmenity != AmenityKind::Kindergarten) {
+            continue;
+        }
+        std::size_t joined = 0;
+        double squareM = 0.0;
+        for (std::size_t lot = 0; lot < before.size(); ++lot) {
+            const std::optional<CityGrammar::Detail::GridPoint> middle =
+                CityGrammar::Detail::Centroid(before[lot].mArea);
+            if (!found[lot] && middle.has_value() &&
+                CityGrammar::Detail::Locate(after[i].mArea.front(), *middle) ==
+                    CityGrammar::Detail::RingSide::Inside) {
+                found[lot] = true;
+                squareM += SignedSquareMetres(before[lot].mArea);
+                ++joined;
+            }
+        }
+        if (joined != CityGrammar::Detail::kKindergartenLots) {
+            mistakes.push_back(std::format("The kindergarten on Lot {} joins {} Lots", i, joined));
+        }
+        const double differenceSquareM = std::abs(SignedSquareMetres(after[i].mArea) - squareM);
+        if (differenceSquareM > JoiningSquareM(after[i])) {
+            mistakes.push_back(std::format("The kindergarten on Lot {} has {:.4f} m2 more or less "
+                                           "than its Lots had",
+                                           i, differenceSquareM));
+        }
+    }
+    for (std::size_t lot = 0; lot < before.size(); ++lot) {
+        if (!found[lot]) {
+            mistakes.push_back(std::format("Lot {} of before is gone", lot));
+        }
+    }
+    return mistakes;
 }
 
 class LotAmenitiesOnPieces : public testing::TestWithParam<std::size_t> {};
@@ -155,20 +192,18 @@ TEST_P(LotAmenitiesOnPieces, LaysOutEachAmenityOnLotsThatStayWhole) {
     std::map<std::string, std::size_t> leftOut;
     std::size_t kindergartens = 0;
     std::size_t checked = 0;
-    double mostLostSquareM = 0.0;
     for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
         SCOPED_TRACE(std::format("{} Main Buildings, seed {}", asked, seed));
         Layout layout = PieceOf(seed, asked, &pool);
-        const double beforeSquareM = LotsSquareM(layout);
+        const std::vector<Lot> before = layout.mLots;
         const SettlementSettings settings{.mSeed = seed, .mRegion = Region::North};
         RecordingLogSink sink;
         AddLotAmenities(layout, 0, Files(), settings, &sink);
 
-        // No two Lots overlap, and together they keep their land, up to the rounding that joining
-        // three Lots for a kindergarten closes.
-        const double lostSquareM = std::abs(LotsSquareM(layout) - beforeSquareM);
-        mostLostSquareM = std::max(mostLostSquareM, lostSquareM);
-        EXPECT_LT(lostSquareM, 0.5);
+        // The Lots keep their land, and a kindergarten has that of its three.
+        for (const std::string& mistake : LandMistakes(before, layout.mLots)) {
+            ADD_FAILURE() << mistake;
+        }
         for (std::size_t i = 0; i < layout.mLots.size(); ++i) {
             const std::optional<std::uint32_t> partner = layout.mLots[i].mPartner;
             if (partner.has_value()) {
@@ -190,12 +225,7 @@ TEST_P(LotAmenitiesOnPieces, LaysOutEachAmenityOnLotsThatStayWhole) {
             EXPECT_NE(amenity, AmenityKind::RainBasin);
             EXPECT_NE(amenity, AmenityKind::Playground);
             if (amenity == AmenityKind::Kindergarten) {
-                // Its building, 30 m wide and 13 to 18 m deep.
-                EXPECT_EQ(footprint.mPart, BuildingPart::MainBuilding);
-                const std::array<double, 2> sidesM = SidesM(footprint);
-                EXPECT_NEAR(sidesM[1], 30.0, 0.01);
-                EXPECT_GE(sidesM[0], 13.0 - 0.01);
-                EXPECT_LE(sidesM[0], 18.0 + 0.01);
+                PlacementChecks::ExpectKindergarten(footprint);
                 ++kindergartens;
             }
         }
@@ -219,9 +249,7 @@ TEST_P(LotAmenitiesOnPieces, LaysOutEachAmenityOnLotsThatStayWhole) {
         ++checked;
     }
     EXPECT_EQ(checked, kSeeds);
-    std::printf("%u Main Buildings: %zu kindergartens with their building, at most %.4f m2 of the "
-                "Lots' land lost\n",
-                asked, kindergartens, mostLostSquareM);
+    std::printf("%u Main Buildings: %zu kindergartens with their building\n", asked, kindergartens);
     for (const auto& [name, count] : due) {
         std::printf("%u Main Buildings: %s due %zu, left out %zu\n", asked, name.c_str(), count,
                     leftOut[name]);
@@ -229,6 +257,36 @@ TEST_P(LotAmenitiesOnPieces, LaysOutEachAmenityOnLotsThatStayWhole) {
         EXPECT_LE(leftOut[name] * 4, count) << name;
     }
     EXPECT_EQ(kindergartens, due["kindergarten"] - leftOut["kindergarten"]);
+}
+
+// LandMistakes, on three Lots of 18 m side by side between two others, joined into one of 54 by
+// 28 m: its perimeter of 164 m lets it differ by 0.3203 m2, 6 grid units along its side of 54 m but
+// not 7.
+TEST(LotAmenities, TheCheckOfTheLandLetsAKindergartenDifferByNoMoreThanRounding) {
+    std::vector<Lot> before;
+    for (const double westM : {0.0, 18.0, 36.0, 54.0, 72.0}) {
+        before.push_back({.mArea = {HandMadeLots::RectangleM(westM, 0.0, westM + 18.0, 28.0)}});
+    }
+    const auto joined = [&before](std::int64_t moreGu) {
+        const double northM = 28.0 + CityGrammar::Detail::GuToMetres(moreGu);
+        const Lot kindergarten{.mArea = {HandMadeLots::RectangleM(18.0, 0.0, 72.0, northM)},
+                               .mAmenity = AmenityKind::Kindergarten};
+        return std::vector<Lot>{before[0], kindergarten, before[4]};
+    };
+    EXPECT_TRUE(LandMistakes(before, joined(0)).empty());
+    EXPECT_TRUE(LandMistakes(before, joined(6)).empty());
+    EXPECT_TRUE(LandMistakes(before, joined(-6)).empty());
+    EXPECT_EQ(LandMistakes(before, joined(7)).size(), 1U);
+    EXPECT_EQ(LandMistakes(before, joined(-7)).size(), 1U);
+
+    // Any other Lot keeps its land to the grid unit, and none goes.
+    std::vector<Lot> moved = joined(0);
+    moved[2].mArea = {
+        HandMadeLots::RectangleM(72.0, 0.0, 90.0, 28.0 + CityGrammar::Detail::GuToMetres(1))};
+    EXPECT_EQ(LandMistakes(before, moved).size(), 2U);
+    std::vector<Lot> fewer = joined(0);
+    fewer.pop_back();
+    EXPECT_EQ(LandMistakes(before, fewer).size(), 1U);
 }
 
 INSTANTIATE_TEST_SUITE_P(MainBuildings, LotAmenitiesOnPieces,
