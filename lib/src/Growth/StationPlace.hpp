@@ -110,7 +110,9 @@ struct StationPlace {
 /// - A place doesn't count when its square or the land of the street along all three points of
 ///   mStreet, a Main Street of mMainStreetWidthM, would touch `mKeepOut` or the river's land, by
 ///   LandTouches, or when the building or the street wouldn't fit between the railway's land and
-///   the front of the square.
+///   the front of the square. Nor does it where the railway bends away so sharply that its land
+///   comes to lie half its width or more behind the middle of the place within the length of the
+///   square, which LayRiverAndRailway never lets it: the square would end short of the land.
 /// - The square: kSmallStationSquareLengthM or kLargeStationSquareLengthM long along the railway,
 ///   its middle at the middle of the place, from the railway's land to kSmallStationSquareDepthM
 ///   or kLargeStationSquareDepthM away from the middle of the place.

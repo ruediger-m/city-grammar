@@ -9,6 +9,7 @@
 #include "Growth/Directions.hpp"
 #include "Growth/RiverAndRailway.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/StreetLand.hpp"
 
 #include <CityGrammar/Result.hpp>
 
@@ -221,6 +222,19 @@ std::optional<bool> TouchesOther(std::span<const Ring> land, const RiverAndRailw
     return false;
 }
 
+// Whether the whole segment from `from` to `to` lies inside `land` and meets none of its edges,
+// exactly.
+bool LiesInside(std::span<const Ring> land, const GridPoint& from, const GridPoint& to) noexcept {
+    for (const Ring& ring : land) {
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            if (SegmentsNearer(from, to, ring[i], ring[(i + 1) % ring.size()], 1)) {
+                return false;
+            }
+        }
+    }
+    return MiddleInsideLand(land, from, to);
+}
+
 // The station at the place `at`, or nothing when the place doesn't count.
 Result<std::optional<StationPlace>> TryPlace(const OnEdge& at, std::span<const PointM> edge,
                                              const Line& railway, const RiverAndRailway& lines,
@@ -247,6 +261,10 @@ Result<std::optional<StationPlace>> TryPlace(const OnEdge& at, std::span<const P
     const Ring box{ToGrid(frame.At(-halfLengthM, -behindM)),
                    ToGrid(frame.At(halfLengthM, -behindM)), ToGrid(frame.At(halfLengthM, depthM)),
                    ToGrid(frame.At(-halfLengthM, depthM))};
+    // Where the land bends away further than that, the back of the square would end in the open.
+    if (!LiesInside(railway.mLand, box[0], box[1])) {
+        return std::optional<StationPlace>{};
+    }
     const std::optional<std::vector<Rings>> pieces =
         BooleanAreas(BooleanOperation::Difference, std::span<const Ring>(&box, 1), railway.mLand);
     if (!pieces.has_value()) {

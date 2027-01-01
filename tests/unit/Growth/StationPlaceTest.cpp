@@ -474,6 +474,24 @@ TEST(StationPlace, WhereTheRailwayBendsTheSquareFollowsItsLandAndTheBuildingMove
     }
 }
 
+TEST(StationPlace, APlaceWhereTheRailwayBendsAwayFromTheSquareDoesntCount) {
+    // A railway that turns away from the Centre by 45 degrees, far more sharply than
+    // LayRiverAndRailway lets one bend. The edge of its land turns 6.6 m west of the place nearest
+    // the Centre. Where the square reaches more than 16 m, half the railway's land, beyond that
+    // turn, its back would end in the open, off the land.
+    const RiverAndRailway lines{
+        .mRailway = HandRailway({At(1500.0, 200.0), At(0.0, 200.0), At(-1500.0, 1700.0)})};
+    StationInput input = StraightInput();
+    StationPlace small;
+    ASSERT_NO_FATAL_FAILURE(small = Placed(lines, input));
+    EXPECT_EQ(small.mMiddle, At(20.0, 184.0));
+    // The large square reaches 18 m further to each side, so it has to stand another 20 m east.
+    input.mSquare = StationSquare::Large;
+    StationPlace large;
+    ASSERT_NO_FATAL_FAILURE(large = Placed(lines, input));
+    EXPECT_EQ(large.mMiddle, At(40.0, 184.0));
+}
+
 // ---- Over many seeds
 
 namespace {
