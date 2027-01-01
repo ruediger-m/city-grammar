@@ -1,3 +1,4 @@
+#include "Basics/NotEnoughMemory.hpp"
 #include "Basics/Stop.hpp"
 #include "Export/Map.hpp"
 #include "Layout/Layout.hpp"
@@ -119,8 +120,7 @@ Result<std::vector<std::uint8_t>> MakeMap(const Settlement& settlement, const Ma
     try {
         return Make(settlement, options, logSink, progress, stop);
     } catch (...) {
-        return Unexpected(Error{.mCode = ErrorCode::FileWriteFailed,
-                                .mMessage = "There was not enough memory to make the Map"});
+        return Unexpected(Detail::NotEnoughMemory("make the Map"));
     }
 }
 

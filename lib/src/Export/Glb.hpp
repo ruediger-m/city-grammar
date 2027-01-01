@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Basics/CopySafeVariant.hpp"
 #include "Buildings/BuildingMesh.hpp"
 
 #include <CityGrammar/Colour.hpp>
@@ -11,7 +12,6 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <variant>
 #include <vector>
 
 // Finished meshes as the bytes of a GLB file: named objects in a tree, materials and extra values
@@ -69,7 +69,7 @@ struct GlbFacing {
 };
 
 /// The value of an extra value: a text, a whole number, a number or yes or no.
-using GlbValue = std::variant<std::string, std::int64_t, double, bool>;
+using GlbValue = CopySafeVariant<std::string, std::int64_t, double, bool>;
 
 /// A named value that a program shows with an object or the file, as glTF's `extras`. Blender 5.3
 /// leaves out one whose name is longer than 63 bytes, and shows a whole number that doesn't fit in

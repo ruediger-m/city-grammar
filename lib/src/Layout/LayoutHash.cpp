@@ -1,5 +1,6 @@
 #include "Layout/LayoutHash.hpp"
 
+#include "Basics/CopySafeVariant.hpp"
 #include "Basics/Hash.hpp"
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
@@ -77,7 +78,7 @@ public:
     }
 
     // A number or a word, as a KeptChoice holds it.
-    void Add(const std::variant<double, std::string>& value) noexcept {
+    void Add(const CopySafeVariant<double, std::string>& value) noexcept {
         Add(value.index());
         if (const double* number = std::get_if<double>(&value)) {
             Add(*number);

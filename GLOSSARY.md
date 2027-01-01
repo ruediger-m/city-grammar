@@ -70,6 +70,10 @@ _Avoid_: Shore, waterfront, embankment (that is the railway's)
 Where a street crosses the river or the railway: the land of the street on the water, which is a bridge, or on the railway, as wide as its embankment is or would be. In a village or a small town the street crosses the railway on the ground; from a middle-sized town on, and in every **Borough**, it passes under the embankment. A street that crosses a **Line** twice has two Passages.
 _Avoid_: Crossing (that is a **Form of the Centre**), level crossing, underpass
 
+**Station**:
+Where the railway stops for the **Settlement**: a building beside the railway's land on the **Centre**'s side, the square in front of it, and the **Main Street** that leads to it along the front of the square. It stands where the railway comes nearest the Centre, away from a **Passage** and from the river.
+_Avoid_: Depot, halt, terminus
+
 **Lot**:
 A piece of a **Block** that is built on as one property. A Block can also stay whole, as a single Lot.
 _Avoid_: Plot, parcel, site

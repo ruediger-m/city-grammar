@@ -59,9 +59,10 @@ public:
     void Add(OlderStretch stretch) { mStretches.push_back(std::move(stretch)); }
 
     /// Moves both ends of `line` beside the roads: an end on a stretch, but where a new Main Street
-    /// starts, moves along the line as it was until it lies kShortOfOlderM off the road, so that
-    /// the street ends where the corners of the land do (Beside). The points it passes go, and no
-    /// point comes twice in a row. A line too short for both ends stays as it is.
+    /// starts, moves along the line as it was until it lies kShortOfOlderM off the road, and past
+    /// any bend back to the road on the road's own land, so that the street ends where the corners
+    /// of the land do (Beside). The points it passes go, and no point comes twice in a row. A line
+    /// too short for both ends stays as it is.
     void MoveEndsBeside(Path& line) const;
 
     /// `land` with its edges along the roads, where a street runs, moved kShortOfOlderM beside
@@ -102,8 +103,11 @@ private:
     [[nodiscard]] GridPoint OffRoad(const GridPoint& point, const OlderStretch& stretch,
                                     bool left) const;
 
-    /// Where `chain`, which starts on the older road of `stretch`, first lies kShortOfOlderM off
-    /// it, and how many of its points after the first lie nearer; none when it never does.
+    /// Where `chain`, which starts on the older road of `stretch`, gets kShortOfOlderM off it, and
+    /// how many of its points after the first it passes by then; none when it never does. Where a
+    /// point of it comes back nearer before it leaves the road's own land, half the road's width
+    /// off, the place after that point counts, or a street beside the road would cross it there.
+    /// Where it never leaves that land, the first place counts.
     [[nodiscard]] std::optional<std::pair<GridPoint, std::size_t>>
     WalkOff(std::span<const GridPoint> chain, const OlderStretch& stretch) const;
 

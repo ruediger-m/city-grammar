@@ -16,6 +16,8 @@ add_executable(
     PresetCommands.hpp
     RuleFileCommands.cpp
     RuleFileCommands.hpp
+    TrialCommand.cpp
+    TrialCommand.hpp
     Words.cpp
     Words.hpp
 )

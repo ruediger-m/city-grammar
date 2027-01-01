@@ -525,9 +525,10 @@ TEST(GrowLaterPhase, ADistrictKindWithoutAMainStreetIsOutOfRangeAndLeavesTheLayo
 TEST(GrowLaterPhase, AnotherStreetTechniqueIsOutOfRangeAndLeavesTheLayoutAsItWas) {
     ExpectOutOfRange("technique = \"grids_between_main_streets\", main_street = 24, "
                      "block_length = \"tenement_block\"",
-                     "technique = \"plain_rows\", main_street = 24, "
+                     "technique = \"ribbons\", main_street = 24, "
                      "block_length = \"tenement_block\"",
-                     "lays out its streets as plain_rows");
+                     "lays out its streets as ribbons, but a Phase after the first builds only "
+                     "grids_between_main_streets, cut_in_two and plain_rows");
 }
 
 TEST(GrowLaterPhase, ADistrictKindWithoutACountIsOutOfRangeAndLeavesTheLayoutAsItWas) {
@@ -535,4 +536,65 @@ TEST(GrowLaterPhase, ADistrictKindWithoutACountIsOutOfRangeAndLeavesTheLayoutAsI
                      "doesn't say how many Main Buildings fit");
     ExpectFirstPhaseOutOfRange("main_buildings_per_100_m = 4.3\n", "",
                                "doesn't say how many Main Buildings fit");
+}
+
+TEST(GrowLaterPhase, GrowsAPhaseOfTheVillageEdgeAloneWithItsOutlineAndOneWithApartmentsWithBlocks) {
+    const std::vector<RuleFile> files = Read(Texts());
+    SettlementSettings settings = SettingsOf("grown_town", std::nullopt);
+    settings.mPhases.push_back(PhaseSettings{
+        .mEra = "Contemporary", .mMainBuildings = 250, .mDistrictKind = "village_edge"});
+    const Result<std::vector<ResolvedPhase>> phases = ResolvePhases(settings, files);
+    ASSERT_TRUE(phases.has_value()) << phases.error().mMessage;
+    const Layout& before = FirstPhase("grown_town");
+    ASSERT_FALSE(before.mPhases.empty());
+    const auto grow = [&](const ResolvedPhase& phase) {
+        Layout layout = before;
+        return GrowLaterPhase(layout, phase, files, settings, &EstimatePhaseMainBuildings);
+    };
+    const Result<LaterPhaseChoice> alone = grow(phases->back());
+    ASSERT_TRUE(alone.has_value()) << alone.error().mMessage;
+    EXPECT_EQ(alone->mOutlineValues.mBorderWidthM,
+              CityGrammar::Detail::kPlainRowsOutline.mBorderWidthM);
+    EXPECT_EQ(alone->mOutlineValues.mLeastDepthM,
+              CityGrammar::Detail::kPlainRowsOutline.mLeastDepthM);
+    EXPECT_EQ(alone->mOutlineValues.mLargestDepthM,
+              CityGrammar::Detail::kPlainRowsOutline.mLargestDepthM);
+    // Half of it apartments, half the village edge.
+    ResolvedPhase mixed = phases->back();
+    const RuleFile& file = files[mixed.mRuleFile];
+    const CityGrammar::Detail::DistrictKind* apartments =
+        CityGrammar::Detail::DistrictKindNamed(file, "apartments");
+    ASSERT_NE(apartments, nullptr);
+    mixed.mShares[CityGrammar::Detail::DistrictKindIndex(file, *apartments)] = 0.5;
+    mixed.mShares[mixed.mDistrictKind] = 0.5;
+    const Result<LaterPhaseChoice> withApartments = grow(mixed);
+    ASSERT_TRUE(withApartments.has_value()) << withApartments.error().mMessage;
+    EXPECT_EQ(withApartments->mOutlineValues.mBorderWidthM,
+              CityGrammar::Detail::kBlockOutline.mBorderWidthM);
+    EXPECT_EQ(withApartments->mOutlineValues.mLeastDepthM,
+              CityGrammar::Detail::kBlockOutline.mLeastDepthM);
+    EXPECT_EQ(withApartments->mOutlineValues.mLargestDepthM,
+              CityGrammar::Detail::kBlockOutline.mLargestDepthM);
+}
+
+TEST(GrowLaterPhase, APhaseOfTheVillageEdgeWithoutAStreetWidthIsOutOfRangeAndLeavesTheLayout) {
+    const std::vector<RuleFile> files =
+        Replaced("technique = \"plain_rows\"\nstreet = 8\n", "technique = \"plain_rows\"\n");
+    SettlementSettings settings = SettingsOf("grown_town", std::nullopt);
+    settings.mPhases.push_back(PhaseSettings{
+        .mEra = "Contemporary", .mMainBuildings = 250, .mDistrictKind = "village_edge"});
+    const Result<std::vector<ResolvedPhase>> phases = ResolvePhases(settings, files);
+    ASSERT_TRUE(phases.has_value()) << phases.error().mMessage;
+    const Layout& before = FirstPhase("grown_town");
+    ASSERT_FALSE(before.mPhases.empty());
+    Layout layout = before;
+    const Result<LaterPhaseChoice> choice =
+        GrowLaterPhase(layout, phases->back(), files, settings, &EstimatePhaseMainBuildings);
+    ASSERT_FALSE(choice.has_value());
+    EXPECT_EQ(choice.error().mCode, CityGrammar::ErrorCode::OutOfRange);
+    EXPECT_NE(choice.error().mMessage.find(
+                  "The street of the streets of the District Kind village_edge gives no number"),
+              std::string::npos)
+        << choice.error().mMessage;
+    EXPECT_TRUE(layout == before);
 }
