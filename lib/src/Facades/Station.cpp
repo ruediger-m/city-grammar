@@ -130,12 +130,7 @@ FacadeMesh WallMesh(const StationBuildingInput& input, std::size_t edge, const B
                                  .mGroundFloorHeightM = kStationGroundFloorM};
     std::vector<ShapeFace> faces;
     AddWallShapes(wall, frame.LengthM(), settings, faces);
-    std::vector<MeshFace> meshFaces;
-    meshFaces.reserve(faces.size());
-    for (const ShapeFace& face : faces) {
-        meshFaces.push_back(MeshFaceOf(face, frame));
-    }
-    return MeshOf(std::move(meshFaces));
+    return MeshOf(faces, frame);
 }
 
 } // namespace

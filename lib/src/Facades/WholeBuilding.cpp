@@ -250,12 +250,7 @@ FacadeMesh DoorOf(std::string_view shape, const Building& building, std::size_t 
         .mStorey = 1};
     std::vector<ShapeFace> faces;
     AddShape(shape, piece, settings, faces);
-    std::vector<MeshFace> meshFaces;
-    meshFaces.reserve(faces.size());
-    for (const ShapeFace& face : faces) {
-        meshFaces.push_back(MeshFaceOf(face, frame));
-    }
-    return MeshOf(std::move(meshFaces));
+    return MeshOf(faces, frame);
 }
 
 } // namespace

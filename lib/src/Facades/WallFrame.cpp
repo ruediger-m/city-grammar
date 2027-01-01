@@ -7,6 +7,8 @@
 
 #include <array>
 #include <cmath>
+#include <utility>
+#include <vector>
 
 namespace CityGrammar::Detail {
 
@@ -68,6 +70,15 @@ MeshFace MeshFaceOf(const ShapeFace& face, const WallFrame& frame) {
         .mPositions = {frame.PositionOf(face.mCorners[0]), frame.PositionOf(face.mCorners[1]),
                        frame.PositionOf(face.mCorners[2]), frame.PositionOf(face.mCorners[3])},
         .mNormal = frame.NormalOf(face.mSide)};
+}
+
+FacadeMesh MeshOf(const std::vector<ShapeFace>& faces, const WallFrame& frame) {
+    std::vector<MeshFace> meshFaces;
+    meshFaces.reserve(faces.size());
+    for (const ShapeFace& face : faces) {
+        meshFaces.push_back(MeshFaceOf(face, frame));
+    }
+    return MeshOf(std::move(meshFaces));
 }
 
 } // namespace CityGrammar::Detail
