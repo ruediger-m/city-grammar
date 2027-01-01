@@ -44,8 +44,9 @@ const DistrictKind* KindOf(const District& district, std::span<const RuleFile> f
     return kind;
 }
 
-// The street front of `ring` on the land `reach`, in metres, without its short sides (IsShortSide
-// against its longest edge, the first of those as long).
+// The street front of `ring` on the land `reach`, in metres, without its short sides: the edges
+// that IsShortSide finds against its longest edge (LongestEdge). A ring of fewer than four edges
+// has none.
 double LongSidesFrontM(const Ring& ring, std::span<const Ring> reach) {
     const std::size_t count = ring.size();
     const auto direction = [&](std::size_t i) {
@@ -53,20 +54,13 @@ double LongSidesFrontM(const Ring& ring, std::span<const Ring> reach) {
         const GridPoint& to = ring[(i + 1) % count];
         return GridPoint{.mEast = to.mEast - from.mEast, .mNorth = to.mNorth - from.mNorth};
     };
-    std::size_t longest = 0;
-    std::uint64_t longestGu = 0;
-    for (std::size_t i = 0; i < count; ++i) {
-        const std::uint64_t squaredGu = SquaredLength(ring[i], ring[(i + 1) % count]);
-        if (squaredGu > longestGu) {
-            longest = i;
-            longestGu = squaredGu;
-        }
-    }
+    const bool shortSides = count >= 4;
+    const GridPoint longest = shortSides ? direction(LongestEdge(ring)) : GridPoint{};
     double frontM = 0.0;
     for (std::size_t i = 0; i < count; ++i) {
         const GridPoint& from = ring[i];
         const GridPoint& to = ring[(i + 1) % count];
-        if (!IsShortSide(direction(longest), direction(i)) && MiddleOnLand(reach, from, to)) {
+        if (!(shortSides && IsShortSide(longest, direction(i))) && MiddleOnLand(reach, from, to)) {
             frontM += DistanceM(from, to);
         }
     }
