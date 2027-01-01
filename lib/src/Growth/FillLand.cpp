@@ -11,6 +11,7 @@
 #include "Growth/GridStreets.hpp"
 #include "Growth/LongSide.hpp"
 #include "Growth/PieceStreets.hpp"
+#include "Growth/PlainRows.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 
@@ -388,31 +389,54 @@ LandPart TakeNext(std::vector<LandPart>& todo,
     return taken;
 }
 
-// The streets of `technique` in `piece`, along the edge that BestLongSide picks.
+// The longest edge of `ring` for which `counts` holds, the first of them when two are as long, or
+// none when it holds for none.
+template <typename Counts>
+std::optional<std::size_t> LongestEdgeWhere(const Ring& ring, const Counts& counts) {
+    std::optional<std::size_t> longest;
+    std::uint64_t longestGu = 0;
+    for (std::size_t edge = 0; edge < ring.size(); ++edge) {
+        if (!counts(edge)) {
+            continue;
+        }
+        const std::uint64_t squaredGu = SquaredLength(ring[edge], ring[(edge + 1) % ring.size()]);
+        if (!longest.has_value() || squaredGu > longestGu) {
+            longest = edge;
+            longestGu = squaredGu;
+        }
+    }
+    return longest;
+}
+
+// `bools` side by side, which std::vector<bool> doesn't keep, so that a span can hold them.
+std::unique_ptr<bool[]> SideBySide(const std::vector<bool>& bools) {
+    std::unique_ptr<bool[]> made = std::make_unique<bool[]>(bools.size());
+    for (std::size_t i = 0; i < bools.size(); ++i) {
+        made[i] = bools[i];
+    }
+    return made;
+}
+
+// The streets of `technique` in `piece`, along the edge that BestLongSide picks, or, for
+// `plain_rows`, PlainRowsEdge.
 PieceStreets FillPiece(const PartPiece& piece, const PieceTechnique& technique,
                        const PieceKey& key) {
     const StreetPiece& streetPiece = piece.mPiece;
     const Ring& ring = streetPiece.mRing;
-    const auto longestOf = [&](const std::vector<bool>* only) -> std::optional<std::size_t> {
-        std::optional<std::size_t> longest;
-        std::uint64_t longestGu = 0;
-        for (std::size_t edge = 0; edge < ring.size(); ++edge) {
-            if (only != nullptr && !(*only)[edge]) {
-                continue;
-            }
-            const std::uint64_t squaredGu =
-                SquaredLength(ring[edge], ring[(edge + 1) % ring.size()]);
-            if (!longest.has_value() || squaredGu > longestGu) {
-                longest = edge;
-                longestGu = squaredGu;
-            }
-        }
-        return longest;
-    };
-    const std::size_t firstEdge =
-        longestOf(&piece.mOnMainStreetOfEachEdge)
-            .value_or(
-                longestOf(&piece.mOnBorderOfEachEdge).value_or(longestOf(nullptr).value_or(0)));
+    const std::size_t count = ring.size();
+    const std::unique_ptr<bool[]> onMainStreet = SideBySide(piece.mOnMainStreetOfEachEdge);
+    if (const auto* plain = std::get_if<PlainRowsValues>(&technique)) {
+        const std::unique_ptr<bool[]> onBorder = SideBySide(piece.mOnBorderOfEachEdge);
+        const std::size_t edge =
+            PlainRowsEdge(streetPiece, std::span<const bool>(onBorder.get(), count),
+                          std::span<const bool>(onMainStreet.get(), count));
+        return PlainRows(streetPiece, EdgeDirection(streetPiece, edge), *plain, key);
+    }
+    const std::size_t firstEdge = LongestEdgeWhere(ring, [&](std::size_t edge) {
+                                      return piece.mOnMainStreetOfEachEdge[edge];
+                                  }).value_or(LongestEdgeWhere(ring, [&](std::size_t edge) {
+                                                  return piece.mOnBorderOfEachEdge[edge];
+                                              }).value_or(LongestEdge(ring)));
     const auto layOut = [&](const Direction& along) {
         if (const auto* grid = std::get_if<GridValues>(&technique)) {
             return GridStreets(streetPiece, along, *grid, key);
@@ -421,12 +445,6 @@ PieceStreets FillPiece(const PartPiece& piece, const PieceTechnique& technique,
         CITY_GRAMMAR_ASSERT(cut != nullptr, "a piece technique is a grid or a cut in two");
         return cut != nullptr ? CutInTwo(streetPiece, along, *cut, false, key) : PieceStreets{};
     };
-    // A span of bool needs bools side by side, which std::vector<bool> doesn't keep.
-    const std::size_t count = ring.size();
-    const std::unique_ptr<bool[]> onMainStreet = std::make_unique<bool[]>(count);
-    for (std::size_t edge = 0; edge < count; ++edge) {
-        onMainStreet[edge] = piece.mOnMainStreetOfEachEdge[edge];
-    }
     const std::size_t best = BestLongSide(streetPiece, firstEdge,
                                           std::span<const bool>(onMainStreet.get(), count), layOut);
     return layOut(EdgeDirection(streetPiece, best));
@@ -438,11 +456,42 @@ double StreetWidthM(const PieceTechnique& technique) noexcept {
     if (const auto* grid = std::get_if<GridValues>(&technique)) {
         return grid->mSideStreetM;
     }
+    if (const auto* plain = std::get_if<PlainRowsValues>(&technique)) {
+        return plain->mStreetM;
+    }
     const auto* cut = std::get_if<CutValues>(&technique);
     return cut != nullptr ? cut->mStreetM : 0.0;
 }
 
-FilledLand FillLand(const NewLand& land, std::span<const LandKind> kinds, const LandKey& key) {
+std::size_t PlainRowsEdge(const StreetPiece& piece, std::span<const bool> onBorder,
+                          std::span<const bool> onMainStreet) {
+    const Ring& ring = piece.mRing;
+    const std::size_t count = ring.size();
+    CITY_GRAMMAR_ASSERT(onBorder.size() == count && onMainStreet.size() == count,
+                        "each edge says whether it is on the border and on a Main Street");
+    const std::vector<PointM> points = InMetres(ring);
+    bool isThin = false;
+    for (std::size_t edge = 0; edge < count && !isThin; ++edge) {
+        const Extent across = ExtentAlong(points, LeftOf(EdgeDirection(piece, edge)));
+        isThin = across.mLargestM - across.mLeastM < kThinPlainPieceM;
+    }
+    if (isThin) {
+        return LongestEdge(ring);
+    }
+    for (const std::optional<std::size_t> edge :
+         {LongestEdgeWhere(ring, [&](std::size_t e) { return onBorder[e]; }),
+          LongestEdgeWhere(ring, [&](std::size_t e) { return onMainStreet[e]; }),
+          LongestEdgeWhere(
+              ring, [&](std::size_t e) { return piece.mHalfWidthGuOfEachEdge[e].has_value(); })}) {
+        if (edge.has_value()) {
+            return *edge;
+        }
+    }
+    return LongestEdge(ring);
+}
+
+FilledLand FillLand(const NewLand& land, std::span<const LandKind> kinds, const LandKey& key,
+                    const LongPieces& longPieces) {
     CITY_GRAMMAR_ASSERT(!kinds.empty(), "new land needs a District Kind");
     LandSketch sketch(land);
     FilledLand filled;
@@ -473,13 +522,13 @@ FilledLand FillLand(const NewLand& land, std::span<const LandKind> kinds, const 
                 const Extent across = ExtentAlong(points, LeftOf(along));
                 const double lengthM = lengthwise.mLargestM - lengthwise.mLeastM;
                 const double widthM = across.mLargestM - across.mLeastM;
-                if (std::max(lengthM, widthM) > kLongestPieceM) {
+                if (std::max(lengthM, widthM) > longPieces.mLongestM) {
                     const Direction normal = lengthM >= widthM ? along : LeftOf(along);
                     const SketchLine line{.mThrough =
                                               Moved({}, normal, AtShare(points, normal, 0.5)),
                                           .mAlong = LeftOf(normal)};
                     std::optional<std::array<LandPart, 2>> cut =
-                        sketch.CutAcross(part, line, kLongPieceCutM);
+                        sketch.CutAcross(part, line, longPieces.mCutM);
                     if (cut.has_value()) {
                         halves.push_back(std::move((*cut)[0]));
                         halves.push_back(std::move((*cut)[1]));

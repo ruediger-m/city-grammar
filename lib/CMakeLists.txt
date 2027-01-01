@@ -134,6 +134,8 @@ target_sources(
         src/Growth/RiverBank.hpp
         src/Growth/SeparateAreas.cpp
         src/Growth/SeparateAreas.hpp
+        src/Growth/StationPlace.cpp
+        src/Growth/StationPlace.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
         src/Growth/StreetsValues.cpp
@@ -264,8 +266,10 @@ target_sources(
         src/Rules/Utf8.cpp
         src/Rules/Utf8.hpp
         src/Settlement/MakeSettlement.cpp
+        src/Settlement/RuleFileTrial.cpp
         src/Settlement/Settlement.cpp
         src/Settlement/SettlementAccess.hpp
+        src/Settlement/TrialSettings.hpp
         src/Settlement/WhatIsHere.cpp
         src/SettlementFile/CompassSides.hpp
         src/SettlementFile/Presets.cpp
@@ -290,6 +294,7 @@ target_sources(
             include/CityGrammar/Presets.hpp
             include/CityGrammar/Progress.hpp
             include/CityGrammar/Result.hpp
+            include/CityGrammar/RuleFileTrial.hpp
             include/CityGrammar/RuleFiles.hpp
             include/CityGrammar/Settlement.hpp
             include/CityGrammar/SettlementFile.hpp

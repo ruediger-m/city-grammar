@@ -95,8 +95,10 @@ add_executable(
     unit/Growth/RiverAndRailwayTest.cpp
     unit/Growth/RiverBankTest.cpp
     unit/Growth/SeparateAreasTest.cpp
+    unit/Growth/StationPlaceTest.cpp
     unit/Growth/StreetPieces.hpp
     unit/Growth/StreetNetTest.cpp
+    unit/Growth/VillageEdgePhasesTest.cpp
     unit/Growth/WaysAtLinesTest.cpp
     unit/HashTest.cpp
     unit/Layout/BlockSidesTest.cpp
@@ -205,6 +207,7 @@ add_executable(
     unit/Settlement/MakePlanTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/Settlement/RiverSettlementsTest.cpp
+    unit/Settlement/RuleFileTrialTest.cpp
     unit/Settlement/SettlementList.hpp
     unit/Settlement/SettlementListTest.cpp
     unit/Settlement/WhatIsHereAgreesTest.cpp
@@ -392,6 +395,9 @@ foreach(
     rules-unknown
     check-accepts
     check-mistakes
+    check-trial
+    check-hints
+    check-fails
     check-export-rejects
     umlaut-paths
 )
