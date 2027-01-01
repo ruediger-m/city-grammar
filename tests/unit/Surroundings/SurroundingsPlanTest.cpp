@@ -141,9 +141,10 @@ TEST(Surroundings, AreAroundABoroughWithTwoDistrictsARiverAndARailway) {
     EXPECT_EQ(layout.mDistricts.size(), 2U);
     EXPECT_TRUE(layout.mRiver.has_value());
     EXPECT_TRUE(layout.mRailway.has_value());
-    const std::vector<double> blocks = CityGrammar::Detail::StrengthsOfBlocks(layout, surroundings);
-    const std::vector<double> buildings =
-        CityGrammar::Detail::StrengthsOfBuildings(layout, surroundings);
+    const CityGrammar::Detail::SurroundingsStrengths strengths =
+        CityGrammar::Detail::StrengthsOf(layout, surroundings);
+    const std::vector<double>& blocks = strengths.mStrengthOfEachBlock;
+    const std::vector<double>& buildings = strengths.mStrengthOfEachBuilding;
     EXPECT_GE(std::ranges::count_if(blocks, [](double strength) { return strength > 0.0; }), 20);
     EXPECT_GE(std::ranges::count_if(buildings, [](double strength) { return strength > 0.0; }), 60);
     // Some lie so far out that they aren't drawn, the far Block among them.
@@ -160,10 +161,10 @@ TEST(Surroundings, AreDrawnAtTheBottomInTheOrderColoursAndOpacitiesOfTheSpec) {
     const Surroundings& surroundings = TheSurroundings();
     const Plan plan = PlanOf(PlanStyle::Coloured, &surroundings);
     EXPECT_EQ(plan.mPaper, HexColour(0xe4e2da));
-    const std::vector<double> blockStrengths =
-        CityGrammar::Detail::StrengthsOfBlocks(TheBorough(), surroundings);
-    const std::vector<double> buildingStrengths =
-        CityGrammar::Detail::StrengthsOfBuildings(TheBorough(), surroundings);
+    const CityGrammar::Detail::SurroundingsStrengths strengths =
+        CityGrammar::Detail::StrengthsOf(TheBorough(), surroundings);
+    const std::vector<double>& blockStrengths = strengths.mStrengthOfEachBlock;
+    const std::vector<double>& buildingStrengths = strengths.mStrengthOfEachBuilding;
 
     // What the spec asks for, in its order: the land, the pieces of the land of the streets, one
     // for each 20 m that has a strength above 0 in its middle, the Blocks and the buildings.
@@ -266,9 +267,8 @@ TEST(Surroundings, GrowTheAreaToHoldEveryBlockAndBuildingWithAStrength) {
         DrawLayout(TheBorough(), nullptr, {.mScaleBar = false}, nullptr, &surroundings);
     EXPECT_GT(with.mArea.mWidthM, without.mArea.mWidthM + 200.0);
     EXPECT_GT(with.mArea.mHeightM, without.mArea.mHeightM + 200.0);
-    const std::optional<CityGrammar::Detail::Bounds> drawn = CityGrammar::Detail::DrawnBoundsOf(
-        surroundings, CityGrammar::Detail::StrengthsOfBlocks(TheBorough(), surroundings),
-        CityGrammar::Detail::StrengthsOfBuildings(TheBorough(), surroundings));
+    const std::optional<CityGrammar::Detail::Bounds> drawn =
+        CityGrammar::Detail::StrengthsOf(TheBorough(), surroundings).mDrawn;
     ASSERT_TRUE(drawn.has_value());
     EXPECT_DOUBLE_EQ(with.mArea.mEast, CityGrammar::Detail::GuToMetres(drawn->mWest) - 10.0);
     EXPECT_DOUBLE_EQ(with.mArea.mNorth, CityGrammar::Detail::GuToMetres(drawn->mSouth) - 10.0);

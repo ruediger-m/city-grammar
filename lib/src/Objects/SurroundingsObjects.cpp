@@ -209,8 +209,9 @@ SurroundingsObjects MakeSurroundingsObjects(const Layout& layout, const Surround
     if (IsStopped(stop)) {
         return objects;
     }
-    const std::vector<double> blockStrengths = StrengthsOfBlocks(layout, surroundings);
-    const std::vector<double> buildingStrengths = StrengthsOfBuildings(layout, surroundings);
+    const SurroundingsStrengths strengths = StrengthsOf(layout, surroundings);
+    const std::vector<double>& blockStrengths = strengths.mStrengthOfEachBlock;
+    const std::vector<double>& buildingStrengths = strengths.mStrengthOfEachBuilding;
 
     // The land of the streets, cut where the grey changes, up to where the strength is 0.
     std::vector<double> cutsM;
@@ -243,7 +244,7 @@ SurroundingsObjects MakeSurroundingsObjects(const Layout& layout, const Surround
     }
     for (const DistancePiece& piece : streetPieces) {
         // Each piece lies between two cuts where the grey changes, so its middle has its grey.
-        const std::size_t grey = GreyOf(StrengthAt((piece.mFromM + piece.mToM) / 2.0));
+        const std::size_t grey = GreyOf(StrengthInMiddleOf(piece));
         tasks.push_back({.mArea = piece.mLand, .mUpM = kStreetsUpM, .mColour = PalerGrey(grey)});
     }
     for (std::size_t i = 0; i < surroundings.mBuildings.size(); ++i) {

@@ -247,7 +247,7 @@ TEST(SurroundingsObjects, GiveEachBoxTheHeightAndTheGreyOfItsBuilding) {
     const FacadeMesh& mesh = *objects.mSurroundings;
     const Surroundings& surroundings = TheSurroundings();
     const std::vector<double> strengths =
-        CityGrammar::Detail::StrengthsOfBuildings(TheBorough(), surroundings);
+        CityGrammar::Detail::StrengthsOf(TheBorough(), surroundings).mStrengthOfEachBuilding;
     std::map<Position, std::size_t> pointAt;
     for (std::size_t i = 0; i < mesh.mPoints.size(); ++i) {
         pointAt.emplace(mesh.mPoints[i].mPosition, i);

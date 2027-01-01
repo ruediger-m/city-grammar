@@ -470,8 +470,7 @@ std::optional<LinesOnPlan> LinesOnPlanOf(const Layout& layout,
     }
     std::optional<Bounds> drawn;
     if (surroundings != nullptr) {
-        drawn = DrawnBoundsOf(*surroundings, StrengthsOfBlocks(layout, *surroundings),
-                              StrengthsOfBuildings(layout, *surroundings));
+        drawn = StrengthsOf(layout, *surroundings).mDrawn;
     }
     return LinesOnPlanWith(
         layout, HasStreetLand(layout) ? StreetLandOf(layout) : std::optional<Rings>(), drawn);
