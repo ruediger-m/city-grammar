@@ -12,6 +12,7 @@ target_sources(
         src/Basics/Logging.hpp
         src/Basics/LogLine.cpp
         src/Basics/LogLine.hpp
+        src/Basics/Progress.cpp
         src/Basics/Result.cpp
         src/Basics/RunTasks.cpp
         src/Basics/RunTasks.hpp
