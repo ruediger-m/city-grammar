@@ -425,7 +425,7 @@ struct Measured {
 struct WithoutLines {
     /// The rectangle of the fields.
     Ring mFields;
-    /// Its land of streets.
+    /// Its land of streets, Corner land included.
     Rings mStreets;
     /// For each height above the streets, in millimetres, how much its areas there overlap, two at
     /// a time: the most of one pair and all pairs together, in square metres.
@@ -434,8 +434,8 @@ struct WithoutLines {
 
 inline WithoutLines WithoutLinesOf(const Layout& layout) {
     WithoutLines result;
-    if (!layout.mStreets.empty()) {
-        result.mStreets = CityGrammar::Detail::StreetLand(layout.mStreets).value_or(Rings{});
+    if (CityGrammar::Detail::HasStreetLand(layout)) {
+        result.mStreets = CityGrammar::Detail::StreetLandOf(layout).value_or(Rings{});
     }
     std::map<std::int64_t, std::vector<Rings>> areas;
     for (const auto& [layer, own] : GroundChecks::ExpectedLayers(layout)) {

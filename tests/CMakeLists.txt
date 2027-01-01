@@ -117,12 +117,14 @@ add_executable(
     unit/Lots/StripsTest.cpp
     unit/Lots/VillageEdgeTest.cpp
     unit/Objects/AreaPiecesTest.cpp
+    unit/Objects/CornerLandLayouts.hpp
     unit/Objects/CutSheetTest.cpp
     unit/Objects/DistrictObjectsTest.cpp
     unit/Objects/GroundChecks.hpp
     unit/Objects/GroundChecksTest.cpp
     unit/Objects/GroundLayouts.hpp
     unit/Objects/GroundObjectsTest.cpp
+    unit/Objects/GroundOfCornerLandTest.cpp
     unit/Objects/GroundOfLayoutsTest.cpp
     unit/Objects/HandMadeObjectsTest.cpp
     unit/Objects/LinesChecks.hpp
@@ -184,6 +186,7 @@ add_executable(
     unit/Rules/NotationTest.cpp
     unit/Rules/RuleFileChecks.hpp
     unit/Rules/RuleFileGuideTest.cpp
+    unit/Rules/RuleFilePromptTest.cpp
     unit/Rules/RuleFileTest.cpp
     unit/Rules/SlidersTest.cpp
     unit/Rules/SuggestionTest.cpp
@@ -449,7 +452,7 @@ add_executable(
     city-grammar-ground-of-layout-glb tools/GroundOfLayoutGlb.cpp tools/FacadeTools.hpp
         tools/LayoutTools.hpp unit/SpaceVectors.hpp unit/Objects/GroundLayouts.hpp
         unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp unit/Growth/LinesVillages.hpp
-        unit/Objects/LinesLayouts.hpp
+        unit/Objects/LinesLayouts.hpp unit/Objects/CornerLandLayouts.hpp
 )
 target_include_directories(city-grammar-ground-of-layout-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-ground-of-layout-glb PRIVATE city-grammar-internal)

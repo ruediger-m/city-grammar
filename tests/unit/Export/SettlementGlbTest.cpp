@@ -12,6 +12,7 @@
 #include "unit/Export/GlbChecks.hpp"
 #include "unit/Export/Json.hpp"
 #include "unit/Growth/LinesVillages.hpp"
+#include "unit/Objects/CornerLandLayouts.hpp"
 #include "unit/Objects/GroundLayouts.hpp"
 #include "unit/Objects/LinesLayouts.hpp"
 
@@ -708,6 +709,17 @@ TEST(SettlementScene, GivesTheRiverAndTheRailwayAnObjectEach) {
             EXPECT_FALSE(IsSpecialToGodot(name)) << name;
         }
     }
+}
+
+TEST(SettlementScene, GivesTheGroundTheSmallSquareOfTheCornerLand) {
+    // The Block has no Amenity, so only its small square is in `square` (#327).
+    const Layout layout = CornerLandLayouts::Pointed();
+    ASSERT_FALSE(layout.mCornerLand.empty());
+    // JsonOf runs the library's own check on the file.
+    const Json::Value json = JsonOf(FileWithoutBuildings(layout));
+    EXPECT_EQ(
+        MaterialsOf(json, "ground_01"),
+        (std::set<std::string>{"field_colour", "land_colour", "street_colour", "square_colour"}));
 }
 
 TEST(SettlementScene, HasTheObjectOfALineOnlyWhenTheLayoutHasTheLine) {
