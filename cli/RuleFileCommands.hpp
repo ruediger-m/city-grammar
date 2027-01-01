@@ -13,10 +13,10 @@ namespace CityGrammar::Cli {
 /// exit code: 0, or 1 after a message on stderr that lists the Eras for one that has none.
 [[nodiscard]] int PrintRules(const std::optional<std::string>& era);
 
-/// Reads the Rule File at `path` and says whether a Settlement can be made with it: one line on
-/// stdout with its Era and District Kinds, or its first mistake on stderr, with its path, line,
-/// column and key path, and the exit code 1. Then it tries the Rule File out on six Settlements
-/// and prints what they found (PrintTrial), and returns the exit code of PrintTrial.
+/// Reads the Rule File at `path` and says whether a Settlement can be made with it. With a mistake,
+/// it prints the first one on stderr, with its path, line, column and key path, and returns the
+/// exit code 1. Without, it prints one line on stdout with its Era and District Kinds, then tries
+/// the Rule File out on six Settlements (PrintTrial) and returns the exit code of PrintTrial.
 [[nodiscard]] int CheckRules(const std::string& path);
 
 } // namespace CityGrammar::Cli
