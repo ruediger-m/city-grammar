@@ -1,5 +1,7 @@
 #include "Settlements.hpp"
 
+#include "Edits.hpp"
+
 #include <CityGrammar/Presets.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
@@ -12,6 +14,7 @@
 #include <cstdint>
 #include <optional>
 #include <set>
+#include <span>
 #include <string_view>
 
 namespace CityGrammar::Bench {
@@ -140,7 +143,8 @@ TEST(BenchSettlements, GrowTheLargestFromThePhasesOfTheNextLargest) {
     EXPECT_EQ(town10000->mPhases.back().mMainBuildings, 5000);
 }
 
-// Example 6 is the Preset "Large town", made with the seeds of the program.
+// Example 6 is the Preset "Large town", made with the seeds of the program: its settings, as the
+// program makes them with the Preset's seed, are those of the Preset.
 TEST(BenchSettlements, MakeExample6FromThePhasesOfItsPreset) {
     const BenchSettlement* const found = Find("large_town_5000");
     ASSERT_NE(found, nullptr);
@@ -149,21 +153,27 @@ TEST(BenchSettlements, MakeExample6FromThePhasesOfItsPreset) {
     ASSERT_TRUE(presets) << presets.error().mMessage;
     const auto preset = std::ranges::find(presets.value(), "Large town", &Preset::mTitle);
     ASSERT_NE(preset, presets.value().end());
-    const SettlementSettings& settings = preset->mSettings;
-    ASSERT_EQ(found->mPhases.size(), settings.mPhases.size());
-    for (std::size_t index = 0; index < settings.mPhases.size(); ++index) {
-        const PhaseSettings& expected = settings.mPhases.at(index);
-        const BenchPhase& phase = found->mPhases[index];
-        EXPECT_EQ(phase.mEra, expected.mEra) << index;
-        EXPECT_EQ(phase.mMainBuildings, expected.mMainBuildings) << index;
-        EXPECT_EQ(phase.mDistrictKind, expected.mDistrictKind.value_or("")) << index;
-        EXPECT_EQ(phase.mRank, expected.mRank) << index;
+    const SettlementSettings made = SettingsOf(*found, preset->mSettings.mSeed);
+    // Names every field of SettlementSettings and PhaseSettings, so that this doesn't compile when
+    // one gets a new one, which BenchSettlement or BenchPhase may then need too. The program
+    // measures no river and no railway, so the Preset has none.
+    const auto& [seed, borough, region, river, railway, phases] = preset->mSettings;
+    EXPECT_EQ(made.mSeed, seed);
+    EXPECT_EQ(made.mBorough, borough);
+    EXPECT_EQ(made.mRegion, region);
+    EXPECT_FALSE(river.has_value());
+    EXPECT_FALSE(made.mRiver.has_value());
+    EXPECT_FALSE(railway.has_value());
+    EXPECT_FALSE(made.mRailway.has_value());
+    ASSERT_EQ(made.mPhases.size(), phases.size());
+    for (std::size_t index = 0; index < phases.size(); ++index) {
+        const auto& [era, mainBuildings, districtKind, rank] = phases.at(index);
+        const PhaseSettings& phase = made.mPhases.at(index);
+        EXPECT_EQ(phase.mEra, era) << index;
+        EXPECT_EQ(phase.mMainBuildings, mainBuildings) << index;
+        EXPECT_EQ(phase.mDistrictKind, districtKind) << index;
+        EXPECT_EQ(phase.mRank, rank) << index;
     }
-    // Nothing else of the Preset that the program leaves out.
-    EXPECT_FALSE(settings.mRiver.has_value());
-    EXPECT_FALSE(settings.mRailway.has_value());
-    EXPECT_FALSE(settings.mBorough);
-    EXPECT_EQ(settings.mRegion, Region::CentreAndSouth);
 }
 
 } // namespace
