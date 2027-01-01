@@ -43,7 +43,7 @@ The part of Germany a **Settlement** stands in, chosen once for all of it. Rules
 _Avoid_: State, area, province
 
 **Centre**:
-The point where a **Settlement** starts to grow and its first **Main Streets** meet. A green, a market square or a church usually stands there. In a **Borough** it is an ordinary junction.
+The point where a **Settlement** starts to grow and its first **Main Streets** meet. A green, a market square or a church usually stands there. In a **Borough** it is an ordinary junction. A Settlement that starts with the village edge has no square, green or church there: its one Main Street runs through it.
 _Avoid_: Middle, downtown, core
 
 **Main Street**:
@@ -71,7 +71,7 @@ Where a street crosses the river or the railway: the land of the street on the w
 _Avoid_: Crossing (that is a **Form of the Centre**), level crossing, underpass
 
 **Station**:
-Where the railway stops for the **Settlement**: a building beside the railway's land on the **Centre**'s side, the square in front of it, and the **Main Street** that leads to it along the front of the square. It stands where the railway comes nearest the Centre, away from a **Passage** and from the river.
+Where the railway stops for the **Settlement**: a building beside the railway's land on the **Centre**'s side, the square in front of it, and the **Main Street** that leads to it along the front of the square. It stands where the railway comes nearest the Centre, away from a **Passage** and from the river. In the **Layout** its square is a **Block** with the **Amenity** station, taken whole by one **Lot**, and its building is the one **Main Building** on that Lot, with no rule that placed it. A row of trees stands along the front of the square, and a large square has two greens. The **Plan** draws two platforms beside the tracks, which the Layout doesn't keep.
 _Avoid_: Depot, halt, terminus
 
 **Lot**:

@@ -2,9 +2,11 @@
 
 #include "Basics/Assert.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/Passages.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Plan/DrawLayout.hpp"
 #include "Plan/DrawSurroundings.hpp"
+#include "Plan/Platforms.hpp"
 
 #include <CityGrammar/Colour.hpp>
 
@@ -79,6 +81,7 @@ std::vector<LegendLine> ColouredLegend(const Layout& layout, const Surroundings*
     add(!drawn.mQuay.empty(), "Quay", kLineColours.mQuay);
     add(!drawn.mRailwayLand.empty(), "Land of the railway", kLineColours.mRailwayLand);
     add(!drawn.mEmbankment.empty(), "Embankment", kLineColours.mEmbankment);
+    add(!drawn.mPlatforms.empty(), "Platform", PlatformColourOf(LookOfLines(layout)));
     add(!layout.mTrees.empty(), "Tree", kColoured.mTree);
     add(HasLand(layout, kColoured.mBlock), "Block", kColoured.mBlock);
     add(!layout.mDistricts.empty(), "District", kColoured.mDistrict);

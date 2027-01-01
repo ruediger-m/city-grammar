@@ -191,8 +191,10 @@ struct PhaseOutline {
 ///   times it. A part never ends behind its first Main Street. Several whole sides are never less
 ///   deep than kWholeSideDepth times the least depth either: where the sides grown from the first
 ///   side would be, the next side in that order is tried first, and where none gives land deep
-///   enough, no size gives the land. Where the Phase stops at a
-///   Main Street, it reaches only kStopShare as far beyond the old edge there, tapered over
+///   enough, no size gives the land. Where no street of the sides, or of the part, would start at
+///   an older one, as in a part beside a new road, the next first side in that order whose streets
+///   do is taken, if there is one, so that the Phase joins the older streets. Where the Phase stops
+///   at a Main Street, it reaches only kStopShare as far beyond the old edge there, tapered over
 ///   1 / kStopTaper of the side.
 /// - The border street runs along the old edge, half its width outside it, with bends narrower
 ///   than about kBorderSmoothingM closed, never nearer the old edge than that. It runs round the

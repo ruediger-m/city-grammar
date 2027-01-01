@@ -120,6 +120,8 @@ target_sources(
         src/Growth/LongSide.hpp
         src/Growth/MainStreets.cpp
         src/Growth/MainStreets.hpp
+        src/Growth/MainStreetThroughCentre.cpp
+        src/Growth/MainStreetThroughCentre.hpp
         src/Growth/ParallelStreets.cpp
         src/Growth/ParallelStreets.hpp
         src/Growth/ParkAndAxis.cpp
@@ -167,6 +169,8 @@ target_sources(
         src/Layout/LotsFacts.hpp
         src/Layout/Passages.cpp
         src/Layout/Passages.hpp
+        src/Layout/PhaseEnds.cpp
+        src/Layout/PhaseEnds.hpp
         src/Layout/Rounding.cpp
         src/Layout/Rounding.hpp
         src/Layout/StreetLand.cpp
@@ -225,6 +229,8 @@ target_sources(
         src/Placement/PlantTrees.hpp
         src/Placement/SharedCourtyards.cpp
         src/Placement/SharedCourtyards.hpp
+        src/Placement/Station.cpp
+        src/Placement/Station.hpp
         src/Placement/TreePlanter.cpp
         src/Placement/TreePlanter.hpp
         src/Plan/DrawLayout.cpp
@@ -237,6 +243,8 @@ target_sources(
         src/Plan/OriginValues.hpp
         src/Plan/PlanBuilder.cpp
         src/Plan/PlanBuilder.hpp
+        src/Plan/Platforms.cpp
+        src/Plan/Platforms.hpp
         src/Plan/Png.cpp
         src/Plan/Raster.cpp
         src/Plan/Raster.hpp
@@ -287,6 +295,8 @@ target_sources(
         src/Rules/Utf8.hpp
         src/Settlement/GrowSurroundings.cpp
         src/Settlement/GrowSurroundings.hpp
+        src/Settlement/KeptPhases.cpp
+        src/Settlement/KeptPhases.hpp
         src/Settlement/MakeSettlement.cpp
         src/Settlement/RuleFileTrial.cpp
         src/Settlement/Settlement.cpp
