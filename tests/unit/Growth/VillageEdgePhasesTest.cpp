@@ -25,8 +25,7 @@
 // Later Phases of the village edge, made by MakeSettlement (#351): a village of 150 with two
 // Phases of village_edge of 120 and 100, example 2 of #93, and a grown town of 130 with one of
 // 250, each for 40 seeds, in parts that ctest runs side by side. CheckLayout and
-// CheckOlderPhasesKept find nothing after any Phase, but in seed 33 of the village
-// (kVillageSeedLeftOut).
+// CheckOlderPhasesKept find nothing after any Phase.
 
 using CityGrammar::PhaseSettings;
 using CityGrammar::Result;
@@ -38,11 +37,6 @@ namespace {
 
 // How many seeds each test makes.
 constexpr std::uint64_t kSeedsOfEachPart = 10;
-
-// The seed of the village whose Phase of 120 CheckLayout finds mistakes in, left out: a border
-// street and a street beside an older road cross, which isn't code of the village edge. The pull
-// request of #351 says more.
-constexpr std::uint64_t kVillageSeedLeftOut = 33;
 
 std::vector<std::string_view> BuiltInTexts() {
     std::vector<std::string_view> texts;
@@ -96,12 +90,7 @@ void CheckPart(const Example& example, std::uint64_t part) {
     CityGrammar::ThreadPool pool;
     const std::uint64_t firstSeed = 1 + (part * kSeedsOfEachPart);
     std::size_t checked = 0;
-    std::size_t leftOut = 0;
     for (std::uint64_t seed = firstSeed; seed < firstSeed + kSeedsOfEachPart; ++seed) {
-        if (example.mName == "village" && seed == kVillageSeedLeftOut) {
-            ++leftOut;
-            continue;
-        }
         std::optional<Layout> before;
         for (std::size_t phases = 1; phases <= example.mLater.size() + 1; ++phases) {
             SCOPED_TRACE(std::format("{}, seed {}, {} Phases", example.mName, seed, phases));
@@ -127,7 +116,7 @@ void CheckPart(const Example& example, std::uint64_t part) {
             before = layout;
         }
     }
-    EXPECT_EQ(checked, (kSeedsOfEachPart - leftOut) * example.mLater.size());
+    EXPECT_EQ(checked, kSeedsOfEachPart * example.mLater.size());
 }
 
 } // namespace
