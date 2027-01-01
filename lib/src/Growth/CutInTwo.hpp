@@ -4,6 +4,7 @@
 #include "Growth/PieceStreets.hpp"
 
 #include <cstddef>
+#include <optional>
 
 // The street technique `cut_in_two` of `apartments` and `inner_city` of the Contemporary Era: a
 // convex piece is cut in two, and each part again, until each part is one Block. Every random
@@ -74,9 +75,18 @@ struct CutValues {
 ///   the cut's normal before it leans, moves onto that point.
 /// - A cut that would leave a part under kLeastCutPartSquareM is made without the older street,
 ///   and if that doesn't help, not at all.
+/// - With `axisEdge`, the green axis ends on that edge of the piece: its line runs through the
+///   point of the edge where it is placed, and goes on from an older street only if it still
+///   crosses that edge. Where the place lies less than CutValues::mGreenAxisM from an end of the
+///   edge, the line moves to that distance, or to the middle of an edge too short for it. Where
+///   its lean would then leave a part under kLeastCutPartSquareM, the axis runs from that point
+///   through the centroid of the land instead. Like every new street, a leaning axis turns square
+///   to the edge at its end (PieceSketch::AddStreet), so its end may lie off that point.
 /// A piece too small for a street gets none. Preconditions: as for PieceSketch, `longSide` has
-/// length 1, and every value is above 0 but CutValues::mAxisLeanPercent, which is at least 0.
+/// length 1, every value is above 0 but CutValues::mAxisLeanPercent, which is at least 0, and
+/// `axisEdge`, if given, indexes an edge of the piece that runs across the long side.
 [[nodiscard]] PieceStreets CutInTwo(const StreetPiece& piece, const Direction& longSide,
-                                    const CutValues& values, bool greenAxis, const PieceKey& key);
+                                    const CutValues& values, bool greenAxis, const PieceKey& key,
+                                    std::optional<std::size_t> axisEdge = std::nullopt);
 
 } // namespace CityGrammar::Detail

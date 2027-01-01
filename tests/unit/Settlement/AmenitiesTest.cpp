@@ -159,18 +159,6 @@ std::vector<RuleFile> ReadAll(std::span<const std::string_view> texts) {
     return files;
 }
 
-// The records as the log hands them on, which refer to `records`, so they must not outlive it.
-std::vector<LogRecord> AsLogRecords(const std::vector<RecordingLogSink::Record>& records) {
-    std::vector<LogRecord> all;
-    for (const RecordingLogSink::Record& record : records) {
-        all.push_back({.mLevel = record.mLevel,
-                       .mSource = record.mSource,
-                       .mMessage = record.mMessage,
-                       .mTime = record.mTime});
-    }
-    return all;
-}
-
 // The indices of the Lots with `kind`.
 std::vector<std::size_t> LotsOf(const Layout& layout, AmenityKind kind) {
     std::vector<std::size_t> lots;

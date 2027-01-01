@@ -136,7 +136,7 @@ struct GroundOfSettlement {
 /// `logSink`, if there is one: also a piece of the ground that it had to leave out, as MakeGlb
 /// does.
 ///
-/// Returns ErrorCode::FileWriteFailed, as MakeBuildings does, when there isn't enough memory for
+/// Returns ErrorCode::NotEnoughMemory, as MakeBuildings does, when there isn't enough memory for
 /// the Parts, the trees or their hashes. Memory that runs out earlier, while the meshes are made
 /// before they are cut into Parts, still ends the program, as it does in MakeGlb.
 /// Preconditions: `settlement` was not moved from, `last` stays valid until it returns, and it

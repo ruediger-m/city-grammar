@@ -1261,6 +1261,28 @@ TEST(LinesInLayout, AVillageOf150TakesOverItsRiverAndRailwayWithoutAMistake) {
     EXPECT_EQ(layout, once);
 }
 
+// The railway shows 12 m wide in a village and 26 m wide in a big city, but the Passages over it
+// stay as they are, one for each place where a street crosses it.
+TEST(LinesInLayout, ALaterPhaseThatRaisesTheRankKeepsThePassagesAndAddsNone) {
+    const FirstPhase phase = FirstPhaseOf(MadeVillage(150, kPictureSeed));
+    Layout layout = phase.mLayout;
+    const Result<RiverAndRailway> lines = LayRiverAndRailway(
+        BesideVillage(phase, kPictureSeed, kPictureSide, CityGrammar::Detail::kWaterWidthM));
+    ASSERT_TRUE(lines.has_value());
+    ASSERT_TRUE(CityGrammar::Detail::TakeOverLines(layout, *lines));
+    ASSERT_FALSE(CityGrammar::Detail::LookOfLines(layout).mEmbankment);
+    const Layout before = layout;
+    EXPECT_TRUE(std::ranges::any_of(before.mPassages, [](const Passage& passage) {
+        return passage.mLine == CityGrammar::Detail::LineKind::Railway;
+    }));
+    CityGrammar::Detail::Phase later = layout.mPhases.back();
+    later.mRank = "big_city";
+    layout.mPhases.push_back(later);
+    ASSERT_TRUE(CityGrammar::Detail::LookOfLines(layout).mEmbankment);
+    ASSERT_TRUE(CityGrammar::Detail::TakeOverLines(layout, *lines));
+    EXPECT_EQ(layout.mPassages, before.mPassages);
+}
+
 TEST(LinesInLayout, LinesLaidOutForABoroughLookLikeACitysInAVillage) {
     TakenOver counts;
     Layout layout = MadeVillage(150, kPictureSeed);
@@ -1424,5 +1446,5 @@ TEST(LinesInLayout, TheSameInputGivesTheSameLayoutAndPlanOnEverySystem) {
         }
         hash = Hash(hash, StreamId::Choice, plan.mShapes.size());
     }
-    EXPECT_EQ(hash, 0xa259fc00fbbbe91bULL) << std::format("{:#x}", hash);
+    EXPECT_EQ(hash, 0x9fb1d663125c38bcULL) << std::format("{:#x}", hash);
 }
