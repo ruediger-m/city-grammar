@@ -25,8 +25,7 @@ namespace CityGrammar::Detail {
 /// How much longer the outline is along the road than across it.
 inline constexpr double kRoadOutlineLong = 1.5;
 
-/// How many points the outline has, one every 30 degrees of its ellipse, before its dents are
-/// left out.
+/// How many points the outline has, one every 30 degrees of its ellipse.
 inline constexpr std::size_t kRoadOutlinePoints = 12;
 
 /// How far each arm of the road is planned from the Centre, in metres: further than any outline
@@ -41,7 +40,7 @@ struct RoadSketch {
     /// second.
     Direction mAlong = {};
     /// The corners of the outline of 1 square metre round the Centre, counter-clockwise, in metres
-    /// from the Centre: its convex hull, without the points that lie inside it.
+    /// from the Centre.
     std::vector<PointM> mUnitOutline = {};
 };
 
@@ -55,10 +54,8 @@ struct RoadSketch {
 ///   (RoadSketch::mAlong) as across it, with kRoadOutlinePoints points at the directions of every
 ///   second step of the table round the circle (DirectionRoundCircle 1, 3, ... 23), each moved in
 ///   or out by up to kEdgeMoves of its distance from the Centre, as GrowthRoll::RoadEdge decides
-///   for it, as the edge of a later Phase moves. Of those, the points that lie inside the line
-///   through their neighbours are left out, until none does, so that the outline has no inward
-///   corner for a street to cut. The land on the inner side of the bend still has one at the
-///   Centre, where FillLand cuts it.
+///   for it, as the edge of a later Phase moves. The land on the inner side of the bend has an
+///   inward corner at the Centre, where FillLand cuts it.
 [[nodiscard]] RoadSketch SketchRoad(std::uint64_t seed);
 
 /// The Main Streets of `road` through `centre`, `widthM` wide, for TryLayout in

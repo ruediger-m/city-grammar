@@ -48,32 +48,6 @@ double TwiceSquareM(const std::vector<PointM>& points) {
     return twice;
 }
 
-// Whether `point` lies left of the line from `from` to `to`, strictly.
-bool IsLeftOf(const PointM& from, const PointM& to, const PointM& point) {
-    return ((to.mEastM - from.mEastM) * (point.mNorthM - from.mNorthM)) -
-               ((to.mNorthM - from.mNorthM) * (point.mEastM - from.mEastM)) >
-           0.0;
-}
-
-// `points`, counter-clockwise round a point inside them, without those that lie on or inside the
-// line through their neighbours, the first such first, until none does: their convex hull.
-std::vector<PointM> WithoutDents(std::vector<PointM> points) {
-    bool left = true;
-    while (left && points.size() > 3) {
-        left = false;
-        for (std::size_t i = 0; i < points.size(); ++i) {
-            const PointM& before = points[(i + points.size() - 1) % points.size()];
-            const PointM& after = points[(i + 1) % points.size()];
-            if (!IsLeftOf(before, points[i], after)) {
-                points.erase(points.begin() + static_cast<std::ptrdiff_t>(i));
-                left = true;
-                break;
-            }
-        }
-    }
-    return points;
-}
-
 // Where the arm from `centre` to `far` crosses `ring`, which holds `centre` inside: the edge it
 // crosses, and the point, rounded to the grid.
 struct Tip {
@@ -162,7 +136,6 @@ RoadSketch SketchRoad(std::uint64_t seed) {
         points.push_back({.mEastM = (alongM * sketch.mAlong.mEast) + (acrossM * across.mEast),
                           .mNorthM = (alongM * sketch.mAlong.mNorth) + (acrossM * across.mNorth)});
     }
-    points = WithoutDents(std::move(points));
     const double scale = 1.0 / std::sqrt(TwiceSquareM(points) / 2.0);
     for (PointM& point : points) {
         point = {.mEastM = point.mEastM * scale, .mNorthM = point.mNorthM * scale};
