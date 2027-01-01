@@ -6,12 +6,14 @@ target_sources(
     PRIVATE
         src/Basics/Assert.cpp
         src/Basics/Assert.hpp
+        src/Basics/CopySafeVariant.hpp
         src/Basics/FileLogSink.cpp
         src/Basics/Hash.hpp
         src/Basics/Log.cpp
         src/Basics/Logging.hpp
         src/Basics/LogLine.cpp
         src/Basics/LogLine.hpp
+        src/Basics/NotEnoughMemory.hpp
         src/Basics/Progress.cpp
         src/Basics/Result.cpp
         src/Basics/RunTasks.cpp
@@ -29,6 +31,8 @@ target_sources(
         src/Buildings/Triangulate.hpp
         src/Export/Glb.cpp
         src/Export/Glb.hpp
+        src/Export/LevelOfGlbDetail.hpp
+        src/Export/MakeBuildings.cpp
         src/Export/MakeGlb.cpp
         src/Export/MakeMap.cpp
         src/Export/Map.cpp
@@ -86,6 +90,8 @@ target_sources(
         src/Growth/CentreForms.hpp
         src/Growth/CentreLand.cpp
         src/Growth/CentreLand.hpp
+        src/Growth/CentreSquare.cpp
+        src/Growth/CentreSquare.hpp
         src/Growth/ConvexPieces.cpp
         src/Growth/ConvexPieces.hpp
         src/Growth/CutInTwo.cpp
@@ -132,8 +138,12 @@ target_sources(
         src/Growth/StreetNet.hpp
         src/Growth/StreetsValues.cpp
         src/Growth/StreetsValues.hpp
+        src/Growth/WaysAtLines.cpp
+        src/Growth/WaysAtLines.hpp
         src/Layout/Bank.cpp
         src/Layout/Bank.hpp
+        src/Layout/BlockSides.cpp
+        src/Layout/BlockSides.hpp
         src/Layout/FootprintKinds.cpp
         src/Layout/FootprintKinds.hpp
         src/Layout/Layout.hpp
@@ -270,10 +280,12 @@ target_sources(
         FILE_SET HEADERS
         BASE_DIRS include
         FILES
+            include/CityGrammar/Buildings.hpp
             include/CityGrammar/Colour.hpp
             include/CityGrammar/Executor.hpp
             include/CityGrammar/Export.hpp
             include/CityGrammar/Log.hpp
+            include/CityGrammar/Mesh.hpp
             include/CityGrammar/Plan.hpp
             include/CityGrammar/Presets.hpp
             include/CityGrammar/Progress.hpp

@@ -9,11 +9,11 @@
 #include <cstdint>
 #include <span>
 
-// The Amenities of a Phase after the first: which Blocks of the Phase they take, the pieces they
-// cut from them, and the Lots and open land they get. It runs after the Blocks of the Phase exist
-// and before the rest is cut into Lots. Every random value comes from
-// Hash(seed, StreamId::PhaseAmenities, Phase, Block, AmenityKind, number, AmenityRoll) (ADR 0001),
-// with the Block's number among those of its Phase.
+// The Amenities of a Phase after the first, and of a first Phase that grows as one: which Blocks of
+// the Phase they take, the pieces they cut from them, and the Lots and open land they get. It runs
+// after the Blocks of the Phase exist and before the rest is cut into Lots. Every random value
+// comes from Hash(seed, StreamId::PhaseAmenities, Phase, Block, AmenityKind, number, AmenityRoll)
+// (ADR 0001), with the Block's number among those of its Phase.
 
 namespace CityGrammar::Detail {
 
@@ -184,7 +184,8 @@ struct PhaseBlock {
 /// It changes only Blocks of Phase `phase` and adds the rest at the end of their lists (ADR 0005).
 /// When Clipper2 fails, which on the grid is our bug, it logs an error under
 /// `LogSource::Settlement` to `logSink`, if there is one, and the Block doesn't work.
-/// Preconditions: `phase` indexes a Phase after the first, and the Layout's streets meet
+/// Preconditions: `phase` indexes a Phase after the first, or the first when it grows as a later
+/// one (FirstPhaseGrowsAsLater), and the Layout's streets meet
 /// StreetLand's preconditions.
 void AddPhaseAmenities(Layout& layout, std::uint32_t phase, std::span<const RuleFile> files,
                        const SettlementSettings& settings, LogSink* logSink = nullptr);

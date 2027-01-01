@@ -1,6 +1,8 @@
 #include "Basics/Logging.hpp"
+#include "Basics/NotEnoughMemory.hpp"
 #include "Basics/Stop.hpp"
 #include "Export/Glb.hpp"
+#include "Export/LevelOfGlbDetail.hpp"
 #include "Export/SettlementGlb.hpp"
 #include "Facades/Facade.hpp"
 #include "Layout/Layout.hpp"
@@ -38,18 +40,6 @@ namespace {
 using Detail::IsStopped;
 using Detail::StoppedError;
 
-std::optional<Detail::LevelOfDetail> LevelOf(GlbDetail detail) noexcept {
-    switch (detail) {
-    case GlbDetail::Simpler:
-        return Detail::LevelOfDetail::Simpler;
-    case GlbDetail::WallsAndRoofs:
-        return Detail::LevelOfDetail::WallsAndRoofs;
-    case GlbDetail::Full:
-        return Detail::LevelOfDetail::Full;
-    }
-    return std::nullopt;
-}
-
 // Adds the values of a line that is there, `line` "River" or "Railway": `line` with the value
 // `yes`, then its side, distance and width, each if it was set, such as `west`, `280 m` and
 // `45.5 m`.
@@ -84,14 +74,9 @@ public:
         if (IsStopped(mStop)) {
             return Unexpected(StoppedError());
         }
-        const std::optional<Detail::LevelOfDetail> level = LevelOf(options.mDetail);
+        const std::optional<Detail::LevelOfDetail> level = Detail::LevelOf(options.mDetail);
         if (!level.has_value()) {
-            return Unexpected(
-                Error{.mCode = ErrorCode::OutOfRange,
-                      .mMessage =
-                          std::format("The detail {} is none of simpler, walls_and_roofs and full",
-                                      static_cast<int>(options.mDetail)),
-                      .mKeyPath = "detail"});
+            return Unexpected(Detail::DetailOutOfRange(options.mDetail));
         }
         const Detail::Layout& layout = Detail::SettlementAccess::LayoutOf(settlement);
         const Detail::SettlementOrigin& origin = Detail::SettlementAccess::OriginOf(settlement);
@@ -224,8 +209,7 @@ Result<std::vector<std::uint8_t>> MakeGlb(const Settlement& settlement, const Gl
     try {
         return GlbMaker(executor, logSink, progress, stop).Make(settlement, options);
     } catch (...) {
-        return Unexpected(Error{.mCode = ErrorCode::FileWriteFailed,
-                                .mMessage = "There was not enough memory to make the GLB file"});
+        return Unexpected(Detail::NotEnoughMemory("make the GLB file"));
     }
 }
 

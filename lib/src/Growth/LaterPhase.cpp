@@ -9,6 +9,7 @@
 #include "Geometry/Rings.hpp"
 #include "Growth/BesideOlderRoads.hpp"
 #include "Growth/CentreForms.hpp"
+#include "Growth/CentreSquare.hpp"
 #include "Growth/ConvexPieces.hpp"
 #include "Growth/CutInTwo.hpp"
 #include "Growth/Directions.hpp"
@@ -402,9 +403,9 @@ class TryLayout {
 public:
     TryLayout(const Layout& layout, const LaterMainStreets& mainStreets,
               const PhaseOutline& outline, std::span<const PhaseKind> kinds, const RuleFile& file,
-              std::uint64_t seed, std::size_t phase)
+              std::uint64_t seed, std::size_t phase, bool borough)
         : mLayout(&layout), mMain(&mainStreets), mOutline(&outline), mKinds(kinds), mFile(&file),
-          mSeed(seed), mPhase(phase), mOlder(layout.mStreets) {}
+          mSeed(seed), mPhase(phase), mBorough(borough), mOlder(layout.mStreets) {}
 
     // What it writes; none when Clipper2 failed.
     std::optional<PhaseWrite> Make() {
@@ -418,6 +419,7 @@ public:
             borderEnds.push_back(mOutline->mStreets[i].mCentreLine.back());
         }
         CutNewRoads(borderEnds);
+        LeadToCentre(borderEnds);
         mRound.insert(mRound.end(), mOutline->mLedOn.begin(), mOutline->mLedOn.end());
         for (Street& street : mRound) {
             mOlder.MoveEndsBeside(street.mCentreLine);
@@ -460,7 +462,9 @@ private:
             if (line.size() < 2) {
                 continue;
             }
-            if (later.mStart == MainStreetStart::NewRoad) {
+            if (later.mOfCentre && mBorough) {
+                mCentreRoads.push_back(mRound.size());
+            } else if (later.mStart == MainStreetStart::NewRoad) {
                 mNewRoads.push_back(mRound.size());
             }
             mRound.push_back({.mCentreLine = FieldRoad(line, later.mWay),
@@ -480,6 +484,23 @@ private:
             if (at != line.end() && at != line.begin() && line.end() - at >= 2) {
                 line.erase(line.begin(), at);
             }
+        }
+    }
+
+    // In a Borough, a Main Street of the Centre runs on from where it meets the border street to
+    // the Centre, where it meets the others: the Centre is an ordinary junction.
+    void LeadToCentre(std::span<const GridPoint> borderEnds) {
+        for (const std::size_t index : mCentreRoads) {
+            Path& line = mRound[index].mCentreLine;
+            const auto at = std::ranges::find_if(line, [&](const GridPoint& point) {
+                return std::ranges::find(borderEnds, point) != borderEnds.end();
+            });
+            Path led{mMain->mCentre};
+            led.insert(led.end(), at != line.end() ? at : line.begin(), line.end());
+            if (led[1] == led[0]) {
+                led.erase(led.begin());
+            }
+            line = std::move(led);
         }
     }
 
@@ -754,11 +775,13 @@ private:
     const RuleFile* mFile;
     std::uint64_t mSeed;
     std::size_t mPhase;
+    bool mBorough;
     // The streets round the land of the sides: the Main Streets, the border streets, the older
     // streets led on and the streets beside older roads, each holding where new streets end on it.
     std::vector<Street> mRound;
-    // The indices in mRound of the new roads.
+    // The indices in mRound of the new roads, and of the Main Streets of the Centre in a Borough.
     std::vector<std::size_t> mNewRoads;
+    std::vector<std::size_t> mCentreRoads;
     // The streets of the sides.
     std::vector<Street> mFill;
     // The older roads that Main Streets of the Phase take over.
@@ -789,43 +812,65 @@ void Write(Layout& layout, const Phase& phase, const PhaseWrite& write) {
     }
 }
 
-} // namespace
+// The District Kinds of a Phase with their shares of its land, the land it asks for and the width
+// of its Main Streets, as GrowLaterPhase says.
+struct KindsAndLand {
+    std::vector<PhaseKind> mKinds = {};
+    double mLandSquareM = 0.0;
+    double mMainStreetM = 0.0;
+};
 
-Result<LaterPhaseChoice> GrowLaterPhase(Layout& layout, const ResolvedPhase& phase,
-                                        std::span<const RuleFile> files,
-                                        const SettlementSettings& settings, PhaseEstimate estimate,
-                                        Executor* executor, LogSink* logSink,
-                                        const std::atomic<bool>* stop) noexcept {
-    CITY_GRAMMAR_ASSERT(!layout.mPhases.empty(), "a later Phase grows from an earlier one");
-    CITY_GRAMMAR_ASSERT(estimate != nullptr,
-                        "a later Phase needs an estimate of its Main Buildings");
-    CITY_GRAMMAR_ASSERT(phase.mRuleFile < files.size(), "the Phase's Rule File is among the files");
-    const std::size_t phaseIndex = layout.mPhases.size();
-    const RuleFile& file = files[phase.mRuleFile];
-    const std::uint64_t seed = settings.mSeed;
+// The District Kinds of `phase`, Phase `phaseIndex` whose first District is `firstDistrict`, or the
+// mistake GrowLaterPhase returns.
+Result<KindsAndLand> ReadKindsAndLand(const ResolvedPhase& phase, const RuleFile& file,
+                                      std::uint64_t seed, std::size_t phaseIndex,
+                                      std::size_t firstDistrict) {
     Result<std::vector<PhaseKind>> read =
-        ReadKinds(phase, file, seed, {.mPhase = phaseIndex, .mDistrict = layout.mDistricts.size()});
+        ReadKinds(phase, file, seed, {.mPhase = phaseIndex, .mDistrict = firstDistrict});
     if (!read.has_value()) {
         return Unexpected(std::move(read).error());
     }
-    std::vector<PhaseKind> kinds = std::move(read).value();
-    if (kinds.empty()) {
+    KindsAndLand result{.mKinds = std::move(read).value()};
+    if (result.mKinds.empty()) {
         return Mistake(std::format("No District Kind of the Era {} has a share of Phase {}.",
                                    file.mEra, phaseIndex + 1));
     }
     const auto asked = static_cast<double>(phase.mMainBuildings);
-    double landSquareM = 0.0;
     double landShares = 0.0;
-    double mainStreetM = 0.0;
-    for (PhaseKind& kind : kinds) {
-        landSquareM += asked * kind.mShare / kind.mMainBuildingsPerSquareM;
+    for (PhaseKind& kind : result.mKinds) {
+        result.mLandSquareM += asked * kind.mShare / kind.mMainBuildingsPerSquareM;
         kind.mLandShare = kind.mShare / kind.mMainBuildingsPerSquareM;
         landShares += kind.mLandShare;
-        mainStreetM = std::max(mainStreetM, kind.mMainStreetM);
+        result.mMainStreetM = std::max(result.mMainStreetM, kind.mMainStreetM);
     }
-    for (PhaseKind& kind : kinds) {
+    for (PhaseKind& kind : result.mKinds) {
         kind.mLandShare /= landShares;
     }
+    return result;
+}
+
+// What GrowOutwards grows from besides the Layout.
+struct GrowFrom {
+    // The index of the Phase in Layout::mPhases.
+    std::size_t mPhase = 0;
+    // The directions of the Main Streets of the Centre, for a first Phase that grows as a later
+    // one; else empty.
+    std::vector<Direction> mCentreStreets = {};
+    OutlineValues mValues = kBlockOutline;
+};
+
+// Steps 1 to 5 of GrowLaterPhase for `kinds`, from the old edge of `layout` outwards.
+Result<LaterPhaseChoice> GrowOutwards(Layout& layout, const ResolvedPhase& phase,
+                                      KindsAndLand kinds, const GrowFrom& from,
+                                      std::span<const RuleFile> files,
+                                      const SettlementSettings& settings, PhaseEstimate estimate,
+                                      Executor* executor, LogSink* logSink,
+                                      const std::atomic<bool>* stop) {
+    const std::size_t phaseIndex = from.mPhase;
+    const RuleFile& file = files[phase.mRuleFile];
+    const std::uint64_t seed = settings.mSeed;
+    const auto asked = static_cast<double>(phase.mMainBuildings);
+    double landSquareM = kinds.mLandSquareM;
 
     const Ring oldEdge = OldEdgeOf(layout);
     if (oldEdge.size() < 3) {
@@ -839,8 +884,9 @@ Result<LaterPhaseChoice> GrowLaterPhase(Layout& layout, const ResolvedPhase& pha
         layout,
         {.mSeed = seed,
          .mPhase = phaseIndex,
-         .mWidthM = mainStreetM,
-         .mReachM = kPlannedReach * std::sqrt((landSquareM + oldSquareM) / std::numbers::pi)});
+         .mWidthM = kinds.mMainStreetM,
+         .mReachM = kPlannedReach * std::sqrt((landSquareM + oldSquareM) / std::numbers::pi),
+         .mCentreStreets = from.mCentreStreets});
 
     const Phase written{.mEra = phase.mEra,
                         .mRank = std::string(RankWord(phase.mRank)),
@@ -858,7 +904,7 @@ Result<LaterPhaseChoice> GrowLaterPhase(Layout& layout, const ResolvedPhase& pha
                                                            .mSeed = seed,
                                                            .mPhase = phaseIndex,
                                                            .mIsBorough = settings.mBorough,
-                                                           .mValues = kBlockOutline});
+                                                           .mValues = from.mValues});
         if (!outline.has_value()) {
             if (!best.has_value()) {
                 return Unexpected(outline.error());
@@ -866,7 +912,9 @@ Result<LaterPhaseChoice> GrowLaterPhase(Layout& layout, const ResolvedPhase& pha
             break;
         }
         std::optional<PhaseWrite> write =
-            TryLayout(layout, mainStreets, outline.value(), kinds, file, seed, phaseIndex).Make();
+            TryLayout(layout, mainStreets, outline.value(), kinds.mKinds, file, seed, phaseIndex,
+                      settings.mBorough)
+                .Make();
         if (!write.has_value()) {
             Log(logSink, LogLevel::Error, LogSource::Settlement,
                 "The land of Phase {} could not be worked out, so Growth made nothing.",
@@ -910,6 +958,71 @@ Result<LaterPhaseChoice> GrowLaterPhase(Layout& layout, const ResolvedPhase& pha
     choice.mLandSquareM = best->mLandSquareM;
     choice.mSides = best->mSides;
     choice.mIsFullRing = best->mIsFullRing;
+    return choice;
+}
+
+} // namespace
+
+Result<LaterPhaseChoice> GrowLaterPhase(Layout& layout, const ResolvedPhase& phase,
+                                        std::span<const RuleFile> files,
+                                        const SettlementSettings& settings, PhaseEstimate estimate,
+                                        Executor* executor, LogSink* logSink,
+                                        const std::atomic<bool>* stop) noexcept {
+    CITY_GRAMMAR_ASSERT(!layout.mPhases.empty(), "a later Phase grows from an earlier one");
+    CITY_GRAMMAR_ASSERT(estimate != nullptr,
+                        "a later Phase needs an estimate of its Main Buildings");
+    CITY_GRAMMAR_ASSERT(phase.mRuleFile < files.size(), "the Phase's Rule File is among the files");
+    const std::size_t phaseIndex = layout.mPhases.size();
+    Result<KindsAndLand> kinds = ReadKindsAndLand(phase, files[phase.mRuleFile], settings.mSeed,
+                                                  phaseIndex, layout.mDistricts.size());
+    if (!kinds.has_value()) {
+        return Unexpected(std::move(kinds).error());
+    }
+    return GrowOutwards(layout, phase, std::move(kinds).value(), {.mPhase = phaseIndex}, files,
+                        settings, estimate, executor, logSink, stop);
+}
+
+Result<LaterPhaseChoice> GrowFirstPhaseAsLater(Layout& layout, const ResolvedPhase& phase,
+                                               std::span<const RuleFile> files,
+                                               const SettlementSettings& settings,
+                                               PhaseEstimate estimate, Executor* executor,
+                                               LogSink* logSink,
+                                               const std::atomic<bool>* stop) noexcept {
+    CITY_GRAMMAR_ASSERT(layout.mPhases.empty() && layout.mDistricts.empty() &&
+                            layout.mStreets.empty() && layout.mBlocks.empty(),
+                        "the first Phase grows into an empty Layout");
+    CITY_GRAMMAR_ASSERT(estimate != nullptr, "the Phase needs an estimate of its Main Buildings");
+    CITY_GRAMMAR_ASSERT(phase.mRuleFile < files.size(), "the Phase's Rule File is among the files");
+    const RuleFile& file = files[phase.mRuleFile];
+    Result<KindsAndLand> kinds = ReadKindsAndLand(phase, file, settings.mSeed, 0, 0);
+    if (!kinds.has_value()) {
+        return Unexpected(std::move(kinds).error());
+    }
+    Layout grown = layout;
+    const CentreSquareSketch centre = SketchCentreSquare(settings.mSeed, grown.mCentre);
+    grown.mDistricts.push_back(
+        {.mOutline = {centre.mSquare},
+         .mEra = file.mEra,
+         .mDistrictKind = file.mDistrictKinds[kinds.value().mKinds.front().mKind].mName,
+         .mPhase = 0});
+    if (!settings.mBorough) {
+        // The square with its church: the first square and the first church of the Settlement.
+        grown.mBlocks.push_back(
+            {.mDistrict = 0, .mArea = {centre.mSquare}, .mAmenity = AmenityKind::Square});
+        grown.mLots.push_back(
+            {.mBlock = 0, .mArea = {centre.mSquare}, .mAmenity = AmenityKind::Church});
+        grown.mOpenLand.push_back({.mKind = OpenLandKind::Square,
+                                   .mBlock = 0,
+                                   .mLot = std::nullopt,
+                                   .mArea = {centre.mSquare}});
+    }
+    Result<LaterPhaseChoice> choice =
+        GrowOutwards(grown, phase, std::move(kinds).value(),
+                     {.mPhase = 0, .mCentreStreets = centre.mStreets, .mValues = kCentreOutline},
+                     files, settings, estimate, executor, logSink, stop);
+    if (choice.has_value()) {
+        layout = std::move(grown);
+    }
     return choice;
 }
 

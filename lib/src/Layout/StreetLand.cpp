@@ -116,7 +116,7 @@ bool AppendCorners(std::span<const Street> streets, std::span<const CentreLinePo
 
 } // namespace
 
-std::optional<Rings> StreetLand(std::span<const Street> streets) noexcept {
+std::optional<Rings> StreetLand(std::span<const Street> streets) {
     Rings pieces;
     std::vector<CentreLinePoint> points;
     for (std::size_t street = 0; street < streets.size(); ++street) {
@@ -165,7 +165,7 @@ std::optional<Rings> StreetLand(std::span<const Street> streets) noexcept {
     return land;
 }
 
-std::optional<Rings> StreetLandOf(const Layout& layout) noexcept {
+std::optional<Rings> StreetLandOf(const Layout& layout) {
     std::optional<Rings> land = StreetLand(layout.mStreets);
     if (!land.has_value() || layout.mCornerLand.empty()) {
         return land;
@@ -191,7 +191,7 @@ bool HasStreetLand(const Layout& layout) noexcept {
     return !layout.mStreets.empty() || !layout.mCornerLand.empty();
 }
 
-std::optional<Rings> StreetReach(const Layout& layout) noexcept {
+std::optional<Rings> StreetReach(const Layout& layout) {
     const std::optional<Rings> land = StreetLandOf(layout);
     if (!land.has_value()) {
         return std::nullopt;

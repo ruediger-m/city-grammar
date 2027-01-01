@@ -51,6 +51,7 @@ add_executable(
     unit/Export/Json.hpp
     unit/Export/ExampleMaps.hpp
     unit/Export/JsonTest.cpp
+    unit/Export/MakeBuildingsTest.cpp
     unit/Export/MakeMapTest.cpp
     unit/Export/MapTest.cpp
     unit/Export/SettlementGlbTest.cpp
@@ -73,6 +74,7 @@ add_executable(
     unit/Growth/BesideOlderRoadsTest.cpp
     unit/Growth/CentreFormsTest.cpp
     unit/Growth/CentreLandTest.cpp
+    unit/Growth/CentreSquareTest.cpp
     unit/Growth/DirectionsTest.cpp
     unit/Growth/FillLandTest.cpp
     unit/Growth/GrowthTest.cpp
@@ -95,7 +97,9 @@ add_executable(
     unit/Growth/SeparateAreasTest.cpp
     unit/Growth/StreetPieces.hpp
     unit/Growth/StreetNetTest.cpp
+    unit/Growth/WaysAtLinesTest.cpp
     unit/HashTest.cpp
+    unit/Layout/BlockSidesTest.cpp
     unit/Layout/EraNets.hpp
     unit/Layout/ExampleLayout.hpp
     unit/Layout/ExampleLayoutTest.cpp
@@ -195,6 +199,7 @@ add_executable(
     unit/Rules/Utf8Test.cpp
     unit/Settlement/AmenitiesTest.cpp
     unit/Settlement/ExampleSettlementsTest.cpp
+    unit/Settlement/GruenderzeitStartTest.cpp
     unit/Settlement/HostQuestionsTest.cpp
     unit/Settlement/HostSettlements.hpp
     unit/Settlement/MakePlanTest.cpp
@@ -279,6 +284,7 @@ string(
     ":"
     timedTests
     EncodeSvg.StopsSoonFromAnotherThread
+    MakeBuildings.StopsSoonWhenATaskSetsTheFlagAndLeavesTheLastResultUsable
     MakeGlb.StopsSoonWhenATaskSetsTheFlag
     MakeMap.StopsSoonFromAnotherThread
     MakePlan.StopsSoonFromAnotherThreadWithTheShapesItHasSoFar
@@ -301,6 +307,21 @@ add_test(NAME LanesPhase COMMAND city-grammar-tests --gtest_filter=LanesPhase.*)
 add_test(NAME ParallelStreets COMMAND city-grammar-tests --gtest_filter=ParallelStreets.*)
 add_test(NAME SettlementStatistics COMMAND city-grammar-tests --gtest_filter=SettlementStatistics.*)
 add_test(NAME RiverStatistics COMMAND city-grammar-tests --gtest_filter=RiverStatistics.*)
+
+# What a host gets when memory runs out. fakes/FailingHeap.cpp replaces operator new, so these tests
+# are a program of their own.
+add_executable(
+    city-grammar-memory-tests
+    fakes/FailingHeap.cpp
+    fakes/FailingHeap.hpp
+    unit/CopySafeVariantTest.cpp
+    unit/Export/NotEnoughMemoryTest.cpp
+    unit/Settlement/HostSettlements.hpp
+)
+target_include_directories(city-grammar-memory-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-memory-tests PRIVATE city-grammar-internal GTest::gtest_main)
+city_grammar_compiler_settings(city-grammar-memory-tests)
+gtest_discover_tests(city-grammar-memory-tests DISCOVERY_MODE PRE_TEST)
 
 # Dependencies inside the library go one way, and the tool and the app use only public headers
 # (ADR 0002).

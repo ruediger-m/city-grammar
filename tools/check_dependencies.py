@@ -55,10 +55,12 @@ LAYERS = [
 
 # The layer of each public header in lib/include/CityGrammar/.
 PUBLIC_HEADERS = {
+    "Buildings.hpp": "Export",
     "Colour.hpp": "Basics",
     "Executor.hpp": "Basics",
     "Export.hpp": "Export",
     "Log.hpp": "Basics",
+    "Mesh.hpp": "Basics",
     "Plan.hpp": "Plan",
     "Presets.hpp": "SettlementFile",
     "Progress.hpp": "Basics",
