@@ -11,6 +11,8 @@
 #include "Layout/StreetLand.hpp"
 #include "Objects/AreaPieces.hpp"
 #include "Objects/LinesObjects.hpp"
+#include "Objects/MeshParts.hpp"
+#include "Objects/SurroundingsObjects.hpp"
 #include "Rules/Colours.hpp"
 
 #include <algorithm>
@@ -409,8 +411,9 @@ Rings NotDistrictLand(const LinesObjects& lines) {
 }
 
 // The fields: the rectangle round the Districts and `streets`, kFieldsBeyondM larger on each side,
-// or none without either.
-std::optional<Ring> FieldsOf(const Layout& layout, std::span<const Rings> streets) {
+// and round `surroundings`, kFieldsBeyondSurroundingsM larger, or none without any of them.
+std::optional<Ring> FieldsOf(const Layout& layout, std::span<const Rings> streets,
+                             const std::optional<Bounds>& surroundings) {
     std::vector<GridPoint> points;
     for (const District& district : layout.mDistricts) {
         for (const Ring& ring : district.mOutline) {
@@ -422,34 +425,25 @@ std::optional<Ring> FieldsOf(const Layout& layout, std::span<const Rings> street
             points.insert(points.end(), ring.begin(), ring.end());
         }
     }
-    if (points.empty()) {
+    std::vector<GridPoint> corners;
+    if (!points.empty()) {
+        const Bounds bounds = Grown(BoundsOf(points), MetresToGu(kFieldsBeyondM));
+        corners.push_back({.mEast = bounds.mWest, .mNorth = bounds.mSouth});
+        corners.push_back({.mEast = bounds.mEast, .mNorth = bounds.mNorth});
+    }
+    if (surroundings.has_value()) {
+        const Bounds bounds = Grown(*surroundings, MetresToGu(kFieldsBeyondSurroundingsM));
+        corners.push_back({.mEast = bounds.mWest, .mNorth = bounds.mSouth});
+        corners.push_back({.mEast = bounds.mEast, .mNorth = bounds.mNorth});
+    }
+    if (corners.empty()) {
         return std::nullopt;
     }
-    const Bounds bounds = Grown(BoundsOf(points), MetresToGu(kFieldsBeyondM));
+    const Bounds bounds = BoundsOf(corners);
     return Ring{{.mEast = bounds.mWest, .mNorth = bounds.mSouth},
                 {.mEast = bounds.mEast, .mNorth = bounds.mSouth},
                 {.mEast = bounds.mEast, .mNorth = bounds.mNorth},
                 {.mEast = bounds.mWest, .mNorth = bounds.mNorth}};
-}
-
-// Adds `mesh` to `ground`, in the part of `colour`, which is its last part or follows it.
-void AddTo(FacadeMesh& ground, const GroundMesh& mesh, std::size_t colour) {
-    if (ground.mParts.empty() || ground.mParts.back().mColour != colour) {
-        ground.mParts.push_back(FacadePart{.mColour = colour,
-                                           .mFirstPoint = ground.mPoints.size(),
-                                           .mFirstTriangle = ground.mTriangles.size()});
-    }
-    FacadePart& part = ground.mParts.back();
-    const auto first = static_cast<std::uint32_t>(ground.mPoints.size());
-    ground.mPoints.insert(ground.mPoints.end(), mesh.mPoints.begin(), mesh.mPoints.end());
-    for (std::array<std::uint32_t, 3> triangle : mesh.mTriangles) {
-        for (std::uint32_t& index : triangle) {
-            index += first;
-        }
-        ground.mTriangles.push_back(triangle);
-    }
-    part.mPointCount += mesh.mPoints.size();
-    part.mTriangleCount += mesh.mTriangles.size();
 }
 
 // A tree model as a mesh of two parts: its crown in `crownColour`, then its trunk.
@@ -494,7 +488,8 @@ FacadeMesh MakeWallMesh(std::span<const Path> lines, const GridPoint& zero) {
 }
 
 GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSink* logSink,
-                                const std::atomic<bool>* stop) noexcept {
+                                const std::atomic<bool>* stop,
+                                const Surroundings* surroundings) noexcept {
     const GroundColours colours;
     GroundObjects objects{.mZero = layout.mCentre};
     if (IsStopped(stop)) {
@@ -525,7 +520,11 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
     if (IsStopped(stop)) {
         return objects;
     }
-    const std::optional<Ring> fields = FieldsOf(layout, streets);
+    std::optional<Bounds> surroundingsDrawn;
+    if (surroundings != nullptr) {
+        surroundingsDrawn = StrengthsOf(layout, *surroundings).mDrawn;
+    }
+    const std::optional<Ring> fields = FieldsOf(layout, streets, surroundingsDrawn);
 
     LinesObjects lines;
     if (fields.has_value()) {
@@ -535,6 +534,30 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
         return objects;
     }
     const Rings notDistricts = NotDistrictLand(lines);
+
+    std::size_t surroundingsLeftOut = 0;
+    if (surroundings != nullptr) {
+        // What the Surroundings leave out: all land that the ground has below them at the heights
+        // of the Districts and the streets, and the cut.
+        Rings taken = notDistricts;
+        for (const District& district : layout.mDistricts) {
+            taken.insert(taken.end(), district.mOutline.begin(), district.mOutline.end());
+        }
+        std::ranges::move(Flattened(streets), std::back_inserter(taken));
+        SurroundingsObjects made =
+            MakeSurroundingsObjects(layout, *surroundings, taken, layout.mCentre, executor, stop);
+        if (IsStopped(stop)) {
+            return objects;
+        }
+        if (made.mStreetsFailed) {
+            Log(logSink, LogLevel::Error, LogSource::Settlement,
+                "The land of {} streets of the Surroundings could not be worked out, so the "
+                "ground leaves it out.",
+                surroundings->mStreets.size());
+        }
+        surroundingsLeftOut = made.mLeftOut;
+        objects.mSurroundings = std::move(made.mMesh);
+    }
 
     // Every flat area, from the bottom layer up, each layer in the order of the Layout.
     std::vector<GroundArea> areas;
@@ -548,7 +571,8 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
         }
     };
     if (fields.has_value()) {
-        add(std::span(&*fields, 1), kFieldsUpM, colours.mField);
+        add(std::span(&*fields, 1), kFieldsUpM,
+            surroundings != nullptr ? ColourIndex("surroundings_4") : colours.mField);
     }
     for (const District& district : layout.mDistricts) {
         areas.push_back({.mArea = district.mOutline,
@@ -611,6 +635,12 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
             "{} of {} flat areas of the ground could not be cut into triangles, so they are left "
             "out.",
             leftOut, areas.size());
+    }
+    if (surroundingsLeftOut > 0) {
+        Log(logSink, LogLevel::Warning, LogSource::Settlement,
+            "{} flat areas and boxes of the Surroundings could not be cut into triangles, so they "
+            "are left out.",
+            surroundingsLeftOut);
     }
 
     objects.mRiver = std::move(lines.mRiver);

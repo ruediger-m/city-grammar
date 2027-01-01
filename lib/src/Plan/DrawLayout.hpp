@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Layout/Layout.hpp"
+#include "Layout/Surroundings.hpp"
 
 #include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Log.hpp>
@@ -169,6 +170,8 @@ struct LinesOnPlan {
     Rings mRailwayLand = {};
     /// With LinesLook::mEmbankment, the visible railway (VisibleRailway).
     Rings mEmbankment = {};
+    /// The platforms of the station, each by itself (PlatformsOf in Plan/Platforms.hpp).
+    std::vector<Rings> mPlatforms = {};
     /// With LinesLook::mEmbankment, the lines along both of its edges.
     std::vector<PlanLine> mEmbankmentEdges = {};
     /// On the ground, the part of each Passage of the railway that lies on the visible railway
@@ -184,9 +187,10 @@ struct LinesOnPlan {
 };
 
 /// What a Plan in the style PlanStyle::Coloured shows of the river and the railway of `layout`,
-/// cut off at the area DrawLayout shows. Empty without them, and std::nullopt when Clipper2 fails,
-/// which is our bug. Preconditions: as for DrawLayout.
-[[nodiscard]] std::optional<LinesOnPlan> LinesOnPlanOf(const Layout& layout) noexcept;
+/// cut off at the area DrawLayout shows, with `surroundings` if there are any. Empty without them,
+/// and std::nullopt when Clipper2 fails, which is our bug. Preconditions: as for DrawLayout.
+[[nodiscard]] std::optional<LinesOnPlan>
+LinesOnPlanOf(const Layout& layout, const Surroundings* surroundings = nullptr) noexcept;
 
 /// The paper of the style PlanStyle::BlackPlan.
 inline constexpr Rgb8 kBlackPlanPaper = HexColour(0xffffff);
@@ -252,18 +256,18 @@ inline constexpr double kLayoutMarginM = 10.0;
 /// (layer `blocks`), one stroke with the borders of all Lots and one with all wall lines (layer
 /// `lots`), one area for each piece of water, then the river and the railway as LinesOnPlan gives
 /// them, in this order: the Bank, the quay, the river's water, the railway's land and the
-/// embankment, as areas; the edges of the embankment as one stroke; each Passage of the railway on
-/// the ground as an area; the tracks as one stroke; the sides of the streets under the embankment
-/// as one stroke; and each bridge as an area, in the colours of kLineColours, the water's and the
-/// land of the streets' (layer `water-and-railway`), then one area for each Footprint, in the
-/// colour of its BuildingPart, and a Main Building on a Lot with an Amenity in a colour of its own
-/// (layer `buildings`), and last a dot for each tree, a stroke of one point as wide as its crown
-/// (layer `trees`). Footpaths lie on the land of the Blocks, under the borders of the Lots.
-/// PlanStyle::BlackPlan draws only the Footprints, and PlanStyle::ByEra the land of the streets and
-/// the Footprints, each in the colour of the Era of the District that its Lot's Block lies in. Each
-/// District, Block, piece of open land and Footprint is a shape of its own because the rings of one
-/// area shape cancel each other where they overlap: that is how a hole shows, and it must not
-/// happen between two elements.
+/// embankment, as areas; each platform of the station as an area, in PlatformColourOf; the edges of
+/// the embankment as one stroke; each Passage of the railway on the ground as an area; the tracks
+/// as one stroke; the sides of the streets under the embankment as one stroke; and each bridge as
+/// an area, in the colours of kLineColours, the water's and the land of the streets' (layer
+/// `water-and-railway`), then one area for each Footprint, in the colour of its BuildingPart, and a
+/// Main Building on a Lot with an Amenity in a colour of its own (layer `buildings`), and last a
+/// dot for each tree, a stroke of one point as wide as its crown (layer `trees`). Footpaths lie on
+/// the land of the Blocks, under the borders of the Lots. PlanStyle::BlackPlan draws only the
+/// Footprints, and PlanStyle::ByEra the land of the streets and the Footprints, each in the colour
+/// of the Era of the District that its Lot's Block lies in. Each District, Block, piece of open
+/// land and Footprint is a shape of its own because the rings of one area shape cancel each other
+/// where they overlap: that is how a hole shows, and it must not happen between two elements.
 ///
 /// Every style shows the same area: every point of the Layout and of its streets' land, the place
 /// of each tree and the centre line of each footpath among them, with
@@ -278,12 +282,22 @@ inline constexpr double kLayoutMarginM = 10.0;
 /// streets meet StreetLand's preconditions and each Footprint names a Lot of the Layout; for
 /// PlanStyle::ByEra, each Lot also names a Block of the Layout, and each Block a District.
 ///
+/// With `surroundings`, the Plan of a Borough, PlanStyle::Coloured and PlanStyle::ByEra first draw
+/// them as AddSurroundings does, at the very bottom, and the area grows so that it holds every
+/// Block and building of them with a strength above 0 (SurroundingsOnPlan::mDrawn); the river and
+/// the railway run on to its edge. The paper of PlanStyle::Coloured is then
+/// kSurroundingsColours.mPaper instead of the fields. PlanStyle::BlackPlan leaves them out, and its
+/// area stays as it is. Everything of the Layout is drawn in its own layers as without them. When
+/// what they show can't be worked out, which is our bug, it logs an error and leaves them out.
+///
 /// When the host sets the flag `stop`, it returns soon with the shapes it has so far, perhaps
 /// without its area and its scale bar, and logs nothing more: it looks at the flag before and
-/// after the land of the streets, which is one call to Clipper2, between the kinds of elements and
-/// every few hundred shapes of one kind. The caller tells such a Plan from the flag.
+/// after the land of the streets, which is one call to Clipper2, between the pieces of the land of
+/// the streets of the Surroundings, between the kinds of elements and every few hundred shapes of
+/// one kind. The caller tells such a Plan from the flag.
 [[nodiscard]] Plan DrawLayout(const Layout& layout, LogSink* logSink = nullptr,
                               const DrawOptions& options = {},
-                              const std::atomic<bool>* stop = nullptr) noexcept;
+                              const std::atomic<bool>* stop = nullptr,
+                              const Surroundings* surroundings = nullptr) noexcept;
 
 } // namespace CityGrammar::Detail

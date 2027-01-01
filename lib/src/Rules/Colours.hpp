@@ -26,6 +26,9 @@ enum class ColourUse : std::uint8_t {
     Ground,
     /// Trees.
     Trees,
+    /// The Surroundings of a Borough in 3D: four greys, from the nearest to the palest, and the
+    /// fields around them.
+    Surroundings,
 };
 
 /// A colour of the program.
