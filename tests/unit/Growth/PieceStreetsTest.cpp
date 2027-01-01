@@ -755,6 +755,38 @@ TEST(CutInTwo, LetsTheGreenAxisGoOnFromAnOlderStreetOnlyWhereItStillCrossesItsEd
     EXPECT_GT(goneOn, 0U);
 }
 
+TEST(CutInTwo, LeadsTheGreenAxisThroughTheMiddleOfTheLandWhereItsLeanWouldLeaveTooSmallAPart) {
+    // Narrow and deep, its west side leaning by 13 %, less than the axis of inner_city: where the
+    // axis ends 40 m from the west end of the south edge and leans west, it meets that side and
+    // leaves less than kLeastCutPartSquareM beside it.
+    const std::array<PointM, 4> ring = {{{.mEastM = 0.0, .mNorthM = 0.0},
+                                         {.mEastM = 220.0, .mNorthM = 0.0},
+                                         {.mEastM = 220.0, .mNorthM = 500.0},
+                                         {.mEastM = -65.0, .mNorthM = 500.0}}};
+    const StreetPiece piece = StreetPieces::PieceOf(ring, 6.0);
+    const PointM middle = CityGrammar::Detail::CentroidOf(
+        CityGrammar::Detail::PieceSketch(piece).PieceLand().mPoints);
+    std::size_t throughMiddle = 0;
+    for (std::uint64_t seed = 0; seed < 50; ++seed) {
+        SCOPED_TRACE(std::format("seed {}", seed));
+        const PieceStreets laidOut = WithAxisOn(kKinds[4], piece, seed, 0);
+        ASSERT_TRUE(AxisEndOnTheSouth(laidOut).has_value());
+        const Path& axis = laidOut.mStreets[*laidOut.mGreenAxis].mCentreLine;
+        // How far the axis, a street of several points, passes the middle of the land.
+        double offM = 1e12;
+        for (std::size_t i = 0; i + 1 < axis.size(); ++i) {
+            offM =
+                std::min(offM, CityGrammar::Detail::DistanceBetweenM(
+                                   middle, CityGrammar::Detail::NearestOnSegment(
+                                               middle, ToMetres(axis[i]), ToMetres(axis[i + 1]))));
+        }
+        throughMiddle += offM < 0.01 ? 1U : 0U;
+    }
+    // Most axes keep their lean, and some can't.
+    EXPECT_GT(throughMiddle, 0U);
+    EXPECT_LT(throughMiddle, 25U);
+}
+
 TEST(PieceStreets, EndsAStreetOnTheOlderStreetItGoesOnFromAtAnEdgeWithoutAStreet) {
     // The south edge has no street, and an older one arrives at it, square to it or leaning, much
     // narrower than the new street or about as wide. The new street must not run on over it.

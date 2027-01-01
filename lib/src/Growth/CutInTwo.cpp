@@ -174,6 +174,13 @@ private:
         if (!parts.has_value()) {
             parts = Parts(part.mLand, line, widthM);
         }
+        if (!parts.has_value() && axisEdge.has_value()) {
+            // Near an end of its edge, the lean may lead the axis into the side there. A line
+            // through the centroid has at least four ninths of convex land on either side.
+            const Direction through = DirectionFrom(centroid, placed);
+            line.mAlong = Dot(through, LeftOf(normal)) < 0.0 ? through : Opposite(through);
+            parts = Parts(part.mLand, line, widthM);
+        }
         const std::optional<std::size_t> street =
             parts.has_value() ? mSketch.AddStreet(part.mRegion, line, widthM) : std::nullopt;
         if (!street.has_value()) {

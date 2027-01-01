@@ -85,9 +85,10 @@ constexpr std::int64_t kRoundingGu = 2;
 // where an older street arrives, beyond its width.
 constexpr double kEndsM = 10.0;
 
-// How far the sides of the park may lie off where they are meant to be, in grid units: the land
-// of a street is its centre line widened, with each corner rounded to the grid, and each corner of
-// the park is rounded again.
+// How far the sides of the park may lie off where they are meant to be, in grid units. More than
+// kRoundingGu, because points are rounded to the grid several times, one after another: those of
+// the centre line of a street, the corners of its land, those where it joins the land of other
+// streets, and those of the park. At most 2.95 were measured over 15,500 parks.
 constexpr std::int64_t kWidthRoundingGu = 3;
 
 // How many random pieces the test over many pieces lays out for each District Kind.
@@ -524,7 +525,7 @@ void CheckRandomPark(const Kind& kind, std::uint64_t index, RandomCounts& counts
     ASSERT_FALSE(touching.empty());
     std::vector<PointM> farSide;
     for (const PointM& point : InMetres(park->mArea)) {
-        if (CityGrammar::Detail::Along(point, inwards) > landM + kParkWidthM - roundingM) {
+        if (CityGrammar::Detail::Along(point, inwards) > landM + kParkWidthM - widthRoundingM) {
             farSide.push_back(point);
         }
     }
