@@ -815,6 +815,71 @@ TEST(WaysAtLines, AWayThatFindsNoWayLeavesTheWayItWouldHaveJoinedAsItWas) {
     EXPECT_EQ(joined[1]->mWay.back(), At(200.0, 0.0));
 }
 
+// The tolerances of ADR 0009, each on both sides of its edge.
+
+TEST(WaysAtLines, AWayJoinsAnotherOnlyBeyondkJoinsBeyondStartMFromWhereItStarts) {
+    const RiverAndRailway none;
+    for (const double shortM : {5.9, 6.1}) {
+        SCOPED_TRACE(std::format("{} m from the other", shortM));
+        const WaysRequest request{.mMainStreetWidthM = kMainStreetWidthM,
+                                  .mWays = {Way({At(200.0, -100.0)}, 0.0, 1.0),
+                                            Way({At(200.0 - shortM, 0.0)}, 1.0, 0.0)}};
+        const std::vector<std::optional<LaidWay>> result = LayWaysAtLines(none, request);
+        ASSERT_TRUE(result[1].has_value());
+        EXPECT_EQ(result[1]->mJoins.has_value(), shortM > CityGrammar::Detail::kJoinsBeyondStartM);
+    }
+}
+
+TEST(WaysAtLines, AWayJoinsAtAPointOfTheOtherWithinkJoinAtPointM) {
+    const RiverAndRailway none;
+    Counts counts;
+    for (const double northM : {0.4, 0.6}) {
+        SCOPED_TRACE(std::format("{} m from the point", northM));
+        // The first had a point at (200, 0) already, and goes on north from there.
+        const WaysRequest request{.mMainStreetWidthM = kMainStreetWidthM,
+                                  .mWays = {Way({At(200.0, -100.0), At(200.0, 0.0)}, 0.0, 1.0),
+                                            Way({At(0.0, northM)}, 1.0, 0.0)}};
+        const std::vector<std::optional<LaidWay>> result = LayAndCheck(none, request, counts);
+        ASSERT_TRUE(result[0].has_value());
+        ASSERT_TRUE(result[1].has_value());
+        const bool atPoint = northM < CityGrammar::Detail::kJoinAtPointM;
+        EXPECT_EQ(result[1]->mWay.back(), atPoint ? At(200.0, 0.0) : At(200.0, northM));
+        EXPECT_EQ(result[0]->mWay.size(), atPoint ? 3U : 4U);
+    }
+    EXPECT_EQ(counts.mJoins, 2U);
+}
+
+TEST(WaysAtLines, AWayThatEndsWithinkJoinAtPointMOfAnotherJoinsIt) {
+    const RiverAndRailway none;
+    Counts counts;
+    const double reachM = CityGrammar::Detail::kWayReachM;
+    for (const double besideM : {0.4, 0.6}) {
+        SCOPED_TRACE(std::format("it ends {} m beside the other", besideM));
+        const WaysRequest request{.mMainStreetWidthM = kMainStreetWidthM,
+                                  .mWays = {Way({At(reachM + besideM, -100.0)}, 0.0, 1.0),
+                                            Way({At(0.0, 0.0)}, 1.0, 0.0)}};
+        const std::vector<std::optional<LaidWay>> result = LayAndCheck(none, request, counts);
+        ASSERT_TRUE(result[1].has_value());
+        const bool joins = besideM < CityGrammar::Detail::kJoinAtPointM;
+        EXPECT_EQ(result[1]->mJoins.has_value(), joins);
+        EXPECT_EQ(result[1]->mWay.back(), At(reachM, 0.0));
+    }
+    EXPECT_EQ(counts.mJoins, 1U);
+}
+
+TEST(WaysAtLines, AWayMayCrossTheOldEdgeOnlyWithinkLeavesEdgeMOfWhereItStarts) {
+    const RiverAndRailway none;
+    for (const double insideM : {0.4, 0.6}) {
+        SCOPED_TRACE(std::format("it starts {} m inside the old edge", insideM));
+        const WaysRequest request{.mMainStreetWidthM = kMainStreetWidthM,
+                                  .mOldEdge = SquareAround({}, 100.0),
+                                  .mWays = {Way({At(100.0 - insideM, 0.0)}, 1.0, 0.0)}};
+        Counts counts;
+        const std::vector<std::optional<LaidWay>> result = LayAndCheck(none, request, counts);
+        EXPECT_EQ(result[0].has_value(), insideM < CityGrammar::Detail::kLeavesEdgeM);
+    }
+}
+
 // ---- Fixed ways, the place to keep free and the order
 
 TEST(WaysAtLines, WaysLaidOutLaterLeaveTheFixedOnesAndTheirPassagesAsTheyAre) {
