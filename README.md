@@ -4,7 +4,7 @@ City Grammar generates believable towns out of editable rules: from a village of
 
 It will be a C++ library with a command-line tool and a Godot app that shows the plan and the 3D view, and applies rule changes live.
 
-**Status: early.** The library makes villages and old town centres and draws their plans, and the command-line tool offers that; the app doesn't yet. The open decisions are tracked on the [map](https://github.com/ruediger-m/city-grammar/issues?q=label%3Awayfinder%3Amap), and the terms are defined in [GLOSSARY.md](GLOSSARY.md).
+**Status: early.** The library makes Settlements of several Phases, Pre-industrial and Gründerzeit, and draws their plans: a village or an old town centre, or a Gründerzeit town round a square, with later Phases of the Gründerzeit, or new houses at a village's edge, grown round it. The command-line tool offers that; the app doesn't yet. The open decisions are tracked on the [map](https://github.com/ruediger-m/city-grammar/issues?q=label%3Awayfinder%3Amap), and the terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 [docs/rule-files.md](docs/rule-files.md) is the guide to Rule Files, for people who want to change one or write their own, and [docs/rule-file-prompt.md](docs/rule-file-prompt.md) a prompt that has an AI agent write one.
 
@@ -26,9 +26,9 @@ city-grammar generate --era Pre-industrial --main-buildings 150 --seed 1 --png v
 
 One run can write every export beside the others: `--png village.png` and `--svg village.svg` the Plan, `--map village.html` a Map to print, with a legend and a scale bar, and `--glb village.glb` the Settlement in 3D, for Blender or Godot. The option says what a file is, whatever its name ends in. `--style` colours the Plan and the Map `coloured`, the default, as a `black_plan` or `by_era`, and `--no-scale-bar` leaves the scale bar out of the Plan. The Map takes a `--title`, which is the kind of place, such as `Village`, without one, and a `--paper` from `A4` to `A0`, `A3` by default. `--detail simpler`, `walls_and_roofs` or `full` says how much each building of the GLB file shows. Each file holds the values that say how the Settlement was made, such as its seed, and never a path.
 
-`--phase "Pre-industrial:130:grown_town:small_town"` asks for an old town centre instead, with a District Kind and a Rank, `--rules <file>` uses a Rule File of your own, and `city-grammar generate --help` lists the rest. `--save town.citygrammar` keeps the Settlement in a Settlement File, with your Rule File in it, and `--open town.citygrammar` makes it again.
+`--phase "Pre-industrial:130:grown_town:small_town"` asks for an old town centre instead, with a District Kind and a Rank. `--phase` stands once for each Phase, oldest first: `--phase "Pre-industrial:130:grown_town:small_town" --phase Gründerzeit:900` grows a Gründerzeit town round the old centre, and `--phase Gründerzeit:150` alone starts the Settlement in the Gründerzeit. `--rules <file>` uses a Rule File of your own, and `city-grammar generate --help` lists the rest. `--save town.citygrammar` keeps the Settlement in a Settlement File, with your Rule File in it, and `--open town.citygrammar` makes it again.
 
-`city-grammar presets` lists the Presets, ready-made Settlements to start from, and `--preset "Village round a green"` makes one in place of the settings. Those with a river and a railway, and the village with new houses at its edge, can't be made yet, and the tool says so.
+`city-grammar presets` lists the Presets, ready-made Settlements to start from, and `--preset "Village round a green"` makes one in place of the settings. Those with a river or a railway can't be made yet, and the tool says so.
 
 `city-grammar rules` lists the Rule Files that ship and `city-grammar rules gruenderzeit` prints one, to start your own from. `city-grammar check my_era.toml` says whether a Settlement can be made with your Rule File, or where its first mistake is.
 

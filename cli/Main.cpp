@@ -34,17 +34,23 @@ int RunTool(int argc, char** argv) {
                     "for: its Settlement File, its Plan, its Map and its GLB file. Any file name "
                     "works: the option says what the file is.");
     CLI::Option* era = generate->add_option("--era", options.mEra,
-                                            "The Era of the one Phase, such as Pre-industrial.");
+                                            "The Era of a Settlement of one Phase, such as "
+                                            "Pre-industrial or Gründerzeit.");
     CLI::Option* mainBuildings =
         generate->add_option("--main-buildings", options.mMainBuildings,
-                             "How many Main Buildings the one Phase asks for: at least 20.");
+                             "How many Main Buildings a Settlement of one Phase asks "
+                             "for: at least 20.");
     CLI::Option* phase =
         generate
             ->add_option("--phase", options.mPhases,
                          std::format("A Phase, in place of --era and --main-buildings, as "
                                      "\"Era:Main Buildings[:District Kind[:Rank]]\", such as "
                                      "\"Pre-industrial:130:grown_town:small_town\". The Ranks are "
-                                     "{}. It may stand several times, oldest Phase first.",
+                                     "{}. It may stand several times, oldest Phase first, for a "
+                                     "Settlement of several Phases, such as --phase "
+                                     "Pre-industrial:130:grown_town:small_town --phase "
+                                     "Gründerzeit:900. The first Phase is Pre-industrial or of "
+                                     "the Gründerzeit.",
                                      CityGrammar::Cli::RankWordList()))
             ->excludes(era)
             ->excludes(mainBuildings);
