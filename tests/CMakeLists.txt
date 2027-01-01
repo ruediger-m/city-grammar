@@ -73,6 +73,7 @@ add_executable(
     unit/Growth/BesideOlderRoadsTest.cpp
     unit/Growth/CentreFormsTest.cpp
     unit/Growth/CentreLandTest.cpp
+    unit/Growth/CentreSquareTest.cpp
     unit/Growth/DirectionsTest.cpp
     unit/Growth/FillLandTest.cpp
     unit/Growth/GrowthTest.cpp
@@ -194,6 +195,7 @@ add_executable(
     unit/Rules/Utf8Test.cpp
     unit/Settlement/AmenitiesTest.cpp
     unit/Settlement/ExampleSettlementsTest.cpp
+    unit/Settlement/GruenderzeitStartTest.cpp
     unit/Settlement/HostQuestionsTest.cpp
     unit/Settlement/HostSettlements.hpp
     unit/Settlement/MakePlanTest.cpp

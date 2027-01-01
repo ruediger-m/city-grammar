@@ -89,6 +89,10 @@ public:
         mEnds = OlderEndsAt(*mLayout, planned.mOldEdge);
         mUsedEnds.assign(mEnds.size(), false);
         AddThoseThatGoOn();
+        for (std::size_t i = 0; i < mRequest.mCentreStreets.size(); ++i) {
+            AddNewRoad(mRequest.mCentreStreets[i], NameOfAdded(i, i));
+            mDrafts.back().mStreet.mOfCentre = true;
+        }
         std::size_t added = 0;
         while (added < kMostAddedMainStreets && FillWidestGap()) {
             ++added;
