@@ -294,8 +294,8 @@ TEST(VillageEdgeStart, Of300MainBuildingsKeepsTheChecksFor40SeedsAndHitsTheMainB
     }
 }
 
-// 1,000 and 5,000 make about 17 % more than asked, beyond the 10 % allowed, for the same reason as
-// 20: they are only checked for their Layout.
+// 1,000 makes about 15 % more than asked and 5,000 about 17 %, beyond the 10 % allowed, for the
+// same reason as 20: they are only checked for their Layout.
 TEST(VillageEdgeStart, Of1000MainBuildingsKeepsTheChecks) {
     CheckSeeds(1000, 1);
 }
