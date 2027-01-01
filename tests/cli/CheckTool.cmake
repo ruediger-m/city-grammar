@@ -62,6 +62,28 @@ function(check_help)
     endforeach()
 endfunction()
 
+# Runs the tool like run_tool, but through a shell that reads `line`, the rest of its command line:
+# PowerShell on Windows, and sh elsewhere.
+function(run_in_shell line)
+    if(CMAKE_HOST_WIN32)
+        set(shell powershell -NoProfile -NonInteractive -Command)
+        set(command "& '${TOOL}' ${line}; exit $LASTEXITCODE")
+    else()
+        set(shell sh -c)
+        set(command "'${TOOL}' ${line}")
+    endif()
+    execute_process(
+        COMMAND ${shell} "${command}"
+        RESULT_VARIABLE exitCode
+        OUTPUT_VARIABLE out
+        ERROR_VARIABLE err
+        ENCODING UTF-8
+    )
+    set(exitCode "${exitCode}" PARENT_SCOPE)
+    set(out "${out}" PARENT_SCOPE)
+    set(err "${err}" PARENT_SCOPE)
+endfunction()
+
 # Runs the tool like run_tool, but writes what it prints on stdout into the file `outFile`, byte for
 # byte.
 function(run_tool_into outFile)
@@ -810,31 +832,36 @@ elseif(CASE STREQUAL "check-accepts")
         fail("All six Settlements of the Pre-industrial Rule File pass.")
     endif()
 elseif(CASE STREQUAL "check-trial")
-    set(rules "${TEST_RULES}/fifties_grid.toml")
+    # A path with a space and a sign that each shell would read, so check has to quote it.
+    set(rules "${caseDir}/my $era.toml")
+    file(COPY_FILE "${TEST_RULES}/fifties_grid.toml" "${rules}")
     run_tool(check "${rules}")
     expect_checked()
     if(NOT exitCode STREQUAL "0")
         fail("All six Settlements of the made-up Era of the 1950s pass.")
     endif()
-    # The second Settlement grows after a grown_town: generate makes it again from the options that
-    # check prints, with the same Main Buildings in each Phase.
-    set(options "--seed ([0-9]+) --phase ([^ ]+) --phase ([^ ]+) --rules [^\n]+")
-    set(made "  Main Buildings made: ([0-9]+) of 130 and ([0-9]+) of 300\n  passed\n")
-    if(NOT out MATCHES "\nSettlement 2 of 6, housing: ${options}\n${made}")
-        fail("check prints the options of the second Settlement and its Main Buildings.")
+    # Each line, pasted after `city-grammar generate` in a shell of this system, makes the same
+    # Settlement again. The tool prints nothing else of a Layout, so the Main Buildings of each
+    # Phase stand for it: the same settings always give the same Layout (ADR 0001).
+    set(count "([0-9]+) of ([0-9]+)")
+    set(line "housing: (--seed [1-6] [^\n]+)\n  Main Buildings made: ${count}( and ${count})?\n")
+    string(REGEX MATCHALL "${line}" settlements "${out}")
+    list(LENGTH settlements tried)
+    if(NOT tried EQUAL 6)
+        fail("check prints the options and the Main Buildings of each of the six Settlements.")
     endif()
-    set(seed "${CMAKE_MATCH_1}")
-    set(first "${CMAKE_MATCH_2}")
-    set(second "${CMAKE_MATCH_3}")
-    set(firstMade "${CMAKE_MATCH_4}")
-    set(secondMade "${CMAKE_MATCH_5}")
-    run_tool(generate --seed ${seed} --phase ${first} --phase ${second} --rules "${rules}")
-    if(NOT exitCode STREQUAL "0"
-       OR NOT out MATCHES " +1 +Pre-industrial +grown_town +small_town +130 +${firstMade} *\n"
-       OR NOT out MATCHES " +2 +1950s +housing +small_town +300 +${secondMade} *\n$"
-    )
-        fail("generate makes the Settlement of the options that check prints.")
-    endif()
+    foreach(settlement IN LISTS settlements)
+        string(REGEX MATCH "${line}" ignored "${settlement}")
+        set(options "${CMAKE_MATCH_1}")
+        set(rows " +1 [^\n]* ${CMAKE_MATCH_3} +${CMAKE_MATCH_2} *\n")
+        if(CMAKE_MATCH_4)
+            string(APPEND rows " +2 +1950s [^\n]* ${CMAKE_MATCH_6} +${CMAKE_MATCH_5} *\n")
+        endif()
+        run_in_shell("generate ${options}")
+        if(NOT exitCode STREQUAL "0" OR NOT out MATCHES "${rows}$")
+            fail("generate makes the Settlement of the options that check prints: ${settlement}")
+        endif()
+    endforeach()
 elseif(CASE STREQUAL "check-hints")
     # Far too few Main Buildings for the Main Buildings asked for give hints, and no mistake.
     file(READ "${TEST_RULES}/fifties_grid.toml" grid)

@@ -25,21 +25,38 @@ namespace {
 /// At most this many sentences of what is wrong with one Settlement are printed.
 constexpr std::size_t kMostSentences = 5;
 
-/// `value` as one argument of a shell: as it is, or in double quotes when it is empty or has a
-/// space or a sign that a shell reads, with a `"`, `\`, `$` or `` ` `` in it escaped.
+/// `value` as one argument of a shell: as it is, or in quotes when it is empty or has a space or a
+/// sign that a shell reads. On Windows the quotes are for PowerShell: double ones, which cmd reads
+/// too, with a `` ` `` before each `"`, `$` and `` ` ``. A `\` of a path stays as it is. Elsewhere
+/// they are for a POSIX shell: single ones, in which only a `'` needs more.
 std::string ShellWord(std::string_view value) {
+#ifdef _WIN32
+    constexpr std::string_view kSpecial = " \t\n\"'$`;&|<>()*?![]{}#~,@%^";
+    constexpr std::string_view kQuote = "\"";
+#else
     constexpr std::string_view kSpecial = " \t\n\"'\\$`;&|<>()*?![]{}#~";
+    constexpr std::string_view kQuote = "'";
+#endif
     if (!value.empty() && value.find_first_of(kSpecial) == std::string_view::npos) {
         return std::string(value);
     }
-    std::string quoted = "\"";
+    std::string quoted(kQuote);
     for (const char c : value) {
-        if (c == '"' || c == '\\' || c == '$' || c == '`') {
-            quoted += '\\';
+#ifdef _WIN32
+        if (c == '"' || c == '$' || c == '`') {
+            quoted += '`';
         }
         quoted += c;
+#else
+        if (c == '\'') {
+            quoted += "'\\''";
+        } else {
+            quoted += c;
+        }
+#endif
     }
-    return quoted + '"';
+    quoted += kQuote;
+    return quoted;
 }
 
 /// What `settlement` found, as the lines below its options, each indented by two spaces: the Main
