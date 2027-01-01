@@ -6,6 +6,7 @@ target_sources(
     PRIVATE
         src/Basics/Assert.cpp
         src/Basics/Assert.hpp
+        src/Basics/CopySafeVariant.hpp
         src/Basics/FileLogSink.cpp
         src/Basics/Hash.hpp
         src/Basics/Log.cpp
@@ -19,7 +20,6 @@ target_sources(
         src/Basics/RunTasks.hpp
         src/Basics/Stop.hpp
         src/Basics/ThreadPool.cpp
-        src/Basics/Variant.hpp
         src/Blocks/BlockCorners.cpp
         src/Blocks/Blocks.cpp
         src/Blocks/Blocks.hpp

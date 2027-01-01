@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Basics/Variant.hpp"
+#include "Basics/CopySafeVariant.hpp"
 #include "Rules/Facts.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -50,7 +50,7 @@ struct Slider {
 };
 
 /// A number or a word, such as a result of a choice or of shares.
-using NumberOrWord = Variant<double, std::string>;
+using NumberOrWord = CopySafeVariant<double, std::string>;
 
 /// Whether `first` and `second` are the same number or the same word, as every step compares the
 /// results of a Choice or of shares. Unlike ==, it can't throw.

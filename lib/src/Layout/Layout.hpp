@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Basics/Variant.hpp"
+#include "Basics/CopySafeVariant.hpp"
 #include "Geometry/Grid.hpp"
 #include "Ground/Trees.hpp"
 #include "Rules/Facts.hpp"
@@ -95,7 +95,7 @@ struct KeptChoice {
     /// The name of the Choice, as its District Kind spells it.
     std::string mChoice = {};
     /// Its result, a number or a word: a NumberOrWord of Rules/Notation.hpp.
-    Variant<double, std::string> mResult = 0.0;
+    CopySafeVariant<double, std::string> mResult = 0.0;
 
     friend bool operator==(const KeptChoice&, const KeptChoice&) = default;
 };

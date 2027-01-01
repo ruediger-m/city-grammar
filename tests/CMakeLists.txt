@@ -309,9 +309,9 @@ add_executable(
     city-grammar-memory-tests
     fakes/FailingHeap.cpp
     fakes/FailingHeap.hpp
+    unit/CopySafeVariantTest.cpp
     unit/Export/NotEnoughMemoryTest.cpp
     unit/Settlement/HostSettlements.hpp
-    unit/VariantTest.cpp
 )
 target_include_directories(city-grammar-memory-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-memory-tests PRIVATE city-grammar-internal GTest::gtest_main)

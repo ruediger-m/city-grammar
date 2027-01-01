@@ -13,17 +13,17 @@ namespace CityGrammar::Detail {
 /// never filled is destroyed as if it held one, which ends the program or worse (GCC 14 to 16).
 /// Assigning a copy has no such gap, so copies are made that way here.
 template <class... Types>
-class Variant : public std::variant<Types...> {
+class CopySafeVariant : public std::variant<Types...> {
 public:
     using std::variant<Types...>::variant;
 
-    Variant() = default;
+    CopySafeVariant() = default;
     /// Throws std::bad_alloc when there isn't enough memory, as a std::variant should.
-    Variant(const Variant& other) : std::variant<Types...>(Copied(other)) {}
-    Variant(Variant&&) noexcept = default;
-    Variant& operator=(const Variant&) = default;
-    Variant& operator=(Variant&&) noexcept = default;
-    ~Variant() = default;
+    CopySafeVariant(const CopySafeVariant& other) : std::variant<Types...>(Copied(other)) {}
+    CopySafeVariant(CopySafeVariant&&) noexcept = default;
+    CopySafeVariant& operator=(const CopySafeVariant&) = default;
+    CopySafeVariant& operator=(CopySafeVariant&&) noexcept = default;
+    ~CopySafeVariant() = default;
 
 private:
     [[nodiscard]] static std::variant<Types...> Copied(const std::variant<Types...>& other) {
