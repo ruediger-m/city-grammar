@@ -40,6 +40,9 @@ struct ResolvedPhase {
     std::int64_t mSettlementMainBuildings = 0;
     /// The Region of the Settlement.
     Region mRegion = Region::CentreAndSouth;
+    /// Whether it is a first Phase that grows as a later one (StartsAsLaterPhase of its District
+    /// Kind); false for a Phase after the first.
+    bool mGrowsAsLater = false;
 
     friend bool operator==(const ResolvedPhase&, const ResolvedPhase&) = default;
 };
@@ -78,8 +81,9 @@ struct ResolvedPhase {
 /// index). Then the shares of its District Kinds (ResolvedPhase::mShares): 1 for the one it names,
 /// and for the first Phase 1 for the one it picked; a Phase after the first that names none takes
 /// the shares of `belongs` with that same Rank (BelongsShares), scaled to 1, and so does a first
-/// Phase that names none and picked one that grows as a later Phase (StartsAsLaterPhase). A later
-/// Phase never changes the Rank of an earlier one (ADR 0005).
+/// Phase that names none and picked one that grows as a later Phase (StartsAsLaterPhase). Such a
+/// first Phase, named or picked, has ResolvedPhase::mGrowsAsLater. A later Phase never changes the
+/// Rank of an earlier one (ADR 0005).
 ///
 /// Every mistake in the settings is an ErrorCode::OutOfRange, with a sentence and the key path of
 /// the setting, such as "phases[1].main_buildings": Main Buildings outside 20 to 10,000 in total,

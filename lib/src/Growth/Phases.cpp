@@ -314,8 +314,8 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
 
         std::vector<double> shares(file->mDistrictKinds.size(), 0.0);
         // A first Phase that grows as a later one takes the shares of a later one.
-        const bool oneKind =
-            asked.mDistrictKind.has_value() || (phase == 0 && !StartsAsLaterPhase(districtKind));
+        const bool growsAsLater = phase == 0 && StartsAsLaterPhase(districtKind);
+        const bool oneKind = asked.mDistrictKind.has_value() || (phase == 0 && !growsAsLater);
         if (oneKind) {
             shares[kind] = 1.0;
         } else {
@@ -334,7 +334,8 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
                             .mRank = rank,
                             .mMainBuildings = asked.mMainBuildings,
                             .mSettlementMainBuildings = mainBuildingsSoFar,
-                            .mRegion = settings.mRegion});
+                            .mRegion = settings.mRegion,
+                            .mGrowsAsLater = growsAsLater});
     }
     return resolved;
 }

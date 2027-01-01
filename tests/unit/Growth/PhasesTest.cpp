@@ -673,6 +673,7 @@ TEST(Phases, AFirstPhaseThatStartsAsALaterOneTakesTheSharesOfEveryDistrictKind) 
         Settings({PhaseSettings{.mEra = "Gründerzeit", .mMainBuildings = 900}});
     const Result<std::vector<ResolvedPhase>> resolved = ResolvePhases(settings, files);
     ASSERT_TRUE(resolved.has_value()) << resolved.error().mMessage;
+    EXPECT_TRUE(resolved->front().mGrowsAsLater);
     const std::vector<double> percent = CityGrammar::Detail::BelongsShares(
         *gruenderzeit,
         CityGrammar::Detail::EverywhereFacts(Rank::SmallTown, Region::CentreAndSouth, 900, 900));
@@ -688,6 +689,7 @@ TEST(Phases, AFirstPhaseThatStartsAsALaterOneTakesTheSharesOfEveryDistrictKind) 
     const Result<std::vector<ResolvedPhase>> named = ResolvePhases(settings, files);
     ASSERT_TRUE(named.has_value()) << named.error().mMessage;
     EXPECT_EQ(named->front().mShares, (std::vector<double>{0.0, 0.0, 1.0}));
+    EXPECT_TRUE(named->front().mGrowsAsLater);
 }
 
 TEST(Phases, OnlyGridsWithoutACentreStartAsALaterPhaseAWordOrAChoice) {

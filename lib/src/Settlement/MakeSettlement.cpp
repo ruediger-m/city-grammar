@@ -131,11 +131,10 @@ public:
             const Detail::Stopwatch ofPhase(Detail::Wants(mLogSink, LogLevel::Info));
             const auto index = static_cast<std::uint32_t>(p);
             // A first Phase that grows as a later one takes the steps of a later one.
-            const bool asFirst =
-                p == 0 && !Detail::StartsAsLaterPhase(
-                              files.value()[phase.mRuleFile].mDistrictKinds[phase.mDistrictKind]);
-            Result<void> made = asFirst ? FirstSteps(layout, settings, phase, files.value())
-                                        : LaterSteps(layout, settings, index, phase, files.value());
+            const bool firstSteps = p == 0 && !phase.mGrowsAsLater;
+            Result<void> made = firstSteps
+                                    ? FirstSteps(layout, settings, phase, files.value())
+                                    : LaterSteps(layout, settings, index, phase, files.value());
             if (!made.has_value()) {
                 Error error = std::move(made).error();
                 // Some mistakes in a Rule File only show when its rules are carried out, such as
