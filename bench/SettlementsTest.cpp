@@ -1,0 +1,121 @@
+#include "Settlements.hpp"
+
+#include <CityGrammar/SettlementSettings.hpp>
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <optional>
+#include <set>
+#include <string_view>
+
+namespace CityGrammar::Bench {
+namespace {
+
+// The sum of the Main Buildings of the Settlement called `name`, or none without one.
+std::optional<std::int64_t> MainBuildingsOf(std::string_view name) {
+    for (const BenchSettlement& settlement : kSettlements) {
+        if (settlement.mName == name) {
+            std::int64_t sum = 0;
+            for (const BenchPhase& phase : settlement.mPhases) {
+                sum += phase.mMainBuildings;
+            }
+            return sum;
+        }
+    }
+    return std::nullopt;
+}
+
+TEST(BenchSettlements, NameEachOnceWithLowerCaseLettersDigitsAndUnderscores) {
+    std::set<std::string_view> names;
+    for (const BenchSettlement& settlement : kSettlements) {
+        EXPECT_FALSE(settlement.mName.empty());
+        EXPECT_TRUE(names.insert(settlement.mName).second) << settlement.mName;
+        for (const char letter : settlement.mName) {
+            const bool allowed = (letter >= 'a' && letter <= 'z') ||
+                                 (letter >= '0' && letter <= '9') || letter == '_';
+            EXPECT_TRUE(allowed) << settlement.mName;
+        }
+    }
+    EXPECT_EQ(names.size(), kSettlements.size());
+}
+
+TEST(BenchSettlements, HaveAtLeastOnePhaseEach) {
+    for (const BenchSettlement& settlement : kSettlements) {
+        EXPECT_FALSE(settlement.mPhases.empty()) << settlement.mName;
+        for (const BenchPhase& phase : settlement.mPhases) {
+            EXPECT_FALSE(phase.mEra.empty()) << settlement.mName;
+            EXPECT_GE(phase.mMainBuildings, 20) << settlement.mName;
+        }
+    }
+}
+
+TEST(BenchSettlements, AddUpToTheMainBuildingsOfTheirNames) {
+    EXPECT_EQ(MainBuildingsOf("town_1030"), 1030);
+    EXPECT_EQ(MainBuildingsOf("town_5000"), 5000);
+    EXPECT_EQ(MainBuildingsOf("town_10000"), 10000);
+}
+
+TEST(BenchSettlements, MarkOnlyTheTwoOfThousandsAsLarge) {
+    std::set<std::string_view> large;
+    for (const BenchSettlement& settlement : kSettlements) {
+        if (settlement.mLarge) {
+            large.insert(settlement.mName);
+        }
+    }
+    EXPECT_EQ(large, (std::set<std::string_view>{"town_5000", "town_10000"}));
+}
+
+// So that the JSON files of runs before the towns came still compare.
+TEST(BenchSettlements, KeepTheFirstFiveAsTheyWere) {
+    struct Before {
+        std::string_view mName;
+        std::string_view mDistrictKind;
+        std::int64_t mMainBuildings;
+    };
+    constexpr std::array kBefore = {
+        Before{.mName = "green_village_20", .mDistrictKind = "green_village", .mMainBuildings = 20},
+        Before{.mName = "village_150", .mDistrictKind = "village", .mMainBuildings = 150},
+        Before{.mName = "village_350", .mDistrictKind = "village", .mMainBuildings = 350},
+        Before{.mName = "grown_town_130", .mDistrictKind = "grown_town", .mMainBuildings = 130},
+        Before{.mName = "planned_town_130", .mDistrictKind = "planned_town", .mMainBuildings = 130},
+    };
+    ASSERT_GE(kSettlements.size(), kBefore.size());
+    for (std::size_t index = 0; index < kBefore.size(); ++index) {
+        const BenchSettlement& settlement = kSettlements.at(index);
+        EXPECT_EQ(settlement.mName, kBefore.at(index).mName);
+        EXPECT_FALSE(settlement.mLarge);
+        ASSERT_EQ(settlement.mPhases.size(), 1U) << settlement.mName;
+        const BenchPhase& phase = settlement.mPhases.front();
+        EXPECT_EQ(phase.mEra, "Pre-industrial");
+        EXPECT_EQ(phase.mDistrictKind, kBefore.at(index).mDistrictKind);
+        EXPECT_EQ(phase.mMainBuildings, kBefore.at(index).mMainBuildings);
+        EXPECT_EQ(phase.mRank, std::nullopt);
+    }
+}
+
+TEST(BenchSettlements, GrowTheTownsFromTheFirstPhaseOfExample3) {
+    for (const std::string_view name : {"town_1030", "town_5000", "town_10000"}) {
+        const BenchSettlement* found = nullptr;
+        for (const BenchSettlement& settlement : kSettlements) {
+            if (settlement.mName == name) {
+                found = &settlement;
+            }
+        }
+        ASSERT_NE(found, nullptr) << name;
+        ASSERT_GE(found->mPhases.size(), 2U) << name;
+        const BenchPhase& first = found->mPhases.front();
+        EXPECT_EQ(first.mEra, "Pre-industrial");
+        EXPECT_EQ(first.mMainBuildings, 130);
+        EXPECT_EQ(first.mDistrictKind, "grown_town");
+        EXPECT_EQ(first.mRank, Rank::SmallTown);
+        for (const BenchPhase& later : found->mPhases.subspan(1)) {
+            EXPECT_EQ(later.mEra, "Gründerzeit") << name;
+            EXPECT_TRUE(later.mDistrictKind.empty()) << name;
+            EXPECT_EQ(later.mRank, std::nullopt) << name;
+        }
+    }
+}
+
+} // namespace
+} // namespace CityGrammar::Bench
