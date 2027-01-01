@@ -43,6 +43,7 @@ add_executable(
     unit/Facades/RoofSideTest.cpp
     unit/Facades/ShippedBuildings.hpp
     unit/Facades/SolidsTest.cpp
+    unit/Facades/StationTest.cpp
     unit/Facades/WholeBuildingTest.cpp
     unit/Facades/WholeBuildings.hpp
     unit/Export/GlbChecks.hpp
@@ -134,6 +135,7 @@ add_executable(
     unit/Objects/ObjectChecksTest.cpp
     unit/Objects/PartChecks.hpp
     unit/Objects/PartsOfBuildingsTest.cpp
+    unit/Objects/PlatformsTest.cpp
     unit/Objects/SettlementPartsTest.cpp
     unit/Objects/WholeDistricts.hpp
     unit/OriginValuesTest.cpp

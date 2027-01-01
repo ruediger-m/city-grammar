@@ -918,4 +918,44 @@ TEST(WholeBuilding, HasOnlyGoodTrianglesForTheBuildingsOfTheColourTests) {
     EXPECT_EQ(checked, 21);
 }
 
+// A mesh of one triangle for each of `colours`, in that order, whose first position is `mark`.
+FacadeMesh MarkedMesh(const std::vector<std::size_t>& colours, float mark) {
+    FacadeMesh mesh;
+    for (const std::size_t colour : colours) {
+        const auto first = static_cast<std::uint32_t>(mesh.mPoints.size());
+        mesh.mParts.push_back({.mColour = colour,
+                               .mFirstPoint = mesh.mPoints.size(),
+                               .mPointCount = 3,
+                               .mFirstTriangle = mesh.mTriangles.size(),
+                               .mTriangleCount = 1});
+        for (const std::array<float, 3>& position :
+             {std::array{mark, 0.0F, 0.0F}, std::array{mark + 1.0F, 0.0F, 0.0F},
+              std::array{mark, 1.0F, 0.0F}}) {
+            mesh.mPoints.push_back({.mPosition = position, .mNormal = {0.0F, 0.0F, 1.0F}});
+        }
+        mesh.mTriangles.push_back({first, first + 1, first + 2});
+    }
+    return mesh;
+}
+
+TEST(WholeBuilding, JoinsMeshesByColourAndThenInTheirOrder) {
+    const std::size_t brick = ColourIndex("brick");
+    const std::size_t slate = ColourIndex("slate");
+    ASSERT_LT(brick, slate);
+    const std::vector<FacadeMesh> meshes = {MarkedMesh({brick, slate}, 1.0F), MarkedMesh({}, 2.0F),
+                                            MarkedMesh({brick}, 3.0F)};
+    const FacadeMesh joined = CityGrammar::Detail::JoinMeshes(meshes);
+    EXPECT_EQ(FacadeChecks::FaultOf(joined), "");
+    ASSERT_EQ(joined.mParts.size(), 2U);
+    EXPECT_EQ(joined.mParts[0].mColour, brick);
+    EXPECT_EQ(joined.mParts[0].mTriangleCount, 2U);
+    EXPECT_EQ(joined.mParts[1].mColour, slate);
+    // Within a colour, the meshes in their order: the first, then the third.
+    std::vector<float> marks;
+    for (const auto& triangle : joined.mTriangles) {
+        marks.push_back(joined.mPoints[triangle[0]].mPosition[0]);
+    }
+    EXPECT_EQ(marks, (std::vector<float>{1.0F, 3.0F, 1.0F}));
+}
+
 } // namespace

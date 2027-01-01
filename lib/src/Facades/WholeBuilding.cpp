@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -294,6 +295,14 @@ FacadeMesh ColourWallsAndRoof(const Building& building, const BuildingMesh& mesh
         AddCutPiece(mesh, piece, cutM, below, above);
         chunks.push_back(std::move(below));
         chunks.push_back(std::move(above));
+    }
+    return Join(std::move(chunks));
+}
+
+FacadeMesh JoinMeshes(std::span<const FacadeMesh> meshes) {
+    std::vector<Chunk> chunks;
+    for (const FacadeMesh& mesh : meshes) {
+        AddChunks(mesh, chunks);
     }
     return Join(std::move(chunks));
 }

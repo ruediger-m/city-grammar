@@ -9,6 +9,8 @@
 
 #include <CityGrammar/Result.hpp>
 
+#include <span>
+
 // One building made whole, in its colours: its walls and roof, what stands on its walls, gables and
 // roof, its eaves and plinth, and the turret of an old town hall. Nothing calls this yet: the 3D
 // buildings will, for each building of a Layout.
@@ -36,6 +38,10 @@ namespace CityGrammar::Detail {
 /// normal. Precondition: `mesh` is MakeBuildingMesh's of `building`.
 [[nodiscard]] FacadeMesh ColourWallsAndRoof(const Building& building, const BuildingMesh& mesh,
                                             const BuildingLook& look, double groundFloorTopM);
+
+/// `meshes` as one mesh: one part for each colour, in the order of Colours(), that share no points,
+/// and within a colour the triangles of each mesh in the order of `meshes`, and in their own order.
+[[nodiscard]] FacadeMesh JoinMeshes(std::span<const FacadeMesh> meshes);
 
 /// What MakeWholeBuilding needs to know of one building beside its rules.
 struct WholeBuildingInput {
