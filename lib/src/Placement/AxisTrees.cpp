@@ -1,12 +1,15 @@
 #include "Placement/AxisTrees.hpp"
 
 #include "Basics/Assert.hpp"
+#include "Basics/Logging.hpp"
 #include "Geometry/Grid.hpp"
 #include "Growth/Directions.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Placement/PlantTrees.hpp"
 #include "Placement/TreePlanter.hpp"
+
+#include <CityGrammar/Log.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -41,9 +44,10 @@ std::vector<GridPoint> AxisTreePlaces(const Path& centreLine) {
     return places;
 }
 
-void PlantAxisTrees(Layout& layout, std::uint32_t district, std::uint64_t seed) {
+void PlantAxisTrees(Layout& layout, std::uint32_t district, std::uint64_t seed, LogSink* logSink) {
     CITY_GRAMMAR_ASSERT(district < layout.mDistricts.size(), "the District exists");
     const Rings& land = layout.mDistricts[district].mOutline;
+    const std::int64_t fromBuildingGu = MetresToGu(kAxisTreeFromBuildingM);
     std::vector<Tree> trees;
     for (std::size_t s = 0; s < layout.mStreets.size(); ++s) {
         const Street& axis = layout.mStreets[s];
@@ -58,6 +62,10 @@ void PlantAxisTrees(Layout& layout, std::uint32_t district, std::uint64_t seed) 
         }
         std::optional<Rings> streetLand = StreetLand(others);
         if (!streetLand.has_value()) {
+            Log(logSink, LogLevel::Error, LogSource::Settlement,
+                "The land of the streets could not be worked out, so the green axis {} gets no "
+                "trees in District {}.",
+                s, district);
             continue;
         }
         for (const CornerLand& corner : layout.mCornerLand) {
@@ -68,7 +76,7 @@ void PlantAxisTrees(Layout& layout, std::uint32_t district, std::uint64_t seed) 
                                   obstacles);
         const std::vector<GridPoint> places = AxisTreePlaces(axis.mCentreLine);
         for (std::size_t tree = 0; tree < places.size(); ++tree) {
-            planter.Plant(trees, tree, places[tree], land, 0, MetresToGu(1.0));
+            planter.Plant(trees, tree, places[tree], land, 0, fromBuildingGu);
         }
     }
     layout.mTrees.insert(layout.mTrees.end(), trees.begin(), trees.end());

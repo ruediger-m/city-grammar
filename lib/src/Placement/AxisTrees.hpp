@@ -3,6 +3,8 @@
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
 
+#include <CityGrammar/Log.hpp>
+
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -22,6 +24,9 @@ inline constexpr std::array<double, 4> kAxisTreeRowsM = {-15.0, -7.0, 7.0, 15.0}
 inline constexpr double kAxisTreeFirstM = 8.0;
 inline constexpr double kAxisTreeStepM = 10.0;
 
+/// How far a tree of a green axis keeps from every Footprint, in metres.
+inline constexpr double kAxisTreeFromBuildingM = 1.0;
+
 /// The places where the trees of a green axis with the centre line `centreLine` are tried: at
 /// kAxisTreeFirstM along it, and every kAxisTreeStepM on, measured along the centre line, for each
 /// of kAxisTreeRowsM to the side of the segment that holds that distance, the points of a segment
@@ -34,11 +39,11 @@ inline constexpr double kAxisTreeStepM = 10.0;
 /// `district`, with every random value from `seed`, and adds them at the end of Layout::mTrees
 /// (ADR 0005), street by street, in the order of AxisTreePlaces. A tree stands at a place of
 /// AxisTreePlaces only where it lies inside the District, on none of its edges, and not on the land
-/// of any other street or on the Corner land, nor on their edges, nor within a metre of a
-/// Footprint, nor near the water (TreeObstacles), all decided exactly. Its crown radius and its
-/// model are drawn as for every tree (TreePlanter::Plant). When Clipper2 fails to work out the land
-/// of the other streets, which on the grid is our bug, the axis gets no tree. Precondition:
-/// `district` indexes a District of `layout`.
-void PlantAxisTrees(Layout& layout, std::uint32_t district, std::uint64_t seed);
+/// of any other street or on the Corner land, nor on their edges, nor within
+/// kAxisTreeFromBuildingM of a Footprint, nor near the water (TreeObstacles), all decided exactly.
+/// Its crown radius and its model are drawn as for every tree (TreePlanter::Plant). When Clipper2
+/// fails to work out the land of the other streets, which on the grid is our bug, the axis gets no
+/// tree, and `logSink` gets an error. Precondition: `district` indexes a District of `layout`.
+void PlantAxisTrees(Layout& layout, std::uint32_t district, std::uint64_t seed, LogSink* logSink);
 
 } // namespace CityGrammar::Detail

@@ -905,7 +905,6 @@ private:
             const LotFrame frame = FrameOfEdge(outline, LongestEdge(outline));
             FactValues facts = FactsOf(piece);
             facts.Set("side.number", 0.0);
-
             mFramedLands.push_back(FramedLand{.mFrame = frame,
                                               .mLand = std::move(areaLand),
                                               .mFacts = std::move(facts),

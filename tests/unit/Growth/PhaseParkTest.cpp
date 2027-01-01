@@ -1,10 +1,20 @@
 #include "Growth/PhasePark.hpp"
 
+#include "Geometry/Grid.hpp"
+#include "Geometry/Polygon.hpp"
 #include "Growth/FillLand.hpp"
 #include "Growth/ParkAndAxis.hpp"
+#include "Growth/Phases.hpp"
+#include "Growth/StreetsValues.hpp"
 #include "Layout/Layout.hpp"
+#include "Rules/Evaluation.hpp"
+#include "Rules/RuleFile.hpp"
 #include "unit/Growth/NewLands.hpp"
 #include "unit/Growth/StreetPieces.hpp"
+#include "unit/Layout/ExampleLayout.hpp"
+#include "unit/Rules/RuleFileChecks.hpp"
+
+#include <CityGrammar/SettlementSettings.hpp>
 
 #include <gtest/gtest.h>
 
@@ -14,22 +24,37 @@
 #include <cstdint>
 #include <cstdio>
 #include <optional>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 // The park of a Contemporary Phase chosen among the pieces of its land (#369): random lands of
 // NewLands shared out for `apartments`, filled with the park and without it.
 
+using CityGrammar::Rank;
+using CityGrammar::Region;
 using CityGrammar::Detail::BeyondEdge;
 using CityGrammar::Detail::ChoosePark;
+using CityGrammar::Detail::District;
+using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::FilledLand;
 using CityGrammar::Detail::FilledPiece;
 using CityGrammar::Detail::LandKey;
 using CityGrammar::Detail::LandKind;
+using CityGrammar::Detail::MetresToGu;
+using CityGrammar::Detail::ParkBlockOf;
 using CityGrammar::Detail::ParkKind;
 using CityGrammar::Detail::ParkSideLand;
+using CityGrammar::Detail::ParkWidthOf;
 using CityGrammar::Detail::PhasePark;
+using CityGrammar::Detail::Rings;
+using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::SharedLand;
+using CityGrammar::Detail::SignedSquareMetres;
 using CityGrammar::Detail::Street;
+using CityGrammar::Detail::ValueReader;
+using ExampleLayout::AtM;
+using ExampleLayout::RectangleM;
 
 namespace {
 
@@ -158,6 +183,74 @@ TEST(PhasePark, LiesOnTheBorderWhereItCanButInAFirstPhaseNever) {
     std::printf("%zu parks on the border, %zu in a first Phase\n", onBorder, firstParks);
     EXPECT_GT(onBorder, 0U);
     EXPECT_GT(firstParks, 0U);
+}
+
+// The width of the park of District Kind `name` of the Contemporary Rule File that ships, in a
+// Phase of `mainBuildings`.
+std::optional<double> ShippedParkWidth(std::string_view name, double mainBuildings) {
+    const std::optional<RuleFile> file = RuleFileChecks::ReadBuiltInOfEra("Contemporary");
+    EXPECT_TRUE(file.has_value());
+    if (!file.has_value()) {
+        return std::nullopt;
+    }
+    const DistrictKind* kind = CityGrammar::Detail::DistrictKindNamed(*file, name);
+    EXPECT_NE(kind, nullptr) << name;
+    if (kind == nullptr) {
+        return std::nullopt;
+    }
+    ValueReader reader(
+        *file, CityGrammar::Detail::DistrictKindIndex(*file, *kind), 1,
+        CityGrammar::Detail::EverywhereFacts(Rank::SmallTown, Region::North, mainBuildings, 530.0),
+        {});
+    return ParkWidthOf(*kind, reader);
+}
+
+TEST(ParkWidthOf, IsTheWidthOfTheParkLineWhenItsWhenHolds) {
+    EXPECT_EQ(ShippedParkWidth("apartments", 100.0), std::optional<double>(40.0));
+    EXPECT_EQ(ShippedParkWidth("inner_city", 100.0), std::optional<double>(40.0));
+    EXPECT_EQ(ShippedParkWidth("apartments", 99.0), std::nullopt);
+    // The village edge has no park of that kind.
+    EXPECT_EQ(ShippedParkWidth("village_edge", 100.0), std::nullopt);
+}
+
+// A District from 0 to 200 m east and 0 to 200 m north, with a street along north 40 m, 12 m
+// wide: the park's area from ParkAndAxis, south of it, is a Block of its own.
+TEST(ParkBlockOf, IsThePieceOfItsDistrictThatSharesMostLandWithTheArea) {
+    const std::vector<District> districts = {{.mOutline = {RectangleM(0, 0, 200, 200)}},
+                                             {.mOutline = {RectangleM(200, 0, 400, 200)}}};
+    const std::vector<Street> streets = {
+        {.mCentreLine = {AtM(-50, 40), AtM(450, 40)}, .mHalfWidthGu = MetresToGu(6.0)}};
+    const Rings area = {RectangleM(0, 0, 200, 34)};
+    const auto park = ParkBlockOf(area, streets, districts, {});
+    ASSERT_TRUE(park.has_value());
+    ASSERT_TRUE(park->has_value());
+    EXPECT_EQ((*park)->first, 0U);
+    EXPECT_EQ(SignedSquareMetres((*park)->second), 200.0 * 34.0);
+    // The Blocks of the green of its District are no part of it.
+    const std::vector<std::pair<std::size_t, Rings>> green = {{0, {RectangleM(0, 0, 50, 34)}},
+                                                              {1, {RectangleM(200, 0, 400, 34)}}};
+    const auto withGreen = ParkBlockOf(area, streets, districts, green);
+    ASSERT_TRUE(withGreen.has_value());
+    ASSERT_TRUE(withGreen->has_value());
+    EXPECT_EQ((*withGreen)->first, 0U);
+    EXPECT_EQ(SignedSquareMetres((*withGreen)->second), 150.0 * 34.0);
+    // Most of an area that lies across two Districts goes to the second.
+    const Rings across = {RectangleM(150, 0, 400, 34)};
+    const auto second = ParkBlockOf(across, streets, districts, {});
+    ASSERT_TRUE(second.has_value());
+    ASSERT_TRUE(second->has_value());
+    EXPECT_EQ((*second)->first, 1U);
+    EXPECT_EQ(SignedSquareMetres((*second)->second), 200.0 * 34.0);
+}
+
+TEST(ParkBlockOf, IsNoneWithoutAnAreaOrWhereItSharesNoLandWithADistrict) {
+    const std::vector<District> districts = {{.mOutline = {RectangleM(0, 0, 200, 200)}}};
+    const auto empty = ParkBlockOf({}, {}, districts, {});
+    ASSERT_TRUE(empty.has_value());
+    EXPECT_FALSE(empty->has_value());
+    const auto outside = ParkBlockOf({RectangleM(300, 0, 400, 40)}, {}, districts, {});
+    ASSERT_TRUE(outside.has_value());
+    EXPECT_FALSE(outside->has_value());
 }
 
 } // namespace

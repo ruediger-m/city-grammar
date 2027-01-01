@@ -65,7 +65,7 @@ TEST(PlantAxisTrees, PlantsNoTreeOnAnotherStreetOrOutsideTheDistrict) {
                                .mIsGreenAxis = true});
     layout.mStreets.push_back(
         {.mCentreLine = {AtM(50, -60), AtM(50, 60)}, .mHalfWidthGu = MetresToGu(6.0)});
-    PlantAxisTrees(layout, 0, 7);
+    PlantAxisTrees(layout, 0, 7, nullptr);
     const std::vector<GridPoint> places = AxisTreePlaces(layout.mStreets[0].mCentreLine);
     const std::optional<Rings> crossing =
         CityGrammar::Detail::StreetLand(std::vector<Street>{layout.mStreets[1]});
@@ -91,7 +91,7 @@ TEST(PlantAxisTrees, PlantsNoTreeOnAnotherStreetOrOutsideTheDistrict) {
     Layout withoutAxis = layout;
     withoutAxis.mTrees.clear();
     withoutAxis.mStreets[0].mIsGreenAxis = false;
-    PlantAxisTrees(withoutAxis, 0, 7);
+    PlantAxisTrees(withoutAxis, 0, 7, nullptr);
     EXPECT_TRUE(withoutAxis.mTrees.empty());
 }
 

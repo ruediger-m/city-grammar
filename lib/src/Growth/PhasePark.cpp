@@ -14,12 +14,38 @@
 
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <utility>
 #include <vector>
 
 namespace CityGrammar::Detail {
+
+namespace {
+
+// Of `candidates`, the index of the one whose land in common with the park, as `common` works it
+// out, is largest, the first of those as large, or none when none has land in common with it.
+// std::nullopt as the outer value when Clipper2 failed, which on the grid is our bug.
+template <class Candidates, class Common>
+std::optional<std::optional<std::size_t>> SharingMost(const Candidates& candidates, Common common) {
+    std::optional<std::size_t> best;
+    double bestSquareM = 0.0;
+    for (std::size_t i = 0; i < std::size(candidates); ++i) {
+        const std::optional<Rings> shared = common(candidates[i]);
+        if (!shared.has_value()) {
+            return std::nullopt;
+        }
+        const double squareM = SignedSquareMetres(*shared);
+        if (squareM > bestSquareM) {
+            best = i;
+            bestSquareM = squareM;
+        }
+    }
+    return best;
+}
+
+} // namespace
 
 std::optional<double> ParkWidthOf(const DistrictKind& kind, ValueReader& reader) {
     for (const AmenityDefinition& line : kind.mAmenities) {
@@ -105,20 +131,14 @@ ParkBlockOf(const Rings& area, std::span<const Street> streets, std::span<const 
     if (area.empty()) {
         return Found{};
     }
-    std::optional<std::size_t> district;
-    double districtSquareM = 0.0;
-    for (std::size_t d = 0; d < districts.size(); ++d) {
-        const std::optional<Rings> common =
-            Boolean(BooleanOperation::Intersection, area, districts[d].mOutline);
-        if (!common.has_value()) {
-            return std::nullopt;
-        }
-        const double squareM = SignedSquareMetres(*common);
-        if (squareM > districtSquareM) {
-            district = d;
-            districtSquareM = squareM;
-        }
+    const std::optional<std::optional<std::size_t>> mostDistrict =
+        SharingMost(districts, [&area](const District& of) {
+            return Boolean(BooleanOperation::Intersection, area, of.mOutline);
+        });
+    if (!mostDistrict.has_value()) {
+        return std::nullopt;
     }
+    const std::optional<std::size_t>& district = *mostDistrict;
     if (!district.has_value()) {
         return Found{};
     }
@@ -137,20 +157,14 @@ ParkBlockOf(const Rings& area, std::span<const Street> streets, std::span<const 
     if (!pieces.has_value()) {
         return std::nullopt;
     }
-    std::optional<std::size_t> best;
-    double bestSquareM = 0.0;
-    for (std::size_t i = 0; i < pieces->size(); ++i) {
-        const std::optional<Rings> common =
-            Boolean(BooleanOperation::Intersection, (*pieces)[i], area);
-        if (!common.has_value()) {
-            return std::nullopt;
-        }
-        const double squareM = SignedSquareMetres(*common);
-        if (squareM > bestSquareM) {
-            best = i;
-            bestSquareM = squareM;
-        }
+    const std::optional<std::optional<std::size_t>> mostPiece =
+        SharingMost(*pieces, [&area](const Rings& piece) {
+            return Boolean(BooleanOperation::Intersection, piece, area);
+        });
+    if (!mostPiece.has_value()) {
+        return std::nullopt;
     }
+    const std::optional<std::size_t>& best = *mostPiece;
     if (!best.has_value()) {
         return Found{};
     }
