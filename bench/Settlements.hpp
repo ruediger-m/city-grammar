@@ -37,41 +37,46 @@ struct BenchSettlement {
     bool mLarge = false;
 };
 
+/// The Eras of the Phases here, as their built-in Rule Files spell them.
+inline constexpr std::string_view kPreIndustrial = "Pre-industrial";
+inline constexpr std::string_view kGruenderzeit = "Gründerzeit";
+
 /// The Phases of the Settlements of kSettlements, one array each, since a span needs something to
 /// point to.
 namespace Phases {
 
 inline constexpr std::array kGreenVillage20 = {
-    BenchPhase{.mEra = "Pre-industrial", .mMainBuildings = 20, .mDistrictKind = "green_village"}};
+    BenchPhase{.mEra = kPreIndustrial, .mMainBuildings = 20, .mDistrictKind = "green_village"}};
 inline constexpr std::array kVillage150 = {
-    BenchPhase{.mEra = "Pre-industrial", .mMainBuildings = 150, .mDistrictKind = "village"}};
+    BenchPhase{.mEra = kPreIndustrial, .mMainBuildings = 150, .mDistrictKind = "village"}};
 inline constexpr std::array kVillage350 = {
-    BenchPhase{.mEra = "Pre-industrial", .mMainBuildings = 350, .mDistrictKind = "village"}};
+    BenchPhase{.mEra = kPreIndustrial, .mMainBuildings = 350, .mDistrictKind = "village"}};
 inline constexpr std::array kGrownTown130 = {
-    BenchPhase{.mEra = "Pre-industrial", .mMainBuildings = 130, .mDistrictKind = "grown_town"}};
+    BenchPhase{.mEra = kPreIndustrial, .mMainBuildings = 130, .mDistrictKind = "grown_town"}};
 inline constexpr std::array kPlannedTown130 = {
-    BenchPhase{.mEra = "Pre-industrial", .mMainBuildings = 130, .mDistrictKind = "planned_town"}};
+    BenchPhase{.mEra = kPreIndustrial, .mMainBuildings = 130, .mDistrictKind = "planned_town"}};
 
 /// The first Phase of example 3, tests/examples/example-3.toml, which the towns grow from.
-inline constexpr BenchPhase kExample3FirstPhase = {.mEra = "Pre-industrial",
+inline constexpr BenchPhase kExample3FirstPhase = {.mEra = kPreIndustrial,
                                                    .mMainBuildings = 130,
                                                    .mDistrictKind = "grown_town",
                                                    .mRank = Rank::SmallTown};
 
+/// A Phase of the Gründerzeit of `mainBuildings`, of the District Kind that the library picks.
+[[nodiscard]] constexpr BenchPhase Gruenderzeit(std::int64_t mainBuildings) {
+    return BenchPhase{.mEra = kGruenderzeit, .mMainBuildings = mainBuildings};
+}
+
 /// Example 3: its two Phases.
-inline constexpr std::array kTown1030 = {kExample3FirstPhase,
-                                         BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 900}};
-// This one stands in for example 6, which needs the Contemporary Era, that the library doesn't
-// have yet: the same size, grown by the Gründerzeit alone.
-inline constexpr std::array kTown5000 = {kExample3FirstPhase,
-                                         BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 870},
-                                         BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 1500},
-                                         BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 2500}};
-inline constexpr std::array kTown10000 = {
-    kExample3FirstPhase, BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 870},
-    BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 1500},
-    BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 2500},
-    BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 5000}};
+inline constexpr std::array kTown1030 = {kExample3FirstPhase, Gruenderzeit(900)};
+/// This one stands in for example 6, which needs the Contemporary Era, that the library doesn't
+/// have yet: the same size, grown by the Gründerzeit alone.
+inline constexpr std::array kTown5000 = {kExample3FirstPhase, Gruenderzeit(870), Gruenderzeit(1500),
+                                         Gruenderzeit(2500)};
+/// The Phases of kTown5000, then 5,000 more Main Buildings.
+inline constexpr std::array kTown10000 = {kExample3FirstPhase, Gruenderzeit(870),
+                                          Gruenderzeit(1500), Gruenderzeit(2500),
+                                          Gruenderzeit(5000)};
 
 } // namespace Phases
 
