@@ -96,6 +96,13 @@ std::string_view TechniqueAmong(const DistrictKind& kind,
     return {};
 }
 
+// An old town centre is known by its market square, never by its name.
+bool HasMarketSquare(const DistrictKind& kind) {
+    return std::ranges::any_of(kind.mAmenities, [](const AmenityDefinition& amenity) {
+        return amenity.mKind == AmenityKind::MarketSquare;
+    });
+}
+
 // The technique of the streets of `kind` that lays out grids, as FirstPhaseTechnique gives one that
 // keeps it to the first Phase.
 std::string_view GridTechnique(const DistrictKind& kind) {
@@ -110,6 +117,26 @@ std::string_view FirstPhaseTechnique(const DistrictKind& kind) {
 
 bool StartsAsLaterPhase(const DistrictKind& kind) {
     return CasesOf(kind.mStreets, "centre") == nullptr && !GridTechnique(kind).empty();
+}
+
+// The limits apply to the District Kind once it is picked (simplest reading). One that later
+// Phases can build too only has the lower limit that they have. Without it, a first Phase below 0
+// would let a later one ask for more than the whole Settlement may have. That a village's `form`
+// can never be `crossing` means: `streets.centre` is a word other than `crossing`, or names a
+// choice none of whose results is `crossing` (simplest reading).
+MainBuildingsRange FirstPhaseMainBuildings(const DistrictKind& kind) {
+    if (FirstPhaseTechnique(kind).empty()) {
+        return {.mFewest = kFewestMainBuildings, .mMost = kMostMainBuildings};
+    }
+    if (HasMarketSquare(kind)) {
+        return {.mFewest = kFewestMainBuildingsOfOldTownCentre,
+                .mMost = kMostMainBuildingsOfOldTownCentre};
+    }
+    if (!CanBeWord(CasesOf(kind.mStreets, "centre"), kind, "crossing")) {
+        return {.mFewest = kFewestMainBuildings,
+                .mMost = kMostMainBuildingsOfVillageWithoutCrossing};
+    }
+    return {.mFewest = kFewestMainBuildings, .mMost = kMostMainBuildingsOfVillage};
 }
 
 namespace {
@@ -128,62 +155,39 @@ Result<void> CheckOneWayToGrow(const DistrictKind& kind) {
                    PhaseKey(0, "district_kind"));
 }
 
-// An old town centre is known by its market square, never by its name.
-bool HasMarketSquare(const DistrictKind& kind) {
-    return std::ranges::any_of(kind.mAmenities, [](const AmenityDefinition& amenity) {
-        return amenity.mKind == AmenityKind::MarketSquare;
-    });
-}
-
-// Whether the Main Buildings of the first Phase fit its District Kind. The limits apply to the
-// District Kind once it is picked (simplest reading). One that later Phases can build too only has
-// the lower limit that they have. Without it, a first Phase below 0 would let a later one ask for
-// more than the whole Settlement may have. That a village's `form` can never be `crossing` means:
-// `streets.centre` is a word other than `crossing`, or names a choice none of whose results is
-// `crossing` (simplest reading).
+// Whether the Main Buildings of the first Phase fit its District Kind (FirstPhaseMainBuildings).
 Result<void> CheckFirstPhaseSize(const DistrictKind& kind, std::int64_t mainBuildings) {
     const std::string key = PhaseKey(0, "main_buildings");
+    const MainBuildingsRange range = FirstPhaseMainBuildings(kind);
     if (FirstPhaseTechnique(kind).empty()) {
-        if (mainBuildings < kFewestMainBuildings) {
+        if (mainBuildings < range.mFewest) {
             return Mistake(std::format("The first Phase asks for {} Main Buildings, but every "
                                        "Phase asks for at least {}.",
-                                       mainBuildings, kFewestMainBuildings),
+                                       mainBuildings, range.mFewest),
                            key);
         }
+        return {};
+    }
+    if (mainBuildings >= range.mFewest && mainBuildings <= range.mMost) {
         return {};
     }
     if (HasMarketSquare(kind)) {
-        if (mainBuildings < kFewestMainBuildingsOfOldTownCentre ||
-            mainBuildings > kMostMainBuildingsOfOldTownCentre) {
-            return Mistake(std::format("The first Phase asks for {} Main Buildings, but the old "
-                                       "town centre {} has {} to {}.",
-                                       mainBuildings, kind.mName,
-                                       kFewestMainBuildingsOfOldTownCentre,
-                                       kMostMainBuildingsOfOldTownCentre),
-                           key);
-        }
-        return {};
-    }
-    if (!CanBeWord(CasesOf(kind.mStreets, "centre"), kind, "crossing")) {
-        if (mainBuildings < kFewestMainBuildings ||
-            mainBuildings > kMostMainBuildingsOfVillageWithoutCrossing) {
-            return Mistake(std::format("The first Phase asks for {} Main Buildings, but the "
-                                       "village {}, whose Centre is never a crossing, has {} to "
-                                       "{}.",
-                                       mainBuildings, kind.mName, kFewestMainBuildings,
-                                       kMostMainBuildingsOfVillageWithoutCrossing),
-                           key);
-        }
-        return {};
-    }
-    if (mainBuildings < kFewestMainBuildings || mainBuildings > kMostMainBuildingsOfVillage) {
-        return Mistake(std::format("The first Phase asks for {} Main Buildings, but the village {} "
-                                   "has {} to {}.",
-                                   mainBuildings, kind.mName, kFewestMainBuildings,
-                                   kMostMainBuildingsOfVillage),
+        return Mistake(std::format("The first Phase asks for {} Main Buildings, but the old "
+                                   "town centre {} has {} to {}.",
+                                   mainBuildings, kind.mName, range.mFewest, range.mMost),
                        key);
     }
-    return {};
+    if (!CanBeWord(CasesOf(kind.mStreets, "centre"), kind, "crossing")) {
+        return Mistake(std::format("The first Phase asks for {} Main Buildings, but the "
+                                   "village {}, whose Centre is never a crossing, has {} to "
+                                   "{}.",
+                                   mainBuildings, kind.mName, range.mFewest, range.mMost),
+                       key);
+    }
+    return Mistake(std::format("The first Phase asks for {} Main Buildings, but the village {} "
+                               "has {} to {}.",
+                               mainBuildings, kind.mName, range.mFewest, range.mMost),
+                   key);
 }
 
 // The District Kind of `file` that the Phase at `phase` builds, picked by the shares of

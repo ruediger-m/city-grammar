@@ -1,0 +1,27 @@
+format = 1
+era = "1950s"
+
+# A made-up Era with one District Kind, for trying a Rule File out (TryRuleFile): rows of houses in
+# a grid of streets, with green between them. It can start a Settlement round a square at the
+# Centre, and grow as a later Phase.
+[housing]
+belongs = [ { when = "phase.main_buildings > 0", share = 100 } ]
+main_buildings_per_100_m = 5.5
+
+[housing.streets]
+technique = "grids_between_main_streets"
+main_street = 18
+side_street = 10
+wide_street = 14
+block_length = 110
+block_depth = 64
+
+[housing.lots]
+technique = "strips"
+width = 14
+depth = 32
+leftover = "green"
+
+[housing.placement]
+storeys = 3
+Lot = "back { 6: Green | 10: Front | rest: Green }"

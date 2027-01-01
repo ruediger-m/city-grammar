@@ -9,6 +9,7 @@
 #include "Rules/RuleFile.hpp"
 #include "Rules/Sliders.hpp"
 #include "Settlement/SettlementAccess.hpp"
+#include "Settlement/TrialSettings.hpp"
 #include "fakes/RecordingLogSink.hpp"
 #include "unit/Layout/StoreysTable.hpp"
 
@@ -262,13 +263,7 @@ private:
 /// `asked`, as a share of `asked`: 30 % under 100, 25 % from 100 to 499 and 10 % from 500 on. The
 /// same limit holds for a whole Settlement of 500 or more.
 [[nodiscard]] inline double AllowedStray(std::int64_t asked) {
-    if (asked < 100) {
-        return 0.30;
-    }
-    if (asked < 500) {
-        return 0.25;
-    }
-    return 0.10;
+    return CityGrammar::Detail::AllowedMainBuildingsStray(asked);
 }
 
 /// The share by which `made` Main Buildings stray from `asked`, which is more than 0: negative when

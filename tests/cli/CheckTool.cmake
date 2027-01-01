@@ -10,8 +10,8 @@
 # generate-no-private-names, generate-save-open, generate-open-mistakes, generate-save-no-folder,
 # generate-lines-not-yet, generate-river, generate-bad-lines, generate-preset,
 # generate-preset-mistakes and generate-preset-save-open; presets, of the command presets; those of
-# the command rules: rules and rules-unknown; those of the command check: check-accepts and
-# check-mistakes; check-export-rejects, for the program that checks the exports; and umlaut-paths.
+# the command rules: rules and rules-unknown; those of the command check: check-accepts,
+# check-mistakes, check-trial, check-hints and check-fails; check-export-rejects, for the program that checks the exports; and umlaut-paths.
 # WORK_DIR is a folder for the files the cases write; each case empties its own folder in it first.
 # CHECK_EXPORT is the program city-grammar-check-export, which checks a GLB file and the XML of a
 # Map. RULES is the folder of the Rule Files that ship, TEST_RULES that of the tests' own. CTest
@@ -103,18 +103,33 @@ function(replace_first text from to outVar lineVar)
     set(${lineVar} ${line} PARENT_SCOPE)
 endfunction()
 
-# Fails unless the tool exited with 0, printed nothing to stderr, and printed one line that says
-# that a Settlement can be made with the Rule File.
+# Fails unless the tool printed nothing to stderr; printed first one line that says that a
+# Settlement can be made with the Rule File, then a line for each of the six Settlements it tries it
+# out on, and at the end how many of them passed; and exited with 0 when all six passed and with 1
+# when one didn't.
 function(expect_checked)
-    if(NOT exitCode STREQUAL "0")
-        fail("check exits with 0 for a Rule File without a mistake.")
-    endif()
     if(NOT err STREQUAL "")
         fail("check prints nothing to stderr for a Rule File without a mistake.")
     endif()
     set(line "A Settlement can be made with it: the Era [^\n]+, with the District Kinds? [^\n]+")
-    if(NOT out MATCHES "^${line}\\.\n$")
-        fail("check prints one line with the Era and its District Kinds.")
+    if(NOT out MATCHES "^${line}\\.\n")
+        fail("check prints first one line with the Era and its District Kinds.")
+    endif()
+    string(REGEX MATCHALL "\nSettlement [1-6] of 6, [^\n]+: --seed [1-6] --phase " settlements
+                          "${out}"
+    )
+    list(LENGTH settlements count)
+    if(NOT count EQUAL 6)
+        fail("check prints a line with the options of generate for each of six Settlements.")
+    endif()
+    if(NOT out MATCHES "\n([0-6]) of the 6 Settlements passed\\.\n$")
+        fail("check ends with how many of the six Settlements passed.")
+    endif()
+    if(CMAKE_MATCH_1 EQUAL 6 AND NOT exitCode STREQUAL "0")
+        fail("check exits with 0 when all six Settlements pass.")
+    endif()
+    if(NOT CMAKE_MATCH_1 EQUAL 6 AND NOT exitCode STREQUAL "1")
+        fail("check exits with 1 when a Settlement fails.")
     endif()
 endfunction()
 
@@ -790,6 +805,73 @@ elseif(CASE STREQUAL "check-accepts")
     expect_in("${out}" "the Era Pre-industrial, with the District Kinds village, grown_town"
               "check names the Era and the District Kinds."
     )
+    if(NOT exitCode STREQUAL "0")
+        fail("All six Settlements of the Pre-industrial Rule File pass.")
+    endif()
+elseif(CASE STREQUAL "check-trial")
+    set(rules "${TEST_RULES}/fifties_grid.toml")
+    run_tool(check "${rules}")
+    expect_checked()
+    if(NOT exitCode STREQUAL "0")
+        fail("All six Settlements of the made-up Era of the 1950s pass.")
+    endif()
+    # The second Settlement grows after a grown_town: generate makes it again from the options that
+    # check prints, with the same Main Buildings in each Phase.
+    set(options "--seed ([0-9]+) --phase ([^ ]+) --phase ([^ ]+) --rules [^\n]+")
+    set(made "  Main Buildings made: ([0-9]+) of 130 and ([0-9]+) of 300\n  passed\n")
+    if(NOT out MATCHES "\nSettlement 2 of 6, housing: ${options}\n${made}")
+        fail("check prints the options of the second Settlement and its Main Buildings.")
+    endif()
+    set(seed "${CMAKE_MATCH_1}")
+    set(first "${CMAKE_MATCH_2}")
+    set(second "${CMAKE_MATCH_3}")
+    set(firstMade "${CMAKE_MATCH_4}")
+    set(secondMade "${CMAKE_MATCH_5}")
+    run_tool(generate --seed ${seed} --phase ${first} --phase ${second} --rules "${rules}")
+    if(NOT exitCode STREQUAL "0"
+       OR NOT out MATCHES " +1 +Pre-industrial +grown_town +small_town +130 +${firstMade} *\n"
+       OR NOT out MATCHES " +2 +1950s +housing +small_town +300 +${secondMade} *\n$"
+    )
+        fail("generate makes the Settlement of the options that check prints.")
+    endif()
+elseif(CASE STREQUAL "check-hints")
+    # Far too few Main Buildings for the Main Buildings asked for give hints, and no mistake.
+    file(READ "${TEST_RULES}/fifties_grid.toml" grid)
+    replace_first("${grid}" "main_buildings_per_100_m = 5.5" "main_buildings_per_100_m = 12"
+                  text ignored
+    )
+    write_text("${caseDir}/few.toml" "${text}")
+    run_tool(check "${caseDir}/few.toml")
+    expect_checked()
+    if(NOT exitCode STREQUAL "0")
+        fail("Hints alone exit with 0.")
+    endif()
+    expect_in("${out}" "\nHint for Settlement 1: Phase 1 made "
+              "check gives a hint when the Main Buildings are far off."
+    )
+elseif(CASE STREQUAL "check-fails")
+    file(READ "${TEST_RULES}/fifties_grid.toml" grid)
+    # A width of 0 at the Rank village, which only making a Settlement finds.
+    replace_first("${grid}" "width = 14"
+                  "width = [ { when = \"rank is village\", do = \"0 * phase.main_buildings\" }, { do = 14 } ]"
+                  text ignored
+    )
+    write_text("${caseDir}/zero.toml" "${text}")
+    run_tool(check "${caseDir}/zero.toml")
+    expect_checked()
+    expect_in("${out}" "\n  not made: The width of the lots of the District Kind housing"
+              "check says why a Settlement can't be made."
+    )
+    # Blocks that stay larger than 5 ha, which a check refuses.
+    replace_first("${grid}" "block_length = 110" "block_length = 400" text ignored)
+    replace_first("${text}" "block_depth = 64" "block_depth = 200" text ignored)
+    replace_first("${text}" "main_buildings_per_100_m = 5.5" "main_buildings_per_100_m = 2.9"
+                  text ignored
+    )
+    write_text("${caseDir}/large.toml" "${text}")
+    run_tool(check "${caseDir}/large.toml")
+    expect_checked()
+    expect_in("${out}" " is larger than 50000 m²." "check says what a check found.")
 elseif(CASE STREQUAL "check-mistakes")
     file(READ "${TEST_RULES}/fifties.toml" fifties)
     # A mistake in the language, at the word.
@@ -848,7 +930,7 @@ elseif(CASE STREQUAL "umlaut-paths")
     if(NOT out STREQUAL table)
         fail("--open reads from a path with an umlaut: ${saved}")
     endif()
-    file(COPY_FILE "${TEST_RULES}/fifties.toml" "${folder}/Ära.toml")
+    file(COPY_FILE "${TEST_RULES}/fifties_grid.toml" "${folder}/Ära.toml")
     run_tool(check "${folder}/Ära.toml")
     expect_checked()
 elseif(CASE STREQUAL "presets")

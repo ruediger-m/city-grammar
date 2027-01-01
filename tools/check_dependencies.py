@@ -63,6 +63,7 @@ PUBLIC_HEADERS = {
     "Presets.hpp": "SettlementFile",
     "Progress.hpp": "Basics",
     "Result.hpp": "Basics",
+    "RuleFileTrial.hpp": "Settlement",
     "RuleFiles.hpp": "Basics",
     "Settlement.hpp": "Settlement",
     "SettlementFile.hpp": "SettlementFile",
