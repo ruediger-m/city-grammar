@@ -221,9 +221,13 @@ struct StreetSides {
 /// - Without `width`, a whole Block. With `width`, a piece `width` wide at one end of the Block,
 ///   along its longest edge, right across it, the end picked by AmenityRoll::End and the other
 ///   tried when the first doesn't work, such as when it leaves the rest a side shorter than
-///   kLeastSideBesideCutM beside the cut. The rest keeps the Block's index, and the piece is a new
-///   Block at the end of Layout::mBlocks. A Block shorter than `width` and kCutLongerByM is
-///   taken whole, and only when it is smaller than `width` times kWholeShortBlockDepthM.
+///   kLeastSideBesideCutM beside the cut. When the Lot of a court, at a corner on a Main Street,
+///   doesn't fit in the piece, it is cut once more at that end, as much wider as the corner there
+///   takes off an edge from the cut that the Lot may stand at, where it is cut off or slanted: how
+///   far short of `width` the Block reaches along that edge within `length` behind it, the least of
+///   such edges. The rest keeps the Block's index, and the piece is a new Block at the end of
+///   Layout::mBlocks. A Block shorter than `width` and kCutLongerByM is taken whole, and only when
+///   it is smaller than `width` times kWholeShortBlockDepthM.
 /// - A church with `where = "square"` stands on the first square of the Phase above
 ///   kChurchSquareLeastSquareM without one, as a Lot of the Amenity church with all of the Block,
 ///   which keeps the Amenity square. Without one, it takes the smallest Block from

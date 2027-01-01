@@ -1,5 +1,6 @@
 #include "Placement/PhaseAmenities.hpp"
 
+#include "Blocks/BlockCorners.hpp"
 #include "Blocks/Blocks.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
@@ -24,6 +25,7 @@
 #include <cstdint>
 #include <format>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -44,6 +46,7 @@ using CityGrammar::Detail::ChancePoints;
 using CityGrammar::Detail::DueAmenities;
 using CityGrammar::Detail::DueAmenity;
 using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::Lot;
 using CityGrammar::Detail::MissingAmenities;
@@ -612,6 +615,57 @@ TEST(PhaseAmenities, CutsNoPieceThatLeavesTheRestAStubOfASide) {
         }
         EXPECT_EQ(west > 0, westWorks);
     }
+}
+
+TEST(PhaseAmenities, CutsThePieceForACourtWideEnoughForItsLotBesideACutOffCorner) {
+    // Block A, 140 by 84 m on a Main Street at its south side, has its right-angled corners cut
+    // off kCutCornerM along the line that halves them. A piece 40 m wide at either end has only
+    // about 35.8 m of the Main Street, so before #383 the court's Lot of 40 by 35 m never fit
+    // there, and no seed had a court. The slanted corners of the Blocks that Growth makes took the
+    // Lot's land the same way. Now the piece is as much wider as the corner takes, and the Lot has
+    // its full size at the Main Street.
+    constexpr double kWidthM = 40.0;
+    constexpr double kLengthM = 35.0;
+    const double legM = CityGrammar::Detail::kCutCornerM * std::sqrt(2.0);
+    const std::vector<RuleFile> files = Files(std::format(
+        R"(court = {{ where = "corner", width = {}, length = {} }})", kWidthM, kLengthM));
+    const auto at = [](double east, double north) {
+        return AtM(kHalfStreetM + east, kHalfStreetM + north);
+    };
+    std::size_t west = 0;
+    for (std::uint64_t seed = 0; seed < 12; ++seed) {
+        SCOPED_TRACE(seed);
+        Layout layout = PairLayout({.mMainA = true});
+        const std::uint32_t district = PairDistrict(layout);
+        const std::uint32_t a = BlockInColumn(layout, district, 0.0, 0).value_or(0);
+        layout.mBlocks[a].mArea =
+            Area({at(legM, 0.0), at(140.0 - legM, 0.0), at(140.0, legM), at(140.0, 84.0 - legM),
+                  at(140.0 - legM, 84.0), at(legM, 84.0), at(0.0, 84.0 - legM), at(0.0, legM)});
+        AddPhaseAmenities(layout, 1, files, SettlementSettings{.mSeed = seed});
+        const auto court = std::ranges::find(
+            layout.mLots, std::optional<AmenityKind>(AmenityKind::Court), &Lot::mAmenity);
+        ASSERT_NE(court, layout.mLots.end());
+        EXPECT_GE(CityGrammar::Detail::TwiceAreaToSquareMetres(
+                      CityGrammar::Detail::TwiceSignedArea(court->mArea)),
+                  (kWidthM * kLengthM) - CityGrammar::Detail::kLotRoundingSquareM);
+        // Its piece is a Block of its own, cut from A, and the Lot stands at the Main Street.
+        const Rings& piece = layout.mBlocks[court->mBlock].mArea;
+        EXPECT_NE(court->mBlock, a);
+        const auto [south, north] =
+            std::ranges::minmax(court->mArea.front() | std::views::transform(&GridPoint::mNorth));
+        EXPECT_LE(south, at(0.0, 0.0).mNorth + 1);
+        EXPECT_LE(GuToMetres(north - south), kLengthM + 0.01);
+        // The piece is no wider than the corner asks for, with a little for rounding.
+        const auto [pieceWest, pieceEast] =
+            std::ranges::minmax(piece.front() | std::views::transform(&GridPoint::mEast));
+        EXPECT_LE(GuToMetres(pieceEast - pieceWest), kWidthM + legM + 0.01);
+        const std::optional<GridPoint> centroid = CityGrammar::Detail::Centroid(piece);
+        ASSERT_TRUE(centroid.has_value());
+        west += centroid->mEast < at(70.0, 0.0).mEast ? 1U : 0U;
+    }
+    // Both ends work.
+    EXPECT_GT(west, 0U);
+    EXPECT_LT(west, 12U);
 }
 
 TEST(PhaseAmenities, GivesFivePhasesOfTenementsAndRowsTwoSchoolsAndTwoSquares) {
