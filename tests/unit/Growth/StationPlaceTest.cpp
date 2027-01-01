@@ -330,9 +330,8 @@ TEST(StationPlace, WithoutAPassageChanceDecidesWhereTheStreetTurns) {
     std::array<std::size_t, 2> turns{};
     for (std::uint64_t seed = 0; seed < 20; ++seed) {
         const StationPlace place = Placed(lines, StraightInput(seed));
-        const double roll = CityGrammar::Detail::ToUnitDouble(
-            Hash(seed, StreamId::RiverAndRailway, static_cast<std::uint32_t>(LineKind::Railway),
-                 static_cast<std::uint32_t>(CityGrammar::Detail::LineRoll::StationTurn)));
+        const double roll = CityGrammar::Detail::RollOfLine(
+            seed, LineKind::Railway, CityGrammar::Detail::LineRoll::StationTurn);
         EXPECT_EQ(place.mStreetTurnsAlong, roll < 0.5) << seed;
         ++turns[place.mStreetTurnsAlong ? 1 : 0];
     }

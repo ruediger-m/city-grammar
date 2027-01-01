@@ -1,7 +1,6 @@
 #include "Growth/StationPlace.hpp"
 
 #include "Basics/Assert.hpp"
-#include "Basics/Hash.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Int128.hpp"
@@ -194,10 +193,7 @@ bool TurnsAlong(const OnEdge& at, const StationInput& input) noexcept {
                               ((middle.mNorthM - at.mPoint.mNorthM) * at.mAlong.mNorth);
         return alongM <= 0.0;
     }
-    const double roll = ToUnitDouble(Hash(input.mSeed, StreamId::RiverAndRailway,
-                                          static_cast<std::uint32_t>(LineKind::Railway),
-                                          static_cast<std::uint32_t>(LineRoll::StationTurn)));
-    return roll < 0.5;
+    return RollOfLine(input.mSeed, LineKind::Railway, LineRoll::StationTurn) < 0.5;
 }
 
 // Whether `land` touches the land to keep out of or the river's land, or nothing when Clipper2

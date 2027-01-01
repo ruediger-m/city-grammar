@@ -96,6 +96,11 @@ enum class LineRoll : std::uint8_t {
     StationTurn,
 };
 
+/// A random value in [0, 1) of `line` for `roll` and `point`:
+/// Hash(seed, StreamId::RiverAndRailway, line, roll, point) (ADR 0001).
+[[nodiscard]] double RollOfLine(std::uint64_t seed, LineKind line, LineRoll roll,
+                                std::int64_t point = 0) noexcept;
+
 /// What the course of the river and the railway is worked out from.
 struct LinesInput {
     std::uint64_t mSeed = 0;
