@@ -21,6 +21,16 @@ inline constexpr double kPlatformToM = 7.6;
 /// How high a platform's top lies above what it stands on, in metres.
 inline constexpr double kPlatformHighM = 0.8;
 
+/// The stretch of the railway's centre line `centreLine` that the platforms of a station follow, on
+/// the grid. It is kPlatformLongM long, and its middle lies at the point of the line nearest to
+/// `nearest`, the first of equally near ones, but it reaches no further than an end of the line:
+/// there it is shorter. Its ends are those of the stretch, and between them lie the points of the
+/// line that are more than kShortEdgeM from both, so that the ends of the platforms stay at right
+/// angles to the line. Worked out in metres from the first point of the line, with only + - * /
+/// and sqrt, and rounded to the grid. Precondition: `centreLine` has at least two points, not all
+/// the same.
+[[nodiscard]] Path PlatformStretch(std::span<const GridPoint> centreLine, const GridPoint& nearest);
+
 /// The two platforms of a station on the railway whose centre line is `centreLine`, in `concrete`,
 /// as one mesh with positions in metres from `zero`, the platform on the left of the line, as seen
 /// along it, before the one on its right.
@@ -30,10 +40,7 @@ inline constexpr double kPlatformHighM = 0.8;
 /// kPlatformHighM above `baseM`, the height it stands on: 0 on the ground, or kEmbankmentHighM on
 /// an embankment. It is closed but at its bottom, at `baseM`, which nothing closes.
 ///
-/// It is kPlatformLongM long along the centre line, and the middle of that lies at the point of
-/// the line nearest to `nearest`, the first of equally near ones, but no platform reaches beyond an
-/// end of the line: there it is shorter. A point of the line within kShortEdgeM of an end of a
-/// platform is left out of that platform, so that its end stays at right angles to the line.
+/// Each follows PlatformStretch of `centreLine` and `nearest`.
 ///
 /// Preconditions: `centreLine` has at least two points, not all the same, and every point of it
 /// and of the platforms lies within kBuildingReachGu of `zero`, east and north.

@@ -225,6 +225,8 @@ target_sources(
         src/Placement/PlantTrees.hpp
         src/Placement/SharedCourtyards.cpp
         src/Placement/SharedCourtyards.hpp
+        src/Placement/Station.cpp
+        src/Placement/Station.hpp
         src/Placement/TreePlanter.cpp
         src/Placement/TreePlanter.hpp
         src/Plan/DrawLayout.cpp
@@ -237,6 +239,8 @@ target_sources(
         src/Plan/OriginValues.hpp
         src/Plan/PlanBuilder.cpp
         src/Plan/PlanBuilder.hpp
+        src/Plan/Platforms.cpp
+        src/Plan/Platforms.hpp
         src/Plan/Png.cpp
         src/Plan/Raster.cpp
         src/Plan/Raster.hpp

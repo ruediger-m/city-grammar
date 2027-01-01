@@ -149,8 +149,7 @@ void AddPlatform(const Path& left, const Path& right, const GridPoint& zero, dou
 
 } // namespace
 
-FacadeMesh MakePlatforms(std::span<const GridPoint> centreLine, const GridPoint& nearest,
-                         double baseM, const GridPoint& zero) {
+Path PlatformStretch(std::span<const GridPoint> centreLine, const GridPoint& nearest) {
     CITY_GRAMMAR_ASSERT(centreLine.size() >= 2, "a railway's centre line has two points");
     const GridPoint& first = centreLine.front();
     const MeasuredLine line = Measured(centreLine);
@@ -160,7 +159,12 @@ FacadeMesh MakePlatforms(std::span<const GridPoint> centreLine, const GridPoint&
                               .mNorth = GuToMetres(nearest.mNorth - first.mNorth)});
     const double fromM = std::max(0.0, middleM - (kPlatformLongM / 2.0));
     const double toM = std::min(line.mAlongM.back(), middleM + (kPlatformLongM / 2.0));
-    const Path piece = PieceOf(line, first, fromM, toM);
+    return PieceOf(line, first, fromM, toM);
+}
+
+FacadeMesh MakePlatforms(std::span<const GridPoint> centreLine, const GridPoint& nearest,
+                         double baseM, const GridPoint& zero) {
+    const Path piece = PlatformStretch(centreLine, nearest);
 
     const std::size_t concrete = ColourIndex("concrete");
     const double topM = baseM + kPlatformHighM;

@@ -213,6 +213,12 @@ public:
         Add(passage.mArea);
     }
 
+    void Add(const Station& station) noexcept {
+        Add(station.mLot);
+        Add(station.mFront);
+        Add(station.mMiddle);
+    }
+
     // The state with the number of words mixed in last.
     [[nodiscard]] std::uint64_t Finish() const noexcept {
         return MixBits(mState ^ (mWords * kGoldenGamma));
@@ -275,6 +281,13 @@ std::uint64_t HashLayout(const Layout& layout) noexcept {
         hasher.Add(layout.mLinesInBorough);
         hasher.Add(layout.mPassages);
     }
+    // The station only when there is one, so that the hash of every Layout without one stays as it
+    // was before it came. The number of Footprints before it, a word that doesn't follow the
+    // Passages otherwise, says that a station follows.
+    if (layout.mStation.has_value()) {
+        hasher.Add(layout.mFootprints.size());
+        hasher.Add(*layout.mStation);
+    }
     return hasher.Finish();
 }
 
@@ -313,6 +326,9 @@ std::vector<std::string> LayoutDifferences(const Layout& first, const Layout& se
         lines.emplace_back("One of their river and railway lies in a Borough, the other not");
     }
     CompareLists<Passage>("Passages", first.mPassages, second.mPassages, lines);
+    if (first.mStation != second.mStation) {
+        lines.emplace_back("Their stations differ");
+    }
     return lines;
 }
 
