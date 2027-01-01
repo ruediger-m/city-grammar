@@ -50,9 +50,10 @@ std::optional<SurroundingsOnPlan> SurroundingsOnPlanOf(const Layout& layout,
                                                        const Surroundings& surroundings,
                                                        const std::atomic<bool>* stop) {
     SurroundingsOnPlan shown{.mLand = surroundings.mLand};
-    const std::vector<double> blockStrengths = StrengthsOfBlocks(layout, surroundings);
-    const std::vector<double> buildingStrengths = StrengthsOfBuildings(layout, surroundings);
-    shown.mDrawn = DrawnBoundsOf(surroundings, blockStrengths, buildingStrengths);
+    const SurroundingsStrengths strengths = StrengthsOf(layout, surroundings);
+    const std::vector<double>& blockStrengths = strengths.mStrengthOfEachBlock;
+    const std::vector<double>& buildingStrengths = strengths.mStrengthOfEachBuilding;
+    shown.mDrawn = strengths.mDrawn;
     if (IsStopped(stop)) {
         return shown;
     }
@@ -68,8 +69,7 @@ std::optional<SurroundingsOnPlan> SurroundingsOnPlanOf(const Layout& layout,
         return std::nullopt;
     }
     for (const DistancePiece& piece : *pieces) {
-        shown.mStreetLand.push_back(
-            {.mArea = piece.mLand, .mOpacity = StrengthAt((piece.mFromM + piece.mToM) / 2.0)});
+        shown.mStreetLand.push_back({.mArea = piece.mLand, .mOpacity = StrengthInMiddleOf(piece)});
     }
 
     for (std::size_t i = 0; i < surroundings.mBlocks.size(); ++i) {

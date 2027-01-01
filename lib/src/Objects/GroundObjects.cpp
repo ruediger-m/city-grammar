@@ -522,8 +522,7 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
     }
     std::optional<Bounds> surroundingsDrawn;
     if (surroundings != nullptr) {
-        surroundingsDrawn = DrawnBoundsOf(*surroundings, StrengthsOfBlocks(layout, *surroundings),
-                                          StrengthsOfBuildings(layout, *surroundings));
+        surroundingsDrawn = StrengthsOf(layout, *surroundings).mDrawn;
     }
     const std::optional<Ring> fields = FieldsOf(layout, streets, surroundingsDrawn);
 

@@ -78,20 +78,21 @@ private:
     const Layout& mLayout;
 };
 
-/// The strength of each Block of `surroundings`, in their order.
-[[nodiscard]] std::vector<double> StrengthsOfBlocks(const Layout& layout,
-                                                    const Surroundings& surroundings);
+/// The strengths of the Blocks and buildings of some Surroundings, and what of them is drawn.
+struct SurroundingsStrengths {
+    /// The strength of each Block, in their order.
+    std::vector<double> mStrengthOfEachBlock = {};
+    /// The strength of each building, in their order.
+    std::vector<double> mStrengthOfEachBuilding = {};
+    /// The rectangle round every Block and building whose strength is above 0, or none when there
+    /// is none.
+    std::optional<Bounds> mDrawn = std::nullopt;
+};
 
-/// The strength of each building of `surroundings`, in their order.
-[[nodiscard]] std::vector<double> StrengthsOfBuildings(const Layout& layout,
-                                                       const Surroundings& surroundings);
-
-/// The rectangle round every Block and building of `surroundings` whose strength, in
-/// `blockStrengths` and `buildingStrengths`, is above 0, or none when there is none. Precondition:
-/// the strengths are those of StrengthsOfBlocks and StrengthsOfBuildings.
-[[nodiscard]] std::optional<Bounds> DrawnBoundsOf(const Surroundings& surroundings,
-                                                  std::span<const double> blockStrengths,
-                                                  std::span<const double> buildingStrengths);
+/// The strength of each Block and building of `surroundings` around `layout`, and the rectangle
+/// round those drawn.
+[[nodiscard]] SurroundingsStrengths StrengthsOf(const Layout& layout,
+                                                const Surroundings& surroundings);
 
 /// How far apart the Plan cuts the land of the streets of the Surroundings by distance, in metres.
 inline constexpr double kStreetBandM = 20.0;
@@ -102,17 +103,6 @@ inline constexpr double kStreetBandM = 20.0;
 [[nodiscard]] std::optional<Rings> SurroundingsStreetLand(const Layout& layout,
                                                           const Surroundings& surroundings);
 
-/// The land within `distanceM` of the Districts of `layout`, the Districts included.
-///
-/// It grows the Districts in steps of kStreetBandM and then by the rest, each step with square
-/// joins, so a corner is cut off instead of rounded: Clipper2's round join calls `sin` and `cos`
-/// (ADR 0001). Each step cuts a corner of 90° about 8 % of the step too far out, so the edge lies
-/// within about 1.6 m of the true distance, and at the same place in every call. Empty without
-/// Districts; std::nullopt when Clipper2 fails, which is our bug. Precondition: `distanceM` is 0
-/// or more.
-[[nodiscard]] std::optional<Rings> WithinDistanceOfDistricts(const Layout& layout,
-                                                             double distanceM);
-
 /// One piece of `land` between two distances from the Districts.
 struct DistancePiece {
     /// The land from mFromM to mToM from the Districts.
@@ -121,9 +111,18 @@ struct DistancePiece {
     double mToM = 0.0;
 };
 
+/// The strength in the middle of `piece`, halfway between its two distances.
+[[nodiscard]] double StrengthInMiddleOf(const DistancePiece& piece) noexcept;
+
 /// `land` cut at each distance of `cutsM`, which rise from above 0: one piece from the Districts to
-/// the first cut, and one between each two cuts, as WithinDistanceOfDistricts measures them. What
-/// lies beyond the last cut, and inside the Districts, is left out, and so is a piece without land.
+/// the first cut, and one between each two cuts. What lies beyond the last cut, and inside the
+/// Districts, is left out, and so is a piece without land.
+///
+/// It measures a distance by growing the Districts in steps of kStreetBandM and then by the rest,
+/// each step with square joins, so a corner is cut off instead of rounded: Clipper2's round join
+/// calls `sin` and `cos` (ADR 0001). Each step cuts a corner of 90° about 8 % of the step too far
+/// out, so a cut lies within about 1.6 m of the true distance, and at the same place in every call.
+///
 /// std::nullopt when Clipper2 fails, which is our bug. Each piece is one call to Clipper2 or two,
 /// and it looks at the flag `stop` before each: when the host sets it, it returns the pieces it
 /// has so far.

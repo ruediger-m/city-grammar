@@ -129,44 +129,31 @@ double DistrictDistance::StrengthOf(std::span<const Ring> area) const noexcept {
     return StrengthAt(DistanceM(*centroid));
 }
 
-std::vector<double> StrengthsOfBlocks(const Layout& layout, const Surroundings& surroundings) {
+SurroundingsStrengths StrengthsOf(const Layout& layout, const Surroundings& surroundings) {
     const DistrictDistance distance(layout);
-    std::vector<double> strengths;
-    strengths.reserve(surroundings.mBlocks.size());
+    SurroundingsStrengths strengths;
+    std::vector<GridPoint> drawn;
+    strengths.mStrengthOfEachBlock.reserve(surroundings.mBlocks.size());
     for (const SurroundingsBlock& block : surroundings.mBlocks) {
-        strengths.push_back(distance.StrengthOf(block.mArea));
+        const double strength = distance.StrengthOf(block.mArea);
+        strengths.mStrengthOfEachBlock.push_back(strength);
+        if (strength > 0.0) {
+            AddPoints(block.mArea, drawn);
+        }
     }
-    return strengths;
-}
-
-std::vector<double> StrengthsOfBuildings(const Layout& layout, const Surroundings& surroundings) {
-    const DistrictDistance distance(layout);
-    std::vector<double> strengths;
-    strengths.reserve(surroundings.mBuildings.size());
+    strengths.mStrengthOfEachBuilding.reserve(surroundings.mBuildings.size());
     for (const SurroundingsBuilding& building : surroundings.mBuildings) {
-        strengths.push_back(distance.StrengthOf(std::span(&building.mOutline, 1)));
+        const std::span<const Ring> outline(&building.mOutline, 1);
+        const double strength = distance.StrengthOf(outline);
+        strengths.mStrengthOfEachBuilding.push_back(strength);
+        if (strength > 0.0) {
+            AddPoints(outline, drawn);
+        }
+    }
+    if (!drawn.empty()) {
+        strengths.mDrawn = BoundsOf(drawn);
     }
     return strengths;
-}
-
-std::optional<Bounds> DrawnBoundsOf(const Surroundings& surroundings,
-                                    std::span<const double> blockStrengths,
-                                    std::span<const double> buildingStrengths) {
-    std::vector<GridPoint> points;
-    for (std::size_t i = 0; i < surroundings.mBlocks.size(); ++i) {
-        if (blockStrengths[i] > 0.0) {
-            AddPoints(surroundings.mBlocks[i].mArea, points);
-        }
-    }
-    for (std::size_t i = 0; i < surroundings.mBuildings.size(); ++i) {
-        if (buildingStrengths[i] > 0.0) {
-            AddPoints(std::span(&surroundings.mBuildings[i].mOutline, 1), points);
-        }
-    }
-    if (points.empty()) {
-        return std::nullopt;
-    }
-    return BoundsOf(points);
 }
 
 std::optional<Rings> SurroundingsStreetLand(const Layout& layout,
@@ -191,12 +178,8 @@ std::optional<Rings> SurroundingsStreetLand(const Layout& layout,
     return Boolean(BooleanOperation::Difference, widened, *districts);
 }
 
-std::optional<Rings> WithinDistanceOfDistricts(const Layout& layout, double distanceM) {
-    std::optional<Rings> districts = DistrictLand(layout);
-    if (!districts.has_value()) {
-        return std::nullopt;
-    }
-    return Growing(std::move(*districts)).Within(distanceM);
+double StrengthInMiddleOf(const DistancePiece& piece) noexcept {
+    return StrengthAt((piece.mFromM + piece.mToM) / 2.0);
 }
 
 std::optional<std::vector<DistancePiece>> CutByDistance(const Layout& layout,

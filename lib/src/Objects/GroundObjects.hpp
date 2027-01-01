@@ -140,13 +140,13 @@ struct GroundObjects {
 ///
 /// With `surroundings`, the Surroundings of a Borough, the fields are `surroundings_4`, the palest
 /// grey, instead of `field`, and reach at least kFieldsBeyondSurroundingsM beyond every Block and
-/// building of the Surroundings whose strength is above 0 (DrawnBoundsOf), as far as the Plan's
-/// area, so the river and the railway run on to their edge. GroundObjects::mSurroundings is then
-/// MakeSurroundingsObjects's mesh of them, which leaves out the Districts, the land of the streets,
-/// the river's cut, the Bank and the railway's land. What it leaves out because it can't be cut
-/// into triangles, a warning of its own counts, and when Clipper2 fails, an error says that
-/// the land of their streets is left out. Without them, everything is as it was before they
-/// existed.
+/// building of the Surroundings whose strength is above 0 (SurroundingsStrengths::mDrawn), as far
+/// as the Plan's area, so the river and the railway run on to their edge.
+/// GroundObjects::mSurroundings is then MakeSurroundingsObjects's mesh of them, which leaves out
+/// the Districts, the land of the streets, the river's cut, the Bank and the railway's land. What
+/// it leaves out because it can't be cut into triangles, a warning of its own counts, and when
+/// Clipper2 fails, an error says that the land of their streets is left out. Without them,
+/// everything is as it was before they existed.
 ///
 /// When the host sets the flag `stop`, from any thread, the tasks that haven't begun skip their
 /// work, and it returns soon with what it has made so far, which is incomplete, and logs nothing
