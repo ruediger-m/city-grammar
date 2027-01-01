@@ -1,8 +1,6 @@
 #include "Basics/Hash.hpp"
 #include "Facades/Facade.hpp"
 #include "Geometry/Clipper.hpp"
-#include "Geometry/Grid.hpp"
-#include "Geometry/Polygon.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Objects/GroundObjects.hpp"
@@ -55,10 +53,6 @@ constexpr double kAreaSquareM = 1e-6;
 const Layer kStreet{.mColour = "street", .mUpMm = GroundChecks::MillimetresOf(kStreetsUpM)};
 const Layer kSquare{.mColour = "square", .mUpMm = GroundChecks::MillimetresOf(kBlocksUpM)};
 
-double SquareMetresOf(const Rings& area) {
-    return CityGrammar::Detail::TwiceAreaToSquareMetres(CityGrammar::Detail::TwiceSignedArea(area));
-}
-
 // The triangles of the ground by their layers, after LayersOf has found no fault.
 std::map<Layer, std::vector<GridTriangle>> TrianglesOf(const GroundObjects& objects) {
     GroundChecks::GroundLayers layers = GroundChecks::LayersOf(objects.mGround, objects.mZero);
@@ -68,9 +62,8 @@ std::map<Layer, std::vector<GridTriangle>> TrianglesOf(const GroundObjects& obje
 
 // The land that `triangles` cover together.
 Rings Covered(const std::vector<GridTriangle>& triangles) {
-    return CityGrammar::Detail::Boolean(CityGrammar::Detail::BooleanOperation::Union,
-                                        GroundChecks::RingsOf(triangles), {})
-        .value_or(Rings{});
+    return LinesChecks::Combined(CityGrammar::Detail::BooleanOperation::Union,
+                                 GroundChecks::RingsOf(triangles), {});
 }
 
 // The area of `area` that `covering` leaves, in square metres.
@@ -78,7 +71,7 @@ double UncoveredSquareM(const Rings& area, const Rings& covering) {
     const std::optional<Rings> left = CityGrammar::Detail::Boolean(
         CityGrammar::Detail::BooleanOperation::Difference, area, covering);
     EXPECT_TRUE(left.has_value());
-    return left.has_value() ? SquareMetresOf(*left) : 0.0;
+    return left.has_value() ? LinesChecks::SquareMetresOf(*left) : 0.0;
 }
 
 // The area of `area` that `covering` covers, in square metres.
@@ -86,7 +79,7 @@ double CoveredSquareM(const Rings& area, const Rings& covering) {
     const std::optional<Rings> shared = CityGrammar::Detail::Boolean(
         CityGrammar::Detail::BooleanOperation::Intersection, area, covering);
     EXPECT_TRUE(shared.has_value());
-    return shared.has_value() ? SquareMetresOf(*shared) : 0.0;
+    return shared.has_value() ? LinesChecks::SquareMetresOf(*shared) : 0.0;
 }
 
 // The area of the small squares of `layout` together, in square metres.
@@ -94,7 +87,7 @@ double SmallSquaresSquareM(const Layout& layout) {
     double squareM = 0.0;
     for (const CornerLand& land : layout.mCornerLand) {
         if (land.mKind == CornerLandKind::SmallSquare) {
-            squareM += SquareMetresOf(land.mArea);
+            squareM += LinesChecks::SquareMetresOf(land.mArea);
         }
     }
     return squareM;
@@ -136,8 +129,8 @@ void CheckCornerLand(const Layout& layout, const GroundObjects& objects) {
 
     const std::optional<Rings> streetLand = CityGrammar::Detail::StreetLandOf(layout);
     ASSERT_TRUE(streetLand.has_value());
-    EXPECT_NEAR(GroundChecks::SquareMetresOf(layers.at(kStreet)), SquareMetresOf(*streetLand),
-                kAreaSquareM);
+    EXPECT_NEAR(GroundChecks::SquareMetresOf(layers.at(kStreet)),
+                LinesChecks::SquareMetresOf(*streetLand), kAreaSquareM);
     EXPECT_NEAR(GroundChecks::SquareMetresOf(layers.at(kSquare)), SmallSquaresSquareM(layout),
                 kAreaSquareM);
 }
@@ -152,8 +145,8 @@ std::map<std::int64_t, double> OverlapsOf(const GroundObjects& objects) {
     }
     std::map<std::int64_t, double> overlaps;
     for (const auto& [upMm, triangles] : byHeight) {
-        overlaps[upMm] =
-            GroundChecks::SquareMetresOf(triangles) - SquareMetresOf(Covered(triangles));
+        overlaps[upMm] = GroundChecks::SquareMetresOf(triangles) -
+                         LinesChecks::SquareMetresOf(Covered(triangles));
     }
     return overlaps;
 }
@@ -207,7 +200,7 @@ TEST(GroundOfCornerLand, LaysTheCornerLandOfALayoutWithoutStreets) {
     // The land of the streets is the Corner land alone.
     double cornerSquareM = 0.0;
     for (const CornerLand& land : layout.mCornerLand) {
-        cornerSquareM += SquareMetresOf(land.mArea);
+        cornerSquareM += LinesChecks::SquareMetresOf(land.mArea);
     }
     EXPECT_NEAR(GroundChecks::SquareMetresOf(TrianglesOf(objects).at(kStreet)), cornerSquareM,
                 kAreaSquareM);
