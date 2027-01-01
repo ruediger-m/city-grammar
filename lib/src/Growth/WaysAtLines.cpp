@@ -704,21 +704,22 @@ Joining Join(const Context& context, WaySketch& way, std::size_t self) {
     Joining joining;
     // The points that a way had already stay as they are, as a fixed way does.
     const bool keeps = laid == nullptr || meets->mSegment + 1 < laid->mGiven;
-    if (crossing && ToGrid(joint) == ToGrid(nearer)) {
-        joint = nearer;
-    } else if (keeps) {
-        if (!crossing && MayEndAt(context, way, self, last, nearer)) {
-            joint = nearer;
-        } else if (!crossing && MayEndAt(context, way, self, last, further)) {
-            joint = further;
-        } else {
-            return {.mFindsNoWay = true};
+    const auto endsOnNearer = [&] {
+        if (crossing) {
+            return ToGrid(joint) == ToGrid(nearer);
         }
-    } else if (!crossing && DistanceBetweenM(joint, nearer) < kJoinAtPointM) {
+        return keeps ? MayEndAt(context, way, self, last, nearer)
+                     : DistanceBetweenM(joint, nearer) < kJoinAtPointM;
+    };
+    if (endsOnNearer()) {
         joint = nearer;
-    } else {
+    } else if (!keeps) {
         joining.mTakes =
             JointOn{.mWay = meets->mWay.mIndex, .mSegment = meets->mSegment, .mPoint = joint};
+    } else if (!crossing && MayEndAt(context, way, self, last, further)) {
+        joint = further;
+    } else {
+        return {.mFindsNoWay = true};
     }
     way.mPoints.resize(meets->mEnd);
     way.mPoints.push_back(joint);
