@@ -169,6 +169,8 @@ struct LinesOnPlan {
     Rings mRailwayLand = {};
     /// With LinesLook::mEmbankment, the visible railway (VisibleRailway).
     Rings mEmbankment = {};
+    /// The platforms of the station, each by itself (PlatformsOf in Plan/Platforms.hpp).
+    std::vector<Rings> mPlatforms = {};
     /// With LinesLook::mEmbankment, the lines along both of its edges.
     std::vector<PlanLine> mEmbankmentEdges = {};
     /// On the ground, the Passages of the railway, each by itself.
@@ -251,7 +253,8 @@ inline constexpr double kLayoutMarginM = 10.0;
 /// (layer `blocks`), one stroke with the borders of all Lots and one with all wall lines (layer
 /// `lots`), one area for each piece of water, then the river and the railway as LinesOnPlan gives
 /// them, in this order: the Bank, the quay, the river's water, the railway's land and the
-/// embankment, as areas; the edges of the embankment as one stroke; each Passage of the railway on
+/// embankment, as areas; each platform of the station as an area, in PlatformColourOf;
+/// the edges of the embankment as one stroke; each Passage of the railway on
 /// the ground as an area; the tracks as one stroke; the sides of the streets under the embankment
 /// as one stroke; and each bridge as an area, in the colours of kLineColours, the water's and the
 /// land of the streets' (layer `water-and-railway`), then one area for each Footprint, in the

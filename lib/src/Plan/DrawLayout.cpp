@@ -11,6 +11,7 @@
 #include "Layout/Passages.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Plan/PlanBuilder.hpp"
+#include "Plan/Platforms.hpp"
 #include "Plan/ScaleBar.hpp"
 
 #include <CityGrammar/Colour.hpp>
@@ -292,6 +293,13 @@ std::optional<LinesOnPlan> LinesWithin(const Layout& layout, const Rings& street
             within(boolean(BooleanOperation::Difference, railway.mLand, streetLand));
         const std::optional<Rings> visible = VisibleRailway(layout);
         failed = failed || !visible.has_value();
+        const std::optional<std::vector<Rings>> platforms = PlatformsOf(layout);
+        failed = failed || !platforms.has_value();
+        for (const Rings& platform : platforms.value_or(std::vector<Rings>{})) {
+            if (Rings shown = within(platform); !shown.empty()) {
+                lines.mPlatforms.push_back(std::move(shown));
+            }
+        }
         if (look.mEmbankment) {
             lines.mEmbankment = within(visible.value_or(Rings{}));
             const double halfM = GuToMetres(look.mRailwayWidthGu) / 2.0;
@@ -364,8 +372,9 @@ bool HasLines(const Layout& layout) noexcept {
     return layout.mRiver.has_value() || layout.mRailway.has_value() || !layout.mPassages.empty();
 }
 
-// Adds what a Plan shows of the river and the railway, in the layer `water-and-railway`.
-void AddLines(PlanBuilder& builder, const LinesOnPlan& lines) {
+// Adds what a Plan shows of the river and the railway, in the layer `water-and-railway`, the
+// platforms in `platformColour`.
+void AddLines(PlanBuilder& builder, const LinesOnPlan& lines, Rgb8 platformColour) {
     constexpr PlanLayer kLayer = PlanLayer::WaterAndRailway;
     const auto area = [&](Rgb8 colour, const Rings& rings) {
         if (!rings.empty()) {
@@ -386,6 +395,9 @@ void AddLines(PlanBuilder& builder, const LinesOnPlan& lines) {
     area(kColoured.mWater, lines.mWater);
     area(kLineColours.mRailwayLand, lines.mRailwayLand);
     area(kLineColours.mEmbankment, lines.mEmbankment);
+    for (const Rings& platform : lines.mPlatforms) {
+        area(platformColour, platform);
+    }
     stroke(kLineColours.mEmbankmentEdge, kEmbankmentEdgeWidthM, lines.mEmbankmentEdges);
     // Each area by itself, so that two that overlap don't cancel each other.
     for (const Rings& onGround : lines.mRailwayPassagesOnGround) {
@@ -645,7 +657,7 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
                 return plan;
             }
             if (lines.has_value()) {
-                AddLines(builder, *lines);
+                AddLines(builder, *lines, PlatformColourOf(LookOfLines(layout)));
             } else {
                 Log(logSink, LogLevel::Error, LogSource::Plan,
                     "What the Plan shows of the river and the railway could not be worked out, so "

@@ -10,6 +10,7 @@
 #include "Layout/Layout.hpp"
 #include "Layout/Passages.hpp"
 #include "Layout/StreetLand.hpp"
+#include "Rules/Facts.hpp"
 
 #include <algorithm>
 #include <array>
@@ -129,6 +130,48 @@ void CheckIndices(const Layout& layout, Mistakes& mistakes) {
             Report(mistakes, Kind::IndexOutOfRange, At(LayoutElement::Passage, i),
                    At(river ? LayoutElement::River : LayoutElement::Railway, 0));
         }
+    }
+}
+
+// The station's Lot, with its Amenity and its Block's, and its one Main Building, whose outline has
+// its front. The Lots' Blocks are checked by CheckIndices.
+void CheckStation(const Layout& layout, Mistakes& mistakes) {
+    if (!layout.mStation.has_value()) {
+        return;
+    }
+    const Station& station = *layout.mStation;
+    const ElementIndex self = At(LayoutElement::Station, 0);
+    if (!IsWithinGridLimit(station.mMiddle)) {
+        Report(mistakes, Kind::PointOutsideGridLimit, self);
+    }
+    if (station.mLot >= layout.mLots.size()) {
+        Report(mistakes, Kind::IndexOutOfRange, self, At(LayoutElement::Lot, station.mLot));
+        return;
+    }
+    const Lot& lot = layout.mLots[station.mLot];
+    if (lot.mBlock >= layout.mBlocks.size()) {
+        return;
+    }
+    const Block& block = layout.mBlocks[lot.mBlock];
+    if (lot.mAmenity != AmenityKind::Station || block.mAmenity != AmenityKind::Station ||
+        lot.mArea != block.mArea) {
+        Report(mistakes, Kind::StationLotNotStation, self, At(LayoutElement::Lot, station.mLot));
+    }
+    std::size_t building = 0;
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
+        const Footprint& footprint = layout.mFootprints[i];
+        if (footprint.mLot == station.mLot && footprint.mPart == BuildingPart::MainBuilding) {
+            building = i;
+            ++count;
+        }
+    }
+    if (count != 1) {
+        Report(mistakes, Kind::StationBuildingsNotOne, self, At(LayoutElement::Lot, station.mLot));
+        return;
+    }
+    if (station.mFront >= layout.mFootprints[building].mOutline.size()) {
+        Report(mistakes, Kind::StationFrontNotAnEdge, self, At(LayoutElement::Footprint, building));
     }
 }
 
@@ -791,9 +834,10 @@ void CheckNetwork(const Layout& layout, Mistakes& mistakes) {
 using Check = void (*)(const Layout&, Mistakes&);
 
 // The checks of the data, which the geometry functions need sound.
-constexpr std::array<Check, 10> kDataChecks{
-    &CheckIndices,   &CheckAreas, &CheckStreets,   &CheckFootprintData, &CheckPartners,
-    &CheckWallLines, &CheckTrees, &CheckFootpaths, &CheckCentre,        &CheckLines};
+constexpr std::array<Check, 11> kDataChecks{&CheckIndices,       &CheckAreas,     &CheckStreets,
+                                            &CheckFootprintData, &CheckPartners,  &CheckWallLines,
+                                            &CheckTrees,         &CheckFootpaths, &CheckCentre,
+                                            &CheckLines,         &CheckStation};
 
 // The checks of the geometry. A new one goes here.
 constexpr std::array<Check, 12> kGeometryChecks{
@@ -863,6 +907,8 @@ std::string Name(const ElementIndex& element) {
     case LayoutElement::Passage:
         kind = "Passage";
         break;
+    case LayoutElement::Station:
+        return "the station";
     }
     return std::format("{} {}", kind, element.mIndex);
 }
@@ -920,6 +966,14 @@ std::vector<LayoutMistake> CheckOlderPhasesKept(const Layout& before, const Layo
     compareLine(LayoutElement::Railway, before.mRailway, after.mRailway);
     if (!before.mRiver.has_value() && after.mRiver.has_value()) {
         Report(mistakes, Kind::RiverAdded, At(LayoutElement::River, 0));
+    }
+    // A later Phase may add a station, but one that is there stays as it is.
+    if (before.mStation.has_value()) {
+        if (!after.mStation.has_value()) {
+            Report(mistakes, Kind::ElementMissing, At(LayoutElement::Station, 0));
+        } else if (*before.mStation != *after.mStation) {
+            Report(mistakes, Kind::ElementChanged, At(LayoutElement::Station, 0));
+        }
     }
     std::ranges::sort(mistakes);
     return mistakes;
@@ -1011,6 +1065,13 @@ std::string Describe(const LayoutMistake& mistake) {
                            kMaxCrownRadiusM);
     case Kind::EraNotThatOfPhase:
         return std::format("{} has another Era than {}, which made it", first, second);
+    case Kind::StationLotNotStation:
+        return std::format("{} names {}, which isn't a station's Lot that takes its whole Block",
+                           first, second);
+    case Kind::StationBuildingsNotOne:
+        return std::format("{} names {}, which hasn't exactly one Main Building", first, second);
+    case Kind::StationFrontNotAnEdge:
+        return std::format("{} names a front that isn't an edge of {}", first, second);
     case Kind::BuildingsOverlap:
         return std::format("{} and {} overlap", first, second);
     case Kind::LotAwayFromStreets:

@@ -170,6 +170,7 @@ add_executable(
     unit/Placement/SharedCourtyardBlocks.hpp
     unit/Placement/SharedCourtyardsTest.cpp
     unit/Placement/SlantedLotLinesTest.cpp
+    unit/Placement/StationTest.cpp
     unit/PlanTest.cpp
     unit/ResultTest.cpp
     unit/Roofs/ProfiledRoofTest.cpp

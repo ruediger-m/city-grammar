@@ -45,6 +45,8 @@ enum class LayoutElement : std::uint8_t {
     /// The railway, Layout::mRailway, which is no list: its index is always 0.
     Railway,
     Passage,
+    /// The station, Layout::mStation, which is no list: its index is always 0.
+    Station,
 };
 
 /// An element of a Layout: its kind and its index in its list.
@@ -110,6 +112,15 @@ struct LayoutMistake {
         CrownRadiusOutOfRange,
         /// District mFirst has another Era than Phase mSecond, which made it.
         EraNotThatOfPhase,
+        /// The station, mFirst, names Lot mSecond, which hasn't the Amenity station, or whose Block
+        /// hasn't, or which doesn't take the whole of its Block.
+        StationLotNotStation,
+        /// The station, mFirst, names Lot mSecond, on which not exactly one Main Building stands.
+        StationBuildingsNotOne,
+        /// The station, mFirst, names as its front an edge that the outline of its building,
+        /// mSecond,
+        /// hasn't.
+        StationFrontNotAnEdge,
 
         // The geometry.
 
@@ -220,7 +231,11 @@ inline constexpr std::int64_t kMaxBlockOnLinesSquareM = 50;
 ///   those of a Block, and the centre lines of the river and the railway as a street's: the
 ///   railway's band, at most kEmbankmentWidthM (Layout/Passages.hpp) wide, has to fit within the
 ///   grid limit, as a street's land does. The river's water has a width above 0. A Passage names a
-///   street of the Layout, and a line that it has.
+///   street of the Layout, and a line that it has. The station names a Lot of the Layout, with the
+///   Amenity station, that takes the whole of its Block, which has that Amenity too, with exactly
+///   one Main Building, whose outline has the edge that the station names as its front; and the
+///   middle of its place lies within the grid limit. Its square and its building are checked as
+///   any other Block and Footprint.
 /// - Buildings overlap: two Footprints whose common area keeps something after it has been shrunk
 ///   by kRoundingGu from every side. Neighbours may share a wall. Along a wall that runs along a
 ///   grid axis, an overlap of up to 4 grid units passes and one of 5 is a mistake. Along a slanted
@@ -270,10 +285,10 @@ inline constexpr std::int64_t kMaxBlockOnLinesSquareM = 50;
 /// of a list are no mistake, since a later Phase adds what it makes there (ADR 0005). A river or a
 /// railway of `before` has to be in `after` as it is, and so does whether they lie in a Borough,
 /// or each of them is ElementChanged; one that `after` lacks is ElementMissing. A railway that
-/// `after` adds is no mistake, but a river is RiverAdded. It doesn't throw, but isn't
-/// noexcept: comparing a Lot compares the std::variant of its kept Choices, which the standard
-/// library does through std::get, so clang-tidy's bugprone-exception-escape can't show that nothing
-/// escapes.
+/// `after` adds is no mistake, but a river is RiverAdded. So is a station that `after` adds, but
+/// one of `before` has to be in `after` as it is. It doesn't throw, but isn't noexcept: comparing a
+/// Lot compares the std::variant of its kept Choices, which the standard library does through
+/// std::get, so clang-tidy's bugprone-exception-escape can't show that nothing escapes.
 [[nodiscard]] std::vector<LayoutMistake> CheckOlderPhasesKept(const Layout& before,
                                                               const Layout& after);
 
