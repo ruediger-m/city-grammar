@@ -2,6 +2,7 @@
 
 #include "Files.hpp"
 #include "Messages.hpp"
+#include "TrialCommand.hpp"
 #include "Words.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -71,7 +72,7 @@ int CheckRules(const std::string& path) {
                              checked->mEra, kinds.size() == 1 ? "Kind" : "Kinds",
                              SentenceList(kinds))
               << std::flush;
-    return EXIT_SUCCESS;
+    return PrintTrial(text.value(), path);
 }
 
 } // namespace CityGrammar::Cli

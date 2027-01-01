@@ -205,6 +205,7 @@ add_executable(
     unit/Settlement/MakePlanTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/Settlement/RiverSettlementsTest.cpp
+    unit/Settlement/RuleFileTrialTest.cpp
     unit/Settlement/SettlementList.hpp
     unit/Settlement/SettlementListTest.cpp
     unit/Settlement/WhatIsHereAgreesTest.cpp
@@ -392,6 +393,9 @@ foreach(
     rules-unknown
     check-accepts
     check-mistakes
+    check-trial
+    check-hints
+    check-fails
     check-export-rejects
     umlaut-paths
 )
