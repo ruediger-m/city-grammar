@@ -213,6 +213,7 @@ add_executable(
     unit/Settlement/AmenitiesTest.cpp
     unit/Settlement/ExampleSettlementsTest.cpp
     unit/Settlement/GruenderzeitStartTest.cpp
+    unit/Settlement/VillageEdgeStartTest.cpp
     unit/Settlement/HostQuestionsTest.cpp
     unit/Settlement/HostSettlements.hpp
     unit/Settlement/IncompleteRuleFileTest.cpp
