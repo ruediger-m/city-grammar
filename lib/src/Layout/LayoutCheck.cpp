@@ -133,8 +133,8 @@ void CheckIndices(const Layout& layout, Mistakes& mistakes) {
     }
 }
 
-// The station's Lot, with its Amenity and its Block's, and its one Main Building, whose outline has
-// its front. The Lots' Blocks are checked by CheckIndices.
+// The station's Lot, with its Amenity and its Block's, and its one building, a Main Building, whose
+// outline has its front. The Lots' Blocks are checked by CheckIndices.
 void CheckStation(const Layout& layout, Mistakes& mistakes) {
     if (!layout.mStation.has_value()) {
         return;
@@ -160,13 +160,12 @@ void CheckStation(const Layout& layout, Mistakes& mistakes) {
     std::size_t building = 0;
     std::size_t count = 0;
     for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
-        const Footprint& footprint = layout.mFootprints[i];
-        if (footprint.mLot == station.mLot && footprint.mPart == BuildingPart::MainBuilding) {
+        if (layout.mFootprints[i].mLot == station.mLot) {
             building = i;
             ++count;
         }
     }
-    if (count != 1) {
+    if (count != 1 || layout.mFootprints[building].mPart != BuildingPart::MainBuilding) {
         Report(mistakes, Kind::StationBuildingsNotOne, self, At(LayoutElement::Lot, station.mLot));
         return;
     }
@@ -1069,7 +1068,8 @@ std::string Describe(const LayoutMistake& mistake) {
         return std::format("{} names {}, which isn't a station's Lot that takes its whole Block",
                            first, second);
     case Kind::StationBuildingsNotOne:
-        return std::format("{} names {}, which hasn't exactly one Main Building", first, second);
+        return std::format("{} names {}, which hasn't exactly one building, a Main Building", first,
+                           second);
     case Kind::StationFrontNotAnEdge:
         return std::format("{} names a front that isn't an edge of {}", first, second);
     case Kind::BuildingsOverlap:

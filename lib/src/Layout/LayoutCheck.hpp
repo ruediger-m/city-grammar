@@ -115,7 +115,8 @@ struct LayoutMistake {
         /// The station, mFirst, names Lot mSecond, which hasn't the Amenity station, or whose Block
         /// hasn't, or which doesn't take the whole of its Block.
         StationLotNotStation,
-        /// The station, mFirst, names Lot mSecond, on which not exactly one Main Building stands.
+        /// The station, mFirst, names Lot mSecond, on which not exactly one building stands, a Main
+        /// Building: none, another part, or a second one, such as a shed.
         StationBuildingsNotOne,
         /// The station, mFirst, names as its front an edge that the outline of its building,
         /// mSecond, hasn't.
@@ -232,9 +233,9 @@ inline constexpr std::int64_t kMaxBlockOnLinesSquareM = 50;
 ///   grid limit, as a street's land does. The river's water has a width above 0. A Passage names a
 ///   street of the Layout, and a line that it has. The station names a Lot of the Layout, with the
 ///   Amenity station, that takes the whole of its Block, which has that Amenity too, with exactly
-///   one Main Building, whose outline has the edge that the station names as its front; and the
-///   middle of its place lies within the grid limit. Its square and its building are checked as
-///   any other Block and Footprint.
+///   one building, a Main Building, whose outline has the edge that the station names as its front;
+///   and the middle of its place lies within the grid limit. Its square and its building are
+///   checked as any other Block and Footprint.
 /// - Buildings overlap: two Footprints whose common area keeps something after it has been shrunk
 ///   by kRoundingGu from every side. Neighbours may share a wall. Along a wall that runs along a
 ///   grid axis, an overlap of up to 4 grid units passes and one of 5 is a mistake. Along a slanted

@@ -12,6 +12,7 @@
 #include "Layout/LayoutHash.hpp"
 #include "Layout/Passages.hpp"
 #include "Layout/WhatIsHere.hpp"
+#include "Objects/Platforms.hpp"
 #include "Placement/PlantTrees.hpp"
 #include "Placement/TreePlanter.hpp"
 #include "Plan/DrawLayout.hpp"
@@ -59,6 +60,8 @@ using CityGrammar::Detail::ElementIndex;
 using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GuToMetres;
+using CityGrammar::Detail::kPlatformFromM;
+using CityGrammar::Detail::kPlatformToM;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutElement;
 using CityGrammar::Detail::LayoutMistake;
@@ -560,6 +563,13 @@ TEST(Station, CheckLayoutFindsAStationWithoutExactlyOneMainBuildingOrWithoutItsF
                                Kind::StationBuildingsNotOne, kStation));
     }
     {
+        // One building, but no Main Building.
+        Layout layout = made.mLayout;
+        layout.mFootprints[0].mPart = BuildingPart::Shed;
+        EXPECT_TRUE(HasMistake(CityGrammar::Detail::CheckLayout(layout),
+                               Kind::StationBuildingsNotOne, kStation));
+    }
+    {
         Layout layout = made.mLayout;
         layout.mStation->mFront = 4;
         const std::vector<LayoutMistake> mistakes = CityGrammar::Detail::CheckLayout(layout);
@@ -577,13 +587,27 @@ TEST(Station,
     const Made made = WithStation({.mSquare = StationSquare::Small});
     const ElementIndex building{.mElement = LayoutElement::Footprint, .mIndex = 0};
     {
-        // A shed that belongs to the station and stands half in its building.
+        // A shed that belongs to the station, on its square and clear of its building.
         Layout layout = made.mLayout;
         Footprint shed = layout.mFootprints[0];
         shed.mPart = BuildingPart::Shed;
         shed.mMainBuilding = 0;
-        shed.mOutline = {At(-5.0, 160.0), At(5.0, 160.0), At(5.0, 175.0), At(-5.0, 175.0)};
+        shed.mOutline = {At(-5.0, 145.0), At(5.0, 145.0), At(5.0, 155.0), At(-5.0, 155.0)};
         layout.mFootprints.push_back(shed);
+        const std::vector<LayoutMistake> mistakes = CityGrammar::Detail::CheckLayout(layout);
+        ASSERT_EQ(mistakes.size(), 1U);
+        EXPECT_EQ(mistakes[0].mKind, Kind::StationBuildingsNotOne);
+        EXPECT_EQ(CityGrammar::Detail::Describe(mistakes[0]),
+                  "the station names Lot 0, which hasn't exactly one building, a Main Building");
+    }
+    {
+        // A building of another Lot that stands half in the station's.
+        Layout layout = made.mLayout;
+        Footprint other = layout.mFootprints[0];
+        other.mLot = static_cast<std::uint32_t>(layout.mLots.size());
+        other.mOutline = {At(-5.0, 160.0), At(5.0, 160.0), At(5.0, 175.0), At(-5.0, 175.0)};
+        layout.mLots.push_back({.mBlock = 0, .mArea = {other.mOutline}});
+        layout.mFootprints.push_back(other);
         const std::vector<LayoutMistake> mistakes = CityGrammar::Detail::CheckLayout(layout);
         EXPECT_TRUE(HasMistake(mistakes, Kind::BuildingsOverlap, building));
     }
@@ -688,11 +712,11 @@ TEST(Station, ThePlatformsLieOnBothSidesOfAStraightRailway140MLong) {
         CityGrammar::Detail::PlatformsOf(made.mLayout);
     ASSERT_TRUE(platforms.has_value());
     // The railway runs west along 200 m north, and the middle of the place is straight south of
-    // (0, 200): 5.8 m on both sides of the centre line, 3.5 m wide.
+    // (0, 200): from 4.1 to 7.6 m on both sides of the centre line, as in 3D.
     EXPECT_EQ(*platforms,
               (std::vector<Rings>{
-                  {{At(-70.0, 192.45), At(70.0, 192.45), At(70.0, 195.95), At(-70.0, 195.95)}},
-                  {{At(-70.0, 204.05), At(70.0, 204.05), At(70.0, 207.55), At(-70.0, 207.55)}}}));
+                  {{At(-70.0, 192.4), At(70.0, 192.4), At(70.0, 195.9), At(-70.0, 195.9)}},
+                  {{At(-70.0, 204.1), At(70.0, 204.1), At(70.0, 207.6), At(-70.0, 207.6)}}}));
 }
 
 TEST(Station, ThePlatformsFollowABentRailway) {
@@ -704,15 +728,15 @@ TEST(Station, ThePlatformsFollowABentRailway) {
         ASSERT_TRUE(platforms.has_value());
         ASSERT_EQ(platforms->size(), 2U);
         const Path& centre = made.mLayout.mRailway->mCentreLine;
-        const Rings inner = Widened(centre, 5.8 - 1.75 - 0.01);
-        const Rings outer = Widened(centre, 5.8 + 1.75 + 0.01);
+        const Rings inner = Widened(centre, kPlatformFromM - 0.01);
+        const Rings outer = Widened(centre, kPlatformToM + 0.01);
         // 140 m by 3.5 m along the middle of each: the one on the inside of the bend loses about
-        // 5.8 / 600 of that, and the one on the outside gains as much.
+        // 5.85 / 600 of that, and the one on the outside gains as much.
         EXPECT_NEAR(AreaSquareM((*platforms)[0]) + AreaSquareM((*platforms)[1]), 2.0 * 140.0 * 3.5,
                     0.5);
         for (const Rings& platform : *platforms) {
             ASSERT_EQ(platform.size(), 1U);
-            EXPECT_NEAR(AreaSquareM(platform), 140.0 * 3.5, 140.0 * 3.5 * 5.8 / 600.0 * 1.1);
+            EXPECT_NEAR(AreaSquareM(platform), 140.0 * 3.5, 140.0 * 3.5 * 5.85 / 600.0 * 1.1);
             EXPECT_EQ(OverlapSquareM(platform, inner), 0.0);
             const std::optional<Rings> beyond =
                 Boolean(BooleanOperation::Difference, platform, outer);

@@ -18,11 +18,9 @@ std::optional<std::vector<Rings>> PlatformsOf(const Layout& layout) noexcept {
     const Path stretch = PlatformStretch(layout.mRailway->mCentreLine, layout.mStation->mMiddle);
     const std::span<const Path> paths(&stretch, 1);
     const std::optional<Rings> outer =
-        WidenPaths(paths, MetresToGu(kPlatformFromCentreM + (kPlatformWidthM / 2.0)),
-                   OffsetJoin::Mitre, PathCap::Butt);
+        WidenPaths(paths, MetresToGu(kPlatformToM), OffsetJoin::Mitre, PathCap::Butt);
     const std::optional<Rings> inner =
-        WidenPaths(paths, MetresToGu(kPlatformFromCentreM - (kPlatformWidthM / 2.0)),
-                   OffsetJoin::Mitre, PathCap::Butt);
+        WidenPaths(paths, MetresToGu(kPlatformFromM), OffsetJoin::Mitre, PathCap::Butt);
     if (!outer.has_value() || !inner.has_value()) {
         return std::nullopt;
     }
