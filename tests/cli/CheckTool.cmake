@@ -11,7 +11,8 @@
 # generate-lines-not-yet, generate-river, generate-bad-lines, generate-preset,
 # generate-preset-mistakes and generate-preset-save-open; presets, of the command presets; those of
 # the command rules: rules and rules-unknown; those of the command check: check-accepts,
-# check-mistakes, check-trial, check-hints and check-fails; check-export-rejects, for the program that checks the exports; and umlaut-paths.
+# check-mistakes, check-trial, check-hints and check-fails; check-export-rejects, for the program
+# that checks the exports; and umlaut-paths.
 # WORK_DIR is a folder for the files the cases write; each case empties its own folder in it first.
 # CHECK_EXPORT is the program city-grammar-check-export, which checks a GLB file and the XML of a
 # Map. RULES is the folder of the Rule Files that ship, TEST_RULES that of the tests' own. CTest
