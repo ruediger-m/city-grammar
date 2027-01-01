@@ -70,8 +70,8 @@ public:
     /// `land` with its edges along the roads, where a street runs, moved kShortOfOlderM beside
     /// them. Each run of such edges is a street of its own, of half the width `halfWidthGu`. But
     /// where a street that wide would cover more than kMaxBuildingOnLandSquareM of an older
-    /// building, as where the road runs along the old edge with houses on its other side, the new
-    /// streets beside that road are only as wide as the road.
+    /// building, as where the road runs along the old edge with buildings on its other side, the
+    /// new streets beside that road are only as wide as the road.
     /// - A point between two such edges moves square to the road. But in each run the first of them
     ///   that the road holds, with neighbours that move, stays on it, so that the street beside the
     ///   road meets it there. Not one next to an end of the run that lies nearer to it than

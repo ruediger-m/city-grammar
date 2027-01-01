@@ -196,22 +196,22 @@ TEST(StreetLand, AnAreaReachesAStreetWithAFrontOfAMetre) {
     layout.mStreets.push_back(StreetM({AtM(0, 0), AtM(10, 0)}, 4.0));
     const std::optional<Rings> reach = StreetReach(layout);
     ASSERT_TRUE(reach.has_value());
-    const std::int64_t metre = AtM(1, 0).mEast;
+    const std::int64_t metreGu = AtM(1, 0).mEast;
     const auto lotWithFront = [&](std::int64_t frontGu) {
         Ring ring = RectangleM(9, 2, 16, 10);
         for (GridPoint& point : ring) {
-            point.mEast += metre - frontGu;
+            point.mEast += metreGu - frontGu;
         }
         return Rings{ring};
     };
-    EXPECT_EQ(ReachesStreet(lotWithFront(metre), *reach), true);
-    EXPECT_EQ(ReachesStreet(lotWithFront(metre - 8), *reach), true);
-    EXPECT_EQ(ReachesStreet(lotWithFront(metre - 9), *reach), false);
+    EXPECT_EQ(ReachesStreet(lotWithFront(metreGu), *reach), true);
+    EXPECT_EQ(ReachesStreet(lotWithFront(metreGu - 8), *reach), true);
+    EXPECT_EQ(ReachesStreet(lotWithFront(metreGu - 9), *reach), false);
     EXPECT_EQ(ReachesStreet(Rings{RectangleM(0, 20, 6, 28)}, *reach), false);
-    EXPECT_EQ(ReachesStreet(lotWithFront(metre), Rings{}), false);
-    // Asked for two metres, a front of two reaches it and one of a metre does not.
-    EXPECT_EQ(ReachesStreet(lotWithFront(2 * metre), *reach, 2.0), true);
-    EXPECT_EQ(ReachesStreet(lotWithFront(metre), *reach, 2.0), false);
+    EXPECT_EQ(ReachesStreet(lotWithFront(metreGu), Rings{}), false);
+    // Asked for two metres, a front of two reaches it and one of a metreGu does not.
+    EXPECT_EQ(ReachesStreet(lotWithFront(2 * metreGu), *reach, 2.0), true);
+    EXPECT_EQ(ReachesStreet(lotWithFront(metreGu), *reach, 2.0), false);
 }
 
 TEST(StreetLand, FindsTheStreetWhoseCentreLineLiesNearest) {
