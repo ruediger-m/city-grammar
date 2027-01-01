@@ -96,38 +96,42 @@ private:
 /// `LogSource::Settlement` to `logSink`, if there is one, and a warning that names each Amenity
 /// that is due but found no room, or no room for its building.
 ///
-/// Returns ErrorCode::RuleFileInvalid for the first mistake in a Rule File, with its line, column
-/// and key path as ReadRuleFile gives them, and the Rule File's place in `ruleFiles` as
-/// Error::mRuleFile. Its message doesn't name the Rule File. Returns ErrorCode::OutOfRange for a
-/// mistake in the settings, with its key path, such as "phases[0].main_buildings"; for a distance
-/// or width of the river or the railway outside its limits, with the key path "river.distance",
-/// "river.width" or "railway.distance"; for settings with a river and more than one Phase, or a
-/// first Phase of another Era than the Pre-industrial, with the key path "river", and with a
-/// railway, with the key path "railway", which can't be made yet; and for a mistake that a step
-/// finds in the values of a Rule File, such as a District Kind without
-/// `main_buildings_per_100_m`, or when no size of a later Phase gives the land it asks for.
+/// Returns ErrorCode::RuleFileInvalid for the first mistake in the language of a Rule File, with
+/// its line, column and key path as ReadRuleFile gives them, and the Rule File's place in
+/// `ruleFiles` as Error::mRuleFile. Once all are read, and before the settings are resolved, it
+/// returns the same for the first thing that a Rule File that a Phase uses lacks, as CheckRuleFile
+/// finds it: that of the earliest Phase's Rule File first. A Rule File that no Phase uses isn't
+/// checked. Then no step runs and `progress` hears nothing. Its message doesn't name the Rule
+/// File. Returns ErrorCode::OutOfRange for a mistake in the settings, with its key path, such as
+/// "phases[0].main_buildings"; for a distance or width of the river or the railway outside its
+/// limits, with the key path "river.distance", "river.width" or "railway.distance"; for settings
+/// with a river and more than one Phase, or a first Phase of another Era than the Pre-industrial,
+/// with the key path "river", and with a railway, with the key path "railway", which can't be made
+/// yet; and for a mistake that a step finds in the values of a Rule File with certain facts, such
+/// as a width of 0 at one Rank, or a first Phase of a District Kind with only
+/// `main_buildings_per_hectare`, or when no size of a later Phase gives the land it asks for.
 /// Returns ErrorCode::Stopped when it was stopped.
 ///
 /// After an edit, the host may pass the Settlement it made before as `last`. The host doesn't say
 /// what it edited: MakeSettlement compares, and takes over from `last` every Phase, from the first,
 /// that nothing it was made from has changed for, and makes only the rest. Phase p is taken over
-/// when every Phase before it is, and these are the same as when `last` was made: the seed,
-/// whether it is a Borough, the Region, the river and the railway; the Phase as the settings
-/// resolve it, its Era by name, its District Kind, its Rank and the Main Buildings it and those
-/// before it ask for; and the text of its Era's Rule File, byte for byte. Where that Rule File
-/// stands in `ruleFiles` doesn't matter. So a Phase added at the end, or the last one taken away,
-/// keeps every other Phase; a change to a Phase keeps those before it; a change to a Rule File
-/// keeps the Phases before the first of its Era, and one to a Rule File that no Phase builds by
-/// keeps them all; and a change to the seed, the Borough, the Region, the river or the railway
-/// keeps none. The result is always the same as without `last`: the same Phases, the same answers
-/// and the same exports. It keeps the new settings and Rule Files, so a later question about a rule
-/// finds its line in the texts as they are now. It reads every Rule File and resolves every Phase
-/// first, so its mistakes come as without `last`, even when every Phase would be kept. `progress`
-/// hears only the steps of the Phases it makes, and the log has no record of a Phase that was taken
-/// over, but an info record that says how many were. The warnings about Amenities without room come
-/// for every Phase. It never changes `last`, not even when it is stopped or returns a mistake, and
-/// the new Settlement doesn't depend on it: the host may throw `last` away afterwards. Without
-/// `last`, it makes every Phase.
+/// when every Phase before it is, and these are the same as when `last` was made: the seed, whether
+/// it is a Borough, the Region, the river and the railway; the Phase as the settings resolve it,
+/// its Era by name, its District Kind, its Rank and the Main Buildings it and those before it ask
+/// for; and the text of its Era's Rule File, byte for byte. Where that Rule File stands in
+/// `ruleFiles` doesn't matter. So a Phase added at the end, or the last one taken away, keeps every
+/// other Phase; a change to a Phase keeps those before it; a change to a Rule File keeps the Phases
+/// before the first of its Era, and one to a Rule File that no Phase builds by keeps them all; and
+/// a change to the seed, the Borough, the Region, the river or the railway keeps none. The result
+/// is always the same as without `last`: the same Phases, the same answers and the same exports. It
+/// keeps the new settings and Rule Files, so a later question about a rule finds its line in the
+/// texts as they are now. It reads every Rule File, checks that those the Phases use are complete
+/// and resolves every Phase first, so its mistakes come as without `last`, even when every Phase
+/// would be kept. `progress` hears only the steps of the Phases it makes, and the log has no record
+/// of a Phase that was taken over, but an info record that says how many were. The warnings about
+/// Amenities without room come for every Phase. It never changes `last`, not even when it is
+/// stopped or returns a mistake, and the new Settlement doesn't depend on it: the host may throw
+/// `last` away afterwards. Without `last`, it makes every Phase.
 ///
 /// Preconditions: it isn't called from inside a task of `executor`, the texts of `ruleFiles` stay
 /// valid until it returns, and `last`, when there is one, was not moved from and stays valid until

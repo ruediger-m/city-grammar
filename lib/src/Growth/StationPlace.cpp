@@ -44,30 +44,6 @@ struct Candidate {
     OnEdge mAt = {};
 };
 
-// A point in the frame of a place, in metres from its middle.
-struct InFrame {
-    double mAlongM = 0.0;
-    double mAwayM = 0.0;
-};
-
-// The frame of a place: along the railway and away from it, from its middle.
-struct Frame {
-    PointM mOrigin = {};
-    Direction mAlong = {};
-    Direction mAway = {};
-
-    [[nodiscard]] PointM At(double alongM, double awayM) const noexcept {
-        return Moved(Moved(mOrigin, mAlong, alongM), mAway, awayM);
-    }
-
-    [[nodiscard]] InFrame Local(const PointM& point) const noexcept {
-        const double eastM = point.mEastM - mOrigin.mEastM;
-        const double northM = point.mNorthM - mOrigin.mNorthM;
-        return {.mAlongM = (eastM * mAlong.mEast) + (northM * mAlong.mNorth),
-                .mAwayM = (eastM * mAway.mEast) + (northM * mAway.mNorth)};
-    }
-};
-
 Unexpected ClipperFailed() {
     return Unexpected(Error{.mCode = ErrorCode::OutOfRange,
                             .mMessage = "Clipper2 failed to lay out the place of the station."});
@@ -240,9 +216,9 @@ Result<std::optional<StationPlace>> TryPlace(const OnEdge& at, std::span<const P
                                              const Line& railway, const RiverAndRailway& lines,
                                              const StationInput& input) {
     const Direction left = LeftOf(at.mAlong);
-    const Frame frame{.mOrigin = at.mPoint,
-                      .mAlong = at.mAlong,
-                      .mAway = railway.mCentreOnLeft ? left : Opposite(left)};
+    const PlaceFrame frame{.mOrigin = at.mPoint,
+                           .mAlong = at.mAlong,
+                           .mAway = railway.mCentreOnLeft ? left : Opposite(left)};
     const bool large = input.mSquare == StationSquare::Large;
     const double halfLengthM =
         (large ? kLargeStationSquareLengthM : kSmallStationSquareLengthM) / 2.0;

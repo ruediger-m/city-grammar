@@ -73,6 +73,10 @@ constexpr std::array kColours = {
     Colour("light_leaves", 0x86, 0xa8, 0x4d, ColourUse::Trees),
     Colour("dark_leaves", 0x6b, 0x96, 0x47, ColourUse::Trees),
     Colour("trunk", 0x6b, 0x54, 0x43, ColourUse::Trees),
+    Colour("surroundings_1", 0xc2, 0xbc, 0xb0, ColourUse::Surroundings),
+    Colour("surroundings_2", 0xcc, 0xc7, 0xbc, ColourUse::Surroundings),
+    Colour("surroundings_3", 0xd5, 0xd2, 0xc8, ColourUse::Surroundings),
+    Colour("surroundings_4", 0xdf, 0xdd, 0xd4, ColourUse::Surroundings),
 };
 
 } // namespace

@@ -88,6 +88,10 @@ TEST(Colours, HoldEveryColourOfTheProgramWithItsValueInAFixedOrder) {
         {"light_leaves", 0x86a84d, ColourUse::Trees},
         {"dark_leaves", 0x6b9647, ColourUse::Trees},
         {"trunk", 0x6b5443, ColourUse::Trees},
+        {"surroundings_1", 0xc2bcb0, ColourUse::Surroundings},
+        {"surroundings_2", 0xccc7bc, ColourUse::Surroundings},
+        {"surroundings_3", 0xd5d2c8, ColourUse::Surroundings},
+        {"surroundings_4", 0xdfddd4, ColourUse::Surroundings},
     };
     ASSERT_EQ(Colours().size(), expected.size());
     for (std::size_t i = 0; i < expected.size(); ++i) {
@@ -98,8 +102,8 @@ TEST(Colours, HoldEveryColourOfTheProgramWithItsValueInAFixedOrder) {
     }
 }
 
-TEST(Colours, Have50DifferentNames13ForWallsAnd10ForRoofs) {
-    EXPECT_EQ(Colours().size(), 50U);
+TEST(Colours, Have54DifferentNames13ForWallsAnd10ForRoofs) {
+    EXPECT_EQ(Colours().size(), 54U);
     std::set<std::string_view> names;
     for (const NamedColour& colour : Colours()) {
         EXPECT_TRUE(names.insert(colour.mName).second) << colour.mName;
@@ -109,6 +113,7 @@ TEST(Colours, Have50DifferentNames13ForWallsAnd10ForRoofs) {
     EXPECT_EQ(ColourNames(ColourUse::PartsOfBuildings).size(), 15U);
     EXPECT_EQ(ColourNames(ColourUse::Ground).size(), 9U);
     EXPECT_EQ(ColourNames(ColourUse::Trees).size(), 3U);
+    EXPECT_EQ(ColourNames(ColourUse::Surroundings).size(), 4U);
     EXPECT_EQ(ColourNames(ColourUse::Walls).front(), "cream");
     EXPECT_EQ(ColourNames(ColourUse::Roofs).back(), "copper");
 }

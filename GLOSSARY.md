@@ -71,7 +71,7 @@ Where a street crosses the river or the railway: the land of the street on the w
 _Avoid_: Crossing (that is a **Form of the Centre**), level crossing, underpass
 
 **Station**:
-Where the railway stops for the **Settlement**: a building beside the railway's land on the **Centre**'s side, the square in front of it, and the **Main Street** that leads to it along the front of the square. It stands where the railway comes nearest the Centre, away from a **Passage** and from the river.
+Where the railway stops for the **Settlement**: a building beside the railway's land on the **Centre**'s side, the square in front of it, and the **Main Street** that leads to it along the front of the square. It stands where the railway comes nearest the Centre, away from a **Passage** and from the river. In the **Layout** its square is a **Block** with the **Amenity** station, taken whole by one **Lot**, and its building is the one **Main Building** on that Lot, with no rule that placed it. A row of trees stands along the front of the square, and a large square has two greens. The **Plan** draws two platforms beside the tracks, which the Layout doesn't keep.
 _Avoid_: Depot, halt, terminus
 
 **Lot**:
@@ -132,6 +132,10 @@ _Avoid_: Plan (for what the drawing shows), map
 
 **Part of buildings**:
 The 3D buildings of one **District** that stand in the same square of the ground, joined into one mesh of at most 2 MB, or a single building that is larger. The app draws a **Settlement** Part by Part, and each knows which of its triangles belong to which **Main Building**. The squares are 90 m wide and counted from the **Centre**, and have nothing to do with a market square or with **Corner land**. A building belongs to the square where its zero point lies, and a square with too much gets several Parts. A piece of one building is no Part of buildings: `building.part` says which building of a **Lot** is meant, and a **Shape** is what the rules cut.
+_Avoid_: Chunk, tile, batch
+
+**Part of the ground**:
+One mesh of at most 2 MB of the ground, the walls on open land, the river or the railway of a **Settlement**, which the app draws as it draws a **Part of buildings**. Each of the four is one Part, or is cut between triangles into several when it has more than 2 MB. The trees are no Part of the ground: they are copies of two tree models.
 _Avoid_: Chunk, tile, batch
 
 **Plan**:
