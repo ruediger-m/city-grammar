@@ -473,6 +473,35 @@ TEST(LotAmenities, PutsAPlaygroundAtNoMainStreetWhereItCan) {
     EXPECT_EQ(LotsWith(onlyMain, AmenityKind::Playground).size(), 1U);
 }
 
+TEST(LotAmenities, TakesAtMostAQuarterOfTheLandOfItsDistrictKind) {
+    // The District is the Block alone, 90 by 56 m: a quarter of it, 1260 square metres, holds two
+    // Lots of 18 by 28 m, but not a third.
+    const Rings tight = {RectangleM(0.0, 0.0, 90.0, 2.0 * kDepthM)};
+    Layout two = MakeRows({.mSouth = Singles(5), .mNorth = Singles(5), .mAsked = 180});
+    two.mDistricts[0].mOutline = tight;
+    LayOut(two, kPlayground);
+    EXPECT_EQ(LotsWith(two, AmenityKind::Playground).size(), 2U);
+    EXPECT_TRUE(MissingNames(two, kPlayground).empty());
+
+    Layout three = MakeRows({.mSouth = Singles(5), .mNorth = Singles(5), .mAsked = 270});
+    three.mDistricts[0].mOutline = tight;
+    LayOut(three, kPlayground);
+    EXPECT_EQ(LotsWith(three, AmenityKind::Playground).size(), 2U);
+    EXPECT_EQ(MissingNames(three, kPlayground), std::vector<std::string>{"playground"});
+
+    // The three Lots of a kindergarten, 1512 square metres, need a District of 6048.
+    Layout small = MakeRows({.mSouth = Singles(5), .mNorth = Singles(5), .mAsked = 200});
+    small.mDistricts[0].mOutline = {RectangleM(0.0, 0.0, 90.0, (6048.0 - 1.0) / 90.0)};
+    LayOut(small, kKindergarten);
+    EXPECT_TRUE(LotsWith(small, AmenityKind::Kindergarten).empty());
+    EXPECT_EQ(MissingNames(small, kKindergarten), std::vector<std::string>{"kindergarten"});
+
+    Layout enough = MakeRows({.mSouth = Singles(5), .mNorth = Singles(5), .mAsked = 200});
+    enough.mDistricts[0].mOutline = {RectangleM(0.0, 0.0, 90.0, (6048.0 + 1.0) / 90.0)};
+    LayOut(enough, kKindergarten);
+    EXPECT_EQ(LotsWith(enough, AmenityKind::Kindergarten).size(), 1U);
+}
+
 TEST(LotAmenities, PlantsTreesRoundAPlaygroundButNotAtItsStreet) {
     Layout layout = MakeRows(
         {.mSouth = Singles(5), .mNorth = Singles(5), .mNorthAtOuterEdge = false, .mAsked = 90});
