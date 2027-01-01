@@ -16,6 +16,8 @@
 #include "Objects/CutSheet.hpp"
 #include "Objects/GroundObjects.hpp"
 #include "Objects/LineBeside.hpp"
+#include "Objects/Platforms.hpp"
+#include "Objects/SheetFaces.hpp"
 #include "Rules/Colours.hpp"
 
 #include <algorithm>
@@ -54,47 +56,6 @@ struct Part {
     std::size_t mLeftOut = 0;
 };
 
-std::array<float, 3> PositionOf(const SheetPoint& point) noexcept {
-    return {static_cast<float>(point.mEast), static_cast<float>(point.mUp),
-            static_cast<float>(-point.mNorth)};
-}
-
-// Adds the triangle `a`, `b`, `c`, counter-clockwise as seen from outside, with its normal.
-void AddTriangle(std::vector<MeshFace>& faces, std::size_t colour, const SheetPoint& a,
-                 const SheetPoint& b, const SheetPoint& c) {
-    const std::array<double, 3> ab{b.mEast - a.mEast, b.mUp - a.mUp, a.mNorth - b.mNorth};
-    const std::array<double, 3> ac{c.mEast - a.mEast, c.mUp - a.mUp, a.mNorth - c.mNorth};
-    const double x = (ab[1] * ac[2]) - (ab[2] * ac[1]);
-    const double y = (ab[2] * ac[0]) - (ab[0] * ac[2]);
-    const double z = (ab[0] * ac[1]) - (ab[1] * ac[0]);
-    const double length = std::sqrt((x * x) + (y * y) + (z * z));
-    if (length == 0.0) {
-        return;
-    }
-    faces.push_back({.mColour = colour,
-                     .mPositions = {PositionOf(a), PositionOf(b), PositionOf(c)},
-                     .mNormal = {static_cast<float>(x / length), static_cast<float>(y / length),
-                                 static_cast<float>(z / length)}});
-}
-
-// Adds an upright wall that hangs from `from` and `to` down to `bottomM`, or rises from them up to
-// it, and looks to the right of the way from `from` to `to`, as seen from above.
-void AddWall(std::vector<MeshFace>& faces, std::size_t colour, const SheetPoint& from,
-             const SheetPoint& to, double bottomM) {
-    SheetPoint fromBottom = from;
-    fromBottom.mUp = bottomM;
-    SheetPoint toBottom = to;
-    toBottom.mUp = bottomM;
-    if (from.mUp + to.mUp < 2.0 * bottomM) {
-        // It rises: the same wall, with its lower edge given.
-        AddTriangle(faces, colour, from, to, toBottom);
-        AddTriangle(faces, colour, from, toBottom, fromBottom);
-    } else {
-        AddTriangle(faces, colour, fromBottom, toBottom, to);
-        AddTriangle(faces, colour, fromBottom, to, from);
-    }
-}
-
 // ---------- Flat pieces ----------
 
 // The heights and the colours of a body with a flat top, upright sides and a flat underside.
@@ -123,11 +84,6 @@ std::optional<Sheet> SheetOf(std::span<const Ring> piece, const GridPoint& zero,
     return sheet;
 }
 
-SheetPoint AtHeight(SheetPoint point, double upM) noexcept {
-    point.mUp = upM;
-    return point;
-}
-
 // Adds `piece` as a flat face that looks up at `upM`.
 void AddFlat(Part& part, std::span<const Ring> piece, const GridPoint& zero, double upM,
              std::size_t colour) {
@@ -137,9 +93,9 @@ void AddFlat(Part& part, std::span<const Ring> piece, const GridPoint& zero, dou
         return;
     }
     for (const SheetTriangle& triangle : sheet->mTriangles) {
-        AddTriangle(part.mFaces, colour, AtHeight(sheet->mPoints[triangle.mCorners[0]], upM),
-                    AtHeight(sheet->mPoints[triangle.mCorners[1]], upM),
-                    AtHeight(sheet->mPoints[triangle.mCorners[2]], upM));
+        AddSheetTriangle(part.mFaces, colour, AtHeight(sheet->mPoints[triangle.mCorners[0]], upM),
+                         AtHeight(sheet->mPoints[triangle.mCorners[1]], upM),
+                         AtHeight(sheet->mPoints[triangle.mCorners[2]], upM));
     }
 }
 
@@ -155,14 +111,14 @@ void AddSlab(std::vector<MeshFace>& faces, const Sheet& sheet, const std::vector
             continue;
         }
         const auto& [corners, colour] = sheet.mTriangles[i];
-        AddTriangle(faces, colour, at(corners[0], look.mTopM), at(corners[1], look.mTopM),
-                    at(corners[2], look.mTopM));
-        AddTriangle(faces, look.mSideColour, at(corners[0], look.mBottomM),
-                    at(corners[2], look.mBottomM), at(corners[1], look.mBottomM));
+        AddSheetTriangle(faces, colour, at(corners[0], look.mTopM), at(corners[1], look.mTopM),
+                         at(corners[2], look.mTopM));
+        AddSheetTriangle(faces, look.mSideColour, at(corners[0], look.mBottomM),
+                         at(corners[2], look.mBottomM), at(corners[1], look.mBottomM));
     }
     for (const SheetSide& side : SidesOf(sheet, of)) {
-        AddWall(faces, look.mSideColour, at(side.mFrom, look.mTopM), at(side.mTo, look.mTopM),
-                look.mBottomM);
+        AddSheetWall(faces, look.mSideColour, at(side.mFrom, look.mTopM), at(side.mTo, look.mTopM),
+                     look.mBottomM);
     }
 }
 
@@ -176,75 +132,6 @@ void AddSlab(Part& part, std::span<const Ring> piece, const GridPoint& zero, con
     AddSlab(part.mFaces, *sheet, std::vector<bool>(sheet->mTriangles.size(), true), look);
 }
 
-// ---------- Lines beside a line ----------
-
-// A line on the way of a strip: its points and its height.
-struct StripLine {
-    Path mPoints;
-    double mUpM = 0.0;
-};
-
-// Builds a sheet of strips. Points at the same place and height are one point, so strips that
-// have a line in common meet along whole sides.
-class StripBuilder {
-public:
-    explicit StripBuilder(const GridPoint& zero) : mZero(zero) {}
-
-    // Adds the strip from `left` to `right`, two lines beside the same one, with one point for each
-    // of its points, `right` to the right of `left`.
-    void Add(const StripLine& left, const StripLine& right, LineEnds ends, std::size_t colour) {
-        const std::size_t pointCount = left.mPoints.size();
-        const std::size_t edgeCount = ends == LineEnds::Loop ? pointCount : pointCount - 1;
-        for (std::size_t i = 0; i < edgeCount; ++i) {
-            const std::size_t next = (i + 1) % pointCount;
-            const GridPoint& a = left.mPoints[i];
-            const GridPoint& b = right.mPoints[i];
-            const GridPoint& c = right.mPoints[next];
-            const GridPoint& d = left.mPoints[next];
-            const std::array<std::uint32_t, 4> corners{
-                IndexOf(a, left.mUpM), IndexOf(b, right.mUpM), IndexOf(c, right.mUpM),
-                IndexOf(d, left.mUpM)};
-            // The diagonal that leaves the larger of the two smaller triangles.
-            const std::int64_t withoutD = TwiceSignedArea(a, b, c);
-            const std::int64_t withoutB = TwiceSignedArea(a, c, d);
-            const std::int64_t withoutC = TwiceSignedArea(a, b, d);
-            const std::int64_t withoutA = TwiceSignedArea(b, c, d);
-            if (std::min(withoutD, withoutB) >= std::min(withoutC, withoutA)) {
-                AddTriangle(withoutD, {corners[0], corners[1], corners[2]}, colour);
-                AddTriangle(withoutB, {corners[0], corners[2], corners[3]}, colour);
-            } else {
-                AddTriangle(withoutC, {corners[0], corners[1], corners[3]}, colour);
-                AddTriangle(withoutA, {corners[1], corners[2], corners[3]}, colour);
-            }
-        }
-    }
-
-    [[nodiscard]] Sheet Take() { return std::move(mSheet); }
-
-private:
-    std::uint32_t IndexOf(const GridPoint& point, double upM) {
-        const auto [place, added] = mPlaces.try_emplace(
-            std::pair{point, upM}, static_cast<std::uint32_t>(mSheet.mPoints.size()));
-        if (added) {
-            mSheet.mPoints.push_back({.mEast = GuToMetres(point.mEast - mZero.mEast),
-                                      .mNorth = GuToMetres(point.mNorth - mZero.mNorth),
-                                      .mUp = upM});
-        }
-        return place->second;
-    }
-
-    void AddTriangle(std::int64_t twiceArea, const std::array<std::uint32_t, 3>& corners,
-                     std::size_t colour) {
-        if (twiceArea > 0) {
-            mSheet.mTriangles.push_back({.mCorners = corners, .mColour = colour});
-        }
-    }
-
-    GridPoint mZero;
-    Sheet mSheet;
-    std::map<std::pair<GridPoint, double>, std::uint32_t> mPlaces;
-};
-
 // ---------- What both lines need ----------
 
 // What every step reads: the Layout, the land of its streets, the fields and the colours.
@@ -254,6 +141,8 @@ struct Given {
     std::span<const Ring> mStreetLand;
     std::span<const Ring> mFields;
     LinesColours mColours;
+    // The middle of the station's place, or nothing without a station.
+    const GridPoint* mStation = nullptr;
 };
 
 // The land of the lines, worked out before their faces: rings as Boolean and PiecesOf give them.
@@ -279,6 +168,8 @@ struct LinesLand {
     Rings mCrossed;
     std::vector<Rings> mStreetPiers;
     std::vector<Rings> mRailwayPiers;
+    // On the ground, where the platforms of a station leave out: the land of streets and the cut.
+    Rings mBesidePlatforms;
 };
 
 // Boolean operations of which any may fail when Clipper2 does. Then the result is no use.
@@ -402,12 +293,18 @@ void AddRailwayLand(const Layout& layout, const Railway& railway, const Given& g
         Flattened(combine.Pieces(BooleanOperation::Intersection, given.mStreetLand, visible));
     if (given.mLook.mEmbankment) {
         land.mCrossed = GapsOf(streets, visible, land.mCut, combine);
-        const Rings top =
-            combine.Region(BooleanOperation::Intersection,
-                           combine.Checked(WidenPaths(std::span(&railway.mCentreLine, 1),
-                                                      MetresToGu(kEmbankmentTopWideM / 2.0),
-                                                      OffsetJoin::Mitre, PathCap::Butt)),
-                           given.mFields);
+        Rings band = combine.Checked(WidenPaths(std::span(&railway.mCentreLine, 1),
+                                                MetresToGu(kEmbankmentTopWideM / 2.0),
+                                                OffsetJoin::Mitre, PathCap::Butt));
+        if (given.mStation != nullptr) {
+            // The piers of the wider top along the platforms.
+            const Path stretch = PlatformStretch(railway.mCentreLine, *given.mStation);
+            band = combine.Region(BooleanOperation::Union, band,
+                                  combine.Checked(WidenPaths(std::span(&stretch, 1),
+                                                             MetresToGu(kTopAtPlatformsWideM / 2.0),
+                                                             OffsetJoin::Mitre, PathCap::Butt)));
+        }
+        const Rings top = combine.Region(BooleanOperation::Intersection, band, given.mFields);
         land.mRailwayPiers = PiersOf(land.mPierStrips, top, given.mStreetLand, combine);
         return;
     }
@@ -416,6 +313,10 @@ void AddRailwayLand(const Layout& layout, const Railway& railway, const Given& g
     land.mBed = combine.Pieces(BooleanOperation::Difference, open, land.mCut);
     land.mRailwayBridges = combine.Pieces(BooleanOperation::Intersection, open, land.mCut);
     land.mRailwayPiers = PiersOf(land.mPierStrips, open, {}, combine);
+    if (given.mStation != nullptr) {
+        land.mBesidePlatforms =
+            combine.Region(BooleanOperation::Union, given.mStreetLand, land.mCut);
+    }
 }
 
 // ---------- The faces of the river ----------
@@ -441,22 +342,22 @@ Part SlopesAlong(const Ring& water, const Path& edge, const LinesLand& land, con
     for (std::size_t i = 0; i < sheet.mTriangles.size(); ++i) {
         if (slope[i]) {
             const auto& [corners, colour] = sheet.mTriangles[i];
-            AddTriangle(part.mFaces, colour, sheet.mPoints[corners[0]], sheet.mPoints[corners[1]],
-                        sheet.mPoints[corners[2]]);
+            AddSheetTriangle(part.mFaces, colour, sheet.mPoints[corners[0]],
+                             sheet.mPoints[corners[1]], sheet.mPoints[corners[2]]);
         }
     }
     for (const SheetSide& side : SidesOf(sheet, slope)) {
         if (side.mBeyond.has_value() && quay[*side.mBeyond]) {
             // It looks back over the slope.
-            AddWall(part.mFaces, given.mColours.mConcrete, sheet.mPoints[side.mTo],
-                    sheet.mPoints[side.mFrom], kDistrictsUpM);
+            AddSheetWall(part.mFaces, given.mColours.mConcrete, sheet.mPoints[side.mTo],
+                         sheet.mPoints[side.mFrom], kDistrictsUpM);
         }
     }
     for (const SheetSide& side : SidesOf(sheet, quay)) {
         const SheetPoint& from = sheet.mPoints[side.mFrom];
         const SheetPoint& to = sheet.mPoints[side.mTo];
         if (!side.mBeyond.has_value() && from.mUp == kWaterUpM && to.mUp == kWaterUpM) {
-            AddWall(part.mFaces, given.mColours.mConcrete, from, to, kDistrictsUpM);
+            AddSheetWall(part.mFaces, given.mColours.mConcrete, from, to, kDistrictsUpM);
         }
     }
     return part;
@@ -466,14 +367,14 @@ Part SlopesAlong(const Ring& water, const Path& edge, const LinesLand& land, con
 
 // The embankment with the bridges over its gaps.
 Part Embankment(const Railway& railway, const LinesLand& land, const Given& given) {
-    const std::span<const GridPoint> line = railway.mCentreLine;
-    const double topM = kEmbankmentTopWideM / 2.0;
+    // Wider along the platforms of a station, where its bottom stays as wide, so no land changes.
+    const EmbankmentTop top = EmbankmentTopOf(railway.mCentreLine, given.mStation);
     const double bottomM = kEmbankmentWidthM / 2.0;
     const std::array<StripLine, 4> lines{
-        StripLine{.mPoints = LineBeside(line, LineEnds::Open, -bottomM), .mUpM = 0.0},
-        StripLine{.mPoints = LineBeside(line, LineEnds::Open, -topM), .mUpM = kEmbankmentHighM},
-        StripLine{.mPoints = LineBeside(line, LineEnds::Open, topM), .mUpM = kEmbankmentHighM},
-        StripLine{.mPoints = LineBeside(line, LineEnds::Open, bottomM), .mUpM = 0.0}};
+        StripLine{.mPoints = LineBeside(top.mLine, LineEnds::Open, -bottomM), .mUpM = 0.0},
+        StripLine{.mPoints = top.mLeft, .mUpM = kEmbankmentHighM},
+        StripLine{.mPoints = top.mRight, .mUpM = kEmbankmentHighM},
+        StripLine{.mPoints = LineBeside(top.mLine, LineEnds::Open, bottomM), .mUpM = 0.0}};
     StripBuilder strip(given.mZero);
     strip.Add(lines[0], lines[1], LineEnds::Open, given.mColours.mPark);
     strip.Add(lines[1], lines[2], LineEnds::Open, given.mColours.mGravel);
@@ -500,13 +401,13 @@ Part Embankment(const Railway& railway, const LinesLand& land, const Given& give
     for (std::size_t i = 0; i < sheet.mTriangles.size(); ++i) {
         if (earth[i]) {
             const auto& [corners, colour] = sheet.mTriangles[i];
-            AddTriangle(part.mFaces, colour, sheet.mPoints[corners[0]], sheet.mPoints[corners[1]],
-                        sheet.mPoints[corners[2]]);
+            AddSheetTriangle(part.mFaces, colour, sheet.mPoints[corners[0]],
+                             sheet.mPoints[corners[1]], sheet.mPoints[corners[2]]);
         }
     }
     for (const SheetSide& side : SidesOf(sheet, earth)) {
-        AddWall(part.mFaces, given.mColours.mConcrete, sheet.mPoints[side.mFrom],
-                sheet.mPoints[side.mTo], 0.0);
+        AddSheetWall(part.mFaces, given.mColours.mConcrete, sheet.mPoints[side.mFrom],
+                     sheet.mPoints[side.mTo], 0.0);
     }
     AddSlab(part.mFaces, sheet, bridge,
             {.mTopM = kEmbankmentHighM,
@@ -539,10 +440,10 @@ Part Rail(const Railway& railway, double besideM, const LinesLand& land, const G
     Part part;
     std::vector<bool> raised;
     const auto addTop = [&](const SheetTriangle& triangle, double upM) {
-        AddTriangle(part.mFaces, triangle.mColour,
-                    AtHeight(sheet.mPoints[triangle.mCorners[0]], upM),
-                    AtHeight(sheet.mPoints[triangle.mCorners[1]], upM),
-                    AtHeight(sheet.mPoints[triangle.mCorners[2]], upM));
+        AddSheetTriangle(part.mFaces, triangle.mColour,
+                         AtHeight(sheet.mPoints[triangle.mCorners[0]], upM),
+                         AtHeight(sheet.mPoints[triangle.mCorners[1]], upM),
+                         AtHeight(sheet.mPoints[triangle.mCorners[2]], upM));
     };
     for (const SheetTriangle& triangle : sheet.mTriangles) {
         const bool inFields = LiesIn(sheet, triangle, given.mFields, given.mZero);
@@ -554,9 +455,9 @@ Part Rail(const Railway& railway, double besideM, const LinesLand& land, const G
         }
     }
     for (const SheetSide& side : SidesOf(sheet, raised)) {
-        AddWall(part.mFaces, given.mColours.mRail,
-                AtHeight(sheet.mPoints[side.mFrom], baseM + kRailHighM),
-                AtHeight(sheet.mPoints[side.mTo], baseM + kRailHighM), baseM);
+        AddSheetWall(part.mFaces, given.mColours.mRail,
+                     AtHeight(sheet.mPoints[side.mFrom], baseM + kRailHighM),
+                     AtHeight(sheet.mPoints[side.mTo], baseM + kRailHighM), baseM);
     }
     return part;
 }
@@ -646,6 +547,15 @@ void AddRailwaySteps(const Railway& railway, const LinesLand& land, const Given&
                              }});
         }
     }
+    if (given.mStation != nullptr) {
+        steps.push_back({.mLine = LineKind::Railway, .mMake = [&, baseM] {
+                             return Part{
+                                 .mFaces = PlatformFaces(
+                                     railway.mCentreLine, *given.mStation, baseM, given.mZero,
+                                     {.mWithin = given.mFields, .mWithout = land.mBesidePlatforms}),
+                                 .mLeftOut = 0};
+                         }});
+    }
 }
 
 } // namespace
@@ -661,7 +571,10 @@ std::optional<LinesObjects> MakeLinesObjects(const Layout& layout, std::span<con
                       .mLook = LookOfLines(layout),
                       .mStreetLand = streetLand,
                       .mFields = std::span(&fields, 1),
-                      .mColours = {}};
+                      .mColours = {},
+                      .mStation = layout.mStation.has_value() && layout.mRailway.has_value()
+                                      ? &layout.mStation->mMiddle
+                                      : nullptr};
     LinesLand land;
     Combiner combine;
     std::vector<Step> steps;

@@ -151,6 +151,7 @@ add_executable(
     unit/Objects/PartsOfGroundTest.cpp
     unit/Objects/PlatformsTest.cpp
     unit/Objects/SettlementPartsTest.cpp
+    unit/Objects/StationObjectsTest.cpp
     unit/Objects/WholeDistricts.hpp
     unit/OriginValuesTest.cpp
     unit/Placement/AmenityLandTest.cpp
@@ -180,6 +181,7 @@ add_executable(
     unit/Placement/SharedCourtyardBlocks.hpp
     unit/Placement/SharedCourtyardsTest.cpp
     unit/Placement/SlantedLotLinesTest.cpp
+    unit/Placement/StationLayouts.hpp
     unit/Placement/StationTest.cpp
     unit/PlanTest.cpp
     unit/ResultTest.cpp
@@ -506,6 +508,7 @@ add_executable(
         tools/LayoutTools.hpp unit/SpaceVectors.hpp unit/Objects/GroundLayouts.hpp
         unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp unit/Growth/LinesVillages.hpp
         unit/Objects/LinesLayouts.hpp unit/Objects/CornerLandLayouts.hpp
+        unit/Placement/StationLayouts.hpp
 )
 target_include_directories(city-grammar-ground-of-layout-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-ground-of-layout-glb PRIVATE city-grammar-internal)

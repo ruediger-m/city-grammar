@@ -10,6 +10,7 @@
 #include "Buildings/Triangulate.hpp"
 #include "Facades/Church.hpp"
 #include "Facades/Facade.hpp"
+#include "Facades/Station.hpp"
 #include "Facades/WholeBuilding.hpp"
 #include "Geometry/Bounds.hpp"
 #include "Geometry/Grid.hpp"
@@ -172,6 +173,13 @@ std::int64_t SquaredLengthOf(const GridPoint& from, const GridPoint& to) noexcep
     return (east * east) + (north * north);
 }
 
+// The way out of edge `edge` of the counter-clockwise ring `outline`: to the right of the edge.
+GridVector OutOf(const Ring& outline, std::size_t edge) {
+    const GridPoint& from = outline[edge];
+    const GridPoint& to = outline[(edge + 1) % outline.size()];
+    return {.mEast = to.mNorth - from.mNorth, .mNorth = from.mEast - to.mEast};
+}
+
 // The way the front of `main` faces, as BuildingObject::mFacing says.
 GridVector FacingOf(const Footprint& main) {
     const Ring& outline = main.mOutline;
@@ -199,10 +207,7 @@ GridVector FacingOf(const Footprint& main) {
     if (!edge.has_value()) {
         return {};
     }
-    const GridPoint& from = outline[*edge];
-    const GridPoint& to = outline[(*edge + 1) % outline.size()];
-    // Out of a counter-clockwise ring: to the right of the edge.
-    return {.mEast = to.mNorth - from.mNorth, .mNorth = from.mEast - to.mEast};
+    return OutOf(outline, *edge);
 }
 
 // The way the front of a church faces: out of the side of its tower `tower` that faces away from
@@ -402,7 +407,7 @@ TowerTop TopOf(Evaluator& evaluator, const DistrictKind& kind, const FactValues&
     return towerHeightM < kGruenderzeitChurchM ? TowerTop::Pyramid : TowerTop::Spire;
 }
 
-// Where an object's rules are: its District Kind and the file that has it.
+// Where an object's rules are: its District Kind and the file that has it. The station has none.
 struct KindOf {
     const RuleFile* mFile = nullptr;
     std::size_t mKind = 0;
@@ -602,6 +607,30 @@ private:
     std::vector<std::uint32_t> mLotFootprints;
 };
 
+// The building of `station`, the object of `footprints`, made by MakeStation in `detail`.
+Made MakeStationObject(const Layout& layout, const Station& station,
+                       const std::vector<std::uint32_t>& footprints, LevelOfDetail detail) {
+    const Footprint& main = layout.mFootprints[footprints.front()];
+    const std::uint32_t front = station.mFront;
+    Made made;
+    made.mObject.mFootprints = footprints;
+    made.mObject.mZero = MiddleOf(main.mOutline);
+    made.mObject.mFacing = OutOf(main.mOutline, front);
+    made.mObject.mMesh = MakeStation({.mOutline = main.mOutline,
+                                      .mFront = front,
+                                      .mZero = made.mObject.mZero,
+                                      .mDetail = detail});
+    TurnToFront(made.mObject.mMesh, made.mObject.mFacing);
+    return made;
+}
+
+// Whether the object whose first Footprint is `footprint` is the station's building.
+bool IsStation(const Layout& layout, std::uint32_t footprint) {
+    const Footprint& main = layout.mFootprints[footprint];
+    return layout.mStation.has_value() && main.mPart == BuildingPart::MainBuilding &&
+           main.mLot == layout.mStation->mLot;
+}
+
 // The Footprints of each object, in the order of their first Footprint.
 std::vector<std::vector<std::uint32_t>> GroupsOf(const Layout& layout) {
     std::vector<std::vector<std::uint32_t>> groups;
@@ -640,6 +669,11 @@ Result<std::vector<BuildingObject>> MakeObjects(const Layout& layout,
     std::vector<KindOf> kinds;
     kinds.reserve(groups.size());
     for (const std::vector<std::uint32_t>& group : groups) {
+        if (IsStation(layout, group.front())) {
+            // MakeStation needs no Rule File.
+            kinds.emplace_back();
+            continue;
+        }
         const Footprint& main = layout.mFootprints[group.front()];
         const std::uint32_t districtIndex =
             layout.mBlocks[layout.mLots[main.mLot].mBlock].mDistrict;
@@ -674,6 +708,12 @@ Result<std::vector<BuildingObject>> MakeObjects(const Layout& layout,
     std::vector<std::optional<Result<Made>>> made(groups.size());
     const bool enoughMemory = TryTasks(executor, groups.size(), [&](std::size_t task) {
         if (IsStopped(stop)) {
+            return;
+        }
+        if (kinds[task].mFile == nullptr) {
+            // Only the station's building has no rules (IsStation).
+            made[task] = MakeStationObject(layout, layout.mStation.value_or(Station{}),
+                                           groups[task], settings.mDetail);
             return;
         }
         ObjectMaker maker(layout, settings, *reach, kinds[task], groups[task]);

@@ -2,16 +2,21 @@
 
 #include "Basics/Assert.hpp"
 #include "Facades/Facade.hpp"
+#include "Facades/FaceMesh.hpp"
 #include "Facades/Solids.hpp"
 #include "Geometry/Grid.hpp"
 #include "Layout/Passages.hpp"
+#include "Objects/CutSheet.hpp"
 #include "Objects/LineBeside.hpp"
 #include "Objects/LinesObjects.hpp"
+#include "Objects/SheetFaces.hpp"
 #include "Rules/Colours.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <utility>
@@ -103,48 +108,39 @@ Path PieceOf(const MeasuredLine& line, const GridPoint& first, double fromM, dou
     return piece;
 }
 
-// Adds the face of `colour` over `corners`, counter-clockwise as seen from outside, to `faces`,
-// unless too little of it is left.
-void AddFace(std::size_t colour, const std::vector<SpacePoint>& corners,
-             std::vector<SolidFace>& faces) {
-    if (std::optional<SolidFace> face = FlatFace(colour, corners)) {
-        faces.push_back(std::move(*face));
-    }
+// How far along `line` the platforms begin and end, as PlatformStretch says.
+std::pair<double, double> StretchAlong(const MeasuredLine& line, const GridPoint& first,
+                                       const GridPoint& nearest) {
+    CITY_GRAMMAR_ASSERT(line.mAlongM.back() > 0.0, "a railway's centre line has a length");
+    const double middleM =
+        AlongOfNearest(line, {.mEast = GuToMetres(nearest.mEast - first.mEast),
+                              .mNorth = GuToMetres(nearest.mNorth - first.mNorth)});
+    return {std::max(0.0, middleM - (kPlatformLongM / 2.0)),
+            std::min(line.mAlongM.back(), middleM + (kPlatformLongM / 2.0))};
 }
 
-// Adds the platform between the lines `left` and `right`, the second to the right of the first as
-// seen along them, from `bottomM` to `topM`, to `faces`: its top, its two sides and its two ends.
-void AddPlatform(const Path& left, const Path& right, const GridPoint& zero, double bottomM,
-                 double topM, std::size_t colour, std::vector<SolidFace>& faces) {
-    const auto at = [&zero](const GridPoint& point, double upM) {
-        return SpacePoint{.mEast = GuToMetres(point.mEast - zero.mEast),
-                          .mNorth = GuToMetres(point.mNorth - zero.mNorth),
-                          .mUp = upM};
-    };
-    const std::size_t last = left.size() - 1;
-    for (std::size_t i = 0; i < last; ++i) {
-        AddFace(
-            colour,
-            {at(left[i], topM), at(right[i], topM), at(right[i + 1], topM), at(left[i + 1], topM)},
-            faces);
+// How far the top of the embankment is widened `alongM` along the line, where the platforms reach
+// from `fromM` to `toM`: 1 along them, 0 from kTopNarrowsM beyond their ends on.
+double WideningAt(double alongM, double fromM, double toM) {
+    if (alongM < fromM) {
+        return std::max(0.0, 1.0 - ((fromM - alongM) / kTopNarrowsM));
     }
-    for (std::size_t i = 0; i < last; ++i) {
-        AddFace(colour,
-                {at(right[i], bottomM), at(right[i + 1], bottomM), at(right[i + 1], topM),
-                 at(right[i], topM)},
-                faces);
-        AddFace(colour,
-                {at(left[i + 1], bottomM), at(left[i], bottomM), at(left[i], topM),
-                 at(left[i + 1], topM)},
-                faces);
+    if (alongM > toM) {
+        return std::max(0.0, 1.0 - ((alongM - toM) / kTopNarrowsM));
     }
-    AddFace(colour,
-            {at(left[0], bottomM), at(right[0], bottomM), at(right[0], topM), at(left[0], topM)},
-            faces);
-    AddFace(colour,
-            {at(right[last], bottomM), at(left[last], bottomM), at(left[last], topM),
-             at(right[last], topM)},
-            faces);
+    return 1.0;
+}
+
+// The point `share` of the way from `from` to `to`, rounded to the grid: one of them at 0 and 1.
+GridPoint Between(const GridPoint& from, const GridPoint& to, double share) {
+    if (share == 0.0) {
+        return from;
+    }
+    if (share == 1.0) {
+        return to;
+    }
+    return {.mEast = from.mEast + MetresToGu(GuToMetres(to.mEast - from.mEast) * share),
+            .mNorth = from.mNorth + MetresToGu(GuToMetres(to.mNorth - from.mNorth) * share)};
 }
 
 } // namespace
@@ -153,29 +149,97 @@ Path PlatformStretch(std::span<const GridPoint> centreLine, const GridPoint& nea
     CITY_GRAMMAR_ASSERT(centreLine.size() >= 2, "a railway's centre line has two points");
     const GridPoint& first = centreLine.front();
     const MeasuredLine line = Measured(centreLine);
-    CITY_GRAMMAR_ASSERT(line.mAlongM.back() > 0.0, "a railway's centre line has a length");
-    const double middleM =
-        AlongOfNearest(line, {.mEast = GuToMetres(nearest.mEast - first.mEast),
-                              .mNorth = GuToMetres(nearest.mNorth - first.mNorth)});
-    const double fromM = std::max(0.0, middleM - (kPlatformLongM / 2.0));
-    const double toM = std::min(line.mAlongM.back(), middleM + (kPlatformLongM / 2.0));
+    const auto [fromM, toM] = StretchAlong(line, first, nearest);
     return PieceOf(line, first, fromM, toM);
+}
+
+std::vector<MeshFace> PlatformFaces(std::span<const GridPoint> centreLine, const GridPoint& nearest,
+                                    double baseM, const GridPoint& zero, const PlatformLand& land) {
+    const Path piece = PlatformStretch(centreLine, nearest);
+    const std::size_t concrete = ColourIndex("concrete");
+    const double topM = baseM + kPlatformHighM;
+    StripBuilder strip(zero);
+    const auto beside = [&piece, topM](double awayM) {
+        return StripLine{.mPoints = LineBeside(piece, LineEnds::Open, awayM), .mUpM = topM};
+    };
+    strip.Add(beside(-kPlatformToM), beside(-kPlatformFromM), LineEnds::Open, concrete);
+    strip.Add(beside(kPlatformFromM), beside(kPlatformToM), LineEnds::Open, concrete);
+    Sheet sheet = strip.Take();
+    CutAlong(sheet, land.mWithin, zero);
+    CutAlong(sheet, land.mWithout, zero);
+
+    std::vector<bool> kept;
+    kept.reserve(sheet.mTriangles.size());
+    for (const SheetTriangle& triangle : sheet.mTriangles) {
+        kept.push_back((land.mWithin.empty() || LiesIn(sheet, triangle, land.mWithin, zero)) &&
+                       !(!land.mWithout.empty() && LiesIn(sheet, triangle, land.mWithout, zero)));
+    }
+    std::vector<MeshFace> faces;
+    for (std::size_t i = 0; i < sheet.mTriangles.size(); ++i) {
+        if (kept[i]) {
+            const std::array<std::uint32_t, 3>& corners = sheet.mTriangles[i].mCorners;
+            AddSheetTriangle(faces, concrete, sheet.mPoints[corners[0]], sheet.mPoints[corners[1]],
+                             sheet.mPoints[corners[2]]);
+        }
+    }
+    for (const SheetSide& side : SidesOf(sheet, kept)) {
+        AddSheetWall(faces, concrete, sheet.mPoints[side.mFrom], sheet.mPoints[side.mTo], baseM);
+    }
+    return faces;
 }
 
 FacadeMesh MakePlatforms(std::span<const GridPoint> centreLine, const GridPoint& nearest,
                          double baseM, const GridPoint& zero) {
-    const Path piece = PlatformStretch(centreLine, nearest);
+    return MeshOf(PlatformFaces(centreLine, nearest, baseM, zero, {}));
+}
 
-    const std::size_t concrete = ColourIndex("concrete");
-    const double topM = baseM + kPlatformHighM;
-    std::vector<SolidFace> faces;
-    AddPlatform(LineBeside(piece, LineEnds::Open, -kPlatformToM),
-                LineBeside(piece, LineEnds::Open, -kPlatformFromM), zero, baseM, topM, concrete,
-                faces);
-    AddPlatform(LineBeside(piece, LineEnds::Open, kPlatformFromM),
-                LineBeside(piece, LineEnds::Open, kPlatformToM), zero, baseM, topM, concrete,
-                faces);
-    return MeshOfFaces(faces);
+EmbankmentTop EmbankmentTopOf(std::span<const GridPoint> centreLine, const GridPoint* nearest) {
+    constexpr double kNarrowM = kEmbankmentTopWideM / 2.0;
+    EmbankmentTop top;
+    if (nearest == nullptr) {
+        top.mLine.assign(centreLine.begin(), centreLine.end());
+        top.mLeft = LineBeside(centreLine, LineEnds::Open, -kNarrowM);
+        top.mRight = LineBeside(centreLine, LineEnds::Open, kNarrowM);
+        return top;
+    }
+    CITY_GRAMMAR_ASSERT(centreLine.size() >= 2, "a railway's centre line has two points");
+    const GridPoint& first = centreLine.front();
+    const MeasuredLine line = Measured(centreLine);
+    const auto [fromM, toM] = StretchAlong(line, first, *nearest);
+    const double lengthM = line.mAlongM.back();
+    const std::array<double, 4> marksM{std::max(0.0, fromM - kTopNarrowsM), fromM, toM,
+                                       std::min(lengthM, toM + kTopNarrowsM)};
+    const auto onGrid = [&first](const GroundPoint& point) {
+        return GridPoint{.mEast = first.mEast + MetresToGu(point.mEast),
+                         .mNorth = first.mNorth + MetresToGu(point.mNorth)};
+    };
+    // The line with the marks between its points, and the widening at each of its points.
+    std::vector<double> widening;
+    std::size_t mark = 0;
+    for (std::size_t i = 0; i < centreLine.size(); ++i) {
+        const double atM = line.mAlongM[i];
+        for (; mark < marksM.size() && marksM.at(mark) < atM + kShortEdgeM; ++mark) {
+            const double markM = marksM.at(mark);
+            const bool nearPoint =
+                markM > atM - kShortEdgeM || (i > 0 && markM < line.mAlongM[i - 1] + kShortEdgeM);
+            const bool nearMark = mark > 0 && markM < marksM.at(mark - 1) + kShortEdgeM;
+            if (!nearPoint && !nearMark) {
+                top.mLine.push_back(onGrid(PointAt(line, markM)));
+                widening.push_back(WideningAt(markM, fromM, toM));
+            }
+        }
+        top.mLine.push_back(centreLine[i]);
+        widening.push_back(WideningAt(atM, fromM, toM));
+    }
+    const Path narrowLeft = LineBeside(top.mLine, LineEnds::Open, -kNarrowM);
+    const Path narrowRight = LineBeside(top.mLine, LineEnds::Open, kNarrowM);
+    const Path wideLeft = LineBeside(top.mLine, LineEnds::Open, -kTopAtPlatformsWideM / 2.0);
+    const Path wideRight = LineBeside(top.mLine, LineEnds::Open, kTopAtPlatformsWideM / 2.0);
+    for (std::size_t i = 0; i < top.mLine.size(); ++i) {
+        top.mLeft.push_back(Between(narrowLeft[i], wideLeft[i], widening[i]));
+        top.mRight.push_back(Between(narrowRight[i], wideRight[i], widening[i]));
+    }
+    return top;
 }
 
 } // namespace CityGrammar::Detail

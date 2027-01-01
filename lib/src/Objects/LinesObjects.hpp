@@ -62,8 +62,8 @@ struct LinesObjects {
     /// The water, the slopes, the quay walls and the bridges of streets with their piers. Empty
     /// without a river.
     FacadeMesh mRiver = {};
-    /// The bed, the rails, the embankment and the bridges of the railway with their piers. Empty
-    /// without a railway.
+    /// The bed, the rails, the embankment and the bridges of the railway with their piers, and
+    /// the platforms of a station. Empty without a railway.
     FacadeMesh mRailway = {};
     /// How many flat pieces of them could not be cut into triangles and are left out.
     std::size_t mLeftOut = 0;
@@ -92,6 +92,14 @@ struct LinesObjects {
 /// edge of the fields; over each gap a bridge as wide as the top, kBridgeThickM thick, in
 /// `concrete`, its top in `gravel` where streets pass under it; and the rails along all of it.
 /// Gaps with less than kLeastBetweenGapsM between them are one gap.
+///
+/// With a station (Layout::mStation), the railway has its two platforms too, PlatformFaces of its
+/// centre line and Station::mMiddle, within the fields, in the same mesh: on the top of an
+/// embankment, where they go on over its bridges, or on the ground, where they leave out the land
+/// of streets and the cut and are closed there. The top of an embankment is then as EmbankmentTopOf
+/// gives it, kTopAtPlatformsWideM wide along the platforms, while its bottom stays as wide, so its
+/// slopes are steeper there; its bridges are as wide as its top, and their piers stand under the
+/// wider top too. Without a station, nothing of this changes the mesh.
 ///
 /// Over the cut the railway goes on as a bridge in `concrete`, with piers like those of streets.
 /// Where the land of a street lies there too, a railway on the ground leaves it to the bridge of

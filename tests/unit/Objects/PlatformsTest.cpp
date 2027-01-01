@@ -372,11 +372,12 @@ TEST(Platforms, DoNotTouchTheRailsOnTheGroundOrOnAnEmbankment) {
 }
 
 TEST(Platforms, AreTheSameOnEverySystem) {
-    // Pinned on Linux; Debug and Release, and Windows, must give the same. Positions count to a
-    // millimetre, because meshes only have to match to about that on every system (ADR 0001).
+    // Pinned on Linux, again when the platforms became a sheet that can be cut (#384); Debug and
+    // Release, and Windows, must give the same. Positions count to a millimetre, because meshes
+    // only have to match to about that on every system (ADR 0001).
     const std::uint64_t hash =
         FacadeChecks::HashToMillimetre(MakePlatforms(Bent(), At(10.0, 3.0), 0.0, At(5.0, 5.0)));
-    EXPECT_EQ(hash, 0x7133fbff6efbc66bU) << std::format("{:#x}", hash);
+    EXPECT_EQ(hash, 0x9b4ed61e77f6b848U) << std::format("{:#x}", hash);
 }
 
 } // namespace
