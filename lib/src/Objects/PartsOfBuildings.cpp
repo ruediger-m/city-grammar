@@ -1,6 +1,7 @@
 #include "Objects/PartsOfBuildings.hpp"
 
 #include "Basics/Assert.hpp"
+#include "Basics/NotEnoughMemory.hpp"
 #include "Basics/RunTasks.hpp"
 #include "Basics/Stop.hpp"
 #include "Buildings/BuildingMesh.hpp"
@@ -202,6 +203,45 @@ PartOfBuildings MakePart(const PlannedPart& planned, std::span<const BuildingObj
     return part;
 }
 
+// Joins `objects` as MakePartsOfBuildings says, but throws when there isn't enough memory outside
+// its tasks.
+Result<std::vector<PartOfBuildings>> JoinObjects(const Layout& layout,
+                                                 std::span<const BuildingObject> objects,
+                                                 Executor* executor,
+                                                 const std::atomic<bool>* stop) {
+    if (IsStopped(stop)) {
+        return Unexpected(StoppedError());
+    }
+    // 90 m are a whole and even number of grid units, so the middle of a square is on the grid.
+    const std::int64_t squareGu = MetresToGu(kPartSquareM);
+    const std::vector<PlannedPart> planned = Plan(layout, objects, squareGu);
+    std::vector<std::optional<PartOfBuildings>> made(planned.size());
+    const bool enoughMemory = TryTasks(executor, planned.size(), [&](std::size_t task) {
+        if (IsStopped(stop)) {
+            return;
+        }
+        const PlannedPart& one = planned[task];
+        const GridPoint zero{
+            .mEast = layout.mCentre.mEast + (one.mSquareEast * squareGu) + (squareGu / 2),
+            .mNorth = layout.mCentre.mNorth + (one.mSquareNorth * squareGu) + (squareGu / 2)};
+        made[task] = MakePart(one, objects, zero);
+    });
+    // Tasks that saw the flag made nothing.
+    if (IsStopped(stop)) {
+        return Unexpected(StoppedError());
+    }
+    if (!enoughMemory) {
+        return Unexpected(NotEnoughMemory("join the buildings into parts"));
+    }
+    std::vector<PartOfBuildings> parts;
+    parts.reserve(made.size());
+    for (std::optional<PartOfBuildings>& one : made) {
+        CITY_GRAMMAR_ASSERT(one.has_value(), "every task ran");
+        parts.push_back(std::move(*one));
+    }
+    return parts;
+}
+
 } // namespace
 
 std::uint64_t PartBytesOf(const FacadeMesh& mesh) noexcept {
@@ -217,34 +257,11 @@ Result<std::vector<PartOfBuildings>> MakePartsOfBuildings(const Layout& layout,
                                                           std::span<const BuildingObject> objects,
                                                           Executor* executor,
                                                           const std::atomic<bool>* stop) noexcept {
-    if (IsStopped(stop)) {
-        return Unexpected(StoppedError());
+    try {
+        return JoinObjects(layout, objects, executor, stop);
+    } catch (...) {
+        return Unexpected(NotEnoughMemory("join the buildings into parts"));
     }
-    // 90 m are a whole and even number of grid units, so the middle of a square is on the grid.
-    const std::int64_t squareGu = MetresToGu(kPartSquareM);
-    const std::vector<PlannedPart> planned = Plan(layout, objects, squareGu);
-    std::vector<std::optional<PartOfBuildings>> made(planned.size());
-    RunTasks(executor, planned.size(), [&](std::size_t task) {
-        if (IsStopped(stop)) {
-            return;
-        }
-        const PlannedPart& one = planned[task];
-        const GridPoint zero{
-            .mEast = layout.mCentre.mEast + (one.mSquareEast * squareGu) + (squareGu / 2),
-            .mNorth = layout.mCentre.mNorth + (one.mSquareNorth * squareGu) + (squareGu / 2)};
-        made[task] = MakePart(one, objects, zero);
-    });
-    // Tasks that saw the flag made nothing.
-    if (IsStopped(stop)) {
-        return Unexpected(StoppedError());
-    }
-    std::vector<PartOfBuildings> parts;
-    parts.reserve(made.size());
-    for (std::optional<PartOfBuildings>& one : made) {
-        CITY_GRAMMAR_ASSERT(one.has_value(), "every task ran");
-        parts.push_back(std::move(*one));
-    }
-    return parts;
 }
 
 std::uint32_t BuildingOfTriangle(const PartOfBuildings& part, std::size_t triangle) noexcept {

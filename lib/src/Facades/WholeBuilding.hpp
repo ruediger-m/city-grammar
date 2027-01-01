@@ -89,8 +89,7 @@ struct WholeBuilding {
 /// It logs nothing, because it may run inside a task of an executor. Returns the mistake of
 /// MakeFacade or MakeGablesAndRoof as it is. Preconditions: as for those steps, and `evaluator` is
 /// one for `kind`.
-[[nodiscard]] Result<WholeBuilding> MakeWholeBuilding(const WholeBuildingInput& input,
-                                                      Evaluator& evaluator,
-                                                      const DistrictKind& kind) noexcept;
+[[nodiscard]] Result<WholeBuilding>
+MakeWholeBuilding(const WholeBuildingInput& input, Evaluator& evaluator, const DistrictKind& kind);
 
 } // namespace CityGrammar::Detail

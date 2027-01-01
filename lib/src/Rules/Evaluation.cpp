@@ -137,7 +137,7 @@ const FactValue& FactValues::Get(std::string_view name) const noexcept {
 }
 
 NumberOrWord PickShare(const Shares& shares, std::span<const SliderDefinition> sliders,
-                       double roll) noexcept {
+                       double roll) {
     CITY_GRAMMAR_ASSERT(!shares.mParts.empty(), "shares have parts");
     double others = 0.0;
     for (const Share& share : shares.mParts) {
@@ -153,7 +153,7 @@ NumberOrWord PickShare(const Shares& shares, std::span<const SliderDefinition> s
     return shares.mParts[picked.value_or(shares.mParts.size() - 1)].mResult;
 }
 
-Evaluator::Evaluator(const RuleFile& file, std::size_t districtKind, std::uint64_t seed) noexcept
+Evaluator::Evaluator(const RuleFile& file, std::size_t districtKind, std::uint64_t seed)
     : mFile(&file), mKind(nullptr), mSeed(seed) {
     CITY_GRAMMAR_ASSERT(districtKind < file.mDistrictKinds.size(), "the District Kind exists");
     mKind = &file.mDistrictKinds[districtKind];
@@ -405,7 +405,7 @@ HashPrefix Evaluator::ChoiceWords(StreamId stream, const ChoiceDefinition& defin
 }
 
 NumberOrWord Evaluator::Pick(const Shares& shares, std::string_view ruleName,
-                             std::size_t caseNumber, const Place& place) const noexcept {
+                             std::size_t caseNumber, const Place& place) const {
     return PickShare(shares, mFile->mSliders,
                      Roll(RuleRoll(StreamId::Shares, place, ruleName, caseNumber)));
 }

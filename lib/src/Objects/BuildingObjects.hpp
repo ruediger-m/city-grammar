@@ -20,7 +20,8 @@
 // The buildings of a finished Layout in 3D: one object for each Main Building, with its side
 // wings, rear buildings, sheds, garages and Bays, each made whole by the rules of `buildings` of
 // its District Kind, or as a church. It is a part of the 3D buildings (#95), pulled forward so
-// that whole Districts can be looked at early, and stays private until that spec makes it public.
+// that whole Districts can be looked at early. A host gets them from MakeGlb, or from MakeBuildings
+// joined into parts.
 
 namespace CityGrammar::Detail {
 
@@ -127,8 +128,10 @@ struct BuildingObject {
 ///
 /// Returns ErrorCode::OutOfRange, naming it, for the first District with a Footprint whose Era no
 /// file has or whose District Kind its file lacks; and the first mistake that MakeWholeBuilding
-/// finds, in the order of the objects, as it is. Preconditions: every index of the Layout names
-/// an element that exists, and it must not be called from inside a task of `executor`.
+/// finds, in the order of the objects, as it is. Returns ErrorCode::FileWriteFailed when there
+/// isn't enough memory, and when StreetReach gives nothing, since buildings that don't know where
+/// the streets are would be wrong without anyone hearing of it. Preconditions: every index of the
+/// Layout names an element that exists, and it must not be called from inside a task of `executor`.
 [[nodiscard]] Result<std::vector<BuildingObject>>
 MakeBuildingObjects(const Layout& layout, const BuildingObjectsSettings& settings,
                     Executor* executor, LogSink* logSink,

@@ -91,7 +91,7 @@ Storeys StoreysOf(const FactValues& facts) noexcept {
 // storey, and the faces of its Shapes.
 class WallSurface final : public Surface {
 public:
-    WallSurface(const FactValues& facts, const ShapeSettings& settings, bool atStreet) noexcept
+    WallSurface(const FactValues& facts, const ShapeSettings& settings, bool atStreet)
         : mFacts(facts), mSettings(settings), mStoreys(StoreysOf(facts)),
           mUpperFloors(mStoreys.UpperFloors()), mWallFaces(atStreet ? "street" : "courtyard") {}
 
@@ -170,8 +170,7 @@ FacadeMesh MeshOf(const std::vector<ShapeFace>& faces, const std::vector<FrameFa
 
 Result<FacadeMesh> MakeFacade(const FacadeWall& wall, Evaluator& evaluator,
                               const DistrictKind& kind, const FactValues& facts,
-                              const BuildingLook& look, const Place& place,
-                              LevelOfDetail detail) noexcept {
+                              const BuildingLook& look, const Place& place, LevelOfDetail detail) {
     CITY_GRAMMAR_ASSERT(wall.mEavesM > 0.0, "a wall has a height");
     if (wall.mSide == EdgeSide::SharedWall || detail == LevelOfDetail::WallsAndRoofs) {
         return FacadeMesh{};
