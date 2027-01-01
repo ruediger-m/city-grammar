@@ -36,7 +36,8 @@ PhaseEnd EndOf(const Layout& layout) noexcept {
             .mPassages = layout.mPassages.size(),
             .mRiver = layout.mRiver.has_value(),
             .mRailway = layout.mRailway.has_value(),
-            .mLinesInBorough = layout.mLinesInBorough};
+            .mLinesInBorough = layout.mLinesInBorough,
+            .mStation = layout.mStation.has_value()};
 }
 
 Layout LayoutUpTo(const Layout& layout, const PhaseEnd& end) {
@@ -56,7 +57,8 @@ Layout LayoutUpTo(const Layout& layout, const PhaseEnd& end) {
             .mRiver = end.mRiver ? layout.mRiver : std::nullopt,
             .mRailway = end.mRailway ? layout.mRailway : std::nullopt,
             .mLinesInBorough = end.mLinesInBorough,
-            .mPassages = FirstOf(layout.mPassages, end.mPassages)};
+            .mPassages = FirstOf(layout.mPassages, end.mPassages),
+            .mStation = end.mStation ? layout.mStation : std::nullopt};
 }
 
 } // namespace CityGrammar::Detail

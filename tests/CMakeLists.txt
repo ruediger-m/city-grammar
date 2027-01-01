@@ -115,6 +115,7 @@ add_executable(
     unit/Layout/LotFrameTest.cpp
     unit/Layout/LotsFactsTest.cpp
     unit/Layout/PassagesTest.cpp
+    unit/Layout/PhaseEndsTest.cpp
     unit/Layout/RoundingTest.cpp
     unit/Layout/StoreysCheckTest.cpp
     unit/Layout/StoreysTable.hpp
