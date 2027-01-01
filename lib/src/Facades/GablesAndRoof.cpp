@@ -633,7 +633,7 @@ Gable GableOf(const BuildingMesh& mesh, std::size_t edge, const WallFrame& frame
 Result<FacadeMesh> MakeGablesAndRoof(const Building& building, const BuildingMesh& mesh,
                                      Evaluator& evaluator, const DistrictKind& kind,
                                      const FactValues& facts, const BuildingLook& look,
-                                     const Place& place, LevelOfDetail detail) noexcept {
+                                     const Place& place, LevelOfDetail detail) {
     if (detail == LevelOfDetail::WallsAndRoofs || mesh.mRoof == RoofKind::Flat) {
         return FacadeMesh{};
     }

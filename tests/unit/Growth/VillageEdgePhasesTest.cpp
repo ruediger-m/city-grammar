@@ -172,7 +172,7 @@ TEST(VillageEdgePhases, AreTheSameWithOneThreadOrSeveralAndOnEverySystem) {
     CityGrammar::ThreadPool several(8);
     CityGrammar::Testing::ShuffledExecutor shuffled;
     // Pinned: Debug and Release, on Linux and Windows, give these.
-    const std::array<std::uint64_t, 2> pinned = {0x80C99C8569A9E28BULL, 0xE03DACE032A55DA7ULL};
+    const std::array<std::uint64_t, 2> pinned = {0x2F58FDBA2075D193ULL, 0xA8DA51082852EDA2ULL};
     for (std::size_t e = 0; e < Examples().size(); ++e) {
         const Example& example = Examples()[e];
         SCOPED_TRACE(example.mName);

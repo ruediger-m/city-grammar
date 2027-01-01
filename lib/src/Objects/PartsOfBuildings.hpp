@@ -17,8 +17,8 @@
 // The 3D buildings joined into larger meshes for the app, which hands them to Godot a few at a
 // time: the buildings of one District that stand in one square of the ground share a part, and
 // each part knows which of its triangles belong to which building, so that a click finds it. It is
-// a piece of section 2 of the spec for live editing and speed (#97), and stays private, as
-// MakeBuildingObjects does, until that spec makes both public.
+// a piece of section 2 of the spec for live editing and speed (#97). MakeBuildings of the public
+// header Buildings.hpp hands the parts to a host.
 
 namespace CityGrammar::Detail {
 
@@ -76,7 +76,8 @@ struct PartOfBuildings {
 ///
 /// One task for each part, through RunTasks on `executor`, so the number of threads changes
 /// nothing. When the host sets the flag `stop`, from any thread, the tasks that haven't begun skip
-/// their work, and it returns ErrorCode::Stopped. Preconditions: `objects` were made from `layout`,
+/// their work, and it returns ErrorCode::Stopped. Returns ErrorCode::FileWriteFailed when there
+/// isn't enough memory. Preconditions: `objects` were made from `layout`,
 /// every index of the Layout names an element that exists, and it must not be called from inside a
 /// task of `executor`.
 [[nodiscard]] Result<std::vector<PartOfBuildings>>
