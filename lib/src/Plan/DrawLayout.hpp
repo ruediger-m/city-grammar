@@ -7,6 +7,7 @@
 #include <CityGrammar/Plan.hpp>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -275,7 +276,13 @@ inline constexpr double kLayoutMarginM = 10.0;
 /// the same and leaves the river and the railway out. Preconditions: the Layout's
 /// streets meet StreetLand's preconditions and each Footprint names a Lot of the Layout; for
 /// PlanStyle::ByEra, each Lot also names a Block of the Layout, and each Block a District.
+///
+/// When the host sets the flag `stop`, it returns soon with the shapes it has so far, perhaps
+/// without its area and its scale bar, and logs nothing more: it looks at the flag before and
+/// after the land of the streets, which is one call to Clipper2, between the kinds of elements and
+/// every few hundred shapes of one kind. The caller tells such a Plan from the flag.
 [[nodiscard]] Plan DrawLayout(const Layout& layout, LogSink* logSink = nullptr,
-                              const DrawOptions& options = {}) noexcept;
+                              const DrawOptions& options = {},
+                              const std::atomic<bool>* stop = nullptr) noexcept;
 
 } // namespace CityGrammar::Detail

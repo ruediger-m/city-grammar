@@ -12,6 +12,7 @@ target_sources(
         src/Basics/Logging.hpp
         src/Basics/LogLine.cpp
         src/Basics/LogLine.hpp
+        src/Basics/Progress.cpp
         src/Basics/Result.cpp
         src/Basics/RunTasks.cpp
         src/Basics/RunTasks.hpp
@@ -273,6 +274,7 @@ target_sources(
             include/CityGrammar/Log.hpp
             include/CityGrammar/Plan.hpp
             include/CityGrammar/Presets.hpp
+            include/CityGrammar/Progress.hpp
             include/CityGrammar/Result.hpp
             include/CityGrammar/RuleFiles.hpp
             include/CityGrammar/Settlement.hpp

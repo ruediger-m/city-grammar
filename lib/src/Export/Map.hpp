@@ -7,6 +7,7 @@
 #include <CityGrammar/Result.hpp>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -190,7 +191,10 @@ struct MapLayout {
 /// EncodeSvg asks for; `ErrorCode::OutOfRange` when a text isn't valid UTF-8, with a sentence that
 /// says which, and LayOutMap's errors. Precondition: the Plan has no shape in the layer
 /// `scale-bar`, since the Map has a scale bar of its own.
-[[nodiscard]] Result<std::vector<std::uint8_t>> EncodeMap(const Plan& plan,
-                                                          const MapContent& content);
+///
+/// Returns `ErrorCode::Stopped` when the host sets the flag `stop` while it writes the shapes of
+/// the Plan, at which it looks as AppendSvgShapes does.
+[[nodiscard]] Result<std::vector<std::uint8_t>>
+EncodeMap(const Plan& plan, const MapContent& content, const std::atomic<bool>* stop = nullptr);
 
 } // namespace CityGrammar::Detail
