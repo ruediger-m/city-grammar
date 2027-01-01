@@ -43,10 +43,11 @@ inline constexpr double kLargestCorrection = 1.6;
 /// place and the land asked for together.
 inline constexpr double kPlannedReach = 0.95;
 
-/// The values of the outline of a first Phase that grows as a later one: a full ring from 60 m of
-/// least depth, as in a Borough.
-inline constexpr OutlineValues kCentreOutline = {
-    .mBorderWidthM = 16.0, .mLeastDepthM = 60.0, .mLargestDepthM = 350.0};
+/// The values of the outline of a first Phase that grows as a later one: those of kBlockOutline,
+/// but a full ring from 60 m of least depth, as in a Borough.
+inline constexpr OutlineValues kCentreOutline = {.mBorderWidthM = kBlockOutline.mBorderWidthM,
+                                                 .mLeastDepthM = kBoroughLeastDepthM,
+                                                 .mLargestDepthM = kBlockOutline.mLargestDepthM};
 
 /// Estimates the Main Buildings of Phase `phase` of `layout`, into which Growth has just written
 /// the Phase: it may add Blocks and Amenities to `layout`, a copy. GrowLaterPhase calls it for each
