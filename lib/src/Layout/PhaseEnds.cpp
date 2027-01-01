@@ -15,9 +15,7 @@ namespace {
 template <class Element>
 std::vector<Element> FirstOf(const std::vector<Element>& list, std::size_t count) {
     CITY_GRAMMAR_ASSERT(count <= list.size(), "a list was at most as long as it is now");
-    const auto end =
-        list.begin() + static_cast<std::ptrdiff_t>(count <= list.size() ? count : list.size());
-    return {list.begin(), end};
+    return {list.begin(), list.begin() + static_cast<std::ptrdiff_t>(count)};
 }
 
 } // namespace
