@@ -6,12 +6,14 @@
 #include "Growth/LaterPhase.hpp"
 #include "Growth/Phases.hpp"
 #include "Growth/RiverAndRailway.hpp"
+#include "Layout/BlockSides.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LotsFacts.hpp"
 #include "Layout/PhaseEnds.hpp"
 #include "Lots/Lots.hpp"
 #include "Placement/Amenities.hpp"
 #include "Placement/AmenityLand.hpp"
+#include "Placement/AxisTrees.hpp"
 #include "Placement/DistrictPlacement.hpp"
 #include "Placement/LotAmenities.hpp"
 #include "Placement/PhaseAmenities.hpp"
@@ -35,6 +37,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -282,7 +285,7 @@ private:
                                                   .mPhase = 0,
                                                   .mPhaseFacts = facts,
                                                   .mCentre = layout.mCentre,
-                                                  .mParkBlocks = {}};
+                                                  .mBlockSides = {}};
         return Run(Step::Placement, [&]() -> Result<void> {
             Result<void> placed =
                 Detail::PlaceDistrict(layout, kFirstDistrict, files, placement, mExecutor, mStop);
@@ -357,11 +360,22 @@ private:
         if (!step.has_value()) {
             return step;
         }
-        const Detail::PlacementSettings placement{.mSeed = seed,
-                                                  .mPhase = index,
-                                                  .mPhaseFacts = facts,
-                                                  .mCentre = layout.mCentre,
-                                                  .mParkBlocks = {}};
+        // What the sides of the Blocks face, for `block.park` and `street.park`, now that the
+        // Blocks of the Phase are finished. When Clipper2 fails, which on the grid is our bug, no
+        // Block is at a park, and the log says so.
+        std::optional<std::vector<Detail::SidesOfBlock>> sides = Detail::FindBlockSides(layout);
+        if (!sides.has_value()) {
+            Log(mLogSink, LogLevel::Error, LogSource::Settlement,
+                "What the sides of the Blocks face could not be worked out, so no Block of Phase "
+                "{} is at a park.",
+                index);
+        }
+        const Detail::PlacementSettings placement{
+            .mSeed = seed,
+            .mPhase = index,
+            .mPhaseFacts = facts,
+            .mCentre = layout.mCentre,
+            .mBlockSides = std::move(sides).value_or(std::vector<Detail::SidesOfBlock>{})};
         return Run(Step::Placement, [&]() -> Result<void> {
             for (const std::uint32_t district : districts) {
                 Result<void> placed =
@@ -374,6 +388,7 @@ private:
             for (const std::uint32_t district : districts) {
                 Detail::PlantTrees(layout, district, seed, {});
                 Detail::FurnishAmenityLand(layout, district, seed);
+                Detail::PlantAxisTrees(layout, district, seed, mLogSink);
             }
             return {};
         });

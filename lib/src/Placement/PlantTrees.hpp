@@ -34,6 +34,8 @@ enum class TreeSite : std::uint8_t {
     Playground = 6,
     /// The square of a station, keyed by its Block (TakeOverStation in Placement/Station.hpp).
     Station = 7,
+    /// The green axis of PlantAxisTrees, keyed by its street.
+    GreenAxis = 8,
 };
 
 /// The questions whose answers are drawn for each tree of PlantTrees. The numbers go into Hash, so
