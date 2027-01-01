@@ -169,11 +169,12 @@ GrowLaterPhase(Layout& layout, const ResolvedPhase& phase, std::span<const RuleF
 /// - The Centre (SketchCentreSquare): a square of kCentreSquareSideM round it, lined up with the
 ///   first of its four or five Main Streets, the first District of the Layout, of the Phase's first
 ///   District Kind with a share. It is one Block of the Amenity square, with open land of the kind
-///   OpenLandKind::Square, and a Lot of the Amenity church with all of the Block, as
-///   AddPhaseAmenities places a church on a square: the first square and the first church of the
-///   Settlement. In a Borough (`settings.mBorough`) the Centre is an ordinary junction: the
-///   District has no Block, and the Main Streets of the Centre cross it to meet at the Centre,
-///   so that AddBlocks cuts it into Blocks of that District Kind.
+///   OpenLandKind::Square, and, when a District Kind of the Rule File has an Amenity line
+///   `church`, a Lot of the Amenity church with all of the Block, as AddPhaseAmenities places a
+///   church on a square: the first square and the first church of the Settlement. In a Borough
+///   (`settings.mBorough`) the Centre is an ordinary junction: the District has no Block, and the
+///   Main Streets of the Centre cross it to meet at the Centre, so that AddBlocks cuts it into
+///   Blocks of that District Kind.
 /// - The rest: steps 1 to 5 of GrowLaterPhase, with the square as the old edge, the directions of
 ///   the Centre as the Main Streets it plans (MainStreetsRequest::mCentreStreets), each starting
 ///   where it meets the border street round the square, and kCentreOutline, so that a full ring
@@ -181,6 +182,14 @@ GrowLaterPhase(Layout& layout, const ResolvedPhase& phase, std::span<const RuleF
 /// - So four or five Main Streets leave the Centre of a full ring, and a large Phase gets more
 ///   further out, where the gaps between them are too wide. A Phase too small for a full ring
 ///   keeps only those beside the sides it takes, often two.
+///
+/// - When every District Kind with a share lays out `plain_rows`, it has no square, no green, no
+///   border street and no crossing of Main Streets at the Centre: one road runs through it
+///   (SketchRoad in Growth/RoadThroughCentre.hpp), two Main Streets that meet there
+///   (RoadMainStreets), as wide as GrowLaterPhase says, with the land on both sides of it
+///   (OutlineAlongRoad) in place of OutlinePhase, and kPlainRowsOutline. Steps 2 to 5 of
+///   GrowLaterPhase are the same, in a Borough too, and each arm runs on kFieldRoadM beyond the
+///   outline as a road through the fields.
 ///
 /// Returns what it chose, or the mistakes of GrowLaterPhase, and then changes nothing.
 /// Preconditions: `layout` has no Phase, District, street or Block yet, `phase` was resolved with

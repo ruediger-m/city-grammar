@@ -107,6 +107,13 @@ enum class GrowthRoll : std::uint8_t {
     CentreStreetsDirection = 31,
     /// How far each Main Street of such a Centre is turned from an even spread, per Main Street.
     CentreStreetTurn = 32,
+    /// Which way the first arm of the road through the Centre of a first Phase of the village edge
+    /// leaves it (Growth/RoadThroughCentre.hpp).
+    RoadDirection = 33,
+    /// How far the other arm of that road is turned from the opposite of the first.
+    RoadBend = 34,
+    /// How far each point of the outline round that road moves in or out, per point.
+    RoadEdge = 35,
 };
 
 /// A number in [0, 1) for the question `roll` of Phase `phase`, about the element `first`, and
