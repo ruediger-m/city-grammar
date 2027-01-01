@@ -148,30 +148,6 @@ std::map<Layer, double> AreasOf(const GroundObjects& objects) {
     return areas;
 }
 
-// Whether two meshes are the same, point for point.
-bool Same(const FacadeMesh& a, const FacadeMesh& b) {
-    if (a.mPoints.size() != b.mPoints.size() || a.mTriangles != b.mTriangles ||
-        a.mParts.size() != b.mParts.size()) {
-        return false;
-    }
-    for (std::size_t i = 0; i < a.mPoints.size(); ++i) {
-        if (a.mPoints[i].mPosition != b.mPoints[i].mPosition ||
-            a.mPoints[i].mNormal != b.mPoints[i].mNormal) {
-            return false;
-        }
-    }
-    for (std::size_t i = 0; i < a.mParts.size(); ++i) {
-        const auto& p = a.mParts[i];
-        const auto& q = b.mParts[i];
-        if (p.mColour != q.mColour || p.mFirstPoint != q.mFirstPoint ||
-            p.mPointCount != q.mPointCount || p.mFirstTriangle != q.mFirstTriangle ||
-            p.mTriangleCount != q.mTriangleCount) {
-            return false;
-        }
-    }
-    return true;
-}
-
 // The length of a line, in metres.
 double LengthM(const Path& line) {
     double lengthM = 0.0;
@@ -332,8 +308,8 @@ TEST(GroundObjects, GivesTheSameOnOneAndOnEightThreadsAndInAnyOrder) {
     for (CityGrammar::Executor* executor :
          std::array<CityGrammar::Executor*, 3>{&one, &eight, &shuffled}) {
         const GroundObjects objects = MakeGroundObjects(layout, executor, nullptr).value();
-        EXPECT_TRUE(Same(objects.mGround, alone.mGround));
-        EXPECT_TRUE(Same(objects.mWalls, alone.mWalls));
+        EXPECT_TRUE(GroundChecks::SameMesh(objects.mGround, alone.mGround));
+        EXPECT_TRUE(GroundChecks::SameMesh(objects.mWalls, alone.mWalls));
     }
 }
 

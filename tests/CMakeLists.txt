@@ -333,6 +333,7 @@ add_executable(
     unit/CopySafeVariantTest.cpp
     unit/Export/NotEnoughMemoryTest.cpp
     unit/Growth/LinesVillages.hpp
+    unit/Objects/GroundChecks.hpp
     unit/Settlement/HostSettlements.hpp
     unit/Surroundings/SurroundingsLayouts.hpp
 )

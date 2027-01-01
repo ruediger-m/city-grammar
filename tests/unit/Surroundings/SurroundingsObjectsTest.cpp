@@ -14,6 +14,7 @@
 #include "Rules/Colours.hpp"
 #include "fakes/FakeExecutors.hpp"
 #include "unit/Export/GlbChecks.hpp"
+#include "unit/Objects/GroundChecks.hpp"
 #include "unit/Surroundings/SurroundingsLayouts.hpp"
 
 #include <CityGrammar/Executor.hpp>
@@ -128,27 +129,6 @@ std::size_t ColourOfPoint(const FacadeMesh& mesh, std::size_t index) {
     }
     ADD_FAILURE() << "point " << index << " is in no part";
     return 0;
-}
-
-bool SameMesh(const FacadeMesh& a, const FacadeMesh& b) {
-    if (a.mParts.size() != b.mParts.size() || a.mPoints.size() != b.mPoints.size() ||
-        a.mTriangles != b.mTriangles) {
-        return false;
-    }
-    for (std::size_t i = 0; i < a.mParts.size(); ++i) {
-        if (a.mParts[i].mColour != b.mParts[i].mColour ||
-            a.mParts[i].mPointCount != b.mParts[i].mPointCount ||
-            a.mParts[i].mTriangleCount != b.mParts[i].mTriangleCount) {
-            return false;
-        }
-    }
-    for (std::size_t i = 0; i < a.mPoints.size(); ++i) {
-        if (a.mPoints[i].mPosition != b.mPoints[i].mPosition ||
-            a.mPoints[i].mNormal != b.mPoints[i].mNormal) {
-            return false;
-        }
-    }
-    return true;
 }
 
 // The grid point under a position of the ground, in metres from `zero`.
@@ -402,8 +382,8 @@ TEST(SurroundingsObjects, AreTheSameOnOneThreadAndOnMany) {
         const GroundObjects objects =
             MakeGroundObjects(TheBorough(), executor, nullptr, nullptr, &TheSurroundings()).value();
         ASSERT_TRUE(objects.mSurroundings.has_value());
-        EXPECT_TRUE(SameMesh(*objects.mSurroundings, *alone.mSurroundings));
-        EXPECT_TRUE(SameMesh(objects.mGround, alone.mGround));
+        EXPECT_TRUE(GroundChecks::SameMesh(*objects.mSurroundings, *alone.mSurroundings));
+        EXPECT_TRUE(GroundChecks::SameMesh(objects.mGround, alone.mGround));
     }
 }
 

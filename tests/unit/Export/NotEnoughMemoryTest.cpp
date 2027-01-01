@@ -5,6 +5,7 @@
 #include "Settlement/SettlementAccess.hpp"
 #include "fakes/FailingHeap.hpp"
 #include "unit/Growth/LinesVillages.hpp"
+#include "unit/Objects/GroundChecks.hpp"
 #include "unit/Settlement/HostSettlements.hpp"
 #include "unit/Surroundings/SurroundingsLayouts.hpp"
 
@@ -399,28 +400,6 @@ TEST(NotEnoughMemory, MakeGlbReturnsAnErrorWhereverMemoryRunsOutWhileItMakesTheG
     EXPECT_TRUE(*again == *whole);
 }
 
-// Whether `a` and `b` are the same mesh, point for point.
-bool SameMesh(const CityGrammar::Detail::FacadeMesh& a, const CityGrammar::Detail::FacadeMesh& b) {
-    if (a.mTriangles != b.mTriangles || a.mPoints.size() != b.mPoints.size() ||
-        a.mParts.size() != b.mParts.size()) {
-        return false;
-    }
-    for (std::size_t i = 0; i < a.mPoints.size(); ++i) {
-        if (a.mPoints[i].mPosition != b.mPoints[i].mPosition ||
-            a.mPoints[i].mNormal != b.mPoints[i].mNormal) {
-            return false;
-        }
-    }
-    for (std::size_t i = 0; i < a.mParts.size(); ++i) {
-        if (a.mParts[i].mColour != b.mParts[i].mColour ||
-            a.mParts[i].mPointCount != b.mParts[i].mPointCount ||
-            a.mParts[i].mTriangleCount != b.mParts[i].mTriangleCount) {
-            return false;
-        }
-    }
-    return true;
-}
-
 TEST(NotEnoughMemory, MakeSurroundingsObjectsReturnsAnErrorWhereverMemoryRunsOut) {
     using CityGrammar::Detail::MakeSurroundingsObjects;
     using CityGrammar::Detail::SurroundingsObjects;
@@ -467,7 +446,7 @@ TEST(NotEnoughMemory, MakeSurroundingsObjectsReturnsAnErrorWhereverMemoryRunsOut
             MakeSurroundingsObjects(borough, surroundings, without, borough.mCentre, executor);
         ASSERT_TRUE(again.has_value());
         EXPECT_EQ(again->mLeftOut, whole->mLeftOut);
-        EXPECT_TRUE(SameMesh(again->mMesh, whole->mMesh));
+        EXPECT_TRUE(GroundChecks::SameMesh(again->mMesh, whole->mMesh));
     }
 }
 
@@ -500,11 +479,11 @@ TEST(NotEnoughMemory, MakeGroundObjectsWithSurroundingsReturnsAnErrorWhereverMem
     const Result<GroundObjects> again =
         MakeGroundObjects(borough, nullptr, nullptr, nullptr, &surroundings);
     ASSERT_TRUE(again.has_value());
-    EXPECT_TRUE(SameMesh(again->mGround, whole->mGround));
-    EXPECT_TRUE(SameMesh(again->mRiver, whole->mRiver));
-    EXPECT_TRUE(SameMesh(again->mRailway, whole->mRailway));
+    EXPECT_TRUE(GroundChecks::SameMesh(again->mGround, whole->mGround));
+    EXPECT_TRUE(GroundChecks::SameMesh(again->mRiver, whole->mRiver));
+    EXPECT_TRUE(GroundChecks::SameMesh(again->mRailway, whole->mRailway));
     ASSERT_TRUE(again->mSurroundings.has_value());
-    EXPECT_TRUE(SameMesh(*again->mSurroundings, *whole->mSurroundings));
+    EXPECT_TRUE(GroundChecks::SameMesh(*again->mSurroundings, *whole->mSurroundings));
 }
 
 // Clipper2 itself takes memory: what runs out there reaches the caller as std::bad_alloc, and
