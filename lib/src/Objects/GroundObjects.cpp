@@ -500,8 +500,8 @@ namespace {
 
 // Makes everything as MakeGroundObjects says, but throws when there isn't enough memory outside its
 // tasks.
-Result<GroundObjects> MakeGround(const Layout& layout, Executor* executor, LogSink* logSink,
-                                 const std::atomic<bool>* stop, const Surroundings* surroundings) {
+Result<GroundObjects> MakeObjects(const Layout& layout, Executor* executor, LogSink* logSink,
+                                  const std::atomic<bool>* stop, const Surroundings* surroundings) {
     const GroundColours colours;
     GroundObjects objects{.mZero = layout.mCentre};
     if (IsStopped(stop)) {
@@ -697,7 +697,7 @@ Result<GroundObjects> MakeGroundObjects(const Layout& layout, Executor* executor
                                         const std::atomic<bool>* stop,
                                         const Surroundings* surroundings) noexcept {
     try {
-        return MakeGround(layout, executor, logSink, stop, surroundings);
+        return MakeObjects(layout, executor, logSink, stop, surroundings);
     } catch (...) {
         return Unexpected(NotEnoughMemory(kMakeGround));
     }
