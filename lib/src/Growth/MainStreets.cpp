@@ -347,6 +347,18 @@ private:
     }
 
     // Where the way of one would cross another, it runs straight away from the Centre instead.
+    // Whether draft `index` may run straight away from the Centre: it doesn't yet, and no other
+    // one that does starts to from the same point, as a fork and its Main Street where it parts,
+    // which would then run along the same road.
+    [[nodiscard]] bool CanStraighten(std::size_t index) const {
+        const Draft& draft = mDrafts[index];
+        return !draft.mStreet.mStraightOut &&
+               std::ranges::none_of(mDrafts, [&](const Draft& other) {
+                   return &other != &draft && other.mStreet.mStraightOut &&
+                          other.mFixed.back() == draft.mFixed.back();
+               });
+    }
+
     void FixCrossings() {
         for (std::size_t pass = 0; pass < mDrafts.size() + 1; ++pass) {
             bool changed = false;
@@ -360,9 +372,9 @@ private:
                         continue;
                     }
                     Draft* straighten = nullptr;
-                    if (conflict.mFreeOfFirst && !mDrafts[i].mStreet.mStraightOut) {
+                    if (conflict.mFreeOfFirst && CanStraighten(i)) {
                         straighten = &mDrafts[i];
-                    } else if (conflict.mFreeOfSecond && !mDrafts[j].mStreet.mStraightOut) {
+                    } else if (conflict.mFreeOfSecond && CanStraighten(j)) {
                         straighten = &mDrafts[j];
                     }
                     if (straighten != nullptr) {
@@ -627,6 +639,13 @@ private:
         // split the gap.
         if (NearOldEdge(ToMetres(*fork), kForkClearM) ||
             DistanceBetweenM(ToMetres(*fork), mCentre) + kForkWithinReachM > mRequest.mReachM) {
+            return false;
+        }
+        // A fork into a gap beside another fork of the same Main Street parts at least
+        // kForksApartM from it: nearer, the two would run along about the same road.
+        const Draft& beside = mDrafts[parent == first ? second : first];
+        if (beside.mStreet.mForkOf == from.mNumber &&
+            DistanceBetweenM(ToMetres(beside.mFixed.front()), ToMetres(*fork)) < kForksApartM) {
             return false;
         }
         // The parent holds the point: within its fixed points, or as their new last one.

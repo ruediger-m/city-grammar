@@ -62,6 +62,10 @@ inline constexpr double kForkSpreadM = 60.0;
 /// metres, where that Main Street runs along the old edge.
 inline constexpr double kForkClearM = 25.0;
 
+/// How far apart two forks of the same Main Street with a gap between them leave it, at least, in
+/// metres.
+inline constexpr double kForksApartM = 25.0;
+
 /// How much nearer the Centre than the reach the point where a fork leaves its Main Street lies
 /// at least, in metres, so that the fork has turned off it where it crosses the reach.
 inline constexpr double kForkWithinReachM = 25.0;
@@ -262,14 +266,16 @@ struct RingPlace {
 ///   kForkFromM + kForkSpreadM outside the old edge along it; where that lies on the road through
 ///   the fields that the neighbour takes over, it moves to the nearer of the two ends of its
 ///   segment that the older street holds, so that the older street holds the point too. It parts
-///   at least kForkClearM from the old edge and at least kForkWithinReachM nearer the Centre than
+///   at least kForkClearM from the old edge, at least kForksApartM from another fork of the same
+///   neighbour on the other side of the gap, and at least kForkWithinReachM nearer the Centre than
 ///   the reach, since nearer the reach the fork still lies on its neighbour there. It heads for
 ///   the middle of the gap at the reach, or kForkHeadsBeyondM beyond where it leaves; else a new
 ///   road from the old edge outwards, in the middle of the gap. A Main Street added is kept only
 ///   when, once the crossings are fixed, it lies in the gap, crosses no other and doesn't cross
 ///   the old edge again; else the next way is tried, and a gap that none fills stays as it is.
 /// - Where the way of one, after the points it takes over, would cross another, it runs straight
-///   away from the Centre instead.
+///   away from the Centre instead, unless another one already does so from the same point, as a
+///   fork and its neighbour where they part.
 /// Each way reaches at least 4 times the reach plus 600 m from the Centre. A fork and the Main
 /// Street it forks off both hold the point where they part. Preconditions: `layout` has a District
 /// and every street at least two points, and the values of `request` are above 0.
