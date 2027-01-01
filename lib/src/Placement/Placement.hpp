@@ -167,6 +167,9 @@ struct LotPlacement {
 /// Placement/SharedCourtyards.hpp). No rule of the Rule File says anything about it, and no other
 /// Lot gets one.
 ///
+/// A Lot of a rain basin or a playground gets nothing: AddLotAmenities in
+/// Placement/LotAmenities.hpp gave it its land.
+///
 /// A Lot with no edge at a street, or whose District Kind has no rule `Lot`, stays green as a
 /// whole, except a Lot of an Amenity that is a whole Block, such as a churchyard on the green: it
 /// measures from its longest side as any whole Block does. When Clipper2 fails, which on the grid
