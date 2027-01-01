@@ -80,12 +80,6 @@ namespace {
 // The width of a Main Street with its pavements that the tests give, in metres.
 constexpr double kStreetWidthM = 24.0;
 
-// How much the land of the street, which only meets the square along its front and one side, may
-// overlap the square, in square metres: slivers where the points of both were rounded to the grid
-// on their own, about a grid unit wide along the edges they share. Over 200 seeds the most is
-// about 0.09 m².
-constexpr double kRoundingSquareM = 0.25;
-
 // The Borough's Centre that the lines and the station keep out of: a square of this half side.
 constexpr double kBoroughCentreHalfSideM = 200.0;
 
@@ -191,8 +185,10 @@ Rings StreetLand(const StationPlace& place, double widthM) {
 //   to keep out of;
 // - the square ends at the railway's land along its whole back edge;
 // - the building lies in the square, with right angles, and its front faces away from the railway;
-// - the land of a street of 24 m along its points overlaps neither the square nor the railway's
-//   land.
+// - the land of a street of 24 m along its points overlaps neither the railway's land nor the
+//   square, which it only meets along the front and one side: to rounding, because the points of
+//   both are rounded to the grid on their own, so a street kRoundingGu narrower on each side
+//   doesn't overlap it at all.
 void CheckStation(const StationPlace& place, const RiverAndRailway& lines,
                   const StationInput& input) {
     const Line& railway = *lines.mRailway;
@@ -258,9 +254,9 @@ void CheckStation(const StationPlace& place, const RiverAndRailway& lines,
                                                                      middle, place.mAway, 1.0))),
               CityGrammar::Detail::RingSide::Inside);
 
-    const Rings street = StreetLand(place, kStreetWidthM);
-    EXPECT_LT(OverlapSquareM(street, place.mSquare), kRoundingSquareM);
-    EXPECT_EQ(OverlapSquareM(street, railway.mLand), 0.0);
+    EXPECT_EQ(OverlapSquareM(StreetLand(place, kStreetWidthM), railway.mLand), 0.0);
+    const Rings narrower = StreetLand(place, kStreetWidthM - (2.0 * GuToMetres(kRoundingGu)));
+    EXPECT_EQ(OverlapSquareM(narrower, place.mSquare), 0.0);
 }
 
 // The station of `lines` and `input`, checked, or nothing when no place is left.
