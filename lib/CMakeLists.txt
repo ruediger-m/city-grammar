@@ -120,6 +120,8 @@ target_sources(
         src/Growth/LongSide.hpp
         src/Growth/MainStreets.cpp
         src/Growth/MainStreets.hpp
+        src/Growth/MainStreetThroughCentre.cpp
+        src/Growth/MainStreetThroughCentre.hpp
         src/Growth/ParallelStreets.cpp
         src/Growth/ParallelStreets.hpp
         src/Growth/ParkAndAxis.cpp

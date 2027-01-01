@@ -1,11 +1,16 @@
 #include "Growth/BesideOlderRoads.hpp"
 
+#include "Geometry/Bounds.hpp"
+#include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Polygon.hpp"
 #include "Geometry/Predicates.hpp"
 #include "Growth/ConvexPieces.hpp"
 #include "Growth/Directions.hpp"
 #include "Growth/StreetNet.hpp"
 #include "Layout/Layout.hpp"
+#include "Layout/LayoutCheck.hpp"
+#include "Layout/StreetLand.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -167,10 +172,9 @@ Street OlderRoads::LinkOn(const Path& beside, const OlderStretch& stretch) const
 }
 
 std::vector<bool> OlderRoads::StaysOf(const NewLand& land, const std::vector<bool>& along,
-                                      std::int64_t halfWidthGu) const {
+                                      std::span<const std::int64_t> halfWidthsGu) const {
     const std::size_t count = land.mRing.size();
-    const double halfM = GuToMetres(halfWidthGu);
-    const auto farEnough = [&](std::size_t a, std::size_t b) {
+    const auto farEnough = [&](std::size_t a, std::size_t b, double halfM) {
         return DistanceBetweenM(ToMetres(land.mRing[a % count]), ToMetres(land.mRing[b % count])) >=
                halfM;
     };
@@ -182,11 +186,15 @@ std::vector<bool> OlderRoads::StaysOf(const NewLand& land, const std::vector<boo
         for (std::size_t step = 1; step < count && along[(i + step) % count]; ++step) {
             const GridPoint& point = land.mRing[(i + step) % count];
             const OlderStretch* stretch = StretchOf(point);
-            const bool nearStart = step == 1 && !farEnough(i, i + 1);
+            if (stretch == nullptr) {
+                continue;
+            }
+            const double halfM = GuToMetres(halfWidthsGu[IndexOf(*stretch)]);
+            const bool nearStart = step == 1 && !farEnough(i, i + 1, halfM);
             const bool nearEnd =
-                !along[(i + step + 1) % count] && !farEnough(i + step, i + step + 1);
+                !along[(i + step + 1) % count] && !farEnough(i + step, i + step + 1, halfM);
             // Its neighbours move, so that the street beside the road runs along it nowhere.
-            if (stretch != nullptr && !nearStart && !nearEnd && Holds(LineOf(*stretch), point) &&
+            if (!nearStart && !nearEnd && Holds(LineOf(*stretch), point) &&
                 !StaysOn(land.mRing[(i + step - 1) % count]) &&
                 !StaysOn(land.mRing[(i + step + 1) % count])) {
                 stays[(i + step) % count] = true;
@@ -197,14 +205,69 @@ std::vector<bool> OlderRoads::StaysOf(const NewLand& land, const std::vector<boo
     return stays;
 }
 
-LandBeside OlderRoads::Beside(const NewLand& land, std::int64_t halfWidthGu) const {
+std::optional<bool> OlderRoads::CoversABuilding(const Street& street) const {
+    const std::optional<Rings> land = StreetLand(std::span(&street, 1));
+    if (!land.has_value()) {
+        return std::nullopt;
+    }
+    if (land->empty()) {
+        return false;
+    }
+    const Bounds bounds = BoundsOf(land->front());
+    for (const Footprint& building : mBuildings) {
+        if (!Touch(bounds, BoundsOf(building.mOutline))) {
+            continue;
+        }
+        const std::optional<Rings> common =
+            Boolean(BooleanOperation::Intersection, std::span(&building.mOutline, 1), *land);
+        if (!common.has_value()) {
+            return std::nullopt;
+        }
+        if (SquareMetresToTwiceArea(kMaxBuildingOnLandSquareM) <
+            TwiceSignedArea(std::span<const Ring>(*common))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::optional<LandBeside> OlderRoads::Beside(const NewLand& land, std::int64_t halfWidthGu) const {
+    std::vector<std::int64_t> halfWidthsGu(mStretches.size(), halfWidthGu);
+    // Every round makes the streets beside at least one more road as narrow as it.
+    while (true) {
+        StretchedBeside stretched = BesideAsWide(land, halfWidthsGu);
+        bool narrowed = false;
+        for (std::size_t i = 0; i < stretched.mBeside.mStreets.size(); ++i) {
+            const std::size_t stretch = stretched.mStretchOf[i];
+            const std::int64_t roadHalfGu = mStreets[mStretches[stretch].mOlder].mHalfWidthGu;
+            if (roadHalfGu >= halfWidthsGu[stretch]) {
+                continue;
+            }
+            const std::optional<bool> covers =
+                CoversABuilding(stretched.mBeside.mStreets[i].mStreet);
+            if (!covers.has_value()) {
+                return std::nullopt;
+            }
+            if (*covers) {
+                halfWidthsGu[stretch] = roadHalfGu;
+                narrowed = true;
+            }
+        }
+        if (!narrowed) {
+            return std::move(stretched.mBeside);
+        }
+    }
+}
+
+OlderRoads::StretchedBeside
+OlderRoads::BesideAsWide(const NewLand& land, std::span<const std::int64_t> halfWidthsGu) const {
     const std::size_t count = land.mRing.size();
     std::vector<bool> along(count, false);
     for (std::size_t i = 0; i < count; ++i) {
         along[i] = StretchAlong(land.mRing[i], land.mRing[(i + 1) % count]) != nullptr &&
                    land.mEdges[i].mHalfWidthGu.has_value();
     }
-    const std::vector<bool> stays = StaysOf(land, along, halfWidthGu);
+    const std::vector<bool> stays = StaysOf(land, along, halfWidthsGu);
     std::vector<GridPoint> ring = land.mRing;
     std::vector<bool> gone(count, false);
     for (std::size_t i = 0; i < count; ++i) {
@@ -274,7 +337,8 @@ LandBeside OlderRoads::Beside(const NewLand& land, std::int64_t halfWidthGu) con
             gone[j] = true;
         }
     }
-    LandBeside beside;
+    StretchedBeside stretched;
+    LandBeside& beside = stretched.mBeside;
     NewLand& moved = beside.mLand;
     moved.mOlderStreets = land.mOlderStreets;
     std::vector<bool> movedAlong;
@@ -285,11 +349,11 @@ LandBeside OlderRoads::Beside(const NewLand& land, std::int64_t halfWidthGu) con
             continue;
         }
         LandEdge edge = land.mEdges[i];
-        if (along[i]) {
-            edge.mHalfWidthGu = halfWidthGu;
-        }
         const OlderStretch* stretch =
             along[i] ? StretchAlong(land.mRing[i], land.mRing[(i + 1) % count]) : nullptr;
+        if (stretch != nullptr) {
+            edge.mHalfWidthGu = halfWidthsGu[IndexOf(*stretch)];
+        }
         if (!moved.mRing.empty() && moved.mRing.back() == ring[i]) {
             // Two corners moved onto one point: the edge between them has no length, so the
             // point takes the edge after it.
@@ -324,13 +388,15 @@ LandBeside OlderRoads::Beside(const NewLand& land, std::int64_t halfWidthGu) con
         }
         if (line.size() >= 2) {
             Street link = LinkOn(line, *stretches[i]);
-            beside.mStreets.push_back({.mStreet = {.mCentreLine = std::move(line),
-                                                   .mHalfWidthGu = halfWidthGu,
-                                                   .mIsMainStreet = false},
-                                       .mLink = std::move(link)});
+            stretched.mStretchOf.push_back(IndexOf(*stretches[i]));
+            beside.mStreets.push_back(
+                {.mStreet = {.mCentreLine = std::move(line),
+                             .mHalfWidthGu = halfWidthsGu[stretched.mStretchOf.back()],
+                             .mIsMainStreet = false},
+                 .mLink = std::move(link)});
         }
     }
-    return beside;
+    return stretched;
 }
 
 } // namespace CityGrammar::Detail

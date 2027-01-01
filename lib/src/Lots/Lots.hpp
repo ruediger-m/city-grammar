@@ -224,6 +224,10 @@ JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const Rings
 ///   which measures the piece cut down to that land instead. So where the land of
 ///   a Lot round the corner cuts across the middle of a Lot, it keeps its front, not its back.
 ///   One with nothing left is left out. The pieces it doesn't keep go to `leftover`.
+/// - A Lot that then doesn't reach a street, as CheckLayout asks (ReachesStreet), is taken out, and
+///   the others share the Block again without it, until each of them does. So a side shorter than
+///   kMinStreetFrontM, as where an older road sticks out beside the end of a wider street, gets no
+///   Lot of its own, but a neighbour its land.
 /// - `leftover` says what happens to the land that no Lot takes. `green` leaves it as open land of
 ///   the kind OpenLandKind::Green that belongs to the Block and no Lot: the Block without its Lots
 ///   grown by kRoundingGu, so that the hairs between them don't count, one piece for each
@@ -257,7 +261,8 @@ JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const Rings
 ///   latest.
 /// - Along each side, the first and second Lot of its rest are partners (Lot::mPartner), the third
 ///   and fourth, and so on. An odd last one and the corner Lots are Pairs by themselves, and so is
-///   a Lot whose partner is left out because it has no land.
+///   a Lot whose partner is left out because it has no land or doesn't reach a street. Cut by a
+///   draw, it is then cut for a single house.
 ///
 /// With `semi_detached`, which needs `semi_detached_share` and can't go with `run` and
 /// `corner_width`, `strips` cuts each side of the village edge by draws instead, with no corner
