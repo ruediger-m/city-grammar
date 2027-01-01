@@ -79,12 +79,6 @@ Direction DirectionOf(CompassSide side) noexcept {
     return {};
 }
 
-// A random value in [0, 1) of `line` for `roll` and `point` (ADR 0001).
-double Roll(std::uint64_t seed, LineKind line, LineRoll roll, std::int64_t point = 0) noexcept {
-    return ToUnitDouble(Hash(seed, StreamId::RiverAndRailway, static_cast<std::uint32_t>(line),
-                             static_cast<std::uint32_t>(roll), point));
-}
-
 // The turn `step` steps of 7.5 degrees counter-clockwise, clockwise for a negative `step`, from
 // square roots alone (ADR 0001): an even step is one of the table round the circle, an odd one
 // halves the angle between its two neighbours.
@@ -157,7 +151,8 @@ std::optional<double> ReachOf(std::span<const Ring> outline, const PointM& centr
 std::vector<double> Bends(std::uint64_t seed, LineKind line, std::int64_t half, double bendM) {
     std::vector<double> bendsM;
     for (std::int64_t i = -half; i <= half; ++i) {
-        bendsM.push_back(i == 0 ? 0.0 : (Roll(seed, line, LineRoll::Bend, i) - 0.5) * 2.0 * bendM);
+        bendsM.push_back(i == 0 ? 0.0
+                                : (RollOfLine(seed, line, LineRoll::Bend, i) - 0.5) * 2.0 * bendM);
     }
     return bendsM;
 }
@@ -197,6 +192,11 @@ std::vector<PointM> Smoothed(std::vector<PointM> points) {
 }
 
 } // namespace
+
+double RollOfLine(std::uint64_t seed, LineKind line, LineRoll roll, std::int64_t point) noexcept {
+    return ToUnitDouble(Hash(seed, StreamId::RiverAndRailway, static_cast<std::uint32_t>(line),
+                             static_cast<std::uint32_t>(roll), point));
+}
 
 // Douglas and Peucker.
 std::vector<PointM> Thinned(std::span<const PointM> points, double toleranceM) {
@@ -398,11 +398,12 @@ std::int64_t PointsOnEachSide(double apartM) noexcept {
 
 // The river of `input`, as `wish` gives it.
 Result<Line> LayRiver(const LinesInput& input, const RiverSettings& wish) {
-    const Direction side = wish.mSide.has_value()
-                               ? DirectionOf(*wish.mSide)
-                               : PickDirection(Roll(input.mSeed, LineKind::River, LineRoll::Side),
-                                               kDirectionsRoundCircle);
-    const double turn = (Roll(input.mSeed, LineKind::River, LineRoll::Turn) - 0.5) * 2.0;
+    const Direction side =
+        wish.mSide.has_value()
+            ? DirectionOf(*wish.mSide)
+            : PickDirection(RollOfLine(input.mSeed, LineKind::River, LineRoll::Side),
+                            kDirectionsRoundCircle);
+    const double turn = (RollOfLine(input.mSeed, LineKind::River, LineRoll::Turn) - 0.5) * 2.0;
     const double widthM =
         wish.mWidthM.value_or(input.mBorough ? kWaterWidthInBoroughM : kWaterWidthM);
     const LineSketch sketch{.mKind = LineKind::River,
@@ -435,7 +436,7 @@ Result<Line> LayRailway(const LinesInput& input, const RailwaySettings& wish,
     } else if (river.has_value()) {
         side = Opposite(river->mSide);
     } else {
-        side = PickDirection(Roll(input.mSeed, LineKind::Railway, LineRoll::Side),
+        side = PickDirection(RollOfLine(input.mSeed, LineKind::Railway, LineRoll::Side),
                              kDirectionsRoundCircle);
     }
     const LineValues values = RailwayValues(input.mBorough);
