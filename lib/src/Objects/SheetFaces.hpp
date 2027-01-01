@@ -33,6 +33,17 @@ void AddSheetTriangle(std::vector<MeshFace>& faces, std::size_t colour, const Sh
 void AddSheetWall(std::vector<MeshFace>& faces, std::size_t colour, const SheetPoint& from,
                   const SheetPoint& to, double bottomM);
 
+/// Adds the triangles of `sheet` for which `kept` is true, each in its colour (AddSheetTriangle).
+/// `kept` has one value for each triangle of `sheet`.
+void AddSheetTriangles(std::vector<MeshFace>& faces, const Sheet& sheet,
+                       const std::vector<bool>& kept);
+
+/// Adds an upright wall in `colour` down to `bottomM`, or up to it, along each side where the part
+/// of `sheet` that `kept` marks ends (SidesOf and AddSheetWall), so that it looks out of the part.
+/// `kept` has one value for each triangle of `sheet`.
+void AddSheetWalls(std::vector<MeshFace>& faces, const Sheet& sheet, const std::vector<bool>& kept,
+                   std::size_t colour, double bottomM);
+
 /// A line on the way of a strip: its points and its height.
 struct StripLine {
     Path mPoints;

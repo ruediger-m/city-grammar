@@ -339,13 +339,7 @@ Part SlopesAlong(const Ring& water, const Path& edge, const LinesLand& land, con
         quay.push_back(isQuay);
     }
     Part part;
-    for (std::size_t i = 0; i < sheet.mTriangles.size(); ++i) {
-        if (slope[i]) {
-            const auto& [corners, colour] = sheet.mTriangles[i];
-            AddSheetTriangle(part.mFaces, colour, sheet.mPoints[corners[0]],
-                             sheet.mPoints[corners[1]], sheet.mPoints[corners[2]]);
-        }
-    }
+    AddSheetTriangles(part.mFaces, sheet, slope);
     for (const SheetSide& side : SidesOf(sheet, slope)) {
         if (side.mBeyond.has_value() && quay[*side.mBeyond]) {
             // It looks back over the slope.
@@ -398,17 +392,8 @@ Part Embankment(const Railway& railway, const LinesLand& land, const Given& give
         }
     }
     Part part;
-    for (std::size_t i = 0; i < sheet.mTriangles.size(); ++i) {
-        if (earth[i]) {
-            const auto& [corners, colour] = sheet.mTriangles[i];
-            AddSheetTriangle(part.mFaces, colour, sheet.mPoints[corners[0]],
-                             sheet.mPoints[corners[1]], sheet.mPoints[corners[2]]);
-        }
-    }
-    for (const SheetSide& side : SidesOf(sheet, earth)) {
-        AddSheetWall(part.mFaces, given.mColours.mConcrete, sheet.mPoints[side.mFrom],
-                     sheet.mPoints[side.mTo], 0.0);
-    }
+    AddSheetTriangles(part.mFaces, sheet, earth);
+    AddSheetWalls(part.mFaces, sheet, earth, given.mColours.mConcrete, 0.0);
     AddSlab(part.mFaces, sheet, bridge,
             {.mTopM = kEmbankmentHighM,
              .mBottomM = kEmbankmentHighM - kBridgeThickM,

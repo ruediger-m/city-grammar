@@ -61,6 +61,24 @@ void AddSheetWall(std::vector<MeshFace>& faces, std::size_t colour, const SheetP
     }
 }
 
+void AddSheetTriangles(std::vector<MeshFace>& faces, const Sheet& sheet,
+                       const std::vector<bool>& kept) {
+    for (std::size_t i = 0; i < sheet.mTriangles.size(); ++i) {
+        if (kept[i]) {
+            const auto& [corners, colour] = sheet.mTriangles[i];
+            AddSheetTriangle(faces, colour, sheet.mPoints[corners[0]], sheet.mPoints[corners[1]],
+                             sheet.mPoints[corners[2]]);
+        }
+    }
+}
+
+void AddSheetWalls(std::vector<MeshFace>& faces, const Sheet& sheet, const std::vector<bool>& kept,
+                   std::size_t colour, double bottomM) {
+    for (const SheetSide& side : SidesOf(sheet, kept)) {
+        AddSheetWall(faces, colour, sheet.mPoints[side.mFrom], sheet.mPoints[side.mTo], bottomM);
+    }
+}
+
 void StripBuilder::Add(const StripLine& left, const StripLine& right, LineEnds ends,
                        std::size_t colour) {
     const std::size_t pointCount = left.mPoints.size();

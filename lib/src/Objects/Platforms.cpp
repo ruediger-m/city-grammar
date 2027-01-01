@@ -16,7 +16,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <optional>
 #include <span>
 #include <utility>
@@ -175,16 +174,8 @@ std::vector<MeshFace> PlatformFaces(std::span<const GridPoint> centreLine, const
                        !(!land.mWithout.empty() && LiesIn(sheet, triangle, land.mWithout, zero)));
     }
     std::vector<MeshFace> faces;
-    for (std::size_t i = 0; i < sheet.mTriangles.size(); ++i) {
-        if (kept[i]) {
-            const std::array<std::uint32_t, 3>& corners = sheet.mTriangles[i].mCorners;
-            AddSheetTriangle(faces, concrete, sheet.mPoints[corners[0]], sheet.mPoints[corners[1]],
-                             sheet.mPoints[corners[2]]);
-        }
-    }
-    for (const SheetSide& side : SidesOf(sheet, kept)) {
-        AddSheetWall(faces, concrete, sheet.mPoints[side.mFrom], sheet.mPoints[side.mTo], baseM);
-    }
+    AddSheetTriangles(faces, sheet, kept);
+    AddSheetWalls(faces, sheet, kept, concrete, baseM);
     return faces;
 }
 
