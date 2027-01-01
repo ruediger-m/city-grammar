@@ -976,9 +976,7 @@ private:
         const Direction out = DirectionFrom(ToMetres(older.mBefore), end);
         const double aheadM =
             ((at.mEastM - end.mEastM) * out.mEast) + ((at.mNorthM - end.mNorthM) * out.mNorth);
-        const double halfWidthM =
-            static_cast<double>(older.mHalfWidthGu) / static_cast<double>(kGridUnitsPerMetre);
-        return aheadM <= 0.0 && DistanceBetweenM(at, end) < halfWidthM;
+        return aheadM <= 0.0 && DistanceBetweenM(at, end) < GuToMetres(older.mHalfWidthGu);
     }
 
     // Where `at`, the place where the border street bends through the end of the older street
