@@ -45,6 +45,11 @@ std::string RankWordList() {
     return SentenceList(std::vector<std::string>(kRankWords.begin(), kRankWords.end()));
 }
 
+std::string_view RankWord(CityGrammar::Rank rank) {
+    const auto index = static_cast<std::size_t>(rank);
+    return index < kRankWords.size() ? kRankWords.at(index) : "unknown";
+}
+
 namespace {
 
 /// The word's Rank, or none when it isn't one of the words of the fact `rank`.
@@ -54,12 +59,6 @@ std::optional<CityGrammar::Rank> RankOfWord(std::string_view word) {
         return std::nullopt;
     }
     return static_cast<CityGrammar::Rank>(found - kRankWords.begin());
-}
-
-/// The word of the fact `rank` for `rank`.
-std::string_view RankWord(CityGrammar::Rank rank) {
-    const auto index = static_cast<std::size_t>(rank);
-    return index < kRankWords.size() ? kRankWords.at(index) : "unknown";
 }
 
 /// The whole number that is all of `text`, or none.

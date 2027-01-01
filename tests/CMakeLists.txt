@@ -88,6 +88,7 @@ add_executable(
     unit/Growth/LinesVillages.hpp
     unit/Growth/NewLands.hpp
     unit/Growth/ParallelStreetsTest.cpp
+    unit/Growth/ParkAndAxisTest.cpp
     unit/Growth/PhaseStreetsTest.cpp
     unit/Growth/PhasesTest.cpp
     unit/Growth/PieceStreetsTest.cpp
@@ -98,6 +99,7 @@ add_executable(
     unit/Growth/StationPlaceTest.cpp
     unit/Growth/StreetPieces.hpp
     unit/Growth/StreetNetTest.cpp
+    unit/Growth/VillageEdgePhasesTest.cpp
     unit/Growth/WaysAtLinesTest.cpp
     unit/HashTest.cpp
     unit/Layout/BlockSidesTest.cpp
@@ -156,6 +158,8 @@ add_executable(
     unit/Placement/HandMadeDistricts.hpp
     unit/Placement/HandMadeLots.hpp
     unit/Placement/JoinLandTest.cpp
+    unit/Placement/LotAmenitiesPiecesTest.cpp
+    unit/Placement/LotAmenitiesTest.cpp
     unit/Placement/LotPlaceTest.cpp
     unit/Placement/PhaseAmenitiesPiecesTest.cpp
     unit/Placement/PhaseAmenitiesTest.cpp
@@ -207,6 +211,7 @@ add_executable(
     unit/Settlement/MakePlanTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/Settlement/RiverSettlementsTest.cpp
+    unit/Settlement/RuleFileTrialTest.cpp
     unit/Settlement/SettlementList.hpp
     unit/Settlement/SettlementListTest.cpp
     unit/Settlement/WhatIsHereAgreesTest.cpp
@@ -394,6 +399,9 @@ foreach(
     rules-unknown
     check-accepts
     check-mistakes
+    check-trial
+    check-hints
+    check-fails
     check-export-rejects
     umlaut-paths
 )

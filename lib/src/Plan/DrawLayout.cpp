@@ -318,7 +318,10 @@ std::optional<LinesOnPlan> LinesWithin(const Layout& layout, const Rings& street
                 continue;
             }
             if (!look.mEmbankment) {
-                if (Rings onGround = within(passage.mArea); !onGround.empty()) {
+                // The Passage is as wide as the embankment, and the railway narrower here.
+                Rings onGround = within(boolean(BooleanOperation::Intersection, passage.mArea,
+                                                visible.value_or(Rings{})));
+                if (!onGround.empty()) {
                     lines.mRailwayPassagesOnGround.push_back(std::move(onGround));
                 }
                 continue;

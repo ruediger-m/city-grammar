@@ -4,6 +4,8 @@
 #include "Growth/ConvexPieces.hpp"
 #include "Growth/CutInTwo.hpp"
 #include "Growth/GridStreets.hpp"
+#include "Growth/PieceStreets.hpp"
+#include "Growth/PlainRows.hpp"
 #include "Layout/Layout.hpp"
 
 #include <cstddef>
@@ -14,9 +16,9 @@
 
 // Fills one side of new land of a later Phase with streets: cuts it into convex pieces, shares
 // them out among the District Kinds of the Phase, and fills each piece with the street technique
-// of its kind (Growth/GridStreets.hpp, Growth/CutInTwo.hpp). The sketch is in metres, with
-// doubles, and every point is on the grid as soon as it is decided (ADR 0009). Every random value
-// comes from Hash(seed, StreamId::LandShares, Phase, first piece, ...) or, in a piece,
+// of its kind (Growth/GridStreets.hpp, Growth/CutInTwo.hpp, Growth/PlainRows.hpp). The sketch is in
+// metres, with doubles, and every point is on the grid as soon as it is decided (ADR 0009). Every
+// random value comes from Hash(seed, StreamId::LandShares, Phase, first piece, ...) or, in a piece,
 // Hash(seed, StreamId::PieceStreets, Phase, piece, ...) (ADR 0001).
 
 namespace CityGrammar::Detail {
@@ -25,6 +27,14 @@ namespace CityGrammar::Detail {
 /// it across its middle.
 inline constexpr double kLongestPieceM = 900.0;
 inline constexpr double kLongPieceCutM = 20.0;
+
+/// The same for a Phase whose District Kinds all lay out `plain_rows`, in metres.
+inline constexpr double kLongestPlainPieceM = 330.0;
+inline constexpr double kLongPlainPieceCutM = 10.0;
+
+/// How deep a piece of `plain_rows` may be at most in some direction, in metres, for its rows to
+/// run along its longest edge whatever that edge lies on (PlainRowsEdge).
+inline constexpr double kThinPlainPieceM = 104.0;
 
 /// A piece whose land without its streets is smaller than this, in square metres, or less deep
 /// on average, in metres, gets no streets and stays green.
@@ -38,9 +48,9 @@ inline constexpr double kShareCutWiderM = 5.0;
 /// The least rest of a piece, in square metres, that is worth a cut between two District Kinds.
 inline constexpr double kLeastShareRestSquareM = 9000.0;
 
-/// The street technique of a District Kind with its values worked out: `grids_between_main_streets`
-/// or `cut_in_two`.
-using PieceTechnique = std::variant<GridValues, CutValues>;
+/// The street technique of a District Kind with its values worked out:
+/// `grids_between_main_streets`, `cut_in_two` or `plain_rows`.
+using PieceTechnique = std::variant<GridValues, CutValues, PlainRowsValues>;
 
 /// A District Kind of the Phase, as far as its streets go.
 struct LandKind {
@@ -61,6 +71,16 @@ struct LandKey {
     /// different numbers.
     std::size_t mFirstPiece = 0;
 };
+
+/// How long a piece may be before a street cuts it across, and how wide that street is, in metres.
+struct LongPieces {
+    double mLongestM = kLongestPieceM;
+    double mCutM = kLongPieceCutM;
+};
+
+/// The LongPieces of a Phase whose District Kinds all lay out `plain_rows`.
+inline constexpr LongPieces kPlainLongPieces = {.mLongestM = kLongestPlainPieceM,
+                                                .mCutM = kLongPlainPieceCutM};
 
 /// A convex piece of the land that a District Kind fills with streets.
 struct FilledPiece {
@@ -95,6 +115,16 @@ struct FilledLand {
 /// The width of the streets of `technique` that cut the land: `side_street` or `street`, in metres.
 [[nodiscard]] double StreetWidthM(const PieceTechnique& technique) noexcept;
 
+/// The edge of `piece` whose direction the rows of `plain_rows` take: its longest edge when the
+/// piece is less than kThinPlainPieceM deep across some edge, measured square to it from the edge
+/// to the furthest corner; else its longest edge on the border to the older District (`onBorder`),
+/// else its longest on a Main Street (`onMainStreet`), else its longest with a street, that is,
+/// not on the outer edge of the Settlement, else its longest edge. Of edges as long, the first.
+/// Preconditions: as for PieceSketch, and `onBorder` and `onMainStreet` have an entry for each
+/// edge.
+[[nodiscard]] std::size_t PlainRowsEdge(const StreetPiece& piece, std::span<const bool> onBorder,
+                                        std::span<const bool> onMainStreet);
+
 /// Fills `land` with the streets of `kinds`, with every random value from `key`:
 /// - Inward corners: the land is cut at its sharpest inward corner, by a street as wide as
 ///   StreetWidthM of the first kind, and the parts again, until all are convex
@@ -106,11 +136,11 @@ struct FilledLand {
 ///   where it ends, the least sharp, by its sine up to 90 degrees; going on from an older street
 ///   counts kGoesOnCounts more. A slight corner (LandSketch::Corners) gets no street. At an edge
 ///   without a street, a cut runs on out of the land.
-/// - Pieces: a piece longer than kLongestPieceM in the direction of its longest edge or at a right
-///   angle to it is cut across, by a street kLongPieceCutM wide, where it halves its area. A piece
-///   whose land without its streets is under kLeastPieceSquareM, or less than kLeastPieceDepthM
-///   deep on average along its longest edge, stays green, and so does a part that no cut makes
-///   convex.
+/// - Pieces: a piece longer than LongPieces::mLongestM in the direction of its longest edge or at a
+///   right angle to it is cut across, by a street LongPieces::mCutM wide, where it halves its area.
+///   A piece whose land without its streets is under kLeastPieceSquareM, or less than
+///   kLeastPieceDepthM deep on average along its longest edge, stays green, and so does a part
+///   that no cut makes convex.
 /// - Shares: the pieces are handed out round the Centre, in one stretch for each kind in the order
 ///   of `kinds`, until it has its share of the area of the pieces. The walk starts in the middle of
 ///   the widest gap between the directions of the pieces from the Centre, and the seed picks which
@@ -124,12 +154,15 @@ struct FilledLand {
 ///   whose part is the larger. With one kind, it gets all.
 /// - Filling: each piece is filled by its kind's technique alone, without `green_axis`, along the
 ///   edge that BestLongSide picks, starting from its longest edge on a Main Street, else on the
-///   border to the older District, else its longest edge. An older street that arrives at the land
+///   border to the older District, else its longest edge; `plain_rows` along the edge that
+///   PlainRowsEdge picks. An edge of a piece stands for the stretches of the land it spans, and has
+///   no street only where none of them has one, so that `plain_rows` lays a field row there. An
+///   older street that arrives at the land
 ///   goes on in the piece where it arrives. Where a piece has a straight line for slight corners,
 ///   its streets end on the real edge, where their last stretch crosses it.
 /// Preconditions: as for LandSketch, `kinds` has at least one entry and its shares add up to 1,
 /// and every value of a technique is above 0.
 [[nodiscard]] FilledLand FillLand(const NewLand& land, std::span<const LandKind> kinds,
-                                  const LandKey& key);
+                                  const LandKey& key, const LongPieces& longPieces = {});
 
 } // namespace CityGrammar::Detail

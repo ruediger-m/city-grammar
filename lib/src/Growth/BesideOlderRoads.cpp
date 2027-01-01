@@ -80,21 +80,35 @@ OlderRoads::WalkOff(std::span<const GridPoint> chain, const OlderStretch& stretc
     const auto offM = [&older](const PointM& point) {
         return NearestSegment(older, point).second;
     };
-    for (std::size_t k = 1; k < chain.size(); ++k) {
-        const PointM to = ToMetres(chain[k]);
-        if (offM(to) < kShortOfOlderM) {
+    // The first point of `chain` off the road, and the first since it last came back nearer, before
+    // it leaves the road's own land.
+    const double landM = GuToMetres(mStreets[stretch.mOlder].mHalfWidthGu);
+    std::optional<std::size_t> first;
+    std::optional<std::size_t> last;
+    bool leaves = false;
+    for (std::size_t k = 1; k < chain.size() && !leaves; ++k) {
+        const double off = offM(ToMetres(chain[k]));
+        if (off < kShortOfOlderM) {
+            last.reset();
             continue;
         }
-        const PointM from = ToMetres(chain[k - 1]);
-        double low = 0.0;
-        double high = 1.0;
-        for (int step = 0; step < kWalkSteps; ++step) {
-            const double middle = (low + high) / 2.0;
-            (offM(Between(from, to, middle)) < kShortOfOlderM ? low : high) = middle;
-        }
-        return std::pair{ToGrid(Between(from, to, high)), k - 1};
+        first = first.value_or(k);
+        last = last.value_or(k);
+        leaves = off >= landM;
     }
-    return std::nullopt;
+    if (!first.has_value()) {
+        return std::nullopt;
+    }
+    const std::size_t k = leaves ? *last : *first;
+    const PointM from = ToMetres(chain[k - 1]);
+    const PointM to = ToMetres(chain[k]);
+    double low = 0.0;
+    double high = 1.0;
+    for (int step = 0; step < kWalkSteps; ++step) {
+        const double middle = (low + high) / 2.0;
+        (offM(Between(from, to, middle)) < kShortOfOlderM ? low : high) = middle;
+    }
+    return std::pair{ToGrid(Between(from, to, high)), k - 1};
 }
 
 std::pair<GridPoint, std::size_t> OlderRoads::StartBeside(const Path& line) const {

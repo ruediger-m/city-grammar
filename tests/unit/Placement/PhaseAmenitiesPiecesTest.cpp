@@ -43,7 +43,6 @@
 // Kind that fills them, through the Lots and Placement steps, and Plans of whole Phases.
 
 using CityGrammar::LogLevel;
-using CityGrammar::LogRecord;
 using CityGrammar::LogSource;
 using CityGrammar::Region;
 using CityGrammar::Result;
@@ -141,18 +140,6 @@ double BlocksSquareM(const Layout& layout) {
         sum += SquareMetresOf(block.mArea);
     }
     return sum;
-}
-
-// The records as the log hands them on, which refer to `records`, so they must not outlive it.
-std::vector<LogRecord> AsLogRecords(const std::vector<RecordingLogSink::Record>& records) {
-    std::vector<LogRecord> all;
-    for (const RecordingLogSink::Record& record : records) {
-        all.push_back({.mLevel = record.mLevel,
-                       .mSource = record.mSource,
-                       .mMessage = record.mMessage,
-                       .mTime = record.mTime});
-    }
-    return all;
 }
 
 // The Settlement's settings and the facts of Phase 1 of `layout`.

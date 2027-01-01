@@ -9,6 +9,7 @@
 #include "Rules/RuleFile.hpp"
 #include "Rules/Sliders.hpp"
 #include "Settlement/SettlementAccess.hpp"
+#include "Settlement/TrialSettings.hpp"
 #include "fakes/RecordingLogSink.hpp"
 #include "unit/Layout/StoreysTable.hpp"
 
@@ -79,7 +80,7 @@ inline constexpr std::array<KindSizes, 4> kKindSizes = {
     KindSizes{.mDistrictKind = "green_village", .mFewest = 20, .mMost = 45},
 };
 
-/// One of the examples, which the list makes with other seeds.
+/// One of the examples of one Pre-industrial Phase, which the list makes with other seeds.
 struct Example {
     /// The group it gives the Settlements of the list, such as "village".
     std::string_view mGroup;
@@ -87,9 +88,9 @@ struct Example {
     std::int64_t mMainBuildings = 0;
 };
 
-/// The examples: example 1 of tests/examples/, a village of round a green of 20, whose settings
-/// ExampleSettlementsTest compares with its file, and the village of 150 and the old town centres
-/// of 130 in both forms, which MakeSettlementTest makes with seed 1.
+/// The examples of one Phase: example 1 of tests/examples/, a village of round a green of 20, whose
+/// settings ExampleSettlementsTest compares with its file, and the village of 150 and the old town
+/// centres of 130 in both forms, which MakeSettlementTest makes with seed 1.
 inline constexpr std::array<Example, 4> kExamples = {
     Example{.mGroup = "example-1", .mDistrictKind = "green_village", .mMainBuildings = 20},
     Example{.mGroup = "village", .mDistrictKind = "village", .mMainBuildings = 150},
@@ -97,20 +98,70 @@ inline constexpr std::array<Example, 4> kExamples = {
     Example{.mGroup = "planned_town", .mDistrictKind = "planned_town", .mMainBuildings = 130},
 };
 
-/// How many Settlements the list makes of each example, and how many with random settings.
-inline constexpr std::size_t kSeedsOfEachExample = 25;
-inline constexpr std::size_t kRandomSettlements = 100;
+/// One of the examples of several Phases: an old town centre of `mDistrictKind` at Rank small town,
+/// then `mLaterPhases` Phases of the Gründerzeit of `mLaterMainBuildings` each.
+struct ExampleOfPhases {
+    /// The group it gives the Settlements of the list, the name of its file, such as "example-3".
+    std::string_view mGroup;
+    std::string_view mDistrictKind;
+    std::int64_t mFirstMainBuildings = 0;
+    std::int64_t mLaterMainBuildings = 0;
+    std::size_t mLaterPhases = 0;
+};
+
+/// Examples 3 and 4 of tests/examples/, whose settings ExampleSettlementsTest compares with their
+/// files: a grown town of 130 and 900 of the Gründerzeit, and a planned town of 130 and five Phases
+/// of the Gründerzeit of 140.
+inline constexpr std::array<ExampleOfPhases, 2> kExamplesOfPhases = {
+    ExampleOfPhases{.mGroup = "example-3",
+                    .mDistrictKind = "grown_town",
+                    .mFirstMainBuildings = 130,
+                    .mLaterMainBuildings = 900,
+                    .mLaterPhases = 1},
+    ExampleOfPhases{.mGroup = "example-4",
+                    .mDistrictKind = "planned_town",
+                    .mFirstMainBuildings = 130,
+                    .mLaterMainBuildings = 140,
+                    .mLaterPhases = 5},
+};
+
+/// The name of the Era of the Gründerzeit, as its Rule File spells it.
+inline constexpr std::string_view kGruenderzeit = "Gründerzeit";
+
+/// How many Settlements the list makes of each example, of one Phase or of several.
+inline constexpr std::size_t kSeedsOfEachExample = 20;
+
+/// The Settlements of the Gründerzeit alone: how many, the fewest and the most Main Buildings, and
+/// which of them are a Borough, every kBoroughEvery-th.
+inline constexpr std::size_t kGruenderzeitAlone = 20;
+inline constexpr std::int64_t kFewestOfGruenderzeitAlone = 20;
+inline constexpr std::int64_t kMostOfGruenderzeitAlone = 3'000;
+inline constexpr std::size_t kBoroughEvery = 4;
+
+/// How many Settlements the list makes with random settings.
+inline constexpr std::size_t kRandomSettlements = 60;
+
+/// The most Phases of the Gründerzeit that random settings add to their Pre-industrial one, and
+/// the fewest and the most Main Buildings of each. A Settlement asks for at most kMostInAll.
+inline constexpr std::int64_t kMostLaterPhases = 3;
+inline constexpr std::int64_t kFewestOfLaterPhase = 20;
+inline constexpr std::int64_t kMostOfLaterPhase = 1'500;
+inline constexpr std::int64_t kMostInAll = 10'000;
+
 inline constexpr std::size_t kListSize =
-    (kExamples.size() * kSeedsOfEachExample) + kRandomSettlements;
+    ((kExamples.size() + kExamplesOfPhases.size()) * kSeedsOfEachExample) + kGruenderzeitAlone +
+    kRandomSettlements;
 
 /// The first seed of each example in the list: its Settlements take this one and those after it.
-/// Seed 1, that of the examples themselves, is not among them.
+/// Seed 1, that of the examples themselves, is not among them. The Settlements of the Gründerzeit
+/// alone take them too.
 inline constexpr std::uint64_t kFirstSeedOfExamples = 101;
 
 /// The seed that the random settings of the list are drawn from.
 inline constexpr std::uint64_t kSeedOfRandomSettings = 20'261'230;
 
-/// The group of the Settlements with random settings.
+/// The group of the Settlements of the Gründerzeit alone, and that of those with random settings.
+inline constexpr std::string_view kGruenderzeitGroup = "gruenderzeit";
 inline constexpr std::string_view kRandomGroup = "random";
 
 /// How many parts the list is cut into, each run by a CTest case of its own, so that CTest spreads
@@ -124,7 +175,7 @@ inline constexpr std::size_t kSanitizerShare = 10;
 struct Listed {
     /// Its name, which the list of known mistakes uses, such as "village-seed-101" or "random-7".
     std::string mName = {};
-    /// Its example's group, or kRandomGroup.
+    /// Its example's group, kGruenderzeitGroup or kRandomGroup.
     std::string mGroup = {};
     SettlementSettings mSettings = {};
 };
@@ -140,6 +191,43 @@ struct Listed {
             .mPhases = {PhaseSettings{.mEra = "Pre-industrial",
                                       .mMainBuildings = mainBuildings,
                                       .mDistrictKind = std::string(districtKind)}}};
+}
+
+/// A Phase of the Gründerzeit that asks for `mainBuildings`, with the District Kinds and Rank that
+/// the Rule File gives it.
+[[nodiscard]] inline PhaseSettings GruenderzeitPhase(std::int64_t mainBuildings) {
+    return {.mEra = std::string(kGruenderzeit), .mMainBuildings = mainBuildings};
+}
+
+/// The settings of `example` with `seed`.
+[[nodiscard]] inline SettlementSettings OfPhases(const ExampleOfPhases& example,
+                                                 std::uint64_t seed) {
+    SettlementSettings settings =
+        PreIndustrial(seed, example.mDistrictKind, example.mFirstMainBuildings);
+    settings.mPhases.front().mRank = CityGrammar::Rank::SmallTown;
+    for (std::size_t i = 0; i < example.mLaterPhases; ++i) {
+        settings.mPhases.push_back(GruenderzeitPhase(example.mLaterMainBuildings));
+    }
+    return settings;
+}
+
+/// The settings of one first Phase of the Gründerzeit that asks for `mainBuildings`, a Borough
+/// when `borough`.
+[[nodiscard]] inline SettlementSettings
+GruenderzeitAlone(std::uint64_t seed, std::int64_t mainBuildings, bool borough) {
+    return {.mSeed = seed,
+            .mBorough = borough,
+            .mRegion = Region::CentreAndSouth,
+            .mPhases = {GruenderzeitPhase(mainBuildings)}};
+}
+
+/// The Main Buildings of Settlement `index` of the Gründerzeit alone, of kGruenderzeitAlone: from
+/// kFewestOfGruenderzeitAlone for the first to kMostOfGruenderzeitAlone for the last, in even steps
+/// rounded down.
+[[nodiscard]] inline std::int64_t MainBuildingsOfGruenderzeitAlone(std::size_t index) {
+    return kFewestOfGruenderzeitAlone +
+           ((kMostOfGruenderzeitAlone - kFewestOfGruenderzeitAlone) *
+            static_cast<std::int64_t>(index) / static_cast<std::int64_t>(kGruenderzeitAlone - 1));
 }
 
 /// Random values for one case, drawn one after the other from Hash(seed, StreamId::Choice, index,
@@ -167,8 +255,11 @@ private:
     std::uint64_t mCount = 0;
 };
 
-/// Random settings of a Pre-industrial Settlement, case `index` of `seed`: a District Kind of
-/// kKindSizes, Main Buildings within its sizes, a Region and a seed, each equally likely.
+/// Random settings, case `index` of `seed`: a Pre-industrial first Phase of a District Kind of
+/// kKindSizes, Main Buildings within its sizes, a Region and a seed, each equally likely, then 0
+/// to kMostLaterPhases Phases of the Gründerzeit of kFewestOfLaterPhase to kMostOfLaterPhase Main
+/// Buildings each. A later Phase that would take the Settlement beyond kMostInAll asks for what is
+/// left, or is left out when that is fewer than kFewestOfLaterPhase.
 [[nodiscard]] inline SettlementSettings RandomSettings(std::uint64_t seed, std::uint64_t index) {
     RandomValues random(seed, index);
     const KindSizes& kind = kKindSizes[static_cast<std::size_t>(
@@ -176,12 +267,39 @@ private:
     const std::int64_t mainBuildings = random.Between(kind.mFewest, kind.mMost);
     const Region region = random.Between(0, 1) == 0 ? Region::North : Region::CentreAndSouth;
     const std::uint64_t settlementSeed = random.NextHash() % 1'000'000;
-    return PreIndustrial(settlementSeed, kind.mDistrictKind, mainBuildings, region);
+    SettlementSettings settings =
+        PreIndustrial(settlementSeed, kind.mDistrictKind, mainBuildings, region);
+    std::int64_t inAll = mainBuildings;
+    const std::int64_t laterPhases = random.Between(0, kMostLaterPhases);
+    for (std::int64_t i = 0; i < laterPhases; ++i) {
+        const std::int64_t asked =
+            std::min(random.Between(kFewestOfLaterPhase, kMostOfLaterPhase), kMostInAll - inAll);
+        if (asked < kFewestOfLaterPhase) {
+            break;
+        }
+        settings.mPhases.push_back(GruenderzeitPhase(asked));
+        inAll += asked;
+    }
+    return settings;
 }
 
-/// The list of 200: first kSeedsOfEachExample Settlements of each example, in the order of
-/// kExamples, with seeds from kFirstSeedOfExamples on, then kRandomSettlements with random
-/// settings (RandomSettings with kSeedOfRandomSettings).
+/// Random settings of the Gründerzeit alone, case `index` of `seed`: kFewestOfGruenderzeitAlone to
+/// kMostOfGruenderzeitAlone Main Buildings, one in kBoroughEvery a Borough, and a seed.
+[[nodiscard]] inline SettlementSettings RandomGruenderzeitAlone(std::uint64_t seed,
+                                                                std::uint64_t index) {
+    RandomValues random(seed, index);
+    const std::int64_t mainBuildings =
+        random.Between(kFewestOfGruenderzeitAlone, kMostOfGruenderzeitAlone);
+    const bool borough = random.Between(1, static_cast<std::int64_t>(kBoroughEvery)) == 1;
+    return GruenderzeitAlone(random.NextHash() % 1'000'000, mainBuildings, borough);
+}
+
+/// The list of 200: first kSeedsOfEachExample Settlements of each example of one Phase, in the
+/// order of kExamples, and of each of several Phases, in the order of kExamplesOfPhases, with seeds
+/// from kFirstSeedOfExamples on; then kGruenderzeitAlone of the Gründerzeit alone, from the fewest
+/// Main Buildings to the most (MainBuildingsOfGruenderzeitAlone), every kBoroughEvery-th a Borough,
+/// with seeds from kFirstSeedOfExamples on; then kRandomSettlements with random settings
+/// (RandomSettings with kSeedOfRandomSettings).
 [[nodiscard]] inline const std::vector<Listed>& TheList() {
     static const std::vector<Listed> list = [] {
         std::vector<Listed> all;
@@ -193,6 +311,21 @@ private:
                                .mSettings = PreIndustrial(seed, example.mDistrictKind,
                                                           example.mMainBuildings)});
             }
+        }
+        for (const ExampleOfPhases& example : kExamplesOfPhases) {
+            for (std::size_t i = 0; i < kSeedsOfEachExample; ++i) {
+                const std::uint64_t seed = kFirstSeedOfExamples + i;
+                all.push_back({.mName = std::format("{}-seed-{}", example.mGroup, seed),
+                               .mGroup = std::string(example.mGroup),
+                               .mSettings = OfPhases(example, seed)});
+            }
+        }
+        for (std::size_t i = 0; i < kGruenderzeitAlone; ++i) {
+            const std::int64_t mainBuildings = MainBuildingsOfGruenderzeitAlone(i);
+            all.push_back({.mName = std::format("{}-{}", kGruenderzeitGroup, mainBuildings),
+                           .mGroup = std::string(kGruenderzeitGroup),
+                           .mSettings = GruenderzeitAlone(kFirstSeedOfExamples + i, mainBuildings,
+                                                          i % kBoroughEvery == kBoroughEvery - 1)});
         }
         for (std::size_t i = 0; i < kRandomSettlements; ++i) {
             all.push_back({.mName = std::format("random-{}", i),
@@ -220,13 +353,17 @@ private:
 }
 
 /// The settings as one line for people, with what `city-grammar generate` needs to make the same
-/// Settlement, such as "seed 7, --phase Pre-industrial:150:village, Region centre_and_south".
+/// Settlement, such as "seed 7, --phase Pre-industrial:130:grown_town:small_town, --phase
+/// Gründerzeit:900, Region centre_and_south".
 [[nodiscard]] inline std::string Describe(const SettlementSettings& settings) {
     std::string text = std::format("seed {}", settings.mSeed);
     for (const PhaseSettings& phase : settings.mPhases) {
         text += std::format(", --phase {}:{}", phase.mEra, phase.mMainBuildings);
         if (phase.mDistrictKind.has_value()) {
             text += ":" + *phase.mDistrictKind;
+            if (phase.mRank.has_value()) {
+                text += std::format(":{}", CityGrammar::Detail::RankWord(*phase.mRank));
+            }
         }
     }
     text += std::format(", Region {}", CityGrammar::Detail::RegionWord(settings.mRegion));
@@ -248,27 +385,27 @@ private:
     return texts;
 }
 
-/// The index in BuiltInTexts of the Rule File of the Pre-industrial Era, or none.
-[[nodiscard]] inline std::optional<std::size_t> PreIndustrialText() {
+/// The index in BuiltInTexts of the Rule File of the Era `era`, or none.
+[[nodiscard]] inline std::optional<std::size_t> TextOfEra(std::string_view era) {
+    const std::string line = std::format(R"(era = "{}")", era);
     for (std::size_t i = 0; i < BuiltInTexts().size(); ++i) {
-        if (BuiltInTexts()[i].find(R"(era = "Pre-industrial")") != std::string_view::npos) {
+        if (BuiltInTexts()[i].find(line) != std::string_view::npos) {
             return i;
         }
     }
     return std::nullopt;
 }
 
+/// The index in BuiltInTexts of the Rule File of the Pre-industrial Era, or none.
+[[nodiscard]] inline std::optional<std::size_t> PreIndustrialText() {
+    return TextOfEra("Pre-industrial");
+}
+
 /// How far the Main Buildings made may stray from those asked for in a Phase that asks for
 /// `asked`, as a share of `asked`: 30 % under 100, 25 % from 100 to 499 and 10 % from 500 on. The
 /// same limit holds for a whole Settlement of 500 or more.
 [[nodiscard]] inline double AllowedStray(std::int64_t asked) {
-    if (asked < 100) {
-        return 0.30;
-    }
-    if (asked < 500) {
-        return 0.25;
-    }
-    return 0.10;
+    return CityGrammar::Detail::AllowedMainBuildingsStray(asked);
 }
 
 /// The share by which `made` Main Buildings stray from `asked`, which is more than 0: negative when
@@ -281,6 +418,25 @@ private:
 /// exactly the limit is still within it.
 [[nodiscard]] inline bool StraysBeyondLimit(std::int64_t asked, std::int64_t made) {
     return std::abs(Stray(asked, made)) > AllowedStray(asked);
+}
+
+/// One line for each Phase of `layout` whose Main Buildings stray further from those asked for
+/// than AllowedStray lets them, such as "Phase 2: Main Buildings: 80 made of 140 asked, -43 %, more
+/// than the 25 % allowed"; empty when every Phase keeps within its limit.
+[[nodiscard]] inline std::vector<std::string> StraysTooFar(const Layout& layout) {
+    std::vector<std::string> strays;
+    for (std::size_t p = 0; p < layout.mPhases.size(); ++p) {
+        const CityGrammar::Detail::Phase& phase = layout.mPhases[p];
+        if (StraysBeyondLimit(phase.mMainBuildingsAsked, phase.mMainBuildingsMade)) {
+            strays.push_back(std::format(
+                "Phase {}: Main Buildings: {} made of {} asked, {:+.0f} %, more than the {:.0f} % "
+                "allowed",
+                p + 1, phase.mMainBuildingsMade, phase.mMainBuildingsAsked,
+                100.0 * Stray(phase.mMainBuildingsAsked, phase.mMainBuildingsMade),
+                100.0 * AllowedStray(phase.mMainBuildingsAsked)));
+        }
+    }
+    return strays;
 }
 
 /// What one Settlement made and what the checks found in it.
@@ -542,13 +698,19 @@ WithRandomSliders(std::string_view text, std::uint64_t seed, std::uint64_t index
     return moved;
 }
 
-/// The texts of the built-in Rule Files with `text` in place of the one of the Pre-industrial Era.
-[[nodiscard]] inline std::vector<std::string_view> WithPreIndustrial(std::string_view text) {
+/// The texts of the built-in Rule Files with `text` in place of the one of the Era `era`.
+[[nodiscard]] inline std::vector<std::string_view> WithText(std::string_view era,
+                                                            std::string_view text) {
     std::vector<std::string_view> texts = BuiltInTexts();
-    if (const std::optional<std::size_t> at = PreIndustrialText()) {
+    if (const std::optional<std::size_t> at = TextOfEra(era)) {
         texts[*at] = text;
     }
     return texts;
+}
+
+/// The texts of the built-in Rule Files with `text` in place of the one of the Pre-industrial Era.
+[[nodiscard]] inline std::vector<std::string_view> WithPreIndustrial(std::string_view text) {
+    return WithText("Pre-industrial", text);
 }
 
 } // namespace SettlementList

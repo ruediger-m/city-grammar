@@ -15,6 +15,7 @@
 #include "Placement/Amenities.hpp"
 #include "Placement/AmenityLots.hpp"
 #include "Placement/AmenityValues.hpp"
+#include "Placement/LotAmenities.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 
@@ -58,10 +59,6 @@ double Roll(std::uint64_t seed, const PhaseBlock& block, AmenityKind kind, std::
                              static_cast<std::uint32_t>(roll)));
 }
 
-double SquareMetresOf(std::span<const Ring> area) {
-    return TwiceAreaToSquareMetres(TwiceSignedArea(area));
-}
-
 // Whether `line` is one that AddPhaseAmenities lays out.
 bool IsLaidOut(const AmenityDefinition& line) {
     const AmenityWhere where = line.mWhere.mValue;
@@ -73,8 +70,7 @@ bool IsLaidOut(const AmenityDefinition& line) {
         return false;
     }
     // Those of the village edge, which take Lots.
-    if (line.mKind == AmenityKind::Playground || line.mKind == AmenityKind::RainBasin ||
-        (line.mKind == AmenityKind::Kindergarten && line.mLengthM.empty())) {
+    if (TakesLots(line)) {
         return false;
     }
     return std::ranges::find(kOrder, line.mKind) != kOrder.end();
@@ -177,18 +173,11 @@ struct LotAndGreen {
     std::vector<Rings> mGreen = {};
 };
 
-// What the land of the streets is, for finding the edges of a Block at a street.
-struct Reaches {
-    Rings mAll = {};
-    Rings mMain = {};
-    // All Districts, shrunk by kOuterEdgeWithinM.
-    Rings mInner = {};
-};
-
 // The Lot `widthM` wide and `lengthM` deep at a street of `land`, as AddPhaseAmenities says, and
 // the rest of `land`: none when it doesn't fit; std::nullopt inside when Clipper2 failed.
-std::optional<std::optional<LotAndGreen>> StreetLot(const Rings& land, const Reaches& reaches,
-                                                    double widthM, double lengthM, LotAt at,
+std::optional<std::optional<LotAndGreen>> StreetLot(const Rings& land,
+                                                    const AmenityReaches& reaches, double widthM,
+                                                    double lengthM, LotAt at,
                                                     std::optional<GridPoint> near) {
     const Ring& outline = land.front();
     struct Edge {
@@ -261,25 +250,8 @@ class PhasePlanner {
 public:
     PhasePlanner(Layout& layout, std::uint32_t phase, std::span<const RuleFile> files,
                  const SettlementSettings& settings, LogSink* logSink)
-        : mLayout(layout), mPhase(phase), mFiles(files), mSettings(settings), mLogSink(logSink) {
-        for (std::size_t i = 0; i < layout.mDistricts.size(); ++i) {
-            const District& district = layout.mDistricts[i];
-            std::optional<std::size_t> kind;
-            if (district.mPhase == phase) {
-                for (const RuleFile& file : files) {
-                    if (file.mEra != district.mEra) {
-                        continue;
-                    }
-                    if (const DistrictKind* found = DistrictKindNamed(file, district.mDistrictKind);
-                        found != nullptr) {
-                        mFile = &file;
-                        kind = DistrictKindIndex(file, *found);
-                    }
-                    break;
-                }
-            }
-            mKindOfDistrict.push_back(kind);
-        }
+        : mLayout(layout), mPhase(phase), mFiles(files), mSettings(settings), mLogSink(logSink),
+          mKinds(DistrictKindsOfPhase(layout, phase, files)) {
         std::uint32_t number = 0;
         for (const Block& block : layout.mBlocks) {
             mNumberInPhase.push_back(number);
@@ -288,20 +260,13 @@ public:
                 ++number;
             }
         }
-        if (mFile != nullptr) {
-            mLandSquareM.assign(mFile->mDistrictKinds.size(), 0.0);
-            mUsedSquareM.assign(mFile->mDistrictKinds.size(), 0.0);
-            for (std::size_t i = 0; i < layout.mDistricts.size(); ++i) {
-                const std::optional<std::size_t>& kind = mKindOfDistrict[i];
-                if (kind.has_value()) {
-                    mLandSquareM[*kind] += SquareMetresOf(layout.mDistricts[i].mOutline);
-                }
-            }
+        if (mKinds.mFile != nullptr) {
+            mUsedSquareM.assign(mKinds.mFile->mDistrictKinds.size(), 0.0);
         }
     }
 
     void Run() {
-        if (mFile == nullptr || !MakeReaches()) {
+        if (mKinds.mFile == nullptr || !MakeReaches()) {
             return;
         }
         const std::vector<DueAmenity> due = DueAmenities(mLayout, mFiles, mSettings);
@@ -335,48 +300,30 @@ public:
 
 private:
     bool MakeReaches() {
-        std::optional<Rings> all = StreetReach(mLayout);
-        std::vector<Street> mains;
-        std::ranges::copy_if(mLayout.mStreets, std::back_inserter(mains),
-                             [](const Street& street) { return street.mIsMainStreet; });
-        std::optional<Rings> main = StreetLand(mains);
-        if (main.has_value() && !main->empty()) {
-            main = OffsetRings(*main, kStreetReachGu, OffsetJoin::Mitre);
-        }
-        Rings outlines;
-        for (const District& district : mLayout.mDistricts) {
-            outlines.insert(outlines.end(), district.mOutline.begin(), district.mOutline.end());
-        }
-        std::optional<Rings> inner = Boolean(BooleanOperation::Union, outlines, {});
-        if (inner.has_value() && !inner->empty()) {
-            inner = OffsetRings(*inner, -MetresToGu(kOuterEdgeWithinM), OffsetJoin::Mitre);
-        }
-        if (!all.has_value() || !main.has_value() || !inner.has_value()) {
+        std::optional<AmenityReaches> reaches = ReachesOf(mLayout);
+        if (!reaches.has_value()) {
             Log(mLogSink, LogLevel::Error, LogSource::Settlement,
                 "The land of the streets of Phase {} could not be worked out, so its Amenities "
                 "have no place.",
                 mPhase + 1);
             return false;
         }
-        mReaches = {
-            .mAll = std::move(*all), .mMain = std::move(*main), .mInner = std::move(*inner)};
+        mReaches = std::move(*reaches);
         return true;
     }
 
     // The line of each District Kind of `amenity`, by the index of the kind, its sizes worked out.
     std::vector<std::optional<KindLine>> LinesOf(const DueAmenity& amenity) {
-        std::vector<std::optional<KindLine>> lines(mFile->mDistrictKinds.size());
+        std::vector<std::optional<KindLine>> lines(mKinds.mFile->mDistrictKinds.size());
         for (const AmenityLine& line : amenity.mLines) {
             if (!IsLaidOut(*line.mDefinition) || line.mKind >= lines.size()) {
                 continue;
             }
-            const auto district = std::ranges::find(mKindOfDistrict, line.mKind);
-            if (district == mKindOfDistrict.end()) {
+            const std::optional<std::uint32_t> district = mKinds.DistrictOf(line.mKind);
+            if (!district.has_value()) {
                 continue;
             }
-            AmenityValues values(mLayout,
-                                 static_cast<std::uint32_t>(district - mKindOfDistrict.begin()),
-                                 *mFile, line.mKind, mSettings);
+            AmenityValues values(mLayout, *district, *mKinds.mFile, line.mKind, mSettings);
             const std::string& name = line.mDefinition->mName;
             lines[line.mKind] = KindLine{
                 .mDefinition = line.mDefinition,
@@ -389,8 +336,7 @@ private:
 
     // The District Kind of Block `block`, if it is one of this Phase.
     [[nodiscard]] std::optional<std::size_t> KindOfBlock(std::uint32_t block) const {
-        const std::uint32_t district = mLayout.mBlocks[block].mDistrict;
-        return district < mKindOfDistrict.size() ? mKindOfDistrict[district] : std::nullopt;
+        return mKinds.KindOfBlock(mLayout, block);
     }
 
     // Block `block`, one that was there before any piece was cut, by its place in the Phase.
@@ -406,23 +352,11 @@ private:
         std::optional<Site>& site = mSites[block];
         if (!site.has_value()) {
             const Rings& area = mLayout.mBlocks[block].mArea;
-            Site made{.mAreaSquareM = SquareMetresOf(area),
-                      .mCentroid = Centroid(area).value_or(GridPoint{})};
-            for (const Ring& ring : area) {
-                for (std::size_t i = 0; i < ring.size(); ++i) {
-                    const GridPoint& from = ring[i];
-                    const GridPoint& to = ring[(i + 1) % ring.size()];
-                    if (from == to) {
-                        continue;
-                    }
-                    if (MiddleOnLand(mReaches.mMain, from, to)) {
-                        made.mMainSideM += DistanceM(from, to);
-                    } else if (!MiddleInsideLand(mReaches.mInner, from, to)) {
-                        made.mOuterSideM += DistanceM(from, to);
-                    }
-                }
-            }
-            site = made;
+            const StreetSides sides = SidesOf(area, mReaches);
+            site = Site{.mAreaSquareM = SignedSquareMetres(area),
+                        .mCentroid = Centroid(area).value_or(GridPoint{}),
+                        .mMainSideM = sides.mMainSideM,
+                        .mOuterSideM = sides.mOuterSideM};
         }
         return *site;
     }
@@ -540,7 +474,7 @@ private:
             }
             points += std::abs(areaSquareM - kParkMeantSquareM) / kSquareMPerPoint;
             const std::optional<std::size_t> districtKind = KindOfBlock(block);
-            const DistrictKind& theKind = mFile->mDistrictKinds[districtKind.value_or(0)];
+            const DistrictKind& theKind = mKinds.mFile->mDistrictKinds[districtKind.value_or(0)];
             if (theKind.mMainBuildingsFit.has_value() &&
                 theKind.mMainBuildingsFit->mPer == MainBuildingsPer::HectareOfBlocks) {
                 points -= kParkPerHectarePoints;
@@ -608,7 +542,7 @@ private:
     // Whether the District Kind of `block` has room for `squareM` more of Amenities.
     [[nodiscard]] bool HasRoom(std::uint32_t block, double squareM) const {
         const std::size_t kind = KindOfBlock(block).value_or(0);
-        return mUsedSquareM[kind] + squareM <= mLandSquareM[kind] * kAmenityLandShare;
+        return mUsedSquareM[kind] + squareM <= mKinds.mLandSquareM[kind] * kAmenityLandShare;
     }
 
     void Use(std::uint32_t block, double squareM) {
@@ -657,7 +591,7 @@ private:
             wantsSquare = true;
             const Block& theBlock = mLayout.mBlocks[i];
             if (theBlock.mAmenity != AmenityKind::Square ||
-                SquareMetresOf(theBlock.mArea) <= kChurchSquareLeastSquareM) {
+                SignedSquareMetres(theBlock.mArea) <= kChurchSquareLeastSquareM) {
                 continue;
             }
             const bool taken = std::ranges::any_of(
@@ -820,7 +754,7 @@ private:
             if (!cut->has_value()) {
                 continue;
             }
-            const double pieceSquareM = SquareMetresOf((*cut)->mPiece);
+            const double pieceSquareM = SignedSquareMetres((*cut)->mPiece);
             if (!HasRoom(block, pieceSquareM)) {
                 continue;
             }
@@ -849,23 +783,115 @@ private:
     std::span<const RuleFile> mFiles;
     const SettlementSettings& mSettings;
     LogSink* mLogSink;
-    const RuleFile* mFile = nullptr;
-    // For each District, its District Kind in mFile when it is one of this Phase.
-    std::vector<std::optional<std::size_t>> mKindOfDistrict;
+    PhaseDistrictKinds mKinds;
     // For each Block that was there before any piece was cut, how many Blocks of the Phase stand
     // before it. The pieces come after them and have an Amenity, so no roll asks for theirs.
     std::vector<std::uint32_t> mNumberInPhase;
-    // For each District Kind of mFile, the land of its Districts in the Phase, and how much of it
-    // its Amenities take, in square metres.
-    std::vector<double> mLandSquareM;
+    // For each District Kind of mKinds.mFile, how much of its land its Amenities take, in square
+    // metres.
     std::vector<double> mUsedSquareM;
-    Reaches mReaches;
+    AmenityReaches mReaches;
     std::vector<std::optional<Site>> mSites;
     // The squares laid out, which get their open land at the end, unless a church takes them.
     std::vector<std::uint32_t> mSquares;
 };
 
 } // namespace
+
+std::optional<std::size_t> PhaseDistrictKinds::KindOfBlock(const Layout& layout,
+                                                           std::uint32_t block) const {
+    const std::uint32_t district = layout.mBlocks[block].mDistrict;
+    return district < mKindOfDistrict.size() ? mKindOfDistrict[district] : std::nullopt;
+}
+
+std::optional<std::uint32_t> PhaseDistrictKinds::DistrictOf(std::size_t kind) const {
+    const auto district = std::ranges::find(mKindOfDistrict, kind);
+    if (district == mKindOfDistrict.end()) {
+        return std::nullopt;
+    }
+    return static_cast<std::uint32_t>(district - mKindOfDistrict.begin());
+}
+
+PhaseDistrictKinds DistrictKindsOfPhase(const Layout& layout, std::uint32_t phase,
+                                        std::span<const RuleFile> files) {
+    PhaseDistrictKinds kinds;
+    for (const District& district : layout.mDistricts) {
+        std::optional<std::size_t> kind;
+        if (district.mPhase == phase) {
+            // The first Rule File of the District's Era.
+            const auto file = std::ranges::find(files, district.mEra, &RuleFile::mEra);
+            if (file != files.end()) {
+                if (const DistrictKind* found = DistrictKindNamed(*file, district.mDistrictKind);
+                    found != nullptr) {
+                    kinds.mFile = &*file;
+                    kind = DistrictKindIndex(*file, *found);
+                }
+            }
+        }
+        kinds.mKindOfDistrict.push_back(kind);
+    }
+    if (kinds.mFile != nullptr) {
+        kinds.mLandSquareM.assign(kinds.mFile->mDistrictKinds.size(), 0.0);
+        for (std::size_t i = 0; i < layout.mDistricts.size(); ++i) {
+            if (const std::optional<std::size_t>& kind = kinds.mKindOfDistrict[i];
+                kind.has_value()) {
+                kinds.mLandSquareM[*kind] += SignedSquareMetres(layout.mDistricts[i].mOutline);
+            }
+        }
+    }
+    return kinds;
+}
+
+std::optional<AmenityReaches> ReachesOf(const Layout& layout) {
+    std::optional<Rings> all = StreetReach(layout);
+    std::vector<Street> mains;
+    std::ranges::copy_if(layout.mStreets, std::back_inserter(mains),
+                         [](const Street& street) { return street.mIsMainStreet; });
+    std::optional<Rings> main = StreetLand(mains);
+    if (main.has_value() && !main->empty()) {
+        main = OffsetRings(*main, kStreetReachGu, OffsetJoin::Mitre);
+    }
+    Rings outlines;
+    for (const District& district : layout.mDistricts) {
+        outlines.insert(outlines.end(), district.mOutline.begin(), district.mOutline.end());
+    }
+    std::optional<Rings> inner = Boolean(BooleanOperation::Union, outlines, {});
+    if (inner.has_value() && !inner->empty()) {
+        inner = OffsetRings(*inner, -MetresToGu(kOuterEdgeWithinM), OffsetJoin::Mitre);
+    }
+    if (!all.has_value() || !main.has_value() || !inner.has_value()) {
+        return std::nullopt;
+    }
+    return AmenityReaches{
+        .mAll = std::move(*all), .mMain = std::move(*main), .mInner = std::move(*inner)};
+}
+
+bool AtMainStreet(const AmenityReaches& reaches, const GridPoint& from, const GridPoint& to) {
+    return MiddleOnLand(reaches.mMain, from, to);
+}
+
+bool AtOuterEdge(const AmenityReaches& reaches, const GridPoint& from, const GridPoint& to) {
+    return !AtMainStreet(reaches, from, to) && !MiddleInsideLand(reaches.mInner, from, to);
+}
+
+StreetSides SidesOf(std::span<const Ring> area, const AmenityReaches& reaches) {
+    StreetSides sides;
+    for (const Ring& ring : area) {
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            const GridPoint& from = ring[i];
+            const GridPoint& to = ring[(i + 1) % ring.size()];
+            if (from == to) {
+                continue;
+            }
+            if (AtMainStreet(reaches, from, to)) {
+                sides.mMainSideM += DistanceM(from, to);
+            } else if (AtOuterEdge(reaches, from, to)) {
+                sides.mOuterSideM += DistanceM(from, to);
+            }
+        }
+    }
+    return sides;
+}
 
 double ChancePoints(std::uint64_t seed, const PhaseBlock& block, AmenityKind kind,
                     std::uint32_t number) noexcept {
