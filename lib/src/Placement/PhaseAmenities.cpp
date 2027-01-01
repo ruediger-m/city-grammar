@@ -170,8 +170,8 @@ enum class LotAt : std::uint8_t {
     AnyStreet,
 };
 
-// Whether the Lot of a line with `length` that stands `at` may stand at the edge from `from` to
-// `to`: it lies at a street, a Main Street for LotAt::MainStreetCorner, and none for
+// Whether a Lot that stands `at` may stand at the edge from `from` to `to`: the edge lies at a
+// street of `reaches`, at a Main Street for LotAt::MainStreetCorner and at no Main Street for
 // LotAt::SideStreet.
 bool LotMayStandAt(const AmenityReaches& reaches, const GridPoint& from, const GridPoint& to,
                    LotAt at) {
