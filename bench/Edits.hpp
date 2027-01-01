@@ -67,6 +67,9 @@ struct MadeFrom {
     std::vector<std::string> mRuleFiles = {};
 };
 
+/// The texts of the Rule Files of `from`, as MakeSettlement takes them. They point into `from`.
+[[nodiscard]] std::vector<std::string_view> TextsOf(const MadeFrom& from);
+
 /// The settings of `settlement` with the seed `seed`.
 [[nodiscard]] SettlementSettings SettingsOf(const BenchSettlement& settlement, std::uint64_t seed);
 

@@ -84,8 +84,7 @@ public:
             mMade = {};
             for (const std::uint64_t seed : kSeeds) {
                 MadeFrom from = MadeFromOf(settlement, seed);
-                const std::vector<std::string_view> texts(from.mRuleFiles.begin(),
-                                                          from.mRuleFiles.end());
+                const std::vector<std::string_view> texts = TextsOf(from);
                 Result<Settlement> made = MakeSettlement(from.mSettings, texts, mExecutor, nullptr);
                 if (!made) {
                     mMade = {};
@@ -138,8 +137,7 @@ struct EditedPlan {
 
 // What an edit makes until the 3D view is complete.
 struct Edited3d {
-    Settlement mSettlement;
-    Plan mPlan;
+    EditedPlan mPlan;
     BuildingsOfSettlement mBuildings;
     GroundOfSettlement mGround;
 };
@@ -151,8 +149,9 @@ struct EditStart {
     std::vector<std::string_view> mTexts;
 };
 
-// The edit `kind` of what each seed of `made` was made from, or the first error of ApplyEdit,
-// with the edit's name in its message.
+// What each seed of `made` was made from, after `edit`, or the first error of ApplyEdit, with the
+// edit's name in its message. Each start's texts point into its MadeFrom, so `starts` is reserved
+// first, and never moves them.
 Result<std::vector<EditStart>> EditsOf(const Made& made, const BenchEdit& edit) {
     std::vector<EditStart> starts;
     starts.reserve(made.mFrom.size());
@@ -165,7 +164,7 @@ Result<std::vector<EditStart>> EditsOf(const Made& made, const BenchEdit& edit) 
         }
         EditStart& start =
             starts.emplace_back(EditStart{.mFrom = std::move(edited).value(), .mTexts = {}});
-        start.mTexts.assign(start.mFrom.mRuleFiles.begin(), start.mFrom.mRuleFiles.end());
+        start.mTexts = TextsOf(start.mFrom);
     }
     return starts;
 }
@@ -332,47 +331,44 @@ void RegisterEdit(const BenchEdit& edit, const BenchSettlement& settlement,
                     state.SkipWithError(edits.error().mMessage);
                     return;
                 }
-                const auto remake = [&](std::size_t index, ProgressRef progress) {
+                // MakeSettlement with the last Settlement, then MakePlan.
+                const auto remakePlan = [&](std::size_t index,
+                                            ProgressRef progress) -> Result<EditedPlan> {
                     const EditStart& edited = edits.value().at(index);
-                    return MakeSettlement(edited.mFrom.mSettings, edited.mTexts, executor, nullptr,
-                                          progress, nullptr, &start.mSettlements.at(index));
+                    Result<Settlement> remade =
+                        MakeSettlement(edited.mFrom.mSettings, edited.mTexts, executor, nullptr,
+                                       progress, nullptr, &start.mSettlements.at(index));
+                    if (!remade) {
+                        return Unexpected(std::move(remade).error());
+                    }
+                    Plan plan = MakePlan(remade.value(), {}, nullptr, progress);
+                    return EditedPlan{.mSettlement = std::move(remade).value(),
+                                      .mPlan = std::move(plan)};
                 };
                 if (!threeD) {
-                    Measure(
-                        state,
-                        [&](std::size_t index, ProgressRef progress) -> Result<EditedPlan> {
-                            Result<Settlement> remade = remake(index, progress);
-                            if (!remade) {
-                                return Unexpected(std::move(remade).error());
-                            }
-                            Plan plan = MakePlan(remade.value(), {}, nullptr, progress);
-                            return EditedPlan{.mSettlement = std::move(remade).value(),
-                                              .mPlan = std::move(plan)};
-                        },
-                        first);
+                    Measure(state, remakePlan, first);
                     return;
                 }
                 Measure(
                     state,
                     [&](std::size_t index, ProgressRef progress) -> Result<Edited3d> {
-                        Result<Settlement> remade = remake(index, progress);
+                        Result<EditedPlan> remade = remakePlan(index, progress);
                         if (!remade) {
                             return Unexpected(std::move(remade).error());
                         }
-                        Plan plan = MakePlan(remade.value(), {}, nullptr, progress);
+                        const Settlement& edited = remade.value().mSettlement;
                         Result<BuildingsOfSettlement> buildings =
-                            MakeBuildings(remade.value(), GlbDetail::Simpler, executor, nullptr,
+                            MakeBuildings(edited, GlbDetail::Simpler, executor, nullptr,
                                           &start.mBuildings.at(index), progress);
                         if (!buildings) {
                             return Unexpected(std::move(buildings).error());
                         }
                         Result<GroundOfSettlement> ground = MakeGround(
-                            remade.value(), executor, nullptr, &start.mGround.at(index), progress);
+                            edited, executor, nullptr, &start.mGround.at(index), progress);
                         if (!ground) {
                             return Unexpected(std::move(ground).error());
                         }
-                        return Edited3d{.mSettlement = std::move(remade).value(),
-                                        .mPlan = std::move(plan),
+                        return Edited3d{.mPlan = std::move(remade).value(),
                                         .mBuildings = std::move(buildings).value(),
                                         .mGround = std::move(ground).value()};
                     },

@@ -50,7 +50,7 @@ Result<std::vector<LimitTimes>> MeasureLimits(Executor& allThreads) {
     std::vector<LimitTimes> times;
     for (const std::uint64_t seed : kSeeds) {
         const MadeFrom from = MadeFromOf(*settlement, seed);
-        const std::vector<std::string_view> texts(from.mRuleFiles.begin(), from.mRuleFiles.end());
+        const std::vector<std::string_view> texts = TextsOf(from);
         const Clock::time_point start = Clock::now();
         Result<Settlement> made = MakeSettlement(from.mSettings, texts, &allThreads, nullptr);
         if (!made) {

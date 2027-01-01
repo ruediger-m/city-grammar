@@ -12,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace CityGrammar::Bench {
 
@@ -131,6 +132,10 @@ SettlementSettings SettingsOf(const BenchSettlement& settlement, std::uint64_t s
             .mRank = phase.mRank});
     }
     return settings;
+}
+
+std::vector<std::string_view> TextsOf(const MadeFrom& from) {
+    return {from.mRuleFiles.begin(), from.mRuleFiles.end()};
 }
 
 MadeFrom MadeFromOf(const BenchSettlement& settlement, std::uint64_t seed) {
