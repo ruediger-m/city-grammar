@@ -6,6 +6,7 @@
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
+#include "Growth/CentreLand.hpp"
 #include "Growth/CutInTwo.hpp"
 #include "Growth/Directions.hpp"
 #include "Growth/LongSide.hpp"
@@ -203,7 +204,8 @@ std::vector<Street> BorderingStreets(const StreetPiece& piece, const PieceStreet
 }
 
 // The park: the part of `piece` between its edge and the centre line `parkLine` of the street
-// along it, without the land of the streets round it (BorderingStreets).
+// along it, without the land of the streets round it (BorderingStreets); empty when Clipper2
+// failed, which on the grid is our bug.
 Rings ParkArea(const StreetPiece& piece, const SketchLine& parkLine,
                const PieceStreets& parkStreets) {
     const SketchLine back{.mThrough = parkLine.mThrough, .mAlong = Opposite(parkLine.mAlong)};
@@ -218,23 +220,10 @@ Rings ParkArea(const StreetPiece& piece, const SketchLine& parkLine,
     if (!streetLand.has_value()) {
         return {};
     }
-    const std::optional<std::vector<Rings>> areas =
-        BooleanAreas(BooleanOperation::Difference, std::span(&ring, 1), *streetLand);
-    if (!areas.has_value() || areas->empty()) {
-        return {};
-    }
     // Where streets meet at a corner, a sliver of land may be left between them: the park is the
     // largest piece, the first of them when two are as large.
-    const Rings* largest = &areas->front();
-    for (const Rings& area : *areas) {
-        if (TwiceSignedArea(std::span<const Ring>(area)) >
-            TwiceSignedArea(std::span<const Ring>(*largest))) {
-            largest = &area;
-        }
-    }
-    Rings park = *largest;
-    TidyArea(park);
-    return park;
+    return Largest(BooleanAreas(BooleanOperation::Difference, std::span(&ring, 1), *streetLand))
+        .value_or(Rings{});
 }
 
 // Puts `point` into the centre line `line`, which runs along `along`, after the points that lie

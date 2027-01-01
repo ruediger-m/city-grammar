@@ -65,7 +65,8 @@ struct ParkSide {
 struct Park {
     /// Where it lies.
     ParkSide mSide = {};
-    /// Its area on the grid, in canonical form: one outer ring and any holes.
+    /// Its area on the grid, in canonical form: one outer ring and any holes. Empty when Clipper2
+    /// failed, which on the grid is our bug.
     Rings mArea = {};
     /// The rest of the piece beyond the park, which `cut_in_two` fills: a convex piece whose edge
     /// mParkStreetEdge is the centre line of the street along the park, and whose other edges lie
