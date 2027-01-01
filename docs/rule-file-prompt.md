@@ -74,7 +74,7 @@ cmd /c "city-grammar rules gruenderzeit > my_era.toml"
 
 The Era may be written as in the file, such as `Gründerzeit`, or as its file name without the ending, in capital or small letters.
 
-`city-grammar check my_era.toml` reads your file and says whether a Settlement can be made with it. It looks at the language first, then at whether each District Kind has what the program needs, such as `streets` and `lots` with a technique and its values, `storeys`, and a rule `Lot`. When all is well, it prints one line with the Era and its District Kinds. Otherwise it prints the first mistake with its line, its column and its key, as `my_era.toml:12:5: village.lots.width: ...`, as [the mistakes people make most](#the-mistakes-people-make-most) shows, and stops there.
+`city-grammar check my_era.toml` reads your file and says whether a Settlement can be made with it. It looks at the language first, then at whether each District Kind has what the program needs, such as `streets` and `lots` with a technique and its values, `storeys`, and a rule `Lot`. When all is well, it prints one line with the Era and its District Kinds. Otherwise it prints the first mistake with its line, its column and its key, as `my_era.toml:12:5: village.lots.width: ...`, as [the mistakes people make most](#the-mistakes-people-make-most) shows, and stops there. `city-grammar generate`, and any program that makes a Settlement, refuses a file that isn't complete in the same way, with the same message, when one of its Phases uses the file, and makes nothing. It doesn't check a file that no Phase uses, so an unfinished Era of your own doesn't stand in the way of the others.
 
 A mistake that only comes up with certain facts, such as a width of 0 at one Rank, doesn't show in the text, so `check` then makes six Settlements with your file, in place of the Rule File that ships for its Era, or beside them for an Era of your own, and checks each. Your District Kinds take turns in the order of the file, round and round; with more than six, the rest are left out, and `check` names them. A District Kind with `grown_lanes` or `parallel_streets` streets starts its Settlement. One with `grids_between_main_streets` or `cut_in_two` and no `centre` starts it the first time it has its turn, and every second time after. Any other time it grows as a second Phase, after a `grown_town` of 130 Main Buildings of the Pre-industrial Rule File. Its Phase asks for 100 Main Buildings the first time, then 300, 30, 600, 50 and 1,000, or the nearest number that the District Kind allows, and the Settlements have the seeds 1 to 6. For each one, `check` prints the options of `city-grammar generate` that make it again, with quotes for PowerShell on Windows and for a shell such as bash elsewhere, then how many Main Buildings each Phase made, and `passed`, or why it couldn't be made, or what is wrong with it: buildings, Lots or Blocks that overlap, a Lot that doesn't reach a street, a Block larger than 5 ha, a second Phase that changes the first, an Amenity that is due and missing without a warning. Main Buildings that stray from those asked for by more than 30 % under 100, 25 % up to 499 and 10 % from 500 on are a hint, not a mistake, because the numbers of a new Era are tuned last. At the end it says how many of the six passed. It exits with 0 when all six passed, hints or not, and with 1 for a mistake in the file, a Settlement that can't be made, or anything a check finds. It takes about a second for the Rule Files that ship.
 
@@ -171,12 +171,12 @@ The table of a District Kind has its name, such as `[village]`. Its name is free
 |---|---|---|
 | `based_on` | Another District Kind that it takes everything over from. | It takes nothing over. |
 | `belongs` | When it is picked, and for what share. | It is only built where a person names it. |
-| `main_buildings_per_100_m` | How many **Main Buildings** fit on 100 m of street front. | The program can't grow it: it says the key is missing. |
+| `main_buildings_per_100_m` | How many **Main Buildings** fit on 100 m of street front. | With neither it nor `main_buildings_per_hectare`, or with a technique of `streets` that needs it, no Settlement is made with the file. Otherwise the program can't grow it as a first Phase: it says the key is missing. |
 | `main_buildings_per_hectare` | How many Main Buildings fit on a hectare of **Blocks**. It is read, but the program can't grow a District Kind with it yet: it says that `main_buildings_per_100_m` is missing. | — |
 | `choices` | Results picked by chance. | It has none. |
-| `streets` | How its streets are laid out. | The program can't grow it. |
-| `lots` | How its Blocks are cut into **Lots**. | The program can't cut its Blocks. |
-| `placement` | Where buildings and open land go on a Lot, and how high the buildings are. | Its Lots stay green. |
+| `streets` | How its streets are laid out. | No Settlement is made with the file. |
+| `lots` | How its Blocks are cut into **Lots**. | No Settlement is made with the file. |
+| `placement` | Where buildings and open land go on a Lot, and how high the buildings are. | No Settlement is made with the file: it needs `storeys` and the rule `Lot`. |
 | `buildings` | How each building looks. | Plain walls, in the colours of [`buildings`](#buildings). |
 | `amenities` | What it has for everyone, such as a church. | It has none. |
 
@@ -215,7 +215,7 @@ form = { per = "district", from = "100%: green" }
 
 `belongs` says when the District Kind is picked for a Phase, and for what share of its Main Buildings. It is a list of cases, each with `when` and `share`. The first case whose `when` holds gives the share, in percent from 0 to 100. The shares of all District Kinds of the file are then scaled so that they add up to 100, and one is picked by chance.
 
-`when` can ask about the [facts for everywhere](#facts) and the Sliders, not about choices. Without `belongs`, or with an empty list, the District Kind is only built where a person names it.
+`when` can ask about the [facts for everywhere](#facts) and the Sliders, not about choices. Without `belongs`, or with an empty list, the District Kind is only built where a person names it. At least one District Kind of the file needs a `belongs` that isn't empty, or no Settlement is made with the file.
 
 ```toml
 belongs = [
@@ -290,7 +290,7 @@ leftover = "green"
 
 | Key | Unit | Allowed | Without it |
 |---|---|---|---|
-| `storeys` | storeys above the ground | a number, rounded down and at least 1, or shares of numbers | 1 |
+| `storeys` | storeys above the ground | a number, rounded down and at least 1, or shares of numbers | no Settlement is made with the file; 1 where no case applies |
 | `storeys_at_most` | storeys | a number; it lowers `storeys` | no limit |
 | `roof` | — | a word of the [roofs](#roofs), or shares of them | `flat` |
 | `roof_pitch` | rise over run: 1 is 45° | above 0; it counts for `gabled` and `hipped` roofs only | 1 |

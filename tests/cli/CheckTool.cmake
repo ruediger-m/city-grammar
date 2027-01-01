@@ -294,6 +294,17 @@ elseif(CASE STREQUAL "generate-broken-rules")
     write_text("${empty}" "")
     run_tool(generate --rules "${empty}" --era Pre-industrial --main-buildings 150)
     expect_mistake("${empty}:1:" "An empty Rule File is named with the line of its mistake.")
+    # A Rule File that can be read but isn't complete: a District Kind without `storeys`, at its
+    # name, as check names it.
+    file(READ "${TEST_RULES}/fifties.toml" fifties)
+    replace_first("${fifties}" "storeys = 3\n" "" text ignored)
+    replace_first("${text}" "[housing]" "[housing]" text line)
+    set(incomplete "${caseDir}/incomplete.toml")
+    write_text("${incomplete}" "${text}")
+    run_tool(generate --rules "${incomplete}" --era 1950s --main-buildings 100)
+    expect_mistake("${incomplete}:${line}:2: housing.placement.storeys: "
+                   "An incomplete Rule File is named with the line of what is missing."
+    )
 elseif(CASE STREQUAL "generate-out-of-range")
     run_tool(generate --era Pre-industrial --main-buildings 5)
     expect_mistake("5 Main Buildings" "The message says which setting is out of range.")
