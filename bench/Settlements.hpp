@@ -53,22 +53,22 @@ inline constexpr std::array kPlannedTown130 = {
     BenchPhase{.mEra = "Pre-industrial", .mMainBuildings = 130, .mDistrictKind = "planned_town"}};
 
 /// The first Phase of example 3, tests/examples/example-3.toml, which the towns grow from.
-inline constexpr BenchPhase kExample3Centre = {.mEra = "Pre-industrial",
-                                               .mMainBuildings = 130,
-                                               .mDistrictKind = "grown_town",
-                                               .mRank = Rank::SmallTown};
+inline constexpr BenchPhase kExample3FirstPhase = {.mEra = "Pre-industrial",
+                                                   .mMainBuildings = 130,
+                                                   .mDistrictKind = "grown_town",
+                                                   .mRank = Rank::SmallTown};
 
 /// Example 3: its two Phases.
-inline constexpr std::array kTown1030 = {kExample3Centre,
+inline constexpr std::array kTown1030 = {kExample3FirstPhase,
                                          BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 900}};
 // This one stands in for example 6, which needs the Contemporary Era, that the library doesn't
 // have yet: the same size, grown by the Gründerzeit alone.
-inline constexpr std::array kTown5000 = {kExample3Centre,
+inline constexpr std::array kTown5000 = {kExample3FirstPhase,
                                          BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 870},
                                          BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 1500},
                                          BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 2500}};
 inline constexpr std::array kTown10000 = {
-    kExample3Centre, BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 870},
+    kExample3FirstPhase, BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 870},
     BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 1500},
     BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 2500},
     BenchPhase{.mEra = "Gründerzeit", .mMainBuildings = 5000}};
