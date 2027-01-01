@@ -222,6 +222,10 @@ add_executable(
     unit/SettlementFile/PresetsTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
     unit/SpaceVectors.hpp
+    unit/Surroundings/SurroundingsLayouts.hpp
+    unit/Surroundings/SurroundingsObjectsTest.cpp
+    unit/Surroundings/SurroundingsPlanTest.cpp
+    unit/Surroundings/SurroundingsUnchangedTest.cpp
     unit/SvgTest.cpp
     unit/TempFolder.hpp
     unit/XmlChecks.hpp
@@ -502,6 +506,19 @@ add_executable(
 target_include_directories(city-grammar-ground-of-layout-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-ground-of-layout-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-ground-of-layout-glb)
+
+# Writes the ground of a Borough made by hand with its Surroundings into one GLB file, as
+# MakeGroundObjects and SettlementScene make them, so that tools/check_glb.py runs the official glTF
+# checker over the object `surroundings_01`. With `pictures` it draws the ground from above, and the
+# Plan without and with the Surroundings, as PNG files. Not a test:
+# city-grammar-surroundings-glb <file.glb> [pictures <beginning>].
+add_executable(
+    city-grammar-surroundings-glb tools/SurroundingsGlb.cpp tools/FacadeTools.hpp
+        tools/LayoutTools.hpp unit/SpaceVectors.hpp unit/Surroundings/SurroundingsLayouts.hpp
+)
+target_include_directories(city-grammar-surroundings-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-surroundings-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-surroundings-glb)
 
 # Writes a village of 60 into one GLB file by the public function MakeGlb alone, so that
 # tools/check_glb.py runs the official glTF checker over what MakeGlb writes. With `stats` it says

@@ -3,6 +3,7 @@
 #include "Basics/Assert.hpp"
 #include "Basics/Logging.hpp"
 #include "Basics/Stop.hpp"
+#include "Geometry/Bounds.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Growth/RiverAndRailway.hpp"
@@ -10,6 +11,7 @@
 #include "Layout/Layout.hpp"
 #include "Layout/Passages.hpp"
 #include "Layout/StreetLand.hpp"
+#include "Plan/DrawSurroundings.hpp"
 #include "Plan/PlanBuilder.hpp"
 #include "Plan/ScaleBar.hpp"
 
@@ -132,6 +134,17 @@ Extent ExtentOf(const Layout& layout, const std::optional<Rings>& streetLand) no
     }
     for (const Footprint& footprint : layout.mFootprints) {
         extent.Include(footprint.mOutline);
+    }
+    return extent;
+}
+
+// The extent of ExtentOf, and of `surroundings`, the rectangle round what a Plan shows of them.
+Extent ExtentOf(const Layout& layout, const std::optional<Rings>& streetLand,
+                const std::optional<Bounds>& surroundings) noexcept {
+    Extent extent = ExtentOf(layout, streetLand);
+    if (surroundings.has_value()) {
+        extent.Include({.mEast = surroundings->mWest, .mNorth = surroundings->mSouth});
+        extent.Include({.mEast = surroundings->mEast, .mNorth = surroundings->mNorth});
     }
     return extent;
 }
@@ -353,13 +366,15 @@ std::optional<LinesOnPlan> LinesWithin(const Layout& layout, const Rings& street
 // What a Plan shows of the river and the railway of `layout`, cut off at the area DrawLayout shows,
 // with `streetLand` the land of its streets: std::nullopt without streets, and when StreetLandOf
 // failed. In the second case this is std::nullopt too, because the area isn't known then.
+// `surroundings` is the rectangle round what the Plan shows of the Surroundings, if any.
 std::optional<LinesOnPlan> LinesOnPlanWith(const Layout& layout,
-                                           const std::optional<Rings>& streetLand) {
+                                           const std::optional<Rings>& streetLand,
+                                           const std::optional<Bounds>& surroundings) {
     if (!streetLand.has_value() && HasStreetLand(layout)) {
         return std::nullopt;
     }
     return LinesWithin(layout, streetLand.value_or(Rings{}),
-                       ExtentOf(layout, streetLand).AreaRing());
+                       ExtentOf(layout, streetLand, surroundings).AreaRing());
 }
 
 // Whether `layout` has anything of the river and the railway to draw.
@@ -448,12 +463,17 @@ Rgb8 PaperOf(PlanStyle style) noexcept {
 
 } // namespace
 
-std::optional<LinesOnPlan> LinesOnPlanOf(const Layout& layout) noexcept {
+std::optional<LinesOnPlan> LinesOnPlanOf(const Layout& layout,
+                                         const Surroundings* surroundings) noexcept {
     if (!HasLines(layout)) {
         return LinesOnPlan{};
     }
-    return LinesOnPlanWith(layout,
-                           HasStreetLand(layout) ? StreetLandOf(layout) : std::optional<Rings>());
+    std::optional<Bounds> drawn;
+    if (surroundings != nullptr) {
+        drawn = StrengthsOf(layout, *surroundings).mDrawn;
+    }
+    return LinesOnPlanWith(
+        layout, HasStreetLand(layout) ? StreetLandOf(layout) : std::optional<Rings>(), drawn);
 }
 
 std::vector<EraColours> EraColoursOfDistricts(const Layout& layout) {
@@ -535,7 +555,7 @@ Rgb8 ColouredColourOf(const Block& block) noexcept {
 }
 
 Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& options,
-                const std::atomic<bool>* stop) noexcept {
+                const std::atomic<bool>* stop, const Surroundings* surroundings) noexcept {
     Plan plan;
     // Whether the host has stopped the work, looked at for every kShapesBetweenStops-th shape of a
     // kind: the shape with the index `index`, 0 between two kinds.
@@ -564,6 +584,27 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
     const bool coloured = style == PlanStyle::Coloured;
     plan.mPaper = PaperOf(style);
     PlanBuilder builder(plan);
+
+    // What the Plan shows of the Surroundings, at the very bottom; the black plan leaves them out.
+    std::optional<Bounds> surroundingsDrawn;
+    if (surroundings != nullptr && style != PlanStyle::BlackPlan) {
+        const std::optional<SurroundingsOnPlan> shown =
+            SurroundingsOnPlanOf(layout, *surroundings, stop);
+        if (stopped()) {
+            return plan;
+        }
+        if (shown.has_value()) {
+            if (coloured) {
+                plan.mPaper = kSurroundingsColours.mPaper;
+            }
+            AddSurroundings(builder, plan, *shown);
+            surroundingsDrawn = shown->mDrawn;
+        } else {
+            Log(logSink, LogLevel::Error, LogSource::Plan,
+                "What the Plan shows of the Surroundings could not be worked out, so it leaves "
+                "them out.");
+        }
+    }
 
     if (coloured) {
         for (std::size_t i = 0; i < layout.mDistricts.size(); ++i) {
@@ -643,7 +684,8 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
             if (stopped()) {
                 return plan;
             }
-            const std::optional<LinesOnPlan> lines = LinesOnPlanWith(layout, streetLand);
+            const std::optional<LinesOnPlan> lines =
+                LinesOnPlanWith(layout, streetLand, surroundingsDrawn);
             if (stopped()) {
                 return plan;
             }
@@ -688,7 +730,7 @@ Plan DrawLayout(const Layout& layout, LogSink* logSink, const DrawOptions& optio
     if (stopped()) {
         return plan;
     }
-    plan.mArea = ExtentOf(layout, streetLand).Area();
+    plan.mArea = ExtentOf(layout, streetLand, surroundingsDrawn).Area();
     if (options.mScaleBar) {
         AddScaleBar(plan);
     }
