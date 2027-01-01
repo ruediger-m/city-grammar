@@ -50,10 +50,12 @@ struct LinesLook {
 
 /// The Passages of `layout`: for each street, in their order, and for the river and then the
 /// railway, each piece of the street's land (StreetLand of the street alone) that lies on the water
-/// or on the visible railway (VisibleRailway), in the order of BooleanAreas. A street that crosses
-/// a line twice gives two Passages, and one that only touches the water or the visible railway, or
-/// ends before it, gives none. Returns std::nullopt when Clipper2 fails, which on the grid is our
-/// bug. Preconditions: those of StreetLand for each street, and of VisibleRailway.
+/// or on the railway at the width of the embankment, kEmbankmentWidthM, in the order of
+/// BooleanAreas. That width holds at every Rank, so that a later Phase that raises the Rank finds
+/// the same Passages: on the ground, only their part on VisibleRailway shows. A street that crosses
+/// a line twice gives two Passages, and one that only touches the water or the embankment's width,
+/// or ends before it, gives none. Returns std::nullopt when Clipper2 fails, which on the grid is
+/// our bug. Preconditions: those of StreetLand for each street, and of VisibleRailway.
 [[nodiscard]] std::optional<std::vector<Passage>> FindPassages(const Layout& layout) noexcept;
 
 } // namespace CityGrammar::Detail

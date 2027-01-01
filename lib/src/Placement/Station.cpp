@@ -1,6 +1,7 @@
 #include "Placement/Station.hpp"
 
 #include "Basics/Assert.hpp"
+#include "Facades/Station.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Int128.hpp"
 #include "Geometry/Rings.hpp"
@@ -64,19 +65,19 @@ private:
 };
 
 // The station's building on Lot `lot`, of `place`, and which of its edges is the front.
-std::pair<Footprint, std::uint32_t> StationBuilding(const StationPlace& place, std::uint32_t lot) {
+std::pair<Footprint, std::uint32_t> StationFootprint(const StationPlace& place, std::uint32_t lot) {
     Rings outline{place.mBuilding};
     MakeCanonical(outline);
     CITY_GRAMMAR_ASSERT(outline.size() == 1 && outline.front().size() == place.mBuilding.size(),
                         "The building of a station has four corners");
     Footprint building{.mLot = lot,
                        .mOutline = std::move(outline.front()),
-                       .mStoreys = kStationStoreys,
+                       .mStoreys = static_cast<std::int32_t>(kStationStoreys),
                        .mEavesHeightGu =
                            MetresToGu(kStationBaseM + kStationGroundFloorM + kStationStoreyM),
                        .mRoofType = RoofType::Hipped,
                        .mPart = BuildingPart::MainBuilding,
-                       .mRoofPitch = kStationRoofPitch,
+                       .mRoofPitch = kStationSlope,
                        .mBaseHeightGu = MetresToGu(kStationBaseM),
                        .mGroundFloorHeightGu = MetresToGu(kStationGroundFloorM),
                        .mStoreyHeightGu = MetresToGu(kStationStoreyM)};
@@ -113,7 +114,7 @@ void TakeOverStation(Layout& layout, const StationPlace& place, StationSquare sq
         {.mDistrict = district, .mArea = place.mSquare, .mAmenity = AmenityKind::Station});
     layout.mLots.push_back(
         {.mBlock = block, .mArea = place.mSquare, .mAmenity = AmenityKind::Station});
-    auto [building, front] = StationBuilding(place, lot);
+    auto [building, front] = StationFootprint(place, lot);
     // The greens begin in front of the building, which lies further from the railway where its land
     // comes nearer behind it.
     const double frontM = std::max(frame.AwayM(place.mFront[0]), frame.AwayM(place.mFront[1]));

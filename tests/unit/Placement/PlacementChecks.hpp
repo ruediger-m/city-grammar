@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Geometry/Grid.hpp"
+#include "Geometry/Polygon.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 #include "Placement/Placement.hpp"
@@ -13,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -97,6 +99,28 @@ inline double DepthM(const CityGrammar::Detail::Ring& ring) {
     const auto [lowest, highest] =
         std::ranges::minmax(ring, {}, &CityGrammar::Detail::GridPoint::mNorth);
     return CityGrammar::Detail::GuToMetres(highest.mNorth - lowest.mNorth);
+}
+
+/// The lengths of the sides of a Footprint of four corners, the shorter first, in metres; zeros for
+/// any other.
+inline std::array<double, 2> SidesM(const CityGrammar::Detail::Footprint& footprint) {
+    const CityGrammar::Detail::Ring& outline = footprint.mOutline;
+    if (outline.size() != 4) {
+        return {0.0, 0.0};
+    }
+    const double a = CityGrammar::Detail::DistanceM(outline[0], outline[1]);
+    const double b = CityGrammar::Detail::DistanceM(outline[1], outline[2]);
+    return {std::min(a, b), std::max(a, b)};
+}
+
+/// Expects `footprint`, on the Lot of a kindergarten, to be its building: a Main Building 30 m wide
+/// and 13 to 18 m deep.
+inline void ExpectKindergarten(const CityGrammar::Detail::Footprint& footprint) {
+    EXPECT_EQ(footprint.mPart, CityGrammar::Detail::BuildingPart::MainBuilding);
+    const std::array<double, 2> sidesM = SidesM(footprint);
+    EXPECT_NEAR(sidesM[1], 30.0, 0.01);
+    EXPECT_GE(sidesM[0], 13.0 - 0.01);
+    EXPECT_LE(sidesM[0], 18.0 + 0.01);
 }
 
 /// Draws `layout` as a Plan 1600 pixels wide and writes it as a PNG to `path`. Fails the test

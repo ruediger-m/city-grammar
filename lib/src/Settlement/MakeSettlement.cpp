@@ -12,6 +12,7 @@
 #include "Placement/Amenities.hpp"
 #include "Placement/AmenityLand.hpp"
 #include "Placement/DistrictPlacement.hpp"
+#include "Placement/LotAmenities.hpp"
 #include "Placement/PhaseAmenities.hpp"
 #include "Placement/PhaseEstimate.hpp"
 #include "Placement/Placement.hpp"
@@ -220,6 +221,7 @@ private:
             }
             // The Blocks of the Amenities at the Centre, which AddLots leaves alone.
             Detail::AddAmenityLots(layout, kFirstDistrict, file, settings, mLogSink);
+            Detail::AddLotAmenities(layout, 0, files, settings, mLogSink);
             return {};
         });
         if (!step.has_value()) {
@@ -297,6 +299,8 @@ private:
                     return lots;
                 }
             }
+            // The Amenities that take Lots, once they are cut.
+            Detail::AddLotAmenities(layout, index, files, settings, mLogSink);
             return {};
         });
         if (!step.has_value()) {

@@ -148,11 +148,7 @@ FacadeMesh MeshOf(const std::vector<ShapeFace>& faces, const std::vector<FrameFa
     std::vector<MeshFace> meshFaces;
     meshFaces.reserve(faces.size() + frameFaces.size());
     for (const ShapeFace& face : faces) {
-        meshFaces.push_back(MeshFace{
-            .mColour = face.mColour,
-            .mPositions = {frame.PositionOf(face.mCorners[0]), frame.PositionOf(face.mCorners[1]),
-                           frame.PositionOf(face.mCorners[2]), frame.PositionOf(face.mCorners[3])},
-            .mNormal = frame.NormalOf(face.mSide)});
+        meshFaces.push_back(MeshFaceOf(face, frame));
     }
     for (const FrameFace& face : frameFaces) {
         std::vector<std::array<float, 3>> positions;

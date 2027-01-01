@@ -1,6 +1,7 @@
 #include "Export/Glb.hpp"
 
 #include "Basics/Assert.hpp"
+#include "Basics/NotEnoughMemory.hpp"
 #include "Basics/Stop.hpp"
 #include "Buildings/BuildingMesh.hpp"
 #include "Rules/Utf8.hpp"
@@ -887,7 +888,7 @@ Result<std::vector<std::uint8_t>> EncodeGlb(const GlbScene& scene,
     try {
         return Encode(scene, stop);
     } catch (...) {
-        return Malformed("There was not enough memory to write the GLB file");
+        return Unexpected(NotEnoughMemory("write the GLB file"));
     }
 }
 

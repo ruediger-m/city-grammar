@@ -7,6 +7,7 @@
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Lots/Lots.hpp"
+#include "Placement/LotAmenities.hpp"
 #include "Placement/PhaseAmenities.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
@@ -116,7 +117,15 @@ double EstimatePhaseMainBuildings(Layout& layout, std::uint32_t phase,
             mainBuildings += frontM * fit.mCount.mValue / 100.0;
         }
     }
-    return mainBuildings;
+    // The Amenities that take Lots take the Lots of houses counted above: a rain basin or a
+    // playground one, a kindergarten three for its one building.
+    for (const DueLotAmenity& amenity : DueLotAmenities(layout, phase, files, settings)) {
+        const double lots = amenity.mKind == AmenityKind::Kindergarten
+                                ? static_cast<double>(kKindergartenLots) - 1.0
+                                : 1.0;
+        mainBuildings -= lots * static_cast<double>(amenity.mCount);
+    }
+    return std::max(mainBuildings, 0.0);
 }
 
 } // namespace CityGrammar::Detail

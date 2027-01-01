@@ -26,6 +26,9 @@ enum class ErrorCode : std::int32_t {
     SettlementFileInvalid = 4,
     /// The host stopped the work through the flag it passed in, so it made nothing.
     Stopped = 5,
+    /// There was not enough memory for the work, so it made nothing. The host may try again once
+    /// more memory is free.
+    NotEnoughMemory = 6,
 };
 
 /// The code's name, such as "OutOfRange", for logs and messages. A value that is not one of the

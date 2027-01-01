@@ -19,6 +19,8 @@ std::string_view ToString(ErrorCode code) noexcept {
         return "SettlementFileInvalid";
     case ErrorCode::Stopped:
         return "Stopped";
+    case ErrorCode::NotEnoughMemory:
+        return "NotEnoughMemory";
     }
     return "Unknown";
 }

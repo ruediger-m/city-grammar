@@ -57,6 +57,8 @@ target_sources(
         src/Facades/RoofSide.hpp
         src/Facades/Solids.cpp
         src/Facades/Solids.hpp
+        src/Facades/Station.cpp
+        src/Facades/Station.hpp
         src/Facades/SurfaceRules.cpp
         src/Facades/SurfaceRules.hpp
         src/Facades/Turret.cpp
@@ -116,6 +118,8 @@ target_sources(
         src/Growth/MainStreets.hpp
         src/Growth/ParallelStreets.cpp
         src/Growth/ParallelStreets.hpp
+        src/Growth/ParkAndAxis.cpp
+        src/Growth/ParkAndAxis.hpp
         src/Growth/PhaseOutline.cpp
         src/Growth/PhaseOutline.hpp
         src/Growth/PhaseStreets.cpp
@@ -181,6 +185,8 @@ target_sources(
         src/Objects/LinesObjects.hpp
         src/Objects/PartsOfBuildings.cpp
         src/Objects/PartsOfBuildings.hpp
+        src/Objects/Platforms.cpp
+        src/Objects/Platforms.hpp
         src/Placement/Amenities.cpp
         src/Placement/Amenities.hpp
         src/Placement/AmenityLand.cpp
@@ -193,6 +199,8 @@ target_sources(
         src/Placement/DistrictPlacement.hpp
         src/Placement/JoinLand.cpp
         src/Placement/JoinLand.hpp
+        src/Placement/LotAmenities.cpp
+        src/Placement/LotAmenities.hpp
         src/Placement/LotPlace.cpp
         src/Placement/LotPlace.hpp
         src/Placement/PhaseAmenities.cpp

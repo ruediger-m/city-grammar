@@ -30,8 +30,9 @@ enum class TreeSite : std::uint8_t {
     Park = 4,
     /// A cemetery of FurnishAmenityLand, keyed by its Block.
     Cemetery = 5,
+    /// A playground of AddLotAmenities, keyed by its Lot.
+    Playground = 6,
     /// The square of a station, keyed by its Block (TakeOverStation in Placement/Station.hpp).
-    /// 6 is kept for another site.
     Station = 7,
 };
 
