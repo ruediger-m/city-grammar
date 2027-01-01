@@ -63,7 +63,7 @@ TEST(Churchyard, IsSurelyCrossedOnlyByAStreetWhoseLandItDoesNotKeepClearOf) {
                 const std::optional<bool> clear =
                     KeepsClear(churchyard.RingAt(PointM{}, along, 1.0), *land);
                 ASSERT_TRUE(clear.has_value());
-                clearOfAll += *clear ? 1 : 0;
+                clearOfAll += *clear ? 1U : 0U;
                 if (churchyard.SurelyCrossedBy(InMetres(line), PointM{}, along)) {
                     EXPECT_FALSE(*clear);
                     ++crossed;
