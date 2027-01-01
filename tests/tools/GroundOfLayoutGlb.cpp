@@ -116,8 +116,8 @@ std::optional<Layout> LayoutMadeByHandCalled(std::string_view name) {
     return std::nullopt;
 }
 
-// The Layout called `name`: one of the four Settlements, one with a river and a railway, or a net
-// of a District Kind.
+// The Layout called `name`: one of the four Settlements, one made by hand with a river and a
+// railway or with Corner land, or a net of a District Kind.
 LayoutToShow LayoutCalled(std::string_view name, CityGrammar::Executor* executor) {
     if (std::optional<Layout> layout = LayoutMadeByHandCalled(name)) {
         std::optional<CityGrammar::Detail::RuleFile> file =

@@ -33,7 +33,8 @@ inline constexpr double kRiverIntoBlockM = 1.0;
 /// A Layout of one Phase of the Gründerzeit and one District of `tenements`, whose one Block is a
 /// triangle with a corner of 30° at the Centre and two of 75°, 200 m long on its southern side,
 /// with a street along each side, after CutBlockCorners: the corner of 30° is a small square, and
-/// its four other corners are cut off.
+/// four corners of the Block that is left, its two of 75° and the two where the small square was
+/// cut, are cut off.
 inline Layout Pointed() {
     using LinesLayouts::At;
     // cos 30° and sin 30°, 200 m from the Centre.
