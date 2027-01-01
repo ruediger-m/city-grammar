@@ -273,9 +273,13 @@ string(
     JOIN
     ":"
     timedTests
+    EncodeSvg.StopsSoonFromAnotherThread
     MakeGlb.StopsSoonWhenATaskSetsTheFlag
+    MakeMap.StopsSoonFromAnotherThread
+    MakePlan.StopsSoonFromAnotherThreadWithTheShapesItHasSoFar
     MakeSettlement.StopsInEveryStepSoonAfterTheFlagIsSet
     MakeSettlement.StopsSoonWhenTheFlagIsSetDuringATask
+    RasterisePlan.StopsSoonInTheWidestPicture
 )
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
