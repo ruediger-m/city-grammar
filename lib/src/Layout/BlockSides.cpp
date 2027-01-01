@@ -331,6 +331,27 @@ std::optional<std::uint32_t> StreetIndex::StreetOfSide(const GridPoint& from,
     return nearest.has_value() ? std::optional(nearest->second) : std::nullopt;
 }
 
+// A side of a Block from `mFrom` to `mTo`, with its direction and length, in grid units, from which
+// a look straight across it is measured.
+struct SideFrame {
+    GridPoint mFrom;
+    GridPoint mTo;
+    double mAlongEast = 0.0;
+    double mAlongNorth = 0.0;
+    double mLengthGu = 0.0;
+};
+
+// The frame of the side from `from` to `to`, with only `+ - *` and `sqrt` on values from the grid.
+SideFrame FrameOf(const GridPoint& from, const GridPoint& to) {
+    const auto alongEast = static_cast<double>(to.mEast - from.mEast);
+    const auto alongNorth = static_cast<double>(to.mNorth - from.mNorth);
+    return {.mFrom = from,
+            .mTo = to,
+            .mAlongEast = alongEast,
+            .mAlongNorth = alongNorth,
+            .mLengthGu = std::sqrt((alongEast * alongEast) + (alongNorth * alongNorth))};
+}
+
 // One segment of a ring's edge in the frame of a side: `u` along the side from its start and `v`
 // away from the Block, in grid units, tagged with whether it bounds the land looked for.
 struct FrameSegment {
@@ -352,19 +373,17 @@ bool Spans(const FrameSegment& segment, double u) {
     return std::min(segment.mU1, segment.mU2) < u && u < std::max(segment.mU1, segment.mU2);
 }
 
-// The edges of `rings` in the frame of the side from `from`, whose direction is (`alongEast`,
-// `alongNorth`) and length `lengthGu`, leaving out those at right angles to the side, along which
-// no look straight across runs for any length.
-void AppendInFrame(std::span<const Ring> rings, const GridPoint& from, double alongEast,
-                   double alongNorth, double lengthGu, bool sought,
+// The edges of `rings` in the frame of `side`, leaving out those at right angles to the side, along
+// which no look straight across runs for any length.
+void AppendInFrame(std::span<const Ring> rings, const SideFrame& side, bool sought,
                    std::vector<FrameSegment>& segments) {
     const auto frame = [&](const GridPoint& point) {
-        const auto east = static_cast<double>(point.mEast - from.mEast);
-        const auto north = static_cast<double>(point.mNorth - from.mNorth);
+        const auto east = static_cast<double>(point.mEast - side.mFrom.mEast);
+        const auto north = static_cast<double>(point.mNorth - side.mFrom.mNorth);
         // Away from the Block is to the right of the side, because the Block lies to the left of
         // each of its rings, outer rings running counter-clockwise and holes clockwise.
-        return std::pair{((east * alongEast) + (north * alongNorth)) / lengthGu,
-                         ((east * alongNorth) - (north * alongEast)) / lengthGu};
+        return std::pair{((east * side.mAlongEast) + (north * side.mAlongNorth)) / side.mLengthGu,
+                         ((east * side.mAlongNorth) - (north * side.mAlongEast)) / side.mLengthGu};
     };
     for (const Ring& ring : rings) {
         for (std::size_t i = 0; i < ring.size(); ++i) {
@@ -377,59 +396,66 @@ void AppendInFrame(std::span<const Ring> rings, const GridPoint& from, double al
     }
 }
 
-// The rectangle of a look straight across the side from `from` to `to`, `depthGu` deep, away from
-// the Block; std::nullopt when the side is too short for it to have an area.
-std::optional<Ring> LookAcross(const GridPoint& from, const GridPoint& to, std::int64_t depthGu) {
-    const auto alongEast = static_cast<double>(to.mEast - from.mEast);
-    const auto alongNorth = static_cast<double>(to.mNorth - from.mNorth);
-    const double lengthGu = std::sqrt((alongEast * alongEast) + (alongNorth * alongNorth));
+// A look straight across a side, away from the Block: its rectangle, the rectangle around that, and
+// the land of the streets grown by kStreetReachGu near it.
+struct Look {
+    Ring mRing;
+    Bounds mBounds;
+    Rings mStreetReach;
+};
+
+// The look straight across `side`, `depthGu` deep, with the land of the streets near it from
+// `streetReach`; std::nullopt when the side is too short for it to have an area.
+std::optional<Look> LookAcross(const SideFrame& side, std::int64_t depthGu,
+                               const CutArea& streetReach) {
     const auto depth = static_cast<double>(depthGu);
     // Rounded to the grid by its one rule, halves upwards, with `floor`, which is exact.
     const auto awayEast =
-        static_cast<std::int64_t>(std::floor((alongNorth * depth / lengthGu) + 0.5));
+        static_cast<std::int64_t>(std::floor((side.mAlongNorth * depth / side.mLengthGu) + 0.5));
     const auto awayNorth =
-        static_cast<std::int64_t>(std::floor((-alongEast * depth / lengthGu) + 0.5));
+        static_cast<std::int64_t>(std::floor((-side.mAlongEast * depth / side.mLengthGu) + 0.5));
     if (awayEast == 0 && awayNorth == 0) {
         return std::nullopt;
     }
+    const GridPoint& from = side.mFrom;
+    const GridPoint& to = side.mTo;
     const GridPoint awayFrom{.mEast = from.mEast + awayEast, .mNorth = from.mNorth + awayNorth};
     const GridPoint awayTo{.mEast = to.mEast + awayEast, .mNorth = to.mNorth + awayNorth};
-    return Ring{from, awayFrom, awayTo, to};
+    Look look{.mRing = Ring{from, awayFrom, awayTo, to}, .mBounds = {}, .mStreetReach = {}};
+    look.mBounds = BoundsOf(look.mRing);
+    look.mStreetReach = streetReach.Near(look.mBounds);
+    return look;
 }
 
-// Whether, for more than half the length of the side from `from` to `to`, a look straight across
-// it, within `look` (LookAcross), meets the land `sought` before any land that is neither that nor
-// in `streetReach`, the land of the streets grown by kStreetReachGu; std::nullopt when Clipper2
-// fails, which on the grid is our bug.
+// Whether, for more than half the length of `side`, a look straight across it, within `look`
+// (LookAcross), meets the land `sought` before any land that is neither that nor the land of the
+// streets grown by kStreetReachGu; std::nullopt when Clipper2 fails, which on the grid is our bug.
 //
 // Along each point of the side, the look meets first the ring whose edge lies nearest the side
 // there. That order changes only where an edge starts or ends, or where two edges cross, so it is
 // decided once between each two such places, in the middle. Every value is worked out with `+ - *
 // /` and `sqrt` alone from points on the grid, the same on every system (ADR 0001), so the sum
 // compared with half the length is too.
-std::optional<bool> MostlyAcross(const GridPoint& from, const GridPoint& to, const Ring& look,
-                                 std::span<const Ring> sought, std::span<const Ring> streetReach) {
-    const std::optional<Rings> reached =
-        Boolean(BooleanOperation::Intersection, std::span(&look, 1), sought);
+std::optional<bool> MostlyAcross(const SideFrame& side, const Look& look,
+                                 std::span<const Ring> sought) {
+    const std::span<const Ring> lookRing(&look.mRing, 1);
+    const std::optional<Rings> reached = Boolean(BooleanOperation::Intersection, lookRing, sought);
     if (!reached.has_value()) {
         return std::nullopt;
     }
     if (reached->empty()) {
         return false;
     }
-    Rings passable(streetReach.begin(), streetReach.end());
+    Rings passable = look.mStreetReach;
     passable.insert(passable.end(), sought.begin(), sought.end());
-    const std::optional<Rings> blocked =
-        Boolean(BooleanOperation::Difference, std::span(&look, 1), passable);
+    const std::optional<Rings> blocked = Boolean(BooleanOperation::Difference, lookRing, passable);
     if (!blocked.has_value()) {
         return std::nullopt;
     }
-    const auto alongEast = static_cast<double>(to.mEast - from.mEast);
-    const auto alongNorth = static_cast<double>(to.mNorth - from.mNorth);
-    const double lengthGu = std::sqrt((alongEast * alongEast) + (alongNorth * alongNorth));
+    const double lengthGu = side.mLengthGu;
     std::vector<FrameSegment> segments;
-    AppendInFrame(*reached, from, alongEast, alongNorth, lengthGu, true, segments);
-    AppendInFrame(*blocked, from, alongEast, alongNorth, lengthGu, false, segments);
+    AppendInFrame(*reached, side, true, segments);
+    AppendInFrame(*blocked, side, false, segments);
 
     std::vector<double> places = {0.0, lengthGu};
     const auto keep = [&](double u) {
@@ -524,20 +550,19 @@ struct Surroundings {
 
 // What a side of a street faces behind that street: whether `reach`, a line's land grown by
 // kStreetReachGu, lies at the side itself or mostly straight across within `look`.
-std::optional<bool> Behind(const CutArea& reach, const GridPoint& from, const GridPoint& to,
-                           const std::optional<Ring>& look, const Bounds& lookBounds,
-                           std::span<const Ring> streetReach) {
-    if (MiddleOnLand(reach.Near(MiddleBounds(from, to)), from, to)) {
+std::optional<bool> Behind(const CutArea& reach, const SideFrame& side,
+                           const std::optional<Look>& look) {
+    if (MiddleOnLand(reach.Near(MiddleBounds(side.mFrom, side.mTo)), side.mFrom, side.mTo)) {
         return true;
     }
     if (!look.has_value()) {
         return false;
     }
-    const Rings near = reach.Near(lookBounds);
+    const Rings near = reach.Near(look->mBounds);
     if (near.empty()) {
         return false;
     }
-    return MostlyAcross(from, to, *look, near, streetReach);
+    return MostlyAcross(side, *look, near);
 }
 
 // The side from `from` to `to` of a Block of park `park`, or of no park.
@@ -550,24 +575,19 @@ std::optional<BlockSide> SideOf(const Layout& layout, const Surroundings& around
     if (atStreet) {
         side.mStreet = streets.StreetOfSide(from, to);
     }
-    std::optional<Ring> look;
-    Bounds lookBounds = {};
-    Rings streetReach;
+    const SideFrame frame = FrameOf(from, to);
+    std::optional<Look> look;
     if (side.mStreet.has_value()) {
         const std::int64_t depthGu =
             (2 * layout.mStreets[*side.mStreet].mHalfWidthGu) + (2 * kStreetReachGu);
-        look = LookAcross(from, to, depthGu);
-        if (look.has_value()) {
-            lookBounds = BoundsOf(*look);
-            streetReach = around.mStreetReach.Near(lookBounds);
-        }
+        look = LookAcross(frame, depthGu, around.mStreetReach);
     }
 
     bool atPark = MiddleOnLand(ParksNear(around.mParks, middle, park), from, to);
     if (!atPark && look.has_value()) {
-        const Rings parks = ParksNear(around.mParks, lookBounds, park);
+        const Rings parks = ParksNear(around.mParks, look->mBounds, park);
         if (!parks.empty()) {
-            const std::optional<bool> across = MostlyAcross(from, to, *look, parks, streetReach);
+            const std::optional<bool> across = MostlyAcross(frame, *look, parks);
             if (!across.has_value()) {
                 return std::nullopt;
             }
@@ -580,22 +600,14 @@ std::optional<BlockSide> SideOf(const Layout& layout, const Surroundings& around
     }
     if (atStreet) {
         side.mFaces = SideFaces::Street;
-        if (layout.mRiver.has_value()) {
-            const std::optional<bool> bank =
-                Behind(around.mRiverReach, from, to, look, lookBounds, streetReach);
-            if (!bank.has_value()) {
-                return std::nullopt;
-            }
-            side.mBankBehind = *bank;
+        // Without a river or a railway, its cut-up land is empty, so nothing lies behind.
+        const std::optional<bool> bank = Behind(around.mRiverReach, frame, look);
+        const std::optional<bool> railway = Behind(around.mRailwayReach, frame, look);
+        if (!bank.has_value() || !railway.has_value()) {
+            return std::nullopt;
         }
-        if (layout.mRailway.has_value()) {
-            const std::optional<bool> railway =
-                Behind(around.mRailwayReach, from, to, look, lookBounds, streetReach);
-            if (!railway.has_value()) {
-                return std::nullopt;
-            }
-            side.mRailwayBehind = *railway;
-        }
+        side.mBankBehind = *bank;
+        side.mRailwayBehind = *railway;
         return side;
     }
     side.mStreet = std::nullopt;
