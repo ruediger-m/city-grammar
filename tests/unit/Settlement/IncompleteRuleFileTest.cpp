@@ -3,6 +3,7 @@
 #include "Settlement/SettlementAccess.hpp"
 #include "fakes/RecordingLogSink.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
+#include "unit/Settlement/SettlementList.hpp"
 
 #include <CityGrammar/Log.hpp>
 #include <CityGrammar/Progress.hpp>
@@ -15,8 +16,7 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
-#include <span>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -25,7 +25,6 @@
 // A Settlement refuses a Rule File that one of its Phases uses and that isn't complete (#374), with
 // the mistake that CheckRuleFile gives, before any step runs.
 
-using CityGrammar::BuiltInRuleFile;
 using CityGrammar::CheckedRuleFile;
 using CityGrammar::CheckRuleFile;
 using CityGrammar::Error;
@@ -42,29 +41,17 @@ using CityGrammar::Detail::HashLayout;
 using CityGrammar::Detail::LayoutOf;
 using CityGrammar::Testing::RecordingLogSink;
 using RuleFileChecks::ReadTestRules;
+using SettlementList::BuiltInTexts;
+using SettlementList::TextOfEra;
 
 namespace {
-
-// The texts of the Rule Files that ship, in their order.
-std::vector<std::string_view> BuiltInTexts() {
-    std::vector<std::string_view> texts;
-    for (const BuiltInRuleFile& file : CityGrammar::BuiltInRuleFiles()) {
-        texts.push_back(file.mText);
-    }
-    return texts;
-}
 
 // The place among BuiltInTexts() of the Rule File that ships for `era`. Fails the test when none
 // does.
 std::size_t PlaceOf(std::string_view era) {
-    const std::span<const BuiltInRuleFile> files = CityGrammar::BuiltInRuleFiles();
-    for (std::size_t place = 0; place < files.size(); ++place) {
-        if (files[place].mEra == era) {
-            return place;
-        }
-    }
-    ADD_FAILURE() << "no built-in Rule File of the Era " << era;
-    return 0;
+    const std::optional<std::size_t> place = TextOfEra(era);
+    EXPECT_TRUE(place.has_value()) << "no built-in Rule File of the Era " << era;
+    return place.value_or(0);
 }
 
 // `text` without what stands from the first `from` up to, but not with, the first `until` after
@@ -259,10 +246,11 @@ TEST(IncompleteRuleFile, NoneOfTheCompleteRuleFilesIsRefused) {
     cases.emplace_back(std::move(afterTown),
                        std::vector<std::string>{ReadTestRules("fifties.toml")});
     cases.emplace_back(fifties, std::vector<std::string>{ReadTestRules("fifties_grid.toml")});
-    for (const auto& [settings, own] : cases) {
+    for (const auto& [settings, testRuleFiles] : cases) {
         std::vector<std::string_view> texts = BuiltInTexts();
-        texts.insert(texts.end(), own.begin(), own.end());
-        SCOPED_TRACE(settings.mPhases.back().mEra + (own.empty() ? "" : ", a file of the tests"));
+        texts.insert(texts.end(), testRuleFiles.begin(), testRuleFiles.end());
+        SCOPED_TRACE(settings.mPhases.back().mEra +
+                     (testRuleFiles.empty() ? "" : ", a file of the tests"));
         for (const std::string_view text : texts) {
             const Result<CheckedRuleFile> checked = CheckRuleFile(text);
             EXPECT_TRUE(checked.has_value()) << checked.error().mMessage;
