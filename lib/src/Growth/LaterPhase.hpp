@@ -148,8 +148,7 @@ struct LaterPhaseChoice {
 ///   Blocks of the Amenity green of their Districts, each covered by open land of the kind green,
 ///   but for pieces too thin to use (kThinPieceShrinkM).
 /// - The park, if the Phase has one, as a Block of the Amenity park of its District, covered by
-/// open
-///   land of the kind green (ParkBlockOf), and its green axis, if it has one, as a street with
+///   open land of the kind green (ParkBlockOf), and its green axis, if it has one, as a street with
 ///   Street::mIsGreenAxis.
 /// AddBlocks then makes Blocks of the rest of the new Districts.
 ///
