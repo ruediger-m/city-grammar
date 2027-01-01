@@ -1,6 +1,7 @@
 #include "Objects/Platforms.hpp"
 
 #include "Facades/Facade.hpp"
+#include "Facades/FaceMesh.hpp"
 #include "Facades/Solids.hpp"
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
@@ -44,9 +45,11 @@ using CityGrammar::Detail::kPlatformToM;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::MakePlatforms;
 using CityGrammar::Detail::Path;
+using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::SolidFace;
 using CityGrammar::Detail::SpacePoint;
 using LinesLayouts::At;
+using LinesLayouts::Rectangle;
 
 // How far from where it should be a point of a platform may lie, in metres: its lines are rounded
 // to the grid, whose units are 1/1024 m.
@@ -369,6 +372,28 @@ TEST(Platforms, DoNotTouchTheRailsOnTheGroundOrOnAnEmbankment) {
                                         }),
                   0);
     }
+}
+
+TEST(Platforms, EndWhereTheLandTheyMayLieInEndsAndAreClosedThere) {
+    // As the edge of the fields cuts them off: only the land east of 0 m is theirs, so they reach
+    // from 0 m to 70 m, and walls close them where they are cut.
+    const Path line{At(-300.0, 0.0), At(300.0, 0.0)};
+    const std::vector<Ring> within{Rectangle(0.0, -50.0, 200.0, 50.0)};
+    const FacadeMesh mesh = CityGrammar::Detail::MeshOf(CityGrammar::Detail::PlatformFaces(
+        line, At(0.0, 20.0), 0.0, GridPoint{}, {.mWithin = within}));
+    EXPECT_EQ(FacadeChecks::FaultOf(mesh), "");
+    for (const ChurchBody& platform : PlatformsOf(mesh, FlatOf(line))) {
+        ASSERT_FALSE(platform.mFaces.empty());
+        EXPECT_EQ(ChurchChecks::ClosedFaultOf(platform), "");
+    }
+    double westM = std::numeric_limits<double>::infinity();
+    double eastM = -std::numeric_limits<double>::infinity();
+    for (const auto& point : mesh.mPoints) {
+        westM = std::min(westM, static_cast<double>(point.mPosition[0]));
+        eastM = std::max(eastM, static_cast<double>(point.mPosition[0]));
+    }
+    EXPECT_NEAR(westM, 0.0, kNearM);
+    EXPECT_NEAR(eastM, kPlatformLongM / 2.0, kNearM);
 }
 
 // The top of the embankment of a straight line from -300 m to 300 m with a point at `pointM` east,

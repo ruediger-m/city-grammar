@@ -371,6 +371,19 @@ TEST(StationObjects, AStreetPassesUnderThePlatformsOnABridgeAsWideAsTheTop) {
         const LinesChecks::RailwayParts parts =
             LinesChecks::RailwayPartsOf(LinesChecks::TrianglesOf(objects.mRailway), true);
         EXPECT_EQ(LinesChecks::BodiesOf(parts.mPlatforms).size(), 2U);
+        // The bridge is as wide as the top there: 17.2 m in place of 9.5 m, over the same street.
+        Layout before =
+            MadeOf(StationLayouts::WithoutStation({.mBent = bent, .mEmbankment = true})).mLayout;
+        StationLayouts::AddCrossingStreet(before);
+        const auto bridgeTop = [](const GroundObjects& ground) {
+            return LinesChecks::AreaFromAbove(
+                FlatAt(LinesChecks::RailwayPartsOf(LinesChecks::TrianglesOf(ground.mRailway), true)
+                           .mBridges,
+                       BaseM(true)));
+        };
+        const double narrowSquareM = bridgeTop(CheckedGround(before));
+        EXPECT_GT(narrowSquareM, 9.5 * 12.0 - 1.0);
+        EXPECT_NEAR(bridgeTop(objects), narrowSquareM * 17.2 / 9.5, 1.0);
     }
 }
 
