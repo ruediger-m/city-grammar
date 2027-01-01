@@ -10,6 +10,7 @@
 #include "Growth/Directions.hpp"
 #include "Growth/MainStreets.hpp"
 #include "Growth/PhaseOutline.hpp"
+#include "Growth/PieceStreets.hpp"
 #include "Layout/Layout.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -35,17 +36,6 @@ constexpr std::size_t kFirstPhase = 0;
 
 Unexpected Mistake(std::string message) {
     return Unexpected(Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(message)});
-}
-
-// Twice the signed area of the ring through `points`, in square metres.
-double TwiceSquareM(const std::vector<PointM>& points) {
-    double twice = 0.0;
-    for (std::size_t i = 0; i < points.size(); ++i) {
-        const PointM& a = points[i];
-        const PointM& b = points[(i + 1) % points.size()];
-        twice += (a.mEastM * b.mNorthM) - (b.mEastM * a.mNorthM);
-    }
-    return twice;
 }
 
 // Where the arm from `centre` to `far` crosses `ring`, which holds `centre` inside: the edge it
@@ -136,7 +126,7 @@ RoadSketch SketchRoad(std::uint64_t seed) {
         points.push_back({.mEastM = (alongM * sketch.mAlong.mEast) + (acrossM * across.mEast),
                           .mNorthM = (alongM * sketch.mAlong.mNorth) + (acrossM * across.mNorth)});
     }
-    const double scale = 1.0 / std::sqrt(TwiceSquareM(points) / 2.0);
+    const double scale = 1.0 / std::sqrt(AreaSquareM(points));
     for (PointM& point : points) {
         point = {.mEastM = point.mEastM * scale, .mNorthM = point.mNorthM * scale};
     }
