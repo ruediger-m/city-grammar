@@ -279,6 +279,7 @@ string(
     ":"
     timedTests
     EncodeSvg.StopsSoonFromAnotherThread
+    MakeBuildings.StopsSoonWhenATaskSetsTheFlagAndLeavesTheLastResultUsable
     MakeGlb.StopsSoonWhenATaskSetsTheFlag
     MakeMap.StopsSoonFromAnotherThread
     MakePlan.StopsSoonFromAnotherThreadWithTheShapesItHasSoFar
