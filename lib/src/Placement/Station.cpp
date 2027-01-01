@@ -24,45 +24,21 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// The frame of the place: along the railway and away from it, from its middle, in metres.
-class PlaceFrame {
-public:
-    explicit PlaceFrame(const StationPlace& place)
-        : mOrigin(ToMetres(place.mMiddle)), mAlong(place.mAlong), mAway(place.mAway) {}
-
-    // The point `alongM` along the railway and `awayM` away from it, rounded to the grid.
-    [[nodiscard]] GridPoint At(double alongM, double awayM) const noexcept {
-        return ToGrid(Moved(Moved(mOrigin, mAlong, alongM), mAway, awayM));
+// The rectangle from `fromAlongM` to `toAlongM` along the railway and from `nearM` to `farM` away
+// from it, in `frame`, rounded to the grid, as an area in canonical form.
+Rings Rectangle(const PlaceFrame& frame, double fromAlongM, double toAlongM, double nearM,
+                double farM) {
+    Ring ring{ToGrid(frame.At(fromAlongM, nearM)), ToGrid(frame.At(toAlongM, nearM)),
+              ToGrid(frame.At(toAlongM, farM)), ToGrid(frame.At(fromAlongM, farM))};
+    // Away is a quarter turn counter-clockwise from along, so this runs counter-clockwise; turned
+    // round should a place ever say otherwise.
+    if (TwiceSignedArea(ring).Sign() < 0) {
+        std::ranges::reverse(ring);
     }
-
-    // How far `point` lies away from the railway.
-    [[nodiscard]] double AwayM(const GridPoint& point) const noexcept {
-        const PointM at = ToMetres(point);
-        return ((at.mEastM - mOrigin.mEastM) * mAway.mEast) +
-               ((at.mNorthM - mOrigin.mNorthM) * mAway.mNorth);
-    }
-
-    // The rectangle from `fromAlongM` to `toAlongM` along the railway and from `nearM` to `farM`
-    // away from it, as an area in canonical form.
-    [[nodiscard]] Rings Rectangle(double fromAlongM, double toAlongM, double nearM,
-                                  double farM) const {
-        Ring ring{At(fromAlongM, nearM), At(toAlongM, nearM), At(toAlongM, farM),
-                  At(fromAlongM, farM)};
-        // Away is a quarter turn counter-clockwise from along, so this runs counter-clockwise;
-        // turned round should a place ever say otherwise.
-        if (TwiceSignedArea(ring).Sign() < 0) {
-            std::ranges::reverse(ring);
-        }
-        Rings area{std::move(ring)};
-        MakeCanonicalArea(area);
-        return area;
-    }
-
-private:
-    PointM mOrigin;
-    Direction mAlong;
-    Direction mAway;
-};
+    Rings area{std::move(ring)};
+    MakeCanonicalArea(area);
+    return area;
+}
 
 // The station's building on Lot `lot`, of `place`, and which of its edges is the front.
 std::pair<Footprint, std::uint32_t> StationFootprint(const StationPlace& place, std::uint32_t lot) {
@@ -106,7 +82,8 @@ void TakeOverStation(Layout& layout, const StationPlace& place, StationSquare sq
     if (layout.mStation.has_value()) {
         return;
     }
-    const PlaceFrame frame(place);
+    const PlaceFrame frame{
+        .mOrigin = ToMetres(place.mMiddle), .mAlong = place.mAlong, .mAway = place.mAway};
     const bool large = square == StationSquare::Large;
     const auto block = static_cast<std::uint32_t>(layout.mBlocks.size());
     const auto lot = static_cast<std::uint32_t>(layout.mLots.size());
@@ -117,7 +94,8 @@ void TakeOverStation(Layout& layout, const StationPlace& place, StationSquare sq
     auto [building, front] = StationFootprint(place, lot);
     // The greens begin in front of the building, which lies further from the railway where its land
     // comes nearer behind it.
-    const double frontM = std::max(frame.AwayM(place.mFront[0]), frame.AwayM(place.mFront[1]));
+    const double frontM = std::max(frame.Local(ToMetres(place.mFront[0])).mAwayM,
+                                   frame.Local(ToMetres(place.mFront[1])).mAwayM);
     layout.mFootprints.push_back(std::move(building));
 
     if (large) {
@@ -128,7 +106,7 @@ void TakeOverStation(Layout& layout, const StationPlace& place, StationSquare sq
                 {.mKind = OpenLandKind::Green,
                  .mBlock = block,
                  .mLot = lot,
-                 .mArea = frame.Rectangle(fromM, toM, nearM, kStationGreenFarM)});
+                 .mArea = Rectangle(frame, fromM, toM, nearM, kStationGreenFarM)});
         }
     }
 
@@ -143,9 +121,9 @@ void TakeOverStation(Layout& layout, const StationPlace& place, StationSquare sq
     const TreeObstacles obstacles(layout, Rings{});
     const TreePlanter planter(seed, TreeSite::Station, block, obstacles);
     for (std::size_t tree = 0; tree < alongM.size(); ++tree) {
-        planter.Plant(layout.mTrees, tree, frame.At(alongM[tree], depthM - kStationTreesInsideM),
-                      place.mSquare, MetresToGu(kStationTreeFromEdgeM),
-                      MetresToGu(kStationTreeFromBuildingM));
+        planter.Plant(layout.mTrees, tree,
+                      ToGrid(frame.At(alongM[tree], depthM - kStationTreesInsideM)), place.mSquare,
+                      MetresToGu(kStationTreeFromEdgeM), MetresToGu(kStationTreeFromBuildingM));
     }
 
     layout.mStation = Station{.mLot = lot, .mFront = front, .mMiddle = place.mMiddle};
