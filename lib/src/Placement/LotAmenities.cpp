@@ -519,11 +519,12 @@ private:
         });
     }
 
-    // RemoveLot, keeping the Lots to furnish right.
+    // RemoveLot, keeping the Lots to furnish right. Only Lots of this Phase move (ADR 0005).
     void RemoveOne(std::uint32_t lot) {
-        if (const std::optional<std::uint32_t> partner = mLayout.mLots[lot].mPartner;
-            partner.has_value()) {
-            mLayout.mLots[*partner].mPartner.reset();
+        for (std::size_t i = lot; i < mLayout.mLots.size(); ++i) {
+            const Block& block = mLayout.mBlocks[mLayout.mLots[i].mBlock];
+            CITY_GRAMMAR_ASSERT(mLayout.mDistricts[block.mDistrict].mPhase == mPhase,
+                                "only Lots of the Phase move");
         }
         RemoveLot(mLayout, lot);
         for (std::uint32_t& furnished : mFurnish) {
