@@ -60,7 +60,8 @@ struct DueAmenity {
 /// before it asked for, and its Choices rolled with `settings.mSeed`. What a Phase has of an
 /// Amenity is what MissingAmenities counts as its place.
 ///
-/// Any other first Phase counts by the lines of the District Kind of its first District. Without
+/// A first Phase that doesn't grow as a later one (FirstPhaseGrowsAsLater) counts by the lines of
+/// the District Kind of its first District. Without
 /// `one_per` and `at_most`, it gets one. With `one_per`, one for each `one_per` Main Buildings that
 /// it asked for, rounded down. `at_most` limits it.
 ///
