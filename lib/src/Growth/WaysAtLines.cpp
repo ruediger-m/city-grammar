@@ -30,10 +30,6 @@ constexpr double kLeastMitreDot = 0.5;
 
 // ---- Points and directions in metres
 
-PointM Plus(const PointM& point, double east, double north) noexcept {
-    return {.mEastM = point.mEastM + east, .mNorthM = point.mNorthM + north};
-}
-
 // The cross product of the vector from `from` to `to` with `direction`, scaled by nothing.
 double CrossTo(const Direction& direction, const PointM& from, const PointM& to) noexcept {
     return (direction.mEast * (to.mNorthM - from.mNorthM)) -
@@ -233,14 +229,6 @@ struct Context {
     std::vector<std::vector<PointM>> mFixed = {};
     std::vector<PointM> mOldEdge = {};
 };
-
-double LengthM(std::span<const PointM> points) {
-    double lengthM = 0.0;
-    for (std::size_t i = 1; i < points.size(); ++i) {
-        lengthM += DistanceBetweenM(points[i - 1], points[i]);
-    }
-    return lengthM;
-}
 
 double LeftM(const WaySketch& way) {
     return kWayReachM - LengthM(way.mPoints);
@@ -563,8 +551,7 @@ void Join(Context& context, WaySketch& way, std::size_t self) {
     }
     const PointM& p = way.mPoints[meets->mEnd - 1];
     const PointM& q = way.mPoints[meets->mEnd];
-    PointM joint =
-        Plus(p, meets->mShare * (q.mEastM - p.mEastM), meets->mShare * (q.mNorthM - p.mNorthM));
+    PointM joint = Mix(p, q, meets->mShare);
     std::vector<PointM>* other = nullptr;
     if (meets->mWay.mFixed) {
         other = &context.mFixed[meets->mWay.mIndex];
