@@ -43,6 +43,7 @@ struct StripLine {
 /// one point, so strips that have a line in common meet along whole sides.
 class StripBuilder {
 public:
+    /// A builder of an empty sheet whose positions are metres from `zero`.
     explicit StripBuilder(const GridPoint& zero) : mZero(zero) {}
 
     /// Adds the strip from `left` to `right`, two lines beside the same one, with one point for
@@ -55,7 +56,10 @@ public:
     [[nodiscard]] Sheet Take();
 
 private:
+    /// The index in the sheet of the point at `point` and the height `upM`, added if it has none.
     std::uint32_t IndexOf(const GridPoint& point, double upM);
+    /// Adds the triangle of `corners` in `colour` if `twiceArea`, twice its area on the grid, is
+    /// more than 0: if it is counter-clockwise, as seen from above, and has an area.
     void AddTriangle(std::int64_t twiceArea, const std::array<std::uint32_t, 3>& corners,
                      std::size_t colour);
 
