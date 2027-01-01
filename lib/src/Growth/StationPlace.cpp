@@ -73,8 +73,8 @@ Unexpected ClipperFailed() {
 }
 
 // The edge of the railway's land on the Centre's side, in metres: the line that the edge follows,
-// moved out by half the land with mitred corners, as WidenPaths widens it, and squared off where
-// Clipper2's mitre limit would square it off.
+// moved out by half the land with mitred corners, as WidenPaths widens it. Where WidenPaths squares
+// a corner off at kMitreLimit, the point reaches only as far as that limit.
 std::vector<PointM> EdgeOfLand(const Line& railway) {
     const std::vector<PointM> line = InMetres(railway.mLandLine);
     const double halfM =
@@ -89,7 +89,8 @@ std::vector<PointM> EdgeOfLand(const Line& railway) {
         const Direction leftAfter = LeftOf(after);
         const Direction mitre =
             Normalised(leftBefore.mEast + leftAfter.mEast, leftBefore.mNorth + leftAfter.mNorth);
-        edge.push_back(Moved(line[i], mitre, halfM / std::max(0.5, Dot(mitre, leftBefore))));
+        edge.push_back(
+            Moved(line[i], mitre, halfM / std::max(1.0 / kMitreLimit, Dot(mitre, leftBefore))));
     }
     return edge;
 }
