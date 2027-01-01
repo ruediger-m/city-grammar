@@ -641,7 +641,8 @@ TEST(RasterisePlan, StopsSoonInTheWidestPicture) {
     ASSERT_EQ(grid.mWidth, CityGrammar::kMaxPlanSidePx);
     ASSERT_EQ(grid.mHeight, CityGrammar::kMaxPlanSidePx / 64);
 
-    // From inside a task, on the calling thread: the band of that task is left out.
+    // From inside a task, on the calling thread: the band of that task, and every one after it, is
+    // left out.
     std::atomic<bool> never = false;
     StoppingExecutor counting(never, static_cast<std::size_t>(-1));
     const PlanImage whole = RasterisePlan(plan, CityGrammar::kMaxPlanSidePx, &counting);
@@ -656,6 +657,7 @@ TEST(RasterisePlan, StopsSoonInTheWidestPicture) {
                 RasterisePlan(plan, CityGrammar::kMaxPlanSidePx, &executor, nullptr, {}, &stop);
             const Clock::time_point returned = Clock::now();
             EXPECT_NE(image, whole);
+            ExpectBandsDrawnOrLeftOut(image, whole);
             const std::optional<Clock::time_point> stoppedAt = executor.StoppedAt();
             ASSERT_TRUE(stoppedAt.has_value());
             shortest = std::min(shortest, returned - *stoppedAt);
@@ -664,23 +666,28 @@ TEST(RasterisePlan, StopsSoonInTheWidestPicture) {
     }
 
     // From another thread, while the bands are drawn on several: each band has its first rows as
-    // in the whole picture, and the rest left out.
-    const std::array<std::chrono::microseconds, 3> delays = {std::chrono::microseconds{0},
-                                                             std::chrono::microseconds{5000},
-                                                             std::chrono::microseconds{20000}};
+    // in the whole picture, and the rest left out. A picture stopped before it has room for its
+    // pixels has none to check, but one stopped later does: 5 or 20 ms after it begins in a quick
+    // build, 100 ms in one with the sanitizers.
+    int checkedBands = 0;
+    const std::array<std::chrono::microseconds, 4> delays = {
+        std::chrono::microseconds{0}, std::chrono::microseconds{5000},
+        std::chrono::microseconds{20000}, std::chrono::microseconds{100000}};
     ExpectStopsSoon(
         delays,
         [&plan](ProgressRef progress, const std::atomic<bool>* stop) {
             return RasterisePlan(plan, CityGrammar::kMaxPlanSidePx, &Pool(), nullptr, progress,
                                  stop);
         },
-        [&whole](const PlanImage& image, bool wasStopped) {
+        [&whole, &checkedBands](const PlanImage& image, bool wasStopped) {
             if (!wasStopped) {
                 EXPECT_EQ(image, whole);
             } else if (!image.mPixels.empty()) {
                 ExpectBandsDrawnOrLeftOut(image, whole);
+                ++checkedBands;
             }
         });
+    EXPECT_GE(checkedBands, 1);
 }
 
 } // namespace
