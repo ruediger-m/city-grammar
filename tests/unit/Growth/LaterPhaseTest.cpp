@@ -783,6 +783,50 @@ TEST(PhaseOutline, RunsTheBorderRoundAnOlderStreetThatLeavesTheOldEdgeBeforeItsM
     }
 }
 
+TEST(PhaseOutline, RunsTheBorderStraightThroughTheEndOfAnOlderStreetInFrontOfItsCorner) {
+    // The old edge dented at 45 degrees, where the border street has a corner that points inwards,
+    // and a lane that ends 2 m beyond that corner and 1 m beside it. The border street bends out
+    // through the lane's end. Through the corner as well, it would turn back on the lane's land,
+    // and the corner of the land of the streets there would reach over the old edge (#302).
+    const std::array<std::size_t, 1> dent = {3};
+    for (const bool isMainStreet : {false, true}) {
+        SCOPED_TRACE(isMainStreet ? "a Main Street goes on from the lane" : "the lane ends there");
+        // With gaps of 120 degrees, the lane in the middle of one runs on as a Main Street.
+        Layout layout =
+            isMainStreet ? CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {}, dent, 90.0)
+                         : CircleLayout(std::array<std::size_t, 4>{0, 6, 12, 18}, {}, dent, 90.0);
+        const Direction out = CityGrammar::Detail::DirectionRoundCircle(3);
+        const Direction aside = CityGrammar::Detail::DirectionRoundCircle(9);
+        const auto at = [&](double outM) {
+            return CityGrammar::Detail::ToGrid(Moved(Moved({}, out, outM), aside, 1.0));
+        };
+        layout.mStreets.push_back({.mCentreLine = {at(50.0), at(97.0)},
+                                   .mHalfWidthGu = CityGrammar::Detail::MetresToGu(4.0),
+                                   .mIsMainStreet = false});
+        const CityGrammar::Detail::GridPoint end = layout.mStreets.back().mCentreLine.back();
+        const PhaseOutline outline =
+            OutlineOn(layout, 40.0 * kHectare, 1, false, kPlainRowsOutline);
+        // The points of the border street next to the lane's end.
+        std::vector<PointM> beside;
+        for (const LaterPhases::Street& street : outline.mStreets) {
+            const CityGrammar::Detail::Path& line = street.mCentreLine;
+            for (std::size_t i = 0; i < line.size() && !street.mIsMainStreet; ++i) {
+                if (line[i] == end && i > 0) {
+                    beside.push_back(ToMetres(line[i - 1]));
+                }
+                if (line[i] == end && i + 1 < line.size()) {
+                    beside.push_back(ToMetres(line[i + 1]));
+                }
+            }
+        }
+        ASSERT_EQ(beside.size(), 2U);
+        const PointM endM = ToMetres(end);
+        EXPECT_LT(DistanceBetweenM(
+                      endM, CityGrammar::Detail::NearestOnSegment(endM, beside[0], beside[1])),
+                  0.01);
+    }
+}
+
 // ---- The circles of #302
 
 namespace {
@@ -900,6 +944,66 @@ TEST(PhaseOutline, KeepsItsChecksOnTheCircleWithFourMainStreetsForManySeeds) {
     CheckCircle(std::array<std::size_t, 4>{0, 6, 12, 18});
 }
 
+namespace {
+
+// Whether a fork beside a side of `later` turns past the direction of a point of that side's edge
+// between the reach of the outline and the furthest that a tip lies for it.
+bool AForkTurnsPastAnEdgePoint(const LaterPhases::Later& later) {
+    const PhaseOutline& outline = *later.mOutline;
+    const std::vector<LaterMainStreet>& streets = later.mMainStreets.mStreets;
+    const PointM centre = ToMetres(later.mMainStreets.mCentre);
+    const double furthestM = outline.mReachM * (1.0 + CityGrammar::Detail::kTipsFurther) *
+                             (1.0 + CityGrammar::Detail::kEdgeMoves);
+    // On which side of `direction` the way of `street` lies, `reachM` from the Centre.
+    const auto sideOf = [&](const LaterMainStreet& street, const Direction& direction,
+                            double reachM) {
+        const PointM at = LaterPhases::PointAtReach(street.mWay, centre, reachM);
+        return (direction.mEast * (at.mNorthM - centre.mNorthM)) -
+                   (direction.mNorth * (at.mEastM - centre.mEastM)) >
+               0.0;
+    };
+    return std::ranges::any_of(outline.mSides, [&](std::size_t side) {
+        return std::ranges::any_of(
+            std::array<std::size_t, 2>{side, (side + 1) % streets.size()}, [&](std::size_t at) {
+                return streets[at].mStart == MainStreetStart::Fork &&
+                       std::ranges::any_of(
+                           outline.mEdgeDirections[side], [&](const Direction& direction) {
+                               return sideOf(streets[at], direction, outline.mReachM) !=
+                                      sideOf(streets[at], direction, furthestM);
+                           });
+            });
+    });
+}
+
+} // namespace
+
+TEST(PhaseOutline, KeepsItsChecksWhereAMainStreetHasTwoForksOnOneSide) {
+    // With 250 ha the gaps between a Main Street and its fork are too wide as well. Filling them
+    // may straighten a fork, or its Main Street further out, which mustn't lay one onto the other.
+    const Layout three = CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {});
+    const Layout turned = CircleLayout(std::array<std::size_t, 3>{0, 7, 15}, {});
+    const Layout others = CircleLayout(std::array<std::size_t, 3>{2, 9, 17}, {});
+    const Layout four = CircleLayout(std::array<std::size_t, 4>{0, 6, 12, 18}, {});
+    for (const auto& [name, layout] : {std::pair{"three", &three}, std::pair{"turned", &turned},
+                                       std::pair{"others", &others}, std::pair{"four", &four}}) {
+        std::size_t twoForks = 0;
+        for (std::uint64_t seed = 1; seed <= kCircleSeeds; ++seed) {
+            SCOPED_TRACE(std::format("{}, seed {}", name, seed));
+            OutlineOn(*layout, 250.0 * kHectare, seed, false, kPlainRowsOutline);
+            const std::vector<LaterMainStreet> streets =
+                LaterPhases::GrowLater(*layout, seed, 250.0 * kHectare, kPlainRowsOutline)
+                    .mMainStreets.mStreets;
+            for (std::size_t i = 0; i < streets.size(); ++i) {
+                const LaterMainStreet& next = streets[(i + 1) % streets.size()];
+                if (streets[i].mForkOf.has_value() && streets[i].mForkOf == next.mForkOf) {
+                    ++twoForks;
+                }
+            }
+        }
+        EXPECT_GE(twoForks, 1U) << name;
+    }
+}
+
 TEST(PhaseOutline, GivesTheLandBesideAForkThatTurnsAcrossItsSide) {
     // Cases of #302: 10 ha on the circle, beside a fork whose tip turned past a point of the edge
     // as the reach grew, so that the point dropped out and the land jumped by thousands of square
@@ -917,11 +1021,40 @@ TEST(PhaseOutline, GivesTheLandBesideAForkThatTurnsAcrossItsSide) {
         const Layout circle = CircleLayout(one.mSteps, {});
         const OutlineValues& values = one.mIsRows ? kPlainRowsOutline : kBlockOutline;
         OutlineOn(circle, 10.0 * kHectare, one.mSeed, false, values);
-        // The case still has a fork, so it is still about one.
+        // The case is still about such a fork.
         const LaterPhases::Later later =
             LaterPhases::GrowLater(circle, one.mSeed, 10.0 * kHectare, values);
-        EXPECT_GE(CountOf(later.mMainStreets, MainStreetStart::Fork), 1U);
+        ASSERT_TRUE(later.mOutline.has_value());
+        EXPECT_TRUE(AForkTurnsPastAnEdgePoint(later));
     }
+}
+
+TEST(LaterMainStreets, PartTwoForksWithAGapBetweenThemAtOnePointOrWellApart) {
+    // Two Main Streets on a circle, planned so far out that gaps between a Main Street and its
+    // fork get a fork too. Beyond the road through the fields, which ends at 300 m, two of them
+    // could part a few metres apart; on it they part at a point of the road.
+    const Layout layout = CircleLayout(std::array<std::size_t, 2>{0, 8}, {});
+    std::size_t atOnePoint = 0;
+    for (std::uint64_t seed = 1; seed <= kManyCircleSeeds; ++seed) {
+        SCOPED_TRACE(std::format("seed {}", seed));
+        const LaterMainStreets planned = PlanOn(layout, 900.0, seed);
+        EXPECT_EQ(LaterPhases::GapMistake(planned), "");
+        const std::vector<LaterMainStreet>& streets = planned.mStreets;
+        for (std::size_t i = 0; i < streets.size(); ++i) {
+            const LaterMainStreet& one = streets[i];
+            const LaterMainStreet& next = streets[(i + 1) % streets.size()];
+            if (!one.mForkOf.has_value() || one.mForkOf != next.mForkOf) {
+                continue;
+            }
+            if (one.mWay.front() == next.mWay.front()) {
+                ++atOnePoint;
+                continue;
+            }
+            EXPECT_GE(DistanceBetweenM(ToMetres(one.mWay.front()), ToMetres(next.mWay.front())),
+                      CityGrammar::Detail::kForksApartM);
+        }
+    }
+    EXPECT_GE(atOnePoint, 1U);
 }
 
 TEST(LaterMainStreets, NeverRunTwoAlongTheSameRoad) {
@@ -929,7 +1062,6 @@ TEST(LaterMainStreets, NeverRunTwoAlongTheSameRoad) {
     // Street were both straightened from the point where they part, and two forks of one Main
     // Street parted 2 cm apart, so that two ran along the same road, and the side between them
     // had no land.
-    std::size_t forks = 0;
     for (const std::uint64_t seed : {30U, 47U}) {
         for (const OutlineValues& values : {kBlockOutline, kPlainRowsOutline}) {
             SCOPED_TRACE(std::format("seed {}", seed));
@@ -943,9 +1075,24 @@ TEST(LaterMainStreets, NeverRunTwoAlongTheSameRoad) {
             OutlineOn(second, 150.0 * kHectare, seed, false, values);
             const LaterMainStreets planned =
                 LaterPhases::GrowLater(second, seed, 150.0 * kHectare, values).mMainStreets;
-            forks += CountOf(planned, MainStreetStart::Fork);
             EXPECT_FALSE(LaterPhases::WaysCross(planned));
             const std::vector<LaterMainStreet>& streets = planned.mStreets;
+            // The case is still about crossings that are fixed beside a fork.
+            EXPECT_TRUE(std::ranges::any_of(streets, [&](const LaterMainStreet& fork) {
+                return fork.mForkOf.has_value() &&
+                       (fork.mStraightOut || streets[*fork.mForkOf].mStraightOut);
+            }));
+            // At the reach too, each runs along a road of its own.
+            for (const LaterMainStreet& fork : streets) {
+                if (fork.mForkOf.has_value()) {
+                    const PointM centre = ToMetres(planned.mCentre);
+                    EXPECT_GT(DistanceBetweenM(
+                                  LaterPhases::PointAtReach(fork.mWay, centre, planned.mReachM),
+                                  LaterPhases::PointAtReach(streets[*fork.mForkOf].mWay, centre,
+                                                            planned.mReachM)),
+                              CityGrammar::Detail::kSameExitM);
+                }
+            }
             for (std::size_t i = 0; i < streets.size(); ++i) {
                 for (std::size_t j = i + 1; j < streets.size(); ++j) {
                     const CityGrammar::Detail::Path& a = streets[i].mWay;
@@ -960,8 +1107,6 @@ TEST(LaterMainStreets, NeverRunTwoAlongTheSameRoad) {
             }
         }
     }
-    // The cases still have forks, so they are still about them.
-    EXPECT_GE(forks, 4U);
 }
 
 // ---- First Phases of Make a Settlement

@@ -346,16 +346,27 @@ private:
         return conflict;
     }
 
-    // Whether draft `index` may run straight away from the Centre: it doesn't yet, and no other
-    // one that does starts to from the same point, as a fork and its Main Street where it parts,
-    // which would then run along the same road.
+    // `draft` run straight away from the Centre after its fixed points.
+    [[nodiscard]] Draft Straightened(Draft draft) const {
+        draft.mStreet.mStraightOut = true;
+        draft.mBent = DirectionFrom(mCentre, ToMetres(draft.mFixed.back()));
+        return draft;
+    }
+
+    // Whether draft `index` may run straight away from the Centre: it doesn't yet, and then
+    // wouldn't be one road with another one that holds one of its points, as a fork and its Main
+    // Street do where they part: at the reach they would lie no more than kSameExitM apart.
     [[nodiscard]] bool CanStraighten(std::size_t index) const {
         const Draft& draft = mDrafts[index];
-        return !draft.mStreet.mStraightOut &&
-               std::ranges::none_of(mDrafts, [&](const Draft& other) {
-                   return &other != &draft && other.mStreet.mStraightOut &&
-                          other.mFixed.back() == draft.mFixed.back();
-               });
+        if (draft.mStreet.mStraightOut) {
+            return false;
+        }
+        const PointM straight = PointAtReach(WayOf(Straightened(draft)));
+        return std::ranges::none_of(mDrafts, [&](const Draft& other) {
+            return &other != &draft &&
+                   std::ranges::find_first_of(other.mFixed, draft.mFixed) != other.mFixed.end() &&
+                   DistanceBetweenM(PointAtReach(WayOf(other)), straight) <= kSameExitM;
+        });
     }
 
     // Where the way of one would cross another, it runs straight away from the Centre instead.
@@ -378,9 +389,7 @@ private:
                         straighten = &mDrafts[j];
                     }
                     if (straighten != nullptr) {
-                        straighten->mStreet.mStraightOut = true;
-                        straighten->mBent =
-                            DirectionFrom(mCentre, ToMetres(straighten->mFixed.back()));
+                        *straighten = Straightened(*straighten);
                         changed = true;
                     }
                 }
@@ -439,11 +448,11 @@ private:
             const Direction& b = directions[second];
             const Direction middle = MiddleOfGap(directions, first);
             // Each way of filling it is tried in turn, and kept only when the new Main Street lies
-            // in the gap and crosses none.
+            // in the gap and crosses none, and no two others cross because of it.
             const std::vector<Draft> before = mDrafts;
             const std::vector<bool> usedBefore = mUsedEnds;
             const auto keeps = [&](bool hasNew) {
-                if (hasNew && Splits(a, count == 1 ? a : b)) {
+                if (hasNew && Splits(a, count == 1 ? a : b, before)) {
                     return true;
                 }
                 mDrafts = before;
@@ -478,8 +487,9 @@ private:
     }
 
     // Whether the Main Street added last lies in the gap from `a` to `b`, after the crossings
-    // are fixed, and crosses no other.
-    bool Splits(const Direction& a, const Direction& b) {
+    // are fixed, and crosses no other, and no two others cross that didn't in `before`, the drafts
+    // without it.
+    bool Splits(const Direction& a, const Direction& b, const std::vector<Draft>& before) {
         FixCrossings();
         const Draft& added = mDrafts.back();
         const Path way = WayOf(added);
@@ -490,9 +500,18 @@ private:
         if (!(turn > 0.0 && turn < gap)) {
             return false;
         }
+        const auto cross = [&](const Draft& one, const Draft& other) {
+            return ConflictOf(WayOf(one), 0, WayOf(other), 0).mAny;
+        };
         for (std::size_t i = 0; i + 1 < mDrafts.size(); ++i) {
-            if (ConflictOf(WayOf(mDrafts[i]), 0, way, 0).mAny) {
+            if (cross(mDrafts[i], added)) {
                 return false;
+            }
+            // Fixing its crossings may have straightened another one onto a third.
+            for (std::size_t j = i + 1; j + 1 < mDrafts.size(); ++j) {
+                if (cross(mDrafts[i], mDrafts[j]) && !cross(before[i], before[j])) {
+                    return false;
+                }
             }
         }
         return !EntersOldEdge(way) &&
@@ -642,14 +661,18 @@ private:
             return false;
         }
         // A fork into a gap beside another fork of the same Main Street parts at least
-        // kForksApartM from it: nearer, the two would run along about the same road.
+        // kForksApartM from it, or else where that one does: a little beside it, the two could run
+        // along about the same road.
         const Draft& beside = mDrafts[parent == first ? second : first];
         if (beside.mStreet.mForkOf == from.mNumber &&
             DistanceBetweenM(ToMetres(beside.mFixed.front()), ToMetres(*fork)) < kForksApartM) {
-            return false;
+            fork = beside.mFixed.front();
         }
-        // The parent holds the point: within its fixed points, or as their new last one.
-        if (segment + 1 < from.mFixed.size()) {
+        // The parent holds the point: as one it holds already, such as where another fork parts,
+        // within its fixed points, or as their new last one.
+        if (std::ranges::find(from.mFixed, *fork) != from.mFixed.end()) {
+            // Nothing to add.
+        } else if (segment + 1 < from.mFixed.size()) {
             if (*fork != from.mFixed[segment] && *fork != from.mFixed[segment + 1]) {
                 from.mFixed.insert(from.mFixed.begin() + static_cast<std::ptrdiff_t>(segment) + 1,
                                    *fork);
