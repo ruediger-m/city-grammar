@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <format>
 #include <limits>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -303,19 +304,26 @@ double DistanceToTriangle(const Flat& point, const std::array<Flat, 3>& corners)
     return nearestM;
 }
 
-// The positions of the part of `colour` of `mesh`, on the ground.
-std::vector<Flat> PointsOf(const FacadeMesh& mesh, std::size_t colour) {
-    std::vector<Flat> points;
+// The triangles of the part of `colour` of `mesh`, or of all of it, on the ground.
+std::vector<std::array<Flat, 3>> GroundTrianglesOf(const FacadeMesh& mesh,
+                                                   std::optional<std::size_t> colour) {
+    std::vector<std::array<Flat, 3>> triangles;
     for (const FacadePart& part : mesh.mParts) {
-        if (part.mColour != colour) {
+        if (colour.has_value() && part.mColour != *colour) {
             continue;
         }
-        for (std::size_t p = part.mFirstPoint; p < part.mFirstPoint + part.mPointCount; ++p) {
-            points.push_back({.mEast = static_cast<double>(mesh.mPoints[p].mPosition[0]),
-                              .mNorth = -static_cast<double>(mesh.mPoints[p].mPosition[2])});
+        for (std::size_t t = part.mFirstTriangle; t < part.mFirstTriangle + part.mTriangleCount;
+             ++t) {
+            std::array<Flat, 3> corners{};
+            for (std::size_t k = 0; k < 3; ++k) {
+                const auto& position = mesh.mPoints[mesh.mTriangles[t].at(k)].mPosition;
+                corners.at(k) = {.mEast = static_cast<double>(position[0]),
+                                 .mNorth = -static_cast<double>(position[2])};
+            }
+            triangles.push_back(corners);
         }
     }
-    return points;
+    return triangles;
 }
 
 TEST(Platforms, DoNotTouchTheRailsOnTheGroundOrOnAnEmbankment) {
@@ -334,26 +342,31 @@ TEST(Platforms, DoNotTouchTheRailsOnTheGroundOrOnAnEmbankment) {
             CityGrammar::Detail::MakeGroundObjects(layout, nullptr, nullptr);
         const FacadeMesh platforms =
             MakePlatforms(line, At(0.0, 200.0), embankment ? kEmbankmentHighM : 0.0, GridPoint{});
-        const std::vector<Flat> rails = PointsOf(objects.mRailway, ColourIndex("dark_frame"));
+        const std::vector<std::array<Flat, 3>> rails =
+            GroundTrianglesOf(objects.mRailway, ColourIndex("dark_frame"));
+        const std::vector<std::array<Flat, 3>> platformTriangles =
+            GroundTrianglesOf(platforms, std::nullopt);
+        // Two triangles apart are nearest at a corner of one of them, so each corner of either is
+        // measured against each triangle of the other.
         std::size_t near = 0;
-        for (const auto& triangle : platforms.mTriangles) {
-            std::array<Flat, 3> corners{};
-            for (std::size_t k = 0; k < 3; ++k) {
-                const auto& position = platforms.mPoints[triangle.at(k)].mPosition;
-                corners.at(k) = {.mEast = static_cast<double>(position[0]),
-                                 .mNorth = -static_cast<double>(position[2])};
-            }
-            for (const Flat& rail : rails) {
-                const double awayM = DistanceToTriangle(rail, corners);
-                ASSERT_GT(awayM, kGapM) << rail.mEast << ", " << rail.mNorth;
-                near += awayM < 2.0 ? 1U : 0U;
+        for (const auto& platform : platformTriangles) {
+            for (const auto& rail : rails) {
+                for (std::size_t k = 0; k < 3; ++k) {
+                    const double railAwayM = DistanceToTriangle(rail.at(k), platform);
+                    const double platformAwayM = DistanceToTriangle(platform.at(k), rail);
+                    ASSERT_GT(railAwayM, kGapM) << rail.at(k).mEast << ", " << rail.at(k).mNorth;
+                    ASSERT_GT(platformAwayM, kGapM)
+                        << platform.at(k).mEast << ", " << platform.at(k).mNorth;
+                    near += std::min(railAwayM, platformAwayM) < 2.0 ? 1U : 0U;
+                }
             }
         }
         // The rails run beside the platforms all along them.
         EXPECT_GT(near, 0U);
-        EXPECT_GT(std::ranges::count_if(
-                      rails,
-                      [](const Flat& rail) { return std::abs(rail.mEast) < kPlatformLongM / 2.0; }),
+        EXPECT_GT(std::ranges::count_if(rails,
+                                        [](const std::array<Flat, 3>& rail) {
+                                            return std::abs(rail[0].mEast) < kPlatformLongM / 2.0;
+                                        }),
                   0);
     }
 }
