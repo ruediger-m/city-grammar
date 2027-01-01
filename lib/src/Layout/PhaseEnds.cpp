@@ -21,23 +21,29 @@ std::vector<Element> FirstOf(const std::vector<Element>& list, std::size_t count
 } // namespace
 
 PhaseEnd EndOf(const Layout& layout) noexcept {
-    return {.mPhases = layout.mPhases.size(),
-            .mDistricts = layout.mDistricts.size(),
-            .mStreets = layout.mStreets.size(),
-            .mBlocks = layout.mBlocks.size(),
-            .mLots = layout.mLots.size(),
-            .mFootprints = layout.mFootprints.size(),
-            .mOpenLand = layout.mOpenLand.size(),
-            .mWalls = layout.mWalls.size(),
-            .mTrees = layout.mTrees.size(),
-            .mFootpaths = layout.mFootpaths.size(),
-            .mWater = layout.mWater.size(),
-            .mCornerLand = layout.mCornerLand.size(),
-            .mPassages = layout.mPassages.size(),
-            .mRiver = layout.mRiver.has_value(),
-            .mRailway = layout.mRailway.has_value(),
-            .mLinesInBorough = layout.mLinesInBorough,
-            .mStation = layout.mStation.has_value()};
+    // Names every field of Layout, so that this doesn't compile when Layout gets a new one. That
+    // one then needs its place in PhaseEnd and LayoutUpTo too. The Centre never changes, so
+    // PhaseEnd leaves it out.
+    const auto& [phases, centre, districts, streets, blocks, lots, footprints, openLand, walls,
+                 trees, footpaths, water, cornerLand, river, railway, linesInBorough, passages,
+                 station] = layout;
+    return {.mPhases = phases.size(),
+            .mDistricts = districts.size(),
+            .mStreets = streets.size(),
+            .mBlocks = blocks.size(),
+            .mLots = lots.size(),
+            .mFootprints = footprints.size(),
+            .mOpenLand = openLand.size(),
+            .mWalls = walls.size(),
+            .mTrees = trees.size(),
+            .mFootpaths = footpaths.size(),
+            .mWater = water.size(),
+            .mCornerLand = cornerLand.size(),
+            .mPassages = passages.size(),
+            .mRiver = river.has_value(),
+            .mRailway = railway.has_value(),
+            .mLinesInBorough = linesInBorough,
+            .mStation = station.has_value()};
 }
 
 Layout LayoutUpTo(const Layout& layout, const PhaseEnd& end) {
