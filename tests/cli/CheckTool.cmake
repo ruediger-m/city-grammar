@@ -4,7 +4,8 @@
 #         -DCHECK_EXPORT=<program> -DRULES=<rules/> -DTEST_RULES=<tests/rules/> -P CheckTool.cmake
 #
 # with CASE one of version, help, no-arguments, unknown-option; the cases of the command generate:
-# generate-village, generate-phase, generate-broken-rules, generate-out-of-range,
+# generate-village, generate-phase, generate-example-3, generate-example-4,
+# generate-gruenderzeit-start, generate-broken-rules, generate-out-of-range,
 # generate-bad-phase, generate-plan-not-written, generate-plan-gone, generate-every-export,
 # generate-export-mistakes, generate-export-over-input, generate-export-not-made,
 # generate-no-private-names, generate-save-open, generate-open-mistakes, generate-save-no-folder,
@@ -197,11 +198,46 @@ function(expect_table row)
     endif()
 endfunction()
 
+# Fails unless the tool exited with 0, printed on stderr at most warnings, and printed a table of as
+# many Phases as `rows` has, each row reading like the regular expression of its place in `rows`:
+# the Era, the District Kinds, the Rank, and the Main Buildings asked and made.
+function(expect_phases rows)
+    if(NOT exitCode STREQUAL "0")
+        fail("generate exits with 0 when it makes the Settlement.")
+    endif()
+    if(NOT err MATCHES "^(city-grammar: warning: [^\n]*\n)*$")
+        fail("generate prints at most warnings on stderr when it makes the Settlement.")
+    endif()
+    set(table "^Phase +Era +District Kinds +Rank +Asked +Made\n")
+    set(number 0)
+    foreach(row IN LISTS rows)
+        math(EXPR number "${number} + 1")
+        string(APPEND table " +${number} +${row} *\n")
+    endforeach()
+    if(NOT out MATCHES "${table}$")
+        fail("generate prints a table of ${number} Phases, with rows matching\n${rows}")
+    endif()
+endfunction()
+
+# Fails unless the PNG file `plan` is written and is a PNG.
+function(expect_png plan)
+    if(NOT EXISTS "${plan}")
+        fail("--png ${plan} writes the Plan.")
+    endif()
+    file(READ "${plan}" signature LIMIT 8 HEX)
+    if(NOT signature STREQUAL "89504e470d0a1a0a")
+        fail("${plan} is a PNG file.")
+    endif()
+endfunction()
+
 set(caseDir "${WORK_DIR}/${CASE}")
 file(REMOVE_RECURSE "${caseDir}")
 file(MAKE_DIRECTORY "${caseDir}")
 # The settings of the village that the cases save and open.
 set(village --era Pre-industrial --main-buildings 60 --seed 2)
+# The District Kinds of a Gründerzeit Phase in the table: those of its Rule File, separated by
+# commas.
+set(gruenderzeitKinds "(tenements|rows|villas)(, (tenements|rows|villas))*")
 
 if(CASE STREQUAL "version")
     run_tool(--version)
@@ -281,6 +317,37 @@ elseif(CASE STREQUAL "generate-phase")
     expect_mistake("phases[1]" "The second --phase is the Settlement's second Phase.")
     run_tool(generate --phase "Pre-industrial:130:no_such_kind")
     expect_mistake("no_such_kind" "An unknown District Kind is named in the message.")
+elseif(CASE STREQUAL "generate-example-3")
+    # An old town centre with a Gründerzeit Phase round it: the Preset Small town.
+    set(plan "${caseDir}/example-3.png")
+    run_tool(generate --seed 1 --phase "Pre-industrial:130:grown_town:small_town" --phase
+             Gründerzeit:900 --png "${plan}"
+    )
+    expect_phases(
+        "Pre-industrial +grown_town +small_town +130 +[1-9][0-9]*;Gründerzeit +${gruenderzeitKinds} +small_town +900 +[1-9][0-9]*"
+    )
+    expect_png("${plan}")
+elseif(CASE STREQUAL "generate-example-4")
+    # A planned town with five Gründerzeit Phases round it, each grown round the ones before: the
+    # Preset Planned town.
+    set(plan "${caseDir}/example-4.png")
+    set(rows "Pre-industrial +planned_town +small_town +130 +[1-9][0-9]*")
+    set(later)
+    foreach(index RANGE 1 5)
+        list(APPEND later --phase Gründerzeit:140)
+        list(APPEND rows "Gründerzeit +${gruenderzeitKinds} +small_town +140 +[1-9][0-9]*")
+    endforeach()
+    run_tool(generate --seed 1 --phase "Pre-industrial:130:planned_town:small_town" ${later} --png
+             "${plan}"
+    )
+    expect_phases("${rows}")
+    expect_png("${plan}")
+elseif(CASE STREQUAL "generate-gruenderzeit-start")
+    # A Settlement whose first Phase is of the Gründerzeit, round a square at the Centre.
+    set(plan "${caseDir}/gruenderzeit.png")
+    run_tool(generate --seed 1 --phase Gründerzeit:150 --png "${plan}")
+    expect_phases("Gründerzeit +${gruenderzeitKinds} +village +150 +[1-9][0-9]*")
+    expect_png("${plan}")
 elseif(CASE STREQUAL "generate-broken-rules")
     # The built-in Rule File with a mistake on line 3.
     set(rules "${caseDir}/broken.toml")
