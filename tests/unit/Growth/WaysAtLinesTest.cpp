@@ -786,6 +786,35 @@ TEST(WaysAtLines, AtABentRiverEachCaseHolds) {
     EXPECT_FALSE(result[4].has_value());
 }
 
+// ---- Joining another way
+
+// A way that joins another and then finds no way leaves the other as it was. Before, the other took
+// the point where they met although nothing ended there.
+TEST(WaysAtLines, AWayThatFindsNoWayLeavesTheWayItWouldHaveJoinedAsItWas) {
+    const RiverAndRailway none;
+    const WaysRequest request{
+        .mMainStreetWidthM = kMainStreetWidthM,
+        .mOldEdge = SquareAround({}, 100.0),
+        // The first runs north east of the old edge; the second runs through the old edge and then
+        // meets the first between its points.
+        .mWays = {Way({At(200.0, -100.0)}, 0.0, 1.0), Way({At(-150.0, 0.0)}, 1.0, 0.0)}};
+    Counts counts;
+    const std::vector<std::optional<LaidWay>> result = LayAndCheck(none, request, counts);
+    ASSERT_TRUE(result[0].has_value());
+    EXPECT_FALSE(result[1].has_value());
+    EXPECT_EQ(result[0]->mWay.size(), 2U) << "it took the point of a way that isn't there";
+
+    // Outside the old edge, the second joins the first at a point that both hold.
+    WaysRequest outside = request;
+    outside.mWays[1] = Way({At(150.0, 0.0)}, 1.0, 0.0);
+    const std::vector<std::optional<LaidWay>> joined = LayAndCheck(none, outside, counts);
+    ASSERT_TRUE(joined[0].has_value());
+    ASSERT_TRUE(joined[1].has_value());
+    EXPECT_EQ(joined[1]->mJoins, (JoinedWay{.mFixed = false, .mIndex = 0}));
+    EXPECT_EQ(joined[0]->mWay.size(), 3U);
+    EXPECT_EQ(joined[1]->mWay.back(), At(200.0, 0.0));
+}
+
 // ---- Fixed ways, the place to keep free and the order
 
 TEST(WaysAtLines, WaysLaidOutLaterLeaveTheFixedOnesAndTheirPassagesAsTheyAre) {

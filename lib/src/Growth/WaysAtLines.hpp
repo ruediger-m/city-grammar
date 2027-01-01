@@ -199,7 +199,7 @@ struct LaidWay {
 ///   beyond kWayReachM isn't begun: the way ends on the edge of the land.
 /// - A Main Street whose way crosses the old edge again before it follows a Line, beyond
 ///   kLeavesEdgeM from where it starts, finds no way; so does one that starts to follow a Line
-///   that isn't there.
+///   that isn't there. It leaves the way it would have joined as it was.
 ///
 /// The Main Streets that meet their first Line most nearly at right angles get their way first,
 /// those that meet none before all; equal ones, and those that start to follow a Line at once,

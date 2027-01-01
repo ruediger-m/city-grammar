@@ -582,24 +582,33 @@ std::optional<MeetsWay> FirstMeetsWay(const Context& context, const WaySketch& w
     return std::nullopt;
 }
 
+// A point that a way laid out takes where another joins it: after its point mSegment.
+struct JointOn {
+    std::size_t mWay = 0;
+    std::size_t mSegment = 0;
+    PointM mPoint = {};
+};
+
 // Ends `way` where it first meets another way, on a point that both hold: see LayWaysAtLines.
-void Join(Context& context, WaySketch& way, std::size_t self) {
+// Returns the point the other way has to take for that, if it hasn't got it, so that it takes it
+// only once `way` is laid out.
+std::optional<JointOn> Join(const Context& context, WaySketch& way, std::size_t self) {
     const std::optional<MeetsWay> meets = FirstMeetsWay(context, way, self);
     if (!meets.has_value()) {
-        return;
+        return std::nullopt;
     }
     const PointM& p = way.mPoints[meets->mEnd - 1];
     const PointM& q = way.mPoints[meets->mEnd];
     PointM joint = Mix(p, q, meets->mShare);
-    LaidSoFar* laid = nullptr;
+    const LaidSoFar* laid = nullptr;
     if (!meets->mWay.mFixed) {
-        std::optional<LaidSoFar>& laidOther = context.mLaid[meets->mWay.mIndex];
+        const std::optional<LaidSoFar>& laidOther = context.mLaid[meets->mWay.mIndex];
         if (!laidOther.has_value()) {
-            return;
+            return std::nullopt;
         }
         laid = &*laidOther;
     }
-    std::vector<PointM>& other =
+    const std::vector<PointM>& other =
         laid == nullptr ? context.mFixed[meets->mWay.mIndex] : laid->mPoints;
     const PointM a = other[meets->mSegment];
     const PointM b = other[meets->mSegment + 1];
@@ -607,13 +616,11 @@ void Join(Context& context, WaySketch& way, std::size_t self) {
     const double toBM = DistanceBetweenM(joint, b);
     // The points that a way had already stay as they are, as a fixed way does.
     const bool keeps = laid == nullptr || meets->mSegment + 1 < laid->mGiven;
+    std::optional<JointOn> takes;
     if (keeps || std::min(toAM, toBM) < kJoinAtPointM) {
         joint = toAM <= toBM ? a : b;
     } else {
-        other.insert(other.begin() + static_cast<std::ptrdiff_t>(meets->mSegment + 1), joint);
-        if (laid->mFollows.has_value() && laid->mFollows->mFromPoint > meets->mSegment) {
-            ++laid->mFollows->mFromPoint;
-        }
+        takes = JointOn{.mWay = meets->mWay.mIndex, .mSegment = meets->mSegment, .mPoint = joint};
     }
     way.mPoints.resize(meets->mEnd);
     way.mPoints.push_back(joint);
@@ -623,6 +630,21 @@ void Join(Context& context, WaySketch& way, std::size_t self) {
         way.mFollows = std::nullopt;
     }
     way.mJoins = meets->mWay;
+    return takes;
+}
+
+// Gives the way laid out that `joint` is on its point.
+void Take(Context& context, const JointOn& joint) {
+    std::optional<LaidSoFar>& laid = context.mLaid[joint.mWay];
+    CITY_GRAMMAR_ASSERT(laid.has_value(), "a way that is joined is laid out");
+    if (!laid.has_value()) {
+        return;
+    }
+    laid->mPoints.insert(laid->mPoints.begin() + static_cast<std::ptrdiff_t>(joint.mSegment + 1),
+                         joint.mPoint);
+    if (laid->mFollows.has_value() && laid->mFollows->mFromPoint > joint.mSegment) {
+        ++laid->mFollows->mFromPoint;
+    }
 }
 
 // Whether the way crosses the old edge again before it follows a Line.
@@ -809,9 +831,12 @@ std::vector<std::optional<LaidWay>> LayWaysAtLines(const RiverAndRailway& lines,
             continue;
         }
         WaySketch& way = *sketched;
-        Join(context, way, index);
+        const std::optional<JointOn> joint = Join(context, way, index);
         if (ReentersOldEdge(context, way)) {
             continue;
+        }
+        if (joint.has_value()) {
+            Take(context, *joint);
         }
         LaidSoFar laid{.mPoints = InMetres(toLay.mPoints), .mJoins = way.mJoins};
         laid.mGiven = laid.mPoints.size();
