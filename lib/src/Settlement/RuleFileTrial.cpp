@@ -33,11 +33,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// The fewest and the most Main Buildings that a Phase after the first may ask for, after a first
-// Phase of kTrialFirstPhaseMainBuildings, as ResolvePhases checks them.
-constexpr std::int64_t kFewestMainBuildings = 20;
-constexpr std::int64_t kMostMainBuildings = 10'000;
-
 // How a District Kind is used when it has its turn.
 enum class Use : std::uint8_t {
     Starts,

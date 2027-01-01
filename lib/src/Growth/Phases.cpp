@@ -27,8 +27,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-constexpr std::int64_t kFewestMainBuildings = 20;
-constexpr std::int64_t kMostMainBuildings = 10'000;
 constexpr std::int64_t kMostMainBuildingsOfVillage = 350;
 constexpr std::int64_t kMostMainBuildingsOfVillageWithoutCrossing = 45;
 constexpr std::int64_t kFewestMainBuildingsOfOldTownCentre = 80;

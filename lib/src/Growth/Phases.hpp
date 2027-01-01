@@ -18,6 +18,13 @@
 
 namespace CityGrammar::Detail {
 
+/// The fewest Main Buildings that a Settlement, and each Phase after the first, asks for, as
+/// ResolvePhases checks them.
+inline constexpr std::int64_t kFewestMainBuildings = 20;
+/// The most Main Buildings that all Phases of a Settlement together ask for, as ResolvePhases
+/// checks them.
+inline constexpr std::int64_t kMostMainBuildings = 10'000;
+
 /// The name of the Pre-industrial Era, as the Rule Files spell it.
 inline constexpr std::string_view kPreIndustrial = "Pre-industrial";
 
