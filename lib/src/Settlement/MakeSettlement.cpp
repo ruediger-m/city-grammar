@@ -34,6 +34,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -310,14 +311,20 @@ private:
         }
         // What the sides of the Blocks face, for `block.park` and `street.park`, now that the
         // Blocks of the Phase are finished. When Clipper2 fails, which on the grid is our bug, no
-        // Block is at a park.
+        // Block is at a park, and the log says so.
+        std::optional<std::vector<Detail::SidesOfBlock>> sides = Detail::FindBlockSides(layout);
+        if (!sides.has_value()) {
+            Log(mLogSink, LogLevel::Error, LogSource::Settlement,
+                "What the sides of the Blocks face could not be worked out, so no Block of Phase "
+                "{} is at a park.",
+                index);
+        }
         const Detail::PlacementSettings placement{
             .mSeed = seed,
             .mPhase = index,
             .mPhaseFacts = facts,
             .mCentre = layout.mCentre,
-            .mBlockSides =
-                Detail::FindBlockSides(layout).value_or(std::vector<Detail::SidesOfBlock>{})};
+            .mBlockSides = std::move(sides).value_or(std::vector<Detail::SidesOfBlock>{})};
         return Run(Step::Placement, [&]() -> Result<void> {
             for (const std::uint32_t district : districts) {
                 Result<void> placed =
@@ -330,7 +337,7 @@ private:
             for (const std::uint32_t district : districts) {
                 Detail::PlantTrees(layout, district, seed, {});
                 Detail::FurnishAmenityLand(layout, district, seed);
-                Detail::PlantAxisTrees(layout, district, seed);
+                Detail::PlantAxisTrees(layout, district, seed, mLogSink);
             }
             return {};
         });
