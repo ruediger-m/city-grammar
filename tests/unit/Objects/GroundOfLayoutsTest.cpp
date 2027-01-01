@@ -57,7 +57,7 @@ constexpr double kTreePlaceM = 0.001;
 // Checks everything the ticket asks of the ground of `layout`.
 void CheckGround(const Layout& layout, CityGrammar::Executor& eight, CityGrammar::Executor& one) {
     RecordingLogSink sink;
-    const GroundObjects objects = MakeGroundObjects(layout, &eight, &sink);
+    const GroundObjects objects = MakeGroundObjects(layout, &eight, &sink).value();
     // No area is left out, which a record would say.
     for (const auto& record : sink.Records()) {
         ADD_FAILURE() << record.mMessage;
@@ -146,7 +146,7 @@ void CheckGround(const Layout& layout, CityGrammar::Executor& eight, CityGrammar
     EXPECT_EQ(GroundChecks::WallFault(objects.mWalls, -CityGrammar::Detail::kWallDeepM), "");
 
     // One thread gives the same.
-    const GroundObjects alone = MakeGroundObjects(layout, &one, nullptr);
+    const GroundObjects alone = MakeGroundObjects(layout, &one, nullptr).value();
     EXPECT_EQ(alone.mGround.mTriangles, objects.mGround.mTriangles);
     EXPECT_EQ(alone.mGround.mPoints.size(), objects.mGround.mPoints.size());
     bool samePoints = alone.mGround.mPoints.size() == objects.mGround.mPoints.size();

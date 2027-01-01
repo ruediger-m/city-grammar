@@ -40,6 +40,8 @@
 
 namespace {
 
+using CityGrammar::ErrorCode;
+using CityGrammar::Result;
 using CityGrammar::Detail::BoxHighM;
 using CityGrammar::Detail::ColourIndex;
 using CityGrammar::Detail::FacadeMesh;
@@ -59,7 +61,6 @@ using CityGrammar::Testing::ShuffledExecutor;
 using CityGrammar::Testing::StoppingExecutor;
 using SurroundingsLayouts::At;
 using SurroundingsLayouts::Rectangle;
-
 using Position = std::array<float, 3>;
 
 const Layout& TheBorough() {
@@ -79,7 +80,7 @@ CityGrammar::ThreadPool& Pool() {
 
 const GroundObjects& GroundWithSurroundings() {
     static const GroundObjects sObjects =
-        MakeGroundObjects(TheBorough(), &Pool(), nullptr, nullptr, &TheSurroundings());
+        MakeGroundObjects(TheBorough(), &Pool(), nullptr, nullptr, &TheSurroundings()).value();
     return sObjects;
 }
 
@@ -319,7 +320,7 @@ TEST(SurroundingsObjects, LieNeitherOverTheCutNorWhereTheGroundLiesAtTheSameHeig
 
 TEST(SurroundingsObjects, PaleTheFieldsAndMakeThemReachAsFarAsThePlan) {
     const GroundObjects& objects = GroundWithSurroundings();
-    const GroundObjects without = MakeGroundObjects(TheBorough(), &Pool(), nullptr);
+    const GroundObjects without = MakeGroundObjects(TheBorough(), &Pool(), nullptr).value();
     EXPECT_FALSE(without.mSurroundings.has_value());
     const auto extentOf = [](const FacadeMesh& mesh, std::size_t colour) {
         std::array<float, 4> extent{1e9F, 1e9F, -1e9F, -1e9F};
@@ -357,7 +358,7 @@ TEST(SurroundingsObjects, AreOneObjectOfTheGlbFileWithAtMostFourMoreMaterials) {
     const GroundObjects& objects = GroundWithSurroundings();
     const GlbScene scene = CityGrammar::Detail::SettlementScene(TheBorough(), {}, objects, {});
     const GlbScene before = CityGrammar::Detail::SettlementScene(
-        TheBorough(), {}, MakeGroundObjects(TheBorough(), &Pool(), nullptr), {});
+        TheBorough(), {}, MakeGroundObjects(TheBorough(), &Pool(), nullptr).value(), {});
     std::vector<std::string> names;
     for (const auto& object : scene.mObjects) {
         if (object.mParent == std::optional<std::size_t>(0)) {
@@ -392,14 +393,14 @@ TEST(SurroundingsObjects, AreOneObjectOfTheGlbFileWithAtMostFourMoreMaterials) {
 
 TEST(SurroundingsObjects, AreTheSameOnOneThreadAndOnMany) {
     const GroundObjects alone =
-        MakeGroundObjects(TheBorough(), nullptr, nullptr, nullptr, &TheSurroundings());
+        MakeGroundObjects(TheBorough(), nullptr, nullptr, nullptr, &TheSurroundings()).value();
     ASSERT_TRUE(alone.mSurroundings.has_value());
     EXPECT_GT(alone.mSurroundings->mTriangles.size(), 1000U);
     ShuffledExecutor shuffled;
     for (CityGrammar::Executor* executor :
          std::array<CityGrammar::Executor*, 2>{&Pool(), &shuffled}) {
         const GroundObjects objects =
-            MakeGroundObjects(TheBorough(), executor, nullptr, nullptr, &TheSurroundings());
+            MakeGroundObjects(TheBorough(), executor, nullptr, nullptr, &TheSurroundings()).value();
         ASSERT_TRUE(objects.mSurroundings.has_value());
         EXPECT_TRUE(SameMesh(*objects.mSurroundings, *alone.mSurroundings));
         EXPECT_TRUE(SameMesh(objects.mGround, alone.mGround));
@@ -408,10 +409,10 @@ TEST(SurroundingsObjects, AreTheSameOnOneThreadAndOnMany) {
 
 TEST(SurroundingsObjects, StopWhenTheFlagIsSet) {
     const std::atomic<bool> stop = true;
-    const GroundObjects stopped =
+    const Result<GroundObjects> stopped =
         MakeGroundObjects(TheBorough(), nullptr, nullptr, &stop, &TheSurroundings());
-    EXPECT_FALSE(stopped.mSurroundings.has_value());
-    EXPECT_TRUE(stopped.mGround.mTriangles.empty());
+    ASSERT_FALSE(stopped.has_value());
+    EXPECT_EQ(stopped.error().mCode, ErrorCode::Stopped);
 
     // Stopped during their tasks, they give up after the batch they are in.
     std::atomic<bool> never = false;
@@ -424,16 +425,17 @@ TEST(SurroundingsObjects, StopWhenTheFlagIsSet) {
         SCOPED_TRACE(stopAt);
         std::atomic<bool> flag = false;
         StoppingExecutor executor(flag, stopAt);
-        const CityGrammar::Detail::SurroundingsObjects made = MakeSurroundingsObjects(
+        const Result<CityGrammar::Detail::SurroundingsObjects> made = MakeSurroundingsObjects(
             TheBorough(), TheSurroundings(), without, TheBorough().mCentre, &executor, &flag);
-        EXPECT_TRUE(made.mMesh.mTriangles.empty());
+        ASSERT_FALSE(made.has_value());
+        EXPECT_EQ(made.error().mCode, ErrorCode::Stopped);
         EXPECT_TRUE(flag.load());
     }
     // In the whole ground too.
     std::atomic<bool> flag = false;
     StoppingExecutor executor(flag, 5);
-    const GroundObjects objects =
+    const Result<GroundObjects> objects =
         MakeGroundObjects(TheBorough(), &executor, nullptr, &flag, &TheSurroundings());
-    EXPECT_TRUE(objects.mGround.mTriangles.empty());
-    EXPECT_FALSE(objects.mSurroundings.has_value() && !objects.mSurroundings->mTriangles.empty());
+    ASSERT_FALSE(objects.has_value());
+    EXPECT_EQ(objects.error().mCode, ErrorCode::Stopped);
 }

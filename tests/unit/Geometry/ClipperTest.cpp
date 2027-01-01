@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <new>
 #include <optional>
 #include <stdexcept>
 #include <vector>
@@ -374,6 +375,15 @@ TEST(Clipper, WidensAPathWithButtAndSquareCaps) {
 TEST(Clipper, PassesAResultThrough) {
     const Rings rings{{At(0, 0), At(1, 0), At(0, 1)}};
     EXPECT_EQ(CallClipper([&]() -> std::optional<Rings> { return rings; }), rings);
+}
+
+// Memory that runs out is no bug of ours, so the caller can report it (#377). Any other exception
+// still is, as the tests below show.
+TEST(Clipper, LetsStdBadAllocThrough) {
+    const auto noMemory = []() -> std::optional<Rings> {
+        throw std::bad_alloc();
+    };
+    EXPECT_THROW(static_cast<void>(CallClipper(noMemory)), std::bad_alloc);
 }
 
 #if CITY_GRAMMAR_ASSERTIONS

@@ -649,7 +649,7 @@ TEST(SettlementScene, GivesADistrictWithoutBuildingsItsObject) {
 // The GLB file of `layout` without its buildings, or no bytes when it can't be made.
 Bytes FileWithoutBuildings(const Layout& layout) {
     const CityGrammar::Detail::GroundObjects ground =
-        CityGrammar::Detail::MakeGroundObjects(layout, &Pool(), nullptr);
+        CityGrammar::Detail::MakeGroundObjects(layout, &Pool(), nullptr).value();
     Result<Bytes> bytes = CityGrammar::Detail::EncodeGlb(
         CityGrammar::Detail::SettlementScene(layout, {}, ground, {}));
     EXPECT_TRUE(bytes.has_value()) << (bytes.has_value() ? "" : bytes.error().mMessage);

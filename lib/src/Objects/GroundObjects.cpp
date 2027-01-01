@@ -1,6 +1,7 @@
 #include "Objects/GroundObjects.hpp"
 
 #include "Basics/Logging.hpp"
+#include "Basics/NotEnoughMemory.hpp"
 #include "Basics/RunTasks.hpp"
 #include "Basics/Stop.hpp"
 #include "Facades/FaceMesh.hpp"
@@ -23,11 +24,15 @@
 #include <iterator>
 #include <numeric>
 #include <optional>
+#include <string_view>
 #include <utility>
 
 namespace CityGrammar::Detail {
 
 namespace {
+
+// What MakeGroundObjects does, for the error when memory runs out.
+constexpr std::string_view kMakeGround = "make the ground";
 
 // ---------- The walls on open land ----------
 
@@ -350,8 +355,8 @@ std::size_t ColourOf(const Layout& layout, const OpenLand& land,
 }
 
 // The land that the footpaths cover, each widened by its half width, joined; nothing when Clipper2
-// fails.
-std::optional<std::vector<Rings>> FootpathLand(std::span<const Footpath> footpaths) noexcept {
+// fails. Throws std::bad_alloc when there isn't enough memory.
+std::optional<std::vector<Rings>> FootpathLand(std::span<const Footpath> footpaths) {
     Rings widened;
     for (const Footpath& footpath : footpaths) {
         std::optional<Rings> land =
@@ -366,8 +371,8 @@ std::optional<std::vector<Rings>> FootpathLand(std::span<const Footpath> footpat
 }
 
 // The land of the streets of `layout`, Corner land included (StreetLandOf), each piece by itself;
-// nothing when Clipper2 fails.
-std::optional<std::vector<Rings>> StreetPieces(const Layout& layout) noexcept {
+// nothing when Clipper2 fails. Throws std::bad_alloc when there isn't enough memory.
+std::optional<std::vector<Rings>> StreetPieces(const Layout& layout) {
     const std::optional<Rings> land = StreetLandOf(layout);
     if (!land.has_value()) {
         return std::nullopt;
@@ -376,27 +381,31 @@ std::optional<std::vector<Rings>> StreetPieces(const Layout& layout) noexcept {
 }
 
 // The river and the railway of `layout` within `fields`, or none without either or when Clipper2
-// fails.
-LinesObjects LinesOf(const Layout& layout, std::span<const Rings> streets, const Ring& fields,
-                     Executor* executor, LogSink* logSink, const std::atomic<bool>* stop) {
+// fails; the error of MakeLinesObjects when it has one.
+Result<LinesObjects> LinesOf(const Layout& layout, std::span<const Rings> streets,
+                             const Ring& fields, Executor* executor, LogSink* logSink,
+                             const std::atomic<bool>* stop) {
     if (!layout.mRiver.has_value() && !layout.mRailway.has_value()) {
-        return {};
+        return LinesObjects{};
     }
-    std::optional<LinesObjects> lines =
+    Result<std::optional<LinesObjects>> lines =
         MakeLinesObjects(layout, Flattened(streets), fields, executor, stop);
     if (!lines.has_value()) {
+        return Unexpected(std::move(lines).error());
+    }
+    if (!lines->has_value()) {
         Log(logSink, LogLevel::Error, LogSource::Settlement,
             "The land of the river and the railway could not be worked out, so the ground leaves "
             "them out.");
-        return {};
+        return LinesObjects{};
     }
-    if (lines->mLeftOut > 0 && !IsStopped(stop)) {
+    if ((*lines)->mLeftOut > 0 && !IsStopped(stop)) {
         Log(logSink, LogLevel::Warning, LogSource::Settlement,
             "{} flat pieces of the river and the railway could not be cut into triangles, so they "
             "are left out.",
-            lines->mLeftOut);
+            (*lines)->mLeftOut);
     }
-    return std::move(*lines);
+    return std::move(**lines);
 }
 
 // The land at the height of the Districts that they leave out: the cut, the Bank and the land of
@@ -487,13 +496,16 @@ FacadeMesh MakeWallMesh(std::span<const Path> lines, const GridPoint& zero) {
     return MeshOf(std::move(faces));
 }
 
-GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSink* logSink,
-                                const std::atomic<bool>* stop,
-                                const Surroundings* surroundings) noexcept {
+namespace {
+
+// Makes everything as MakeGroundObjects says, but throws when there isn't enough memory outside its
+// tasks.
+Result<GroundObjects> MakeGround(const Layout& layout, Executor* executor, LogSink* logSink,
+                                 const std::atomic<bool>* stop, const Surroundings* surroundings) {
     const GroundColours colours;
     GroundObjects objects{.mZero = layout.mCentre};
     if (IsStopped(stop)) {
-        return objects;
+        return Unexpected(StoppedError());
     }
 
     std::vector<Rings> streets;
@@ -518,7 +530,7 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
         }
     }
     if (IsStopped(stop)) {
-        return objects;
+        return Unexpected(StoppedError());
     }
     std::optional<Bounds> surroundingsDrawn;
     if (surroundings != nullptr) {
@@ -528,10 +540,14 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
 
     LinesObjects lines;
     if (fields.has_value()) {
-        lines = LinesOf(layout, streets, *fields, executor, logSink, stop);
+        Result<LinesObjects> made = LinesOf(layout, streets, *fields, executor, logSink, stop);
+        if (!made.has_value()) {
+            return Unexpected(std::move(made).error());
+        }
+        lines = std::move(made).value();
     }
     if (IsStopped(stop)) {
-        return objects;
+        return Unexpected(StoppedError());
     }
     const Rings notDistricts = NotDistrictLand(lines);
 
@@ -544,19 +560,22 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
             taken.insert(taken.end(), district.mOutline.begin(), district.mOutline.end());
         }
         std::ranges::move(Flattened(streets), std::back_inserter(taken));
-        SurroundingsObjects made =
+        Result<SurroundingsObjects> made =
             MakeSurroundingsObjects(layout, *surroundings, taken, layout.mCentre, executor, stop);
-        if (IsStopped(stop)) {
-            return objects;
+        if (!made.has_value()) {
+            return Unexpected(std::move(made).error());
         }
-        if (made.mStreetsFailed) {
+        if (IsStopped(stop)) {
+            return Unexpected(StoppedError());
+        }
+        if (made->mStreetsFailed) {
             Log(logSink, LogLevel::Error, LogSource::Settlement,
                 "The land of {} streets of the Surroundings could not be worked out, so the "
                 "ground leaves it out.",
                 surroundings->mStreets.size());
         }
-        surroundingsLeftOut = made.mLeftOut;
-        objects.mSurroundings = std::move(made.mMesh);
+        surroundingsLeftOut = made->mLeftOut;
+        objects.mSurroundings = std::move(made->mMesh);
     }
 
     // Every flat area, from the bottom layer up, each layer in the order of the Layout.
@@ -608,7 +627,7 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
     std::erase_if(areas, [](const GroundArea& area) { return area.mArea.empty(); });
 
     std::vector<AreaMeshes> meshes(areas.size());
-    RunTasks(executor, areas.size(), [&](std::size_t task) {
+    const bool enoughMemory = TryTasks(executor, areas.size(), [&](std::size_t task) {
         if (IsStopped(stop)) {
             return;
         }
@@ -616,7 +635,10 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
     });
     // Areas that a stopped task skipped aren't left out by a failure, so nothing is logged.
     if (IsStopped(stop)) {
-        return objects;
+        return Unexpected(StoppedError());
+    }
+    if (!enoughMemory) {
+        return Unexpected(NotEnoughMemory(kMakeGround));
     }
 
     // One part for each colour, in the order of Colours(), and within it the order of the areas.
@@ -667,6 +689,18 @@ GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor, LogSin
              .mModel = tree.mModel});
     }
     return objects;
+}
+
+} // namespace
+
+Result<GroundObjects> MakeGroundObjects(const Layout& layout, Executor* executor, LogSink* logSink,
+                                        const std::atomic<bool>* stop,
+                                        const Surroundings* surroundings) noexcept {
+    try {
+        return MakeGround(layout, executor, logSink, stop, surroundings);
+    } catch (...) {
+        return Unexpected(NotEnoughMemory(kMakeGround));
+    }
 }
 
 } // namespace CityGrammar::Detail

@@ -12,6 +12,7 @@
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Log.hpp>
+#include <CityGrammar/Result.hpp>
 
 #include <gtest/gtest.h>
 
@@ -31,6 +32,8 @@
 // its height, walls closed from outside, a line in the log for an area left out, an empty Layout,
 // and the same result on any number of threads.
 
+using CityGrammar::ErrorCode;
+using CityGrammar::Result;
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Block;
 using CityGrammar::Detail::District;
@@ -181,7 +184,7 @@ double LengthM(const Path& line) {
 } // namespace
 
 TEST(GroundObjects, FindsEachColourOfTheTablesAtItsHeight) {
-    const GroundObjects objects = MakeGroundObjects(EverythingOnce(), nullptr, nullptr);
+    const GroundObjects objects = MakeGroundObjects(EverythingOnce(), nullptr, nullptr).value();
     const std::map<Layer, double> expected = {
         // 150 m beyond the street's ends at -20 m and 220 m, and the District's sides.
         {{"field", -60}, 540.0 * 500.0},
@@ -216,7 +219,7 @@ TEST(GroundObjects, FindsEachColourOfTheTablesAtItsHeight) {
 }
 
 TEST(GroundObjects, PlacesEachTreeWithItsCrownRadiusAndTheSharedModels) {
-    const GroundObjects objects = MakeGroundObjects(EverythingOnce(), nullptr, nullptr);
+    const GroundObjects objects = MakeGroundObjects(EverythingOnce(), nullptr, nullptr).value();
     ASSERT_EQ(objects.mTrees.size(), 1U);
     const auto& tree = objects.mTrees.front();
     // 10 m east and 150 m north of a grid point, from the Centre at (100 m, 100 m).
@@ -238,7 +241,7 @@ TEST(GroundObjects, PlacesEachTreeWithItsCrownRadiusAndTheSharedModels) {
 
 TEST(GroundObjects, MakesTheWallsOfTheLayoutInPlinth) {
     const Layout layout = EverythingOnce();
-    const GroundObjects objects = MakeGroundObjects(layout, nullptr, nullptr);
+    const GroundObjects objects = MakeGroundObjects(layout, nullptr, nullptr).value();
     ASSERT_EQ(objects.mWalls.mParts.size(), 1U);
     EXPECT_EQ(CityGrammar::Detail::Colours()[objects.mWalls.mParts[0].mColour].mName, "plinth");
     EXPECT_EQ(GroundChecks::WallFault(objects.mWalls, -kWallDeepM), "");
@@ -294,7 +297,7 @@ TEST(GroundObjects, SaysInTheLogHowManyAreasWereLeftOut) {
     const Ring hole(outer.rbegin(), outer.rend());
     layout.mBlocks.push_back(Block{.mArea = {outer, hole}});
     RecordingLogSink sink;
-    const GroundObjects objects = MakeGroundObjects(layout, nullptr, &sink);
+    const GroundObjects objects = MakeGroundObjects(layout, nullptr, &sink).value();
     const auto records = sink.RecordsFrom(CityGrammar::LogSource::Settlement);
     ASSERT_EQ(records.size(), 1U);
     EXPECT_EQ(records[0].mLevel, CityGrammar::LogLevel::Warning);
@@ -304,13 +307,13 @@ TEST(GroundObjects, SaysInTheLogHowManyAreasWereLeftOut) {
     EXPECT_EQ(AreasOf(objects).size(), 14U);
 
     RecordingLogSink quiet;
-    static_cast<void>(MakeGroundObjects(EverythingOnce(), nullptr, &quiet));
+    static_cast<void>(MakeGroundObjects(EverythingOnce(), nullptr, &quiet).value());
     EXPECT_TRUE(quiet.Records().empty());
 }
 
 TEST(GroundObjects, AnEmptyLayoutGivesNothing) {
     RecordingLogSink sink;
-    const GroundObjects objects = MakeGroundObjects(Layout{}, nullptr, &sink);
+    const GroundObjects objects = MakeGroundObjects(Layout{}, nullptr, &sink).value();
     EXPECT_TRUE(objects.mGround.mTriangles.empty());
     EXPECT_TRUE(objects.mGround.mParts.empty());
     EXPECT_TRUE(objects.mWalls.mTriangles.empty());
@@ -322,13 +325,13 @@ TEST(GroundObjects, AnEmptyLayoutGivesNothing) {
 
 TEST(GroundObjects, GivesTheSameOnOneAndOnEightThreadsAndInAnyOrder) {
     const Layout layout = EverythingOnce();
-    const GroundObjects alone = MakeGroundObjects(layout, nullptr, nullptr);
+    const GroundObjects alone = MakeGroundObjects(layout, nullptr, nullptr).value();
     CityGrammar::ThreadPool one(1);
     CityGrammar::ThreadPool eight(8);
     ShuffledExecutor shuffled(7);
     for (CityGrammar::Executor* executor :
          std::array<CityGrammar::Executor*, 3>{&one, &eight, &shuffled}) {
-        const GroundObjects objects = MakeGroundObjects(layout, executor, nullptr);
+        const GroundObjects objects = MakeGroundObjects(layout, executor, nullptr).value();
         EXPECT_TRUE(Same(objects.mGround, alone.mGround));
         EXPECT_TRUE(Same(objects.mWalls, alone.mWalls));
     }
@@ -336,10 +339,13 @@ TEST(GroundObjects, GivesTheSameOnOneAndOnEightThreadsAndInAnyOrder) {
 
 TEST(GroundObjects, MakesNothingMoreWhenTheFlagIsSet) {
     const std::atomic<bool> stop = true;
-    const GroundObjects objects = MakeGroundObjects(EverythingOnce(), nullptr, nullptr, &stop);
-    EXPECT_TRUE(objects.mGround.mTriangles.empty());
-    EXPECT_TRUE(objects.mTrees.empty());
+    const Result<GroundObjects> stopped =
+        MakeGroundObjects(EverythingOnce(), nullptr, nullptr, &stop);
+    ASSERT_FALSE(stopped.has_value());
+    EXPECT_EQ(stopped.error().mCode, ErrorCode::Stopped);
     const std::atomic<bool> going = false;
-    EXPECT_FALSE(
-        MakeGroundObjects(EverythingOnce(), nullptr, nullptr, &going).mGround.mTriangles.empty());
+    const Result<GroundObjects> made =
+        MakeGroundObjects(EverythingOnce(), nullptr, nullptr, &going);
+    ASSERT_TRUE(made.has_value());
+    EXPECT_FALSE(made->mGround.mTriangles.empty());
 }

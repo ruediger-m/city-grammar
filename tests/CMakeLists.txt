@@ -332,12 +332,19 @@ add_executable(
     fakes/FailingHeap.hpp
     unit/CopySafeVariantTest.cpp
     unit/Export/NotEnoughMemoryTest.cpp
+    unit/Growth/LinesVillages.hpp
     unit/Settlement/HostSettlements.hpp
+    unit/Surroundings/SurroundingsLayouts.hpp
 )
 target_include_directories(city-grammar-memory-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-memory-tests PRIVATE city-grammar-internal GTest::gtest_main)
 city_grammar_compiler_settings(city-grammar-memory-tests)
-gtest_discover_tests(city-grammar-memory-tests DISCOVERY_MODE PRE_TEST)
+# Clipper2 leaks what it holds in raw pointers when a block fails inside it: Clipper2Leaks.supp says
+# where, and keeps LeakSanitizer to the blocks of our own code.
+gtest_discover_tests(
+    city-grammar-memory-tests DISCOVERY_MODE PRE_TEST
+    PROPERTIES ENVIRONMENT "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/Clipper2Leaks.supp"
+)
 
 # Dependencies inside the library go one way, and the tool and the app use only public headers
 # (ADR 0002).

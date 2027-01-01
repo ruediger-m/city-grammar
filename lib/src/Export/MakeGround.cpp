@@ -114,12 +114,16 @@ public:
         const Detail::Layout& layout = Detail::SettlementAccess::LayoutOf(settlement);
 
         Detail::Stopwatch stopwatch(timed);
-        Detail::GroundObjects objects =
+        Result<Detail::GroundObjects> madeObjects =
             Detail::MakeGroundObjects(layout, mExecutor, mLogSink, mStop);
-        // What a stopped MakeGroundObjects returns is incomplete.
+        // The host may have stopped the work after the meshes were made.
         if (IsStopped(mStop)) {
             return Unexpected(StoppedError());
         }
+        if (!madeObjects.has_value()) {
+            return Unexpected(std::move(madeObjects).error());
+        }
+        Detail::GroundObjects objects = std::move(madeObjects).value();
         const double madeMs = stopwatch.ElapsedMs();
 
         stopwatch = Detail::Stopwatch(timed);
