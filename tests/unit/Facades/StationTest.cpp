@@ -318,7 +318,7 @@ TEST(Station, TakesTheValuesOfASchoolFromTheRuleFileThatShips) {
     ASSERT_TRUE(file.has_value());
     const BuildingLook station = CityGrammar::Detail::StationLook();
     std::set<std::string> walls;
-    for (const std::string_view kind : {"tenements", "rows"}) {
+    for (const std::string_view kind : {"tenements", "rows", "villas"}) {
         SCOPED_TRACE(kind);
         for (std::size_t index = 0; index < 20; ++index) {
             const EraBuildings::Shown school = EraBuildings::Make(
