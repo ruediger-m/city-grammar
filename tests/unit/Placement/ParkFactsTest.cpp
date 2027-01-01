@@ -80,6 +80,25 @@ TEST(EdgeFacesPark, HoldsOnTheSideOfABlockAtAParkAloneAndOnEachPieceOfIt) {
     EXPECT_FALSE(sides->at(1).mAtPark);
 }
 
+// kOnBlockSideM on both sides of its edge: an edge along the north side, whose middle lies a grid
+// unit less than kOnBlockSideM inside the Block, faces the park, and one whose middle lies exactly
+// kOnBlockSideM inside doesn't.
+TEST(EdgeFacesPark, TakesASideOnlyWhenTheMiddleLiesLessThanKOnBlockSideMFromIt) {
+    const Layout layout = BlockAtAPark();
+    const std::optional<std::vector<SidesOfBlock>> sides = FindBlockSides(layout);
+    ASSERT_TRUE(sides.has_value());
+    const SidesOfBlock& block = sides->at(0);
+    const std::int64_t northSideGu = MetresToGu(-6.0);
+    const std::int64_t limitGu = MetresToGu(CityGrammar::Detail::kOnBlockSideM);
+    const auto edgeAt = [&](std::int64_t northGu) {
+        return EdgeFacesPark(layout.mBlocks[0].mArea, block,
+                             GridPoint{.mEast = MetresToGu(60.0), .mNorth = northGu},
+                             GridPoint{.mEast = MetresToGu(40.0), .mNorth = northGu});
+    };
+    EXPECT_TRUE(edgeAt(northSideGu - limitGu + 1));
+    EXPECT_FALSE(edgeAt(northSideGu - limitGu));
+}
+
 TEST(EdgeFacesPark, IsNoWhenTheSidesDontFitTheBlock) {
     const Layout layout = BlockAtAPark();
     const Ring& ring = layout.mBlocks[0].mArea.front();
