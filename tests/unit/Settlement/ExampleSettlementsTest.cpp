@@ -320,6 +320,28 @@ TEST(ExampleSettlements, ExamplesThreeAndFourAskForWhatTheTicketSays) {
     EXPECT_EQ(MainBuildingsAsked(*four), 830);
 }
 
+// The list of 200 makes examples 3 and 4 with other seeds from settings of its own, which are those
+// of the files with seed 1.
+TEST(ExampleSettlements, TheListMakesExamplesThreeAndFourAsTheirFilesSay) {
+    for (const SettlementList::ExampleOfPhases& example : SettlementList::kExamplesOfPhases) {
+        SCOPED_TRACE(example.mGroup);
+        const std::optional<SettlementSettings> file = SettingsOfExample(example.mGroup);
+        ASSERT_TRUE(file.has_value());
+        const SettlementSettings listed = SettlementList::OfPhases(example, 1);
+        EXPECT_EQ(listed.mSeed, file->mSeed);
+        EXPECT_EQ(listed.mBorough, file->mBorough);
+        EXPECT_EQ(listed.mRegion, file->mRegion);
+        ASSERT_EQ(listed.mPhases.size(), file->mPhases.size());
+        for (std::size_t p = 0; p < listed.mPhases.size(); ++p) {
+            SCOPED_TRACE(p);
+            EXPECT_EQ(listed.mPhases[p].mEra, file->mPhases[p].mEra);
+            EXPECT_EQ(listed.mPhases[p].mMainBuildings, file->mPhases[p].mMainBuildings);
+            EXPECT_EQ(listed.mPhases[p].mDistrictKind, file->mPhases[p].mDistrictKind);
+            EXPECT_EQ(listed.mPhases[p].mRank, file->mPhases[p].mRank);
+        }
+    }
+}
+
 // The eight checks of the list of 200, check 6 against the Settlement without the last Phase.
 TEST(ExampleSettlements, ExamplesThreeAndFourPassTheEightChecks) {
     SettlementList::Checker checker(BuiltInTexts());
