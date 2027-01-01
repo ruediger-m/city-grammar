@@ -346,7 +346,6 @@ private:
         return conflict;
     }
 
-    // Where the way of one would cross another, it runs straight away from the Centre instead.
     // Whether draft `index` may run straight away from the Centre: it doesn't yet, and no other
     // one that does starts to from the same point, as a fork and its Main Street where it parts,
     // which would then run along the same road.
@@ -359,6 +358,7 @@ private:
                });
     }
 
+    // Where the way of one would cross another, it runs straight away from the Centre instead.
     void FixCrossings() {
         for (std::size_t pass = 0; pass < mDrafts.size() + 1; ++pass) {
             bool changed = false;
