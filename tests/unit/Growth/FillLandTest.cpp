@@ -857,3 +857,134 @@ TEST(FillLand, DrawsPlansOfThreeLandsWithLotsAndBuildings) {
         WritePlan(layout, std::format("land-{}.png", drawn.mName));
     }
 }
+
+// ---- plain_rows
+
+namespace {
+
+using CityGrammar::Detail::PlainRowsEdge;
+using CityGrammar::Detail::StreetPiece;
+
+// Which edge PlainRowsEdge gives for `piece` with the edges of `border` on the border to the older
+// District and those of `main` on a Main Street.
+std::size_t RowsEdgeOf(const StreetPiece& piece, std::initializer_list<std::size_t> border,
+                       std::initializer_list<std::size_t> main) {
+    std::array<bool, 8> onBorder = {};
+    std::array<bool, 8> onMain = {};
+    for (const std::size_t edge : border) {
+        onBorder.at(edge) = true;
+    }
+    for (const std::size_t edge : main) {
+        onMain.at(edge) = true;
+    }
+    const std::size_t count = piece.mRing.size();
+    return PlainRowsEdge(piece, std::span<const bool>(onBorder.data(), count),
+                         std::span<const bool>(onMain.data(), count));
+}
+
+const CityGrammar::Detail::LandKind kVillageEdge{
+    .mTechnique = CityGrammar::Detail::PlainRowsValues{.mBlockLengthM = 125.0, .mStreetM = 8.0},
+    .mShare = 1.0};
+
+} // namespace
+
+TEST(FillLand, LaysTheRowsOfAPieceLessThan104MetresDeepAlongItsLongestEdge) {
+    // 300 m along the bottom, 280 m along the top and 100 m deep: thin, so the longest edge, the
+    // bottom, counts, wherever the border and the Main Streets are.
+    const std::array<PointM, 4> ring = {{{.mEastM = 0.0, .mNorthM = 0.0},
+                                         {.mEastM = 300.0, .mNorthM = 0.0},
+                                         {.mEastM = 290.0, .mNorthM = 100.0},
+                                         {.mEastM = 10.0, .mNorthM = 100.0}}};
+    StreetPiece piece = StreetPieces::PieceOf(ring, 4.0);
+    EXPECT_EQ(RowsEdgeOf(piece, {2}, {1, 3}), 0U);
+    piece.mHalfWidthGuOfEachEdge[0].reset();
+    EXPECT_EQ(RowsEdgeOf(piece, {2}, {1, 3}), 0U);
+    // 105 m deep, it isn't thin: the border counts.
+    const std::array<PointM, 4> deeper = {{{.mEastM = 0.0, .mNorthM = 0.0},
+                                           {.mEastM = 300.0, .mNorthM = 0.0},
+                                           {.mEastM = 290.0, .mNorthM = 105.0},
+                                           {.mEastM = 10.0, .mNorthM = 105.0}}};
+    EXPECT_EQ(RowsEdgeOf(StreetPieces::PieceOf(deeper, 4.0), {2}, {1, 3}), 2U);
+}
+
+TEST(FillLand, LaysTheRowsOfADeeperPieceAlongTheBorderThenAMainStreetThenAStreet) {
+    // 300 by 200 m, no longer thin.
+    StreetPiece piece = StreetPieces::Rectangle(300.0, 200.0, 4.0);
+    // The longest edge on the border, even where a Main Street is longer.
+    EXPECT_EQ(RowsEdgeOf(piece, {1, 3}, {0}), 1U);
+    EXPECT_EQ(RowsEdgeOf(piece, {1, 2}, {0}), 2U);
+    // Without a border, the longest on a Main Street.
+    EXPECT_EQ(RowsEdgeOf(piece, {}, {3}), 3U);
+    EXPECT_EQ(RowsEdgeOf(piece, {}, {1, 2}), 2U);
+    // Without either, the longest edge that isn't on the outer edge of the Settlement.
+    piece.mHalfWidthGuOfEachEdge[0].reset();
+    EXPECT_EQ(RowsEdgeOf(piece, {}, {}), 2U);
+    piece.mHalfWidthGuOfEachEdge[2].reset();
+    EXPECT_EQ(RowsEdgeOf(piece, {}, {}), 1U);
+    // Without any street, the longest edge, the first of those as long.
+    piece.mHalfWidthGuOfEachEdge[1].reset();
+    piece.mHalfWidthGuOfEachEdge[3].reset();
+    EXPECT_EQ(RowsEdgeOf(piece, {}, {}), 0U);
+}
+
+TEST(FillLand, CutsAPieceOfPlainRowsLongerThan330MetresAcrossByAStreet10MetresWide) {
+    const std::array<PointM, 4> ring = {{{.mEastM = 0.0, .mNorthM = 0.0},
+                                         {.mEastM = 500.0, .mNorthM = 0.0},
+                                         {.mEastM = 500.0, .mNorthM = 200.0},
+                                         {.mEastM = 0.0, .mNorthM = 200.0}}};
+    const NewLand land = LandOf(ring, 4.5);
+    const std::array<LandKind, 1> kinds = {kVillageEdge};
+    const FilledLand filled = FillLand(land, kinds, kKey, CityGrammar::Detail::kPlainLongPieces);
+    ASSERT_EQ(filled.mLandCuts, 1U);
+    EXPECT_EQ(filled.mPieces.size(), 2U);
+    const Street& cut = filled.mStreets.front();
+    EXPECT_EQ(cut.mHalfWidthGu, MetresToGu(CityGrammar::Detail::kLongPlainPieceCutM / 2.0));
+    for (const GridPoint& point : cut.mCentreLine) {
+        EXPECT_NEAR(ToMetres(point).mEastM, 250.0, 0.01);
+    }
+    EXPECT_TRUE(NewLands::MeetOnlyAtSharedPoints(land, filled));
+    // With the limits of other District Kinds, it stays whole, and so does one of 330 m.
+    EXPECT_EQ(FillLand(land, kinds, kKey).mLandCuts, 0U);
+    const std::array<PointM, 4> shorter = {{{.mEastM = 0.0, .mNorthM = 0.0},
+                                            {.mEastM = 330.0, .mNorthM = 0.0},
+                                            {.mEastM = 330.0, .mNorthM = 200.0},
+                                            {.mEastM = 0.0, .mNorthM = 200.0}}};
+    EXPECT_EQ(FillLand(LandOf(shorter, 4.5), kinds, kKey, CityGrammar::Detail::kPlainLongPieces)
+                  .mLandCuts,
+              0U);
+}
+
+TEST(FillLand, LaysAFieldRowOfPlainRowsAlongTheOuterEdgeOfTheSettlement) {
+    // 320 by 200 m. With the top without a street, the edge of the piece there has none, so the
+    // row beside it is a field row, kLeastFieldRowDepthM to kMostFieldRowDepthM deep; with a
+    // street there, the row is at least kLeastRowDepthM deep.
+    const std::array<PointM, 4> ring = {{{.mEastM = 0.0, .mNorthM = 0.0},
+                                         {.mEastM = 320.0, .mNorthM = 0.0},
+                                         {.mEastM = 320.0, .mNorthM = 200.0},
+                                         {.mEastM = 0.0, .mNorthM = 200.0}}};
+    const std::array<LandKind, 1> kinds = {kVillageEdge};
+    // How far the topmost row street lies from the top, in metres.
+    const auto topRowM = [&](const NewLand& land) {
+        const FilledLand filled =
+            FillLand(land, kinds, kKey, CityGrammar::Detail::kPlainLongPieces);
+        EXPECT_TRUE(NewLands::MeetOnlyAtSharedPoints(land, filled));
+        double topM = 0.0;
+        for (const Street& street : filled.mStreets) {
+            const Path& line = street.mCentreLine;
+            for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+                const PointM from = ToMetres(line[i]);
+                const PointM to = ToMetres(line[i + 1]);
+                if (std::abs(to.mNorthM - from.mNorthM) < 1.0) {
+                    topM = std::max(topM, from.mNorthM);
+                }
+            }
+        }
+        return 200.0 - topM;
+    };
+    NewLand field = LandOf(ring, 4.5);
+    field.mEdges[2].mHalfWidthGu.reset();
+    const double fieldRowM = topRowM(field);
+    EXPECT_GE(fieldRowM, CityGrammar::Detail::kLeastFieldRowDepthM);
+    EXPECT_LE(fieldRowM, CityGrammar::Detail::kMostFieldRowDepthM + 4.0);
+    EXPECT_GE(topRowM(LandOf(ring, 4.5)), CityGrammar::Detail::kLeastRowDepthM);
+}

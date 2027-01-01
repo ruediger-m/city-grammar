@@ -266,7 +266,7 @@ park         = { where = "outer_edge", width = 40, when = "phase.main_buildings 
 belongs = [
   { when = "rank is village or (rank is small_town and phase.main_buildings < 300)", share = 100 },
 ]
-main_buildings_per_100_m = 6.7
+main_buildings_per_100_m = 5.0
 
 [village_edge.streets]
 technique = "plain_rows"
@@ -329,6 +329,9 @@ Lot = [
   { when = "lot.cut_for is small_apartment_building", do = "back { 4: Green | 13: FlatsRow | at least 3: Green }" },
   { when = "lot.width < 13", do = "back { 4.5: Green | 11.5: HalfRow | at least 3: Green }" },
   { do = "back { setback: Green | depth: HouseRow | at least 3: Green }" },
+  # A Lot too shallow for the setback and house it rolled, as at a slanting street, takes the
+  # shallowest of them.
+  { do = "back { 3.5: Green | 9: HouseRow | at least 3: Green }" },
 ]
 FlatsRow = "across { rest: Green | 21: Front | rest: Green }"
 # Half of the Lots for semi-detached houses are narrower than 10 m.

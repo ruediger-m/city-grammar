@@ -27,7 +27,9 @@ inline constexpr double kLeastEstimatedBlockSquareM = 900.0;
 /// - for each Block of the Phase without an Amenity of at least kLeastEstimatedBlockSquareM, by
 ///   the District Kind of its District: the length of the edges of its outer ring whose middles
 ///   lie on the land of the streets (StreetReach) times `main_buildings_per_100_m` / 100, or its
-///   area times `main_buildings_per_hectare` / 10000.
+///   area times `main_buildings_per_hectare` / 10000. Where the short sides of its Blocks get no
+///   Lots (ShortSidesGetNoLots), only the edges that can get them count: those that aren't a short
+///   side (IsShortSide) against the longest edge of its outer ring, the first of those as long.
 /// It never looks at Lots. A District Kind that the Rule Files lack, or that doesn't say how many
 /// Main Buildings fit, counts nothing. `executor` isn't used: the steps it calls run on the calling
 /// thread. When Clipper2 fails, which on the grid is our bug, they log an error under
