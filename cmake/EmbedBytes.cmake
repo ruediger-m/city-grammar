@@ -3,6 +3,16 @@
 # its own, and Visual Studio limits how long one may be. So the text stays the file's, byte for
 # byte.
 
+# The files that the script `script` builds in, from its argument FILES, where they are apart by
+# `|`, as a CMake list in `out`. It stops the script when OUTPUT, the C++ file to write, is missing.
+function(embed_arguments script out)
+    if(NOT DEFINED OUTPUT)
+        message(FATAL_ERROR "${script} needs OUTPUT, the C++ file to write")
+    endif()
+    string(REPLACE "|" ";" files "${FILES}")
+    set(${out} "${files}" PARENT_SCOPE)
+endfunction()
+
 # The C++ array `name` of the bytes of the hexadecimal digits `hex`, two for each, as a definition
 # `constexpr std::array<char, size> name = {...};` and a line end.
 function(char_array name hex out)

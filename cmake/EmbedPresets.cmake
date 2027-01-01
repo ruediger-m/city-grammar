@@ -7,17 +7,13 @@
 # Each text goes in as a list of bytes, as cmake/EmbedBytes.cmake says. The library reads it as a
 # Settlement File with a title, so this script only builds it in.
 
-if(NOT DEFINED OUTPUT)
-    message(FATAL_ERROR "EmbedPresets.cmake needs OUTPUT, the C++ file to write")
-endif()
-
 include("${CMAKE_CURRENT_LIST_DIR}/EmbedBytes.cmake")
+embed_arguments("EmbedPresets.cmake" files)
 
 set(arrays "")
 set(entries "")
 set(index 0)
-string(REPLACE "|" ";" FILES "${FILES}")
-foreach(file IN LISTS FILES)
+foreach(file IN LISTS files)
     file_char_array("kText${index}" "${file}" textArray)
     cmake_path(GET file FILENAME name)
     string(APPEND arrays "// ${name}\n" "${textArray}" "\n")
