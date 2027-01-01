@@ -22,12 +22,8 @@ using CityGrammar::Detail::DecodeUtf8;
 
 namespace {
 
-// The text of the file `name` in docs/, with each CR LF as LF, as the library builds it in.
-std::string DocsFileWithLfLineEnds(std::string_view name) {
-    const std::filesystem::path path = std::filesystem::path(CITY_GRAMMAR_DOCS) / name;
-    std::ifstream file(path, std::ios::binary);
-    EXPECT_TRUE(file.good()) << path;
-    const std::string bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+// `bytes` with each CR LF as LF, as the library builds the prompt in.
+std::string WithLfLineEnds(std::string_view bytes) {
     std::string text;
     for (std::size_t i = 0; i < bytes.size(); ++i) {
         if (bytes[i] != '\r' || i + 1 == bytes.size() || bytes[i + 1] != '\n') {
@@ -35,6 +31,15 @@ std::string DocsFileWithLfLineEnds(std::string_view name) {
         }
     }
     return text;
+}
+
+// The text of the file `name` in docs/, with each CR LF as LF.
+std::string DocsFileWithLfLineEnds(std::string_view name) {
+    const std::filesystem::path path = std::filesystem::path(CITY_GRAMMAR_DOCS) / name;
+    std::ifstream file(path, std::ios::binary);
+    EXPECT_TRUE(file.good()) << path;
+    return WithLfLineEnds(
+        std::string{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()});
 }
 
 } // namespace
@@ -81,6 +86,8 @@ TEST(RuleFilePrompt, HasTheRuleFileOfThePreIndustrialEraInATomlBlock) {
     const auto preIndustrial =
         std::ranges::find(BuiltInRuleFiles(), "Pre-industrial", &BuiltInRuleFile::mEra);
     ASSERT_NE(preIndustrial, BuiltInRuleFiles().end());
-    const std::string block = "\n```toml\n" + std::string(preIndustrial->mText);
+    // The Rule File is built in byte for byte, so on a checkout with Windows line ends its text
+    // has CR LF where the prompt has LF.
+    const std::string block = "\n```toml\n" + WithLfLineEnds(preIndustrial->mText);
     EXPECT_NE(RuleFilePrompt().find(block), std::string_view::npos);
 }
