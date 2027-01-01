@@ -124,14 +124,14 @@ std::vector<const Street*> MainStreetsOf(const Layout& layout) {
     return streets;
 }
 
-// The least dot product of the directions of the two arms of the road from the Centre: they leave
-// it opposite ways, turned by up to 15 degrees, whose cosine is about 0.966.
+// The least dot product of the directions of the two arms of the Main Street from the Centre: they
+// leave it opposite ways, turned by up to 15 degrees, whose cosine is about 0.966.
 constexpr double kLeastOppositeDot = 0.96;
 
-// The road through the Centre of `layout`: its two Main Streets, which both start at the Centre and
-// leave it nearly opposite ways, joined through it into one line, the second turned round, as wide
-// as they are. None, and a failure, when `layout` has other Main Streets.
-std::optional<Street> RoadOf(const Layout& layout) {
+// The Main Street through the Centre of `layout`: the two that it is held as, which both start at
+// the Centre and leave it nearly opposite ways, joined through it into one line, the second turned
+// round, as wide as they are. None, and a failure, when `layout` has other Main Streets.
+std::optional<Street> MainStreetOf(const Layout& layout) {
     const std::vector<const Street*> arms = MainStreetsOf(layout);
     EXPECT_EQ(arms.size(), 2U);
     if (arms.size() != 2) {
@@ -149,11 +149,11 @@ std::optional<Street> RoadOf(const Layout& layout) {
             CityGrammar::Detail::DirectionFrom(centre, ToMetres(arm->mCentreLine[1])));
     }
     EXPECT_LT(CityGrammar::Detail::Dot(leaving[0], leaving[1]), -kLeastOppositeDot);
-    Street road = *arms[1];
-    std::ranges::reverse(road.mCentreLine);
-    road.mCentreLine.insert(road.mCentreLine.end(), arms[0]->mCentreLine.begin() + 1,
-                            arms[0]->mCentreLine.end());
-    return road;
+    Street mainStreet = *arms[1];
+    std::ranges::reverse(mainStreet.mCentreLine);
+    mainStreet.mCentreLine.insert(mainStreet.mCentreLine.end(), arms[0]->mCentreLine.begin() + 1,
+                                  arms[0]->mCentreLine.end());
+    return mainStreet;
 }
 
 // How many Main Buildings stand beside the Main Street `street`, within kBesideMainStreetM of its
@@ -217,8 +217,8 @@ void ExpectNoMistakes(const Made& made, const std::vector<RuleFile>& files,
 
 // Makes a Settlement that starts with `mainBuildings` of the village edge for each seed from 1 to
 // `seeds`, and fails for each mistake that ExpectNoMistakes finds, and where it has more or fewer
-// than one road through the Centre (RoadOf) or it has no houses on a side. Prints the Main
-// Buildings made, and returns the middle of them.
+// than one Main Street through the Centre (MainStreetOf) or it has no houses on a side. Prints the
+// Main Buildings made, and returns the middle of them.
 double CheckSeeds(std::int64_t mainBuildings, std::uint64_t seeds) {
     const std::vector<RuleFile> files = BuiltInFiles();
     ThreadPool pool;
@@ -232,8 +232,8 @@ double CheckSeeds(std::int64_t mainBuildings, std::uint64_t seeds) {
             continue;
         }
         const Layout& layout = *made.mLayout;
-        if (const std::optional<Street> road = RoadOf(layout); road.has_value()) {
-            const auto [left, right] = HousesOnEachSide(layout, *road);
+        if (const std::optional<Street> mainStreet = MainStreetOf(layout); mainStreet.has_value()) {
+            const auto [left, right] = HousesOnEachSide(layout, *mainStreet);
             EXPECT_GT(left, 0);
             EXPECT_GT(right, 0);
         }
@@ -309,16 +309,16 @@ TEST(VillageEdgeStart, TheCentreLiesOnTheOneMainStreetOf12MWithHousesOnBothSides
     ASSERT_TRUE(layout.has_value());
     // The one Main Street is stored as two arms from the Centre, as every Main Street runs
     // outwards, so that a later Phase takes over each of its ends.
-    const std::optional<Street> joined = RoadOf(*layout);
+    const std::optional<Street> joined = MainStreetOf(*layout);
     ASSERT_TRUE(joined.has_value());
-    const Street& road = *joined;
-    EXPECT_EQ(road.mHalfWidthGu, MetresToGu(6.0));
+    const Street& mainStreet = *joined;
+    EXPECT_EQ(mainStreet.mHalfWidthGu, MetresToGu(6.0));
     // The Centre is a point of it, and not an end.
-    const auto centre = std::ranges::find(road.mCentreLine, layout->mCentre);
-    ASSERT_NE(centre, road.mCentreLine.end());
-    EXPECT_NE(centre, road.mCentreLine.begin());
-    EXPECT_NE(centre + 1, road.mCentreLine.end());
-    const auto [left, right] = HousesOnEachSide(*layout, road);
+    const auto centre = std::ranges::find(mainStreet.mCentreLine, layout->mCentre);
+    ASSERT_NE(centre, mainStreet.mCentreLine.end());
+    EXPECT_NE(centre, mainStreet.mCentreLine.begin());
+    EXPECT_NE(centre + 1, mainStreet.mCentreLine.end());
+    const auto [left, right] = HousesOnEachSide(*layout, mainStreet);
     EXPECT_GE(left, 10);
     EXPECT_GE(right, 10);
     // Nothing stands at the Centre: no square, no church, no green and no Block holds it.
@@ -329,8 +329,15 @@ TEST(VillageEdgeStart, TheCentreLiesOnTheOneMainStreetOf12MWithHousesOnBothSides
         EXPECT_EQ(CityGrammar::Detail::Locate(block.mArea.front(), layout->mCentre),
                   RingSide::Outside);
     }
+    // No other Main Street is there (MainStreetOf), but a street of the rows may meet it at the
+    // Centre, as decided in #378: here one does, on the inner side of the bend.
+    const auto atCentre = std::ranges::count_if(layout->mStreets, [&](const Street& street) {
+        return !street.mIsMainStreet &&
+               std::ranges::find(street.mCentreLine, layout->mCentre) != street.mCentreLine.end();
+    });
+    EXPECT_EQ(atCentre, 1);
     // Both ends run on as roads through the fields, beyond every District.
-    for (const GridPoint& end : {road.mCentreLine.front(), road.mCentreLine.back()}) {
+    for (const GridPoint& end : {mainStreet.mCentreLine.front(), mainStreet.mCentreLine.back()}) {
         for (const CityGrammar::Detail::District& district : layout->mDistricts) {
             EXPECT_EQ(CityGrammar::Detail::Locate(district.mOutline.front(), end),
                       RingSide::Outside);
@@ -345,7 +352,7 @@ TEST(VillageEdgeStart, AContemporarySettlementOf80ThatNamesNoDistrictKindStartsW
     for (const CityGrammar::Detail::District& district : layout->mDistricts) {
         EXPECT_EQ(district.mDistrictKind, "village_edge");
     }
-    EXPECT_TRUE(RoadOf(*layout).has_value());
+    EXPECT_TRUE(MainStreetOf(*layout).has_value());
 }
 
 TEST(VillageEdgeStart, InABoroughGrowsAlongTheOneMainStreetToo) {
@@ -360,7 +367,7 @@ TEST(VillageEdgeStart, InABoroughGrowsAlongTheOneMainStreetToo) {
         if (!made.mLayout.has_value()) {
             continue;
         }
-        EXPECT_TRUE(RoadOf(*made.mLayout).has_value());
+        EXPECT_TRUE(MainStreetOf(*made.mLayout).has_value());
         EXPECT_FALSE(HasSquare(*made.mLayout));
     }
 }

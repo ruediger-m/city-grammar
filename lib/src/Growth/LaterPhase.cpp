@@ -15,13 +15,13 @@
 #include "Growth/Directions.hpp"
 #include "Growth/FillLand.hpp"
 #include "Growth/GridStreets.hpp"
+#include "Growth/MainStreetThroughCentre.hpp"
 #include "Growth/MainStreets.hpp"
 #include "Growth/PhaseOutline.hpp"
 #include "Growth/PhaseStreets.hpp"
 #include "Growth/Phases.hpp"
 #include "Growth/PieceStreets.hpp"
 #include "Growth/PlainRows.hpp"
-#include "Growth/RoadThroughCentre.hpp"
 #include "Growth/SeparateAreas.hpp"
 #include "Growth/StreetNet.hpp"
 #include "Growth/StreetsValues.hpp"
@@ -904,8 +904,8 @@ struct GrowFrom {
     // one; else empty.
     std::vector<Direction> mCentreStreets = {};
     OutlineValues mValues = kBlockOutline;
-    // For a first Phase that grows along one road through the Centre, the road; else none.
-    const RoadSketch* mRoad = nullptr;
+    // For a first Phase that grows along one Main Street through the Centre, its sketch; else none.
+    const MainStreetSketch* mMainStreet = nullptr;
 };
 
 // Steps 1 to 5 of GrowLaterPhase for `kinds`, from the old edge of `layout` outwards.
@@ -921,8 +921,8 @@ Result<LaterPhaseChoice> GrowOutwards(Layout& layout, const ResolvedPhase& phase
     const auto asked = static_cast<double>(phase.mMainBuildings);
     double landSquareM = kinds.mLandSquareM;
 
-    const Ring oldEdge = from.mRoad != nullptr ? Ring{} : OldEdgeOf(layout);
-    if (from.mRoad == nullptr && oldEdge.size() < 3) {
+    const Ring oldEdge = from.mMainStreet != nullptr ? Ring{} : OldEdgeOf(layout);
+    if (from.mMainStreet == nullptr && oldEdge.size() < 3) {
         Log(logSink, LogLevel::Error, LogSource::Settlement,
             "The old edge of Phase {} could not be worked out, so Growth made nothing.",
             phaseIndex + 1);
@@ -930,8 +930,8 @@ Result<LaterPhaseChoice> GrowOutwards(Layout& layout, const ResolvedPhase& phase
     }
     const double oldSquareM = TwiceAreaToSquareMetres(TwiceSignedArea(oldEdge));
     const LaterMainStreets mainStreets =
-        from.mRoad != nullptr
-            ? RoadMainStreets(*from.mRoad, layout.mCentre, kinds.mMainStreetM)
+        from.mMainStreet != nullptr
+            ? ArmsOfMainStreet(*from.mMainStreet, layout.mCentre, kinds.mMainStreetM)
             : PlanMainStreets(layout,
                               {.mSeed = seed,
                                .mPhase = phaseIndex,
@@ -957,8 +957,9 @@ Result<LaterPhaseChoice> GrowOutwards(Layout& layout, const ResolvedPhase& phase
                                      .mIsBorough = settings.mBorough,
                                      .mValues = from.mValues};
         const Result<PhaseOutline> outline =
-            from.mRoad != nullptr ? OutlineAlongRoad(*from.mRoad, mainStreets, request)
-                                  : OutlinePhase(layout, mainStreets, request);
+            from.mMainStreet != nullptr
+                ? OutlineAlongMainStreet(*from.mMainStreet, mainStreets, request)
+                : OutlinePhase(layout, mainStreets, request);
         if (!outline.has_value()) {
             if (!best.has_value()) {
                 return Unexpected(outline.error());
@@ -1056,11 +1057,11 @@ Result<LaterPhaseChoice> GrowFirstPhaseAsLater(Layout& layout, const ResolvedPha
         return Unexpected(std::move(kinds).error());
     }
     if (AllPlainRows(kinds.value().mKinds)) {
-        // The village edge grows along one road through the Centre, without a square.
-        const RoadSketch road = SketchRoad(settings.mSeed);
+        // The village edge grows along one Main Street through the Centre, without a square.
+        const MainStreetSketch mainStreet = SketchMainStreet(settings.mSeed);
         return GrowOutwards(layout, phase, std::move(kinds).value(),
-                            {.mPhase = 0, .mValues = kPlainRowsOutline, .mRoad = &road}, files,
-                            settings, estimate, executor, logSink, stop);
+                            {.mPhase = 0, .mValues = kPlainRowsOutline, .mMainStreet = &mainStreet},
+                            files, settings, estimate, executor, logSink, stop);
     }
     Layout grown = layout;
     const CentreSquareSketch centre = SketchCentreSquare(settings.mSeed, grown.mCentre);

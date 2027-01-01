@@ -120,6 +120,8 @@ target_sources(
         src/Growth/LongSide.hpp
         src/Growth/MainStreets.cpp
         src/Growth/MainStreets.hpp
+        src/Growth/MainStreetThroughCentre.cpp
+        src/Growth/MainStreetThroughCentre.hpp
         src/Growth/ParallelStreets.cpp
         src/Growth/ParallelStreets.hpp
         src/Growth/ParkAndAxis.cpp
@@ -138,8 +140,6 @@ target_sources(
         src/Growth/RiverAndRailway.hpp
         src/Growth/RiverBank.cpp
         src/Growth/RiverBank.hpp
-        src/Growth/RoadThroughCentre.cpp
-        src/Growth/RoadThroughCentre.hpp
         src/Growth/SeparateAreas.cpp
         src/Growth/SeparateAreas.hpp
         src/Growth/StationPlace.cpp

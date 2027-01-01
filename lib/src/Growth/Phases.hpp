@@ -71,7 +71,7 @@ struct ResolvedPhase {
 [[nodiscard]] std::string_view FirstPhaseTechnique(const DistrictKind& kind);
 
 /// Whether a first Phase of `kind` grows as a Phase after the first does, round a square at the
-/// Centre or along one road through it (GrowFirstPhaseAsLater in Growth/LaterPhase.hpp): its
+/// Centre or along one Main Street through it (GrowFirstPhaseAsLater in Growth/LaterPhase.hpp): its
 /// `streets` have no `centre`, and a case of their `technique` can give
 /// `grids_between_main_streets`, `cut_in_two` or `plain_rows`, as a word or as a result of a Choice
 /// that it names.

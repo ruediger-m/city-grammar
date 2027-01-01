@@ -1,4 +1,4 @@
-#include "Growth/RoadThroughCentre.hpp"
+#include "Growth/MainStreetThroughCentre.hpp"
 
 #include "Basics/Assert.hpp"
 #include "Geometry/Grid.hpp"
@@ -102,14 +102,14 @@ NewLand SideOf(const Ring& outline, std::size_t from, std::size_t to, const Grid
 
 } // namespace
 
-RoadSketch SketchRoad(std::uint64_t seed) {
-    const Direction first =
-        PickDirection(RollOf(seed, kFirstPhase, GrowthRoll::RoadDirection), kDirectionsRoundCircle);
+MainStreetSketch SketchMainStreet(std::uint64_t seed) {
+    const Direction first = PickDirection(
+        RollOf(seed, kFirstPhase, GrowthRoll::MainStreetDirection), kDirectionsRoundCircle);
     // tan 15 degrees.
     const double mostBend = 2.0 - std::sqrt(3.0);
-    const double bend = (2.0 * RollOf(seed, kFirstPhase, GrowthRoll::RoadBend)) - 1.0;
+    const double bend = (2.0 * RollOf(seed, kFirstPhase, GrowthRoll::MainStreetBend)) - 1.0;
     const Direction second = Turn(Opposite(first), bend * mostBend);
-    RoadSketch sketch;
+    MainStreetSketch sketch;
     sketch.mAlong = Normalised(first.mEast - second.mEast, first.mNorth - second.mNorth);
     const Direction across = LeftOf(sketch.mAlong);
     const Direction east{};
@@ -117,11 +117,12 @@ RoadSketch SketchRoad(std::uint64_t seed) {
                        ? std::array<Direction, 2>{first, second}
                        : std::array<Direction, 2>{second, first};
     std::vector<PointM> points;
-    for (std::size_t k = 0; k < kRoadOutlinePoints; ++k) {
+    for (std::size_t k = 0; k < kMainStreetOutlinePoints; ++k) {
         const Direction onCircle = DirectionRoundCircle((2 * k) + 1);
         const double moved =
-            1.0 + (kEdgeMoves * ((2.0 * RollOf(seed, kFirstPhase, GrowthRoll::RoadEdge, k)) - 1.0));
-        const double alongM = kRoadOutlineLong * onCircle.mEast * moved;
+            1.0 +
+            (kEdgeMoves * ((2.0 * RollOf(seed, kFirstPhase, GrowthRoll::MainStreetEdge, k)) - 1.0));
+        const double alongM = kMainStreetOutlineLong * onCircle.mEast * moved;
         const double acrossM = onCircle.mNorth * moved;
         points.push_back({.mEastM = (alongM * sketch.mAlong.mEast) + (acrossM * across.mEast),
                           .mNorthM = (alongM * sketch.mAlong.mNorth) + (acrossM * across.mNorth)});
@@ -134,35 +135,38 @@ RoadSketch SketchRoad(std::uint64_t seed) {
     return sketch;
 }
 
-LaterMainStreets RoadMainStreets(const RoadSketch& road, const GridPoint& centre, double widthM) {
+LaterMainStreets ArmsOfMainStreet(const MainStreetSketch& sketch, const GridPoint& centre,
+                                  double widthM) {
     LaterMainStreets streets{.mCentre = centre, .mWidthM = widthM};
     const PointM middle = ToMetres(centre);
-    for (const Direction& arm : road.mArms) {
+    for (const Direction& arm : sketch.mArms) {
         streets.mStreets.push_back({.mStart = MainStreetStart::NewRoad,
-                                    .mWay = {centre, ToGrid(Moved(middle, arm, kRoadWayM))},
+                                    .mWay = {centre, ToGrid(Moved(middle, arm, kMainStreetWayM))},
                                     .mAtReach = arm});
     }
     return streets;
 }
 
-Result<PhaseOutline> OutlineAlongRoad(const RoadSketch& road, const LaterMainStreets& mainStreets,
-                                      const OutlineRequest& request) noexcept {
+Result<PhaseOutline> OutlineAlongMainStreet(const MainStreetSketch& sketch,
+                                            const LaterMainStreets& mainStreets,
+                                            const OutlineRequest& request) noexcept {
     CITY_GRAMMAR_ASSERT(request.mLandSquareM > 0.0, "the Phase asks for land");
-    CITY_GRAMMAR_ASSERT(mainStreets.mStreets.size() == 2, "the road has two arms");
+    CITY_GRAMMAR_ASSERT(mainStreets.mStreets.size() == 2, "the Main Street has two arms");
     const double scale = std::sqrt(request.mLandSquareM);
     double furthestM = 0.0;
-    for (const PointM& point : road.mUnitOutline) {
+    for (const PointM& point : sketch.mUnitOutline) {
         furthestM = std::max(
             furthestM,
             std::sqrt((point.mEastM * point.mEastM) + (point.mNorthM * point.mNorthM)) * scale);
     }
-    if (!(furthestM + kFieldRoadM < kRoadWayM)) {
-        return Mistake("The land that the first Phase asks for reaches too far along its road");
+    if (!(furthestM + kFieldRoadM < kMainStreetWayM)) {
+        return Mistake(
+            "The land that the first Phase asks for reaches too far along its Main Street");
     }
     const GridPoint& centre = mainStreets.mCentre;
     const PointM middle = ToMetres(centre);
     Ring ring;
-    for (const PointM& point : road.mUnitOutline) {
+    for (const PointM& point : sketch.mUnitOutline) {
         const GridPoint corner = ToGrid({.mEastM = middle.mEastM + (point.mEastM * scale),
                                          .mNorthM = middle.mNorthM + (point.mNorthM * scale)});
         if (ring.empty() || corner != ring.back()) {
@@ -174,7 +178,7 @@ Result<PhaseOutline> OutlineAlongRoad(const RoadSketch& road, const LaterMainStr
         const std::optional<Tip> tip = TipOf(ring, centre, mainStreets.mStreets[arm].mWay.back());
         if (!tip.has_value()) {
             // The Centre lies inside the outline, and the way reaches beyond it.
-            return Mistake("The road of the first Phase doesn't leave its outline");
+            return Mistake("The Main Street of the first Phase doesn't leave its outline");
         }
         tips[arm] = *tip;
     }

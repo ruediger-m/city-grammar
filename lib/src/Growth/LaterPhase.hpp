@@ -184,10 +184,10 @@ GrowLaterPhase(Layout& layout, const ResolvedPhase& phase, std::span<const RuleF
 ///   keeps only those beside the sides it takes, often two.
 ///
 /// - When every District Kind with a share lays out `plain_rows`, it has no square, no green, no
-///   border street and no crossing of Main Streets at the Centre: one road runs through it
-///   (SketchRoad in Growth/RoadThroughCentre.hpp), two Main Streets that meet there
-///   (RoadMainStreets), as wide as GrowLaterPhase says, with the land on both sides of it
-///   (OutlineAlongRoad) in place of OutlinePhase, and kPlainRowsOutline. Steps 2 to 5 of
+///   border street and no crossing of Main Streets at the Centre: one runs through it
+///   (SketchMainStreet in Growth/MainStreetThroughCentre.hpp), held as two that meet there
+///   (ArmsOfMainStreet), as wide as GrowLaterPhase says, with the land on both sides of it
+///   (OutlineAlongMainStreet) in place of OutlinePhase, and kPlainRowsOutline. Steps 2 to 5 of
 ///   GrowLaterPhase are the same, in a Borough too, and each arm runs on kFieldRoadM beyond the
 ///   outline as a road through the fields.
 ///

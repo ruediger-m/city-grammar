@@ -176,7 +176,7 @@ TEST(TrialSettings, StartEachContemporaryDistrictKindTheFirstTimeAndGrowItTheSec
     const std::vector<TrialSettings> trial = TrialSettingsOf(*file);
     ExpectSettings(trial, 0, "apartments", {Phase("Contemporary", 100, "apartments")});
     ExpectSettings(trial, 1, "inner_city", {Phase("Contemporary", 100, "inner_city")});
-    // plain_rows starts a Settlement along one road through the Centre (#370).
+    // plain_rows starts a Settlement along one Main Street through the Centre (#370).
     ExpectSettings(trial, 2, "village_edge", {Phase("Contemporary", 100, "village_edge")});
     ExpectSettings(trial, 3, "apartments",
                    {FirstPhase(), Phase("Contemporary", 300, "apartments")});
