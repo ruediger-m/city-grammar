@@ -83,7 +83,7 @@ struct StationPlace {
     /// The square, the building included: one outer ring, in canonical form. Its back edge is the
     /// edge of the railway's land.
     Rings mSquare = {};
-    /// The building's outline: 4 points, counter-clockwise, with right angles up to rounding.
+    /// The building's corners: 4 points, counter-clockwise, with right angles up to rounding.
     Ring mBuilding = {};
     /// The building's front, which faces away from the railway: two points of mBuilding, in its
     /// order, so the building lies on the left of the front.
@@ -107,8 +107,8 @@ struct StationPlace {
 ///   (kStationNearPassageM) or near the river's land (kStationNearRiverM) counts further away. Of
 ///   two as good, the one nearer to the middle of the places counts, then the one further along
 ///   the railway's centre line.
-/// - A place doesn't count when its square or the land of the street along the front of the
-///   square, a Main Street of mMainStreetWidthM, would touch `mKeepOut` or the river's land, by
+/// - A place doesn't count when its square or the land of the street along all three points of
+///   mStreet, a Main Street of mMainStreetWidthM, would touch `mKeepOut` or the river's land, by
 ///   LandTouches, or when the building or the street wouldn't fit between the railway's land and
 ///   the front of the square.
 /// - The square: kSmallStationSquareLengthM or kLargeStationSquareLengthM long along the railway,
