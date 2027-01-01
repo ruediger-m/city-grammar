@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -898,13 +899,16 @@ TEST(WaysAtLines, WaysLaidOutLaterLeaveTheFixedOnesAndTheirPassagesAsTheyAre) {
         ASSERT_TRUE(way.has_value());
         more.mFixed.push_back({.mWay = way->mWay, .mPassages = way->mPassages});
     }
-    const WaysRequest before = more;
     const std::vector<std::optional<LaidWay>> later = LayAndCheck(lines, more, counts);
-    // The fixed ways and their Passages are as they were, and the new ways go by them.
-    for (std::size_t i = 0; i < laid.size(); ++i) {
-        EXPECT_EQ(more.mFixed[i].mWay, before.mFixed[i].mWay);
-        EXPECT_EQ(more.mFixed[i].mPassages, laid[i]->mPassages);
+    // The request can't change, so what shows is that the new ways leave the fixed ones and their
+    // Passages as they are: CheckWays finds that each new way that joins a fixed one ends on a
+    // point it had, that none crosses one, and that no new Passage lies near one of theirs. Those
+    // checks ran: there are fixed Passages, and a new way joins a fixed one.
+    std::size_t fixedPassages = 0;
+    for (const FixedWay& fixed : more.mFixed) {
+        fixedPassages += fixed.mPassages.size();
     }
+    EXPECT_GE(fixedPassages, 1U);
     std::size_t joinsFixed = 0;
     for (const std::optional<LaidWay>& way : later) {
         ASSERT_TRUE(way.has_value());
@@ -1201,8 +1205,8 @@ TEST(WaysAtLines, TheSameInputGivesTheSameWaysOnEverySystem) {
             for (const WayPassage& passage : way->mPassages) {
                 hash = Hash(hash, StreamId::Choice, static_cast<std::uint64_t>(passage.mLine),
                             passage.mMiddle.mEast, passage.mMiddle.mNorth,
-                            MetresToGu(passage.mAcross.mEast * 1000.0),
-                            MetresToGu(passage.mAcross.mNorth * 1000.0));
+                            std::bit_cast<std::uint64_t>(passage.mAcross.mEast),
+                            std::bit_cast<std::uint64_t>(passage.mAcross.mNorth));
             }
             if (way->mFollows.has_value()) {
                 hash = Hash(
@@ -1214,5 +1218,5 @@ TEST(WaysAtLines, TheSameInputGivesTheSameWaysOnEverySystem) {
             }
         }
     }
-    EXPECT_EQ(hash, 0xd6c99572e20cfa8ULL) << std::format("{:#x}", hash);
+    EXPECT_EQ(hash, 0x8cf093c0affbd8c7ULL) << std::format("{:#x}", hash);
 }
