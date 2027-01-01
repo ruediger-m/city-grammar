@@ -222,13 +222,11 @@ Rings LinesLand(const Layout& layout) {
     return land;
 }
 
-// What the Phase of `grown` whose Districts are `districts` added after the first `oldStreets`
-// streets, `oldBlocks` Blocks and `oldFootprints` Footprints, without the land of the river and
-// the railway of `grown`. std::nullopt when Clipper2 fails, which is our bug.
-std::optional<Surroundings> WhatWasAdded(const Layout& grown,
-                                         std::span<const std::uint32_t> districts,
-                                         std::size_t oldStreets, std::size_t oldBlocks,
-                                         std::size_t oldFootprints) {
+// What the Phase of `grown` whose Districts are `districts` added to `borough`, which it grew
+// from, without the land of the river and the railway of `grown`. std::nullopt when Clipper2
+// fails, which is our bug.
+std::optional<Surroundings> WhatWasAdded(const Layout& borough, const Layout& grown,
+                                         std::span<const std::uint32_t> districts) {
     Surroundings surroundings;
     Rings outlines;
     for (const std::uint32_t district : districts) {
@@ -241,13 +239,13 @@ std::optional<Surroundings> WhatWasAdded(const Layout& grown,
     }
     MakeCanonical(*land);
     surroundings.mLand = std::move(*land);
-    for (std::size_t s = oldStreets; s < grown.mStreets.size(); ++s) {
+    for (std::size_t s = borough.mStreets.size(); s < grown.mStreets.size(); ++s) {
         const Street& street = grown.mStreets[s];
         surroundings.mStreets.push_back(
             {.mCentreLine = street.mCentreLine, .mHalfWidthGu = street.mHalfWidthGu});
     }
     const Rings lines = LinesLand(grown);
-    for (std::size_t b = oldBlocks; b < grown.mBlocks.size(); ++b) {
+    for (std::size_t b = borough.mBlocks.size(); b < grown.mBlocks.size(); ++b) {
         const Block& block = grown.mBlocks[b];
         if (block.mArea.empty()) {
             continue;
@@ -269,7 +267,7 @@ std::optional<Surroundings> WhatWasAdded(const Layout& grown,
             }
         }
     }
-    for (std::size_t f = oldFootprints; f < grown.mFootprints.size(); ++f) {
+    for (std::size_t f = borough.mFootprints.size(); f < grown.mFootprints.size(); ++f) {
         const Footprint& footprint = grown.mFootprints[f];
         if (footprint.mPart != BuildingPart::MainBuilding || footprint.mOutline.empty()) {
             continue;
@@ -334,9 +332,7 @@ Result<Surroundings> GrowSurroundings(const Layout& borough, const SettlementSet
     if (!districts.has_value()) {
         return Unexpected(std::move(districts).error());
     }
-    std::optional<Surroundings> surroundings =
-        WhatWasAdded(grown, districts.value(), borough.mStreets.size(), borough.mBlocks.size(),
-                     borough.mFootprints.size());
+    std::optional<Surroundings> surroundings = WhatWasAdded(borough, grown, districts.value());
     if (!surroundings.has_value()) {
         Log(logSink, LogLevel::Error, LogSource::Settlement,
             "Clipper2 failed to cut the Surroundings of the Borough.");
