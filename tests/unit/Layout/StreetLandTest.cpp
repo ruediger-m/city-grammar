@@ -209,7 +209,7 @@ TEST(StreetLand, AnAreaReachesAStreetWithAFrontOfAMetre) {
     EXPECT_EQ(ReachesStreet(lotWithFront(metreGu - 9), *reach), false);
     EXPECT_EQ(ReachesStreet(Rings{RectangleM(0, 20, 6, 28)}, *reach), false);
     EXPECT_EQ(ReachesStreet(lotWithFront(metreGu), Rings{}), false);
-    // Asked for two metres, a front of two reaches it and one of a metreGu does not.
+    // Asked for two metres, a front of two reaches it and one of a metre does not.
     EXPECT_EQ(ReachesStreet(lotWithFront(2 * metreGu), *reach, 2.0), true);
     EXPECT_EQ(ReachesStreet(lotWithFront(metreGu), *reach, 2.0), false);
 }
