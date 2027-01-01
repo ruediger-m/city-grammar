@@ -105,30 +105,42 @@ private:
     std::vector<Batch> mBatches;
 };
 
-/// Runs each batch on the calling thread, in order, and sets the host's stop flag when task
-/// `stopAt` of the whole run starts, counting the tasks of every batch together. It keeps when it
-/// set the flag, so a test can tell how soon the library came back.
+/// Sets the host's stop flag when the task that is number `stopAt` of the whole run to start does
+/// so, counting the tasks of every batch together. It runs each batch on the calling thread, in
+/// order, or has another executor run it, and then the other threads may be in the middle of their
+/// tasks when the flag is set. It keeps when it set the flag, so a test can tell how soon the
+/// library came back.
 class StoppingExecutor final : public Executor {
 public:
     /// Sets `stop` when task `stopAt` starts; `stopAt` past the last task only counts the tasks.
-    StoppingExecutor(std::atomic<bool>& stop, std::size_t stopAt) noexcept
-        : mStop(stop), mStopAt(stopAt) {}
+    /// `executor` runs the batches, or the calling thread when there is none.
+    StoppingExecutor(std::atomic<bool>& stop, std::size_t stopAt,
+                     Executor* executor = nullptr) noexcept
+        : mStop(stop), mStopAt(stopAt), mExecutor(executor) {}
 
     void Run(std::size_t taskCount, TaskRef task) noexcept override {
-        for (std::size_t index = 0; index < taskCount; ++index) {
-            if (mTasks == mStopAt) {
+        const auto countAndRun = [this, task](std::size_t index) {
+            // Only one task gets the number mStopAt, so only one thread writes mStoppedAt.
+            if (mTasks.fetch_add(1) == mStopAt) {
                 mStoppedAt = std::chrono::steady_clock::now();
                 mStop.store(true);
             }
-            ++mTasks;
             task(index);
+        };
+        if (mExecutor != nullptr) {
+            mExecutor->Run(taskCount, countAndRun);
+            return;
+        }
+        for (std::size_t index = 0; index < taskCount; ++index) {
+            countAndRun(index);
         }
     }
 
-    /// How many tasks it has run.
-    [[nodiscard]] std::size_t Tasks() const noexcept { return mTasks; }
+    /// How many tasks it has started.
+    [[nodiscard]] std::size_t Tasks() const noexcept { return mTasks.load(); }
 
-    /// When it set the flag, if it did.
+    /// When it set the flag, if it did. Call it only between batches: with another executor, a
+    /// task on another thread may set it during one.
     [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> StoppedAt() const noexcept {
         return mStoppedAt;
     }
@@ -136,7 +148,8 @@ public:
 private:
     std::atomic<bool>& mStop;
     std::size_t mStopAt;
-    std::size_t mTasks = 0;
+    Executor* mExecutor;
+    std::atomic<std::size_t> mTasks = 0;
     std::optional<std::chrono::steady_clock::time_point> mStoppedAt;
 };
 

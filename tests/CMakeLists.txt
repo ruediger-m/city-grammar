@@ -49,10 +49,12 @@ add_executable(
     unit/Export/GlbChecks.hpp
     unit/Export/GlbChecksTest.cpp
     unit/Export/GlbTest.cpp
+    unit/Export/GroundHeaderTest.cpp
     unit/Export/Json.hpp
     unit/Export/ExampleMaps.hpp
     unit/Export/JsonTest.cpp
     unit/Export/MakeBuildingsTest.cpp
+    unit/Export/MakeGroundTest.cpp
     unit/Export/MakeMapTest.cpp
     unit/Export/MapTest.cpp
     unit/Export/SettlementGlbTest.cpp
@@ -140,10 +142,12 @@ add_executable(
     unit/Objects/LinesLayouts.hpp
     unit/Objects/LineBesideTest.cpp
     unit/Objects/LinesObjectsTest.cpp
+    unit/Objects/MeshKeys.hpp
     unit/Objects/ObjectChecks.hpp
     unit/Objects/ObjectChecksTest.cpp
     unit/Objects/PartChecks.hpp
     unit/Objects/PartsOfBuildingsTest.cpp
+    unit/Objects/PartsOfGroundTest.cpp
     unit/Objects/PlatformsTest.cpp
     unit/Objects/SettlementPartsTest.cpp
     unit/Objects/WholeDistricts.hpp
@@ -294,6 +298,7 @@ string(
     EncodeSvg.StopsSoonFromAnotherThread
     MakeBuildings.StopsSoonWhenATaskSetsTheFlagAndLeavesTheLastResultUsable
     MakeGlb.StopsSoonWhenATaskSetsTheFlag
+    MakeGround.StopsSoonFromAnotherThreadInASettlementOf2000MainBuildings
     MakeMap.StopsSoonFromAnotherThread
     MakePlan.StopsSoonFromAnotherThreadWithTheShapesItHasSoFar
     MakeSettlement.StopsInEveryStepSoonAfterTheFlagIsSet
@@ -376,6 +381,9 @@ foreach(
     unknown-option
     generate-village
     generate-phase
+    generate-example-3
+    generate-example-4
+    generate-gruenderzeit-start
     generate-broken-rules
     generate-out-of-range
     generate-bad-phase

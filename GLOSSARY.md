@@ -134,6 +134,10 @@ _Avoid_: Plan (for what the drawing shows), map
 The 3D buildings of one **District** that stand in the same square of the ground, joined into one mesh of at most 2 MB, or a single building that is larger. The app draws a **Settlement** Part by Part, and each knows which of its triangles belong to which **Main Building**. The squares are 90 m wide and counted from the **Centre**, and have nothing to do with a market square or with **Corner land**. A building belongs to the square where its zero point lies, and a square with too much gets several Parts. A piece of one building is no Part of buildings: `building.part` says which building of a **Lot** is meant, and a **Shape** is what the rules cut.
 _Avoid_: Chunk, tile, batch
 
+**Part of the ground**:
+One mesh of at most 2 MB of the ground, the walls on open land, the river or the railway of a **Settlement**, which the app draws as it draws a **Part of buildings**. Each of the four is one Part, or is cut between triangles into several when it has more than 2 MB. The trees are no Part of the ground: they are copies of two tree models.
+_Avoid_: Chunk, tile, batch
+
 **Plan**:
 The 2D drawing of a **Layout**, on screen or in a file. For a **Borough** it also shows the **Surroundings**.
 _Avoid_: Layout (for the drawing), map
