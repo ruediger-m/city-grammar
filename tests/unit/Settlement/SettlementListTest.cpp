@@ -445,17 +445,18 @@ std::vector<std::pair<std::string, std::int64_t>> ExampleGroups() {
 //   Buildings asked for, so it sets how many are made, not how densely: 5.9 per 100 m for
 //   tenements, 13 for rows and 15 per hectare for villas made Phases 20 to 26 % short, with fewer
 //   Main Buildings on a hectare than before. Small steps, such as 4.2, 9.9 and 10.5, brought
-//   the strays of the Phases of 500 or more within 10 %, but every change to a count moved the
-//   mistakes of Growth in later Phases onto seeds that LaterPhaseSeeds and GruenderzeitStart pin,
-//   so none of them could go in without a change to Growth, which the ticket leaves out.
+//   the strays of the Phases of 500 or more within 10 %, but moved the mistakes of Growth in later
+//   Phases onto other seeds: with these three, a building of example 4 itself stands on the land of
+//   a street, and two Blocks of a grown town of LaterPhaseSeeds overlap. So none of them could go
+//   in without a change to Growth, which the ticket leaves out.
 // - So the Phases of 500 or more stray beyond 10 % in 5 of 97, all of them later Phases that
 //   make 10 to 15 % too few, one Settlement of 500 or more in all strays with them, and example 3
 //   makes 5.5 % too few in the middle.
 // - The Districts of tenements and rows have fewer Main Buildings on a hectare than the ticket
-//   asks for, and those of tenements and villas fewer on a Block: the Lots are as wide as their
-//   Sliders say, and Blocks at the edge of a Phase, cut by its outline and the old edge, hold few
-//   of them. The built share of the Blocks is within its limits for all three.
-constexpr std::array<Miss, 14> kMisses = {
+//   asks for, and those of villas fewer on a Block. The counts can't reach them, as above: the
+//   widths of the Lots and the sizes of the Blocks decide them, which the ticket doesn't tune. The
+//   built share of the Blocks is within its limits for all three.
+constexpr std::array<Miss, 13> kMisses = {
     Miss{.mWhat = "village up to 45, Main Buildings per hectare", .mMeasured = 3.2607},
     Miss{.mWhat = "village up to 45, middle Block size, m2", .mMeasured = 3168.3167},
     Miss{.mWhat = "village above 45, Main Buildings per hectare", .mMeasured = 7.0817},
@@ -466,10 +467,9 @@ constexpr std::array<Miss, 14> kMisses = {
     Miss{.mWhat = "Phases of 500 or more over their limit, share", .mMeasured = 0.0515},
     Miss{.mWhat = "Settlements of 500 or more in all over their limit, share", .mMeasured = 0.0102},
     Miss{.mWhat = "example-3 of 1030, the middle stray of all seeds", .mMeasured = -0.0553},
-    Miss{.mWhat = "tenements, Main Buildings per hectare", .mMeasured = 9.8434},
-    Miss{.mWhat = "tenements, Main Buildings per Block", .mMeasured = 11.0},
-    Miss{.mWhat = "rows, Main Buildings per hectare", .mMeasured = 24.3315},
-    Miss{.mWhat = "villas, Main Buildings per Block", .mMeasured = 8.0},
+    Miss{.mWhat = "tenements, Main Buildings per hectare", .mMeasured = 10.0184},
+    Miss{.mWhat = "rows, Main Buildings per hectare", .mMeasured = 24.9243},
+    Miss{.mWhat = "villas, Main Buildings per Block", .mMeasured = 10.0},
 };
 
 // The Settlements of the list, made once for all tests of this process, with their Measures.
@@ -481,22 +481,36 @@ struct Made {
 
 const std::vector<Made>& AllMade() {
     static const std::vector<Made> all = [] {
-        std::vector<Made> made;
+        // One task makes one Settlement, on its thread alone: that takes far less time than making
+        // one after the other on all threads, and check 7 holds that both give the same Layout.
+        const std::vector<Listed>& list = SettlementList::TheList();
+        const std::vector<std::string_view>& texts = SettlementList::BuiltInTexts();
+        std::vector<std::optional<Made>> ofEach(list.size());
+        std::vector<std::string> errors(list.size());
         CityGrammar::ThreadPool pool(SettlementList::kManyThreads);
-        for (const Listed& listed : SettlementList::TheList()) {
-            CityGrammar::Result<CityGrammar::Settlement> settlement = CityGrammar::MakeSettlement(
-                listed.mSettings, SettlementList::BuiltInTexts(), &pool, nullptr);
+        pool.Run(list.size(), [&](std::size_t i) {
+            const CityGrammar::Result<CityGrammar::Settlement> settlement =
+                CityGrammar::MakeSettlement(list[i].mSettings, texts, nullptr, nullptr);
             if (!settlement.has_value()) {
-                ADD_FAILURE() << listed.mName << ": " << settlement.error().mMessage;
-                continue;
+                errors[i] = settlement.error().mMessage;
+                return;
             }
             const Layout& layout = CityGrammar::Detail::LayoutOf(*settlement);
-            std::optional<LayoutMeasures> measures = CityGrammar::Detail::MeasureLayout(layout);
+            const std::optional<LayoutMeasures> measures =
+                CityGrammar::Detail::MeasureLayout(layout);
             if (!measures.has_value()) {
-                ADD_FAILURE() << listed.mName << " can't be measured";
-                continue;
+                errors[i] = "it can't be measured";
+                return;
             }
-            made.push_back({.mListed = &listed, .mLayout = layout, .mMeasures = *measures});
+            ofEach[i] = Made{.mListed = &list[i], .mLayout = layout, .mMeasures = *measures};
+        });
+        std::vector<Made> made;
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            if (ofEach[i].has_value()) {
+                made.push_back(std::move(*ofEach[i]));
+            } else {
+                ADD_FAILURE() << list[i].mName << ": " << errors[i];
+            }
         }
         return made;
     }();
@@ -812,14 +826,15 @@ std::string GruenderzeitMeasureName(const GruenderzeitTargets& kind, std::size_t
     return std::format("{}, {}", kind.mDistrictKind, kGruenderzeitMeasureNames.at(measure));
 }
 
-// The Main Buildings per hectare of its area, the middle Main Buildings of its Blocks and the share
-// of its Blocks that its Footprints cover, of each District of the Gründerzeit, over all Districts
-// of its District Kind in the list.
+// The Main Buildings per hectare of its area, the middle Main Buildings of its Blocks of Lots and
+// the share of its Blocks that its Footprints cover, of each District of the Gründerzeit, over all
+// Districts of its District Kind in the list. The prototype that the ticket's values come from left
+// its squares out of the Main Buildings per Block too.
 TEST(SettlementStatistics, EachDistrictKindOfTheGruenderzeitMeasuresWhatItShould) {
     CITY_GRAMMAR_SKIP_UNDER_SANITIZERS();
     std::ostringstream table;
     std::map<std::string, std::array<std::vector<double>, kGruenderzeitMeasureNames.size()>> ofKind;
-    std::size_t withoutBlocks = 0;
+    std::size_t withoutBlocksOfLots = 0;
     for (const Made& made : AllMade()) {
         ASSERT_EQ(made.mMeasures.mDistricts.size(), made.mLayout.mDistricts.size());
         for (std::size_t d = 0; d < made.mLayout.mDistricts.size(); ++d) {
@@ -828,10 +843,10 @@ TEST(SettlementStatistics, EachDistrictKindOfTheGruenderzeitMeasuresWhatItShould
                 continue;
             }
             const Measures& measures = made.mMeasures.mDistricts[d];
-            // A District without a Block, a sliver that its Phase gave no streets, has nothing to
-            // measure, and would only pull the middle down.
+            // A District without a Block of Lots, such as a sliver that its Phase gave no streets,
+            // has nothing to measure, and would only pull the middle down.
             if (!measures.mMainBuildingsPerBlock.has_value()) {
-                ++withoutBlocks;
+                ++withoutBlocksOfLots;
                 continue;
             }
             std::array<std::vector<double>, kGruenderzeitMeasureNames.size()>& values =
@@ -843,8 +858,8 @@ TEST(SettlementStatistics, EachDistrictKindOfTheGruenderzeitMeasuresWhatItShould
         }
     }
     EXPECT_EQ(ofKind.size(), kGruenderzeitTargets.size());
-    table << std::format("{} Districts of the Gründerzeit without a Block left out\n",
-                         withoutBlocks);
+    table << std::format("{} Districts of the Gründerzeit without a Block of Lots left out\n",
+                         withoutBlocksOfLots);
     for (const GruenderzeitTargets& kind : kGruenderzeitTargets) {
         const std::array<std::vector<double>, kGruenderzeitMeasureNames.size()>& values =
             ofKind[std::string(kind.mDistrictKind)];

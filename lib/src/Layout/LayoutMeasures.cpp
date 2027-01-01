@@ -46,6 +46,7 @@ struct Sums {
     // Indexed by OpenLandKind.
     std::array<Int128, kOpenLandKinds> mTwiceOpenLandSquareGu = {};
     std::vector<Int128> mTwiceSquareGuOfEachBlock = {};
+    // Of each Block of Lots: a Block that an Amenity takes whole is left out.
     std::vector<std::uint32_t> mMainBuildingsOfEachBlock = {};
     std::vector<Int128> mTwiceSquareGuOfEachLot = {};
     std::vector<double> mBuiltShareOfEachLot = {};
@@ -295,7 +296,9 @@ std::optional<LayoutMeasures> MeasureLayout(const Layout& layout) noexcept {
             twiceBuiltSquareGu[footprint.mLot] + twiceFootprintSquareGu;
     }
     for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
-        sumsOf(layout.mBlocks[i]).mMainBuildingsOfEachBlock.push_back(mainBuildingsOfBlock[i]);
+        if (!layout.mBlocks[i].mAmenity.has_value()) {
+            sumsOf(layout.mBlocks[i]).mMainBuildingsOfEachBlock.push_back(mainBuildingsOfBlock[i]);
+        }
     }
     for (const OpenLand& land : layout.mOpenLand) {
         CITY_GRAMMAR_ASSERT(land.mBlock < layout.mBlocks.size(), "Open land names its Block");

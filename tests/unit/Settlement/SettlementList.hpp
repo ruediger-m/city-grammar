@@ -422,7 +422,7 @@ private:
 
 /// One line for each Phase of `layout` whose Main Buildings stray further from those asked for
 /// than AllowedStray lets them, such as "Phase 2: Main Buildings: 80 made of 140 asked, -43 %, more
-/// than the 30 % allowed"; empty when every Phase keeps within its limit.
+/// than the 25 % allowed"; empty when every Phase keeps within its limit.
 [[nodiscard]] inline std::vector<std::string> StraysTooFar(const Layout& layout) {
     std::vector<std::string> strays;
     for (std::size_t p = 0; p < layout.mPhases.size(); ++p) {

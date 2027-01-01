@@ -9,11 +9,11 @@
 # the later Phases of the Gründerzeit, a Footprint on the land of the streets, a Lot that doesn't
 # reach a street, and streets that meet without a shared point. They wait for a ticket of their
 # own, which takes the place of #276 here.
+example-3-seed-106 #276
 gruenderzeit-1588 #276
-random-5 #276
 random-14 #276
 random-26 #276
 random-29 #276
 random-32 #276
-random-42 #276
 random-49 #276
+random-53 #276
