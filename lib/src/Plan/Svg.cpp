@@ -1,13 +1,16 @@
+#include "Basics/Stop.hpp"
 #include "Plan/OriginValues.hpp"
 #include "Plan/SvgShapes.hpp"
 #include "Rules/Utf8.hpp"
 
 #include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Plan.hpp>
+#include <CityGrammar/Progress.hpp>
 #include <CityGrammar/Result.hpp>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -25,6 +28,10 @@
 namespace CityGrammar::Detail {
 
 namespace {
+
+// How many shapes AppendSvgShapes writes between two looks at the flag `stop`: often enough to
+// stop soon, also for a Plan of 5,000 Main Buildings, and seldom enough to cost nothing.
+constexpr std::size_t kShapesBetweenSvgStops = 256;
 
 // The number of layers, and each one's place among them.
 constexpr std::size_t kLayerCount = static_cast<std::size_t>(PlanLayer::ScaleBar) + 1;
@@ -173,9 +180,13 @@ void AppendXmlEscaped(std::string& xml, std::string_view text) {
     }
 }
 
-void AppendSvgShapes(std::string& svg, const Plan& plan) {
+bool AppendSvgShapes(std::string& svg, const Plan& plan, const std::atomic<bool>* stop) {
     std::optional<PlanLayer> group;
-    for (const Shape& shape : plan.mShapes) {
+    for (std::size_t index = 0; index < plan.mShapes.size(); ++index) {
+        if (index % kShapesBetweenSvgStops == 0 && IsStopped(stop)) {
+            return false;
+        }
+        const Shape& shape = plan.mShapes[index];
         if (shape.mLayer != group) {
             if (group) {
                 svg += "</g>\n";
@@ -217,6 +228,7 @@ void AppendSvgShapes(std::string& svg, const Plan& plan) {
     if (group) {
         svg += "</g>\n";
     }
+    return true;
 }
 
 } // namespace CityGrammar::Detail
@@ -267,7 +279,12 @@ void AppendOriginValues(std::string& svg, std::span<const OriginValue> originVal
 } // namespace
 
 Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan, std::int32_t sizePx,
-                                            std::span<const OriginValue> originValues) noexcept {
+                                            std::span<const OriginValue> originValues,
+                                            ProgressRef progress,
+                                            const std::atomic<bool>* stop) noexcept {
+    if (Detail::IsStopped(stop)) {
+        return Unexpected(Detail::StoppedError());
+    }
     if (sizePx < 1 || sizePx > kMaxPlanSidePx) {
         return Malformed(
             std::format("A Plan's picture has 1 to {} pixels along its longer side, not {}",
@@ -279,6 +296,7 @@ Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan, std::int32_t sizeP
     if (std::optional<std::string> problem = Detail::OriginValuesProblem(originValues)) {
         return Unexpected(Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(*problem)});
     }
+    progress({.mStep = Step::Encoding, .mShare = 0.0});
     const PlanGrid grid = PlanGridOf(plan.mArea, sizePx);
     const PlanArea& shown = grid.mShown;
 
@@ -305,9 +323,17 @@ Result<std::vector<std::uint8_t>> EncodeSvg(const Plan& plan, std::int32_t sizeP
     std::format_to(std::back_inserter(svg),
                    "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>\n", x, y,
                    width, height, Detail::SvgColour(plan.mPaper));
-    Detail::AppendSvgShapes(svg, plan);
+    if (!Detail::AppendSvgShapes(svg, plan, stop)) {
+        return Unexpected(Detail::StoppedError());
+    }
     svg += "</svg>\n";
-    return std::vector<std::uint8_t>(svg.begin(), svg.end());
+    std::vector<std::uint8_t> bytes(svg.begin(), svg.end());
+    progress({.mStep = Step::Encoding, .mShare = 1.0});
+    // The host may stop the work while it hears that the step has ended.
+    if (Detail::IsStopped(stop)) {
+        return Unexpected(Detail::StoppedError());
+    }
+    return bytes;
 }
 
 } // namespace CityGrammar

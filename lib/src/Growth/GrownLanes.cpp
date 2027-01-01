@@ -76,6 +76,8 @@ constexpr double kOwnStreetShare = 2.0;
 // joins a street is left out: the street may border that land, as those round a market square do.
 constexpr std::array<double, 4> kKeepOutAt = {0.25, 0.5, 0.75, 1.0};
 constexpr std::array<double, 3> kKeepOutAtBeforeJoin = {0.25, 0.5, 0.75};
+// How much farther than asked from the box round that land a point lies that is surely far from it.
+constexpr double kSurelyFarM = 1.0;
 // The width of a lane: how its walk keeps the last change and adds a new one.
 constexpr double kWidthKept = 0.5;
 constexpr double kWidthWalk = 0.35;
@@ -174,6 +176,32 @@ bool NearRing(std::span<const PointM> ring, const PointM& point, double distance
     }
     return false;
 }
+
+// A ring that lanes keep out of, and the box round it, in metres.
+struct KeepOutRing {
+    explicit KeepOutRing(std::span<const PointM> ring) : mRing(ring) {
+        for (const PointM& point : ring) {
+            mWestM = std::min(mWestM, point.mEastM);
+            mSouthM = std::min(mSouthM, point.mNorthM);
+            mEastM = std::max(mEastM, point.mEastM);
+            mNorthM = std::max(mNorthM, point.mNorthM);
+        }
+    }
+
+    // Whether `point` lies so far outside the box that it is surely not nearer the ring than
+    // `distanceM`, whatever the rounding of the distance.
+    [[nodiscard]] bool FarFrom(const PointM& point, double distanceM) const noexcept {
+        const double farM = distanceM + kSurelyFarM;
+        return point.mEastM < mWestM - farM || point.mEastM > mEastM + farM ||
+               point.mNorthM < mSouthM - farM || point.mNorthM > mNorthM + farM;
+    }
+
+    std::span<const PointM> mRing;
+    double mWestM = std::numeric_limits<double>::max();
+    double mSouthM = std::numeric_limits<double>::max();
+    double mEastM = std::numeric_limits<double>::lowest();
+    double mNorthM = std::numeric_limits<double>::lowest();
+};
 
 // A segment of a Way, in metres.
 struct SegmentM {
@@ -292,7 +320,8 @@ public:
     LaneGrower(StreetNet& net, const LaneSettings& settings, const LaneArea& area,
                std::uint64_t seed, std::size_t phase)
         : mNet(net), mSettings(settings), mArea(area), mSeed(seed), mPhase(phase),
-          mGapM(settings.mJunctionsM * kGapPerJunction), mSegments(net), mFrontM(net.FrontM()) {}
+          mGapM(settings.mJunctionsM * kGapPerJunction), mSegments(net), mFrontM(net.FrontM()),
+          mKeepOut(area.mKeepOut.begin(), area.mKeepOut.end()) {}
 
     std::size_t Grow() {
         for (std::size_t way = 0; way < mNet.Ways().size(); ++way) {
@@ -392,8 +421,8 @@ private:
                                std::span<const double> at) const {
         for (const double share : at) {
             const PointM point = Mix(from, to, share);
-            for (const std::vector<PointM>& ring : mArea.mKeepOut) {
-                if (NearRing(ring, point, distanceM)) {
+            for (const KeepOutRing& ring : mKeepOut) {
+                if (!ring.FarFrom(point, distanceM) && NearRing(ring.mRing, point, distanceM)) {
                     return true;
                 }
             }
@@ -765,6 +794,7 @@ private:
     double mGapM;
     Segments mSegments;
     double mFrontM;
+    std::vector<KeepOutRing> mKeepOut;
     std::vector<Junction> mJunctions;
     std::vector<PointM> mNodes;
     std::size_t mMade = 0;

@@ -1,20 +1,22 @@
 #include "Basics/Assert.hpp"
+#include "Basics/Stop.hpp"
 #include "Layout/Layout.hpp"
 #include "Plan/DrawLayout.hpp"
 #include "Rules/Facts.hpp"
 #include "Settlement/SettlementAccess.hpp"
 
 #include <CityGrammar/Plan.hpp>
+#include <CityGrammar/Progress.hpp>
 #include <CityGrammar/Settlement.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -47,32 +49,20 @@ std::span<const SettlementPhase> Settlement::Phases() const noexcept {
     return mData->mPhases;
 }
 
-std::string_view ToString(Step step) noexcept {
-    switch (step) {
-    case Step::Growth:
-        return "Growth";
-    case Step::Streets:
-        return "Streets";
-    case Step::Blocks:
-        return "Blocks";
-    case Step::Lots:
-        return "Lots";
-    case Step::Placement:
-        return "Placement";
-    case Step::Buildings:
-        return "Buildings";
-    case Step::Ground:
-        return "Ground";
-    case Step::Encoding:
-        return "Encoding";
-    }
-    return "Unknown";
-}
-
-Plan MakePlan(const Settlement& settlement, const PlanOptions& options, LogSink* logSink) noexcept {
+Plan MakePlan(const Settlement& settlement, const PlanOptions& options, LogSink* logSink,
+              ProgressRef progress, const std::atomic<bool>* stop) noexcept {
     CITY_GRAMMAR_ASSERT(Detail::IsPlanStyle(options.mStyle),
                         "the style is one of the values of PlanStyle");
-    return Detail::DrawLayout(Detail::LayoutOf(settlement), logSink, options);
+    if (Detail::IsStopped(stop)) {
+        return Plan{};
+    }
+    progress({.mStep = Step::Plan, .mShare = 0.0});
+    Plan plan = Detail::DrawLayout(Detail::LayoutOf(settlement), logSink, options, stop);
+    // A Plan that was stopped is incomplete, so the host hears no end of the step.
+    if (!Detail::IsStopped(stop)) {
+        progress({.mStep = Step::Plan, .mShare = 1.0});
+    }
+    return plan;
 }
 
 namespace Detail {

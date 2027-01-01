@@ -1,8 +1,10 @@
 #pragma once
 
 #include <CityGrammar/Colour.hpp>
+#include <CityGrammar/Progress.hpp>
 #include <CityGrammar/Result.hpp>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -259,12 +261,22 @@ struct PlanImage {
 /// of threads. When it is done, it logs the picture at info level, under `LogSource::Plan`, to
 /// `logSink`, if there is one.
 ///
+/// `progress` hears, on the calling thread, the step Step::Plan with the share 0 when it starts
+/// and 1 when it is done. When the host sets the flag `stop`, from any thread, each band that
+/// hasn't begun is left out, and one that has stops after the row it draws, so it returns soon
+/// with what it has so far, without the share 1 and without the record in the log. Such a picture
+/// is incomplete, and the caller tells it from the flag: it has the grid's size, and the rows left
+/// out hold pixels of 0 in every channel; stopped before it has made room for its pixels, which
+/// takes a few hundred milliseconds in the largest picture, it is empty, 0 by 0 pixels. Without
+/// `stop`, or with a flag that is never set, the pixels are the same as without it.
+///
 /// Preconditions: the Plan's area and `sizePx` hold PlanGridOf's preconditions, every run lies
 /// within its list, every point and width is finite, with widths of 0 or more, and every opacity
 /// is from 0 to 1.
 [[nodiscard]] PlanImage RasterisePlan(const Plan& plan, std::int32_t sizePx,
-                                      Executor* executor = nullptr,
-                                      LogSink* logSink = nullptr) noexcept;
+                                      Executor* executor = nullptr, LogSink* logSink = nullptr,
+                                      ProgressRef progress = {},
+                                      const std::atomic<bool>* stop = nullptr) noexcept;
 
 /// The picture as the bytes of a PNG file: 8-bit RGB, with no alpha channel and no physical size.
 /// It writes no file.
@@ -281,8 +293,17 @@ struct PlanImage {
 /// isn't 1 to 79 characters of printable ASCII, has a space at either end or two spaces in a row,
 /// or its value isn't valid UTF-8, with a sentence that says which one. A value may hold line
 /// breaks and may be empty.
+///
+/// `progress` hears, on the calling thread, the step Step::Encoding with the share 0 when it
+/// starts and 1 when it is done. When the host sets the flag `stop`, from any thread, it returns
+/// `ErrorCode::Stopped` and no bytes. It looks at the flag every few rows while it turns the
+/// pixels into the rows of the PNG, and once while lodepng works, after it has filtered the rows
+/// and before it packs them. Filtering and packing can't stop, and take long in a big picture: in
+/// the largest one, about one and two seconds. Without `stop`, or with a flag that is never set,
+/// the bytes are the same as without it.
 [[nodiscard]] Result<std::vector<std::uint8_t>>
-EncodePng(const PlanImage& image, std::span<const OriginValue> originValues = {}) noexcept;
+EncodePng(const PlanImage& image, std::span<const OriginValue> originValues = {},
+          ProgressRef progress = {}, const std::atomic<bool>* stop = nullptr) noexcept;
 
 /// The Plan as the bytes of an SVG file that looks like the PNG of RasterisePlan(plan, sizePx). It
 /// writes no file.
@@ -313,8 +334,13 @@ EncodePng(const PlanImage& image, std::span<const OriginValue> originValues = {}
 /// characters of printable ASCII, has a space at either end or two spaces in a row, as in the PNG,
 /// or its value isn't valid UTF-8, with a sentence that says which one. A value may hold line
 /// breaks and may be empty.
+///
+/// `progress` hears, on the calling thread, the step Step::Encoding with the share 0 when it
+/// starts and 1 when it is done. When the host sets the flag `stop`, from any thread, it returns
+/// `ErrorCode::Stopped` and no bytes; it looks at the flag every few shapes. Without `stop`, or
+/// with a flag that is never set, the bytes are the same as without it.
 [[nodiscard]] Result<std::vector<std::uint8_t>>
-EncodeSvg(const Plan& plan, std::int32_t sizePx,
-          std::span<const OriginValue> originValues = {}) noexcept;
+EncodeSvg(const Plan& plan, std::int32_t sizePx, std::span<const OriginValue> originValues = {},
+          ProgressRef progress = {}, const std::atomic<bool>* stop = nullptr) noexcept;
 
 } // namespace CityGrammar
