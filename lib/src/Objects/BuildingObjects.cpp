@@ -98,7 +98,7 @@ std::vector<EdgeSide> SidesOf(const Footprint& footprint) {
 }
 
 // Whether two walls of `footprint` that aren't shared face a street and turn by more than 45°.
-bool IsAtCorner(const Footprint& footprint) noexcept {
+bool IsAtCorner(const Footprint& footprint) {
     const Ring& outline = footprint.mOutline;
     std::vector<GridPoint> directions;
     for (std::size_t i = 0; i < outline.size(); ++i) {
@@ -629,19 +629,18 @@ std::vector<std::vector<std::uint32_t>> GroupsOf(const Layout& layout) {
     return groups;
 }
 
-} // namespace
-
-FactValues FactsOfBuilding(const Layout& layout, std::uint32_t footprint, Region region,
-                           std::span<const Ring> reach) {
-    CITY_GRAMMAR_ASSERT(footprint < layout.mFootprints.size(), "the Footprint exists");
-    const Footprint& building = layout.mFootprints[footprint];
-    return BuildingFacts(layout, building, LotFactsOf(layout, building.mLot, region, reach));
+// The error when there isn't enough memory, as MakeGlb and MakeBuildings have it.
+Error NotEnoughMemory() {
+    return Error{.mCode = ErrorCode::FileWriteFailed,
+                 .mMessage = "There was not enough memory to make the buildings"};
 }
 
-Result<std::vector<BuildingObject>> MakeBuildingObjects(const Layout& layout,
-                                                        const BuildingObjectsSettings& settings,
-                                                        Executor* executor, LogSink* logSink,
-                                                        const std::atomic<bool>* stop) noexcept {
+// Makes the objects as MakeBuildingObjects says, but throws when there isn't enough memory outside
+// its tasks.
+Result<std::vector<BuildingObject>> MakeObjects(const Layout& layout,
+                                                const BuildingObjectsSettings& settings,
+                                                Executor* executor, LogSink* logSink,
+                                                const std::atomic<bool>* stop) {
     const std::vector<std::vector<std::uint32_t>> groups = GroupsOf(layout);
     std::vector<KindOf> kinds;
     kinds.reserve(groups.size());
@@ -670,19 +669,26 @@ Result<std::vector<BuildingObject>> MakeBuildingObjects(const Layout& layout,
     if (IsStopped(stop)) {
         return Unexpected(StoppedError());
     }
-    // When Clipper2 fails, which on the grid is our bug, no edge is at a street, as in Placement.
-    const Rings reach = StreetReach(layout).value_or(Rings{});
+    // Placement worked out the same land before there were buildings, so this only fails when
+    // Clipper2 runs out of memory. Going on without it would turn the buildings from the streets.
+    const std::optional<Rings> reach = StreetReach(layout);
+    if (!reach.has_value()) {
+        return Unexpected(NotEnoughMemory());
+    }
     std::vector<std::optional<Result<Made>>> made(groups.size());
-    RunTasks(executor, groups.size(), [&](std::size_t task) {
+    const bool enoughMemory = TryTasks(executor, groups.size(), [&](std::size_t task) {
         if (IsStopped(stop)) {
             return;
         }
-        ObjectMaker maker(layout, settings, reach, kinds[task], groups[task]);
+        ObjectMaker maker(layout, settings, *reach, kinds[task], groups[task]);
         made[task] = maker.Make();
     });
     // Tasks that saw the flag made nothing.
     if (IsStopped(stop)) {
         return Unexpected(StoppedError());
+    }
+    if (!enoughMemory) {
+        return Unexpected(NotEnoughMemory());
     }
     std::vector<BuildingObject> objects;
     objects.reserve(groups.size());
@@ -702,6 +708,26 @@ Result<std::vector<BuildingObject>> MakeBuildingObjects(const Layout& layout,
             simplerRoofs);
     }
     return objects;
+}
+
+} // namespace
+
+FactValues FactsOfBuilding(const Layout& layout, std::uint32_t footprint, Region region,
+                           std::span<const Ring> reach) {
+    CITY_GRAMMAR_ASSERT(footprint < layout.mFootprints.size(), "the Footprint exists");
+    const Footprint& building = layout.mFootprints[footprint];
+    return BuildingFacts(layout, building, LotFactsOf(layout, building.mLot, region, reach));
+}
+
+Result<std::vector<BuildingObject>> MakeBuildingObjects(const Layout& layout,
+                                                        const BuildingObjectsSettings& settings,
+                                                        Executor* executor, LogSink* logSink,
+                                                        const std::atomic<bool>* stop) noexcept {
+    try {
+        return MakeObjects(layout, settings, executor, logSink, stop);
+    } catch (...) {
+        return Unexpected(NotEnoughMemory());
+    }
 }
 
 } // namespace CityGrammar::Detail

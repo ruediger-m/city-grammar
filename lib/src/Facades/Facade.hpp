@@ -114,6 +114,6 @@ struct FacadeMesh {
 [[nodiscard]] Result<FacadeMesh> MakeFacade(const FacadeWall& wall, Evaluator& evaluator,
                                             const DistrictKind& kind, const FactValues& facts,
                                             const BuildingLook& look, const Place& place,
-                                            LevelOfDetail detail) noexcept;
+                                            LevelOfDetail detail);
 
 } // namespace CityGrammar::Detail

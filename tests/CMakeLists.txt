@@ -296,6 +296,20 @@ add_test(NAME ParallelStreets COMMAND city-grammar-tests --gtest_filter=Parallel
 add_test(NAME SettlementStatistics COMMAND city-grammar-tests --gtest_filter=SettlementStatistics.*)
 add_test(NAME RiverStatistics COMMAND city-grammar-tests --gtest_filter=RiverStatistics.*)
 
+# What a host gets when memory runs out. fakes/FailingHeap.cpp replaces operator new, so these tests
+# are a program of their own.
+add_executable(
+    city-grammar-memory-tests
+    fakes/FailingHeap.cpp
+    fakes/FailingHeap.hpp
+    unit/Export/NotEnoughMemoryTest.cpp
+    unit/Settlement/HostSettlements.hpp
+)
+target_include_directories(city-grammar-memory-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-memory-tests PRIVATE city-grammar GTest::gtest_main)
+city_grammar_compiler_settings(city-grammar-memory-tests)
+gtest_discover_tests(city-grammar-memory-tests DISCOVERY_MODE PRE_TEST)
+
 # Dependencies inside the library go one way, and the tool and the app use only public headers
 # (ADR 0002).
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
