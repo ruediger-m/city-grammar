@@ -299,7 +299,7 @@ FacadeMesh ColourWallsAndRoof(const Building& building, const BuildingMesh& mesh
 }
 
 Result<WholeBuilding> MakeWholeBuilding(const WholeBuildingInput& input, Evaluator& evaluator,
-                                        const DistrictKind& kind) noexcept {
+                                        const DistrictKind& kind) {
     const Building& building = input.mBuilding;
     const FactValues& facts = input.mFacts;
     const Place& place = input.mPlace;

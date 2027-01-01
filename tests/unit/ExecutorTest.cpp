@@ -1,3 +1,4 @@
+#include "Basics/RunTasks.hpp"
 #include "fakes/FakeExecutors.hpp"
 
 #include <CityGrammar/Executor.hpp>
@@ -10,6 +11,7 @@
 #include <condition_variable>
 #include <cstddef>
 #include <mutex>
+#include <new>
 #include <numeric>
 #include <set>
 #include <thread>
@@ -18,6 +20,7 @@
 using CityGrammar::Executor;
 using CityGrammar::TaskRef;
 using CityGrammar::ThreadPool;
+using CityGrammar::Detail::TryTasks;
 using CityGrammar::Testing::RecordingExecutor;
 using CityGrammar::Testing::ReverseExecutor;
 using CityGrammar::Testing::ShuffledExecutor;
@@ -226,6 +229,36 @@ TEST(ThreadPool, StartsAndStopsCleanly) {
             EXPECT_EQ(RunCounts(pool, 3), std::vector<int>(3, 1));
         }
     }
+}
+
+TEST(TryTasks, RunsEveryTaskAndSaysSo) {
+    ThreadPool pool(4);
+    for (Executor* const executor :
+         {static_cast<Executor*>(nullptr), static_cast<Executor*>(&pool)}) {
+        std::vector<std::atomic<int>> runs(50);
+        EXPECT_TRUE(
+            TryTasks(executor, runs.size(), [&](std::size_t index) { runs[index].fetch_add(1); }));
+        EXPECT_TRUE(std::ranges::all_of(
+            runs, [](const std::atomic<int>& count) { return count.load() == 1; }));
+    }
+}
+
+TEST(TryTasks, SkipsTheRestAndSaysSoWhenATaskThrows) {
+    std::vector<std::size_t> began;
+    EXPECT_FALSE(TryTasks(nullptr, 10, [&](std::size_t index) {
+        began.push_back(index);
+        if (index == 3) {
+            throw std::bad_alloc();
+        }
+    }));
+    EXPECT_EQ(began, (std::vector<std::size_t>{0, 1, 2, 3}));
+    // On several threads too, where others may have begun.
+    ThreadPool pool(4);
+    EXPECT_FALSE(TryTasks(&pool, 100, [](std::size_t index) {
+        if (index % 2 == 0) {
+            throw std::bad_alloc();
+        }
+    }));
 }
 
 TEST(ReverseExecutor, RunsTasksFromLastToFirst) {
