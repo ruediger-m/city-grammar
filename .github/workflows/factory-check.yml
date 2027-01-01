@@ -12,6 +12,7 @@ on:
       - .sandcastle/**
       - tools/check.sh
       - tools/clang-tidy.sh
+      - tools/install-ccache.sh
       - tools/hooks/**
 
 permissions:
