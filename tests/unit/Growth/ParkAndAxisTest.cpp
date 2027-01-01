@@ -347,19 +347,31 @@ TEST(ParkAndAxis, FillsTheRestWithExactlyTheStreetsThatCutInTwoGivesIt) {
     const StreetPiece piece = Rectangle(600.0, 400.0, 6.0);
     const std::array<DistrictPiece, 1> pieces = {Of(
         piece, {BeyondEdge::Other, BeyondEdge::OuterEdge, BeyondEdge::Other, BeyondEdge::Other})};
-    const CutValues values = StreetPieces::CutValuesOf(Apartments());
-    const std::optional<Park> park = ParkAndAxis(pieces, kParkWidthM, values);
-    ASSERT_TRUE(park.has_value());
-    ASSERT_TRUE(park->mStreets.mGreenAxis.has_value());
-    const PieceStreets rest = CityGrammar::Detail::CutInTwo(
-        park->mRest, EdgeDirection(piece, park->mSide.mEdge), values, true, pieces[0].mKey);
-    ASSERT_EQ(park->mStreets.mStreets.size(), rest.mStreets.size() + 1);
-    for (std::size_t i = 0; i < rest.mStreets.size(); ++i) {
-        EXPECT_EQ(park->mStreets.mStreets[i + 1], rest.mStreets[i]) << i;
+    for (const std::size_t kind : {3U, 4U}) {
+        SCOPED_TRACE(kKinds[kind].mName);
+        const CutValues values = StreetPieces::CutValuesOf(kKinds[kind]);
+        const std::optional<Park> park = ParkAndAxis(pieces, kParkWidthM, values);
+        ASSERT_TRUE(park.has_value());
+        ASSERT_TRUE(park->mStreets.mGreenAxis.has_value());
+        const PieceStreets rest =
+            CityGrammar::Detail::CutInTwo(park->mRest, EdgeDirection(piece, park->mSide.mEdge),
+                                          values, true, pieces[0].mKey, park->mParkStreetEdge);
+        ASSERT_EQ(park->mStreets.mStreets.size(), rest.mStreets.size() + 1);
+        for (std::size_t i = 0; i < rest.mStreets.size(); ++i) {
+            EXPECT_EQ(park->mStreets.mStreets[i + 1], rest.mStreets[i]) << i;
+        }
+        ASSERT_TRUE(rest.mGreenAxis.has_value());
+        EXPECT_EQ(park->mStreets.mGreenAxis, *rest.mGreenAxis + 1);
+        ASSERT_EQ(park->mStreets.mBlocksM.size(), rest.mBlocksM.size());
+        for (std::size_t i = 0; i < rest.mBlocksM.size(); ++i) {
+            const std::vector<PointM>& block = park->mStreets.mBlocksM[i];
+            ASSERT_EQ(block.size(), rest.mBlocksM[i].size()) << i;
+            for (std::size_t j = 0; j < block.size(); ++j) {
+                EXPECT_EQ(block[j].mEastM, rest.mBlocksM[i][j].mEastM) << i << " " << j;
+                EXPECT_EQ(block[j].mNorthM, rest.mBlocksM[i][j].mNorthM) << i << " " << j;
+            }
+        }
     }
-    ASSERT_TRUE(rest.mGreenAxis.has_value());
-    EXPECT_EQ(park->mStreets.mGreenAxis, *rest.mGreenAxis + 1);
-    EXPECT_EQ(park->mStreets.mBlocksM.size(), rest.mBlocksM.size());
 }
 
 // ---- Random pieces
@@ -372,7 +384,9 @@ DistrictPiece RandomDistrictPiece(std::uint64_t index) {
         index, {.mLeastSquareM = 10'000.0, .mLargestSquareM = 250'000.0, .mMostCorners = 7});
     std::vector<BeyondEdge> sides;
     for (std::size_t edge = 0; edge < piece.mRing.size(); ++edge) {
-        const double roll = StreetPieces::Roll(index, 1000, edge);
+        // Coordinates of its own: three, where the rolls of RandomPiece have four.
+        const double roll = CityGrammar::Detail::ToUnitDouble(
+            CityGrammar::Detail::Hash(index, CityGrammar::Detail::StreamId::Shares, edge));
         sides.push_back(roll < 0.35   ? BeyondEdge::OlderDistrict
                         : roll < 0.65 ? BeyondEdge::OuterEdge
                         : roll < 0.85 ? BeyondEdge::MainStreet
@@ -519,6 +533,14 @@ void CheckRandomPark(const Kind& kind, std::uint64_t index, RandomCounts& counts
     const Extent touches = ExtentAlong(InMetres(touching), along);
     EXPECT_LT(touches.mLeastM, far.mLeastM + roundingM);
     EXPECT_GT(touches.mLargestM, far.mLargestM - roundingM);
+    // And with no gap between: every metre along the far side, they touch.
+    const auto metres = static_cast<std::size_t>(far.mLargestM - far.mLeastM - (2.0 * roundingM));
+    for (std::size_t metre = 0; metre < metres; ++metre) {
+        const double alongM = far.mLeastM + roundingM + static_cast<double>(metre);
+        const Extent across = AcrossAt(touching, along, alongM);
+        EXPECT_LE(across.mLeastM, across.mLargestM) << alongM;
+    }
+    EXPECT_GT(metres, 0U);
 
     // The green axis ends on the street along the park, and both hold that point.
     if (park->mStreets.mGreenAxis.has_value()) {
