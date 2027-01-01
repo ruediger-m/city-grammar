@@ -173,7 +173,8 @@ TEST_P(LotAmenitiesOnPieces, LaysOutEachAmenityOnLotsThatStayWhole) {
             const std::optional<std::uint32_t> partner = layout.mLots[i].mPartner;
             if (partner.has_value()) {
                 ASSERT_LT(*partner, layout.mLots.size());
-                EXPECT_EQ(layout.mLots[*partner].mPartner, std::optional<std::uint32_t>(i));
+                EXPECT_EQ(layout.mLots[*partner].mPartner,
+                          std::optional<std::uint32_t>(static_cast<std::uint32_t>(i)));
             }
         }
 
