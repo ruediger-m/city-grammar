@@ -138,8 +138,8 @@ struct PhaseOutline {
     /// which don't depend on the size.
     std::vector<std::vector<Direction>> mEdgeDirections = {};
     /// The outline of the Phase's land, from the old edge outwards: its pieces, each an area of one
-    /// outer ring and its holes. One: where the old place cuts a piece of the wedges off from the
-    /// rest, only the largest piece is kept.
+    /// outer ring and its holes. One, unless the sketch failed: a piece that the old place cuts
+    /// off from the largest one is left out when it holds no land of a side.
     std::vector<Rings> mOutline = {};
     /// The streets of the Phase: first each Main Street that it builds, as far out as it builds it,
     /// then the border streets, by side.

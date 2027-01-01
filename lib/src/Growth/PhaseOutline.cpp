@@ -1198,6 +1198,16 @@ bool GivesLand(const OutlineSketch& sketch, const std::vector<std::size_t>& side
            std::abs((sketch.SquareMAt(sides, *reach, std::nullopt) / squareM) - 1.0) <= kLandWithin;
 }
 
+// Whether `piece` holds some of the land of a side in `lands`. Yes when Clipper2 fails, so that no
+// land is left out unseen.
+bool HoldsLandOf(const Rings& piece, const std::vector<SideLand>& lands) {
+    return std::ranges::any_of(lands, [&](const SideLand& land) {
+        const std::array<Ring, 1> ring = {land.mLand.mRing};
+        const std::optional<Rings> common = Boolean(BooleanOperation::Intersection, piece, ring);
+        return !common.has_value() || !common->empty();
+    });
+}
+
 double DepthOf(const OutlineSketch& sketch, const std::vector<std::size_t>& sides, double reachM) {
     double depthM = 0.0;
     for (const std::size_t side : sides) {
@@ -1448,16 +1458,22 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
         const std::optional<std::vector<Rings>> pieces =
             BooleanAreas(BooleanOperation::Difference, *joined, old);
         if (pieces.has_value() && !pieces->empty()) {
-            // The land in front of the sides that the old place cuts off from the rest, as
-            // between the old edge and an older road that runs out of it and back in, or beside
-            // a line back to the Centre that passes a notch of the old edge, holds no land of a
-            // side: only the largest piece, the first of those as large, is kept.
+            // The old place cuts pieces off from the rest, as between the old edge and an older
+            // road that runs out of it and back in, or beside a line back to the Centre that
+            // passes a notch of the old edge. They hold no land of a side and are left out: what
+            // is kept is the largest piece, the first of those as large, and any other that does
+            // hold some, which would be a mistake of the sketch.
             const auto largest =
                 std::ranges::max_element(*pieces, [](const Rings& a, const Rings& b) {
                     return TwiceSignedArea(std::span<const Ring>(a)) <
                            TwiceSignedArea(std::span<const Ring>(b));
                 });
             outline.mOutline = {*largest};
+            for (auto piece = pieces->begin(); piece != pieces->end(); ++piece) {
+                if (piece != largest && HoldsLandOf(*piece, outline.mLands)) {
+                    outline.mOutline.push_back(*piece);
+                }
+            }
         }
     }
 
