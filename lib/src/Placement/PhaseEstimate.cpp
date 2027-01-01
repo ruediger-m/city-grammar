@@ -6,6 +6,7 @@
 #include "Geometry/Polygon.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
+#include "Lots/Lots.hpp"
 #include "Placement/PhaseAmenities.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
@@ -30,8 +31,8 @@ constexpr std::array<AmenityKind, 6> kWithMainBuilding = {
     AmenityKind::Church, AmenityKind::School,     AmenityKind::TownHall,
     AmenityKind::Court,  AmenityKind::MarketHall, AmenityKind::Kindergarten};
 
-// How many Main Buildings fit in District `district`, or none.
-const MainBuildingsFit* FitOf(const District& district, std::span<const RuleFile> files) {
+// The District Kind of District `district`, if it says how many Main Buildings fit; else none.
+const DistrictKind* KindOf(const District& district, std::span<const RuleFile> files) {
     const auto file = std::ranges::find(files, district.mEra, &RuleFile::mEra);
     if (file == files.end()) {
         return nullptr;
@@ -40,7 +41,30 @@ const MainBuildingsFit* FitOf(const District& district, std::span<const RuleFile
     if (kind == nullptr || !kind->mMainBuildingsFit.has_value()) {
         return nullptr;
     }
-    return &*kind->mMainBuildingsFit;
+    return kind;
+}
+
+// The street front of `ring` on the land `reach`, in metres, without its short sides: the edges
+// that IsShortSide finds against its longest edge (LongestEdge). A ring of fewer than four edges
+// has none.
+double LongSidesFrontM(const Ring& ring, std::span<const Ring> reach) {
+    const std::size_t count = ring.size();
+    const auto direction = [&](std::size_t i) {
+        const GridPoint& from = ring[i];
+        const GridPoint& to = ring[(i + 1) % count];
+        return GridPoint{.mEast = to.mEast - from.mEast, .mNorth = to.mNorth - from.mNorth};
+    };
+    const bool shortSides = count >= 4;
+    const GridPoint longest = shortSides ? direction(LongestEdge(ring)) : GridPoint{};
+    double frontM = 0.0;
+    for (std::size_t i = 0; i < count; ++i) {
+        const GridPoint& from = ring[i];
+        const GridPoint& to = ring[(i + 1) % count];
+        if (!(shortSides && IsShortSide(longest, direction(i))) && MiddleOnLand(reach, from, to)) {
+            frontM += DistanceM(from, to);
+        }
+    }
+    return frontM;
 }
 
 } // namespace
@@ -76,15 +100,20 @@ double EstimatePhaseMainBuildings(Layout& layout, std::uint32_t phase,
             continue;
         }
         const double squareM = TwiceAreaToSquareMetres(TwiceSignedArea(block.mArea));
-        const MainBuildingsFit* fit = FitOf(district, files);
-        if (squareM < kLeastEstimatedBlockSquareM || fit == nullptr) {
+        const DistrictKind* kind = KindOf(district, files);
+        if (squareM < kLeastEstimatedBlockSquareM || kind == nullptr ||
+            !kind->mMainBuildingsFit.has_value()) {
             continue;
         }
-        if (fit->mPer == MainBuildingsPer::HectareOfBlocks) {
-            mainBuildings += squareM * fit->mCount.mValue / 10000.0;
+        const MainBuildingsFit& fit = *kind->mMainBuildingsFit;
+        if (fit.mPer == MainBuildingsPer::HectareOfBlocks) {
+            mainBuildings += squareM * fit.mCount.mValue / 10000.0;
         } else if (reach.has_value() && !block.mArea.empty()) {
-            mainBuildings += StreetFrontM(std::span<const Ring>(block.mArea.data(), 1), *reach) *
-                             fit->mCount.mValue / 100.0;
+            const double frontM =
+                ShortSidesGetNoLots(*kind)
+                    ? LongSidesFrontM(block.mArea.front(), *reach)
+                    : StreetFrontM(std::span<const Ring>(block.mArea.data(), 1), *reach);
+            mainBuildings += frontM * fit.mCount.mValue / 100.0;
         }
     }
     return mainBuildings;

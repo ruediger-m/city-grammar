@@ -97,6 +97,7 @@ add_executable(
     unit/Growth/StationPlaceTest.cpp
     unit/Growth/StreetPieces.hpp
     unit/Growth/StreetNetTest.cpp
+    unit/Growth/VillageEdgePhasesTest.cpp
     unit/Growth/WaysAtLinesTest.cpp
     unit/HashTest.cpp
     unit/Layout/BlockSidesTest.cpp
