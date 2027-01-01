@@ -48,8 +48,8 @@ inline constexpr std::array<double, 3> kTurnToBankShares = {0.8, 1.2, 1.7};
 /// from the place nearest where it met the land, in metres.
 inline constexpr double kFollowCornerM = 22.0;
 
-/// The points of the line it follows that lie less than this ahead of that corner are left out,
-/// in metres.
+/// A tolerance (ADR 0009): the points of the line it follows that lie less than this ahead of that
+/// corner are left out, in metres.
 inline constexpr double kFollowSkipM = 5.0;
 
 /// How often a way meets the land of a Line at most.

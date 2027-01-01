@@ -20,8 +20,8 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// A way starts on the land of a Line, other than the one it just crossed, when the point this far
-// ahead, in metres, lies on it, as the prototype asks.
+// A tolerance (ADR 0009): a way starts on the land of a Line, other than the one it just crossed,
+// when the point this far ahead, in metres, lies on it, as the prototype asks.
 constexpr double kStartsOnLandM = 1.0;
 
 // A point of a line beside another moves at most twice as far as the line lies beside it: it
