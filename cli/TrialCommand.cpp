@@ -1,5 +1,6 @@
 #include "TrialCommand.hpp"
 
+#include "Generate.hpp"
 #include "Messages.hpp"
 #include "Words.hpp"
 
@@ -9,7 +10,6 @@
 #include <CityGrammar/Settlement.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
 
-#include <array>
 #include <cstddef>
 #include <cstdlib>
 #include <format>
@@ -24,10 +24,6 @@ namespace {
 
 /// At most this many sentences of what is wrong with one Settlement are printed.
 constexpr std::size_t kMostSentences = 5;
-
-/// The words of the fact `rank`, in the order of Rank.
-constexpr std::array<std::string_view, 4> kRankWords = {"village", "small_town",
-                                                        "middle_sized_town", "big_city"};
 
 /// `value` as one argument of a shell: as it is, or in double quotes when it is empty or has a
 /// space or a sign that a shell reads, with a `"`, `\`, `$` or `` ` `` in it escaped.
@@ -74,7 +70,7 @@ std::string Findings(const TrialSettlement& settlement) {
 
 } // namespace
 
-std::string GenerateOptions(const SettlementSettings& settings, std::string_view path) {
+std::string GenerateArguments(const SettlementSettings& settings, std::string_view path) {
     std::string options = std::format("--seed {}", settings.mSeed);
     if (settings.mBorough) {
         options += " --borough";
@@ -85,8 +81,7 @@ std::string GenerateOptions(const SettlementSettings& settings, std::string_view
             text += ":" + phase.mDistrictKind.value_or("");
         }
         if (phase.mRank.has_value()) {
-            const auto rank = static_cast<std::size_t>(*phase.mRank);
-            text += ":" + std::string(rank < kRankWords.size() ? kRankWords.at(rank) : "");
+            text += ":" + std::string(RankWord(*phase.mRank));
         }
         options += " --phase " + ShellWord(text);
     }
@@ -100,7 +95,8 @@ int PrintTrial(std::string_view text, std::string_view path) {
         ++count;
         std::cout << std::format("Settlement {} of {}, {}: {}\n{}", count, kTrialSettlements,
                                  settlement.mDistrictKind,
-                                 GenerateOptions(settlement.mSettings, path), Findings(settlement))
+                                 GenerateArguments(settlement.mSettings, path),
+                                 Findings(settlement))
                   << std::flush;
     };
     const Result<RuleFileTrial> trial = TryRuleFile(text, &pool, nullptr, {}, nullptr, print);

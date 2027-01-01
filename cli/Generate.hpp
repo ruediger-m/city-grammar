@@ -2,9 +2,12 @@
 
 #include "Exports.hpp"
 
+#include <CityGrammar/SettlementSettings.hpp>
+
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // The command `generate`.
@@ -13,6 +16,9 @@ namespace CityGrammar::Cli {
 
 /// The words of the fact `rank` as a sentence lists them: "village, small_town, … and big_city".
 [[nodiscard]] std::string RankWordList();
+
+/// The word of the fact `rank` for `rank`, such as "small_town", as `--phase` takes it.
+[[nodiscard]] std::string_view RankWord(CityGrammar::Rank rank);
 
 /// What the command `generate` was asked for, as the arguments spell it.
 struct GenerateOptions {
