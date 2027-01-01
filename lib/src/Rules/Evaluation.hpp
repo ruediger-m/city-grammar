@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Basics/CopySafeVariant.hpp"
 #include "Basics/Hash.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/Notation.hpp"
@@ -13,7 +14,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <variant>
 #include <vector>
 
 // Works out what the trees of Notation.hpp and the Cases of RuleFile.hpp give at a place: the
@@ -33,7 +33,7 @@
 namespace CityGrammar::Detail {
 
 /// The value of a fact: a number, yes or no, or one of the fact's words.
-using FactValue = std::variant<double, bool, std::string>;
+using FactValue = CopySafeVariant<double, bool, std::string>;
 
 /// The facts at a place.
 struct FactValues {
@@ -96,8 +96,8 @@ struct Place {
 /// values in `sliders`. Going through the parts in order and adding up their percentages, a
 /// Slider's being its value and `rest` 100 minus the others, it is the first part where `roll` is
 /// below the sum. When rounding leaves none, it is the last part with a share above 0.
-[[nodiscard]] NumberOrWord
-PickShare(const Shares& shares, std::span<const SliderDefinition> sliders, double roll) noexcept;
+[[nodiscard]] NumberOrWord PickShare(const Shares& shares,
+                                     std::span<const SliderDefinition> sliders, double roll);
 
 /// Carries out the texts of one District Kind of a Rule File, for one seed. It keeps the result of
 /// each Choice for each element once it is rolled, so that every rule that asks this Evaluator gets
@@ -110,7 +110,7 @@ PickShare(const Shares& shares, std::span<const SliderDefinition> sliders, doubl
 class Evaluator {
 public:
     /// An Evaluator for the District Kind at `districtKind` in `file`, which exists.
-    Evaluator(const RuleFile& file, std::size_t districtKind, std::uint64_t seed) noexcept;
+    Evaluator(const RuleFile& file, std::size_t districtKind, std::uint64_t seed);
 
     /// The number that `calculation` gives with `facts` at `place`, or none when it divides by
     /// zero, a result isn't finite, or a Choice it names has no result.
@@ -167,7 +167,7 @@ public:
     /// What `shares` without a name pick at `place`, in the case `caseNumber` of the rule
     /// `ruleName`, whose roll belongs to the piece, the rule and the case, as FirstCase says.
     [[nodiscard]] NumberOrWord Pick(const Shares& shares, std::string_view ruleName,
-                                    std::size_t caseNumber, const Place& place) const noexcept;
+                                    std::size_t caseNumber, const Place& place) const;
 
 private:
     // Which element a Choice's result is kept for: the indices that its ChoicePer leaves 0. They

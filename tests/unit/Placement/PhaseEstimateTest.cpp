@@ -149,3 +149,30 @@ TEST(PhaseEstimate, CountsOneForEachAmenityWithAMainBuildingAndNoAreaForIt) {
                                    .mPartOf = 1});
     EXPECT_NEAR(Estimate(layout), 2.0, 1e-9);
 }
+
+TEST(PhaseEstimate, CountsNoShortSideOfABlockWhoseShortSidesGetNoLots) {
+    // A street north from the west end too: the Block, 117.5 m by 52.5 m, lies at the street with
+    // its south side, a long one, and its west side, a short one.
+    const auto withStreetWest = [](std::string_view era, std::string_view kind) {
+        Layout layout = Phase();
+        layout.mStreets.push_back(
+            Street{.mCentreLine = {AtM(0.0, 0.0), AtM(0.0, 500.0)},
+                   .mHalfWidthGu = CityGrammar::Detail::MetresToGu(kHalfStreetM),
+                   .mIsMainStreet = false});
+        layout.mDistricts.push_back({.mOutline = {RectangleM(0.0, 0.0, 125.0, 60.0)},
+                                     .mEra = std::string(era),
+                                     .mDistrictKind = std::string(kind),
+                                     .mPhase = 1});
+        return layout;
+    };
+    // From the built-in Contemporary Rule File: `village_edge` has 5.0 per 100 m, and
+    // `short_side_depth = 0`. 20 Main Buildings are due a rain basin, which takes the Lot of one.
+    constexpr double kVillageEdgePer100M = 5.0;
+    Layout villageEdge = withStreetWest("Contemporary", "village_edge");
+    EXPECT_NEAR(Estimate(villageEdge), ((125.0 - kHalfStreetM) * kVillageEdgePer100M / 100.0) - 1.0,
+                1e-6);
+    // `rows` gives its short sides Lots: both sides count.
+    Layout rows = withStreetWest(kGruenderzeit, "rows");
+    EXPECT_NEAR(Estimate(rows), (125.0 - kHalfStreetM + 60.0 - kHalfStreetM) * kRowsPer100M / 100.0,
+                1e-6);
+}

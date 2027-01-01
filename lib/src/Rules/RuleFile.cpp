@@ -1776,6 +1776,13 @@ const Cases<Value>* CasesOf(const std::optional<Technique>& technique,
     return technique.has_value() ? CasesOf(*technique, key) : nullptr;
 }
 
+bool ShortSidesGetNoLots(const DistrictKind& kind) noexcept {
+    const Cases<Value>* cases = CasesOf(kind.mLots, "short_side_depth");
+    return cases != nullptr && !cases->empty() && std::ranges::all_of(*cases, [](const auto& one) {
+               return one.mDo.mValue.mKind == ValueKind::Number && one.mDo.mValue.mNumber == 0.0;
+           });
+}
+
 const DistrictKind* DistrictKindNamed(const RuleFile& file, std::string_view name) noexcept {
     const auto found = std::ranges::find(file.mDistrictKinds, name, &DistrictKind::mName);
     return found == file.mDistrictKinds.end() ? nullptr : &*found;

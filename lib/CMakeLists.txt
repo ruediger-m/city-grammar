@@ -6,12 +6,14 @@ target_sources(
     PRIVATE
         src/Basics/Assert.cpp
         src/Basics/Assert.hpp
+        src/Basics/CopySafeVariant.hpp
         src/Basics/FileLogSink.cpp
         src/Basics/Hash.hpp
         src/Basics/Log.cpp
         src/Basics/Logging.hpp
         src/Basics/LogLine.cpp
         src/Basics/LogLine.hpp
+        src/Basics/NotEnoughMemory.hpp
         src/Basics/Progress.cpp
         src/Basics/Result.cpp
         src/Basics/RunTasks.cpp
@@ -29,6 +31,8 @@ target_sources(
         src/Buildings/Triangulate.hpp
         src/Export/Glb.cpp
         src/Export/Glb.hpp
+        src/Export/LevelOfGlbDetail.hpp
+        src/Export/MakeBuildings.cpp
         src/Export/MakeGlb.cpp
         src/Export/MakeMap.cpp
         src/Export/Map.cpp
@@ -128,12 +132,18 @@ target_sources(
         src/Growth/RiverBank.hpp
         src/Growth/SeparateAreas.cpp
         src/Growth/SeparateAreas.hpp
+        src/Growth/StationPlace.cpp
+        src/Growth/StationPlace.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
         src/Growth/StreetsValues.cpp
         src/Growth/StreetsValues.hpp
+        src/Growth/WaysAtLines.cpp
+        src/Growth/WaysAtLines.hpp
         src/Layout/Bank.cpp
         src/Layout/Bank.hpp
+        src/Layout/BlockSides.cpp
+        src/Layout/BlockSides.hpp
         src/Layout/FootprintKinds.cpp
         src/Layout/FootprintKinds.hpp
         src/Layout/Layout.hpp
@@ -256,8 +266,10 @@ target_sources(
         src/Rules/Utf8.cpp
         src/Rules/Utf8.hpp
         src/Settlement/MakeSettlement.cpp
+        src/Settlement/RuleFileTrial.cpp
         src/Settlement/Settlement.cpp
         src/Settlement/SettlementAccess.hpp
+        src/Settlement/TrialSettings.hpp
         src/Settlement/WhatIsHere.cpp
         src/SettlementFile/CompassSides.hpp
         src/SettlementFile/Presets.cpp
@@ -272,14 +284,17 @@ target_sources(
         FILE_SET HEADERS
         BASE_DIRS include
         FILES
+            include/CityGrammar/Buildings.hpp
             include/CityGrammar/Colour.hpp
             include/CityGrammar/Executor.hpp
             include/CityGrammar/Export.hpp
             include/CityGrammar/Log.hpp
+            include/CityGrammar/Mesh.hpp
             include/CityGrammar/Plan.hpp
             include/CityGrammar/Presets.hpp
             include/CityGrammar/Progress.hpp
             include/CityGrammar/Result.hpp
+            include/CityGrammar/RuleFileTrial.hpp
             include/CityGrammar/RuleFiles.hpp
             include/CityGrammar/Settlement.hpp
             include/CityGrammar/SettlementFile.hpp

@@ -20,9 +20,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-// Clipper2's default: a mitre reaches at most twice the offset before it is squared off.
-constexpr double kMitreLimit = 2.0;
-
 // Rounding moves each side of a ring by about a grid unit at most, so twice the area of a ring that
 // it alone made is at most this many grid units times the ring's length. The widest found in more
 // than a million trials was 1.7.

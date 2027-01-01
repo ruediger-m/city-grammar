@@ -20,6 +20,7 @@
 #include "Growth/PhaseStreets.hpp"
 #include "Growth/Phases.hpp"
 #include "Growth/PieceStreets.hpp"
+#include "Growth/PlainRows.hpp"
 #include "Growth/SeparateAreas.hpp"
 #include "Growth/StreetNet.hpp"
 #include "Growth/StreetsValues.hpp"
@@ -72,6 +73,8 @@ struct PhaseKind {
     double mLandShare = 0.0;
     PieceTechnique mTechnique = GridValues{};
     double mMainStreetM = 0.0;
+    // Whether the short sides of its Blocks get no Lots.
+    bool mShortSidesGetNoLots = false;
     // Main Buildings for each square metre of District.
     double mMainBuildingsPerSquareM = 0.0;
 };
@@ -135,13 +138,25 @@ Result<PieceTechnique> ReadTechnique(const DistrictKind& kind, ValueReader& read
         cut.mFirstRounds = static_cast<std::size_t>(std::floor(rounds));
         return PieceTechnique(cut);
     }
+    if (technique == "plain_rows") {
+        PlainRowsValues plain;
+        for (Result<double> number :
+             {read("block_length", plain.mBlockLengthM), read("street", plain.mStreetM)}) {
+            if (!number.has_value()) {
+                return Unexpected(std::move(number).error());
+            }
+        }
+        return PieceTechnique(plain);
+    }
     return Mistake(std::format("The District Kind {} lays out its streets as {}, but a Phase after "
-                               "the first builds only grids_between_main_streets and cut_in_two",
+                               "the first builds only grids_between_main_streets, cut_in_two and "
+                               "plain_rows",
                                kind.mName, technique.empty() ? std::string("nothing") : technique));
 }
 
 // Main Buildings for each square metre of District of `kind`, as GrowLaterPhase says.
-double MainBuildingsPerSquareMOf(const PieceTechnique& technique, const MainBuildingsFit& fit) {
+double MainBuildingsPerSquareMOf(const PieceTechnique& technique, const MainBuildingsFit& fit,
+                                 bool shortSidesGetNoLots) {
     double lengthM = 0.0;
     double depthM = 0.0;
     if (const auto* grid = std::get_if<GridValues>(&technique)) {
@@ -150,11 +165,15 @@ double MainBuildingsPerSquareMOf(const PieceTechnique& technique, const MainBuil
     } else if (const auto* cut = std::get_if<CutValues>(&technique)) {
         lengthM = cut->mBlockLengthM;
         depthM = cut->mBlockDepthM;
+    } else if (const auto* plain = std::get_if<PlainRowsValues>(&technique)) {
+        lengthM = plain->mBlockLengthM;
+        depthM = kPlainBlockDepthM;
     }
     const double streetM = StreetWidthM(technique);
     const double withStreetsSquareM = (lengthM + streetM) * (depthM + streetM);
     if (fit.mPer == MainBuildingsPer::HundredMetresOfStreetFront) {
-        return fit.mCount.mValue / 100.0 * (2.0 * (lengthM + depthM)) / withStreetsSquareM;
+        const double frontM = 2.0 * (shortSidesGetNoLots ? lengthM : lengthM + depthM);
+        return fit.mCount.mValue / 100.0 * frontM / withStreetsSquareM;
     }
     return fit.mCount.mValue / 10000.0 * (lengthM * depthM) / withStreetsSquareM;
 }
@@ -191,9 +210,10 @@ Result<std::vector<PhaseKind>> ReadKinds(const ResolvedPhase& phase, const RuleF
         PhaseKind read{.mKind = index,
                        .mShare = phase.mShares[index],
                        .mTechnique = std::move(technique).value(),
-                       .mMainStreetM = mainStreetM.value()};
-        read.mMainBuildingsPerSquareM =
-            MainBuildingsPerSquareMOf(read.mTechnique, *kind.mMainBuildingsFit);
+                       .mMainStreetM = mainStreetM.value(),
+                       .mShortSidesGetNoLots = ShortSidesGetNoLots(kind)};
+        read.mMainBuildingsPerSquareM = MainBuildingsPerSquareMOf(
+            read.mTechnique, *kind.mMainBuildingsFit, read.mShortSidesGetNoLots);
         kinds.push_back(read);
     }
     return kinds;
@@ -398,6 +418,19 @@ private:
     std::vector<Ring> mTaken;
 };
 
+// Whether every District Kind of `kinds` lays out `plain_rows`.
+bool AllPlainRows(std::span<const PhaseKind> kinds) {
+    return !kinds.empty() && std::ranges::all_of(kinds, [](const PhaseKind& kind) {
+        return std::holds_alternative<PlainRowsValues>(kind.mTechnique);
+    });
+}
+
+// The values of the outline of a later Phase of `kinds`: kPlainRowsOutline when all lay out
+// `plain_rows`, else kBlockOutline.
+OutlineValues PhaseOutlineValues(std::span<const PhaseKind> kinds) {
+    return AllPlainRows(kinds) ? kPlainRowsOutline : kBlockOutline;
+}
+
 // What GrowLaterPhase lays out for one outline, besides the Phase.
 class TryLayout {
 public:
@@ -405,7 +438,9 @@ public:
               const PhaseOutline& outline, std::span<const PhaseKind> kinds, const RuleFile& file,
               std::uint64_t seed, std::size_t phase, bool borough)
         : mLayout(&layout), mMain(&mainStreets), mOutline(&outline), mKinds(kinds), mFile(&file),
-          mSeed(seed), mPhase(phase), mBorough(borough), mOlder(layout.mStreets) {}
+          mSeed(seed), mPhase(phase), mBorough(borough),
+          mLongPieces(AllPlainRows(kinds) ? kPlainLongPieces : LongPieces{}),
+          mOlder(layout.mStreets) {}
 
     // What it writes; none when Clipper2 failed.
     std::optional<PhaseWrite> Make() {
@@ -610,7 +645,8 @@ private:
                                                {.mSeed = mSeed,
                                                 .mPhase = mPhase,
                                                 .mCentre = mMain->mCentre,
-                                                .mFirstPiece = firstPiece});
+                                                .mFirstPiece = firstPiece},
+                                               mLongPieces);
             firstPiece += filled.mPieces.size();
             mFill.insert(mFill.end(), filled.mStreets.begin(), filled.mStreets.end());
             for (const FilledPiece& piece : filled.mPieces) {
@@ -776,6 +812,7 @@ private:
     std::uint64_t mSeed;
     std::size_t mPhase;
     bool mBorough;
+    LongPieces mLongPieces;
     // The streets round the land of the sides: the Main Streets, the border streets, the older
     // streets led on and the streets beside older roads, each holding where new streets end on it.
     std::vector<Street> mRound;
@@ -958,6 +995,7 @@ Result<LaterPhaseChoice> GrowOutwards(Layout& layout, const ResolvedPhase& phase
     choice.mLandSquareM = best->mLandSquareM;
     choice.mSides = best->mSides;
     choice.mIsFullRing = best->mIsFullRing;
+    choice.mOutlineValues = from.mValues;
     return choice;
 }
 
@@ -978,8 +1016,10 @@ Result<LaterPhaseChoice> GrowLaterPhase(Layout& layout, const ResolvedPhase& pha
     if (!kinds.has_value()) {
         return Unexpected(std::move(kinds).error());
     }
-    return GrowOutwards(layout, phase, std::move(kinds).value(), {.mPhase = phaseIndex}, files,
-                        settings, estimate, executor, logSink, stop);
+    const OutlineValues values = PhaseOutlineValues(kinds.value().mKinds);
+    return GrowOutwards(layout, phase, std::move(kinds).value(),
+                        {.mPhase = phaseIndex, .mValues = values}, files, settings, estimate,
+                        executor, logSink, stop);
 }
 
 Result<LaterPhaseChoice> GrowFirstPhaseAsLater(Layout& layout, const ResolvedPhase& phase,

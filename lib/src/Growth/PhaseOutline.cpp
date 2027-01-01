@@ -155,6 +155,10 @@ struct SideFrame {
     std::vector<Direction> mDirections = {};
     // How far its old edge lies from the Centre in its middle, in metres.
     double mOldM = 0.0;
+    // How far its old edge lies from the Centre on average in the directions of its anchors, in
+    // metres, which its depth is measured from: so an older Phase in front of part of the side
+    // counts, as its edge goes round it.
+    double mOldAcrossM = 0.0;
 };
 
 // A side at one size.
@@ -183,10 +187,21 @@ struct LedOn {
     std::int64_t mHalfWidthGu = 0;
 };
 
-// The last segment of an older street: from the point before its end to its end.
+// The last segment of an older street: from the point before its end to its end, and half the
+// street's width, in grid units.
 struct LastSegment {
     GridPoint mBefore = {};
     GridPoint mEnd = {};
+    std::int64_t mHalfWidthGu = 0;
+};
+
+// A corner of the border street, by its index in it, where the border street runs straight
+// through the end of an older street instead: the point that takes its place, and that point's
+// place along the border street, as a BorderAt's edge plus its share along it.
+struct StraightCorner {
+    std::size_t mCorner = 0;
+    GridPoint mPoint = {};
+    double mPlace = 0.0;
 };
 
 class OutlineSketch {
@@ -256,6 +271,11 @@ public:
                       DirectionFrom(mCentre,
                                     ToMetres(CutAt(secondOuter, mCentre, secondTipM).back())));
         std::vector<std::size_t> kept;
+        // How much of its own place each point keeps: less near a tip, so that it fades into the
+        // edge instead of jumping out of it when the tip turns past it at a larger reach.
+        std::vector<double> keeps;
+        const double fadeTurn =
+            kTipFade * TurnCounterClockwise(frame.mAnchors[0], frame.mDirections.front());
         for (std::size_t i = 0; i < frame.mShares.size(); ++i) {
             if (part.has_value() && frame.mShares[i] >= *part) {
                 break;
@@ -264,30 +284,58 @@ public:
             const double turn = TurnCounterClockwise(firstTip, frame.mDirections[i]);
             if (turn > 0.0 && turn < turnToSecond) {
                 kept.push_back(i);
+                keeps.push_back(
+                    std::min({1.0, turn / fadeTurn,
+                              part.has_value() ? 1.0 : (turnToSecond - turn) / fadeTurn}));
             }
         }
-        const Direction endDirection = part.has_value() ? DirectionAt(frame, *part) : Direction{};
-        // Where the edge would cross the border street, its points move out until it doesn't.
+        Direction endDirection = part.has_value() ? DirectionAt(frame, *part) : Direction{};
+        if (part.has_value()) {
+            // The end of a part never lies behind its first Main Street, from where it leaves the
+            // old edge to its tip, as beside a fork that turns across the side or a Main Street
+            // that bends back: there it lies in the direction of the point furthest round.
+            Direction furthest = firstTip;
+            for (const GridPoint& point : first.Inner(SideOf::First)) {
+                const Direction way = DirectionFrom(mCentre, ToMetres(point));
+                const double turn = TurnCounterClockwise(furthest, way);
+                if (turn > 0.0 && turn < 1.0) {
+                    furthest = way;
+                }
+            }
+            if (TurnCounterClockwise(endDirection, furthest) < 1.0) {
+                endDirection = furthest;
+            }
+        }
+        // Where the edge would cross the border street, its points move out until it doesn't:
+        // first as far as each line between two of them needs, which grows with the reach without
+        // a jump, then by kPushM a round where it still crosses.
         std::vector<double> extraM(kept.size() + 2, 0.0);
         Path edge;
-        for (std::size_t round = 0; round < kPushRounds; ++round) {
+        const auto makeEdge = [&] {
             shape.mFirstLine = CutAt(firstOuter, mCentre, firstTipM + extraM.front());
             edge = {shape.mFirstLine.back()};
             for (std::size_t k = 0; k < kept.size(); ++k) {
                 const std::size_t i = kept[k];
                 const double share = frame.mShares[i];
-                const double moves =
-                    1.0 + ((Roll(LaterRoll::EdgePoint, side, i) - 0.5) * 2.0 * kEdgeMoves);
-                edge.push_back(EdgePoint(frame.mDirections[i], reachM * ShapeOf(share) * moves,
-                                         share, stopsFirst, stopsSecond, extraM[k + 1]));
+                edge.push_back(EdgePoint(frame.mDirections[i],
+                                         reachM * ShapeOf(share) * MovesOf(side, i), share,
+                                         stopsFirst, stopsSecond, extraM[k + 1]));
             }
             if (part.has_value()) {
-                edge.push_back(EdgePoint(endDirection, reachM * ShapeOf(*part), *part, false, false,
-                                         extraM.back()));
+                edge.push_back(EdgePoint(endDirection,
+                                         reachM * ShapeOf(*part) * MovesAt(frame, side, *part),
+                                         *part, false, false, extraM.back()));
             } else {
                 shape.mSecondLine = CutAt(secondOuter, mCentre, secondTipM + extraM.back());
                 edge.push_back(shape.mSecondLine.back());
             }
+            Fade(edge, keeps);
+        };
+        makeEdge();
+        if (ClearOfBorder(edge, extraM)) {
+            makeEdge();
+        }
+        for (std::size_t round = 0; round < kPushRounds; ++round) {
             bool crosses = false;
             for (std::size_t k = 0; k + 1 < edge.size(); ++k) {
                 if (CrossesBorder(edge[k], edge[k + 1]) ||
@@ -301,6 +349,7 @@ public:
             if (!crosses) {
                 break;
             }
+            makeEdge();
         }
         // The ring: out along the first Main Street, along the edge, back along the second, and
         // along the border street back to the start.
@@ -527,11 +576,20 @@ private:
             }
             // It goes on from an older street that ends beyond the border street.
             const Path& older = layout.mStreets[*olderIndex].mCentreLine;
+            const std::int64_t halfWidthGu = layout.mStreets[*olderIndex].mHalfWidthGu;
             if (older.back() == way.front()) {
-                mBentThrough.push_back({.mBefore = older[older.size() - 2], .mEnd = way.front()});
+                mBentThrough.push_back({.mBefore = older[older.size() - 2],
+                                        .mEnd = way.front(),
+                                        .mHalfWidthGu = halfWidthGu});
             } else if (older.front() == way.front()) {
-                mBentThrough.push_back({.mBefore = older[1], .mEnd = way.front()});
+                mBentThrough.push_back(
+                    {.mBefore = older[1], .mEnd = way.front(), .mHalfWidthGu = halfWidthGu});
+            } else {
+                continue;
             }
+            Straighten(mLines[i].mCrossing[0], mBentThrough.back(), layout.mStreets,
+                       layout.mStreets[*olderIndex]);
+            mLines[i].mCrossing[1] = mLines[i].mCrossing[0];
         }
         for (std::size_t i = 0; i < streets.size(); ++i) {
             const std::optional<std::size_t> forkOf = streets[i].mForkOf;
@@ -670,6 +728,10 @@ private:
                 frame.mDirections.push_back(DirectionAt(frame, share));
             }
             frame.mOldM = RayOutM(mCentre, middle, mMain->mOldEdge);
+            for (const Direction& anchor : frame.mAnchors) {
+                frame.mOldAcrossM += RayOutM(mCentre, anchor, mMain->mOldEdge);
+            }
+            frame.mOldAcrossM /= static_cast<double>(frame.mAnchors.size());
             mFrames.push_back(std::move(frame));
         }
         // The older streets that end at the old edge and aren't Main Streets now.
@@ -697,7 +759,11 @@ private:
                                   .mAt = at,
                                   .mFrom = end.mPoint,
                                   .mHalfWidthGu = layout.mStreets[end.mStreet].mHalfWidthGu});
-                mBentThrough.push_back({.mBefore = before, .mEnd = end.mPoint});
+                mBentThrough.push_back({.mBefore = before,
+                                        .mEnd = end.mPoint,
+                                        .mHalfWidthGu = layout.mStreets[end.mStreet].mHalfWidthGu});
+                Straighten(mLedOn.back().mAt, mBentThrough.back(), layout.mStreets,
+                           layout.mStreets[end.mStreet]);
                 continue;
             }
             const std::optional<std::pair<double, BorderAt>> hit =
@@ -728,6 +794,70 @@ private:
                           from.mNorth + ((to.mNorth - from.mNorth) * within));
     }
 
+    // How far point `point` of the edge of side `side` moves in or out, as a factor.
+    [[nodiscard]] double MovesOf(std::size_t side, std::size_t point) const noexcept {
+        return 1.0 + ((Roll(LaterRoll::EdgePoint, side, point) - 0.5) * 2.0 * kEdgeMoves);
+    }
+
+    // How far the tip on Main Street `street` moves in or out, as a factor.
+    [[nodiscard]] double TipMovesOf(std::size_t street) const noexcept {
+        return 1.0 + ((Roll(LaterRoll::Tip, street) - 0.5) * 2.0 * kEdgeMoves);
+    }
+
+    // How far the edge of side `side` moves in or out at `share` of it, as a factor: between the
+    // points of its edge, and its tips at 0 and 1, in a straight line. So the end of a part that
+    // gets to a point of the edge lies where that point lies.
+    [[nodiscard]] double MovesAt(const SideFrame& frame, std::size_t side,
+                                 double share) const noexcept {
+        double fromShare = 0.0;
+        double fromMoves = TipMovesOf(frame.mFirst);
+        for (std::size_t i = 0; i <= frame.mShares.size(); ++i) {
+            const bool last = i == frame.mShares.size();
+            const double toShare = last ? 1.0 : frame.mShares[i];
+            const double toMoves = last ? TipMovesOf(frame.mSecond) : MovesOf(side, i);
+            if (share <= toShare) {
+                const double within = (share - fromShare) / (toShare - fromShare);
+                return fromMoves + ((toMoves - fromMoves) * within);
+            }
+            fromShare = toShare;
+            fromMoves = toMoves;
+        }
+        return fromMoves;
+    }
+
+    // Moves each point of `edge` between its ends towards the straight line from the point
+    // before, as moved, to the one after, along its direction from the Centre: by 1 less what it
+    // `keeps` of its own place, from 0 to 1.
+    void Fade(Path& edge, const std::vector<double>& keeps) const {
+        for (std::size_t k = 0; k < keeps.size(); ++k) {
+            if (keeps[k] >= 1.0) {
+                continue;
+            }
+            const PointM own = ToMetres(edge[k + 1]);
+            const PointM before = ToMetres(edge[k]);
+            const PointM after = ToMetres(edge[k + 2]);
+            const double alongEastM = after.mEastM - before.mEastM;
+            const double alongNorthM = after.mNorthM - before.mNorthM;
+            const double outEastM = own.mEastM - mCentre.mEastM;
+            const double outNorthM = own.mNorthM - mCentre.mNorthM;
+            // Where the line from the Centre through the point crosses the line between its
+            // neighbours, as a share of the way out to the point.
+            const double across = (outEastM * alongNorthM) - (outNorthM * alongEastM);
+            if (across == 0.0) {
+                continue;
+            }
+            const double at = (((before.mEastM - mCentre.mEastM) * alongNorthM) -
+                               ((before.mNorthM - mCentre.mNorthM) * alongEastM)) /
+                              across;
+            if (!(at > 0.0)) {
+                continue;
+            }
+            const double share = at + ((1.0 - at) * keeps[k]);
+            edge[k + 1] = ToGrid(
+                PointM{mCentre.mEastM + (outEastM * share), mCentre.mNorthM + (outNorthM * share)});
+        }
+    }
+
     // How far out the edge lies at `share` of a side, as a share of the reach.
     static double ShapeOf(double share) noexcept {
         const double fromMiddle = (2.0 * share) - 1.0;
@@ -748,6 +878,53 @@ private:
         double reachM = distanceM > borderM ? borderM + ((distanceM - borderM) * taper) : distanceM;
         reachM = std::max(reachM, borderM + kOutsideBorderM) + extraM;
         return ToGrid(Moved(mCentre, direction, reachM));
+    }
+
+    // Sets how much further out each point of `edge` lies, in `extraM`, so that each line between
+    // two of them passes kOutsideBorderM outside every point of the border street between their
+    // directions from the Centre: both its ends move out by the same distance, the least that
+    // does it, which grows with the reach without a jump. Whether any point moves.
+    bool ClearOfBorder(const Path& edge, std::vector<double>& extraM) const {
+        bool moves = false;
+        for (std::size_t k = 0; k + 1 < edge.size(); ++k) {
+            const PointM from = ToMetres(edge[k]);
+            const PointM to = ToMetres(edge[k + 1]);
+            const double fromM = DistanceBetweenM(mCentre, from);
+            const double toM = DistanceBetweenM(mCentre, to);
+            const Direction fromWay = DirectionFrom(mCentre, from);
+            const Direction toWay = DirectionFrom(mCentre, to);
+            const double wedge = Cross(fromWay, toWay);
+            if (!(fromM > 0.0) || !(toM > 0.0) || !(wedge > 0.0)) {
+                continue;
+            }
+            double outM = 0.0;
+            for (const GridPoint& point : mBorder) {
+                const PointM at = ToMetres(point);
+                const Direction way = DirectionFrom(mCentre, at);
+                // One over how far out the line lies in the direction of the point is the sum of
+                // one over how far out each end lies, each with this weight.
+                const double fromWeight = Cross(way, toWay) / wedge;
+                const double toWeight = Cross(fromWay, way) / wedge;
+                if (!(fromWeight > 0.0) || !(toWeight > 0.0)) {
+                    continue;
+                }
+                const double neededM = DistanceBetweenM(mCentre, at) + kOutsideBorderM;
+                // With both ends d further out: d² + d b + c = 0 where the line gets there.
+                const double c =
+                    (fromM * toM) - (neededM * ((fromWeight * toM) + (toWeight * fromM)));
+                if (!(c < 0.0)) {
+                    continue;
+                }
+                const double b = fromM + toM - (neededM * (fromWeight + toWeight));
+                outM = std::max(outM, (std::sqrt((b * b) - (4.0 * c)) - b) / 2.0);
+            }
+            if (outM > 0.0) {
+                moves = true;
+                extraM[k] = std::max(extraM[k], outM);
+                extraM[k + 1] = std::max(extraM[k + 1], outM);
+            }
+        }
+        return moves;
     }
 
     // Whether the segment from `from` to `to` meets the border street.
@@ -783,13 +960,119 @@ private:
     // `line`.
     [[nodiscard]] double TipM(std::size_t street, double reachM, bool stops,
                               const Path& line) const {
-        const double moves = 1.0 + ((Roll(LaterRoll::Tip, street) - 0.5) * 2.0 * kEdgeMoves);
-        double tipM = reachM * (1.0 + kTipsFurther) * moves;
+        double tipM = reachM * (1.0 + kTipsFurther) * TipMovesOf(street);
         const double startM = DistanceBetweenM(ToMetres(line.front()), mCentre);
         if (stops && tipM > startM) {
             tipM = startM + ((tipM - startM) * kStopShare);
         }
         return std::max(tipM, startM + kOutsideBorderM);
+    }
+
+    // Whether `point` lies behind the end of the older street `older`, against the way it runs
+    // out, and less than half its width from that end: on the street's land there.
+    [[nodiscard]] static bool NearBehind(const GridPoint& point, const LastSegment& older) {
+        const PointM at = ToMetres(point);
+        const PointM end = ToMetres(older.mEnd);
+        const Direction out = DirectionFrom(ToMetres(older.mBefore), end);
+        const double aheadM =
+            ((at.mEastM - end.mEastM) * out.mEast) + ((at.mNorthM - end.mNorthM) * out.mNorth);
+        return aheadM <= 0.0 && DistanceBetweenM(at, end) < GuToMetres(older.mHalfWidthGu);
+    }
+
+    // Where `at`, the place where the border street bends through the end of the older street
+    // `older`, lies on an edge with a corner behind that end, less than half its width from it
+    // (NearBehind): a point takes that corner's place, so that the border street runs straight
+    // through the end. It lies on the edge after the corner, on the line from the corner before it
+    // through the end, or on the edge before, on the line from the corner after it through the
+    // end, whichever lies nearer the end of those whose segments from the end and on to the next
+    // corner meet no older street of `streets` but `olderStreet` at the end. So no corner of the
+    // land of the streets there, as between the border street and a street that goes on from the
+    // end, reaches over the old edge. Then `at` moves to the corner, keeping its point.
+    void Straighten(BorderAt& at, const LastSegment& older, std::span<const Street> streets,
+                    const Street& olderStreet) {
+        const std::size_t count = mBorder.size();
+        std::optional<std::size_t> corner;
+        for (const std::size_t vertex : {at.mEdge, (at.mEdge + 1) % count}) {
+            if (NearBehind(mBorder[vertex], older) &&
+                (!corner.has_value() ||
+                 DistanceBetweenM(ToMetres(mBorder[vertex]), ToMetres(older.mEnd)) <
+                     DistanceBetweenM(ToMetres(mBorder[*corner]), ToMetres(older.mEnd)))) {
+                corner = vertex;
+            }
+        }
+        if (!corner.has_value()) {
+            return;
+        }
+        const PointM end = ToMetres(older.mEnd);
+        const PointM cornerAt = ToMetres(mBorder[*corner]);
+        const std::size_t previous = (*corner + count - 1) % count;
+        const std::size_t next = (*corner + 1) % count;
+        // The share of the edge from the corner to corner `to` where the line from corner `from`
+        // through the end meets it, beyond the end.
+        const auto meets = [&](std::size_t from, std::size_t to) -> std::optional<double> {
+            const PointM start = ToMetres(mBorder[from]);
+            const PointM stop = ToMetres(mBorder[to]);
+            const double wayEast = end.mEastM - start.mEastM;
+            const double wayNorth = end.mNorthM - start.mNorthM;
+            const double edgeEast = stop.mEastM - cornerAt.mEastM;
+            const double edgeNorth = stop.mNorthM - cornerAt.mNorthM;
+            const double across = (wayEast * edgeNorth) - (wayNorth * edgeEast);
+            if (across == 0.0) {
+                return std::nullopt;
+            }
+            const double offEast = cornerAt.mEastM - end.mEastM;
+            const double offNorth = cornerAt.mNorthM - end.mNorthM;
+            const double beyond = ((offEast * edgeNorth) - (offNorth * edgeEast)) / across;
+            const double share = ((offEast * wayNorth) - (offNorth * wayEast)) / across;
+            if (beyond <= 0.0 || share < 0.0 || share >= 1.0) {
+                return std::nullopt;
+            }
+            return share;
+        };
+        // Whether the segments from the end to `point` and on to `onTo` meet no older street but
+        // `olderStreet` at the end.
+        const auto clear = [&](const GridPoint& point, const GridPoint& onTo) {
+            const Path& line = olderStreet.mCentreLine;
+            for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+                const SegmentIntersection meet =
+                    IntersectSegments(older.mEnd, point, line[i], line[i + 1]);
+                if (meet.mContact != SegmentContact::None &&
+                    (meet.mContact != SegmentContact::Touching || meet.mPoint != older.mEnd)) {
+                    return false;
+                }
+            }
+            return point != older.mEnd &&
+                   !SegmentMeetsStreets(older.mEnd, point, streets, &olderStreet) &&
+                   !SegmentMeetsStreets(point, onTo, streets, nullptr);
+        };
+        std::optional<StraightCorner> best;
+        double bestM = 0.0;
+        for (const bool after : {true, false}) {
+            const std::size_t onTo = after ? next : previous;
+            const std::optional<double> share = meets(after ? previous : next, onTo);
+            if (!share.has_value()) {
+                continue;
+            }
+            const PointM stop = ToMetres(mBorder[onTo]);
+            const PointM point{
+                .mEastM = cornerAt.mEastM + (*share * (stop.mEastM - cornerAt.mEastM)),
+                .mNorthM = cornerAt.mNorthM + (*share * (stop.mNorthM - cornerAt.mNorthM))};
+            const GridPoint grid = ToGrid(point);
+            const double distanceM = DistanceBetweenM(point, end);
+            if (clear(grid, mBorder[onTo]) && (!best.has_value() || distanceM < bestM)) {
+                const double place = static_cast<double>(*corner) + (after ? *share : -*share);
+                best = StraightCorner{.mCorner = *corner,
+                                      .mPoint = grid,
+                                      .mPlace =
+                                          place < 0.0 ? place + static_cast<double>(count) : place};
+                bestM = distanceM;
+            }
+        }
+        if (best.has_value()) {
+            mStraight.push_back(*best);
+            at.mEdge = *corner;
+            at.mAlong = 0.0;
+        }
     }
 
     // Adds the border street from `from` back to `to` against the ring, `from` lying
@@ -823,8 +1106,18 @@ private:
                 return mBorder[i] != segment.mEnd &&
                        PointNearerSegment(mBorder[i], segment.mBefore, segment.mEnd, kRoundingGu);
             });
-            if (place > 0.0 && place < end && !onOlder) {
+            // A corner where the border street runs straight through the end of an older street
+            // instead (Straighten) gives way to its point.
+            const bool straight =
+                std::ranges::find(mStraight, i, &StraightCorner::mCorner) != mStraight.end();
+            if (place > 0.0 && place < end && !onOlder && !straight) {
                 between.emplace_back(place, mBorder[i]);
+            }
+        }
+        for (const StraightCorner& straight : mStraight) {
+            const double place = past(straight.mPlace);
+            if (place > 0.0 && place < end) {
+                between.emplace_back(place, straight.mPoint);
             }
         }
         std::vector<const LedOn*> older;
@@ -878,6 +1171,8 @@ private:
     // The last segments of the older streets that end beyond the border street, through whose
     // ends it bends.
     std::vector<LastSegment> mBentThrough;
+    // The corners of the border street that points take the place of (Straighten).
+    std::vector<StraightCorner> mStraight;
     bool mValid = false;
 };
 
@@ -896,10 +1191,27 @@ std::optional<double> SolveReach(const OutlineSketch& sketch, const std::vector<
     return high;
 }
 
+// Whether some size of `sides` gives `squareM`, to within kLandWithin.
+bool GivesLand(const OutlineSketch& sketch, const std::vector<std::size_t>& sides, double squareM) {
+    const std::optional<double> reach = SolveReach(sketch, sides, squareM);
+    return reach.has_value() &&
+           std::abs((sketch.SquareMAt(sides, *reach, std::nullopt) / squareM) - 1.0) <= kLandWithin;
+}
+
+// Whether `piece` holds some of the land of a side in `lands`. Yes when Clipper2 fails, so that no
+// land is left out unseen.
+bool HoldsLandOf(const Rings& piece, const std::vector<SideLand>& lands) {
+    return std::ranges::any_of(lands, [&](const SideLand& land) {
+        const std::array<Ring, 1> ring = {land.mLand.mRing};
+        const std::optional<Rings> common = Boolean(BooleanOperation::Intersection, piece, ring);
+        return !common.has_value() || !common->empty();
+    });
+}
+
 double DepthOf(const OutlineSketch& sketch, const std::vector<std::size_t>& sides, double reachM) {
     double depthM = 0.0;
     for (const std::size_t side : sides) {
-        depthM += reachM - sketch.Frame(side).mOldM;
+        depthM += reachM - sketch.Frame(side).mOldAcrossM;
     }
     return depthM / static_cast<double>(sides.size());
 }
@@ -992,36 +1304,60 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
                                 2.0;
             return (kFirstSideDirection * turn) + (frame.mOldM / oldRadiusM);
         };
-        std::optional<std::size_t> first;
-        for (std::size_t side = 0; side < count; ++side) {
-            if (sketch.Frame(side).mForkLand) {
-                continue;
+        // The sides next to each other from `first` on, in the order they were taken, and their
+        // reach, if some size of them gives the land.
+        const auto grow = [&](std::size_t first) {
+            std::vector<std::size_t> grown = {first};
+            std::vector<std::size_t> taken = grown;
+            std::optional<double> grownReach = SolveReach(sketch, grown, askedM);
+            while (grown.size() < count &&
+                   (!grownReach.has_value() ||
+                    DepthOf(sketch, grown, *grownReach) > request.mValues.mLargestDepthM)) {
+                const std::size_t before = (grown.front() + count - 1) % count;
+                const std::size_t after = (grown.back() + 1) % count;
+                const bool hasBefore = std::ranges::find(grown, before) != grown.end();
+                const bool hasAfter = std::ranges::find(grown, after) != grown.end();
+                if (hasBefore && hasAfter) {
+                    break;
+                }
+                const bool takeBefore = hasAfter || (!hasBefore && offOf(before) < offOf(after));
+                if (takeBefore) {
+                    grown.insert(grown.begin(), before);
+                    taken.push_back(before);
+                } else {
+                    grown.push_back(after);
+                    taken.push_back(after);
+                }
+                grownReach = SolveReach(sketch, grown, askedM);
             }
-            if (!first.has_value() || offOf(side) < offOf(*first)) {
-                first = side;
+            return std::pair{taken, grownReach};
+        };
+        // The candidates for the first side, best first; the land between a Main Street and its
+        // fork is none.
+        std::vector<std::size_t> firsts;
+        for (std::size_t side = 0; side < count; ++side) {
+            if (!sketch.Frame(side).mForkLand) {
+                firsts.push_back(side);
             }
         }
-        sides = {first.value_or(0)};
-        std::vector<std::size_t> taken = sides;
-        std::optional<double> sidesReach = SolveReach(sketch, sides, askedM);
-        while (sides.size() < count &&
-               (!sidesReach.has_value() ||
-                DepthOf(sketch, sides, *sidesReach) > request.mValues.mLargestDepthM)) {
-            const std::size_t before = (sides.front() + count - 1) % count;
-            const std::size_t after = (sides.back() + 1) % count;
-            const bool hasBefore = std::ranges::find(sides, before) != sides.end();
-            const bool hasAfter = std::ranges::find(sides, after) != sides.end();
-            if (hasBefore && hasAfter) {
-                break;
+        if (firsts.empty()) {
+            firsts.push_back(0);
+        }
+        std::ranges::stable_sort(firsts,
+                                 [&](std::size_t a, std::size_t b) { return offOf(a) < offOf(b); });
+        // Where the sides grown from the best one are too thin, those from the next one that
+        // aren't are taken instead.
+        auto [taken, sidesReach] = grow(firsts.front());
+        for (std::size_t k = 1; k < firsts.size() && taken.size() > 1 && sidesReach.has_value() &&
+                                DepthOf(sketch, taken, *sidesReach) < kWholeSideDepth * leastDepthM;
+             ++k) {
+            auto [nextTaken, nextReach] = grow(firsts[k]);
+            if (nextReach.has_value() &&
+                (nextTaken.size() == 1 ||
+                 DepthOf(sketch, nextTaken, *nextReach) >= kWholeSideDepth * leastDepthM)) {
+                taken = std::move(nextTaken);
+                sidesReach = nextReach;
             }
-            if (hasAfter || (!hasBefore && offOf(before) < offOf(after))) {
-                sides.insert(sides.begin(), before);
-                taken.push_back(before);
-            } else {
-                sides.push_back(after);
-                taken.push_back(after);
-            }
-            sidesReach = SolveReach(sketch, sides, askedM);
         }
         if (!sidesReach.has_value()) {
             return Mistake("No size of the later Phase gives the land it asks for.");
@@ -1030,7 +1366,9 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
         sides = taken;
         if (sides.size() == 1) {
             const double partReachM =
-                sketch.Frame(sides.front()).mOldM + (kPartDepth * leastDepthM);
+                sketch.Frame(sides.front()).mOldAcrossM + (kPartDepth * leastDepthM);
+            // A part, too, where no size of the whole side gives the land, as one whose edge has
+            // to go round an older Phase in front of it.
             if (sketch.SquareMAt(sides, partReachM, std::nullopt) > askedM * kPartOver) {
                 double low = 0.0;
                 double high = 1.0;
@@ -1040,15 +1378,50 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
                 }
                 // Where even the least part is larger than asked, as beside a Main Street that
                 // bends away from the side, the whole side is less deep instead. Where that would
-                // be too thin, the part stays, and no size gives the land.
-                if (std::abs((sketch.SquareMAt(sides, partReachM, high) / askedM) - 1.0) <=
-                        kLandWithin ||
-                    DepthOf(sketch, sides, *reach) < kWholeSideDepth * leastDepthM) {
+                // be too thin, or gives no land asked for, the least part is less deep, as deep as
+                // gives the land, but at least as deep as a whole side; else the part stays, and
+                // no size gives the land.
+                const bool partGives =
+                    std::abs((sketch.SquareMAt(sides, partReachM, high) / askedM) - 1.0) <=
+                    kLandWithin;
+                const bool wholeGives =
+                    GivesLand(sketch, sides, askedM) &&
+                    DepthOf(sketch, sides, *reach) >= kWholeSideDepth * leastDepthM;
+                if (partGives || !wholeGives) {
                     part = high;
                     reach = partReachM;
                 }
+                if (!partGives && !wholeGives) {
+                    double nearM =
+                        sketch.Frame(sides.front()).mOldAcrossM + (kWholeSideDepth * leastDepthM);
+                    double farM = partReachM;
+                    if (sketch.SquareMAt(sides, nearM, 0.0) < askedM) {
+                        for (int step = 0; step < kSearchSteps; ++step) {
+                            const double middle = (nearM + farM) / 2.0;
+                            (sketch.SquareMAt(sides, middle, 0.0) < askedM ? nearM : farM) = middle;
+                        }
+                        low = 0.0;
+                        high = 1.0;
+                        for (int step = 0; step < kSearchSteps; ++step) {
+                            const double middle = (low + high) / 2.0;
+                            (sketch.SquareMAt(sides, farM, middle) < askedM ? low : high) = middle;
+                        }
+                        part = high;
+                        reach = farM;
+                    }
+                }
             }
         }
+    }
+    // A Phase of whole sides that isn't a full ring, one side or several, is at least
+    // kWholeSideDepth times the least depth deep, or no size gives the land.
+    if (const double depthM = DepthOf(sketch, sides, *reach);
+        sides.size() < count && !part.has_value() && depthM < kWholeSideDepth * leastDepthM) {
+        return Mistake(std::format("No size of the later Phase gives the land it asks for: {} "
+                                   "only {:.0f} m deep.",
+                                   sides.size() == 1 ? std::string("a whole side")
+                                                     : std::format("{} whole sides", sides.size()),
+                                   depthM));
     }
     outline.mSides = sides;
     outline.mIsFullRing = sides.size() == count;
@@ -1084,8 +1457,23 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
     if (joined.has_value()) {
         const std::optional<std::vector<Rings>> pieces =
             BooleanAreas(BooleanOperation::Difference, *joined, old);
-        if (pieces.has_value()) {
-            outline.mOutline = *pieces;
+        if (pieces.has_value() && !pieces->empty()) {
+            // The old place cuts pieces off from the rest, as between the old edge and an older
+            // road that runs out of it and back in, or beside a line back to the Centre that
+            // passes a notch of the old edge. They hold no land of a side and are left out: what
+            // is kept is the largest piece, the first of those as large, and any other that does
+            // hold some, which would be a mistake of the sketch.
+            const auto largest =
+                std::ranges::max_element(*pieces, [](const Rings& a, const Rings& b) {
+                    return TwiceSignedArea(std::span<const Ring>(a)) <
+                           TwiceSignedArea(std::span<const Ring>(b));
+                });
+            outline.mOutline = {*largest};
+            for (auto piece = pieces->begin(); piece != pieces->end(); ++piece) {
+                if (piece != largest && HoldsLandOf(*piece, outline.mLands)) {
+                    outline.mOutline.push_back(*piece);
+                }
+            }
         }
     }
 

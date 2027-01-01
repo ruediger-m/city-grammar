@@ -18,6 +18,13 @@
 
 namespace CityGrammar::Detail {
 
+/// The fewest Main Buildings that a Settlement, and each Phase after the first, asks for, as
+/// ResolvePhases checks them.
+inline constexpr std::int64_t kFewestMainBuildings = 20;
+/// The most Main Buildings that all Phases of a Settlement together ask for, as ResolvePhases
+/// checks them.
+inline constexpr std::int64_t kMostMainBuildings = 10'000;
+
 /// The name of the Pre-industrial Era, as the Rule Files spell it.
 inline constexpr std::string_view kPreIndustrial = "Pre-industrial";
 
@@ -68,6 +75,21 @@ struct ResolvedPhase {
 /// case of their `technique` can give `grids_between_main_streets` or `cut_in_two`, as a word or as
 /// a result of a Choice that it names.
 [[nodiscard]] bool StartsAsLaterPhase(const DistrictKind& kind);
+
+/// The fewest and the most Main Buildings of a Phase, both included.
+struct MainBuildingsRange {
+    std::int64_t mFewest = 0;
+    std::int64_t mMost = 0;
+
+    friend bool operator==(const MainBuildingsRange&, const MainBuildingsRange&) = default;
+};
+
+/// The Main Buildings that a first Phase of `kind` may ask for, as ResolvePhases checks them: 20 to
+/// 10,000 for one without `grown_lanes` or `parallel_streets` streets (FirstPhaseTechnique), which
+/// later Phases can build too; 80 to 200 for an old town centre, one with a `market_square`; 20 to
+/// 45 for a village whose `streets.centre` can never be `crossing`; and 20 to 350 for any other
+/// village.
+[[nodiscard]] MainBuildingsRange FirstPhaseMainBuildings(const DistrictKind& kind);
 
 /// One entry for each Phase of `settings`, in their order, with `ruleFiles` the Rule Files read.
 ///

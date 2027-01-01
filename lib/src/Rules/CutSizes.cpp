@@ -21,7 +21,7 @@ bool Fits(double sizeM, double roomM, double toleranceM) noexcept {
 } // namespace
 
 CutSizes CutSizesOf(std::span<const CutPart> parts, double lengthM, double widthM,
-                    double toleranceM, std::size_t mostParts, SizeRef size) noexcept {
+                    double toleranceM, std::size_t mostParts, SizeRef size) {
     // A size, or none when it gives no value or is below 0 by more than the tolerance.
     const auto sizeOf = [&](const SizeRequest& request) -> std::optional<double> {
         const std::optional<double> value = size(request);
