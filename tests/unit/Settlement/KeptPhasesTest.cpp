@@ -240,6 +240,9 @@ void ExpectSameAsFromScratch(const Made& edited, const SettlementSettings& setti
         EXPECT_EQ(edited.mSettlement.error().mCode, scratch.mSettlement.error().mCode);
         EXPECT_EQ(edited.mSettlement.error().mMessage, scratch.mSettlement.error().mMessage);
         EXPECT_EQ(edited.mSettlement.error().mKeyPath, scratch.mSettlement.error().mKeyPath);
+        EXPECT_EQ(edited.mSettlement.error().mLine, scratch.mSettlement.error().mLine);
+        EXPECT_EQ(edited.mSettlement.error().mColumn, scratch.mSettlement.error().mColumn);
+        EXPECT_EQ(edited.mSettlement.error().mRuleFile, scratch.mSettlement.error().mRuleFile);
         return;
     }
     ExpectSame(*edited.mSettlement, *scratch.mSettlement);
@@ -459,6 +462,30 @@ TEST(KeptPhases, AnEditOfTheFirstPhaseMakesTheLaterOneAgainToo) {
         EXPECT_NE(SettlementAccess::OriginOf(*last.mSettlement).mPhaseEnds,
                   SettlementAccess::OriginOf(*made.mSettlement).mPhaseEnds);
     }
+}
+
+// A Rule File that isn't complete (#374) is refused before any Phase is taken over, with the same
+// mistake as from scratch, so the log doesn't say how many Phases were kept.
+TEST(KeptPhases, ARuleFileThatIsNotCompleteIsRefusedBeforeAnyPhaseIsKept) {
+    ThreadPool pool(8);
+    const Texts texts = ShippedTexts();
+    const Town& town = Towns().back();
+    const SettlementSettings settings = SettingsOf(town);
+    const Made last = MakeWith(settings, texts, nullptr, pool);
+    ASSERT_TRUE(last.mSettlement.has_value());
+    // The later Phases lack the count that Growth needs; the first one stays as it was.
+    const std::size_t place = PlaceOf(town.mSecond.mEra);
+    Texts lacking = texts;
+    const std::size_t at = lacking[place].find("main_buildings_per_100_m = 4.3");
+    ASSERT_NE(at, std::string::npos);
+    lacking[place].insert(at, "# ");
+    const Made made = MakeWith(settings, lacking, &*last.mSettlement, pool);
+    ASSERT_FALSE(made.mSettlement.has_value());
+    EXPECT_EQ(made.mSettlement.error().mCode, ErrorCode::RuleFileInvalid);
+    EXPECT_EQ(made.mSettlement.error().mRuleFile, place);
+    EXPECT_TRUE(made.mHeard.empty());
+    EXPECT_EQ(KeptOf(made), std::nullopt);
+    ASSERT_NO_FATAL_FAILURE(ExpectSameAsFromScratch(made, settings, lacking, pool));
 }
 
 TEST(KeptPhases, RuleFilesInAnotherOrderKeepEveryPhaseAndAnswerWithTheirNewPlaces) {
