@@ -274,7 +274,8 @@ std::optional<StationPlace> PlaceAndCheck(const RiverAndRailway& lines, const St
     return *place;
 }
 
-// The station of `lines` and `input`, which has to find a place.
+// The station of `lines` and `input`, which has to find a place. A test that goes on to read it
+// calls this inside ASSERT_NO_FATAL_FAILURE.
 StationPlace Placed(const RiverAndRailway& lines, const StationInput& input) {
     const Result<std::optional<StationPlace>> place = PlaceStation(lines, input);
     EXPECT_TRUE(place.has_value() && place->has_value());
@@ -304,7 +305,8 @@ TEST(StationPlace, StandsWhereTheEdgeOfTheRailwaysLandComesNearestTheCentre) {
     for (const StationSquare square : {StationSquare::Small, StationSquare::Large}) {
         StationInput input = StraightInput();
         input.mSquare = square;
-        const StationPlace place = Placed(lines, input);
+        StationPlace place;
+        ASSERT_NO_FATAL_FAILURE(place = Placed(lines, input));
         const bool large = square == StationSquare::Large;
         const double halfM = large ? 45.0 : 27.0;
         const double frontM = 184.0 - (large ? 58.0 : 52.0);
@@ -329,7 +331,8 @@ TEST(StationPlace, WithoutAPassageChanceDecidesWhereTheStreetTurns) {
     const RiverAndRailway lines = StraightRailway();
     std::array<std::size_t, 2> turns{};
     for (std::uint64_t seed = 0; seed < 20; ++seed) {
-        const StationPlace place = Placed(lines, StraightInput(seed));
+        StationPlace place;
+        ASSERT_NO_FATAL_FAILURE(place = Placed(lines, StraightInput(seed)));
         const double roll = CityGrammar::Detail::RollOfLine(
             seed, LineKind::Railway, CityGrammar::Detail::LineRoll::StationTurn);
         EXPECT_EQ(place.mStreetTurnsAlong, roll < 0.5) << seed;
@@ -346,14 +349,16 @@ TEST(StationPlace, APassageNearbyCountsFurtherAwayAndTheStreetTurnsAwayFromIt) {
     // west, are as good. The one further along the railway, which runs to the west, counts.
     StationInput input = StraightInput();
     input.mPassages = {At(0.0, 200.0)};
-    const StationPlace place = Placed(lines, input);
+    StationPlace place;
+    ASSERT_NO_FATAL_FAILURE(place = Placed(lines, input));
     EXPECT_EQ(place.mMiddle, At(-160.0, 184.0));
     EXPECT_TRUE(place.mStreetTurnsAlong);
     EXPECT_EQ(place.mStreet[2], At(-160.0 - 39.0, 172.0));
     // A Passage to the west of the place, nearer than the first but not less than 150 m from it:
     // the street turns east, against the railway.
     input.mPassages = {At(0.0, 200.0), At(-310.0, 200.0)};
-    const StationPlace east = Placed(lines, input);
+    StationPlace east;
+    ASSERT_NO_FATAL_FAILURE(east = Placed(lines, input));
     EXPECT_EQ(east.mMiddle, At(-160.0, 184.0));
     EXPECT_FALSE(east.mStreetTurnsAlong);
     EXPECT_EQ(east.mStreet[2], At(-160.0 + 39.0, 172.0));
@@ -381,7 +386,8 @@ TEST(StationPlace, APlaceWhoseSquareWouldTouchTheLandToKeepOutOfDoesntCount) {
     input.mKeepOut = {Rectangle(-50.0, 150.0, 50.0, 160.0)};
     // A Passage far in the east, so that the street turns west, away from the land.
     input.mPassages = {At(3000.0, 200.0)};
-    const StationPlace place = Placed(lines, input);
+    StationPlace place;
+    ASSERT_NO_FATAL_FAILURE(place = Placed(lines, input));
     EXPECT_EQ(place.mMiddle, At(-80.0, 184.0));
     EXPECT_TRUE(place.mStreetTurnsAlong);
     // A square that only meets the land counts as touching it.
@@ -423,11 +429,13 @@ TEST(StationPlace, APassageFurtherAwayThan150mChangesNothingButTheSideTheStreetT
     const RiverAndRailway lines = StraightRailway();
     for (std::uint64_t seed = 0; seed < 4; ++seed) {
         SCOPED_TRACE(seed);
-        const StationPlace by = Placed(lines, StraightInput(seed));
+        StationPlace by;
+        ASSERT_NO_FATAL_FAILURE(by = Placed(lines, StraightInput(seed)));
         // The Passage lies 200 m from the place on the side the street turns to without it.
         StationInput input = StraightInput(seed);
         input.mPassages = {At(by.mStreetTurnsAlong ? -200.0 : 200.0, 200.0)};
-        const StationPlace place = Placed(lines, input);
+        StationPlace place;
+        ASSERT_NO_FATAL_FAILURE(place = Placed(lines, input));
         EXPECT_EQ(place.mMiddle, by.mMiddle);
         EXPECT_EQ(place.mSquare, by.mSquare);
         EXPECT_EQ(place.mBuilding, by.mBuilding);
@@ -451,7 +459,8 @@ TEST(StationPlace, WhereTheRailwayBendsTheSquareFollowsItsLandAndTheBuildingMove
     for (const StationSquare square : {StationSquare::Small, StationSquare::Large}) {
         StationInput input = StraightInput();
         input.mSquare = square;
-        const StationPlace place = Placed(lines, input);
+        StationPlace place;
+        ASSERT_NO_FATAL_FAILURE(place = Placed(lines, input));
         const double backM =
             std::min(AwayM(place, place.mBuilding[0]), AwayM(place, place.mBuilding[1]));
         EXPECT_GT(backM, CityGrammar::Detail::kStationBuildingBackM + 1.0);
