@@ -15,6 +15,7 @@
 #include "Placement/Amenities.hpp"
 #include "Placement/AmenityLots.hpp"
 #include "Placement/AmenityValues.hpp"
+#include "Placement/LotAmenities.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 
@@ -58,10 +59,6 @@ double Roll(std::uint64_t seed, const PhaseBlock& block, AmenityKind kind, std::
                              static_cast<std::uint32_t>(roll)));
 }
 
-double SquareMetresOf(std::span<const Ring> area) {
-    return TwiceAreaToSquareMetres(TwiceSignedArea(area));
-}
-
 // Whether `line` is one that AddPhaseAmenities lays out.
 bool IsLaidOut(const AmenityDefinition& line) {
     const AmenityWhere where = line.mWhere.mValue;
@@ -73,8 +70,7 @@ bool IsLaidOut(const AmenityDefinition& line) {
         return false;
     }
     // Those of the village edge, which take Lots.
-    if (line.mKind == AmenityKind::Playground || line.mKind == AmenityKind::RainBasin ||
-        (line.mKind == AmenityKind::Kindergarten && line.mLengthM.empty())) {
+    if (TakesLots(line)) {
         return false;
     }
     return std::ranges::find(kOrder, line.mKind) != kOrder.end();
@@ -287,7 +283,7 @@ public:
             for (std::size_t i = 0; i < layout.mDistricts.size(); ++i) {
                 const std::optional<std::size_t>& kind = mKindOfDistrict[i];
                 if (kind.has_value()) {
-                    mLandSquareM[*kind] += SquareMetresOf(layout.mDistricts[i].mOutline);
+                    mLandSquareM[*kind] += SignedSquareMetres(layout.mDistricts[i].mOutline);
                 }
             }
         }
@@ -384,7 +380,7 @@ private:
         if (!site.has_value()) {
             const Rings& area = mLayout.mBlocks[block].mArea;
             const StreetSides sides = SidesOf(area, mReaches);
-            site = Site{.mAreaSquareM = SquareMetresOf(area),
+            site = Site{.mAreaSquareM = SignedSquareMetres(area),
                         .mCentroid = Centroid(area).value_or(GridPoint{}),
                         .mMainSideM = sides.mMainSideM,
                         .mOuterSideM = sides.mOuterSideM};
@@ -622,7 +618,7 @@ private:
             wantsSquare = true;
             const Block& theBlock = mLayout.mBlocks[i];
             if (theBlock.mAmenity != AmenityKind::Square ||
-                SquareMetresOf(theBlock.mArea) <= kChurchSquareLeastSquareM) {
+                SignedSquareMetres(theBlock.mArea) <= kChurchSquareLeastSquareM) {
                 continue;
             }
             const bool taken = std::ranges::any_of(
@@ -785,7 +781,7 @@ private:
             if (!cut->has_value()) {
                 continue;
             }
-            const double pieceSquareM = SquareMetresOf((*cut)->mPiece);
+            const double pieceSquareM = SignedSquareMetres((*cut)->mPiece);
             if (!HasRoom(block, pieceSquareM)) {
                 continue;
             }

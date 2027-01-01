@@ -46,16 +46,6 @@ namespace {
 constexpr std::array kLotOrder = {AmenityKind::RainBasin, AmenityKind::Kindergarten,
                                   AmenityKind::Playground};
 
-// Whether `line` is one of the village edge, which takes Lots.
-bool TakesLots(const AmenityDefinition& line) {
-    return line.mKind == AmenityKind::RainBasin || line.mKind == AmenityKind::Playground ||
-           (line.mKind == AmenityKind::Kindergarten && line.mLengthM.empty());
-}
-
-double SquareMetresOf(std::span<const Ring> area) {
-    return TwiceAreaToSquareMetres(TwiceSignedArea(area));
-}
-
 GridPoint CentroidOf(const Rings& area) {
     const GridPoint fallback =
         area.empty() || area.front().empty() ? GridPoint{} : area.front().front();
@@ -182,20 +172,20 @@ private:
         mUsedSquareM.assign(mFile->mDistrictKinds.size(), 0.0);
         for (std::size_t i = 0; i < mLayout.mDistricts.size(); ++i) {
             if (const std::optional<std::size_t>& kind = mKindOfDistrict[i]; kind.has_value()) {
-                mLandSquareM[*kind] += SquareMetresOf(mLayout.mDistricts[i].mOutline);
+                mLandSquareM[*kind] += SignedSquareMetres(mLayout.mDistricts[i].mOutline);
             }
         }
         for (std::size_t i = 0; i < mLayout.mBlocks.size(); ++i) {
             const std::optional<std::size_t> kind = KindOfBlock(static_cast<std::uint32_t>(i));
             if (kind.has_value() && mLayout.mBlocks[i].mAmenity.has_value()) {
-                mUsedSquareM[*kind] += SquareMetresOf(mLayout.mBlocks[i].mArea);
+                mUsedSquareM[*kind] += SignedSquareMetres(mLayout.mBlocks[i].mArea);
             }
         }
         for (const Lot& lot : mLayout.mLots) {
             const std::optional<std::size_t> kind = KindOfBlock(lot.mBlock);
             if (kind.has_value() && lot.mAmenity.has_value() &&
                 !mLayout.mBlocks[lot.mBlock].mAmenity.has_value()) {
-                mUsedSquareM[*kind] += SquareMetresOf(lot.mArea);
+                mUsedSquareM[*kind] += SignedSquareMetres(lot.mArea);
             }
         }
     }
@@ -219,7 +209,7 @@ private:
     [[nodiscard]] LotSite SiteOf(std::uint32_t lot) const {
         const Rings& area = mLayout.mLots[lot].mArea;
         LotSite site{.mCentroid = CentroidOf(area),
-                     .mAreaSquareM = SquareMetresOf(area),
+                     .mAreaSquareM = SignedSquareMetres(area),
                      .mAtCorner =
                          FrontOfLot(mLayout.mLots[lot], mLayout.mBlocks[mLayout.mLots[lot].mBlock],
                                     mReaches.mAll)
@@ -290,7 +280,7 @@ private:
 
     void Take(std::uint32_t lot, AmenityKind kind) {
         Lot& theLot = mLayout.mLots[lot];
-        mUsedSquareM[KindOfBlock(theLot.mBlock).value_or(0)] += SquareMetresOf(theLot.mArea);
+        mUsedSquareM[KindOfBlock(theLot.mBlock).value_or(0)] += SignedSquareMetres(theLot.mArea);
         theLot.mAmenity = kind;
         mFurnish.push_back(lot);
     }
@@ -498,7 +488,7 @@ private:
         for (const std::uint32_t lot : three.mLots) {
             const Rings& area = mLayout.mLots[lot].mArea;
             pieces.insert(pieces.end(), area.begin(), area.end());
-            squareM += SquareMetresOf(area);
+            squareM += SignedSquareMetres(area);
         }
         std::optional<std::vector<Rings>> joined = JoinLand(pieces);
         if (!joined.has_value()) {
@@ -648,7 +638,7 @@ private:
         }
         double waterSquareM = 0.0;
         for (const Rings& piece : *water) {
-            waterSquareM += SquareMetresOf(piece);
+            waterSquareM += SignedSquareMetres(piece);
         }
         if (waterSquareM < kLeastRainBasinWaterSquareM) {
             AddGreen(lot, {area});
@@ -738,6 +728,11 @@ private:
 };
 
 } // namespace
+
+bool TakesLots(const AmenityDefinition& line) {
+    return line.mKind == AmenityKind::RainBasin || line.mKind == AmenityKind::Playground ||
+           (line.mKind == AmenityKind::Kindergarten && line.mLengthM.empty());
+}
 
 std::vector<DueLotAmenity> DueLotAmenities(const Layout& layout, std::uint32_t phase,
                                            std::span<const RuleFile> files,

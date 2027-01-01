@@ -57,6 +57,7 @@ using CityGrammar::Detail::PhaseFacts;
 using CityGrammar::Detail::PlacementSettings;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::SignedSquareMetres;
 using CityGrammar::Detail::StreetPiece;
 using CityGrammar::Testing::RecordingLogSink;
 
@@ -75,14 +76,10 @@ const std::vector<RuleFile>& Files() {
     return files;
 }
 
-double SquareMetresOf(std::span<const Ring> area) {
-    return CityGrammar::Detail::TwiceAreaToSquareMetres(CityGrammar::Detail::TwiceSignedArea(area));
-}
-
 double LotsSquareM(const Layout& layout) {
     double sum = 0.0;
     for (const Lot& lot : layout.mLots) {
-        sum += SquareMetresOf(lot.mArea);
+        sum += SignedSquareMetres(lot.mArea);
     }
     return sum;
 }
@@ -267,7 +264,7 @@ TEST(LotAmenities, DrawsPlansOfFourVillageEdgesWithAndWithoutTheirAmenities) {
         const auto pieceSquareM = [](std::uint64_t index) {
             const StreetPiece piece = StreetPieces::RandomPiece(
                 index, {.mLeastSquareM = 20'000.0, .mLargestSquareM = 150'000.0});
-            return SquareMetresOf(std::span<const Ring>(&piece.mRing, 1));
+            return SignedSquareMetres(std::span<const Ring>(&piece.mRing, 1));
         };
         while (pieceSquareM(seed) < 80'000.0) {
             ++seed;

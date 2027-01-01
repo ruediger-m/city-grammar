@@ -45,6 +45,10 @@ inline constexpr double kPlaygroundTreeStepM = 7.0;
 /// The trees of a playground stand this far inside its edges, in metres.
 inline constexpr double kPlaygroundTreeInsetM = 3.0;
 
+/// Whether the line `line` of `amenities` takes Lots once they are cut: `rain_basin`,
+/// `playground`, and `kindergarten` without `length`, the lines of the village edge.
+[[nodiscard]] bool TakesLots(const AmenityDefinition& line);
+
 /// One Amenity that takes Lots, as a Phase is due it by the lines of `amenities` that take Lots:
 /// `rain_basin`, `playground`, and `kindergarten` without `length`.
 struct DueLotAmenity {

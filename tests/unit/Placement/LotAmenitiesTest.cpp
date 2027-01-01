@@ -63,6 +63,7 @@ using CityGrammar::Detail::RemoveLot;
 using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::SignedSquareMetres;
 using CityGrammar::Detail::Street;
 using CityGrammar::Detail::Tree;
 using CityGrammar::Detail::WallLine;
@@ -235,10 +236,6 @@ std::vector<std::uint32_t> LotsWith(const Layout& layout, AmenityKind kind) {
     return lots;
 }
 
-double SquareMetresOf(std::span<const Ring> area) {
-    return CityGrammar::Detail::TwiceAreaToSquareMetres(CityGrammar::Detail::TwiceSignedArea(area));
-}
-
 // The centroid of Lot `lot` of `layout`, in metres east.
 double CentroidEastM(const Layout& layout, std::uint32_t lot) {
     return CityGrammar::Detail::GuToMetres(
@@ -277,12 +274,12 @@ TEST(LotAmenities, PutsTheRainBasinAtTheEndOfARowAtTheOuterEdgeFurthestFromTheCe
 
     // The water is the Lot of 18 by 28 m shrunk by 4 m, and the rest of it is green.
     ASSERT_EQ(layout.mWater.size(), 1U);
-    EXPECT_NEAR(SquareMetresOf(layout.mWater.front()), 10.0 * 20.0, 1e-6);
+    EXPECT_NEAR(SignedSquareMetres(layout.mWater.front()), 10.0 * 20.0, 1e-6);
     double greenSquareM = 0.0;
     for (const OpenLand& land : layout.mOpenLand) {
         EXPECT_EQ(land.mKind, OpenLandKind::Green);
         EXPECT_EQ(land.mLot, std::optional<std::uint32_t>(0));
-        greenSquareM += SquareMetresOf(land.mArea);
+        greenSquareM += SignedSquareMetres(land.mArea);
     }
     EXPECT_NEAR(greenSquareM, (18.0 * 28.0) - (10.0 * 20.0), 1e-6);
 }
@@ -316,7 +313,7 @@ TEST(LotAmenities, MakesASmallRainBasinGreenAllOver) {
     ASSERT_EQ(LotsWith(layout, AmenityKind::RainBasin).size(), 1U);
     EXPECT_TRUE(layout.mWater.empty());
     ASSERT_EQ(layout.mOpenLand.size(), 1U);
-    EXPECT_NEAR(SquareMetresOf(layout.mOpenLand.front().mArea), 10.0 * kDepthM, 1e-6);
+    EXPECT_NEAR(SignedSquareMetres(layout.mOpenLand.front().mArea), 10.0 * kDepthM, 1e-6);
 }
 
 TEST(LotAmenities, GivesNoRainBasinToAPhaseOfFewerThan12MainBuildings) {
