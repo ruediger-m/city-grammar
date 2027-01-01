@@ -378,7 +378,8 @@ struct Railway {
 };
 
 /// A Passage: where a street crosses the river or the railway. Its area is the land of the street
-/// on the water, a bridge, or on the visible railway (VisibleRailway in Layout/Passages.hpp).
+/// on the water, a bridge, or on the railway at the width of the embankment, whatever the Rank
+/// (FindPassages in Layout/Passages.hpp).
 struct Passage {
     /// The index of its street in Layout::mStreets.
     std::uint32_t mStreet = 0;
