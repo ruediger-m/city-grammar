@@ -262,6 +262,16 @@ public:
         }
         if (mKinds.mFile != nullptr) {
             mUsedSquareM.assign(mKinds.mFile->mDistrictKinds.size(), 0.0);
+            // The park that Growth laid out (Growth/PhasePark.hpp) counts towards the share,
+            // though nothing refused it for that.
+            for (std::uint32_t block = 0; block < layout.mBlocks.size(); ++block) {
+                const Block& theBlock = layout.mBlocks[block];
+                if (theBlock.mAmenity == AmenityKind::Park &&
+                    theBlock.mDistrict < layout.mDistricts.size() &&
+                    layout.mDistricts[theBlock.mDistrict].mPhase == phase) {
+                    Use(block, SignedSquareMetres(theBlock.mArea));
+                }
+            }
         }
     }
 

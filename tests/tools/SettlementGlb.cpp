@@ -229,7 +229,8 @@ void Picture(const Settlement& settlement, double distanceM, const std::string& 
     const Layout& layout = CityGrammar::Detail::LayoutOf(settlement);
     const CityGrammar::Detail::SettlementOrigin& origin =
         CityGrammar::Detail::SettlementAccess::OriginOf(settlement);
-    const GroundObjects objects = CityGrammar::Detail::MakeGroundObjects(layout, executor, nullptr);
+    const GroundObjects objects =
+        CityGrammar::Detail::MakeGroundObjects(layout, executor, nullptr).value();
     CityGrammar::Result<std::vector<BuildingObject>> buildings =
         CityGrammar::Detail::MakeBuildingObjects(
             layout,

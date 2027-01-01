@@ -49,8 +49,7 @@ int RunTool(int argc, char** argv) {
                                      "{}. It may stand several times, oldest Phase first, for a "
                                      "Settlement of several Phases, such as --phase "
                                      "Pre-industrial:130:grown_town:small_town --phase "
-                                     "Gründerzeit:900. The first Phase is Pre-industrial or of "
-                                     "the Gründerzeit.",
+                                     "Gründerzeit:900. The first Phase may be of any Era.",
                                      CityGrammar::Cli::RankWordList()))
             ->excludes(era)
             ->excludes(mainBuildings);

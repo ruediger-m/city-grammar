@@ -4,13 +4,16 @@
 #include "Growth/ConvexPieces.hpp"
 #include "Growth/CutInTwo.hpp"
 #include "Growth/GridStreets.hpp"
+#include "Growth/ParkAndAxis.hpp"
 #include "Growth/PieceStreets.hpp"
 #include "Growth/PlainRows.hpp"
 #include "Layout/Layout.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -164,5 +167,52 @@ struct FilledLand {
 /// and every value of a technique is above 0.
 [[nodiscard]] FilledLand FillLand(const NewLand& land, std::span<const LandKind> kinds,
                                   const LandKey& key, const LongPieces& longPieces = {});
+
+/// The streets that a caller laid out for one piece of a SharedLand, which SharedLand::Fill takes
+/// in place of those of the piece's technique, such as those of the park and its piece
+/// (Growth/ParkAndAxis.hpp).
+struct PieceFill {
+    /// The index of the piece, as for SharedLand::DistrictPieceOf.
+    std::size_t mPiece = 0;
+    /// Its streets, laid out in the piece that SharedLand::DistrictPieceOf gives.
+    PieceStreets mStreets = {};
+};
+
+/// FillLand in its two steps, so that the pieces of all sides of a Phase are known before any is
+/// filled: the park of a Contemporary Phase is chosen among them all (Growth/PhasePark.hpp).
+class SharedLand {
+public:
+    /// The steps of FillLand up to its pieces and their shares: inward corners, pieces and shares.
+    /// `land` has to outlive it. Preconditions: those of FillLand.
+    SharedLand(const NewLand& land, std::span<const LandKind> kinds, const LandKey& key,
+               const LongPieces& longPieces = {});
+
+    /// How many pieces the kinds got.
+    [[nodiscard]] std::size_t PieceCount() const noexcept { return mShared.size(); }
+
+    /// The District Kind of piece `piece`, as an index into the kinds given.
+    [[nodiscard]] std::size_t KindOf(std::size_t piece) const noexcept {
+        return mShared[piece].second;
+    }
+
+    /// Piece `piece` as the street techniques see it, numbered from LandKey::mFirstPiece on, with
+    /// what lies beyond each edge: a Main Street, else the border to the older District, else the
+    /// outer edge where none of the stretches of the land it stands for has a street, else
+    /// something else. Precondition: `piece` is below PieceCount.
+    [[nodiscard]] DistrictPiece DistrictPieceOf(std::size_t piece) const;
+
+    /// The last step of FillLand, filling, and what FillLand gives. The piece of `laidOut`, if
+    /// given, takes its streets, which end on the real ring and are held by the streets there as
+    /// those of any piece; every other piece is filled as FillLand fills it. Call it once.
+    [[nodiscard]] FilledLand Fill(const std::optional<PieceFill>& laidOut);
+
+private:
+    LandSketch mSketch;
+    std::vector<LandKind> mKinds;
+    LandKey mKey;
+    std::vector<std::pair<LandPart, std::size_t>> mShared;
+    // The green found while sharing.
+    FilledLand mFilled;
+};
 
 } // namespace CityGrammar::Detail

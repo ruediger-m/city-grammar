@@ -8,11 +8,8 @@
 # Those of #365 were found by the list of #276, with the Rule Files as they were: mistakes of Growth
 # and Placement in Phases of the Gründerzeit, a Footprint on the land of the streets, a Lot that
 # doesn't reach a street, and streets that meet without a shared point.
-example-3-seed-106 #365
-gruenderzeit-1588 #365
 random-14 #365
 random-26 #365
 random-29 #365
 random-32 #365
 random-49 #365
-random-53 #365

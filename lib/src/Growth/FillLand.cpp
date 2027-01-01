@@ -10,6 +10,7 @@
 #include "Growth/Directions.hpp"
 #include "Growth/GridStreets.hpp"
 #include "Growth/LongSide.hpp"
+#include "Growth/ParkAndAxis.hpp"
 #include "Growth/PieceStreets.hpp"
 #include "Growth/PlainRows.hpp"
 #include "Layout/Layout.hpp"
@@ -490,11 +491,12 @@ std::size_t PlainRowsEdge(const StreetPiece& piece, std::span<const bool> onBord
     return LongestEdge(ring);
 }
 
-FilledLand FillLand(const NewLand& land, std::span<const LandKind> kinds, const LandKey& key,
-                    const LongPieces& longPieces) {
+SharedLand::SharedLand(const NewLand& land, std::span<const LandKind> kinds, const LandKey& key,
+                       const LongPieces& longPieces)
+    : mSketch(land), mKinds(kinds.begin(), kinds.end()), mKey(key) {
     CITY_GRAMMAR_ASSERT(!kinds.empty(), "new land needs a District Kind");
-    LandSketch sketch(land);
-    FilledLand filled;
+    LandSketch& sketch = mSketch;
+    FilledLand& filled = mFilled;
     const double cornerCutM = StreetWidthM(kinds.front().mTechnique);
 
     // The pieces of a part: convex, not too small and not too long.
@@ -667,15 +669,49 @@ FilledLand FillLand(const NewLand& land, std::span<const LandKind> kinds, const 
         needSquareM += kinds[kind].mShare * totalSquareM;
         carried = std::move(part);
     }
+    mShared = std::move(shared);
+}
+
+DistrictPiece SharedLand::DistrictPieceOf(std::size_t piece) const {
+    CITY_GRAMMAR_ASSERT(piece < mShared.size(), "the piece exists");
+    const PartPiece made = PieceOfPart(mSketch, mShared[piece].first);
+    DistrictPiece district{
+        .mPiece = made.mPiece,
+        .mBeyondEachEdge = {},
+        .mKey = {.mSeed = mKey.mSeed, .mPhase = mKey.mPhase, .mPiece = mKey.mFirstPiece + piece}};
+    for (std::size_t edge = 0; edge < made.mSubEdgesOfEachEdge.size(); ++edge) {
+        const bool outer =
+            std::ranges::all_of(made.mSubEdgesOfEachEdge[edge], [this](const SubEdge& subEdge) {
+                return subEdge.mOwner.mIsLandEdge &&
+                       !mSketch.HalfWidthGuOf(subEdge.mOwner).has_value();
+            });
+        district.mBeyondEachEdge.push_back(
+            made.mOnMainStreetOfEachEdge[edge] ? BeyondEdge::MainStreet
+            : made.mOnBorderOfEachEdge[edge]   ? BeyondEdge::OlderDistrict
+            : outer                            ? BeyondEdge::OuterEdge
+                                               : BeyondEdge::Other);
+    }
+    return district;
+}
+
+FilledLand SharedLand::Fill(const std::optional<PieceFill>& laidOutPiece) {
+    LandSketch& sketch = mSketch;
+    const std::vector<std::pair<LandPart, std::size_t>>& shared = mShared;
+    const std::span<const LandKind> kinds = mKinds;
+    const LandKey& key = mKey;
+    FilledLand filled = std::move(mFilled);
+    mFilled = {};
 
     // Each piece by itself, so that the values of one District Kind move no street of another.
     std::vector<Street> pieceStreets;
     for (std::size_t i = 0; i < shared.size(); ++i) {
         const PartPiece piece = PieceOfPart(sketch, shared[i].first);
         const std::size_t number = key.mFirstPiece + i;
+        const bool given = laidOutPiece.has_value() && laidOutPiece->mPiece == i;
         const PieceStreets laidOut =
-            FillPiece(piece, kinds[shared[i].second].mTechnique,
-                      {.mSeed = key.mSeed, .mPhase = key.mPhase, .mPiece = number});
+            given ? laidOutPiece->mStreets
+                  : FillPiece(piece, kinds[shared[i].second].mTechnique,
+                              {.mSeed = key.mSeed, .mPhase = key.mPhase, .mPiece = number});
         const std::size_t firstStreet = pieceStreets.size();
         for (Street& street : StreetsOnRing(sketch, piece, laidOut)) {
             pieceStreets.push_back(std::move(street));
@@ -694,6 +730,12 @@ FilledLand FillLand(const NewLand& land, std::span<const LandKind> kinds, const 
     filled.mStreets.insert(filled.mStreets.end(), pieceStreets.begin(), pieceStreets.end());
     filled.mEdgePoints = sketch.EdgePoints();
     return filled;
+}
+
+FilledLand FillLand(const NewLand& land, std::span<const LandKind> kinds, const LandKey& key,
+                    const LongPieces& longPieces) {
+    SharedLand shared(land, kinds, key, longPieces);
+    return shared.Fill(std::nullopt);
 }
 
 } // namespace CityGrammar::Detail

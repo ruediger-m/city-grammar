@@ -71,9 +71,10 @@ struct ResolvedPhase {
 [[nodiscard]] std::string_view FirstPhaseTechnique(const DistrictKind& kind);
 
 /// Whether a first Phase of `kind` grows as a Phase after the first does, round a square at the
-/// Centre (GrowFirstPhaseAsLater in Growth/LaterPhase.hpp): its `streets` have no `centre`, and a
-/// case of their `technique` can give `grids_between_main_streets` or `cut_in_two`, as a word or as
-/// a result of a Choice that it names.
+/// Centre or along one Main Street through it (GrowFirstPhaseAsLater in Growth/LaterPhase.hpp): its
+/// `streets` have no `centre`, and a case of their `technique` can give
+/// `grids_between_main_streets`, `cut_in_two` or `plain_rows`, as a word or as a result of a Choice
+/// that it names.
 [[nodiscard]] bool StartsAsLaterPhase(const DistrictKind& kind);
 
 /// The fewest and the most Main Buildings of a Phase, both included.
@@ -113,7 +114,8 @@ struct MainBuildingsRange {
 /// lacks; a District Kind with `grown_lanes` or `parallel_streets` streets in a Phase after the
 /// first, or in the first with more or fewer Main Buildings than it allows; a first Phase that
 /// builds, by its name, its roll or its share, a District Kind whose `technique` can give one of
-/// those two and grids as well, by a Choice or its cases ("phases[0].district_kind"); and no
+/// those two and grids or `plain_rows` as well, by a Choice or its cases
+/// ("phases[0].district_kind"); and no
 /// District Kind that belongs at the Rank. The first mistake is returned: the total, then a Phase
 /// after the first that asks for too few, then the rest of each Phase in order.
 [[nodiscard]] Result<std::vector<ResolvedPhase>>

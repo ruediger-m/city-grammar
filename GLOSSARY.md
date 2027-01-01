@@ -43,7 +43,7 @@ The part of Germany a **Settlement** stands in, chosen once for all of it. Rules
 _Avoid_: State, area, province
 
 **Centre**:
-The point where a **Settlement** starts to grow and its first **Main Streets** meet. A green, a market square or a church usually stands there. In a **Borough** it is an ordinary junction.
+The point where a **Settlement** starts to grow and its first **Main Streets** meet. A green, a market square or a church usually stands there. In a **Borough** it is an ordinary junction. A Settlement that starts with the village edge has no square, green or church there: its one Main Street runs through it.
 _Avoid_: Middle, downtown, core
 
 **Main Street**:

@@ -8,6 +8,7 @@
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Log.hpp>
+#include <CityGrammar/Result.hpp>
 
 #include <array>
 #include <atomic>
@@ -129,7 +130,7 @@ struct GroundObjects {
 /// The walls are MakeWallMesh's of Layout::mWalls. Each tree is placed with its crown radius as
 /// its size, so all of them share the two models of MakeTreeMesh.
 ///
-/// One task for each flat area, through RunTasks on `executor`, so the number of threads changes
+/// One task for each flat area, through TryTasks on `executor`, so the number of threads changes
 /// nothing. An area that MakeFlatAreaMesh can't mesh is left out, and once all are made one line
 /// in the log says how many those were; none when there were none. When Clipper2 fails, which on
 /// the grid is our bug, the streets with the Corner land, the footpaths, or the river and the
@@ -148,12 +149,13 @@ struct GroundObjects {
 /// Clipper2 fails, an error says that the land of their streets is left out. Without them,
 /// everything is as it was before they existed.
 ///
-/// When the host sets the flag `stop`, from any thread, the tasks that haven't begun skip their
-/// work, and it returns soon with what it has made so far, which is incomplete, and logs nothing
-/// more. The caller tells that from the flag.
-[[nodiscard]] GroundObjects MakeGroundObjects(const Layout& layout, Executor* executor,
-                                              LogSink* logSink,
-                                              const std::atomic<bool>* stop = nullptr,
-                                              const Surroundings* surroundings = nullptr) noexcept;
+/// Returns ErrorCode::NotEnoughMemory when there isn't enough memory for any of it, from the land
+/// that Clipper2 works out to the last mesh, the river, the railway and the Surroundings included.
+/// Then it logs nothing more. When the host sets the flag `stop`, from any thread, the tasks that
+/// haven't begun skip their work, and it returns ErrorCode::Stopped soon and logs nothing more.
+[[nodiscard]] Result<GroundObjects>
+MakeGroundObjects(const Layout& layout, Executor* executor, LogSink* logSink,
+                  const std::atomic<bool>* stop = nullptr,
+                  const Surroundings* surroundings = nullptr) noexcept;
 
 } // namespace CityGrammar::Detail

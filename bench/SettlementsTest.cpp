@@ -1,5 +1,9 @@
 #include "Settlements.hpp"
 
+#include "Edits.hpp"
+
+#include <CityGrammar/Presets.hpp>
+#include <CityGrammar/Result.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
 
 #include <gtest/gtest.h>
@@ -10,6 +14,7 @@
 #include <cstdint>
 #include <optional>
 #include <set>
+#include <span>
 #include <string_view>
 
 namespace CityGrammar::Bench {
@@ -68,16 +73,17 @@ TEST(BenchSettlements, AddUpToTheMainBuildingsOfTheirNames) {
     EXPECT_EQ(MainBuildingsOf("town_1030"), 1030);
     EXPECT_EQ(MainBuildingsOf("town_5000"), 5000);
     EXPECT_EQ(MainBuildingsOf("town_10000"), 10000);
+    EXPECT_EQ(MainBuildingsOf("large_town_5000"), 5000);
 }
 
-TEST(BenchSettlements, MarkOnlyTheTwoOfThousandsAsLarge) {
+TEST(BenchSettlements, MarkOnlyThoseOfThousandsAsLarge) {
     std::set<std::string_view> large;
     for (const BenchSettlement& settlement : kSettlements) {
         if (settlement.mLarge) {
             large.insert(settlement.mName);
         }
     }
-    EXPECT_EQ(large, (std::set<std::string_view>{"town_5000", "town_10000"}));
+    EXPECT_EQ(large, (std::set<std::string_view>{"town_5000", "town_10000", "large_town_5000"}));
 }
 
 // So that the JSON files of runs before the towns came still compare.
@@ -135,6 +141,39 @@ TEST(BenchSettlements, GrowTheLargestFromThePhasesOfTheNextLargest) {
     EXPECT_TRUE(std::ranges::equal(town5000->mPhases,
                                    town10000->mPhases.first(town5000->mPhases.size()), SamePhase));
     EXPECT_EQ(town10000->mPhases.back().mMainBuildings, 5000);
+}
+
+// Example 6 is the Preset "Large town", made with the seeds of the program: its settings, as the
+// program makes them with the Preset's seed, are those of the Preset.
+TEST(BenchSettlements, MakeExample6FromThePhasesOfItsPreset) {
+    const BenchSettlement* const found = Find("large_town_5000");
+    ASSERT_NE(found, nullptr);
+    EXPECT_EQ(found, &kSettlements.back());
+    const Result<std::span<const Preset>> presets = Presets();
+    ASSERT_TRUE(presets) << presets.error().mMessage;
+    const auto preset = std::ranges::find(presets.value(), "Large town", &Preset::mTitle);
+    ASSERT_NE(preset, presets.value().end());
+    const SettlementSettings made = SettingsOf(*found, preset->mSettings.mSeed);
+    // Names every field of SettlementSettings and PhaseSettings, so that this doesn't compile when
+    // one gets a new one, which BenchSettlement or BenchPhase may then need too. The program
+    // measures no river and no railway, so the Preset has none.
+    const auto& [seed, borough, region, river, railway, phases] = preset->mSettings;
+    EXPECT_EQ(made.mSeed, seed);
+    EXPECT_EQ(made.mBorough, borough);
+    EXPECT_EQ(made.mRegion, region);
+    EXPECT_FALSE(river.has_value());
+    EXPECT_FALSE(made.mRiver.has_value());
+    EXPECT_FALSE(railway.has_value());
+    EXPECT_FALSE(made.mRailway.has_value());
+    ASSERT_EQ(made.mPhases.size(), phases.size());
+    for (std::size_t index = 0; index < phases.size(); ++index) {
+        const auto& [era, mainBuildings, districtKind, rank] = phases.at(index);
+        const PhaseSettings& phase = made.mPhases.at(index);
+        EXPECT_EQ(phase.mEra, era) << index;
+        EXPECT_EQ(phase.mMainBuildings, mainBuildings) << index;
+        EXPECT_EQ(phase.mDistrictKind, districtKind) << index;
+        EXPECT_EQ(phase.mRank, rank) << index;
+    }
 }
 
 } // namespace

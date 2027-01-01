@@ -78,11 +78,13 @@ add_executable(
     unit/Growth/CentreFormsTest.cpp
     unit/Growth/CentreLandTest.cpp
     unit/Growth/CentreSquareTest.cpp
+    unit/Growth/ContemporaryParkTest.cpp
     unit/Growth/DirectionsTest.cpp
     unit/Growth/FillLandTest.cpp
     unit/Growth/GrowthTest.cpp
     unit/Growth/GrowLaterPhaseTest.cpp
     unit/Growth/GrownLanesTest.cpp
+    unit/Growth/GruenderzeitPhasesTest.cpp
     unit/Growth/LanesPhaseTest.cpp
     unit/Growth/LaterPhaseSeedsTest.cpp
     unit/Growth/LaterPhaseTest.cpp
@@ -91,6 +93,7 @@ add_executable(
     unit/Growth/NewLands.hpp
     unit/Growth/ParallelStreetsTest.cpp
     unit/Growth/ParkAndAxisTest.cpp
+    unit/Growth/PhaseParkTest.cpp
     unit/Growth/PhaseStreetsTest.cpp
     unit/Growth/PhasesTest.cpp
     unit/Growth/PieceStreetsTest.cpp
@@ -157,6 +160,7 @@ add_executable(
     unit/Placement/AmenityLandTest.cpp
     unit/Placement/AmenityLotsTest.cpp
     unit/Placement/AmenityValuesTest.cpp
+    unit/Placement/AxisTreesTest.cpp
     unit/Placement/BentNetPlacementTest.cpp
     unit/Placement/ContemporaryPlacementTest.cpp
     unit/Placement/DistrictPlacementTest.cpp
@@ -167,6 +171,7 @@ add_executable(
     unit/Placement/LotAmenitiesPiecesTest.cpp
     unit/Placement/LotAmenitiesTest.cpp
     unit/Placement/LotPlaceTest.cpp
+    unit/Placement/ParkFactsTest.cpp
     unit/Placement/PhaseAmenitiesPiecesTest.cpp
     unit/Placement/PhaseAmenitiesTest.cpp
     unit/Placement/PhaseEstimateTest.cpp
@@ -214,6 +219,7 @@ add_executable(
     unit/Settlement/AmenitiesTest.cpp
     unit/Settlement/ExampleSettlementsTest.cpp
     unit/Settlement/GruenderzeitStartTest.cpp
+    unit/Settlement/VillageEdgeStartTest.cpp
     unit/Settlement/HostQuestionsTest.cpp
     unit/Settlement/HostSettlements.hpp
     unit/Settlement/IncompleteRuleFileTest.cpp
@@ -338,12 +344,20 @@ add_executable(
     fakes/FailingHeap.hpp
     unit/CopySafeVariantTest.cpp
     unit/Export/NotEnoughMemoryTest.cpp
+    unit/Growth/LinesVillages.hpp
+    unit/Objects/GroundChecks.hpp
     unit/Settlement/HostSettlements.hpp
+    unit/Surroundings/SurroundingsLayouts.hpp
 )
 target_include_directories(city-grammar-memory-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-memory-tests PRIVATE city-grammar-internal GTest::gtest_main)
 city_grammar_compiler_settings(city-grammar-memory-tests)
-gtest_discover_tests(city-grammar-memory-tests DISCOVERY_MODE PRE_TEST)
+# Clipper2 leaks what it holds in raw pointers when a block fails inside it: Clipper2Leaks.supp says
+# where, and keeps LeakSanitizer to the blocks of our own code.
+gtest_discover_tests(
+    city-grammar-memory-tests DISCOVERY_MODE PRE_TEST
+    PROPERTIES ENVIRONMENT "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/Clipper2Leaks.supp"
+)
 
 # Dependencies inside the library go one way, and the tool and the app use only public headers
 # (ADR 0002).

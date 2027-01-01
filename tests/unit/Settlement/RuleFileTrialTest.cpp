@@ -170,15 +170,14 @@ TEST(TrialSettings, LetADistrictKindThatCanStartASettlementDoSoEverySecondTurn) 
     ExpectSettings(trial, 5, "housing", {FirstPhase(), Phase("1950s", 1'000, "housing")});
 }
 
-TEST(TrialSettings, GrowADistrictKindThatCanOnlyGrowAsASecondPhase) {
+TEST(TrialSettings, StartEachContemporaryDistrictKindTheFirstTimeAndGrowItTheSecond) {
     const std::optional<RuleFile> file = Read(BuiltInText("Contemporary"));
     ASSERT_TRUE(file.has_value());
     const std::vector<TrialSettings> trial = TrialSettingsOf(*file);
     ExpectSettings(trial, 0, "apartments", {Phase("Contemporary", 100, "apartments")});
     ExpectSettings(trial, 1, "inner_city", {Phase("Contemporary", 100, "inner_city")});
-    // plain_rows can't start a Settlement, so village_edge grows the first time too.
-    ExpectSettings(trial, 2, "village_edge",
-                   {FirstPhase(), Phase("Contemporary", 100, "village_edge")});
+    // plain_rows starts a Settlement along one Main Street through the Centre (#370).
+    ExpectSettings(trial, 2, "village_edge", {Phase("Contemporary", 100, "village_edge")});
     ExpectSettings(trial, 3, "apartments",
                    {FirstPhase(), Phase("Contemporary", 300, "apartments")});
     ExpectSettings(trial, 4, "inner_city",
@@ -249,15 +248,12 @@ TEST(TryRuleFile, PassesAllSixSettlementsOfThePreIndustrialRuleFile) {
     }
 }
 
-TEST(TryRuleFile, PassesTheFirstFiveSettlementsOfTheGruenderzeitRuleFile) {
+TEST(TryRuleFile, PassesAllSixSettlementsOfTheGruenderzeitRuleFile) {
     const std::optional<RuleFileTrial> trial = Try(BuiltInText("Gründerzeit"));
     ASSERT_TRUE(trial.has_value());
     ASSERT_EQ(trial->mSettlements.size(), 6U);
-    // The sixth, villas grown after a grown_town, is left out: a Lot of it doesn't reach a street.
-    // That is a known mistake of Growth or Lots in later Phases, not of the Rule File. Once it is
-    // mended, all six have to pass.
-    for (std::size_t i = 0; i < 5; ++i) {
-        EXPECT_TRUE(trial->mSettlements[i].Passed()) << Report(trial->mSettlements[i]);
+    for (const TrialSettlement& settlement : trial->mSettlements) {
+        EXPECT_TRUE(settlement.Passed()) << Report(settlement);
     }
 }
 

@@ -7,6 +7,7 @@
 #include "Layout/Surroundings.hpp"
 
 #include <CityGrammar/Executor.hpp>
+#include <CityGrammar/Result.hpp>
 
 #include <atomic>
 #include <cstddef>
@@ -73,14 +74,14 @@ struct SurroundingsObjects {
 ///
 /// The flat areas leave out `without`, the land that the Layout and the river's cut take, and a
 /// building that overlaps it is left out, so nothing of them lies on the same height in the same
-/// place as the ground. One task for each flat area and each box, through RunTasks on `executor`,
-/// so the number of threads changes nothing. When the host sets the flag `stop`, the tasks that
-/// haven't begun skip their work, and it returns soon with what it has, which is incomplete.
-/// Preconditions: as for MakeGroundObjects, the Surroundings and `without` included.
-[[nodiscard]] SurroundingsObjects MakeSurroundingsObjects(const Layout& layout,
-                                                          const Surroundings& surroundings,
-                                                          std::span<const Ring> without,
-                                                          const GridPoint& zero, Executor* executor,
-                                                          const std::atomic<bool>* stop = nullptr);
+/// place as the ground. One task for each flat area and each box, through TryTasks on `executor`,
+/// so the number of threads changes nothing. Returns ErrorCode::NotEnoughMemory when there isn't
+/// enough memory for any of it. When the host sets the flag `stop`, the tasks that haven't begun
+/// skip their work, and it returns ErrorCode::Stopped soon. Preconditions: as for
+/// MakeGroundObjects, the Surroundings and `without` included.
+[[nodiscard]] Result<SurroundingsObjects>
+MakeSurroundingsObjects(const Layout& layout, const Surroundings& surroundings,
+                        std::span<const Ring> without, const GridPoint& zero, Executor* executor,
+                        const std::atomic<bool>* stop = nullptr) noexcept;
 
 } // namespace CityGrammar::Detail
