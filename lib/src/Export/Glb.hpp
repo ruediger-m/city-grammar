@@ -130,7 +130,7 @@ struct GlbScene {
 /// kNormalLengthTolerance from 1, a roughness isn't from 0 to 1, a run or an index lies outside its
 /// list, a parent doesn't come earlier, a mesh has no triangles, a name is empty or not unique, a
 /// name or text isn't valid UTF-8, or the file would be larger than kMaxGlbBytes, as GlbFileBytes
-/// says. Also when there isn't enough memory.
+/// says. Returns `ErrorCode::NotEnoughMemory` when there isn't enough memory.
 ///
 /// When the host sets the flag `stop`, from any thread, it returns `ErrorCode::Stopped` soon: it
 /// looks at the flag between its parts, and for each mesh.

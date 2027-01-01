@@ -1844,6 +1844,25 @@ TEST(RuleFile, RejectsAColourOfTheWrongListAndNamesTheRightWords) {
     ExpectMistake(ground, Find(ground, "\"plinth\""), "is no colour for `ground_floor_colour`");
 }
 
+TEST(RuleFile, RejectsEachGreyOfTheSurroundings) {
+    // The four greys of the Surroundings in 3D (#364) are the program's own.
+    for (const std::string_view grey :
+         {"surroundings_1", "surroundings_2", "surroundings_3", "surroundings_4"}) {
+        SCOPED_TRACE(grey);
+        for (const std::string_view key : {"wall_colour", "ground_floor_colour", "roof_colour",
+                                           "upper_roof_colour", "frame_colour"}) {
+            const std::string text = WithLook(std::format("{} = \"{}\"", key, grey));
+            const Error error = ExpectMistake(text, Find(text, std::format("\"{}\"", grey)),
+                                              std::format("`{}` is no colour for `{}`", grey, key));
+            EXPECT_EQ(error.mKeyPath, std::format("town.buildings.{}", key));
+        }
+        const std::string inShares =
+            WithLook(std::format("wall_colour = \"50%: cream | rest: {}\"", grey));
+        ExpectMistake(inShares, Find(inShares, std::format("rest: {}", grey)),
+                      std::format("`{}` is no colour for `wall_colour`", grey));
+    }
+}
+
 TEST(RuleFile, RejectsANumberAsAColour) {
     const std::string text = WithLook("roof_colour = 3");
     const Error error = ExpectMistake(text, Find(text, "3\n"),

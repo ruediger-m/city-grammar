@@ -11,9 +11,9 @@
 #include <vector>
 
 // The Layout as data: the Phases, Districts, streets, Blocks, Lots, Footprints, open land, walls,
-// trees, footpaths, water, Corner land, river, railway and Passages of a Settlement, before
-// anything is 3D. Every generation step reads and writes it, so it holds only what the glossary
-// names. It stays private until the spec decides what a host sees of a Layout.
+// trees, footpaths, water, Corner land, river, railway, Passages and station of a Settlement,
+// before anything is 3D. Every generation step reads and writes it, so it holds only what the
+// glossary names. It stays private until the spec decides what a host sees of a Layout.
 //
 // The rules every step keeps:
 // - Elements name each other by their index in their list. New ones go at the end of their list,
@@ -393,8 +393,23 @@ struct Passage {
     friend bool operator==(const Passage&, const Passage&) = default;
 };
 
+/// The station, as a Layout keeps it: which Lot it takes, which wall of its building is the front,
+/// and where its place is. Its square is the Block of that Lot, and its building that Lot's one
+/// Main Building, each with the Amenity station (TakeOverStation in Placement/Station.hpp).
+struct Station {
+    /// The index of its Lot in Layout::mLots, which takes the whole of its Block.
+    std::uint32_t mLot = 0;
+    /// Which edge of the outline of its building is the front, which faces the street, numbered as
+    /// for Footprint::mSharedWalls.
+    std::uint32_t mFront = 0;
+    /// The middle of the place, on the edge of the railway's land (StationPlace::mMiddle).
+    GridPoint mMiddle = {};
+
+    friend bool operator==(const Station&, const Station&) = default;
+};
+
 /// The Phases, Districts, streets, Blocks, Lots, Footprints, open land, walls, trees, footpaths,
-/// water, Corner land, river, railway and Passages of a Settlement.
+/// water, Corner land, river, railway, Passages and station of a Settlement.
 struct Layout {
     /// The Phases of its growth, the first one first.
     std::vector<Phase> mPhases = {};
@@ -424,6 +439,8 @@ struct Layout {
     bool mLinesInBorough = false;
     /// Where the streets cross the river and the railway.
     std::vector<Passage> mPassages = {};
+    /// The station, if there is one.
+    std::optional<Station> mStation = std::nullopt;
 
     friend bool operator==(const Layout&, const Layout&) = default;
 };

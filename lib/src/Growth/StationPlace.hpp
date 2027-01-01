@@ -72,6 +72,33 @@ struct StationInput {
     Rings mKeepOut = {};
 };
 
+/// A point in the frame of a station's place, in metres from its middle: along the railway and
+/// away from it.
+struct InFrame {
+    double mAlongM = 0.0;
+    double mAwayM = 0.0;
+};
+
+/// The frame of a station's place: along the railway and away from it, from its middle, in metres.
+struct PlaceFrame {
+    PointM mOrigin = {};
+    Direction mAlong = {};
+    Direction mAway = {};
+
+    /// The point `alongM` along the railway and `awayM` away from it.
+    [[nodiscard]] PointM At(double alongM, double awayM) const noexcept {
+        return Moved(Moved(mOrigin, mAlong, alongM), mAway, awayM);
+    }
+
+    /// Where `point` lies in the frame.
+    [[nodiscard]] InFrame Local(const PointM& point) const noexcept {
+        const double eastM = point.mEastM - mOrigin.mEastM;
+        const double northM = point.mNorthM - mOrigin.mNorthM;
+        return {.mAlongM = (eastM * mAlong.mEast) + (northM * mAlong.mNorth),
+                .mAwayM = (eastM * mAway.mEast) + (northM * mAway.mNorth)};
+    }
+};
+
 /// Where the station stands.
 struct StationPlace {
     /// The middle of the place, on the edge of the railway's land.

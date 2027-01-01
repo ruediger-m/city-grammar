@@ -32,7 +32,9 @@ enum class TreeSite : std::uint8_t {
     Cemetery = 5,
     /// A playground of AddLotAmenities, keyed by its Lot.
     Playground = 6,
-    /// The green axis of PlantAxisTrees, keyed by its street. Number 7 is taken.
+    /// The square of a station, keyed by its Block (TakeOverStation in Placement/Station.hpp).
+    Station = 7,
+    /// The green axis of PlantAxisTrees, keyed by its street.
     GreenAxis = 8,
 };
 

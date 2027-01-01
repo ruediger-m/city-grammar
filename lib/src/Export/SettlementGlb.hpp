@@ -46,7 +46,9 @@ namespace CityGrammar::Detail {
 /// `dark_tree_01`. Only the colours that a triangle of a mesh in the scene uses become materials,
 /// in the order of Colours(), each with a roughness of 0.85, and `glass` 0.2. An object whose mesh
 /// has no triangles is in the tree without a mesh. `river_01` and `railway_01` are in the tree only
-/// when the Layout has that line.
+/// when the Layout has that line. With Surroundings, GroundObjects::mSurroundings, one object
+/// `surroundings_01` with their one mesh follows `ground_01`, so that a person can delete it and
+/// keep the fields.
 ///
 /// When the host sets the flag `stop`, it gives up soon with a scene that is incomplete, and the
 /// caller tells that from the flag. Precondition: `buildings` and `ground` were made from

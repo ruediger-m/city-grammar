@@ -133,6 +133,11 @@ std::size_t Raster::BandCount() const noexcept {
 }
 
 void Raster::DrawBand(std::size_t band, PlanImage& image, const std::atomic<bool>* stop) const {
+    // A band that begins after the flag makes no lists either: for the 1,024 bands of the largest
+    // picture, they take about a second together.
+    if (IsStopped(stop)) {
+        return;
+    }
     const std::int32_t firstRow = static_cast<std::int32_t>(band) * kRowsPerBand;
     const std::int32_t rowCount = std::min(kRowsPerBand, mHeight - firstRow);
 

@@ -128,7 +128,7 @@ struct BuildingObject {
 ///
 /// Returns ErrorCode::OutOfRange, naming it, for the first District with a Footprint whose Era no
 /// file has or whose District Kind its file lacks; and the first mistake that MakeWholeBuilding
-/// finds, in the order of the objects, as it is. Returns ErrorCode::FileWriteFailed when there
+/// finds, in the order of the objects, as it is. Returns ErrorCode::NotEnoughMemory when there
 /// isn't enough memory, and when StreetReach gives nothing, since buildings that don't know where
 /// the streets are would be wrong without anyone hearing of it. Preconditions: every index of the
 /// Layout names an element that exists, and it must not be called from inside a task of `executor`.

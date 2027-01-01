@@ -49,10 +49,12 @@ add_executable(
     unit/Export/GlbChecks.hpp
     unit/Export/GlbChecksTest.cpp
     unit/Export/GlbTest.cpp
+    unit/Export/GroundHeaderTest.cpp
     unit/Export/Json.hpp
     unit/Export/ExampleMaps.hpp
     unit/Export/JsonTest.cpp
     unit/Export/MakeBuildingsTest.cpp
+    unit/Export/MakeGroundTest.cpp
     unit/Export/MakeMapTest.cpp
     unit/Export/MapTest.cpp
     unit/Export/SettlementGlbTest.cpp
@@ -142,10 +144,12 @@ add_executable(
     unit/Objects/LinesLayouts.hpp
     unit/Objects/LineBesideTest.cpp
     unit/Objects/LinesObjectsTest.cpp
+    unit/Objects/MeshKeys.hpp
     unit/Objects/ObjectChecks.hpp
     unit/Objects/ObjectChecksTest.cpp
     unit/Objects/PartChecks.hpp
     unit/Objects/PartsOfBuildingsTest.cpp
+    unit/Objects/PartsOfGroundTest.cpp
     unit/Objects/PlatformsTest.cpp
     unit/Objects/SettlementPartsTest.cpp
     unit/Objects/WholeDistricts.hpp
@@ -179,6 +183,7 @@ add_executable(
     unit/Placement/SharedCourtyardBlocks.hpp
     unit/Placement/SharedCourtyardsTest.cpp
     unit/Placement/SlantedLotLinesTest.cpp
+    unit/Placement/StationTest.cpp
     unit/PlanTest.cpp
     unit/ResultTest.cpp
     unit/Roofs/ProfiledRoofTest.cpp
@@ -212,6 +217,7 @@ add_executable(
     unit/Settlement/GruenderzeitStartTest.cpp
     unit/Settlement/HostQuestionsTest.cpp
     unit/Settlement/HostSettlements.hpp
+    unit/Settlement/IncompleteRuleFileTest.cpp
     unit/Settlement/MakePlanTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/Settlement/RiverSettlementsTest.cpp
@@ -222,6 +228,10 @@ add_executable(
     unit/SettlementFile/PresetsTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
     unit/SpaceVectors.hpp
+    unit/Surroundings/SurroundingsLayouts.hpp
+    unit/Surroundings/SurroundingsObjectsTest.cpp
+    unit/Surroundings/SurroundingsPlanTest.cpp
+    unit/Surroundings/SurroundingsUnchangedTest.cpp
     unit/SvgTest.cpp
     unit/TempFolder.hpp
     unit/XmlChecks.hpp
@@ -297,6 +307,7 @@ string(
     EncodeSvg.StopsSoonFromAnotherThread
     MakeBuildings.StopsSoonWhenATaskSetsTheFlagAndLeavesTheLastResultUsable
     MakeGlb.StopsSoonWhenATaskSetsTheFlag
+    MakeGround.StopsSoonFromAnotherThreadInASettlementOf2000MainBuildings
     MakeMap.StopsSoonFromAnotherThread
     MakePlan.StopsSoonFromAnotherThreadWithTheShapesItHasSoFar
     MakeSettlement.StopsInEveryStepSoonAfterTheFlagIsSet
@@ -379,6 +390,9 @@ foreach(
     unknown-option
     generate-village
     generate-phase
+    generate-example-3
+    generate-example-4
+    generate-gruenderzeit-start
     generate-broken-rules
     generate-out-of-range
     generate-bad-phase
@@ -498,6 +512,19 @@ add_executable(
 target_include_directories(city-grammar-ground-of-layout-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-ground-of-layout-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-ground-of-layout-glb)
+
+# Writes the ground of a Borough made by hand with its Surroundings into one GLB file, as
+# MakeGroundObjects and SettlementScene make them, so that tools/check_glb.py runs the official glTF
+# checker over the object `surroundings_01`. With `pictures` it draws the ground from above, and the
+# Plan without and with the Surroundings, as PNG files. Not a test:
+# city-grammar-surroundings-glb <file.glb> [pictures <beginning>].
+add_executable(
+    city-grammar-surroundings-glb tools/SurroundingsGlb.cpp tools/FacadeTools.hpp
+        tools/LayoutTools.hpp unit/SpaceVectors.hpp unit/Surroundings/SurroundingsLayouts.hpp
+)
+target_include_directories(city-grammar-surroundings-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(city-grammar-surroundings-glb PRIVATE city-grammar-internal)
+city_grammar_compiler_settings(city-grammar-surroundings-glb)
 
 # Writes a village of 60 into one GLB file by the public function MakeGlb alone, so that
 # tools/check_glb.py runs the official glTF checker over what MakeGlb writes. With `stats` it says

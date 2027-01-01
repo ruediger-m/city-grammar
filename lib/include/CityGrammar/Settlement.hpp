@@ -96,16 +96,20 @@ private:
 /// `LogSource::Settlement` to `logSink`, if there is one, and a warning that names each Amenity
 /// that is due but found no room, or no room for its building.
 ///
-/// Returns ErrorCode::RuleFileInvalid for the first mistake in a Rule File, with its line, column
-/// and key path as ReadRuleFile gives them, and the Rule File's place in `ruleFiles` as
-/// Error::mRuleFile. Its message doesn't name the Rule File. Returns ErrorCode::OutOfRange for a
-/// mistake in the settings, with its key path, such as "phases[0].main_buildings"; for a distance
-/// or width of the river or the railway outside its limits, with the key path "river.distance",
-/// "river.width" or "railway.distance"; for settings with a river and more than one Phase, or a
-/// first Phase of another Era than the Pre-industrial, with the key path "river", and with a
-/// railway, with the key path "railway", which can't be made yet; and for a mistake that a step
-/// finds in the values of a Rule File, such as a District Kind without
-/// `main_buildings_per_100_m`, or when no size of a later Phase gives the land it asks for.
+/// Returns ErrorCode::RuleFileInvalid for the first mistake in the language of a Rule File, with
+/// its line, column and key path as ReadRuleFile gives them, and the Rule File's place in
+/// `ruleFiles` as Error::mRuleFile. Once all are read, and before the settings are resolved, it
+/// returns the same for the first thing that a Rule File that a Phase uses lacks, as CheckRuleFile
+/// finds it: that of the earliest Phase's Rule File first. A Rule File that no Phase uses isn't
+/// checked. Then no step runs and `progress` hears nothing. Its message doesn't name the Rule
+/// File. Returns ErrorCode::OutOfRange for a mistake in the settings, with its key path, such as
+/// "phases[0].main_buildings"; for a distance or width of the river or the railway outside its
+/// limits, with the key path "river.distance", "river.width" or "railway.distance"; for settings
+/// with a river and more than one Phase, or a first Phase of another Era than the Pre-industrial,
+/// with the key path "river", and with a railway, with the key path "railway", which can't be made
+/// yet; and for a mistake that a step finds in the values of a Rule File with certain facts, such
+/// as a width of 0 at one Rank, or a first Phase of a District Kind with only
+/// `main_buildings_per_hectare`, or when no size of a later Phase gives the land it asks for.
 /// Returns ErrorCode::Stopped when it was stopped. Preconditions: it isn't called from inside a
 /// task of `executor`, and the texts of `ruleFiles` stay valid until it returns.
 [[nodiscard]] Result<Settlement> MakeSettlement(const SettlementSettings& settings,
