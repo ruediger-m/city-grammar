@@ -374,6 +374,8 @@ An **Amenity** is something a Settlement has for everyone, such as a church. Eac
 
 What the program carries out so far: a `church` and a `market_square` with `where = "centre"`, with their `area`, `width` and `length`, and the church's tower. The church at the Centre takes its `area` as its churchyard. A church on a Lot takes `width` and `length` from the line of `church` wherever it stands. `one_per`, `at_most`, `when`, and the other places and Amenities are read and checked, but have no effect yet.
 
+A `park` with `where = "outer_edge"` and a `width`, in a District Kind whose streets are `cut_in_two`, gives a Phase after the first, or a first Phase of such a kind, one park when its `when` holds: a strip `width` metres wide along the border to an older District, or else along the outer edge, where a side of the land is longer than 90 m, with a street 10 m wide beside it. The rest of that piece of land is cut in two, and on more than 6 ha its first cut is the green axis, `green_axis` wide, with four rows of trees, which leads to the park. Two District Kinds with such a line share one park. Where no side is long enough, the log says that the park found no place.
+
 <!-- in: amenities -->
 ```toml
 market_square = { at_most = 1, where = "centre", area = 1400, width = 29, length = 48 }
@@ -626,8 +628,8 @@ A **Fact** is something a rule can ask about the place it is applied to. "Everyw
 | `lot.area` | The area of the Lot. | m² | Placement |
 | `side.number` | In a ring of `around`, the side: 1 on the longest, then on round. 0 outside a ring. | a count | Placement |
 | `lot.corner` | Whether the Lot's street front turns by more than 45°. | yes or no | Placement |
-| `block.park` | Whether the Block is a park. No Block is one yet. | yes or no | Placement |
-| `street.park` | Whether the street runs along a park. It is always no yet. | yes or no | Placement |
+| `block.park` | Whether the Block lies at a park: a side of it faces one, across its street for more than half its length or right beside it. | yes or no | Placement |
+| `street.park` | Whether the side of the Block that the Lot's front lies on faces a park. In a ring of `around`, whether the side of that piece of the ring does. | yes or no | Placement |
 | `lot.amenity` | The Amenity the Lot is for. | `none` or a name from [Amenities](#amenities-1) | Placement |
 | `lot.cut_for` | What the Lot was cut for, at the village edge, where `strips` cuts by draws with `semi_detached`; `none` for every other Lot. Each of the two Lots of a pair of semi-detached houses was cut for `semi_detached`. | `none`, `single_house`, `semi_detached`, `small_apartment_building` | Placement |
 | `building.storeys` | The storeys of the building. | a count | Buildings |
@@ -777,7 +779,7 @@ Their values:
 | `street` | `cut_in_two`, `plain_rows` | The width of a street in m. No effect yet. |
 | `first_streets` | `cut_in_two` | The width of the first streets in m. No effect yet. |
 | `first_rounds` | `cut_in_two` | How many rounds of cuts make the first streets. No effect yet. |
-| `green_axis` | `cut_in_two` | The width of the green axis in m. No effect yet. |
+| `green_axis` | `cut_in_two` | The width of the green axis in m, which leads to the park of the Phase (see `amenities`). |
 | `axis_lean` | `cut_in_two` | How much the green axis leans, in percent. No effect yet. |
 | `width` | `nearest_front`, `strips` | The width of a Lot along the street, in m. It is needed. |
 | `depth` | `nearest_front`, `strips` | How deep a Lot reaches, in m. It is needed. |
@@ -874,7 +876,7 @@ lots = { technique = "nearest_front", width = 16, depth = 34, vary = 20, corner_
 | `corner` | On a corner. |
 | `square` | On a square. |
 | `park` | By a park. |
-| `outer_edge` | At the outer edge of the Settlement. |
+| `outer_edge` | At the outer edge of the Settlement. A `park` with a `width` is a strip that wide along the outer edge of a Phase of `cut_in_two`, or along the border to an older District where that is long enough. |
 | `field_side` | On the side towards the fields. |
 
 <!-- in: amenities -->

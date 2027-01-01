@@ -76,6 +76,7 @@ add_executable(
     unit/Growth/CentreFormsTest.cpp
     unit/Growth/CentreLandTest.cpp
     unit/Growth/CentreSquareTest.cpp
+    unit/Growth/ContemporaryParkTest.cpp
     unit/Growth/DirectionsTest.cpp
     unit/Growth/FillLandTest.cpp
     unit/Growth/GrowthTest.cpp
@@ -89,6 +90,7 @@ add_executable(
     unit/Growth/NewLands.hpp
     unit/Growth/ParallelStreetsTest.cpp
     unit/Growth/ParkAndAxisTest.cpp
+    unit/Growth/PhaseParkTest.cpp
     unit/Growth/PhaseStreetsTest.cpp
     unit/Growth/PhasesTest.cpp
     unit/Growth/PieceStreetsTest.cpp
@@ -151,6 +153,7 @@ add_executable(
     unit/Placement/AmenityLandTest.cpp
     unit/Placement/AmenityLotsTest.cpp
     unit/Placement/AmenityValuesTest.cpp
+    unit/Placement/AxisTreesTest.cpp
     unit/Placement/BentNetPlacementTest.cpp
     unit/Placement/ContemporaryPlacementTest.cpp
     unit/Placement/DistrictPlacementTest.cpp
@@ -161,6 +164,7 @@ add_executable(
     unit/Placement/LotAmenitiesPiecesTest.cpp
     unit/Placement/LotAmenitiesTest.cpp
     unit/Placement/LotPlaceTest.cpp
+    unit/Placement/ParkFactsTest.cpp
     unit/Placement/PhaseAmenitiesPiecesTest.cpp
     unit/Placement/PhaseAmenitiesTest.cpp
     unit/Placement/PhaseEstimateTest.cpp

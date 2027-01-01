@@ -6,11 +6,13 @@
 #include "Growth/LaterPhase.hpp"
 #include "Growth/Phases.hpp"
 #include "Growth/RiverAndRailway.hpp"
+#include "Layout/BlockSides.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LotsFacts.hpp"
 #include "Lots/Lots.hpp"
 #include "Placement/Amenities.hpp"
 #include "Placement/AmenityLand.hpp"
+#include "Placement/AxisTrees.hpp"
 #include "Placement/DistrictPlacement.hpp"
 #include "Placement/LotAmenities.hpp"
 #include "Placement/PhaseAmenities.hpp"
@@ -231,7 +233,7 @@ private:
                                                   .mPhase = 0,
                                                   .mPhaseFacts = facts,
                                                   .mCentre = layout.mCentre,
-                                                  .mParkBlocks = {}};
+                                                  .mBlockSides = {}};
         return Run(Step::Placement, [&]() -> Result<void> {
             Result<void> placed =
                 Detail::PlaceDistrict(layout, kFirstDistrict, files, placement, mExecutor, mStop);
@@ -306,11 +308,16 @@ private:
         if (!step.has_value()) {
             return step;
         }
-        const Detail::PlacementSettings placement{.mSeed = seed,
-                                                  .mPhase = index,
-                                                  .mPhaseFacts = facts,
-                                                  .mCentre = layout.mCentre,
-                                                  .mParkBlocks = {}};
+        // What the sides of the Blocks face, for `block.park` and `street.park`, now that the
+        // Blocks of the Phase are finished. When Clipper2 fails, which on the grid is our bug, no
+        // Block is at a park.
+        const Detail::PlacementSettings placement{
+            .mSeed = seed,
+            .mPhase = index,
+            .mPhaseFacts = facts,
+            .mCentre = layout.mCentre,
+            .mBlockSides =
+                Detail::FindBlockSides(layout).value_or(std::vector<Detail::SidesOfBlock>{})};
         return Run(Step::Placement, [&]() -> Result<void> {
             for (const std::uint32_t district : districts) {
                 Result<void> placed =
@@ -323,6 +330,7 @@ private:
             for (const std::uint32_t district : districts) {
                 Detail::PlantTrees(layout, district, seed, {});
                 Detail::FurnishAmenityLand(layout, district, seed);
+                Detail::PlantAxisTrees(layout, district, seed);
             }
             return {};
         });

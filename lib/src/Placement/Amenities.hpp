@@ -80,8 +80,9 @@ struct DueAmenity {
 /// - `at_most`, of the first line that has one, limits the whole Settlement, the first Phase always
 ///   included.
 /// - A Borough (`settings.mBorough`) gets no town hall.
-/// - A line with `width` and `where = "outer_edge"`, the strip of a park that is taken before
-///   there are streets, which nothing lays out yet, gives none.
+/// - A line with `width` and `where = "outer_edge"`, the park of a Contemporary Phase, which
+///   Growth lays out before there are Blocks (Growth/PhasePark.hpp), counts as one due, as any
+///   line without `one_per`.
 ///
 /// Phases in order, then lines in their order, the lines of the first District Kind first; a line
 /// that comes to none is left out. A Phase without a District, or whose Era or District Kind no

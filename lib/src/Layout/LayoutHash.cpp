@@ -275,6 +275,14 @@ std::uint64_t HashLayout(const Layout& layout) noexcept {
         hasher.Add(layout.mLinesInBorough);
         hasher.Add(layout.mPassages);
     }
+    // The green axes only for a street that is one, so that the hash of every Layout without one
+    // stays as it was before they came. The number of streets before each says that it is one.
+    for (std::size_t i = 0; i < layout.mStreets.size(); ++i) {
+        if (layout.mStreets[i].mIsGreenAxis) {
+            hasher.Add(layout.mStreets.size());
+            hasher.Add(i);
+        }
+    }
     return hasher.Finish();
 }
 
@@ -294,6 +302,13 @@ std::vector<std::string> LayoutDifferences(const Layout& first, const Layout& se
     }
     CompareLists<District>("Districts", first.mDistricts, second.mDistricts, lines);
     CompareLists<Street>("streets", first.mStreets, second.mStreets, lines);
+    for (std::size_t i = 0; i < first.mStreets.size() && i < second.mStreets.size(); ++i) {
+        if (first.mStreets[i].mIsGreenAxis != second.mStreets[i].mIsGreenAxis) {
+            lines.push_back(
+                std::format("Street {} is a green axis in one and not in the other", i));
+            break;
+        }
+    }
     CompareLists<Block>("Blocks", first.mBlocks, second.mBlocks, lines);
     CompareLists<Lot>("Lots", first.mLots, second.mLots, lines);
     CompareLists<Footprint>("Footprints", first.mFootprints, second.mFootprints, lines);

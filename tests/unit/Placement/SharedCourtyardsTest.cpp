@@ -116,7 +116,7 @@ PlacementSettings Settings(std::uint64_t seed) {
         .mPhase = 0,
         .mPhaseFacts = {.mRank = "big_city", .mRegion = "north", .mMainBuildings = 4000.0},
         .mCentre = AtM(0.0, 0.0),
-        .mParkBlocks = {}};
+        .mBlockSides = {}};
 }
 
 // The Rule File of `text`, failing the test on a mistake.

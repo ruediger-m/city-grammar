@@ -68,6 +68,8 @@ struct Street {
     std::int64_t mHalfWidthGu = 0;
     /// Whether it is a Main Street.
     bool mIsMainStreet = false;
+    /// Whether it is the green axis of a Contemporary District, which leads to its park.
+    bool mIsGreenAxis = false;
 
     friend bool operator==(const Street&, const Street&) = default;
 };

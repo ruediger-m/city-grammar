@@ -7,6 +7,7 @@
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
+#include "Layout/BlockSides.hpp"
 #include "Layout/FootprintKinds.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
@@ -16,6 +17,7 @@
 #include "Layout/StreetLand.hpp"
 #include "Placement/JoinLand.hpp"
 #include "Placement/LotPlace.hpp"
+#include "Placement/ParkFacts.hpp"
 #include "Placement/SharedCourtyards.hpp"
 #include "Rules/BuildingValues.hpp"
 #include "Rules/Evaluation.hpp"
@@ -383,6 +385,13 @@ public:
                 }
             }
         }
+    }
+
+    // The area of the Lot's Block and what its sides face, for `street.park` in `around`; none
+    // when nothing is known of them. Both have to outlive the Placer.
+    void SetBlockSides(const Rings& area, const SidesOfBlock* sides) noexcept {
+        mBlockArea = &area;
+        mBlockSides = sides;
     }
 
     // Carries out the rule at `rule` on the whole Lot. Returns the mistake in the file, if any.
@@ -896,6 +905,7 @@ private:
             const LotFrame frame = FrameOfEdge(outline, LongestEdge(outline));
             FactValues facts = FactsOf(piece);
             facts.Set("side.number", 0.0);
+
             mFramedLands.push_back(FramedLand{.mFrame = frame,
                                               .mLand = std::move(areaLand),
                                               .mFacts = std::move(facts),
@@ -994,6 +1004,9 @@ private:
                 frame.mDepthM = toM - fromM;
                 FactValues facts = FactsOf(piece);
                 facts.Set("side.number", number);
+                facts.Set("street.park",
+                          mBlockSides != nullptr &&
+                              EdgeFacesPark(*mBlockArea, *mBlockSides, side.mFrom, side.mTo));
                 const bool middle = mFramedLands[piece.mFramedLand].mMiddle;
                 mFramedLands.push_back(FramedLand{.mFrame = frame,
                                                   .mLand = std::move(areaLand),
@@ -1865,6 +1878,9 @@ private:
     AcrossSpan mFrontAcross;
     // Whether the Lot is a whole Block, where buildings keep their distances (KeptBySpacing).
     bool mWholeBlock = false;
+    // The Block's area and what its sides face, for `street.park` in `around` (SetBlockSides).
+    const Rings* mBlockArea = nullptr;
+    const SidesOfBlock* mBlockSides = nullptr;
     // The framed lands the pieces lie in, the whole Lot first. A deque, so that a reference to one
     // stays valid while more are added.
     std::deque<FramedLand> mFramedLands = {};
@@ -1973,10 +1989,13 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
                   ? std::string(AmenityNames()[static_cast<std::size_t>(*theLot.mAmenity)])
                   : std::string("none"));
     facts.Set("lot.cut_for", std::string(CutForWord(theLot.mDraw)));
-    facts.Set("block.park",
-              std::ranges::find(settings.mParkBlocks, theLot.mBlock) != settings.mParkBlocks.end());
-    // Parks come with whole Blocks, later.
-    facts.Set("street.park", false);
+    const SidesOfBlock* sides = theLot.mBlock < settings.mBlockSides.size()
+                                    ? &settings.mBlockSides[theLot.mBlock]
+                                    : nullptr;
+    facts.Set("block.park", sides != nullptr && sides->mAtPark);
+    facts.Set("street.park",
+              sides != nullptr && EdgeFacesPark(block.mArea, *sides, outline[frame->mFrontEdge],
+                                                outline[(frame->mFrontEdge + 1) % outline.size()]));
 
     const auto kindIndex = DistrictKindIndex(file, *kind);
     std::optional<CornerLot> cornerLot;
@@ -1986,6 +2005,7 @@ Result<LotPlacement> PlaceLot(const Layout& layout, std::uint32_t lot, const Rul
     }
     Placer placer(layout, lot, file, kindIndex, settings, *frame, std::move(facts), place,
                   std::move(cornerLot), front.mWholeBlock, frontAcross);
+    placer.SetBlockSides(block.mArea, sides);
     if (std::optional<Error> mistake =
             placer.Run(static_cast<std::size_t>(lotRule - kind->mPlacementRules.begin()))) {
         return Unexpected(std::move(*mistake));

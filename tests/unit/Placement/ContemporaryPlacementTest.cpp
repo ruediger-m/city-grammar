@@ -74,7 +74,7 @@ PlacementSettings Settings(std::uint64_t seed, std::string_view rank = "small_to
         .mPhase = 0,
         .mPhaseFacts = {.mRank = std::string(rank), .mRegion = "north", .mMainBuildings = 400.0},
         .mCentre = AtM(0.0, -500.0),
-        .mParkBlocks = {}};
+        .mBlockSides = {}};
 }
 
 // `count` Lots of `widthM` x `depthM` of the District Kind `kind`, in a row and not Pairs. With one

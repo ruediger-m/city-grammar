@@ -19,8 +19,9 @@
 // The Growth step of a Phase after the first, and of a first Phase that grows as one: its Main
 // Streets (Growth/MainStreets.hpp), how far it grows on each side (Growth/PhaseOutline.hpp), the
 // streets that fill its land (Growth/FillLand.hpp), its Districts of several District Kinds, and
-// how much land it takes to hit the number of Main Buildings it asks for. Nothing of the Layout
-// changes (ADR 0005), and every random value comes from the steps it calls (ADR 0001).
+// how much land it takes to hit the number of Main Buildings it asks for, and its park
+// (Growth/PhasePark.hpp). Nothing of the Layout changes (ADR 0005), and every random value comes
+// from the steps it calls (ADR 0001).
 
 namespace CityGrammar::Detail {
 
@@ -101,7 +102,11 @@ struct LaterPhaseChoice {
 ///    from the first side of PhaseOutline::mSides, the pieces numbered on across the sides, with
 ///    kPlainLongPieces when every kind lays out `plain_rows`. Going round, the kinds in file order
 ///    each take one connected stretch of the land, and a side gets the kinds whose stretch covers
-///    part of it, with their shares of that side.
+///    part of it, with their shares of that side. The land of all sides is shared out first
+///    (SharedLand), so that the park, when a kind of `cut_in_two` has one (ParkWidthOf), is chosen
+///    among the pieces of all of them (ChoosePark, in a first Phase with the square at the Centre
+///    as no older District); its piece takes the streets of ParkAndAxis, and every other piece is
+///    filled as FillLand fills it.
 /// 3. Each try is written into a copy of `layout`, as below, and `estimate` gives its Main
 ///    Buildings. The miss is the estimate divided by the Main Buildings asked for, less 1.
 /// 4. The try with the smallest miss is kept, the first of those as small. It stops when one
@@ -142,6 +147,10 @@ struct LaterPhaseChoice {
 /// - The green that FillLand leaves (FilledLand::mGreen), without the land of the streets, as
 ///   Blocks of the Amenity green of their Districts, each covered by open land of the kind green,
 ///   but for pieces too thin to use (kThinPieceShrinkM).
+/// - The park, if the Phase has one, as a Block of the Amenity park of its District, covered by
+/// open
+///   land of the kind green (ParkBlockOf), and its green axis, if it has one, as a street with
+///   Street::mIsGreenAxis.
 /// AddBlocks then makes Blocks of the rest of the new Districts.
 ///
 /// Returns what it chose, or ErrorCode::OutOfRange, and changes nothing: when a kind has another
