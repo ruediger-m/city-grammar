@@ -36,7 +36,7 @@ enum class BeyondEdge : std::uint8_t {
 struct DistrictPiece {
     StreetPiece mPiece = {};
     /// For each edge, numbered as for StreetPiece::mHalfWidthGuOfEachEdge, what lies beyond it.
-    std::vector<BeyondEdge> mSideOfEachEdge = {};
+    std::vector<BeyondEdge> mBeyondEachEdge = {};
     PieceKey mKey = {};
 };
 

@@ -99,7 +99,7 @@ const Kind& Apartments() {
 
 DistrictPiece Of(const StreetPiece& piece, std::vector<BeyondEdge> sides, std::size_t number = 0) {
     return {.mPiece = piece,
-            .mSideOfEachEdge = std::move(sides),
+            .mBeyondEachEdge = std::move(sides),
             .mKey = {.mSeed = 7, .mPhase = 1, .mPiece = number}};
 }
 
@@ -379,7 +379,7 @@ DistrictPiece RandomDistrictPiece(std::uint64_t index) {
                                       : BeyondEdge::Other);
     }
     return {.mPiece = piece,
-            .mSideOfEachEdge = std::move(sides),
+            .mBeyondEachEdge = std::move(sides),
             .mKey = {.mSeed = index, .mPhase = 1, .mPiece = 0}};
 }
 

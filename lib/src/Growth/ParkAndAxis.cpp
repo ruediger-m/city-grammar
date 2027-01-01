@@ -63,11 +63,11 @@ bool LeavesABlock(const StreetPiece& piece, std::size_t edge, double parkWidthM)
 
 // The rest of a piece beyond its park, as a piece, with the edge of the piece that each of its
 // edges lies on, std::nullopt for the centre line of the street along the park, which is edge
-// mParkEdge.
+// mParkStreetEdge.
 struct Rest {
     StreetPiece mPiece = {};
     std::vector<std::optional<std::size_t>> mPieceEdgeOfEachEdge = {};
-    std::size_t mParkEdge = 0;
+    std::size_t mParkStreetEdge = 0;
 };
 
 // The rest of `piece` left of `parkLine`, the centre line of the street along the park.
@@ -114,7 +114,7 @@ Rest RestOf(const StreetPiece& piece, const SketchLine& parkLine) {
         } else {
             rest.mPiece.mHalfWidthGuOfEachEdge.emplace_back(MetresToGu(kParkStreetM / 2.0));
             rest.mPieceEdgeOfEachEdge.emplace_back();
-            rest.mParkEdge = i;
+            rest.mParkStreetEdge = i;
         }
     }
     rest.mPiece.mRing = std::move(ring);
@@ -249,12 +249,12 @@ std::optional<ParkSide> ParkSideOf(std::span<const DistrictPiece> pieces, double
         for (std::size_t index = 0; index < pieces.size(); ++index) {
             const DistrictPiece& piece = pieces[index];
             const Ring& ring = piece.mPiece.mRing;
-            CITY_GRAMMAR_ASSERT(piece.mSideOfEachEdge.size() == ring.size(),
+            CITY_GRAMMAR_ASSERT(piece.mBeyondEachEdge.size() == ring.size(),
                                 "each edge of a piece of a District has a side");
             for (std::size_t edge = 0; edge < ring.size(); ++edge) {
                 const double lengthM = DistanceM(ring[edge], ring[(edge + 1) % ring.size()]);
                 // Only a longer edge counts, so of two that are as long the first stays.
-                if (piece.mSideOfEachEdge[edge] == wanted && lengthM > bestM &&
+                if (piece.mBeyondEachEdge[edge] == wanted && lengthM > bestM &&
                     LeavesABlock(piece.mPiece, edge, parkWidthM)) {
                     best = ParkSide{.mPiece = index, .mEdge = edge};
                     bestM = lengthM;
@@ -274,8 +274,8 @@ std::optional<Park> ParkAndAxis(std::span<const DistrictPiece> pieces, double pa
     if (!side.has_value()) {
         return std::nullopt;
     }
-    const DistrictPiece& district = pieces[side->mPiece];
-    const StreetPiece& piece = district.mPiece;
+    const DistrictPiece& districtPiece = pieces[side->mPiece];
+    const StreetPiece& piece = districtPiece.mPiece;
     const SketchLine parkLine = ParkStreetLine(piece, side->mEdge, parkWidthM);
 
     // Without the older streets, so that the street along the park doesn't end on one near it and
@@ -292,8 +292,8 @@ std::optional<Park> ParkAndAxis(std::span<const DistrictPiece> pieces, double pa
     const SketchRegion restLand = PieceSketch(rest.mPiece).PieceLand();
     const bool greenAxis =
         !restLand.mPoints.empty() && AreaSquareM(restLand.mPoints) > kGreenAxisSquareM;
-    const PieceStreets restStreets =
-        CutInTwo(rest.mPiece, parkLine.mAlong, values, greenAxis, district.mKey, rest.mParkEdge);
+    const PieceStreets restStreets = CutInTwo(rest.mPiece, parkLine.mAlong, values, greenAxis,
+                                              districtPiece.mKey, rest.mParkStreetEdge);
 
     Path& parkStreet = streets.mStreets.front().mCentreLine;
     for (const EdgePoint& point : restStreets.mEdgePoints) {
@@ -316,7 +316,7 @@ std::optional<Park> ParkAndAxis(std::span<const DistrictPiece> pieces, double pa
     Park park{.mSide = *side,
               .mArea = ParkArea(piece, parkLine, streets),
               .mRest = std::move(rest.mPiece),
-              .mParkStreetEdge = rest.mParkEdge,
+              .mParkStreetEdge = rest.mParkStreetEdge,
               .mStreets = std::move(streets)};
     return park;
 }
