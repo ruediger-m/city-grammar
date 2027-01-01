@@ -261,27 +261,12 @@ TEST(TryRuleFile, PassesTheFirstFiveSettlementsOfTheGruenderzeitRuleFile) {
     }
 }
 
-TEST(TryRuleFile, PassesTheSettlementsOfTheContemporaryRuleFileThatGrowthCanBuild) {
+TEST(TryRuleFile, PassesAllSixSettlementsOfTheContemporaryRuleFile) {
     const std::optional<RuleFileTrial> trial = Try(BuiltInText("Contemporary"));
     ASSERT_TRUE(trial.has_value());
-    std::size_t villageEdges = 0;
     for (const TrialSettlement& settlement : trial->mSettlements) {
-        if (settlement.mDistrictKind != "village_edge") {
-            EXPECT_TRUE(settlement.Passed()) << Report(settlement);
-            continue;
-        }
-        // Growth can't grow plain_rows as a later Phase yet. This test fails once it can, and then
-        // expects these to pass too.
-        ++villageEdges;
-        ASSERT_TRUE(settlement.mError.has_value()) << Report(settlement);
-        EXPECT_NE(settlement.mError->mMessage.find(
-                      "a Phase after the first builds only grids_between_main_streets and "
-                      "cut_in_two"),
-                  std::string::npos)
-            << settlement.mError->mMessage;
-        EXPECT_TRUE(settlement.mPhases.empty());
+        EXPECT_TRUE(settlement.Passed()) << Report(settlement);
     }
-    EXPECT_EQ(villageEdges, 2U);
 }
 
 TEST(TryRuleFile, PassesAllSixSettlementsOfAMadeUpEraWithOneDistrictKind) {
@@ -381,7 +366,7 @@ TEST(TryRuleFile, GivesAHintAndNoMistakeWhenTheMainBuildingsAreFarOff) {
 }
 
 TEST(TryRuleFile, FindsTheSameWithOneThreadAndWithMany) {
-    // The Contemporary Rule File, whose Settlements pass, fail to be made and have hints.
+    // The Contemporary Rule File, whose Settlements pass and have hints.
     const std::string_view text = BuiltInText("Contemporary");
     ThreadPool one(1);
     ThreadPool many(8);
