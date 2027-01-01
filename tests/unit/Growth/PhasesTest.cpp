@@ -1,6 +1,7 @@
 #include "Growth/Phases.hpp"
 
 #include "Basics/Hash.hpp"
+#include "Rules/Evaluation.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
@@ -650,4 +651,41 @@ TEST(Phases, ANamedDistrictKindAndThatOfTheFirstPhaseTakeAShareOf1) {
     const std::string kind =
         BuiltInFiles()[0].mDistrictKinds[resolved->front().mDistrictKind].mName;
     ExpectShares(SharesOf(picked, 0), {{kind, 1.0}});
+}
+
+TEST(Phases, AFirstPhaseOfGridsWithoutACentreStartsAsALaterOne) {
+    const std::optional<RuleFile> gruenderzeit = ReadBuiltInOfEra("Gründerzeit");
+    ASSERT_TRUE(gruenderzeit.has_value());
+    for (const CityGrammar::Detail::DistrictKind& kind : gruenderzeit->mDistrictKinds) {
+        EXPECT_TRUE(CityGrammar::Detail::StartsAsLaterPhase(kind)) << kind.mName;
+    }
+    // A village, a grown and a planned town have a `centre` or streets of their own.
+    for (const CityGrammar::Detail::DistrictKind& kind : Files()[0].mDistrictKinds) {
+        EXPECT_FALSE(CityGrammar::Detail::StartsAsLaterPhase(kind)) << kind.mName;
+    }
+}
+
+TEST(Phases, AFirstPhaseThatStartsAsALaterOneTakesTheSharesOfEveryDistrictKind) {
+    const std::optional<RuleFile> gruenderzeit = ReadBuiltInOfEra("Gründerzeit");
+    ASSERT_TRUE(gruenderzeit.has_value());
+    const std::vector<RuleFile> files = {*gruenderzeit};
+    SettlementSettings settings =
+        Settings({PhaseSettings{.mEra = "Gründerzeit", .mMainBuildings = 900}});
+    const Result<std::vector<ResolvedPhase>> resolved = ResolvePhases(settings, files);
+    ASSERT_TRUE(resolved.has_value()) << resolved.error().mMessage;
+    const std::vector<double> percent = CityGrammar::Detail::BelongsShares(
+        *gruenderzeit,
+        CityGrammar::Detail::EverywhereFacts(Rank::SmallTown, Region::CentreAndSouth, 900, 900));
+    ASSERT_EQ(resolved->front().mShares.size(), percent.size());
+    std::size_t withShare = 0;
+    for (std::size_t i = 0; i < percent.size(); ++i) {
+        EXPECT_DOUBLE_EQ(resolved->front().mShares[i], percent[i] / 100.0) << i;
+        withShare += percent[i] > 0.0 ? 1U : 0U;
+    }
+    EXPECT_GE(withShare, 2U);
+    // One named has all of it.
+    settings.mPhases.front().mDistrictKind = "villas";
+    const Result<std::vector<ResolvedPhase>> named = ResolvePhases(settings, files);
+    ASSERT_TRUE(named.has_value()) << named.error().mMessage;
+    EXPECT_EQ(named->front().mShares, (std::vector<double>{0.0, 0.0, 1.0}));
 }

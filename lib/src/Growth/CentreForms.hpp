@@ -100,6 +100,13 @@ enum class GrowthRoll : std::uint8_t {
     /// Where the market square of a planned town lies: beside which side of the Main Street, and
     /// towards which end of the rows the churchyard follows it, per question.
     MarketSquarePlace = 29,
+    /// Whether the Centre of a first Phase that grows as a later one has four or five Main
+    /// Streets.
+    CentreStreetCount = 30,
+    /// Which way the first Main Street of such a Centre leaves it.
+    CentreStreetsDirection = 31,
+    /// How far each Main Street of such a Centre is turned from an even spread, per Main Street.
+    CentreStreetTurn = 32,
 };
 
 /// A number in [0, 1) for the question `roll` of Phase `phase`, about the element `first`, and

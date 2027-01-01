@@ -135,6 +135,9 @@ struct LaterMainStreet {
     /// The direction from the Centre of the point of mWay at the reach, or of its first point when
     /// that lies further out.
     Direction mAtReach = {};
+    /// Whether it is a Main Street of the Centre of a first Phase that grows as a later one
+    /// (MainStreetsRequest::mCentreStreets), a MainStreetStart::NewRoad.
+    bool mOfCentre = false;
 };
 
 /// The Main Streets of a later Phase, and what they were planned from.
@@ -165,6 +168,9 @@ struct MainStreetsRequest {
     double mWidthM = 16.0;
     /// About how far from the Centre the Phase will reach, in metres, above 0.
     double mReachM = 300.0;
+    /// For a first Phase that grows as a later one, the directions of the Main Streets of its
+    /// Centre (Growth/CentreSquare.hpp); empty for a Phase after the first.
+    std::vector<Direction> mCentreStreets = {};
 };
 
 /// An older street that ends at the old edge without meeting another street there.
@@ -244,6 +250,8 @@ struct RingPlace {
 [[nodiscard]] double RayOutM(const PointM& from, const Direction& direction, const Ring& ring);
 
 /// The Main Streets of a later Phase of `layout`, as the prototype plans them (`prepareOpen`):
+/// - Each direction of MainStreetsRequest::mCentreStreets, of a first Phase that grows as a later
+///   one, is a new road from the old edge outwards, straight away from the Centre (mOfCentre).
 /// - Each older Main Street that leaves the old edge (OldEdgeOf) runs on from the last point where
 ///   it does, taking the points of its road through the fields beyond. After them it runs on
 ///   straight, bent outwards: kBendOutwards of the direction away from the Centre is added to its

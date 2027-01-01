@@ -10,6 +10,7 @@
 #include <CityGrammar/SettlementSettings.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -92,6 +93,16 @@ std::string_view FirstPhaseTechnique(const DistrictKind& kind) {
         }
     }
     return {};
+}
+
+bool StartsAsLaterPhase(const DistrictKind& kind) {
+    if (CasesOf(kind.mStreets, "centre") != nullptr) {
+        return false;
+    }
+    const Cases<Value>* technique = CasesOf(kind.mStreets, "technique");
+    return std::ranges::any_of(
+        std::array<std::string_view, 2>{"grids_between_main_streets", "cut_in_two"},
+        [&](std::string_view word) { return CanBeWord(technique, kind, word); });
 }
 
 namespace {
@@ -302,7 +313,10 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
         }
 
         std::vector<double> shares(file->mDistrictKinds.size(), 0.0);
-        if (phase == 0 || asked.mDistrictKind.has_value()) {
+        // A first Phase that grows as a later one takes the shares of a later one.
+        const bool oneKind =
+            asked.mDistrictKind.has_value() || (phase == 0 && !StartsAsLaterPhase(districtKind));
+        if (oneKind) {
             shares[kind] = 1.0;
         } else {
             const std::vector<double> percent =

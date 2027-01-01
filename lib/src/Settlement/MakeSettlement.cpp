@@ -130,8 +130,12 @@ public:
             const Detail::ResolvedPhase& phase = phases.value()[p];
             const Detail::Stopwatch ofPhase(Detail::Wants(mLogSink, LogLevel::Info));
             const auto index = static_cast<std::uint32_t>(p);
-            Result<void> made = p == 0 ? FirstSteps(layout, settings, phase, files.value())
-                                       : LaterSteps(layout, settings, index, phase, files.value());
+            // A first Phase that grows as a later one takes the steps of a later one.
+            const bool asFirst =
+                p == 0 && !Detail::StartsAsLaterPhase(
+                              files.value()[phase.mRuleFile].mDistrictKinds[phase.mDistrictKind]);
+            Result<void> made = asFirst ? FirstSteps(layout, settings, phase, files.value())
+                                        : LaterSteps(layout, settings, index, phase, files.value());
             if (!made.has_value()) {
                 Error error = std::move(made).error();
                 // Some mistakes in a Rule File only show when its rules are carried out, such as
@@ -239,16 +243,19 @@ private:
     }
 
     // Growth, Streets, Blocks, Lots and Placement of `phase`, Phase `index` after the first, into
-    // `layout`, which holds the Phases before it.
+    // `layout`, which holds the Phases before it; or of the first Phase, `index` 0, when it grows
+    // as a later one.
     Result<void> LaterSteps(Layout& layout, const SettlementSettings& settings, std::uint32_t index,
                             const Detail::ResolvedPhase& phase, std::span<const RuleFile> files) {
         const RuleFile& file = files[phase.mRuleFile];
         const std::uint64_t seed = settings.mSeed;
         const std::size_t oldDistricts = layout.mDistricts.size();
         Result<void> step = Run(Step::Growth, [&]() -> Result<void> {
-            Result<Detail::LaterPhaseChoice> grown = Detail::GrowLaterPhase(
-                layout, phase, files, settings, &Detail::EstimatePhaseMainBuildings, mExecutor,
-                mLogSink, mStop);
+            // The Centre of a first Phase comes with its Growth.
+            const auto grow = index == 0 ? &Detail::GrowFirstPhaseAsLater : &Detail::GrowLaterPhase;
+            Result<Detail::LaterPhaseChoice> grown =
+                grow(layout, phase, files, settings, &Detail::EstimatePhaseMainBuildings, mExecutor,
+                     mLogSink, mStop);
             if (!grown.has_value()) {
                 return Unexpected(grown.error());
             }
