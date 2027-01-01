@@ -94,6 +94,7 @@ add_executable(
     unit/Growth/RiverAndRailwayTest.cpp
     unit/Growth/RiverBankTest.cpp
     unit/Growth/SeparateAreasTest.cpp
+    unit/Growth/StationPlaceTest.cpp
     unit/Growth/StreetPieces.hpp
     unit/Growth/StreetNetTest.cpp
     unit/Growth/WaysAtLinesTest.cpp
