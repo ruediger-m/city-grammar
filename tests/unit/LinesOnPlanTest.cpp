@@ -193,6 +193,29 @@ TEST(LinesOnPlan, EachDashUnderTheEmbankmentIsAtMostThreeMetresLongAndLiesOnASid
     EXPECT_NEAR(dashedM, 2.0 * 16.0, 1e-6);
 }
 
+// The Layout keeps the Passage as wide as the embankment. On the ground the Plan shows only what
+// lies on the railway there, 12 m wide.
+TEST(LinesOnPlan, OnTheGroundAPassageShowsOnlyOnTheVisibleRailway) {
+    Layout layout = WithBothLines("village", MetresToGu(20.0));
+    const std::optional<LinesOnPlan> crossing = LinesOnPlanOf(layout);
+    ASSERT_TRUE(crossing.has_value());
+    EXPECT_EQ(crossing->mRailwayPassagesOnGround, (std::vector<Rings>{{RectangleM(-6, -5, 6, 5)}}));
+    // A street that ends 6 m from the middle of the railway reaches the embankment, but not the
+    // railway on the ground: nothing of its Passage shows until the Rank rises.
+    layout.mStreets.front().mCentreLine.front() = AtM(6, 0);
+    const auto passages = CityGrammar::Detail::FindPassages(layout);
+    ASSERT_TRUE(passages.has_value());
+    layout.mPassages = *passages;
+    ASSERT_EQ(layout.mPassages.size(), 2U);
+    const std::optional<LinesOnPlan> ending = LinesOnPlanOf(layout);
+    ASSERT_TRUE(ending.has_value());
+    EXPECT_TRUE(ending->mRailwayPassagesOnGround.empty());
+    layout.mPhases.back().mRank = "big_city";
+    const std::optional<LinesOnPlan> city = LinesOnPlanOf(layout);
+    ASSERT_TRUE(city.has_value());
+    EXPECT_FALSE(city->mStreetSides.empty());
+}
+
 // The Bank is a quay within the half width of the river's land, 44 m, plus 4 m of a District. The
 // land starts 56 m east, so a District that ends 8 m east just doesn't reach it.
 TEST(LinesOnPlan, TheBankIsAQuayOnlyWithinTheHalfWidthOfTheLandPlusFourMetresOfADistrict) {

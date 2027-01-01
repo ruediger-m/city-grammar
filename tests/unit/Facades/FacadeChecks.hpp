@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Basics/Hash.hpp"
 #include "Facades/Facade.hpp"
 #include "Rules/Colours.hpp"
 #include "Rules/RuleFile.hpp"
@@ -14,6 +15,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -152,6 +154,25 @@ inline std::string FaultOf(const FacadeMesh& mesh) {
         }
     }
     return "";
+}
+
+/// The mesh's positions to a millimetre, its triangles and its parts, as one number: the same on
+/// every system, where meshes have to match to about a millimetre (ADR 0001).
+inline std::uint64_t HashToMillimetre(const FacadeMesh& mesh) {
+    std::string text;
+    for (const auto& point : mesh.mPoints) {
+        for (const float value : point.mPosition) {
+            text += std::format("{},", std::llround(static_cast<double>(value) * 1000.0));
+        }
+    }
+    for (const auto& triangle : mesh.mTriangles) {
+        text += std::format("{},{},{};", triangle[0], triangle[1], triangle[2]);
+    }
+    for (const FacadePart& part : mesh.mParts) {
+        text += std::format("{},{},{},{},{};", part.mColour, part.mFirstPoint, part.mPointCount,
+                            part.mFirstTriangle, part.mTriangleCount);
+    }
+    return CityGrammar::Detail::HashText(text);
 }
 
 } // namespace FacadeChecks

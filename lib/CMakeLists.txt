@@ -57,6 +57,8 @@ target_sources(
         src/Facades/RoofSide.hpp
         src/Facades/Solids.cpp
         src/Facades/Solids.hpp
+        src/Facades/Station.cpp
+        src/Facades/Station.hpp
         src/Facades/SurfaceRules.cpp
         src/Facades/SurfaceRules.hpp
         src/Facades/Turret.cpp
@@ -183,6 +185,8 @@ target_sources(
         src/Objects/LinesObjects.hpp
         src/Objects/PartsOfBuildings.cpp
         src/Objects/PartsOfBuildings.hpp
+        src/Objects/Platforms.cpp
+        src/Objects/Platforms.hpp
         src/Placement/Amenities.cpp
         src/Placement/Amenities.hpp
         src/Placement/AmenityLand.cpp

@@ -239,22 +239,23 @@ TEST(Passages, AStreetThatOnlyTouchesTheWaterOrEndsOnTheBankGivesNone) {
     EXPECT_EQ(passages[0].mStreet, 2U);
 }
 
-TEST(Passages, AStreetCrossesTheVisibleRailwayOnlyWhichIsWiderInACity) {
+// The Passage of the railway is the same at every Rank, so a later Phase that raises the Rank
+// neither changes one nor finds another at the same place.
+TEST(Passages, AStreetCrossesTheRailwayOverTheWidthOfTheEmbankmentAtEveryRank) {
     for (const char* rank : {"village", "big_city"}) {
         SCOPED_TRACE(rank);
         Layout layout = WithStreets({{AtM(-200, 0), AtM(200, 0)}, {AtM(18, -200), AtM(18, 200)}},
                                     StraightRiver(), rank);
         layout.mRailway = RailwayAlong({AtM(0, -500), AtM(0, 500)});
         const std::vector<Passage> passages = Passages(layout);
-        // Street 1 runs beside the railway, 18 m east of it: on its land, but not on what shows of
-        // it.
+        // Street 1 runs beside the railway, its land from 13 m east of it: on the railway's land,
+        // but it only touches the embankment.
         ASSERT_EQ(passages.size(), 2U);
         EXPECT_EQ(passages[0].mStreet, 0U);
         EXPECT_EQ(passages[0].mLine, LineKind::River);
         EXPECT_EQ(passages[1].mStreet, 0U);
         EXPECT_EQ(passages[1].mLine, LineKind::Railway);
-        const std::int64_t half = std::string(rank) == "village" ? 6 : 13;
-        EXPECT_EQ(passages[1].mArea, (Rings{RectangleM(-half, -5, half, 5)}));
+        EXPECT_EQ(passages[1].mArea, (Rings{RectangleM(-13, -5, 13, 5)}));
     }
 }
 

@@ -16,6 +16,20 @@
 
 namespace CityGrammar::Detail {
 
+namespace {
+
+// The centre line of the railway of `layout`, widened to `widthGu`: empty without a railway, and
+// std::nullopt when Clipper2 fails.
+std::optional<Rings> RailwayOfWidth(const Layout& layout, std::int64_t widthGu) noexcept {
+    if (!layout.mRailway.has_value()) {
+        return Rings{};
+    }
+    return WidenPaths(std::span<const Path>(&layout.mRailway->mCentreLine, 1), widthGu / 2,
+                      OffsetJoin::Mitre, PathCap::Butt);
+}
+
+} // namespace
+
 LinesLook LookOfLines(const Layout& layout) noexcept {
     const std::optional<Rank> rank =
         layout.mPhases.empty() ? std::nullopt : RankOfWord(layout.mPhases.back().mRank);
@@ -26,11 +40,7 @@ LinesLook LookOfLines(const Layout& layout) noexcept {
 }
 
 std::optional<Rings> VisibleRailway(const Layout& layout) noexcept {
-    if (!layout.mRailway.has_value()) {
-        return Rings{};
-    }
-    return WidenPaths(std::span<const Path>(&layout.mRailway->mCentreLine, 1),
-                      LookOfLines(layout).mRailwayWidthGu / 2, OffsetJoin::Mitre, PathCap::Butt);
+    return RailwayOfWidth(layout, LookOfLines(layout).mRailwayWidthGu);
 }
 
 std::optional<std::vector<Passage>> FindPassages(const Layout& layout) noexcept {
@@ -38,7 +48,9 @@ std::optional<std::vector<Passage>> FindPassages(const Layout& layout) noexcept 
     if (!layout.mRiver.has_value() && !layout.mRailway.has_value()) {
         return passages;
     }
-    const std::optional<Rings> railway = VisibleRailway(layout);
+    // As wide as the embankment at every Rank, not as VisibleRailway: a later Phase may raise the
+    // Rank, and must find the Passages that are there already, not wider ones.
+    const std::optional<Rings> railway = RailwayOfWidth(layout, MetresToGu(kEmbankmentWidthM));
     if (!railway.has_value()) {
         return std::nullopt;
     }

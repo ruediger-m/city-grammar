@@ -1,9 +1,11 @@
 #pragma once
 
 #include "Facades/FacadeShapes.hpp"
+#include "Facades/FaceMesh.hpp"
 #include "Geometry/Grid.hpp"
 
 #include <array>
+#include <vector>
 
 // The frame of one edge of a building's outline: along it, up, and out of the building. What
 // stands on a wall, a gable or a side of the roof above it is made in it, and turned into the
@@ -41,5 +43,12 @@ private:
     double mAlongEast = 1.0;
     double mAlongNorth = 0.0;
 };
+
+/// `face`, made in `frame`, as a face of a mesh: its corners as positions, and its normal.
+[[nodiscard]] MeshFace MeshFaceOf(const ShapeFace& face, const WallFrame& frame);
+
+/// `faces`, made in `frame`, as one mesh: one part for each colour, in the order of Colours(), and
+/// within a colour the faces in their own order.
+[[nodiscard]] FacadeMesh MeshOf(const std::vector<ShapeFace>& faces, const WallFrame& frame);
 
 } // namespace CityGrammar::Detail

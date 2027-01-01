@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -249,16 +250,7 @@ FacadeMesh DoorOf(std::string_view shape, const Building& building, std::size_t 
         .mStorey = 1};
     std::vector<ShapeFace> faces;
     AddShape(shape, piece, settings, faces);
-    std::vector<MeshFace> meshFaces;
-    meshFaces.reserve(faces.size());
-    for (const ShapeFace& face : faces) {
-        meshFaces.push_back(MeshFace{
-            .mColour = face.mColour,
-            .mPositions = {frame.PositionOf(face.mCorners[0]), frame.PositionOf(face.mCorners[1]),
-                           frame.PositionOf(face.mCorners[2]), frame.PositionOf(face.mCorners[3])},
-            .mNormal = frame.NormalOf(face.mSide)});
-    }
-    return MeshOf(std::move(meshFaces));
+    return MeshOf(faces, frame);
 }
 
 } // namespace
@@ -294,6 +286,14 @@ FacadeMesh ColourWallsAndRoof(const Building& building, const BuildingMesh& mesh
         AddCutPiece(mesh, piece, cutM, below, above);
         chunks.push_back(std::move(below));
         chunks.push_back(std::move(above));
+    }
+    return Join(std::move(chunks));
+}
+
+FacadeMesh JoinMeshes(std::span<const FacadeMesh> meshes) {
+    std::vector<Chunk> chunks;
+    for (const FacadeMesh& mesh : meshes) {
+        AddChunks(mesh, chunks);
     }
     return Join(std::move(chunks));
 }
