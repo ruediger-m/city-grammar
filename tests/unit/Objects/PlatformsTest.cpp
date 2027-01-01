@@ -1,6 +1,5 @@
 #include "Objects/Platforms.hpp"
 
-#include "Basics/Hash.hpp"
 #include "Facades/Facade.hpp"
 #include "Facades/Solids.hpp"
 #include "Geometry/Grid.hpp"
@@ -22,7 +21,6 @@
 #include <cstdint>
 #include <format>
 #include <limits>
-#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -333,28 +331,11 @@ TEST(Platforms, DoNotTouchTheRailsOnTheGroundOrOnAnEmbankment) {
     }
 }
 
-// The mesh's positions to a millimetre, its triangles and its parts, as one number.
-std::uint64_t HashOf(const FacadeMesh& mesh) {
-    std::string text;
-    for (const auto& point : mesh.mPoints) {
-        for (const float value : point.mPosition) {
-            text += std::format("{},", std::llround(static_cast<double>(value) * 1000.0));
-        }
-    }
-    for (const auto& triangle : mesh.mTriangles) {
-        text += std::format("{},{},{};", triangle[0], triangle[1], triangle[2]);
-    }
-    for (const FacadePart& part : mesh.mParts) {
-        text += std::format("{},{},{},{},{};", part.mColour, part.mFirstPoint, part.mPointCount,
-                            part.mFirstTriangle, part.mTriangleCount);
-    }
-    return CityGrammar::Detail::HashText(text);
-}
-
 TEST(Platforms, AreTheSameOnEverySystem) {
     // Pinned on Linux; Debug and Release, and Windows, must give the same. Positions count to a
     // millimetre, because meshes only have to match to about that on every system (ADR 0001).
-    const std::uint64_t hash = HashOf(MakePlatforms(Bent(), At(10.0, 3.0), 0.0, At(5.0, 5.0)));
+    const std::uint64_t hash =
+        FacadeChecks::HashToMillimetre(MakePlatforms(Bent(), At(10.0, 3.0), 0.0, At(5.0, 5.0)));
     EXPECT_EQ(hash, 0x7133fbff6efbc66bU) << std::format("{:#x}", hash);
 }
 

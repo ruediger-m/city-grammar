@@ -1,6 +1,5 @@
 #include "Facades/Station.hpp"
 
-#include "Basics/Hash.hpp"
 #include "Buildings/BuildingMesh.hpp"
 #include "Facades/Facade.hpp"
 #include "Geometry/Grid.hpp"
@@ -149,25 +148,6 @@ std::multiset<std::array<std::int64_t, 9>> TrianglesOf(const FacadeMesh& mesh) {
         triangles.insert(key);
     }
     return triangles;
-}
-
-// The mesh's positions to a millimetre, its triangles and its parts, as one number: the same on
-// every system, where meshes have to match to about a millimetre (ADR 0001).
-std::uint64_t HashOf(const FacadeMesh& mesh) {
-    std::string text;
-    for (const auto& point : mesh.mPoints) {
-        for (const float value : point.mPosition) {
-            text += std::format("{},", std::llround(static_cast<double>(value) * 1000.0));
-        }
-    }
-    for (const auto& triangle : mesh.mTriangles) {
-        text += std::format("{},{},{};", triangle[0], triangle[1], triangle[2]);
-    }
-    for (const FacadePart& part : mesh.mParts) {
-        text += std::format("{},{},{},{},{};", part.mColour, part.mFirstPoint, part.mPointCount,
-                            part.mFirstTriangle, part.mTriangleCount);
-    }
-    return CityGrammar::Detail::HashText(text);
 }
 
 TEST(Station, GivesEachSideItsWindowsAndTheFrontAndThePlatformsSideAWideDoor) {
@@ -360,7 +340,8 @@ TEST(Station, GivesTheSameMeshOnEverySystem) {
     const double halfRoot3 = std::sqrt(3.0) / 2.0;
     std::vector<std::uint64_t> hashes;
     for (const LevelOfDetail detail : kLevels) {
-        hashes.push_back(HashOf(MakeStation(Station(detail, halfRoot3, 0.5, 100.0, 50.0))));
+        hashes.push_back(FacadeChecks::HashToMillimetre(
+            MakeStation(Station(detail, halfRoot3, 0.5, 100.0, 50.0))));
     }
     const std::vector<std::uint64_t> pinned = {0x52de2f834b6e05b8U, 0x37585038d9b645dfU,
                                                0xfd8c8a45d0d92bffU};
