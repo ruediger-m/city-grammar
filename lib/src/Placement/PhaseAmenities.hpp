@@ -6,9 +6,11 @@
 #include <CityGrammar/Log.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <vector>
 
 // The Amenities of a Phase after the first, and of a first Phase that grows as one: which Blocks of
 // the Phase they take, the pieces they cut from them, and the Lots and open land they get. It runs
@@ -114,6 +116,30 @@ struct PhaseBlock {
     /// How many Blocks of that Phase stand before it in Layout::mBlocks.
     std::uint32_t mNumber = 0;
 };
+
+/// The District Kinds of the Districts of one Phase, and their land, for its Amenities.
+struct PhaseDistrictKinds {
+    /// The Rule File of the Phase's Districts, the first of their Era; nullptr when no Rule File
+    /// has the Era and District Kind of any. The Rule File outlives it.
+    const RuleFile* mFile = nullptr;
+    /// For each District of the Layout, its District Kind in mFile, when it is one of the Phase.
+    std::vector<std::optional<std::size_t>> mKindOfDistrict = {};
+    /// For each District Kind of mFile, the land of its Districts in the Phase, in square metres.
+    std::vector<double> mLandSquareM = {};
+
+    /// The District Kind of Block `block` of `layout`, if the Block is one of the Phase.
+    /// Precondition: `block` indexes a Block of `layout`.
+    [[nodiscard]] std::optional<std::size_t> KindOfBlock(const Layout& layout,
+                                                         std::uint32_t block) const;
+
+    /// The first District of the Phase of District Kind `kind`, if there is one.
+    [[nodiscard]] std::optional<std::uint32_t> DistrictOf(std::size_t kind) const;
+};
+
+/// The District Kinds of the Districts of Phase `phase` of `layout`, each in the first Rule File
+/// of `files` of its Era, and the land of each in the Phase.
+[[nodiscard]] PhaseDistrictKinds DistrictKindsOfPhase(const Layout& layout, std::uint32_t phase,
+                                                      std::span<const RuleFile> files);
 
 /// The land that tells where the edges of a Block or a Lot lie, for the Amenities.
 struct AmenityReaches {

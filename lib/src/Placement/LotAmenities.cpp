@@ -97,26 +97,11 @@ class LotPlanner {
 public:
     LotPlanner(Layout& layout, std::uint32_t phase, std::span<const RuleFile> files,
                const SettlementSettings& settings, LogSink* logSink)
-        : mLayout(layout), mPhase(phase), mFiles(files), mSettings(settings), mLogSink(logSink) {
-        for (const District& district : layout.mDistricts) {
-            std::optional<std::size_t> kind;
-            if (district.mPhase == phase) {
-                const auto file = std::ranges::find(files, district.mEra, &RuleFile::mEra);
-                if (file != files.end()) {
-                    if (const DistrictKind* found =
-                            DistrictKindNamed(*file, district.mDistrictKind);
-                        found != nullptr) {
-                        mFile = &*file;
-                        kind = DistrictKindIndex(*file, *found);
-                    }
-                }
-            }
-            mKindOfDistrict.push_back(kind);
-        }
-    }
+        : mLayout(layout), mPhase(phase), mFiles(files), mSettings(settings), mLogSink(logSink),
+          mKinds(DistrictKindsOfPhase(layout, phase, files)) {}
 
     void Run() {
-        if (mFile == nullptr) {
+        if (mKinds.mFile == nullptr) {
             return;
         }
         const std::vector<DueLotAmenity> due = DueLotAmenities(mLayout, mPhase, mFiles, mSettings);
@@ -162,19 +147,19 @@ private:
 
     // The District Kind of Block `block`, if it is one of this Phase.
     [[nodiscard]] std::optional<std::size_t> KindOfBlock(std::uint32_t block) const {
-        const std::uint32_t district = mLayout.mBlocks[block].mDistrict;
-        return district < mKindOfDistrict.size() ? mKindOfDistrict[district] : std::nullopt;
+        return mKinds.KindOfBlock(mLayout, block);
     }
 
-    // The land of each District Kind in the Phase, and what its Amenities take already.
+    // The District Kind of Lot `lot`, which lies on a Block of this Phase.
+    [[nodiscard]] std::size_t KindOfLot(std::uint32_t lot) const {
+        const std::optional<std::size_t> kind = KindOfBlock(mLayout.mLots[lot].mBlock);
+        CITY_GRAMMAR_ASSERT(kind.has_value(), "the Lot lies on a Block of the Phase");
+        return kind.value_or(0);
+    }
+
+    // What the Amenities of each District Kind in the Phase take already.
     void CountLand() {
-        mLandSquareM.assign(mFile->mDistrictKinds.size(), 0.0);
-        mUsedSquareM.assign(mFile->mDistrictKinds.size(), 0.0);
-        for (std::size_t i = 0; i < mLayout.mDistricts.size(); ++i) {
-            if (const std::optional<std::size_t>& kind = mKindOfDistrict[i]; kind.has_value()) {
-                mLandSquareM[*kind] += SignedSquareMetres(mLayout.mDistricts[i].mOutline);
-            }
-        }
+        mUsedSquareM.assign(mKinds.mFile->mDistrictKinds.size(), 0.0);
         for (std::size_t i = 0; i < mLayout.mBlocks.size(); ++i) {
             const std::optional<std::size_t> kind = KindOfBlock(static_cast<std::uint32_t>(i));
             if (kind.has_value() && mLayout.mBlocks[i].mAmenity.has_value()) {
@@ -191,7 +176,7 @@ private:
     }
 
     [[nodiscard]] bool HasRoom(std::size_t kind, double squareM) const {
-        return mUsedSquareM[kind] + squareM <= mLandSquareM[kind] * kAmenityLandShare;
+        return mUsedSquareM[kind] + squareM <= mKinds.mLandSquareM[kind] * kAmenityLandShare;
     }
 
     // Whether Lot `lot` may take an Amenity of a District Kind of `kinds`.
@@ -280,7 +265,7 @@ private:
 
     void Take(std::uint32_t lot, AmenityKind kind) {
         Lot& theLot = mLayout.mLots[lot];
-        mUsedSquareM[KindOfBlock(theLot.mBlock).value_or(0)] += SignedSquareMetres(theLot.mArea);
+        mUsedSquareM[KindOfLot(lot)] += SignedSquareMetres(theLot.mArea);
         theLot.mAmenity = kind;
         mFurnish.push_back(lot);
     }
@@ -291,8 +276,7 @@ private:
         std::vector<std::uint32_t> lots;
         for (std::size_t i = 0; i < mLayout.mLots.size(); ++i) {
             const auto lot = static_cast<std::uint32_t>(i);
-            if (Counts(lot, kinds) &&
-                HasRoom(KindOfBlock(mLayout.mLots[i].mBlock).value_or(0), sites[i].mAreaSquareM)) {
+            if (Counts(lot, kinds) && HasRoom(KindOfLot(lot), sites[i].mAreaSquareM)) {
                 lots.push_back(lot);
             }
         }
@@ -384,15 +368,13 @@ private:
     // The least width along the row that the three Lots of a kindergarten of each District Kind
     // reach together, in metres.
     [[nodiscard]] std::vector<double> LeastWidthsM(std::span<const AmenityLine> lines) const {
-        std::vector<double> widths(mFile->mDistrictKinds.size(), 0.0);
+        std::vector<double> widths(mKinds.mFile->mDistrictKinds.size(), 0.0);
         for (const AmenityLine& line : lines) {
-            const auto district = std::ranges::find(mKindOfDistrict, line.mKind);
-            if (district == mKindOfDistrict.end() || line.mKind >= widths.size()) {
+            const std::optional<std::uint32_t> district = mKinds.DistrictOf(line.mKind);
+            if (!district.has_value() || line.mKind >= widths.size()) {
                 continue;
             }
-            AmenityValues values(mLayout,
-                                 static_cast<std::uint32_t>(district - mKindOfDistrict.begin()),
-                                 *mFile, line.mKind, mSettings);
+            AmenityValues values(mLayout, *district, *mKinds.mFile, line.mKind, mSettings);
             const std::optional<double> widthM = values.Number(
                 line.mDefinition->mWidthM, line.mDefinition->mName + std::string(".width"));
             widths[line.mKind] = kKindergartenWidthShare * widthM.value_or(0.0);
@@ -430,7 +412,7 @@ private:
             if (row.size() < kKindergartenLots + 2) {
                 continue;
             }
-            const std::size_t kind = KindOfBlock(mLayout.mLots[row.front()].mBlock).value_or(0);
+            const std::size_t kind = KindOfLot(row.front());
             const Direction along = DirectionOf(FacingOf(mLayout.mLots[row.front()]));
             // Not at the ends of the row, where Lots reach round a corner or to the slanted end of
             // the Block, and Placement builds along a shorter front.
@@ -504,7 +486,7 @@ private:
             return false;
         }
         const std::uint32_t first = std::ranges::min(three.mLots);
-        mUsedSquareM[KindOfBlock(middle.mBlock).value_or(0)] += squareM;
+        mUsedSquareM[KindOfLot(three.mLots[1])] += squareM;
         Lot kindergarten{.mBlock = middle.mBlock,
                          .mArea = std::move(joined->front()),
                          .mPartner = std::nullopt,
@@ -563,7 +545,7 @@ private:
         if (mPlaygrounds == 0) {
             Rings districts;
             for (std::size_t i = 0; i < mLayout.mDistricts.size(); ++i) {
-                const std::optional<std::size_t>& kind = mKindOfDistrict[i];
+                const std::optional<std::size_t>& kind = mKinds.mKindOfDistrict[i];
                 if (kind.has_value() && std::ranges::find(kinds, *kind) != kinds.end()) {
                     const Rings& outline = mLayout.mDistricts[i].mOutline;
                     districts.insert(districts.end(), outline.begin(), outline.end());
@@ -713,12 +695,9 @@ private:
     std::span<const RuleFile> mFiles;
     const SettlementSettings& mSettings;
     LogSink* mLogSink;
-    const RuleFile* mFile = nullptr;
-    // For each District, its District Kind in mFile when it is one of this Phase.
-    std::vector<std::optional<std::size_t>> mKindOfDistrict;
-    // For each District Kind of mFile, the land of its Districts in the Phase, and how much of it
-    // its Amenities take, in square metres.
-    std::vector<double> mLandSquareM;
+    PhaseDistrictKinds mKinds;
+    // For each District Kind of mKinds.mFile, how much of its land its Amenities take, in square
+    // metres.
     std::vector<double> mUsedSquareM;
     AmenityReaches mReaches;
     // The Lots of the rain basins and playgrounds laid out, in order, to furnish at the end.
