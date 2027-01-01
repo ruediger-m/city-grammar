@@ -943,6 +943,52 @@ constexpr std::array<SliderEnd, 4> kSliderEnds = {
 // How many seeds each end is checked with.
 constexpr std::uint64_t kSeedsOfEachEnd = 20;
 
+// Checks that the Slider `slider` of the Rule File `moved` stands at `value`, and that `value` is
+// one of its ends.
+void ExpectAtAnEnd(std::string_view moved, std::string_view slider, double value) {
+    const CityGrammar::Result<CityGrammar::Detail::RuleFile> file =
+        CityGrammar::Detail::ReadRuleFile(moved);
+    ASSERT_TRUE(file.has_value()) << file.error().mMessage;
+    const auto found =
+        std::ranges::find(file->mSliders, slider, &CityGrammar::Detail::SliderDefinition::mName);
+    ASSERT_NE(found, file->mSliders.end());
+    EXPECT_EQ(found->mValue, value);
+    EXPECT_TRUE(found->mValue == found->mMin || found->mValue == found->mMax);
+}
+
+// With `checker`, of the Rule Files with a Slider moved, the eight checks pass for the Settlements
+// settingsOf(seed) of the seeds 1 to kSeedsOfEachEnd, or 2 under the sanitizers, each of them is
+// made, and the Slider changes at least one of them from what the built-in Rule Files make.
+template <typename SettingsOf>
+void ExpectTheEightChecksPassAndTheSliderChanges(Checker& checker, SettingsOf settingsOf) {
+    CityGrammar::ThreadPool pool(SettlementList::kManyThreads);
+    std::size_t checked = 0;
+    bool changed = false;
+    const std::uint64_t seeds = SettlementList::kSanitizers ? 2 : kSeedsOfEachEnd;
+    for (std::uint64_t seed = 1; seed <= seeds; ++seed) {
+        const SettlementSettings settings = settingsOf(seed);
+        const Checked result = checker.Check(settings);
+        for (const std::string& failure : result.mFailures) {
+            ADD_FAILURE() << SettlementList::Describe(settings) << ": " << failure;
+        }
+        if (!result.mLayout.has_value()) {
+            continue;
+        }
+        ++checked;
+        // One change is enough, and making the Settlement again for every seed would take long.
+        if (changed) {
+            continue;
+        }
+        const CityGrammar::Result<CityGrammar::Settlement> before =
+            CityGrammar::MakeSettlement(settings, SettlementList::BuiltInTexts(), &pool, nullptr);
+        ASSERT_TRUE(before.has_value()) << before.error().mMessage;
+        changed = CityGrammar::Detail::HashLayout(CityGrammar::Detail::LayoutOf(*before)) !=
+                  CityGrammar::Detail::HashLayout(*result.mLayout);
+    }
+    EXPECT_EQ(checked, seeds);
+    EXPECT_TRUE(changed);
+}
+
 class SliderAtItsEnd : public testing::TestWithParam<std::size_t> {};
 
 // With the Slider at this end, the eight checks pass for 20 seeds, and the Slider changes the
@@ -957,42 +1003,13 @@ TEST_P(SliderAtItsEnd, PassesTheEightChecks) {
         CityGrammar::Detail::MoveSlider(text, end.mSlider, end.mValue);
     ASSERT_TRUE(moved.has_value()) << moved.error().mMessage;
     ASSERT_NE(*moved, text);
-    const CityGrammar::Result<CityGrammar::Detail::RuleFile> file =
-        CityGrammar::Detail::ReadRuleFile(*moved);
-    ASSERT_TRUE(file.has_value()) << file.error().mMessage;
-    const auto slider = std::ranges::find(file->mSliders, end.mSlider,
-                                          &CityGrammar::Detail::SliderDefinition::mName);
-    ASSERT_NE(slider, file->mSliders.end());
-    EXPECT_EQ(slider->mValue, end.mValue);
-    EXPECT_TRUE(slider->mValue == slider->mMin || slider->mValue == slider->mMax);
+    ExpectAtAnEnd(*moved, end.mSlider, end.mValue);
 
     Checker checker(SettlementList::WithPreIndustrial(*moved));
     ASSERT_TRUE(checker.Ready()) << checker.Error();
-    CityGrammar::ThreadPool pool(SettlementList::kManyThreads);
-    std::size_t checked = 0;
-    std::size_t changed = 0;
-    const std::uint64_t seeds = SettlementList::kSanitizers ? 2 : kSeedsOfEachEnd;
-    for (std::uint64_t seed = 1; seed <= seeds; ++seed) {
-        const SettlementSettings settings =
-            SettlementList::PreIndustrial(seed, end.mDistrictKind, end.mMainBuildings);
-        const Checked result = checker.Check(settings);
-        for (const std::string& failure : result.mFailures) {
-            ADD_FAILURE() << SettlementList::Describe(settings) << ": " << failure;
-        }
-        if (!result.mLayout.has_value()) {
-            continue;
-        }
-        const CityGrammar::Result<CityGrammar::Settlement> before =
-            CityGrammar::MakeSettlement(settings, SettlementList::BuiltInTexts(), &pool, nullptr);
-        ASSERT_TRUE(before.has_value()) << before.error().mMessage;
-        changed += CityGrammar::Detail::HashLayout(CityGrammar::Detail::LayoutOf(*before)) !=
-                           CityGrammar::Detail::HashLayout(*result.mLayout)
-                       ? 1U
-                       : 0U;
-        ++checked;
-    }
-    EXPECT_EQ(checked, seeds);
-    EXPECT_GT(changed, 0U);
+    ExpectTheEightChecksPassAndTheSliderChanges(checker, [&end](std::uint64_t seed) {
+        return SettlementList::PreIndustrial(seed, end.mDistrictKind, end.mMainBuildings);
+    });
 }
 
 INSTANTIATE_TEST_SUITE_P(End, SliderAtItsEnd, testing::Range(std::size_t{0}, kSliderEnds.size()));
@@ -1123,43 +1140,13 @@ TEST_P(GruenderzeitSliderAtItsEnd, PassesTheEightChecksForExampleThree) {
     SCOPED_TRACE(std::format("{} at {}", end.mSlider, end.mValue));
     const std::optional<std::string> moved = GruenderzeitWithSlider(end.mSlider, end.mValue);
     ASSERT_TRUE(moved.has_value());
-    const CityGrammar::Result<CityGrammar::Detail::RuleFile> file =
-        CityGrammar::Detail::ReadRuleFile(*moved);
-    ASSERT_TRUE(file.has_value()) << file.error().mMessage;
-    const auto slider = std::ranges::find(file->mSliders, end.mSlider,
-                                          &CityGrammar::Detail::SliderDefinition::mName);
-    ASSERT_NE(slider, file->mSliders.end());
-    EXPECT_EQ(slider->mValue, end.mValue);
-    EXPECT_TRUE(slider->mValue == slider->mMin || slider->mValue == slider->mMax);
+    ExpectAtAnEnd(*moved, end.mSlider, end.mValue);
 
     Checker checker(SettlementList::WithText(SettlementList::kGruenderzeit, *moved));
     ASSERT_TRUE(checker.Ready()) << checker.Error();
-    CityGrammar::ThreadPool pool(SettlementList::kManyThreads);
-    std::size_t checked = 0;
-    bool changed = false;
-    const std::uint64_t seeds = SettlementList::kSanitizers ? 2 : 20;
-    for (std::uint64_t seed = 1; seed <= seeds; ++seed) {
-        const SettlementSettings settings =
-            SettlementList::OfPhases(SettlementList::kExamplesOfPhases[0], seed);
-        const Checked result = checker.Check(settings);
-        for (const std::string& failure : result.mFailures) {
-            ADD_FAILURE() << SettlementList::Describe(settings) << ": " << failure;
-        }
-        if (!result.mLayout.has_value()) {
-            continue;
-        }
-        ++checked;
-        if (changed) {
-            continue;
-        }
-        const CityGrammar::Result<CityGrammar::Settlement> before =
-            CityGrammar::MakeSettlement(settings, SettlementList::BuiltInTexts(), &pool, nullptr);
-        ASSERT_TRUE(before.has_value()) << before.error().mMessage;
-        changed = CityGrammar::Detail::HashLayout(CityGrammar::Detail::LayoutOf(*before)) !=
-                  CityGrammar::Detail::HashLayout(*result.mLayout);
-    }
-    EXPECT_EQ(checked, seeds);
-    EXPECT_TRUE(changed);
+    ExpectTheEightChecksPassAndTheSliderChanges(checker, [](std::uint64_t seed) {
+        return SettlementList::OfPhases(SettlementList::kExamplesOfPhases[0], seed);
+    });
 }
 
 INSTANTIATE_TEST_SUITE_P(End, GruenderzeitSliderAtItsEnd,
