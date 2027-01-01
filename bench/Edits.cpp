@@ -65,48 +65,56 @@ Result<std::string> SliderUp(const std::string& text, std::string_view name) {
     return moved;
 }
 
+// The part of `text` from the first `start` up to the first `end` after it, or up to its end
+// without one. Empty when `text` has no `start`.
+std::string_view Between(std::string_view text, std::string_view start, std::string_view end) {
+    const std::size_t from = text.find(start);
+    if (from == std::string_view::npos) {
+        return {};
+    }
+    const std::size_t to = text.find(end, from + start.size());
+    return text.substr(from, to == std::string_view::npos ? std::string_view::npos : to - from);
+}
+
 // `text` with another colour for the walls of the tenements.
 Result<std::string> AnotherWallColour(const std::string& text) {
-    const std::size_t section = text.find(kTenementBuildings);
-    const std::size_t sectionEnd = section == std::string::npos
-                                       ? std::string::npos
-                                       : text.find("\n[", section + kTenementBuildings.size());
-    const std::size_t list = section == std::string::npos
-                                 ? std::string::npos
-                                 : text.find(kWallColour, section + kTenementBuildings.size());
-    const std::size_t listEnd =
-        list == std::string::npos ? std::string::npos : text.find("\n]", list + kWallColour.size());
-    const std::size_t colour =
-        list == std::string::npos ? std::string::npos : text.find(kWallColourBefore, list);
-    if (colour == std::string::npos || colour > listEnd || listEnd > sectionEnd) {
+    const std::string_view section = Between(text, kTenementBuildings, "\n[");
+    const std::string_view cases = Between(section, kWallColour, "\n]");
+    const std::size_t colour = cases.find(kWallColourBefore);
+    if (colour == std::string_view::npos) {
         return NothingToChange("The Rule File of the Gründerzeit has no \"" +
                                std::string(kWallColourBefore) +
                                "\" in the wall_colour of [tenements.buildings]");
     }
     std::string edited = text;
-    edited.replace(colour, kWallColourBefore.size(), kWallColourAfter);
+    edited.replace(static_cast<std::size_t>(cases.data() - text.data()) + colour,
+                   kWallColourBefore.size(), kWallColourAfter);
     return edited;
 }
 
-// The text of the Rule File of the Gründerzeit `text` with the edit `kind`, one that changes it.
-Result<std::string> EditedText(EditKind kind, const std::string& text) {
-    switch (kind) {
-    case EditKind::Nothing:
-        return std::string(kNothingComment) + text;
-    case EditKind::Streets:
-        return SliderUp(text, "tenement_block");
-    case EditKind::Lots:
-        return SliderUp(text, "tenement_width");
-    case EditKind::Placement:
-        return SliderUp(text, "rear_share");
-    case EditKind::Buildings:
-        return AnotherWallColour(text);
-    case EditKind::Seed:
-    case EditKind::FirstPhase:
-    case EditKind::LastPhase:
-        break;
+// `from` with its Rule File of the Gründerzeit changed by `edit(text)`, or the error of `edit`.
+template <class EditFunction>
+Result<MadeFrom> EditGruenderzeit(MadeFrom from, const EditFunction& edit) {
+    std::string* const text = GruenderzeitText(from);
+    if (text == nullptr) {
+        return NothingToChange("No Rule File is of the Gründerzeit");
     }
-    return NothingToChange("The edit changes no Rule File");
+    Result<std::string> changed = edit(*text);
+    if (!changed) {
+        return Unexpected(std::move(changed).error());
+    }
+    *text = std::move(changed).value();
+    return from;
+}
+
+// `from` with kEditMainBuildings more Main Buildings in its first Phase, or else in its last.
+Result<MadeFrom> MoreMainBuildings(MadeFrom from, bool first) {
+    if (from.mSettings.mPhases.empty()) {
+        return NothingToChange("The Settlement has no Phase");
+    }
+    PhaseSettings& phase = first ? from.mSettings.mPhases.front() : from.mSettings.mPhases.back();
+    phase.mMainBuildings += kEditMainBuildings;
+    return from;
 }
 
 } // namespace
@@ -134,31 +142,33 @@ MadeFrom MadeFromOf(const BenchSettlement& settlement, std::uint64_t seed) {
 }
 
 Result<MadeFrom> ApplyEdit(EditKind kind, const MadeFrom& from) {
-    MadeFrom edited = from;
-    if (kind == EditKind::Seed) {
+    switch (kind) {
+    case EditKind::Nothing:
+        return EditGruenderzeit(from, [](const std::string& text) -> Result<std::string> {
+            return std::string(kNothingComment) + text;
+        });
+    case EditKind::Seed: {
+        MadeFrom edited = from;
         ++edited.mSettings.mSeed;
         return edited;
     }
-    if (kind == EditKind::FirstPhase || kind == EditKind::LastPhase) {
-        if (edited.mSettings.mPhases.empty()) {
-            return NothingToChange("The Settlement has no Phase");
-        }
-        PhaseSettings& phase = kind == EditKind::FirstPhase ? edited.mSettings.mPhases.front()
-                                                            : edited.mSettings.mPhases.back();
-        phase.mMainBuildings += kEditMainBuildings;
-        return edited;
+    case EditKind::FirstPhase:
+        return MoreMainBuildings(from, true);
+    case EditKind::LastPhase:
+        return MoreMainBuildings(from, false);
+    case EditKind::Streets:
+        return EditGruenderzeit(
+            from, [](const std::string& text) { return SliderUp(text, "tenement_block"); });
+    case EditKind::Lots:
+        return EditGruenderzeit(
+            from, [](const std::string& text) { return SliderUp(text, "tenement_width"); });
+    case EditKind::Placement:
+        return EditGruenderzeit(
+            from, [](const std::string& text) { return SliderUp(text, "rear_share"); });
+    case EditKind::Buildings:
+        return EditGruenderzeit(from, AnotherWallColour);
     }
-
-    std::string* const text = GruenderzeitText(edited);
-    if (text == nullptr) {
-        return NothingToChange("No Rule File is of the Gründerzeit");
-    }
-    Result<std::string> changed = EditedText(kind, *text);
-    if (!changed) {
-        return Unexpected(std::move(changed).error());
-    }
-    *text = std::move(changed).value();
-    return edited;
+    return NothingToChange("The edit is none of EditKind");
 }
 
 } // namespace CityGrammar::Bench

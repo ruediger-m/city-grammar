@@ -187,6 +187,21 @@ TEST(BenchEdits, ReportAnEditThatFindsNothingToChange) {
     colours.replace(colour, 10, "25%: olive");
     EXPECT_TRUE(failsWithOutOfRange(EditKind::Buildings, withoutColour));
 
+    // The colour only outside the wall_colour of [tenements.buildings]: after its list, and in the
+    // wall_colour of the rows.
+    MadeFrom colourElsewhere = from;
+    std::string& elsewhere = colourElsewhere.mRuleFiles.at(gruenderzeit);
+    elsewhere.replace(elsewhere.find("25%: ochre"), 10, "25%: white");
+    const std::size_t afterList = elsewhere.find("\n]\n", elsewhere.find("\nwall_colour = [\n"));
+    ASSERT_NE(afterList, std::string::npos);
+    elsewhere.insert(afterList + 3, "# 25%: ochre\n");
+    const std::size_t rows =
+        elsewhere.find("\nwall_colour = [\n", elsewhere.find("\n[rows.buildings]\n"));
+    ASSERT_NE(rows, std::string::npos);
+    elsewhere.insert(elsewhere.find("\n]\n", rows), "\n  # 25%: ochre");
+    ASSERT_TRUE(CheckRuleFile(elsewhere)) << CheckRuleFile(elsewhere).error().mMessage;
+    EXPECT_TRUE(failsWithOutOfRange(EditKind::Buildings, colourElsewhere));
+
     // No Rule File of the Gründerzeit, and no Phase.
     MadeFrom withoutGruenderzeit = from;
     withoutGruenderzeit.mRuleFiles.erase(withoutGruenderzeit.mRuleFiles.begin() +
