@@ -158,16 +158,21 @@ double DistanceToLandM(const PointM& point, std::span<const Ring> land) noexcept
     return winding > 0 ? 0.0 : nearestM;
 }
 
-// The index of the Passage of `passages` nearest `point`, the first of them when two are as near.
-std::optional<std::size_t> NearestPassage(std::span<const GridPoint> passages,
+// The middle of a Passage, and how far it lies from a place, in metres.
+struct PassageNear {
+    PointM mMiddle = {};
+    double mDistanceM = 0.0;
+};
+
+// The Passage of `passages` nearest `point`, the first of them when two are as near.
+std::optional<PassageNear> NearestPassage(std::span<const GridPoint> passages,
                                           const PointM& point) noexcept {
-    std::optional<std::size_t> nearest;
-    double nearestM = std::numeric_limits<double>::infinity();
-    for (std::size_t i = 0; i < passages.size(); ++i) {
-        const double distanceM = DistanceBetweenM(point, ToMetres(passages[i]));
-        if (distanceM < nearestM) {
-            nearestM = distanceM;
-            nearest = i;
+    std::optional<PassageNear> nearest;
+    for (const GridPoint& passage : passages) {
+        const PointM middle = ToMetres(passage);
+        const double distanceM = DistanceBetweenM(point, middle);
+        if (!nearest.has_value() || distanceM < nearest->mDistanceM) {
+            nearest = PassageNear{.mMiddle = middle, .mDistanceM = distanceM};
         }
     }
     return nearest;
@@ -176,12 +181,9 @@ std::optional<std::size_t> NearestPassage(std::span<const GridPoint> passages,
 // How far away the place at `at` counts, in metres.
 double CostM(const OnEdge& at, const RiverAndRailway& lines, const StationInput& input) noexcept {
     double costM = DistanceBetweenM(at.mPoint, ToMetres(input.mCentre));
-    if (const std::optional<std::size_t> passage = NearestPassage(input.mPassages, at.mPoint);
-        passage.has_value()) {
-        const double distanceM = DistanceBetweenM(at.mPoint, ToMetres(input.mPassages[*passage]));
-        if (distanceM < kStationNearPassageM) {
-            costM += kStationNearPassageCostM + (kStationNearPassageM - distanceM);
-        }
+    if (const std::optional<PassageNear> passage = NearestPassage(input.mPassages, at.mPoint);
+        passage.has_value() && passage->mDistanceM < kStationNearPassageM) {
+        costM += kStationNearPassageCostM + (kStationNearPassageM - passage->mDistanceM);
     }
     if (lines.mRiver.has_value() &&
         DistanceToLandM(at.mPoint, lines.mRiver->mLand) < kStationNearRiverM) {
@@ -193,9 +195,9 @@ double CostM(const OnEdge& at, const RiverAndRailway& lines, const StationInput&
 // Whether the street at the place `at` turns round the corner of the square in the direction of
 // the railway: away from the nearest Passage, else by chance (ADR 0001).
 bool TurnsAlong(const OnEdge& at, const StationInput& input) noexcept {
-    if (const std::optional<std::size_t> passage = NearestPassage(input.mPassages, at.mPoint);
+    if (const std::optional<PassageNear> passage = NearestPassage(input.mPassages, at.mPoint);
         passage.has_value()) {
-        const PointM middle = ToMetres(input.mPassages[*passage]);
+        const PointM& middle = passage->mMiddle;
         const double alongM = ((middle.mEastM - at.mPoint.mEastM) * at.mAlong.mEast) +
                               ((middle.mNorthM - at.mPoint.mNorthM) * at.mAlong.mNorth);
         return alongM <= 0.0;
