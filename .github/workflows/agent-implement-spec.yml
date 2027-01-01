@@ -141,7 +141,8 @@ jobs:
     needs: survey
     if: needs.survey.outputs.spec != '' && needs.survey.outputs.tickets == '0'
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    # Up to 45 for setting up, and the rest for the agent.
+    timeout-minutes: 65
     env:
       SPEC: ${{ needs.survey.outputs.spec }}
     steps:
@@ -165,7 +166,7 @@ jobs:
       - name: Set up the machine
         # Node for the factory's scripts, Claude Code, the C++ libraries, and one build with
         # every check, so the agent can try things out before it writes them into a ticket.
-        timeout-minutes: 25
+        timeout-minutes: 45
         uses: ./.github/actions/factory-setup
 
       - name: Read the spec

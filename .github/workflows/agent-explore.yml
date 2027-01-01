@@ -103,7 +103,8 @@ jobs:
   explore:
     if: github.event.label.name == 'agent:explore'
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    # Up to 45 for setting up, and the rest for the agent.
+    timeout-minutes: 65
 
     permissions:
       contents: read # the checkout. The tickets are read with FACTORY_PAT.
@@ -170,7 +171,7 @@ jobs:
         # Node for the factory's scripts, Claude Code, the C++ libraries, and one build with
         # every check, so the agent can reproduce what an issue claims.
         if: steps.batch.outputs.numbers != '[]'
-        timeout-minutes: 25
+        timeout-minutes: 45
         uses: ./.github/actions/factory-setup
 
       - name: Explore

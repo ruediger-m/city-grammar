@@ -2,7 +2,8 @@ name: Set up a factory agent's machine
 description: Installs what the agents and their scripts need, and builds City Grammar once.
 
 # Every factory workflow with an agent uses this, after its checkout. Nothing here gets a token.
-# Give the step a time limit of 25 minutes.
+# Give the step a time limit of 45 minutes: at the end of 2026 it took 13 to 22, and more than 25 on
+# a slow machine.
 
 runs:
   using: composite
