@@ -2,6 +2,7 @@
 
 #include "Facades/Facade.hpp"
 #include "Objects/PartsOfBuildings.hpp"
+#include "unit/Objects/MeshKeys.hpp"
 
 #include <CityGrammar/Mesh.hpp>
 
@@ -28,72 +29,26 @@ using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::FacadePart;
 using CityGrammar::Detail::kLeastPartBytes;
 using CityGrammar::Detail::PartBytesOf;
-
-// A triangle as its colour and its three points, each as the bits of its position and normal, so
-// that two lists of them compare and sort exactly.
-using TriangleKey = std::array<std::uint32_t, 19>;
+using MeshKeys::AddKeys;
+using MeshKeys::TriangleKey;
 
 // The triangles of a mesh as keys, sorted.
 std::vector<TriangleKey> KeysOf(const std::vector<FacadeMesh>& meshes) {
     std::vector<TriangleKey> keys;
     for (const FacadeMesh& mesh : meshes) {
-        for (const FacadePart& run : mesh.mParts) {
-            for (std::size_t t = run.mFirstTriangle; t < run.mFirstTriangle + run.mTriangleCount;
-                 ++t) {
-                TriangleKey key{};
-                key[0] = static_cast<std::uint32_t>(run.mColour);
-                std::size_t next = 1;
-                for (const std::uint32_t index : mesh.mTriangles[t]) {
-                    const MeshPoint& point = mesh.mPoints[index];
-                    for (const float value : point.mPosition) {
-                        key.at(next++) = std::bit_cast<std::uint32_t>(value);
-                    }
-                    for (const float value : point.mNormal) {
-                        key.at(next++) = std::bit_cast<std::uint32_t>(value);
-                    }
-                }
-                keys.push_back(key);
-            }
-        }
+        AddKeys(keys, mesh.mPoints, mesh.mTriangles, mesh.mParts);
     }
     std::ranges::sort(keys);
     return keys;
 }
 
-// The first fault of a part, or nothing: more than `mostBytes`, a point that no triangle uses, an
-// index outside the points or outside its run, or runs that don't cover the points and triangles
-// in their order or whose colours don't rise.
+// The first fault of a part, or nothing: more than `mostBytes`, or a fault of its runs of colour
+// that RunsFault finds.
 std::string PartFault(const FacadeMesh& part, std::uint64_t mostBytes) {
     if (PartBytesOf(part) > mostBytes) {
         return std::format("{} bytes", PartBytesOf(part));
     }
-    std::vector<bool> used(part.mPoints.size(), false);
-    std::size_t points = 0;
-    std::size_t triangles = 0;
-    for (std::size_t r = 0; r < part.mParts.size(); ++r) {
-        const FacadePart& run = part.mParts[r];
-        if (run.mFirstPoint != points || run.mFirstTriangle != triangles ||
-            run.mTriangleCount == 0 || (r > 0 && part.mParts[r - 1].mColour >= run.mColour)) {
-            return std::format("run {} is out of order", r);
-        }
-        for (std::size_t t = run.mFirstTriangle; t < run.mFirstTriangle + run.mTriangleCount; ++t) {
-            for (const std::uint32_t index : part.mTriangles.at(t)) {
-                if (index < run.mFirstPoint || index >= run.mFirstPoint + run.mPointCount) {
-                    return std::format("triangle {} uses a point outside its run", t);
-                }
-                used.at(index) = true;
-            }
-        }
-        points += run.mPointCount;
-        triangles += run.mTriangleCount;
-    }
-    if (points != part.mPoints.size() || triangles != part.mTriangles.size()) {
-        return "the runs don't cover the part";
-    }
-    if (std::ranges::find(used, false) != used.end()) {
-        return "a point that no triangle uses";
-    }
-    return "";
+    return MeshKeys::RunsFault(part.mPoints, part.mTriangles, part.mParts);
 }
 
 // A mesh of `runs` colours, each a strip of `triangles` triangles that share their points, at a

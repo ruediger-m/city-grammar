@@ -6,6 +6,7 @@
 #include "Settlement/SettlementAccess.hpp"
 #include "fakes/FakeExecutors.hpp"
 #include "unit/Objects/LinesLayouts.hpp"
+#include "unit/Objects/MeshKeys.hpp"
 #include "unit/Settlement/HostSettlements.hpp"
 
 #include <CityGrammar/Buildings.hpp>
@@ -24,7 +25,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <bit>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -48,7 +48,6 @@ using CityGrammar::ErrorCode;
 using CityGrammar::GroundOfSettlement;
 using CityGrammar::GroupOfGround;
 using CityGrammar::MakeGround;
-using CityGrammar::MeshPoint;
 using CityGrammar::PartOfGround;
 using CityGrammar::Point;
 using CityGrammar::Progress;
@@ -64,10 +63,14 @@ using CityGrammar::Detail::FacadePart;
 using CityGrammar::Detail::GroundObjects;
 using CityGrammar::Detail::GuToMetres;
 using CityGrammar::Detail::kMostPartBytes;
+using CityGrammar::Detail::kPointBytes;
+using CityGrammar::Detail::kTriangleBytes;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::SettlementAccess;
 using CityGrammar::Testing::ShuffledExecutor;
+using MeshKeys::AddKeys;
+using MeshKeys::TriangleKey;
 using Clock = std::chrono::steady_clock;
 
 namespace {
@@ -166,34 +169,6 @@ GroundOfSettlement GroundOf(const Settlement& settlement, CityGrammar::Executor*
     return std::move(made).value();
 }
 
-// A triangle as its colour and its three points, each as the bits of its position and normal, so
-// that two lists of them compare and sort exactly.
-using TriangleKey = std::array<std::uint32_t, 19>;
-
-// Adds the triangles of one mesh, whose runs of colour are `runs`, to `keys`.
-template <class Run>
-void AddKeys(std::vector<TriangleKey>& keys, const std::vector<MeshPoint>& points,
-             const std::vector<std::array<std::uint32_t, 3>>& triangles,
-             const std::vector<Run>& runs) {
-    for (const Run& run : runs) {
-        for (std::size_t t = run.mFirstTriangle; t < run.mFirstTriangle + run.mTriangleCount; ++t) {
-            TriangleKey key{};
-            key[0] = static_cast<std::uint32_t>(run.mColour);
-            std::size_t next = 1;
-            for (const std::uint32_t index : triangles.at(t)) {
-                const MeshPoint& point = points.at(index);
-                for (const float value : point.mPosition) {
-                    key.at(next++) = std::bit_cast<std::uint32_t>(value);
-                }
-                for (const float value : point.mNormal) {
-                    key.at(next++) = std::bit_cast<std::uint32_t>(value);
-                }
-            }
-            keys.push_back(key);
-        }
-    }
-}
-
 // The triangles of `mesh` as keys, sorted.
 std::vector<TriangleKey> KeysOf(const FacadeMesh& mesh) {
     std::vector<TriangleKey> keys;
@@ -219,38 +194,12 @@ std::string PartFault(const PartOfGround& part, const Point& zero) {
     if (part.mZero != zero) {
         return "another zero point";
     }
-    const std::uint64_t bytes = (part.mPoints.size() * sizeof(MeshPoint)) +
-                                (part.mTriangles.size() * 3 * sizeof(std::uint32_t));
+    const std::uint64_t bytes =
+        (part.mPoints.size() * kPointBytes) + (part.mTriangles.size() * kTriangleBytes);
     if (bytes > kMostPartBytes) {
         return std::format("{} bytes", bytes);
     }
-    std::vector<bool> used(part.mPoints.size(), false);
-    std::size_t points = 0;
-    std::size_t triangles = 0;
-    for (std::size_t r = 0; r < part.mColours.size(); ++r) {
-        const ColourTriangles& run = part.mColours[r];
-        if (run.mFirstPoint != points || run.mFirstTriangle != triangles ||
-            run.mTriangleCount == 0 || (r > 0 && part.mColours[r - 1].mColour >= run.mColour)) {
-            return std::format("run {} is out of order", r);
-        }
-        for (std::size_t t = run.mFirstTriangle; t < run.mFirstTriangle + run.mTriangleCount; ++t) {
-            for (const std::uint32_t index : part.mTriangles.at(t)) {
-                if (index < run.mFirstPoint || index >= run.mFirstPoint + run.mPointCount) {
-                    return std::format("triangle {} uses a point outside its run", t);
-                }
-                used.at(index) = true;
-            }
-        }
-        points += run.mPointCount;
-        triangles += run.mTriangleCount;
-    }
-    if (points != part.mPoints.size() || triangles != part.mTriangles.size()) {
-        return "the runs don't cover the part";
-    }
-    if (std::ranges::find(used, false) != used.end()) {
-        return "a point that no triangle uses";
-    }
-    return "";
+    return MeshKeys::RunsFault(part.mPoints, part.mTriangles, part.mColours);
 }
 
 // Whether the bytes of two lists are the same.
