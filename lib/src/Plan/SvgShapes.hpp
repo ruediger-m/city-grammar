@@ -3,6 +3,7 @@
 #include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Plan.hpp>
 
+#include <atomic>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -38,7 +39,10 @@ void AppendXmlEscaped(std::string& xml, std::string_view text);
 /// each stroke a path with round ends and joins, in metres, with SVG's y as minus north, and the
 /// shapes of each layer in a group with the layer's name as its `id` and Inkscape label. The
 /// element around them must declare the prefix `inkscape` for kInkscapeNamespace when the Plan has
-/// layers. Precondition: SvgPlanProblem finds nothing.
-void AppendSvgShapes(std::string& svg, const Plan& plan);
+/// layers. Returns false, with only some of the shapes appended, when the host sets the flag
+/// `stop`, at which it looks every few hundred shapes, and else true. Precondition:
+/// SvgPlanProblem finds nothing.
+[[nodiscard]] bool AppendSvgShapes(std::string& svg, const Plan& plan,
+                                   const std::atomic<bool>* stop = nullptr);
 
 } // namespace CityGrammar::Detail

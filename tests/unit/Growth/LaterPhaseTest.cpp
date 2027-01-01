@@ -26,6 +26,7 @@
 #include <ios>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -60,6 +61,10 @@ constexpr double kHectare = 10'000.0;
 // How many seeds a case on the circle made by hand is checked with where the random values decide
 // whether it comes to what it is about.
 constexpr std::uint64_t kCircleSeeds = 40;
+
+// How many seeds a case on the circle made by hand is checked with where the random values seldom
+// bring it about.
+constexpr std::uint64_t kManyCircleSeeds = 100;
 
 LaterMainStreets PlanOn(const Layout& layout, double reachM, std::uint64_t seed = 1) {
     return PlanMainStreets(layout,
@@ -532,17 +537,19 @@ TEST(PhaseOutline, SaysSoWhenNoSizeGivesTheLandAskedFor) {
     ASSERT_FALSE(tooMuch.has_value());
     EXPECT_EQ(tooMuch.error().mCode, CityGrammar::ErrorCode::OutOfRange);
     EXPECT_NE(tooMuch.error().mMessage.find("No size"), std::string::npos);
-    // Half a hectare, less than the least part of any side and than a whole side at the least
-    // depth: the search ends at more than kLandWithin over it, which is no size that gives it.
+    // Three tenths of a hectare, less than the least part of any side at half the least depth and
+    // than a whole side at the least depth: the search ends at more than kLandWithin over it,
+    // which is no size that gives it.
     const std::optional<Layout> village = LaterPhases::Grow(LaterPhases::kFirstPhases[0], 3);
     ASSERT_TRUE(village.has_value());
     const LaterPhases::Later jumps =
-        LaterPhases::GrowLater(*village, 3, 0.5 * kHectare, kPlainRowsOutline);
+        LaterPhases::GrowLater(*village, 3, 0.3 * kHectare, kPlainRowsOutline);
     ASSERT_FALSE(jumps.mOutline.has_value());
     EXPECT_EQ(jumps.mOutline.error().mCode, CityGrammar::ErrorCode::OutOfRange);
-    EXPECT_NE(jumps.mOutline.error().mMessage.find("instead of 5000 m²"), std::string::npos);
-    // Asked for 2 ha or 10 ha, the same village gives it.
-    for (const double hectares : {2.0, 10.0}) {
+    EXPECT_NE(jumps.mOutline.error().mMessage.find("instead of 3000 m²"), std::string::npos);
+    // Asked for half a hectare, 2 ha or 10 ha, the same village gives it: half a hectare with the
+    // least part of a side, less deep than a part (#302).
+    for (const double hectares : {0.5, 2.0, 10.0}) {
         const LaterPhases::Later enough =
             LaterPhases::GrowLater(*village, 3, hectares * kHectare, kPlainRowsOutline);
         ASSERT_TRUE(enough.mOutline.has_value()) << enough.mOutline.error().mMessage;
@@ -620,16 +627,22 @@ TEST(PhaseOutline, LetsTheLandBetweenAMainStreetAndItsForkWaitForASideNextToIt) 
 // They go through many seeds, so that a change to the random values doesn't leave them untested.
 
 TEST(PhaseOutline, TakesAWholeSideLessDeepWhereNoPartOfOneGivesTheLand) {
-    // With some seeds the least part of the side gives more than kLandWithin over the land asked
-    // for, and the whole side at a depth under kPartDepth of the least gives it.
+    // On top of a first later Phase, with some seeds the least part of a side gives more than
+    // kLandWithin over the land asked for, and the whole side at a depth under kPartDepth of the
+    // least gives it.
     const Layout three = CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {});
-    const Layout four = CircleLayout(std::array<std::size_t, 4>{0, 6, 12, 18}, {});
-    for (const auto& [layout, hectares] : {std::pair{&three, 2.0}, std::pair{&four, 3.0}}) {
+    const Layout two = CircleLayout(std::array<std::size_t, 2>{0, 8}, {});
+    for (const Layout* circle : {&three, &two}) {
         std::size_t wholeSides = 0;
-        for (std::uint64_t seed = 1; seed <= kCircleSeeds; ++seed) {
-            SCOPED_TRACE(std::format("seed {}, {} ha", seed, hectares));
-            const PhaseOutline outline =
-                OutlineOn(*layout, hectares * kHectare, seed, false, kPlainRowsOutline);
+        for (std::uint64_t seed = 1; seed <= kManyCircleSeeds; ++seed) {
+            SCOPED_TRACE(std::format("{} Main Streets, seed {}", circle == &three ? 3 : 2, seed));
+            const LaterPhases::Later first =
+                LaterPhases::GrowLater(*circle, seed, 10.0 * kHectare, kPlainRowsOutline);
+            if (!first.mOutline.has_value()) {
+                continue;
+            }
+            const PhaseOutline outline = OutlineOn(LaterPhases::WithPhase(*circle, *first.mOutline),
+                                                   2.0 * kHectare, seed, false, kPlainRowsOutline);
             if (outline.mSides.size() == 1 && !outline.mPart.has_value() &&
                 outline.mDepthM < kPlainRowsOutline.mLeastDepthM) {
                 ++wholeSides;
@@ -643,44 +656,52 @@ TEST(PhaseOutline, TakesNoWholeSideUnderHalfTheLeastDepth) {
     // How deep a whole side has to be for the land doesn't depend on the least depth. So the least
     // depth is set to just under and just over what makes that kWholeSideDepth of it: with some
     // seeds no part of the side gives the land there, and only the whole side is left.
-    const Layout circle = CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {});
+    const Layout three = CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {});
+    const Layout two = CircleLayout(std::array<std::size_t, 2>{0, 8}, {});
     const double squareM = 2.0 * kHectare;
     std::size_t checked = 0;
-    for (std::uint64_t seed = 1; seed <= kCircleSeeds; ++seed) {
-        SCOPED_TRACE(std::format("seed {}", seed));
-        const LaterPhases::Later first =
-            LaterPhases::GrowLater(circle, seed, 10.0 * kHectare, kPlainRowsOutline);
-        if (!first.mOutline.has_value()) {
-            continue;
+    for (const Layout* circle : {&three, &two}) {
+        for (std::uint64_t seed = 1; seed <= kManyCircleSeeds; ++seed) {
+            SCOPED_TRACE(std::format("{} Main Streets, seed {}", circle == &three ? 3 : 2, seed));
+            const LaterPhases::Later first =
+                LaterPhases::GrowLater(*circle, seed, 10.0 * kHectare, kPlainRowsOutline);
+            if (!first.mOutline.has_value()) {
+                continue;
+            }
+            const Layout second = LaterPhases::WithPhase(*circle, *first.mOutline);
+            const auto withLeastDepth = [&](double leastDepthM) {
+                OutlineValues values = kPlainRowsOutline;
+                values.mLeastDepthM = leastDepthM;
+                return LaterPhases::GrowLater(second, seed, squareM, values).mOutline;
+            };
+            const auto isWholeSide = [](const CityGrammar::Result<PhaseOutline>& outline) {
+                return outline.has_value() && outline->mSides.size() == 1 &&
+                       !outline->mPart.has_value();
+            };
+            // With a least depth this small, one whole side is deep enough.
+            const auto side = withLeastDepth(20.0);
+            if (!isWholeSide(side)) {
+                continue;
+            }
+            const double edgeM = side->mDepthM / CityGrammar::Detail::kWholeSideDepth;
+            const auto tooThin = withLeastDepth(edgeM + 0.1);
+            if (tooThin.has_value()) {
+                // A part of the side gives the land there, or the whole side at the depth of a
+                // part gives hardly more than asked.
+                continue;
+            }
+            EXPECT_EQ(tooThin.error().mCode, CityGrammar::ErrorCode::OutOfRange);
+            // No size gives the land: the search ends past it, or at the whole side too thin.
+            const std::string& message = tooThin.error().mMessage;
+            EXPECT_NE(message.find("No size"), std::string::npos);
+            EXPECT_TRUE(message.find("instead of 20000 m²") != std::string::npos ||
+                        message.find("a whole side only") != std::string::npos)
+                << message;
+            const auto deepEnough = withLeastDepth(edgeM - 0.1);
+            ASSERT_TRUE(isWholeSide(deepEnough));
+            EXPECT_EQ(deepEnough->mDepthM, side->mDepthM);
+            ++checked;
         }
-        const Layout second = LaterPhases::WithPhase(circle, *first.mOutline);
-        const auto withLeastDepth = [&](double leastDepthM) {
-            OutlineValues values = kPlainRowsOutline;
-            values.mLeastDepthM = leastDepthM;
-            return LaterPhases::GrowLater(second, seed, squareM, values).mOutline;
-        };
-        const auto isWholeSide = [](const CityGrammar::Result<PhaseOutline>& outline) {
-            return outline.has_value() && outline->mSides.size() == 1 &&
-                   !outline->mPart.has_value();
-        };
-        // With a least depth this small, one whole side is deep enough.
-        const auto side = withLeastDepth(20.0);
-        if (!isWholeSide(side)) {
-            continue;
-        }
-        const double edgeM = side->mDepthM / CityGrammar::Detail::kWholeSideDepth;
-        const auto tooThin = withLeastDepth(edgeM + 0.1);
-        if (tooThin.has_value()) {
-            // A part of the side gives the land there, or the whole side at the depth of a part
-            // gives hardly more than asked.
-            continue;
-        }
-        EXPECT_EQ(tooThin.error().mCode, CityGrammar::ErrorCode::OutOfRange);
-        EXPECT_NE(tooThin.error().mMessage.find("instead of 20000 m²"), std::string::npos);
-        const auto deepEnough = withLeastDepth(edgeM - 0.1);
-        ASSERT_TRUE(isWholeSide(deepEnough));
-        EXPECT_EQ(deepEnough->mDepthM, side->mDepthM);
-        ++checked;
     }
     EXPECT_GE(checked, 3U);
 }
@@ -758,6 +779,332 @@ TEST(PhaseOutline, RunsTheBorderRoundAnOlderStreetThatLeavesTheOldEdgeBeforeItsM
         for (const double hectares : {2.0, 10.0}) {
             SCOPED_TRACE(std::format("{} ha", hectares));
             OutlineOn(layout, hectares * kHectare, 1, false, values);
+        }
+    }
+}
+
+TEST(PhaseOutline, RunsTheBorderStraightThroughTheEndOfAnOlderStreetInFrontOfItsCorner) {
+    // The old edge dented at 45 degrees, where the border street has a corner that points inwards,
+    // and a lane that ends 2 m beyond that corner and 1 m beside it. The border street bends out
+    // through the lane's end. Through the corner as well, it would turn back on the lane's land,
+    // and the corner of the land of the streets there would reach over the old edge (#302).
+    const std::array<std::size_t, 1> dent = {3};
+    for (const bool isMainStreet : {false, true}) {
+        SCOPED_TRACE(isMainStreet ? "a Main Street goes on from the lane" : "the lane ends there");
+        // With gaps of 120 degrees, the lane in the middle of one runs on as a Main Street.
+        Layout layout =
+            isMainStreet ? CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {}, dent, 90.0)
+                         : CircleLayout(std::array<std::size_t, 4>{0, 6, 12, 18}, {}, dent, 90.0);
+        const Direction out = CityGrammar::Detail::DirectionRoundCircle(3);
+        const Direction aside = CityGrammar::Detail::DirectionRoundCircle(9);
+        const auto at = [&](double outM) {
+            return CityGrammar::Detail::ToGrid(Moved(Moved({}, out, outM), aside, 1.0));
+        };
+        layout.mStreets.push_back({.mCentreLine = {at(50.0), at(97.0)},
+                                   .mHalfWidthGu = CityGrammar::Detail::MetresToGu(4.0),
+                                   .mIsMainStreet = false});
+        const CityGrammar::Detail::GridPoint end = layout.mStreets.back().mCentreLine.back();
+        const PhaseOutline outline =
+            OutlineOn(layout, 40.0 * kHectare, 1, false, kPlainRowsOutline);
+        // The points of the border street next to the lane's end.
+        std::vector<PointM> beside;
+        for (const LaterPhases::Street& street : outline.mStreets) {
+            const CityGrammar::Detail::Path& line = street.mCentreLine;
+            for (std::size_t i = 0; i < line.size() && !street.mIsMainStreet; ++i) {
+                if (line[i] == end && i > 0) {
+                    beside.push_back(ToMetres(line[i - 1]));
+                }
+                if (line[i] == end && i + 1 < line.size()) {
+                    beside.push_back(ToMetres(line[i + 1]));
+                }
+            }
+        }
+        ASSERT_EQ(beside.size(), 2U);
+        const PointM endM = ToMetres(end);
+        EXPECT_LT(DistanceBetweenM(
+                      endM, CityGrammar::Detail::NearestOnSegment(endM, beside[0], beside[1])),
+                  0.01);
+    }
+}
+
+// ---- The circles of #302
+
+namespace {
+
+// The land that the later Phases on the circles ask for, in hectares.
+constexpr std::array<double, 6> kCircleHectares = {2.0, 3.0, 5.0, 8.0, 10.0, 40.0};
+
+// The land of the first later Phases under a second one on the circles, in hectares: with both
+// columns of values, and with plain rows only.
+constexpr double kUnderHectares = 10.0;
+constexpr double kUnderRowsHectares = 3.0;
+
+// How many later Phases CircleMistakes checks for each seed: each land asked for, with blocks
+// alone and on top of kUnderHectares, with plain rows alone and on top of both.
+constexpr std::size_t kCircleCasesPerSeed = kCircleHectares.size() * 5;
+
+// What is wrong with the later Phases on the circle with Main Streets at `mainSteps` of 15
+// degrees, for `seed`, as MistakesOf in the section below does it; `checked` counts them.
+std::vector<std::string> CircleMistakes(std::span<const std::size_t> mainSteps, std::uint64_t seed,
+                                        std::size_t& checked) {
+    const Layout circle = CircleLayout(mainSteps, {});
+    std::vector<std::string> mistakes;
+    for (const OutlineValues& values : {kBlockOutline, kPlainRowsOutline}) {
+        const bool isRows = values.mBorderWidthM < 12.0;
+        std::vector<double> unders = {0.0, kUnderHectares};
+        if (isRows) {
+            unders.push_back(kUnderRowsHectares);
+        }
+        for (const double under : unders) {
+            std::optional<Layout> layout = circle;
+            if (under > 0.0) {
+                const LaterPhases::Later first =
+                    LaterPhases::GrowLater(circle, seed, under * kHectare, values);
+                layout = first.mOutline.has_value()
+                             ? std::optional(LaterPhases::WithPhase(circle, *first.mOutline))
+                             : std::nullopt;
+            }
+            for (const double hectares : kCircleHectares) {
+                ++checked;
+                const std::string name =
+                    std::format("seed {} {} {} ha{}", seed, isRows ? "plain_rows" : "blocks",
+                                hectares, under > 0.0 ? std::format(" on {} ha", under) : "");
+                if (!layout.has_value()) {
+                    mistakes.push_back(name + ": no size of the first later Phase gives its land");
+                    continue;
+                }
+                const LaterPhases::Later later =
+                    LaterPhases::GrowLater(*layout, seed, hectares * kHectare, values);
+                if (!later.mOutline.has_value()) {
+                    mistakes.push_back(
+                        std::format("{}: {}", name, later.mOutline.error().mMessage));
+                    continue;
+                }
+                for (const std::string& mistake :
+                     LaterPhases::OutlineMistakes(*layout, later.mMainStreets, *later.mOutline,
+                                                  hectares * kHectare, values)) {
+                    mistakes.push_back(std::format("{}: {}", name, mistake));
+                }
+            }
+        }
+    }
+    return mistakes;
+}
+
+// Checks every later Phase on the circle with Main Streets at `mainSteps` for seeds 1 to
+// kManyCircleSeeds, on several threads.
+void CheckCircle(std::span<const std::size_t> mainSteps) {
+    std::vector<std::vector<std::string>> mistakes(kManyCircleSeeds);
+    std::vector<std::size_t> checked(kManyCircleSeeds, 0);
+    std::vector<std::thread> threads;
+    constexpr std::uint64_t kThreads = 8;
+    for (std::uint64_t task = 0; task < kThreads; ++task) {
+        threads.emplace_back([&, task] {
+            for (std::uint64_t seed = task; seed < kManyCircleSeeds; seed += kThreads) {
+                mistakes[seed] = CircleMistakes(mainSteps, seed + 1, checked[seed]);
+            }
+        });
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+    std::size_t all = 0;
+    for (std::uint64_t seed = 0; seed < kManyCircleSeeds; ++seed) {
+        all += checked[seed];
+        for (const std::string& mistake : mistakes[seed]) {
+            ADD_FAILURE() << mistake;
+        }
+    }
+    EXPECT_EQ(all, kManyCircleSeeds * kCircleCasesPerSeed);
+}
+
+} // namespace
+
+// The circles that #302 scanned. Before, some later Phases on them gave no size where the land
+// jumped past what was asked for, or an outline in two pieces where the edge crossed the border
+// street round an older Phase in front of the side.
+
+TEST(PhaseOutline, KeepsItsChecksOnTheCircleWithThreeMainStreetsForManySeeds) {
+    CheckCircle(std::array<std::size_t, 3>{0, 8, 16});
+}
+
+TEST(PhaseOutline, KeepsItsChecksOnTheCircleWithThreeMainStreetsTurned15DegreesForManySeeds) {
+    CheckCircle(std::array<std::size_t, 3>{0, 7, 15});
+}
+
+TEST(PhaseOutline, KeepsItsChecksOnTheCircleWithThreeMainStreetsTurned30DegreesForManySeeds) {
+    CheckCircle(std::array<std::size_t, 3>{2, 9, 17});
+}
+
+TEST(PhaseOutline, KeepsItsChecksOnTheCircleWithTwoMainStreetsForManySeeds) {
+    CheckCircle(std::array<std::size_t, 2>{0, 8});
+}
+
+TEST(PhaseOutline, KeepsItsChecksOnTheCircleWithFourMainStreetsForManySeeds) {
+    CheckCircle(std::array<std::size_t, 4>{0, 6, 12, 18});
+}
+
+namespace {
+
+// Whether a fork beside a side of `later` turns past the direction of a point of that side's edge
+// between the reach of the outline and the furthest that a tip lies for it.
+bool AForkTurnsPastAnEdgePoint(const LaterPhases::Later& later) {
+    const PhaseOutline& outline = *later.mOutline;
+    const std::vector<LaterMainStreet>& streets = later.mMainStreets.mStreets;
+    const PointM centre = ToMetres(later.mMainStreets.mCentre);
+    const double furthestM = outline.mReachM * (1.0 + CityGrammar::Detail::kTipsFurther) *
+                             (1.0 + CityGrammar::Detail::kEdgeMoves);
+    // On which side of `direction` the way of `street` lies, `reachM` from the Centre.
+    const auto sideOf = [&](const LaterMainStreet& street, const Direction& direction,
+                            double reachM) {
+        const PointM at = LaterPhases::PointAtReach(street.mWay, centre, reachM);
+        return (direction.mEast * (at.mNorthM - centre.mNorthM)) -
+                   (direction.mNorth * (at.mEastM - centre.mEastM)) >
+               0.0;
+    };
+    return std::ranges::any_of(outline.mSides, [&](std::size_t side) {
+        return std::ranges::any_of(
+            std::array<std::size_t, 2>{side, (side + 1) % streets.size()}, [&](std::size_t at) {
+                return streets[at].mStart == MainStreetStart::Fork &&
+                       std::ranges::any_of(
+                           outline.mEdgeDirections[side], [&](const Direction& direction) {
+                               return sideOf(streets[at], direction, outline.mReachM) !=
+                                      sideOf(streets[at], direction, furthestM);
+                           });
+            });
+    });
+}
+
+} // namespace
+
+TEST(PhaseOutline, KeepsItsChecksWhereAMainStreetHasTwoForksOnOneSide) {
+    // With 250 ha the gaps between a Main Street and its fork are too wide as well. Filling them
+    // may straighten a fork, or its Main Street further out, which mustn't lay one onto the other.
+    const Layout three = CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {});
+    const Layout turned = CircleLayout(std::array<std::size_t, 3>{0, 7, 15}, {});
+    const Layout others = CircleLayout(std::array<std::size_t, 3>{2, 9, 17}, {});
+    const Layout four = CircleLayout(std::array<std::size_t, 4>{0, 6, 12, 18}, {});
+    for (const auto& [name, layout] : {std::pair{"three", &three}, std::pair{"turned", &turned},
+                                       std::pair{"others", &others}, std::pair{"four", &four}}) {
+        std::size_t twoForks = 0;
+        for (std::uint64_t seed = 1; seed <= kCircleSeeds; ++seed) {
+            SCOPED_TRACE(std::format("{}, seed {}", name, seed));
+            OutlineOn(*layout, 250.0 * kHectare, seed, false, kPlainRowsOutline);
+            const std::vector<LaterMainStreet> streets =
+                LaterPhases::GrowLater(*layout, seed, 250.0 * kHectare, kPlainRowsOutline)
+                    .mMainStreets.mStreets;
+            for (std::size_t i = 0; i < streets.size(); ++i) {
+                const LaterMainStreet& next = streets[(i + 1) % streets.size()];
+                if (streets[i].mForkOf.has_value() && streets[i].mForkOf == next.mForkOf) {
+                    ++twoForks;
+                }
+            }
+        }
+        EXPECT_GE(twoForks, 1U) << name;
+    }
+}
+
+TEST(PhaseOutline, GivesTheLandBesideAForkThatTurnsAcrossItsSide) {
+    // Cases of #302: 10 ha on the circle, beside a fork whose tip turned past a point of the edge
+    // as the reach grew, so that the point dropped out and the land jumped by thousands of square
+    // metres. The point now fades into the edge.
+    struct Case {
+        std::array<std::size_t, 3> mSteps;
+        std::uint64_t mSeed;
+        bool mIsRows;
+    };
+    for (const Case& one :
+         {Case{{0, 8, 16}, 6, false}, Case{{0, 8, 16}, 39, false}, Case{{0, 8, 16}, 41, false},
+          Case{{0, 8, 16}, 41, true}, Case{{0, 7, 15}, 24, false}, Case{{0, 7, 15}, 53, true},
+          Case{{2, 9, 17}, 24, false}, Case{{2, 9, 17}, 38, false}, Case{{2, 9, 17}, 53, true}}) {
+        SCOPED_TRACE(std::format("steps {}, seed {}", one.mSteps[0], one.mSeed));
+        const Layout circle = CircleLayout(one.mSteps, {});
+        const OutlineValues& values = one.mIsRows ? kPlainRowsOutline : kBlockOutline;
+        OutlineOn(circle, 10.0 * kHectare, one.mSeed, false, values);
+        // The case is still about such a fork.
+        const LaterPhases::Later later =
+            LaterPhases::GrowLater(circle, one.mSeed, 10.0 * kHectare, values);
+        ASSERT_TRUE(later.mOutline.has_value());
+        EXPECT_TRUE(AForkTurnsPastAnEdgePoint(later));
+    }
+}
+
+TEST(LaterMainStreets, PartTwoForksWithAGapBetweenThemAtOnePointOrWellApart) {
+    // Two Main Streets on a circle, planned so far out that gaps between a Main Street and its
+    // fork get a fork too. Beyond the road through the fields, which ends at 300 m, two of them
+    // could part a few metres apart; on it they part at a point of the road.
+    const Layout layout = CircleLayout(std::array<std::size_t, 2>{0, 8}, {});
+    std::size_t atOnePoint = 0;
+    for (std::uint64_t seed = 1; seed <= kManyCircleSeeds; ++seed) {
+        SCOPED_TRACE(std::format("seed {}", seed));
+        const LaterMainStreets planned = PlanOn(layout, 900.0, seed);
+        EXPECT_EQ(LaterPhases::GapMistake(planned), "");
+        const std::vector<LaterMainStreet>& streets = planned.mStreets;
+        for (std::size_t i = 0; i < streets.size(); ++i) {
+            const LaterMainStreet& one = streets[i];
+            const LaterMainStreet& next = streets[(i + 1) % streets.size()];
+            if (!one.mForkOf.has_value() || one.mForkOf != next.mForkOf) {
+                continue;
+            }
+            if (one.mWay.front() == next.mWay.front()) {
+                ++atOnePoint;
+                continue;
+            }
+            EXPECT_GE(DistanceBetweenM(ToMetres(one.mWay.front()), ToMetres(next.mWay.front())),
+                      CityGrammar::Detail::kForksApartM);
+        }
+    }
+    EXPECT_GE(atOnePoint, 1U);
+}
+
+TEST(LaterMainStreets, NeverRunTwoAlongTheSameRoad) {
+    // Cases of #302: 150 ha on top of a first later Phase of a village of 150. A fork and its Main
+    // Street were both straightened from the point where they part, and two forks of one Main
+    // Street parted 2 cm apart, so that two ran along the same road, and the side between them
+    // had no land.
+    for (const std::uint64_t seed : {30U, 47U}) {
+        for (const OutlineValues& values : {kBlockOutline, kPlainRowsOutline}) {
+            SCOPED_TRACE(std::format("seed {}", seed));
+            const std::optional<Layout> village =
+                LaterPhases::Grow(LaterPhases::kFirstPhases[0], seed);
+            ASSERT_TRUE(village.has_value());
+            const LaterPhases::Later first =
+                LaterPhases::GrowLater(*village, seed, 10.0 * kHectare, values);
+            ASSERT_TRUE(first.mOutline.has_value());
+            const Layout second = LaterPhases::WithPhase(*village, *first.mOutline);
+            OutlineOn(second, 150.0 * kHectare, seed, false, values);
+            const LaterMainStreets planned =
+                LaterPhases::GrowLater(second, seed, 150.0 * kHectare, values).mMainStreets;
+            EXPECT_FALSE(LaterPhases::WaysCross(planned));
+            const std::vector<LaterMainStreet>& streets = planned.mStreets;
+            // The case is still about crossings that are fixed beside a fork.
+            EXPECT_TRUE(std::ranges::any_of(streets, [&](const LaterMainStreet& fork) {
+                return fork.mForkOf.has_value() &&
+                       (fork.mStraightOut || streets[*fork.mForkOf].mStraightOut);
+            }));
+            // At the reach too, each runs along a road of its own.
+            for (const LaterMainStreet& fork : streets) {
+                if (fork.mForkOf.has_value()) {
+                    const PointM centre = ToMetres(planned.mCentre);
+                    EXPECT_GT(DistanceBetweenM(
+                                  LaterPhases::PointAtReach(fork.mWay, centre, planned.mReachM),
+                                  LaterPhases::PointAtReach(streets[*fork.mForkOf].mWay, centre,
+                                                            planned.mReachM)),
+                              CityGrammar::Detail::kSameExitM);
+                }
+            }
+            for (std::size_t i = 0; i < streets.size(); ++i) {
+                for (std::size_t j = i + 1; j < streets.size(); ++j) {
+                    const CityGrammar::Detail::Path& a = streets[i].mWay;
+                    const CityGrammar::Detail::Path& b = streets[j].mWay;
+                    for (std::size_t p = 0; p + 1 < a.size(); ++p) {
+                        for (std::size_t q = 0; q + 1 < b.size(); ++q) {
+                            EXPECT_FALSE(a[p] == b[q] && a[p + 1] == b[q + 1])
+                                << "Main Streets " << i << " and " << j << " share a segment";
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -876,8 +1223,7 @@ std::vector<std::string> MistakesOf(const LaterPhases::FirstPhase& first, std::u
 } // namespace
 
 // The checks of the ticket, by the words that start each mistake that OutlineMistakes gives. Every
-// case keeps every one of them, except those of kKnownMistakes; how many don't is shown, so that a
-// failure says which check.
+// case keeps every one of them; how many don't is shown, so that a failure says which check.
 struct CheckKind {
     std::string_view mName;
     std::string_view mStartsWith;
@@ -922,42 +1268,10 @@ std::size_t KindOf(const std::string& mistake) {
     return 7;
 }
 
-// A check that one of the cases is known not to keep.
-struct KnownMistake {
-    // The case, as MistakesOf names it.
-    std::string_view mCase;
-    // The name of the check, one of kCheckKinds.
-    std::string_view mCheck;
-};
-
-// The known mistakes, all of #302. They came to light when the tests of Growth took the values of
-// the Rule File (#266), which make larger first Phases. The list must be empty before v1.
-constexpr std::array<KnownMistake, 17> kKnownMistakes = {{
-    {"village-150 seed 30 blocks 150 ha on top", "meeting only at shared points"},
-    {"village-150 seed 30 blocks 150 ha on top", "simple rings"},
-    {"village-150 seed 30 plain_rows 2 ha", "no size or no Main Streets"},
-    {"village-150 seed 30 plain_rows 150 ha on top", "meeting only at shared points"},
-    {"village-150 seed 30 plain_rows 150 ha on top", "simple rings"},
-    {"village-150 seed 47 blocks 150 ha on top", "meeting only at shared points"},
-    {"village-150 seed 47 blocks 150 ha on top", "simple rings"},
-    {"village-150 seed 55 blocks 10 ha on top", "one connected area"},
-    {"village-150 seed 67 blocks 2 ha on top", "one connected area"},
-    {"village-150 seed 67 blocks 10 ha on top", "one connected area"},
-    {"village-150 seed 67 plain_rows 2 ha on top", "one connected area"},
-    {"village-150 seed 67 plain_rows 10 ha on top", "one connected area"},
-    {"village-150 seed 82 plain_rows 2 ha", "one connected area"},
-    {"village-150 seed 92 plain_rows 2 ha", "no size or no Main Streets"},
-    {"village-150 seed 94 blocks 2 ha on top", "one connected area"},
-    {"grown-town-130 seed 2 plain_rows 2 ha", "one connected area"},
-    {"grown-town-130 seed 84 blocks 2 ha", "no size or no Main Streets"},
-}};
-
 // It also checks that a Phase keeps the directions along its edge and its sides for 1 % more land.
-// A mistake outside kKnownMistakes fails the test, and so does a known one that is gone, so that
-// its line goes.
+// The mistakes that #300 brought to light, all of #302, are gone.
 TEST(PhaseOutline, GivesTheLandAskedForAndKeepsItsChecksOnFirstPhasesOfMakeASettlement) {
     std::array<std::size_t, kCheckKinds.size()> counts{};
-    std::array<bool, kKnownMistakes.size()> found{};
     std::size_t all = 0;
     OnePercentMore onePercentMore;
     for (const LaterPhases::FirstPhase& first : LaterPhases::kFirstPhases) {
@@ -983,27 +1297,12 @@ TEST(PhaseOutline, GivesTheLandAskedForAndKeepsItsChecksOnFirstPhasesOfMakeASett
             onePercentMore.mCases += more[seed].mCases;
             onePercentMore.mSame += more[seed].mSame;
             for (const std::string& mistake : mistakes[seed]) {
-                const std::size_t kind = KindOf(mistake);
-                ++counts[kind];
-                const std::string_view name =
-                    std::string_view(mistake).substr(0, mistake.find(": "));
-                const auto known =
-                    std::ranges::find_if(kKnownMistakes, [&](const KnownMistake& one) {
-                        return one.mCase == name && one.mCheck == kCheckKinds[kind].mName;
-                    });
-                if (known == kKnownMistakes.end()) {
-                    ADD_FAILURE() << mistake;
-                } else {
-                    found[static_cast<std::size_t>(known - kKnownMistakes.begin())] = true;
-                }
+                ++counts[KindOf(mistake)];
+                ADD_FAILURE() << mistake;
             }
         }
         EXPECT_EQ(here, kSeeds * 16);
         all += here;
-    }
-    for (std::size_t i = 0; i < kKnownMistakes.size(); ++i) {
-        EXPECT_TRUE(found[i]) << kKnownMistakes[i].mCase << " keeps \"" << kKnownMistakes[i].mCheck
-                              << "\" again: take its line out of kKnownMistakes";
     }
     std::printf("%zu later Phases checked:\n", all);
     for (std::size_t kind = 0; kind < kCheckKinds.size(); ++kind) {

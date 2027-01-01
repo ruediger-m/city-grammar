@@ -1,6 +1,7 @@
 #include "Export/Map.hpp"
 
 #include "Basics/Assert.hpp"
+#include "Basics/Stop.hpp"
 #include "Plan/Legend.hpp"
 #include "Plan/ScaleBar.hpp"
 #include "Plan/SvgShapes.hpp"
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -673,7 +675,8 @@ Result<MapLayout> LayOutMap(const PlanArea& area, const MapContent& content) {
     }
 }
 
-Result<std::vector<std::uint8_t>> EncodeMap(const Plan& plan, const MapContent& content) {
+Result<std::vector<std::uint8_t>> EncodeMap(const Plan& plan, const MapContent& content,
+                                            const std::atomic<bool>* stop) {
     if (std::optional<std::string> problem = SvgPlanProblem(plan)) {
         return Unexpected(
             Error{.mCode = ErrorCode::FileWriteFailed, .mMessage = std::move(*problem)});
@@ -747,7 +750,9 @@ Result<std::vector<std::uint8_t>> EncodeMap(const Plan& plan, const MapContent& 
                    SvgNumber(place.mHeightMm), SvgNumber(area.mEast),
                    SvgNumber(0.0 - (area.mNorth + area.mHeightM)), SvgNumber(area.mWidthM),
                    SvgNumber(area.mHeightM));
-    AppendSvgShapes(html, plan);
+    if (!AppendSvgShapes(html, plan, stop)) {
+        return Unexpected(StoppedError());
+    }
     html += "</svg>\n";
 
     AppendColumn(html, layout);

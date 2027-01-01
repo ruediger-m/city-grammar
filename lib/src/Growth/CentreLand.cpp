@@ -28,6 +28,10 @@ namespace {
 // How much the corners of a churchyard lie nearer or further than its oval, at most.
 constexpr double kChurchyardCornerLeast = 0.9;
 constexpr double kChurchyardCornerSpread = 0.2;
+// Which share of its first half axes surely lies inside the ring of a churchyard: a little less
+// than the middle of an edge between two corners as near as they come, 0.9 times the cosine of 15
+// degrees, which is 0.869.
+constexpr double kChurchyardSurelyInside = 0.8;
 // How far a churchyard beside the streets turns from east, at most, as a part of its left-hand
 // direction.
 constexpr double kChurchyardTurn = 0.125;
@@ -91,6 +95,27 @@ Ring Churchyard::RingAt(const PointM& centre, const Direction& along, double sca
         centre, along,
         [&](std::size_t corner) { return mHalfWidthM * mLongForWide * scale * factorOf(corner); },
         [&](std::size_t corner) { return mHalfWidthM * scale * factorOf(corner); });
+}
+
+bool Churchyard::SurelyCrossedBy(std::span<const PointM> line, const PointM& centre,
+                                 const Direction& along) const {
+    const Direction across = LeftOf(along);
+    // In the frame of the churchyard, its length shrunk to its width, its oval is a circle.
+    const auto inFrame = [&](const PointM& point) {
+        const double east = point.mEastM - centre.mEastM;
+        const double north = point.mNorthM - centre.mNorthM;
+        return PointM{.mEastM = ((east * along.mEast) + (north * along.mNorth)) / mLongForWide,
+                      .mNorthM = (east * across.mEast) + (north * across.mNorth)};
+    };
+    const double radiusM = mHalfWidthM * kChurchyardSurelyInside;
+    const PointM middle{};
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        const PointM nearest = NearestOnSegment(middle, inFrame(line[i]), inFrame(line[i + 1]));
+        if (DistanceBetweenM(middle, nearest) < radiusM) {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::optional<Rings> Churchyard::Fit(const PointM& centre, const Direction& along,
@@ -167,10 +192,21 @@ std::optional<Rings> ChurchyardBeside(const CentreSketch& sketch, const Churchya
         Turn(Direction{},
              (RollOf(seed, phase, GrowthRoll::ChurchyardDirection) - 0.5) * 2.0 * kChurchyardTurn);
     const PointM from = ToMetres(sketch.mCentre);
+    std::vector<std::vector<PointM>> centreLines;
+    for (const SketchedStreet& street : sketch.mStreets) {
+        centreLines.push_back(InMetres(street.mCentreLine));
+    }
     for (std::size_t step = 0; step < kChurchyardSteps; ++step) {
         for (const Direction& direction : sketch.mChurchDirections) {
             const PointM centre =
                 Moved(from, direction, static_cast<double>(step) * kChurchyardStepM);
+            // Most places near the Centre lie right across a street. Seeing that here spares
+            // Clipper2 about half of the time that Growth of a large village took (#307).
+            if (std::ranges::any_of(centreLines, [&](const std::vector<PointM>& line) {
+                    return churchyard.SurelyCrossedBy(line, centre, along);
+                })) {
+                continue;
+            }
             const std::optional<bool> clear =
                 KeepsClear(churchyard.RingAt(centre, along, 1.0), streetLand);
             if (!clear) {
