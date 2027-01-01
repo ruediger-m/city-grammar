@@ -4,7 +4,8 @@
 #         -DCHECK_EXPORT=<program> -DRULES=<rules/> -DTEST_RULES=<tests/rules/> -P CheckTool.cmake
 #
 # with CASE one of version, help, no-arguments, unknown-option; the cases of the command generate:
-# generate-village, generate-phase, generate-broken-rules, generate-out-of-range,
+# generate-village, generate-phase, generate-example-3, generate-example-4,
+# generate-gruenderzeit-start, generate-broken-rules, generate-out-of-range,
 # generate-bad-phase, generate-plan-not-written, generate-plan-gone, generate-every-export,
 # generate-export-mistakes, generate-export-over-input, generate-export-not-made,
 # generate-no-private-names, generate-save-open, generate-open-mistakes, generate-save-no-folder,
@@ -183,17 +184,40 @@ function(expect_no_files who)
     endif()
 endfunction()
 
-# Fails unless the tool exited with 0, printed nothing to stderr, and printed a table of one Phase
-# whose row reads like `row`, a regular expression.
-function(expect_table row)
+# Fails unless the tool exited with 0, printed nothing to stderr, or at most warnings when WARNINGS
+# follows `rows`, and printed a table of as many Phases as `rows` has, each row reading like the
+# regular expression of its place in `rows`: the Era, the District Kinds, the Rank, and the Main
+# Buildings asked and made.
+function(expect_phases rows)
+    if(ARGN STREQUAL "WARNINGS")
+        if(NOT err MATCHES "^(city-grammar: warning: [^\n]*\n)*$")
+            fail("generate prints at most warnings on stderr when it makes the Settlement.")
+        endif()
+    elseif(NOT err STREQUAL "")
+        fail("generate prints nothing to stderr when all goes well.")
+    endif()
     if(NOT exitCode STREQUAL "0")
         fail("generate exits with 0 when it makes the Settlement.")
     endif()
-    if(NOT err STREQUAL "")
-        fail("generate prints nothing to stderr when all goes well.")
+    set(table "^Phase +Era +District Kinds +Rank +Asked +Made\n")
+    set(number 0)
+    foreach(row IN LISTS rows)
+        math(EXPR number "${number} + 1")
+        string(APPEND table " +${number} +${row} *\n")
+    endforeach()
+    if(NOT out MATCHES "${table}$")
+        fail("generate prints a table of ${number} Phases, with rows matching\n${rows}")
     endif()
-    if(NOT out MATCHES "^Phase +Era +District Kinds +Rank +Asked +Made\n +1 +${row} *\n$")
-        fail("generate prints a table of the Phases, with a heading and a row matching '${row}'.")
+endfunction()
+
+# Fails unless the PNG file `plan` is written and is a PNG.
+function(expect_png plan)
+    if(NOT EXISTS "${plan}")
+        fail("--png ${plan} writes the Plan.")
+    endif()
+    file(READ "${plan}" signature LIMIT 8 HEX)
+    if(NOT signature STREQUAL "89504e470d0a1a0a")
+        fail("${plan} is a PNG file.")
     endif()
 endfunction()
 
@@ -202,6 +226,9 @@ file(REMOVE_RECURSE "${caseDir}")
 file(MAKE_DIRECTORY "${caseDir}")
 # The settings of the village that the cases save and open.
 set(village --era Pre-industrial --main-buildings 60 --seed 2)
+# The District Kinds of a Gründerzeit Phase in the table: those of its Rule File, separated by
+# commas.
+set(gruenderzeitKinds "(tenements|rows|villas)(, (tenements|rows|villas))*")
 
 if(CASE STREQUAL "version")
     run_tool(--version)
@@ -239,7 +266,7 @@ elseif(CASE STREQUAL "generate-village")
         set(plan "${caseDir}/village.${ending}")
         run_tool(generate --era Pre-industrial --main-buildings 150 --seed 1 --${ending} "${plan}")
         # The number made depends on the rules, so only its form is checked.
-        expect_table("Pre-industrial +village +village +150 +[1-9][0-9]*")
+        expect_phases("Pre-industrial +village +village +150 +[1-9][0-9]*")
         if(NOT EXISTS "${plan}")
             fail("--${ending} ${plan} writes the Plan.")
         endif()
@@ -266,21 +293,53 @@ elseif(CASE STREQUAL "generate-village")
     endif()
 elseif(CASE STREQUAL "generate-phase")
     run_tool(generate --phase "Pre-industrial:130:grown_town:small_town" --seed 3)
-    expect_table("Pre-industrial +grown_town +small_town +130 +[1-9][0-9]*")
+    expect_phases("Pre-industrial +grown_town +small_town +130 +[1-9][0-9]*")
     run_tool(generate --phase "Pre-industrial:130:planned_town:middle_sized_town" --seed 3)
-    expect_table("Pre-industrial +planned_town +middle_sized_town +130 +[1-9][0-9]*")
+    expect_phases("Pre-industrial +planned_town +middle_sized_town +130 +[1-9][0-9]*")
     # An empty District Kind leaves it to the Rule File.
     run_tool(generate --phase "Pre-industrial:30::village" --seed 3)
-    expect_table("Pre-industrial +village +village +30 +[1-9][0-9]*")
+    expect_phases("Pre-industrial +village +village +30 +[1-9][0-9]*")
     # The library makes the same old town centre as a Borough: the Borough rule raises the Rank
     # only of a later Phase.
     run_tool(generate --phase "Pre-industrial:130:grown_town:small_town" --seed 3 --borough)
-    expect_table("Pre-industrial +grown_town +small_town +130 +[1-9][0-9]*")
+    expect_phases("Pre-industrial +grown_town +small_town +130 +[1-9][0-9]*")
     # Each --phase is a Phase of its own: the library sees the second, and refuses a village as it.
     run_tool(generate --phase "Pre-industrial:30" --phase "Pre-industrial:60" --seed 1)
     expect_mistake("phases[1]" "The second --phase is the Settlement's second Phase.")
     run_tool(generate --phase "Pre-industrial:130:no_such_kind")
     expect_mistake("no_such_kind" "An unknown District Kind is named in the message.")
+elseif(CASE STREQUAL "generate-example-3")
+    # An old town centre with a Gründerzeit Phase round it: the Preset Small town.
+    set(plan "${caseDir}/example-3.png")
+    run_tool(generate --seed 1 --phase "Pre-industrial:130:grown_town:small_town" --phase
+             Gründerzeit:900 --png "${plan}"
+    )
+    expect_phases(
+        "Pre-industrial +grown_town +small_town +130 +[1-9][0-9]*;Gründerzeit +${gruenderzeitKinds} +small_town +900 +[1-9][0-9]*"
+    )
+    expect_png("${plan}")
+elseif(CASE STREQUAL "generate-example-4")
+    # A planned town with five Gründerzeit Phases round it, each grown round the ones before: the
+    # Preset Planned town.
+    set(plan "${caseDir}/example-4.png")
+    set(rows "Pre-industrial +planned_town +small_town +130 +[1-9][0-9]*")
+    set(later)
+    foreach(index RANGE 1 5)
+        list(APPEND later --phase Gründerzeit:140)
+        list(APPEND rows "Gründerzeit +${gruenderzeitKinds} +small_town +140 +[1-9][0-9]*")
+    endforeach()
+    run_tool(generate --seed 1 --phase "Pre-industrial:130:planned_town:small_town" ${later} --png
+             "${plan}"
+    )
+    # The Amenity court of each Gründerzeit Phase may find no room, and the tool warns of it.
+    expect_phases("${rows}" WARNINGS)
+    expect_png("${plan}")
+elseif(CASE STREQUAL "generate-gruenderzeit-start")
+    # A Settlement whose first Phase is of the Gründerzeit, round a square at the Centre.
+    set(plan "${caseDir}/gruenderzeit.png")
+    run_tool(generate --seed 1 --phase Gründerzeit:150 --png "${plan}")
+    expect_phases("Gründerzeit +${gruenderzeitKinds} +village +150 +[1-9][0-9]*")
+    expect_png("${plan}")
 elseif(CASE STREQUAL "generate-broken-rules")
     # The built-in Rule File with a mistake on line 3.
     set(rules "${caseDir}/broken.toml")
@@ -342,7 +401,7 @@ elseif(CASE STREQUAL "generate-every-export")
         "${png}" --map "${map}" --glb "${glb}" --style by_era --no-scale-bar --title "Old Town"
         --paper A4 --detail walls_and_roofs
     )
-    expect_table("Pre-industrial +village +village +60 +[1-9][0-9]*")
+    expect_phases("Pre-industrial +village +village +60 +[1-9][0-9]*")
     foreach(file "${svg}" "${png}" "${map}" "${glb}")
         if(NOT EXISTS "${file}")
             fail("generate writes ${file}.")
@@ -450,7 +509,7 @@ elseif(CASE STREQUAL "generate-export-mistakes")
         expect_no_files("A mistake in the exports")
     else()
         run_tool(generate ${village} --png "${caseDir}/Same.png" --svg "${caseDir}/same.png")
-        expect_table("Pre-industrial +village +village +60 +[1-9][0-9]*")
+        expect_phases("Pre-industrial +village +village +60 +[1-9][0-9]*")
         foreach(file "${caseDir}/Same.png" "${caseDir}/same.png")
             if(NOT EXISTS "${file}")
                 fail("On Linux, Same.png and same.png are two files, and generate writes ${file}.")
@@ -463,7 +522,7 @@ elseif(CASE STREQUAL "generate-export-over-input")
     set(saved "${caseDir}/village.citygrammar")
     configure_file("${RULES}/pre_industrial.toml" "${rules}" COPYONLY)
     run_tool(generate ${village} --rules "${rules}" --save "${saved}")
-    expect_table("Pre-industrial +village +village +60 +[1-9][0-9]*")
+    expect_phases("Pre-industrial +village +village +60 +[1-9][0-9]*")
     file(SHA256 "${rules}" rulesBefore)
     file(SHA256 "${saved}" savedBefore)
     foreach(option svg png map glb save)
@@ -517,7 +576,7 @@ elseif(CASE STREQUAL "generate-save-open")
         endif()
         set(saved "${caseDir}/${variant}.citygrammar")
         run_tool(generate ${village} ${rules} --save "${saved}" --svg "${caseDir}/${variant}.svg")
-        expect_table("Pre-industrial +village +village +60 +[1-9][0-9]*")
+        expect_phases("Pre-industrial +village +village +60 +[1-9][0-9]*")
         set(table "${out}")
         if(NOT EXISTS "${saved}")
             fail("--save ${saved} writes the Settlement File.")
@@ -534,7 +593,7 @@ elseif(CASE STREQUAL "generate-save-open")
         run_tool(generate --open "${saved}" --save "${saved}" --svg
                  "${caseDir}/${variant}-opened.svg"
         )
-        expect_table("Pre-industrial +village +village +60 +[1-9][0-9]*")
+        expect_phases("Pre-industrial +village +village +60 +[1-9][0-9]*")
         if(NOT out STREQUAL table)
             fail("The opened village has the same table as the one saved:\n${table}")
         endif()
@@ -682,11 +741,11 @@ elseif(CASE STREQUAL "generate-river")
         set(saved "${caseDir}/river-${index}.citygrammar")
         set(svg "${caseDir}/river-${index}.svg")
         run_tool(generate ${village} ${river} --save "${saved}" --svg "${svg}")
-        expect_table("Pre-industrial +village +village +60 +[0-9]+")
+        expect_phases("Pre-industrial +village +village +60 +[0-9]+")
         file(READ "${saved}" savedText)
         expect_in("${savedText}" "[river]" "The Settlement File of ${river} holds the river.")
         run_tool(generate --open "${saved}" --svg "${caseDir}/river-${index}-opened.svg")
-        expect_table("Pre-industrial +village +village +60 +[0-9]+")
+        expect_phases("Pre-industrial +village +village +60 +[0-9]+")
         expect_same_bytes("${caseDir}/river-${index}.svg" "${caseDir}/river-${index}-opened.svg"
                           "${river}: the opened village has the same Plan as the one saved."
         )
@@ -746,7 +805,7 @@ elseif(CASE STREQUAL "generate-no-private-names")
         "${folder}/${name}.png" --map "${folder}/${name}.html" --glb "${folder}/${name}.glb"
         --save "${folder}/${name}.citygrammar"
     )
-    expect_table("Pre-industrial +village +village +60 +[1-9][0-9]*")
+    expect_phases("Pre-industrial +village +village +60 +[1-9][0-9]*")
     foreach(ending svg png html glb citygrammar)
         set(file "${folder}/${name}.${ending}")
         if(NOT EXISTS "${file}")
@@ -948,13 +1007,13 @@ elseif(CASE STREQUAL "umlaut-paths")
     file(MAKE_DIRECTORY "${folder}")
     set(saved "${folder}/Dörfchen.citygrammar")
     run_tool(generate ${village} --save "${saved}")
-    expect_table("Pre-industrial +village +village +60 +[1-9][0-9]*")
+    expect_phases("Pre-industrial +village +village +60 +[1-9][0-9]*")
     set(table "${out}")
     if(NOT EXISTS "${saved}")
         fail("--save writes to a path with an umlaut: ${saved}")
     endif()
     run_tool(generate --open "${saved}")
-    expect_table("Pre-industrial +village +village +60 +[1-9][0-9]*")
+    expect_phases("Pre-industrial +village +village +60 +[1-9][0-9]*")
     if(NOT out STREQUAL table)
         fail("--open reads from a path with an umlaut: ${saved}")
     endif()
@@ -995,7 +1054,7 @@ elseif(CASE STREQUAL "generate-preset")
     run_tool(generate --preset "village ROUND a Green" --svg "${svg}" --png "${png}" --map "${map}"
              --glb "${glb}" --style black_plan --paper A4 --detail full
     )
-    expect_table("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
+    expect_phases("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
     foreach(file "${svg}" "${png}" "${map}" "${glb}")
         if(NOT EXISTS "${file}")
             fail("generate --preset writes ${file}.")
@@ -1015,7 +1074,7 @@ elseif(CASE STREQUAL "generate-preset")
     endif()
     # With --rules: a Preset holds no rules, so the Rule File given applies to it.
     run_tool(generate --preset "Village round a green" --svg "${caseDir}/built-in.svg")
-    expect_table("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
+    expect_phases("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
     file(READ "${RULES}/pre_industrial.toml" builtIn)
     replace_first("${builtIn}" "\nlane = 9\n" "\nlane = 12\n" changedText ignored)
     set(changed "${caseDir}/wider_lanes.toml")
@@ -1023,7 +1082,7 @@ elseif(CASE STREQUAL "generate-preset")
     run_tool(generate --preset "Village round a green" --rules "${changed}" --svg
              "${caseDir}/changed.svg"
     )
-    expect_table("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
+    expect_phases("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
     file(READ "${caseDir}/changed.svg" changedSvg)
     expect_in("${changedSvg}" "<value name=\"Phase 1 Rule File\">changed</value>"
               "The SVG says that the Rule File of --rules was used."
@@ -1077,7 +1136,7 @@ elseif(CASE STREQUAL "generate-preset-save-open")
     run_tool(generate --preset "Village round a green" --save "${saved}" --svg
              "${caseDir}/preset.svg"
     )
-    expect_table("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
+    expect_phases("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
     set(table "${out}")
     file(READ "${saved}" savedText)
     if(savedText MATCHES "title")
@@ -1087,7 +1146,7 @@ elseif(CASE STREQUAL "generate-preset-save-open")
               "The Settlement File holds the Preset's settings:\n${savedText}"
     )
     run_tool(generate --open "${saved}" --svg "${caseDir}/opened.svg")
-    expect_table("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
+    expect_phases("Pre-industrial +green_village +village +20 +[1-9][0-9]*")
     if(NOT out STREQUAL table)
         fail("The opened Preset has the same table as the one saved:\n${table}")
     endif()

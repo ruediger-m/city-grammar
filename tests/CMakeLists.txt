@@ -380,6 +380,9 @@ foreach(
     unknown-option
     generate-village
     generate-phase
+    generate-example-3
+    generate-example-4
+    generate-gruenderzeit-start
     generate-broken-rules
     generate-out-of-range
     generate-bad-phase
