@@ -189,6 +189,9 @@ private:
 Result<std::vector<std::optional<std::uint64_t>>>
 MakeHashes(const Layout& layout, const BuildingObjectsSettings& settings, Executor* executor,
            const std::atomic<bool>* stop) {
+    // The Rule Files, the seed and the level of detail go into the hash of each District, and the
+    // Region into the facts of each Lot. Which Districts are made says nothing of how.
+    const auto& [files, seed, region, detail, districts] = settings;
     std::vector<std::vector<std::size_t>> objectsOf(layout.mDistricts.size());
     const std::vector<std::vector<std::uint32_t>> objects = ObjectFootprints(layout);
     for (std::size_t object = 0; object < objects.size(); ++object) {
@@ -217,7 +220,7 @@ MakeHashes(const Layout& layout, const BuildingObjectsSettings& settings, Execut
         if (IsStopped(stop)) {
             return;
         }
-        MadeFromHasher hasher(layout, reach, settings.mRegion, footprintsOfLot);
+        MadeFromHasher hasher(layout, reach, region, footprintsOfLot);
         hasher.AddObject(objects[object]);
         ofObject[object] = hasher.Hash().Value();
     });
@@ -233,15 +236,15 @@ MakeHashes(const Layout& layout, const BuildingObjectsSettings& settings, Execut
         // Its outline is drawn on the Plan, and none of its buildings reads it; its Era and
         // District Kind say which rules go in; and its Phase is in the Place of each Lot.
         const auto& [outline, era, districtKind, phase] = layout.mDistricts[d];
-        const auto file = std::ranges::find(settings.mFiles, era, &RuleFile::mEra);
+        const auto file = std::ranges::find(files, era, &RuleFile::mEra);
         const DistrictKind* kind =
-            file != settings.mFiles.end() ? DistrictKindNamed(*file, districtKind) : nullptr;
+            file != files.end() ? DistrictKindNamed(*file, districtKind) : nullptr;
         if (kind == nullptr) {
             continue;
         }
         WordHash hash;
-        hash.Add(static_cast<std::uint64_t>(settings.mDetail));
-        hash.Add(settings.mSeed);
+        hash.Add(static_cast<std::uint64_t>(detail));
+        hash.Add(seed);
         hash.Add(static_cast<std::uint64_t>(layout.mCentre.mEast));
         hash.Add(static_cast<std::uint64_t>(layout.mCentre.mNorth));
         hash.Add(static_cast<std::uint64_t>(d));
