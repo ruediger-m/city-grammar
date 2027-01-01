@@ -118,7 +118,7 @@ void AddWallShapes(StationWall wall, double lengthM, const ShapeSettings& settin
 }
 
 // What stands on the wall of `edge` of `input`.
-FacadeMesh WallMesh(const StationInput& input, std::size_t edge, const BuildingLook& look) {
+FacadeMesh WallMesh(const StationBuildingInput& input, std::size_t edge, const BuildingLook& look) {
     const WallFrame frame(input.mOutline[edge], input.mOutline[(edge + 1) % kStationCorners],
                           input.mZero);
     const StationWall wall = edge == input.mFront                           ? StationWall::Front
@@ -140,7 +140,7 @@ FacadeMesh WallMesh(const StationInput& input, std::size_t edge, const BuildingL
 
 } // namespace
 
-Building StationBuilding(const StationInput& input) {
+Building StationBuilding(const StationBuildingInput& input) {
     CITY_GRAMMAR_ASSERT(input.mOutline.size() == kStationCorners && input.mFront < kStationCorners,
                         "a station has four walls, one of them its front");
     std::vector<EdgeSide> sides(kStationCorners, EdgeSide::Other);
@@ -171,7 +171,7 @@ BuildingLook StationLook() noexcept {
                         .mSetBackFloorM = 0.0};
 }
 
-FacadeMesh MakeStation(const StationInput& input) {
+FacadeMesh MakeStation(const StationBuildingInput& input) {
     const Building building = StationBuilding(input);
     const BuildingMesh mesh = MakeBuildingMesh(building);
     const BuildingLook look = StationLook();

@@ -28,11 +28,14 @@ enum class BooleanOperation : std::uint8_t {
     Xor,
 };
 
+/// How far a mitre of an offset reaches at most, as a multiple of the offset, before it is squared
+/// off: Clipper2's default.
+inline constexpr double kMitreLimit = 2.0;
+
 /// How an offset turns a corner. There is no round join: Clipper2's calls `acos`, `sin` and
 /// `cos`, whose results differ between systems (ADR 0001).
 enum class OffsetJoin : std::uint8_t {
-    /// A sharp corner, squared off where it would reach beyond twice the offset (Clipper2's
-    /// default mitre limit).
+    /// A sharp corner, squared off where it would reach beyond kMitreLimit times the offset.
     Mitre,
     /// A corner squared off at the offset distance.
     Square,

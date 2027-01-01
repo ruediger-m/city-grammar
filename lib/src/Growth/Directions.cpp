@@ -114,6 +114,19 @@ double DistanceBetweenM(const PointM& a, const PointM& b) noexcept {
     return std::sqrt((east * east) + (north * north));
 }
 
+PointM Mix(const PointM& a, const PointM& b, double share) noexcept {
+    return {.mEastM = a.mEastM + ((b.mEastM - a.mEastM) * share),
+            .mNorthM = a.mNorthM + ((b.mNorthM - a.mNorthM) * share)};
+}
+
+double LengthM(std::span<const PointM> points) noexcept {
+    double lengthM = 0.0;
+    for (std::size_t i = 1; i < points.size(); ++i) {
+        lengthM += DistanceBetweenM(points[i - 1], points[i]);
+    }
+    return lengthM;
+}
+
 PointM NearestOnSegment(const PointM& point, const PointM& a, const PointM& b) noexcept {
     const double alongEast = b.mEastM - a.mEastM;
     const double alongNorth = b.mNorthM - a.mNorthM;

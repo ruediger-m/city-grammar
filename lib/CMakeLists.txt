@@ -134,12 +134,18 @@ target_sources(
         src/Growth/RiverBank.hpp
         src/Growth/SeparateAreas.cpp
         src/Growth/SeparateAreas.hpp
+        src/Growth/StationPlace.cpp
+        src/Growth/StationPlace.hpp
         src/Growth/StreetNet.cpp
         src/Growth/StreetNet.hpp
         src/Growth/StreetsValues.cpp
         src/Growth/StreetsValues.hpp
+        src/Growth/WaysAtLines.cpp
+        src/Growth/WaysAtLines.hpp
         src/Layout/Bank.cpp
         src/Layout/Bank.hpp
+        src/Layout/BlockSides.cpp
+        src/Layout/BlockSides.hpp
         src/Layout/FootprintKinds.cpp
         src/Layout/FootprintKinds.hpp
         src/Layout/Layout.hpp

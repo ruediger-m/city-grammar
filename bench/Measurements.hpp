@@ -1,5 +1,8 @@
 #pragma once
 
+#include <string>
+#include <string_view>
+
 namespace CityGrammar {
 class Executor;
 } // namespace CityGrammar
@@ -8,9 +11,22 @@ class Executor;
 
 namespace CityGrammar::Bench {
 
-/// Registers every measurement with Google Benchmark, for each of kSettlements in their order. It
-/// makes nothing: a measurement makes what it needs when it runs, so one picked alone by a filter
-/// makes only its own Settlements.
+/// The option that asks for the large Settlements of kSettlements too, those with `mLarge`.
+inline constexpr std::string_view kLargeOption = "--large";
+
+/// Whether the arguments `argv[1]` to `argv[argc - 1]` hold kLargeOption. Takes every copy of it
+/// out of them, as benchmark::Initialize does with its own options, so that
+/// benchmark::ReportUnrecognizedArguments still rejects any other that the program doesn't know.
+/// `argv[argc]` is null afterwards, as it was.
+[[nodiscard]] bool TakeLargeOption(int& argc, char** argv) noexcept;
+
+/// The line that a run without kLargeOption writes on its error stream: which Settlements it
+/// leaves out, and how to measure them.
+[[nodiscard]] std::string LeftOutNote();
+
+/// Registers every measurement with Google Benchmark, for each of kSettlements in their order, the
+/// large ones only when `large` is true. It makes nothing: a measurement makes what it needs when
+/// it runs, so one picked alone by a filter makes only its own Settlements.
 ///
 /// Each name has three parts, what is measured, the Settlement and the threads, such as
 /// `settlement/village_350/one_thread`. What is measured is `settlement`, from its settings and
@@ -26,6 +42,6 @@ namespace CityGrammar::Bench {
 /// `peak_heap_bytes`, the most heap memory that HeapCount counted while one seed's was made; and
 /// for a file `file_bytes`, the size of the largest of them. Memory and sizes come from a run
 /// before those that are timed, which is a warm-up too. `allThreads` must outlive the run.
-void RegisterMeasurements(Executor& allThreads);
+void RegisterMeasurements(Executor& allThreads, bool large);
 
 } // namespace CityGrammar::Bench

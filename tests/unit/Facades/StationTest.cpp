@@ -52,7 +52,7 @@ using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::RoofKind;
 using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::StationBuilding;
-using CityGrammar::Detail::StationInput;
+using CityGrammar::Detail::StationBuildingInput;
 using LookChecks::Colour;
 using LookChecks::kLevels;
 using LookChecks::Seen;
@@ -71,19 +71,20 @@ constexpr double kNearM = 0.001;
 
 // The station turned by `turns`, a direction (cos, sin), about its south-west corner at
 // (`eastM`, `northM`) from the zero point, the front first, at the south before it is turned.
-StationInput Station(LevelOfDetail detail, double cos = 1.0, double sin = 0.0, double eastM = 0.0,
-                     double northM = 0.0) {
+StationBuildingInput Station(LevelOfDetail detail, double cos = 1.0, double sin = 0.0,
+                             double eastM = 0.0, double northM = 0.0) {
     Ring outline;
     for (const auto& [east, north] : std::array<std::array<double, 2>, 4>{
              {{0.0, 0.0}, {kLongM, 0.0}, {kLongM, kDeepM}, {0.0, kDeepM}}}) {
         outline.push_back({.mEast = MetresToGu(eastM + (cos * east) - (sin * north)),
                            .mNorth = MetresToGu(northM + (sin * east) + (cos * north))});
     }
-    return StationInput{.mOutline = outline, .mFront = 0, .mZero = GridPoint{}, .mDetail = detail};
+    return StationBuildingInput{
+        .mOutline = outline, .mFront = 0, .mZero = GridPoint{}, .mDetail = detail};
 }
 
 // The mesh of `input`, its triangles checked.
-FacadeMesh Checked(const StationInput& input) {
+FacadeMesh Checked(const StationBuildingInput& input) {
     FacadeMesh mesh = MakeStation(input);
     EXPECT_EQ(FacadeChecks::FaultOf(mesh), "") << "level " << static_cast<int>(input.mDetail);
     return mesh;
@@ -172,13 +173,13 @@ TEST(Station, GivesAFrontTheDoorWhereRoundingToTheGridLeavesALittleLessRoomBesid
     for (const auto& [longGu, doors] :
          std::array<std::pair<std::int64_t, std::size_t>, 2>{{{9827, 2}, {9826, 0}}}) {
         const std::int64_t deepGu = MetresToGu(kDeepM);
-        const StationInput input{.mOutline = {GridPoint{.mEast = 0, .mNorth = 0},
-                                              GridPoint{.mEast = longGu, .mNorth = 0},
-                                              GridPoint{.mEast = longGu, .mNorth = deepGu},
-                                              GridPoint{.mEast = 0, .mNorth = deepGu}},
-                                 .mFront = 0,
-                                 .mZero = GridPoint{},
-                                 .mDetail = LevelOfDetail::Simpler};
+        const StationBuildingInput input{.mOutline = {GridPoint{.mEast = 0, .mNorth = 0},
+                                                      GridPoint{.mEast = longGu, .mNorth = 0},
+                                                      GridPoint{.mEast = longGu, .mNorth = deepGu},
+                                                      GridPoint{.mEast = 0, .mNorth = deepGu}},
+                                         .mFront = 0,
+                                         .mZero = GridPoint{},
+                                         .mDetail = LevelOfDetail::Simpler};
         EXPECT_EQ(LookChecks::DoorWidthsM(Checked(input)).size(), doors) << longGu;
     }
 }
@@ -237,7 +238,7 @@ TEST(Station, PutsTheBandAndTheCorniceOnlyOnTheFront) {
 }
 
 TEST(Station, TakesItsFrontFromItsInput) {
-    StationInput input = Station(LevelOfDetail::Full);
+    StationBuildingInput input = Station(LevelOfDetail::Full);
     input.mFront = 2;
     const FacadeMesh full = Checked(input);
     EXPECT_TRUE(SouthTrimOf(full).empty());
@@ -259,7 +260,7 @@ TEST(Station, PutsItsEavesAndItsRidgeAtTheHeightsOfTheTable) {
 }
 
 TEST(Station, HasItsWallsAndRoofClosedButAtTheBottomInEveryLevel) {
-    const StationInput input = Station(LevelOfDetail::WallsAndRoofs);
+    const StationBuildingInput input = Station(LevelOfDetail::WallsAndRoofs);
     const FacadeMesh walls = Checked(input);
     BuildingMesh asBuilding;
     asBuilding.mPoints = walls.mPoints;

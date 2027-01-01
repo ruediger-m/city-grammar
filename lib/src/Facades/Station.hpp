@@ -44,7 +44,7 @@ inline constexpr double kStationBandM = 0.2;
 inline constexpr double kStationCorniceM = 0.5;
 
 /// What the building of a station is made from.
-struct StationInput {
+struct StationBuildingInput {
     /// Its outline: 4 grid points, counter-clockwise, a rectangle, 45 x 14 m in a Settlement, each
     /// within kBuildingReachGu of mZero, east and north.
     Ring mOutline;
@@ -60,8 +60,9 @@ struct StationInput {
 /// The walls and roof of the station as MakeBuildingMesh takes them: its outline, with the front
 /// at the street and the other sides free, walls from the ground up to the eaves at kStationBaseM
 /// + kStationGroundFloorM + kStationStoreyM, 9.6 m, and a hipped roof of kStationSlope. On an
-/// outline 14 m deep its ridge lies 5.6 m above the eaves. Precondition: that of StationInput.
-[[nodiscard]] Building StationBuilding(const StationInput& input);
+/// outline 14 m deep its ridge lies 5.6 m above the eaves. Precondition: that of
+/// StationBuildingInput.
+[[nodiscard]] Building StationBuilding(const StationBuildingInput& input);
 
 /// What the station looks like: `brick` walls, the ground floor too, a `slate` roof,
 /// `white_frame` frames, and the sizes of its eaves, plinth and windows above.
@@ -89,7 +90,7 @@ struct StationInput {
 /// In LevelOfDetail::Simpler the Shapes and the eaves show what they show of other buildings, and
 /// LevelOfDetail::WallsAndRoofs has only the walls and the roof. Within a colour, the walls and
 /// the roof come first, then what stands on the walls in the order of the edges, then the eaves
-/// and the plinth. Precondition: that of StationInput.
-[[nodiscard]] FacadeMesh MakeStation(const StationInput& input);
+/// and the plinth. Precondition: that of StationBuildingInput.
+[[nodiscard]] FacadeMesh MakeStation(const StationBuildingInput& input);
 
 } // namespace CityGrammar::Detail
