@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Basics/Hash.hpp"
+#include "Basics/Variant.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/Notation.hpp"
 #include "Rules/RuleFile.hpp"
@@ -13,7 +14,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <variant>
 #include <vector>
 
 // Works out what the trees of Notation.hpp and the Cases of RuleFile.hpp give at a place: the
@@ -33,7 +33,7 @@
 namespace CityGrammar::Detail {
 
 /// The value of a fact: a number, yes or no, or one of the fact's words.
-using FactValue = std::variant<double, bool, std::string>;
+using FactValue = Variant<double, bool, std::string>;
 
 /// The facts at a place.
 struct FactValues {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Basics/Variant.hpp"
 #include "Geometry/Grid.hpp"
 #include "Ground/Trees.hpp"
 #include "Rules/Facts.hpp"
@@ -7,7 +8,6 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <variant>
 #include <vector>
 
 // The Layout as data: the Phases, Districts, streets, Blocks, Lots, Footprints, open land, walls,
@@ -95,7 +95,7 @@ struct KeptChoice {
     /// The name of the Choice, as its District Kind spells it.
     std::string mChoice = {};
     /// Its result, a number or a word: a NumberOrWord of Rules/Notation.hpp.
-    std::variant<double, std::string> mResult = 0.0;
+    Variant<double, std::string> mResult = 0.0;
 
     friend bool operator==(const KeptChoice&, const KeptChoice&) = default;
 };
