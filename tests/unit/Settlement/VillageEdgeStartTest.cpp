@@ -348,6 +348,23 @@ TEST(VillageEdgeStart, AContemporarySettlementOf80ThatNamesNoDistrictKindStartsW
     EXPECT_TRUE(RoadOf(*layout).has_value());
 }
 
+TEST(VillageEdgeStart, InABoroughGrowsAlongTheOneMainStreetToo) {
+    const std::vector<RuleFile> files = BuiltInFiles();
+    ThreadPool pool;
+    for (std::uint64_t seed = 1; seed <= (SettlementList::kSanitizers ? 2U : 5U); ++seed) {
+        SCOPED_TRACE(std::format("seed {}", seed));
+        SettlementSettings settings = Start(seed, 80);
+        settings.mBorough = true;
+        const Made made = MakeWith(settings, &pool);
+        ExpectNoMistakes(made, files, settings);
+        if (!made.mLayout.has_value()) {
+            continue;
+        }
+        EXPECT_TRUE(RoadOf(*made.mLayout).has_value());
+        EXPECT_FALSE(HasSquare(*made.mLayout));
+    }
+}
+
 TEST(VillageEdgeStart, ASecondPhaseKeepsTheChecksFor10Seeds) {
     const std::vector<RuleFile> files = BuiltInFiles();
     ThreadPool pool;
