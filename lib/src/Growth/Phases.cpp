@@ -144,13 +144,13 @@ namespace {
 // roll or a case.
 Result<void> CheckOneWayToGrow(const DistrictKind& kind) {
     const std::string_view lanes = FirstPhaseTechnique(kind);
-    const std::string_view grids = LaterTechnique(kind);
-    if (lanes.empty() || grids.empty()) {
+    const std::string_view later = LaterTechnique(kind);
+    if (lanes.empty() || later.empty()) {
         return {};
     }
     return Mistake(std::format("The District Kind {} can lay out its streets as {} or as {}, so it "
                                "isn't clear how the first Phase grows. Give it one technique.",
-                               kind.mName, lanes, grids),
+                               kind.mName, lanes, later),
                    PhaseKey(0, "district_kind"));
 }
 
