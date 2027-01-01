@@ -6,6 +6,7 @@
 #include "Objects/BuildingObjects.hpp"
 
 #include <CityGrammar/Executor.hpp>
+#include <CityGrammar/Mesh.hpp>
 #include <CityGrammar/Result.hpp>
 
 #include <atomic>
@@ -27,6 +28,10 @@ inline constexpr double kPartSquareM = 90.0;
 /// The most bytes a part has, counted as its points (sizeof(MeshPoint) each) and its triangles
 /// (three indices of 4 bytes each), unless it holds a single building.
 inline constexpr std::uint64_t kMostPartBytes = 2'000'000;
+/// The bytes of one point of a part, as kMostPartBytes counts them.
+inline constexpr std::uint64_t kPointBytes = sizeof(MeshPoint);
+/// The bytes of one triangle of a part, as kMostPartBytes counts them: three indices of 4 bytes.
+inline constexpr std::uint64_t kTriangleBytes = 3 * sizeof(std::uint32_t);
 
 /// The triangles of one building in one colour of a part.
 struct BuildingTriangles {

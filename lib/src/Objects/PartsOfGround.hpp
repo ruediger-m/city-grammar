@@ -16,11 +16,10 @@
 namespace CityGrammar::Detail {
 
 /// The least `mostBytes` that CutIntoParts takes: one triangle with three points of its own.
-inline constexpr std::uint64_t kLeastPartBytes =
-    (3 * sizeof(MeshPoint)) + (3 * sizeof(std::uint32_t));
+inline constexpr std::uint64_t kLeastPartBytes = (3 * kPointBytes) + kTriangleBytes;
 
 /// `mesh` cut between triangles into meshes of at most `mostBytes` each, counted as PartBytesOf
-/// counts them: its points, sizeof(MeshPoint) each, and its triangles, 12 bytes each.
+/// counts them: its points, kPointBytes each, and its triangles, kTriangleBytes each.
 ///
 /// - A mesh that fits and whose triangles use every point is the one part, as it is, moved and
 ///   not copied. One without triangles gives no part.
