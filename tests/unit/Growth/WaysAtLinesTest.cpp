@@ -498,6 +498,31 @@ TEST(WaysAtLines, AWayNearlyAtRightAnglesGoesStraightAcrossAndOnTurnedTowardsAcr
     EXPECT_NEAR(eastM / northM, turned.mEast / turned.mNorth, 1e-6);
 }
 
+// A crossing that would reach beyond kWayReachM isn't begun. Before, the way ended on the land of
+// the river, cut short, without a Passage.
+TEST(WaysAtLines, AWayWhoseReachEndsOnTheLandOfALineEndsOnItsEdgeWithoutCrossing) {
+    const RiverAndRailway lines = StraightRiver();
+    const double edgeM = kStraightNorthM - lines.mRiver->mValues.mHalfLandM;
+    Counts counts;
+    for (const double shortM : {10.0, 100.0}) {
+        SCOPED_TRACE(std::format("{} m short", shortM));
+        const WaysRequest request{
+            .mMainStreetWidthM = kMainStreetWidthM,
+            .mWays = {Way({At(0.0, edgeM - CityGrammar::Detail::kWayReachM + shortM)}, 0.0, 1.0)}};
+        const std::vector<std::optional<LaidWay>> result = LayAndCheck(lines, request, counts);
+        ASSERT_TRUE(result[0].has_value());
+        const LaidWay& way = *result[0];
+        const bool fits =
+            shortM > 2.0 * lines.mRiver->mValues.mHalfLandM + CityGrammar::Detail::kBeyondPassageM;
+        EXPECT_EQ(way.mPassages.size(), fits ? 1U : 0U);
+        if (!fits) {
+            ASSERT_EQ(way.mWay.size(), 2U);
+            EXPECT_NEAR(NorthM(way.mWay[1]), edgeM, kRoundingM);
+        }
+    }
+    EXPECT_EQ(counts.mNoWay, 0U);
+}
+
 TEST(WaysAtLines, AWayThatMeetsTheLineAtALowAngleFollowsItOnItsSideTheWayItPoints) {
     const RiverAndRailway lines = StraightRiver();
     const Line& river = *lines.mRiver;

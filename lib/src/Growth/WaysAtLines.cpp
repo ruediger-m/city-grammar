@@ -362,9 +362,12 @@ std::optional<Crossing> CrossingAt(const Context& context, std::size_t line, con
         .mPassage = {.mLine = sketch.mKind, .mMiddle = middleOnGrid, .mAcross = across}};
 }
 
-// Adds the crossing to `way`, which ends at its start; returns whether all of it fit.
+// Adds the crossing to `way`, which ends at its start, if all of it fits within kWayReachM; returns
+// whether it did. One that doesn't fit isn't begun, so that the way ends on the edge of the land,
+// not on the land without a Passage.
 bool AddCrossing(WaySketch& way, const Crossing& crossing) {
-    if (!Add(way, crossing.mBeyond)) {
+    if (DistanceBetweenM(way.mPoints.back(), crossing.mBeyond) > LeftM(way) ||
+        !Add(way, crossing.mBeyond)) {
         return false;
     }
     way.mPassages.push_back({.mPassage = crossing.mPassage, .mBeyond = way.mPoints.size() - 1});

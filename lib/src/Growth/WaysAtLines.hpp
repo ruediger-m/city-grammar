@@ -195,7 +195,8 @@ struct LaidWay {
 ///   way then holds too. Not within kJoinsBeyondStartM of
 ///   where it starts. Its Passages and the Line it follows after that point don't count.
 /// - It goes on for kWayReachM from its last point, unless it joins another before or the Line it
-///   follows ends, and meets Lines at most kMostMeetings times.
+///   follows ends, and meets Lines at most kMostMeetings times. A crossing that would reach
+///   beyond kWayReachM isn't begun: the way ends on the edge of the land.
 /// - A Main Street whose way crosses the old edge again before it follows a Line, beyond
 ///   kLeavesEdgeM from where it starts, finds no way; so does one that starts to follow a Line
 ///   that isn't there.
