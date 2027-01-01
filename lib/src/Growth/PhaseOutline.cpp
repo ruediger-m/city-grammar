@@ -1191,11 +1191,15 @@ std::optional<double> SolveReach(const OutlineSketch& sketch, const std::vector<
     return high;
 }
 
+// Whether `squareM` is the land `askedSquareM` asked for, to within kLandWithin.
+bool IsAsked(double squareM, double askedSquareM) {
+    return std::abs((squareM / askedSquareM) - 1.0) <= kLandWithin;
+}
+
 // Whether some size of `sides` gives `squareM`, to within kLandWithin.
 bool GivesLand(const OutlineSketch& sketch, const std::vector<std::size_t>& sides, double squareM) {
     const std::optional<double> reach = SolveReach(sketch, sides, squareM);
-    return reach.has_value() &&
-           std::abs((sketch.SquareMAt(sides, *reach, std::nullopt) / squareM) - 1.0) <= kLandWithin;
+    return reach.has_value() && IsAsked(sketch.SquareMAt(sides, *reach, std::nullopt), squareM);
 }
 
 // Whether `piece` holds some of the land of a side in `lands`. Yes when Clipper2 fails, so that no
@@ -1310,6 +1314,11 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
     }
     const double leastDepthM =
         request.mIsBorough ? kBoroughLeastDepthM : request.mValues.mLeastDepthM;
+    // Whether whole sides `sides`, reaching `reachM` from the Centre, are as deep as they have to
+    // be.
+    const auto deepEnough = [&](const std::vector<std::size_t>& sides, double reachM) {
+        return DepthOf(sketch, sides, reachM) >= kWholeSideDepth * leastDepthM;
+    };
     PhaseOutline outline;
     for (std::size_t side = 0; side < count; ++side) {
         outline.mEdgeDirections.push_back(sketch.Frame(side).mDirections);
@@ -1380,14 +1389,12 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
             // Where the sides grown from the best one are too thin, those from the next one that
             // aren't are taken instead.
             auto [taken, sidesReach] = grow(candidates.front());
-            for (std::size_t k = 1;
-                 k < candidates.size() && taken.size() > 1 && sidesReach.has_value() &&
-                 DepthOf(sketch, taken, *sidesReach) < kWholeSideDepth * leastDepthM;
+            for (std::size_t k = 1; k < candidates.size() && taken.size() > 1 &&
+                                    sidesReach.has_value() && !deepEnough(taken, *sidesReach);
                  ++k) {
                 auto [nextTaken, nextReach] = grow(candidates[k]);
                 if (nextReach.has_value() &&
-                    (nextTaken.size() == 1 ||
-                     DepthOf(sketch, nextTaken, *nextReach) >= kWholeSideDepth * leastDepthM)) {
+                    (nextTaken.size() == 1 || deepEnough(nextTaken, *nextReach))) {
                     taken = std::move(nextTaken);
                     sidesReach = nextReach;
                 }
@@ -1417,11 +1424,9 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
                     // as deep as gives the land, but at least as deep as a whole side; else the
                     // part stays, and no size gives the land.
                     const bool partGives =
-                        std::abs((sketch.SquareMAt(result.mSides, partReachM, high) / askedM) -
-                                 1.0) <= kLandWithin;
+                        IsAsked(sketch.SquareMAt(result.mSides, partReachM, high), askedM);
                     const bool wholeGives = GivesLand(sketch, result.mSides, askedM) &&
-                                            DepthOf(sketch, result.mSides, result.mReachM) >=
-                                                kWholeSideDepth * leastDepthM;
+                                            deepEnough(result.mSides, result.mReachM);
                     if (partGives || !wholeGives) {
                         result.mPart = high;
                         result.mReachM = partReachM;
@@ -1461,11 +1466,9 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
         // those from the next first side whose streets do are taken instead, if there is one.
         if (!MeetsAnOlderStreet(sketch, mainStreets, *best)) {
             const auto gives = [&](const TakenSides& each) {
-                return std::abs((sketch.SquareMAt(each.mSides, each.mReachM, each.mPart) / askedM) -
-                                1.0) <= kLandWithin &&
+                return IsAsked(sketch.SquareMAt(each.mSides, each.mReachM, each.mPart), askedM) &&
                        (each.mPart.has_value() || each.mSides.size() == count ||
-                        DepthOf(sketch, each.mSides, each.mReachM) >=
-                            kWholeSideDepth * leastDepthM);
+                        deepEnough(each.mSides, each.mReachM));
             };
             for (std::size_t k = 1; k < firsts.size(); ++k) {
                 std::optional<TakenSides> next = take(std::span(firsts).subspan(k));
