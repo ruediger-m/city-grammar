@@ -160,12 +160,14 @@ std::size_t GreyOf(double strength) noexcept {
 
 std::size_t PalerGrey(std::size_t grey) noexcept {
     const std::array<std::size_t, kSurroundingsGreys> greys = Greys();
-    const auto* found = std::ranges::find(greys, grey);
-    CITY_GRAMMAR_ASSERT(found != greys.end(), "the colour is a grey of the Surroundings");
-    if (found == greys.end() || found + 1 == greys.end()) {
-        return greys.back();
+    CITY_GRAMMAR_ASSERT(std::ranges::find(greys, grey) != greys.end(),
+                        "the colour is a grey of the Surroundings");
+    for (std::size_t i = 0; i + 1 < greys.size(); ++i) {
+        if (greys.at(i) == grey) {
+            return greys.at(i + 1);
+        }
     }
-    return *(found + 1);
+    return greys.back();
 }
 
 std::optional<GroundMesh> MakeBoxMesh(const Ring& outline, double highM, const GridPoint& zero) {
