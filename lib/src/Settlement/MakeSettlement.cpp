@@ -8,6 +8,7 @@
 #include "Growth/RiverAndRailway.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LotsFacts.hpp"
+#include "Layout/PhaseEnds.hpp"
 #include "Lots/Lots.hpp"
 #include "Placement/Amenities.hpp"
 #include "Placement/AmenityLand.hpp"
@@ -19,6 +20,7 @@
 #include "Placement/PlantTrees.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
+#include "Settlement/KeptPhases.hpp"
 #include "Settlement/SettlementAccess.hpp"
 
 #include <CityGrammar/Executor.hpp>
@@ -107,7 +109,7 @@ public:
         : mExecutor(executor), mLogSink(logSink), mProgress(progress), mStop(stop) {}
 
     Result<Settlement> Make(const SettlementSettings& settings,
-                            std::span<const std::string_view> texts) {
+                            std::span<const std::string_view> texts, const Settlement* last) {
         const Detail::Stopwatch whole(Detail::Wants(mLogSink, LogLevel::Info));
         if (Detail::IsStopped(mStop)) {
             return Unexpected(Detail::StoppedError());
@@ -125,9 +127,15 @@ public:
             !lines.has_value()) {
             return Unexpected(std::move(lines).error());
         }
-        Layout layout;
-        std::vector<bool> builtIn;
-        for (std::size_t p = 0; p < phases.value().size(); ++p) {
+        // The Phases of `last` that nothing changed come as they are (Settlement/KeptPhases.hpp).
+        Detail::TakenOver taken = Detail::TakeOverPhases(last, settings, phases.value(), texts);
+        Layout layout = std::move(taken.mLayout);
+        if (last != nullptr) {
+            Log(mLogSink, LogLevel::Info, LogSource::Settlement,
+                "Kept {} of the {} Phases of the last Settlement.", taken.mKept,
+                Detail::SettlementAccess::LayoutOf(*last).mPhases.size());
+        }
+        for (std::size_t p = taken.mKept; p < phases.value().size(); ++p) {
             const Detail::ResolvedPhase& phase = phases.value()[p];
             const Detail::Stopwatch ofPhase(Detail::Wants(mLogSink, LogLevel::Info));
             const auto index = static_cast<std::uint32_t>(p);
@@ -157,6 +165,10 @@ public:
                 "Kinds {}, in {:.0f} ms.",
                 p + 1, madePhase.mEra, madePhase.mMainBuildingsMade, madePhase.mMainBuildingsAsked,
                 DistrictKindsOf(layout, index), ofPhase.ElapsedMs());
+            taken.mPhaseEnds.push_back(Detail::EndOf(layout));
+        }
+        std::vector<bool> builtIn;
+        for (const Detail::ResolvedPhase& phase : phases.value()) {
             builtIn.push_back(IsBuiltIn(phase.mEra, texts[phase.mRuleFile]));
         }
         Detail::WarnOfMissingAmenities(layout, files.value(), settings, mLogSink);
@@ -171,10 +183,13 @@ public:
             "in {:.0f} ms.",
             settings.mSeed, made, asked, layout.mPhases.size(),
             layout.mPhases.size() == 1 ? "" : "s", whole.ElapsedMs());
-        return Detail::SettlementAccess::Make(std::move(layout),
-                                              {.mSettings = settings,
-                                               .mRuleFiles = std::move(files).value(),
-                                               .mBuiltInRuleFile = std::move(builtIn)});
+        return Detail::SettlementAccess::Make(
+            std::move(layout), {.mSettings = settings,
+                                .mRuleFiles = std::move(files).value(),
+                                .mBuiltInRuleFile = std::move(builtIn),
+                                .mResolvedPhases = phases.value(),
+                                .mRuleFileTexts = Detail::TextsOfPhases(phases.value(), texts),
+                                .mPhaseEnds = std::move(taken.mPhaseEnds)});
     }
 
 private:
@@ -367,8 +382,8 @@ private:
 Result<Settlement> MakeSettlement(const SettlementSettings& settings,
                                   std::span<const std::string_view> ruleFiles, Executor* executor,
                                   LogSink* logSink, ProgressRef progress,
-                                  const std::atomic<bool>* stop) noexcept {
-    return SettlementMaker(executor, logSink, progress, stop).Make(settings, ruleFiles);
+                                  const std::atomic<bool>* stop, const Settlement* last) noexcept {
+    return SettlementMaker(executor, logSink, progress, stop).Make(settings, ruleFiles, last);
 }
 
 } // namespace CityGrammar

@@ -163,6 +163,8 @@ target_sources(
         src/Layout/LotsFacts.hpp
         src/Layout/Passages.cpp
         src/Layout/Passages.hpp
+        src/Layout/PhaseEnds.cpp
+        src/Layout/PhaseEnds.hpp
         src/Layout/Rounding.cpp
         src/Layout/Rounding.hpp
         src/Layout/StreetLand.cpp
@@ -271,6 +273,8 @@ target_sources(
         src/Rules/TomlLibrary.cpp
         src/Rules/Utf8.cpp
         src/Rules/Utf8.hpp
+        src/Settlement/KeptPhases.cpp
+        src/Settlement/KeptPhases.hpp
         src/Settlement/MakeSettlement.cpp
         src/Settlement/RuleFileTrial.cpp
         src/Settlement/Settlement.cpp

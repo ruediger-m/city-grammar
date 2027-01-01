@@ -208,6 +208,7 @@ add_executable(
     unit/Settlement/GruenderzeitStartTest.cpp
     unit/Settlement/HostQuestionsTest.cpp
     unit/Settlement/HostSettlements.hpp
+    unit/Settlement/KeptPhasesTest.cpp
     unit/Settlement/MakePlanTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/Settlement/RiverSettlementsTest.cpp
