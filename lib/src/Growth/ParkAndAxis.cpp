@@ -165,7 +165,8 @@ std::vector<Street> BorderingStreets(const StreetPiece& piece, const PieceStreet
         });
         const auto out = [&](std::size_t without, const GridPoint& corner) {
             const Direction outwards = Opposite(LeftOf(EdgeDirection(piece, without)));
-            return ToGrid(Moved(ToMetres(corner), outwards, GuToMetres(*halfWidthGu) + 1.0));
+            return ToGrid(
+                Moved(ToMetres(corner), outwards, GuToMetres(*halfWidthGu) + kBeyondEdgeM));
         };
         Path line;
         if (!piece.mHalfWidthGuOfEachEdge[(edge + count - 1) % count].has_value()) {
@@ -314,19 +315,7 @@ std::optional<Park> ParkAndAxis(std::span<const DistrictPiece> pieces, double pa
             Hold(parkStreet, parkLine.mAlong, point.mPoint);
         }
     }
-    const Ring& ring = piece.mRing;
-    std::ranges::sort(streets.mEdgePoints, [&ring](const EdgePoint& a, const EdgePoint& b) {
-        if (a.mEdge != b.mEdge) {
-            return a.mEdge < b.mEdge;
-        }
-        const std::uint64_t fromA = SquaredLength(ring[a.mEdge], a.mPoint);
-        const std::uint64_t fromB = SquaredLength(ring[b.mEdge], b.mPoint);
-        return fromA != fromB ? fromA < fromB
-                              : std::pair(a.mPoint.mEast, a.mPoint.mNorth) <
-                                    std::pair(b.mPoint.mEast, b.mPoint.mNorth);
-    });
-    const auto repeated = std::ranges::unique(streets.mEdgePoints);
-    streets.mEdgePoints.erase(repeated.begin(), repeated.end());
+    SortEdgePoints(piece.mRing, streets.mEdgePoints);
 
     streets.mStreets.insert(streets.mStreets.end(), restStreets.mStreets.begin(),
                             restStreets.mStreets.end());

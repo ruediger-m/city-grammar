@@ -33,10 +33,6 @@ constexpr double kLeastCutM = 0.5;
 constexpr double kEndAtPointM = 1.0;
 constexpr double kAcrossEndAtPointM = 0.5;
 
-// How far beyond an edge without a street a cut runs past half its width, in metres, as the
-// streets in a piece do (PieceSketch::AddStreet).
-constexpr double kBeyondEdgeM = 1.0;
-
 // How far `point` lies left of the line from `a` to `b`, in metres. Precondition: a != b.
 double LeftOfLineM(const PointM& a, const PointM& b, const PointM& point) noexcept {
     const Direction along = DirectionFrom(a, b);
