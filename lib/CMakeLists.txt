@@ -132,6 +132,8 @@ target_sources(
         src/Growth/StreetsValues.hpp
         src/Layout/Bank.cpp
         src/Layout/Bank.hpp
+        src/Layout/BlockSides.cpp
+        src/Layout/BlockSides.hpp
         src/Layout/FootprintKinds.cpp
         src/Layout/FootprintKinds.hpp
         src/Layout/Layout.hpp
