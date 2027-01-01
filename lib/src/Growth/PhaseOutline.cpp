@@ -1405,11 +1405,13 @@ Result<PhaseOutline> OutlinePhase(const Layout& layout, const LaterMainStreets& 
     }
     // A Phase of whole sides that isn't a full ring, one side or several, is at least
     // kWholeSideDepth times the least depth deep, or no size gives the land.
-    if (sides.size() < count && !part.has_value() &&
-        DepthOf(sketch, sides, *reach) < kWholeSideDepth * leastDepthM) {
+    if (const double depthM = DepthOf(sketch, sides, *reach);
+        sides.size() < count && !part.has_value() && depthM < kWholeSideDepth * leastDepthM) {
         return Mistake(std::format("No size of the later Phase gives the land it asks for: {} "
-                                   "whole sides only {:.0f} m deep.",
-                                   sides.size(), DepthOf(sketch, sides, *reach)));
+                                   "only {:.0f} m deep.",
+                                   sides.size() == 1 ? std::string("a whole side")
+                                                     : std::format("{} whole sides", sides.size()),
+                                   depthM));
     }
     outline.mSides = sides;
     outline.mIsFullRing = sides.size() == count;

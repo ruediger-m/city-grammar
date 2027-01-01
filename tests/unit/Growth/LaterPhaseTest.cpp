@@ -691,7 +691,12 @@ TEST(PhaseOutline, TakesNoWholeSideUnderHalfTheLeastDepth) {
                 continue;
             }
             EXPECT_EQ(tooThin.error().mCode, CityGrammar::ErrorCode::OutOfRange);
-            EXPECT_NE(tooThin.error().mMessage.find("No size"), std::string::npos);
+            // No size gives the land: the search ends past it, or at the whole side too thin.
+            const std::string& message = tooThin.error().mMessage;
+            EXPECT_NE(message.find("No size"), std::string::npos);
+            EXPECT_TRUE(message.find("instead of 20000 m²") != std::string::npos ||
+                        message.find("a whole side only") != std::string::npos)
+                << message;
             const auto deepEnough = withLeastDepth(edgeM - 0.1);
             ASSERT_TRUE(isWholeSide(deepEnough));
             EXPECT_EQ(deepEnough->mDepthM, side->mDepthM);
