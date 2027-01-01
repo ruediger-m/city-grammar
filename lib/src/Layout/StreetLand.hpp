@@ -42,7 +42,8 @@ inline constexpr double kThinPieceShrinkM = 1.0;
 
 /// The land of the streets of `layout` (StreetLandOf), Corner land included, grown by
 /// kStreetReachGu, against which a Lot's edges are found at a street; std::nullopt when Clipper2
-/// fails, which on the grid is our bug.
+/// fails, which on the grid is our bug, or finds no memory. The two can't be told apart here.
+/// MakeBuildingObjects takes either for too little memory and returns that error.
 [[nodiscard]] std::optional<Rings> StreetReach(const Layout& layout);
 
 /// Whether the middle of the edge from `from` to `to` lies on the land `reach`, an area of outer

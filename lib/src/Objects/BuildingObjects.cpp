@@ -664,8 +664,9 @@ Result<std::vector<BuildingObject>> MakeObjects(const Layout& layout,
     if (IsStopped(stop)) {
         return Unexpected(StoppedError());
     }
-    // Placement worked out the same land before there were buildings, so this only fails when
-    // Clipper2 runs out of memory. Going on without it would turn the buildings from the streets.
+    // This fails when Clipper2 runs out of memory, or through a bug of ours, which would have shown
+    // in Placement before, since it works out the same land. Going on without it would turn the
+    // buildings from the streets.
     const std::optional<Rings> reach = StreetReach(layout);
     if (!reach.has_value()) {
         return Unexpected(NotEnoughMemory("make the buildings"));
