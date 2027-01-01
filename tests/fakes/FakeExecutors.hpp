@@ -136,10 +136,11 @@ public:
         }
     }
 
-    /// How many tasks it has run. Call it only between batches, as StoppedAt.
+    /// How many tasks it has started.
     [[nodiscard]] std::size_t Tasks() const noexcept { return mTasks.load(); }
 
-    /// When it set the flag, if it did.
+    /// When it set the flag, if it did. Call it only between batches: with another executor, a
+    /// task on another thread may set it during one.
     [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> StoppedAt() const noexcept {
         return mStoppedAt;
     }
