@@ -20,6 +20,7 @@ target_sources(
         src/Basics/RunTasks.hpp
         src/Basics/Stop.hpp
         src/Basics/ThreadPool.cpp
+        src/Basics/WordHash.hpp
         src/Blocks/BlockCorners.cpp
         src/Blocks/Blocks.cpp
         src/Blocks/Blocks.hpp
@@ -31,9 +32,12 @@ target_sources(
         src/Buildings/Triangulate.hpp
         src/Export/Glb.cpp
         src/Export/Glb.hpp
+        src/Export/HostMeshes.cpp
+        src/Export/HostMeshes.hpp
         src/Export/LevelOfGlbDetail.hpp
         src/Export/MakeBuildings.cpp
         src/Export/MakeGlb.cpp
+        src/Export/MakeGround.cpp
         src/Export/MakeMap.cpp
         src/Export/Map.cpp
         src/Export/Map.hpp
@@ -163,10 +167,14 @@ target_sources(
         src/Layout/LotsFacts.hpp
         src/Layout/Passages.cpp
         src/Layout/Passages.hpp
+        src/Layout/PhaseEnds.cpp
+        src/Layout/PhaseEnds.hpp
         src/Layout/Rounding.cpp
         src/Layout/Rounding.hpp
         src/Layout/StreetLand.cpp
         src/Layout/StreetLand.hpp
+        src/Layout/Surroundings.cpp
+        src/Layout/Surroundings.hpp
         src/Layout/WhatIsHere.cpp
         src/Layout/WhatIsHere.hpp
         src/Lots/Lots.cpp
@@ -183,10 +191,16 @@ target_sources(
         src/Objects/LineBeside.hpp
         src/Objects/LinesObjects.cpp
         src/Objects/LinesObjects.hpp
+        src/Objects/MeshParts.cpp
+        src/Objects/MeshParts.hpp
         src/Objects/PartsOfBuildings.cpp
         src/Objects/PartsOfBuildings.hpp
+        src/Objects/PartsOfGround.cpp
+        src/Objects/PartsOfGround.hpp
         src/Objects/Platforms.cpp
         src/Objects/Platforms.hpp
+        src/Objects/SurroundingsObjects.cpp
+        src/Objects/SurroundingsObjects.hpp
         src/Placement/Amenities.cpp
         src/Placement/Amenities.hpp
         src/Placement/AmenityLand.cpp
@@ -213,16 +227,22 @@ target_sources(
         src/Placement/PlantTrees.hpp
         src/Placement/SharedCourtyards.cpp
         src/Placement/SharedCourtyards.hpp
+        src/Placement/Station.cpp
+        src/Placement/Station.hpp
         src/Placement/TreePlanter.cpp
         src/Placement/TreePlanter.hpp
         src/Plan/DrawLayout.cpp
         src/Plan/DrawLayout.hpp
+        src/Plan/DrawSurroundings.cpp
+        src/Plan/DrawSurroundings.hpp
         src/Plan/Legend.cpp
         src/Plan/Legend.hpp
         src/Plan/OriginValues.cpp
         src/Plan/OriginValues.hpp
         src/Plan/PlanBuilder.cpp
         src/Plan/PlanBuilder.hpp
+        src/Plan/Platforms.cpp
+        src/Plan/Platforms.hpp
         src/Plan/Png.cpp
         src/Plan/Raster.cpp
         src/Plan/Raster.hpp
@@ -271,6 +291,8 @@ target_sources(
         src/Rules/TomlLibrary.cpp
         src/Rules/Utf8.cpp
         src/Rules/Utf8.hpp
+        src/Settlement/KeptPhases.cpp
+        src/Settlement/KeptPhases.hpp
         src/Settlement/MakeSettlement.cpp
         src/Settlement/RuleFileTrial.cpp
         src/Settlement/Settlement.cpp
@@ -294,6 +316,7 @@ target_sources(
             include/CityGrammar/Colour.hpp
             include/CityGrammar/Executor.hpp
             include/CityGrammar/Export.hpp
+            include/CityGrammar/Ground.hpp
             include/CityGrammar/Log.hpp
             include/CityGrammar/Mesh.hpp
             include/CityGrammar/Plan.hpp
