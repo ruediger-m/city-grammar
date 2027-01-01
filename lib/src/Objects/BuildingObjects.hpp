@@ -42,6 +42,9 @@ struct BuildingObjectsSettings {
     Region mRegion = Region::North;
     /// How much each building shows.
     LevelOfDetail mDetail = LevelOfDetail::Full;
+    /// Whether it makes the buildings of each District of the Layout, in their order, so that
+    /// MakeBuildings can take over the others (Objects/MadeFrom.hpp); those of all when null.
+    const std::vector<bool>* mDistricts = nullptr;
 };
 
 /// One Main Building in 3D, with the buildings that belong to it.
@@ -82,6 +85,17 @@ struct BuildingObject {
 [[nodiscard]] FactValues FactsOfBuilding(const Layout& layout, std::uint32_t footprint,
                                          Region region, std::span<const Ring> reach);
 
+/// The facts of Section::Lots that Placement had on Lot `lot` of `layout`, measured from its front
+/// (FrontOfLot), or from its centroid when it has no area, with `region` the fact `region` and
+/// `reach` StreetReach of the Layout. The Choices of the buildings on it are rolled with them.
+/// Precondition: `lot` indexes a Lot of `layout` whose Block, District and Phase exist.
+[[nodiscard]] FactValues FactsOfLot(const Layout& layout, std::uint32_t lot, Region region,
+                                    std::span<const Ring> reach);
+
+/// The Footprints of each object that MakeBuildingObjects makes of `layout`, in its order: those of
+/// each Main Building, or of a Footprint that belongs to none, as BuildingObject::mFootprints says.
+[[nodiscard]] std::vector<std::vector<std::uint32_t>> ObjectFootprints(const Layout& layout);
+
 /// The buildings of `layout` in 3D: one BuildingObject for each Main Building, in the order of the
 /// Main Buildings in Layout::mFootprints. A Footprint that isn't a Main Building and belongs to
 /// none, which Placement leaves on a Lot whose Main Building it left out, is an object by itself,
@@ -120,6 +134,9 @@ struct BuildingObject {
 ///
 /// The meshes of an object's Footprints join, each part of a colour in the order of its
 /// Footprints, and turn about the zero point as BuildingObject says.
+///
+/// With settings.mDistricts, which has one flag for each District, it makes only the objects of the
+/// Districts whose flag is set, and finds mistakes only in them.
 ///
 /// One task for each object, through RunTasks on `executor`, so the number of threads changes
 /// nothing. Once all are made, it logs one line that says how many buildings got a simpler roof,

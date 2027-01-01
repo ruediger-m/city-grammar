@@ -636,7 +636,16 @@ Result<std::vector<BuildingObject>> MakeObjects(const Layout& layout,
                                                 const BuildingObjectsSettings& settings,
                                                 Executor* executor, LogSink* logSink,
                                                 const std::atomic<bool>* stop) {
-    const std::vector<std::vector<std::uint32_t>> groups = GroupsOf(layout);
+    std::vector<std::vector<std::uint32_t>> groups = GroupsOf(layout);
+    if (settings.mDistricts != nullptr) {
+        CITY_GRAMMAR_ASSERT(settings.mDistricts->size() == layout.mDistricts.size(),
+                            "one flag for each District");
+        std::erase_if(groups, [&](const std::vector<std::uint32_t>& group) {
+            const Footprint& main = layout.mFootprints[group.front()];
+            return !(
+                *settings.mDistricts)[layout.mBlocks[layout.mLots[main.mLot].mBlock].mDistrict];
+        });
+    }
     std::vector<KindOf> kinds;
     kinds.reserve(groups.size());
     for (const std::vector<std::uint32_t>& group : groups) {
@@ -713,6 +722,16 @@ FactValues FactsOfBuilding(const Layout& layout, std::uint32_t footprint, Region
     CITY_GRAMMAR_ASSERT(footprint < layout.mFootprints.size(), "the Footprint exists");
     const Footprint& building = layout.mFootprints[footprint];
     return BuildingFacts(layout, building, LotFactsOf(layout, building.mLot, region, reach));
+}
+
+FactValues FactsOfLot(const Layout& layout, std::uint32_t lot, Region region,
+                      std::span<const Ring> reach) {
+    CITY_GRAMMAR_ASSERT(lot < layout.mLots.size(), "the Lot exists");
+    return LotFactsOf(layout, lot, region, reach);
+}
+
+std::vector<std::vector<std::uint32_t>> ObjectFootprints(const Layout& layout) {
+    return GroupsOf(layout);
 }
 
 Result<std::vector<BuildingObject>> MakeBuildingObjects(const Layout& layout,
