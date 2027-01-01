@@ -280,11 +280,6 @@ public:
             if (first.mKind == AmenityKind::TownHall && mSettings.mBorough) {
                 continue;
             }
-            // The park of `apartments` and `inner_city`, a strip that is taken before there are
-            // streets, which nothing lays out yet, so nothing warns that it is missing.
-            if (first.mWhere.mValue == AmenityWhere::OuterEdge && !first.mWidthM.empty()) {
-                continue;
-            }
             const std::uint32_t counted = mFirstLeftOut ? 1 : 0;
             // A first Phase that grows as a later one has what its Centre has already.
             const std::int64_t ofCentre = phase == 0 ? CentreCountOf(mLayout, first.mKind) : 0;

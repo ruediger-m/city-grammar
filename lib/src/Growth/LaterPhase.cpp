@@ -15,8 +15,10 @@
 #include "Growth/Directions.hpp"
 #include "Growth/FillLand.hpp"
 #include "Growth/GridStreets.hpp"
+#include "Growth/MainStreetThroughCentre.hpp"
 #include "Growth/MainStreets.hpp"
 #include "Growth/PhaseOutline.hpp"
+#include "Growth/PhasePark.hpp"
 #include "Growth/PhaseStreets.hpp"
 #include "Growth/Phases.hpp"
 #include "Growth/PieceStreets.hpp"
@@ -77,6 +79,8 @@ struct PhaseKind {
     bool mShortSidesGetNoLots = false;
     // Main Buildings for each square metre of District.
     double mMainBuildingsPerSquareM = 0.0;
+    // The width of its park, for `cut_in_two` alone (ParkWidthOf).
+    std::optional<double> mParkWidthM = std::nullopt;
 };
 
 // The number that `key` of the streets of `kind` gives, above 0, or from 0 when `fromZero` is
@@ -214,6 +218,9 @@ Result<std::vector<PhaseKind>> ReadKinds(const ResolvedPhase& phase, const RuleF
                        .mShortSidesGetNoLots = ShortSidesGetNoLots(kind)};
         read.mMainBuildingsPerSquareM = MainBuildingsPerSquareMOf(
             read.mTechnique, *kind.mMainBuildingsFit, read.mShortSidesGetNoLots);
+        if (std::holds_alternative<CutValues>(read.mTechnique)) {
+            read.mParkWidthM = ParkWidthOf(kind, reader);
+        }
         kinds.push_back(read);
     }
     return kinds;
@@ -253,6 +260,8 @@ struct PhaseWrite {
     std::vector<Street> mStreets = {};
     // The Blocks of the green, each with the index of its District among mDistricts.
     std::vector<std::pair<std::size_t, Rings>> mGreen = {};
+    // The Block of the park, with the index of its District among mDistricts.
+    std::optional<std::pair<std::size_t, Rings>> mPark = std::nullopt;
 };
 
 // One try: the outline it was laid out on, and what it writes.
@@ -440,7 +449,7 @@ public:
         : mLayout(&layout), mMain(&mainStreets), mOutline(&outline), mKinds(kinds), mFile(&file),
           mSeed(seed), mPhase(phase), mBorough(borough),
           mLongPieces(AllPlainRows(kinds) ? kPlainLongPieces : LongPieces{}),
-          mOlder(layout.mStreets) {}
+          mOlder(layout.mStreets, layout.mFootprints) {}
 
     // What it writes; none when Clipper2 failed.
     std::optional<PhaseWrite> Make() {
@@ -459,7 +468,9 @@ public:
         for (Street& street : mRound) {
             mOlder.MoveEndsBeside(street.mCentreLine);
         }
-        FillSides();
+        if (!FillSides()) {
+            return std::nullopt;
+        }
         HoldEdgePoints();
         LinkToOlder();
         MergeNearPoints(mLayout->mStreets, mRound, mFill);
@@ -579,11 +590,11 @@ private:
         }
     }
 
-    // Fills the sides in order round the Centre.
-    void FillSides() {
+    // Fills the sides in order round the Centre. False when Clipper2 failed.
+    [[nodiscard]] bool FillSides() {
         const std::size_t count = mMain->mStreets.size();
         if (mOutline->mSides.empty()) {
-            return;
+            return true;
         }
         std::vector<const SideLand*> order;
         for (std::size_t step = 0; step < count; ++step) {
@@ -606,14 +617,24 @@ private:
         }
         double sideStart = 0.0;
         std::size_t firstPiece = 0;
+        // The land of each side, shared out, before any is filled, so that the park is chosen
+        // among the pieces of all of them (Growth/PhasePark.hpp).
+        std::vector<NewLand> lands;
+        lands.reserve(order.size());
+        std::vector<SharedLand> shares;
+        std::vector<ParkSideLand> parkSides;
         for (const SideLand* side : order) {
-            LandBeside beside =
+            std::optional<LandBeside> beside =
                 mOlder.Beside(side->mLand, mMainHalfGu - MetresToGu(kShortOfOlderM));
-            for (StreetBeside& street : beside.mStreets) {
+            if (!beside.has_value()) {
+                return false;
+            }
+            for (StreetBeside& street : beside->mStreets) {
                 mRound.push_back(std::move(street.mStreet));
                 mLinks.push_back(std::move(street.mLink));
             }
-            const NewLand& land = beside.mLand;
+            lands.push_back(std::move(beside->mLand));
+            const NewLand& land = lands.back();
             const double sideEnd = sideStart + side->mSquareM;
             std::vector<LandKind> landKinds;
             std::vector<std::size_t> kindOf;
@@ -641,14 +662,41 @@ private:
                 others += landKinds[k].mShare;
             }
             landKinds.back().mShare = 1.0 - others;
-            const FilledLand filled = FillLand(land, landKinds,
-                                               {.mSeed = mSeed,
-                                                .mPhase = mPhase,
-                                                .mCentre = mMain->mCentre,
-                                                .mFirstPiece = firstPiece},
-                                               mLongPieces);
-            firstPiece += filled.mPieces.size();
+            shares.emplace_back(land, landKinds,
+                                LandKey{.mSeed = mSeed,
+                                        .mPhase = mPhase,
+                                        .mCentre = mMain->mCentre,
+                                        .mFirstPiece = firstPiece},
+                                mLongPieces);
+            firstPiece += shares.back().PieceCount();
+            parkSides.push_back({.mLand = nullptr, .mKindOf = std::move(kindOf)});
+        }
+        std::vector<ParkKind> parkKinds;
+        for (const PhaseKind& kind : mKinds) {
+            const auto* cut = std::get_if<CutValues>(&kind.mTechnique);
+            parkKinds.push_back(
+                {.mWidthM = kind.mParkWidthM, .mValues = cut != nullptr ? *cut : CutValues{}});
+        }
+        for (std::size_t i = 0; i < shares.size(); ++i) {
+            parkSides[i].mLand = &shares[i];
+        }
+        std::optional<PhasePark> park = ChoosePark(parkSides, parkKinds, mPhase == 0);
+        for (std::size_t i = 0; i < shares.size(); ++i) {
+            const NewLand& land = lands[i];
+            const std::vector<std::size_t>& kindOf = parkSides[i].mKindOf;
+            const bool hasPark = park.has_value() && park->mSide == i;
+            const FilledLand filled =
+                shares[i].Fill(hasPark ? std::optional<PieceFill>(park->mFill) : std::nullopt);
+            const std::size_t firstFill = mFill.size();
             mFill.insert(mFill.end(), filled.mStreets.begin(), filled.mStreets.end());
+            if (hasPark) {
+                if (const std::optional<std::size_t>& axis = park->mFill.mStreets.mGreenAxis;
+                    axis.has_value()) {
+                    mFill[firstFill + filled.mPieces[park->mFill.mPiece].mFirstStreet + *axis]
+                        .mIsGreenAxis = true;
+                }
+                mParkArea = std::move(park->mArea);
+            }
             for (const FilledPiece& piece : filled.mPieces) {
                 mPieces.emplace_back(kindOf[piece.mKind], piece.mRing);
             }
@@ -659,6 +707,7 @@ private:
                                        .mPoint = point.mPoint});
             }
         }
+        return true;
     }
 
     // Each street round the land holds the points where a new street ends on it.
@@ -740,6 +789,16 @@ private:
         write.mStreets.insert(write.mStreets.end(), mFill.begin(), mFill.end());
         if (!mGreen.empty() && !AddGreen(write)) {
             return std::nullopt;
+        }
+        if (!mParkArea.empty()) {
+            std::vector<Street> all = mLayout->mStreets;
+            all.insert(all.end(), write.mStreets.begin(), write.mStreets.end());
+            std::optional<std::optional<std::pair<std::size_t, Rings>>> park =
+                ParkBlockOf(mParkArea, all, write.mDistricts, write.mGreen);
+            if (!park.has_value()) {
+                return std::nullopt;
+            }
+            write.mPark = std::move(*park);
         }
         return write;
     }
@@ -830,6 +889,8 @@ private:
     std::vector<EdgePoint> mEdgePoints;
     std::vector<std::pair<std::size_t, Ring>> mPieces;
     std::vector<Ring> mGreen;
+    // The park's area as ParkAndAxis gives it, empty without a park.
+    Rings mParkArea;
 };
 
 // Writes `phase` and `write` into `layout`.
@@ -844,6 +905,15 @@ void Write(Layout& layout, const Phase& phase, const PhaseWrite& write) {
         layout.mBlocks.push_back({.mDistrict = static_cast<std::uint32_t>(firstDistrict + district),
                                   .mArea = area,
                                   .mAmenity = AmenityKind::Green});
+        layout.mOpenLand.push_back(
+            {.mKind = OpenLandKind::Green, .mBlock = block, .mLot = std::nullopt, .mArea = area});
+    }
+    if (write.mPark.has_value()) {
+        const auto& [district, area] = *write.mPark;
+        const auto block = static_cast<std::uint32_t>(layout.mBlocks.size());
+        layout.mBlocks.push_back({.mDistrict = static_cast<std::uint32_t>(firstDistrict + district),
+                                  .mArea = area,
+                                  .mAmenity = AmenityKind::Park});
         layout.mOpenLand.push_back(
             {.mKind = OpenLandKind::Green, .mBlock = block, .mLot = std::nullopt, .mArea = area});
     }
@@ -886,6 +956,15 @@ Result<KindsAndLand> ReadKindsAndLand(const ResolvedPhase& phase, const RuleFile
     return result;
 }
 
+// Whether a District Kind of `file` has an Amenity line `church`.
+bool BuildsChurches(const RuleFile& file) {
+    return std::ranges::any_of(file.mDistrictKinds, [](const DistrictKind& kind) {
+        return std::ranges::any_of(kind.mAmenities, [](const AmenityDefinition& amenity) {
+            return amenity.mKind == AmenityKind::Church;
+        });
+    });
+}
+
 // What GrowOutwards grows from besides the Layout.
 struct GrowFrom {
     // The index of the Phase in Layout::mPhases.
@@ -894,6 +973,8 @@ struct GrowFrom {
     // one; else empty.
     std::vector<Direction> mCentreStreets = {};
     OutlineValues mValues = kBlockOutline;
+    // For a first Phase that grows along one Main Street through the Centre, its sketch; else none.
+    const MainStreetSketch* mMainStreet = nullptr;
 };
 
 // Steps 1 to 5 of GrowLaterPhase for `kinds`, from the old edge of `layout` outwards.
@@ -909,21 +990,24 @@ Result<LaterPhaseChoice> GrowOutwards(Layout& layout, const ResolvedPhase& phase
     const auto asked = static_cast<double>(phase.mMainBuildings);
     double landSquareM = kinds.mLandSquareM;
 
-    const Ring oldEdge = OldEdgeOf(layout);
-    if (oldEdge.size() < 3) {
+    const Ring oldEdge = from.mMainStreet != nullptr ? Ring{} : OldEdgeOf(layout);
+    if (from.mMainStreet == nullptr && oldEdge.size() < 3) {
         Log(logSink, LogLevel::Error, LogSource::Settlement,
             "The old edge of Phase {} could not be worked out, so Growth made nothing.",
             phaseIndex + 1);
         return Mistake("Growth could not work out the old edge of the later Phase");
     }
     const double oldSquareM = TwiceAreaToSquareMetres(TwiceSignedArea(oldEdge));
-    const LaterMainStreets mainStreets = PlanMainStreets(
-        layout,
-        {.mSeed = seed,
-         .mPhase = phaseIndex,
-         .mWidthM = kinds.mMainStreetM,
-         .mReachM = kPlannedReach * std::sqrt((landSquareM + oldSquareM) / std::numbers::pi),
-         .mCentreStreets = from.mCentreStreets});
+    const LaterMainStreets mainStreets =
+        from.mMainStreet != nullptr
+            ? ArmsOfMainStreet(*from.mMainStreet, layout.mCentre, kinds.mMainStreetM)
+            : PlanMainStreets(layout,
+                              {.mSeed = seed,
+                               .mPhase = phaseIndex,
+                               .mWidthM = kinds.mMainStreetM,
+                               .mReachM = kPlannedReach *
+                                          std::sqrt((landSquareM + oldSquareM) / std::numbers::pi),
+                               .mCentreStreets = from.mCentreStreets});
 
     const Phase written{.mEra = phase.mEra,
                         .mRank = std::string(RankWord(phase.mRank)),
@@ -936,12 +1020,15 @@ Result<LaterPhaseChoice> GrowOutwards(Layout& layout, const ResolvedPhase& phase
         if (attempt > 0 && IsStopped(stop)) {
             break;
         }
-        const Result<PhaseOutline> outline = OutlinePhase(layout, mainStreets,
-                                                          {.mLandSquareM = landSquareM,
-                                                           .mSeed = seed,
-                                                           .mPhase = phaseIndex,
-                                                           .mIsBorough = settings.mBorough,
-                                                           .mValues = from.mValues});
+        const OutlineRequest request{.mLandSquareM = landSquareM,
+                                     .mSeed = seed,
+                                     .mPhase = phaseIndex,
+                                     .mIsBorough = settings.mBorough,
+                                     .mValues = from.mValues};
+        const Result<PhaseOutline> outline =
+            from.mMainStreet != nullptr
+                ? OutlineAlongMainStreet(*from.mMainStreet, mainStreets, request)
+                : OutlinePhase(layout, mainStreets, request);
         if (!outline.has_value()) {
             if (!best.has_value()) {
                 return Unexpected(outline.error());
@@ -1038,6 +1125,13 @@ Result<LaterPhaseChoice> GrowFirstPhaseAsLater(Layout& layout, const ResolvedPha
     if (!kinds.has_value()) {
         return Unexpected(std::move(kinds).error());
     }
+    if (AllPlainRows(kinds.value().mKinds)) {
+        // The village edge grows along one Main Street through the Centre, without a square.
+        const MainStreetSketch mainStreet = SketchMainStreet(settings.mSeed);
+        return GrowOutwards(layout, phase, std::move(kinds).value(),
+                            {.mPhase = 0, .mValues = kPlainRowsOutline, .mMainStreet = &mainStreet},
+                            files, settings, estimate, executor, logSink, stop);
+    }
     Layout grown = layout;
     const CentreSquareSketch centre = SketchCentreSquare(settings.mSeed, grown.mCentre);
     grown.mDistricts.push_back(
@@ -1046,11 +1140,14 @@ Result<LaterPhaseChoice> GrowFirstPhaseAsLater(Layout& layout, const ResolvedPha
          .mDistrictKind = file.mDistrictKinds[kinds.value().mKinds.front().mKind].mName,
          .mPhase = 0});
     if (!settings.mBorough) {
-        // The square with its church: the first square and the first church of the Settlement.
+        // The square, with its church where the Era builds churches: the first square and the
+        // first church of the Settlement.
         grown.mBlocks.push_back(
             {.mDistrict = 0, .mArea = {centre.mSquare}, .mAmenity = AmenityKind::Square});
-        grown.mLots.push_back(
-            {.mBlock = 0, .mArea = {centre.mSquare}, .mAmenity = AmenityKind::Church});
+        if (BuildsChurches(file)) {
+            grown.mLots.push_back(
+                {.mBlock = 0, .mArea = {centre.mSquare}, .mAmenity = AmenityKind::Church});
+        }
         grown.mOpenLand.push_back({.mKind = OpenLandKind::Square,
                                    .mBlock = 0,
                                    .mLot = std::nullopt,

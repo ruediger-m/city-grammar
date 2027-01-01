@@ -9,6 +9,7 @@
 #include "Layout/LayoutCheck.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -36,6 +37,22 @@ double SquaredDistanceToSegmentM(const GridPoint& point, const GridPoint& from,
     const double east = pointEast - (along * segmentEast);
     const double north = pointNorth - (along * segmentNorth);
     return (east * east) + (north * north);
+}
+
+// The length of the rings' edges, in grid units. Rounded, but the same on every system: sqrt is
+// exact to the last bit, and the edges are summed in the rings' canonical order.
+double PerimeterGu(std::span<const Ring> rings) {
+    double lengthGu = 0.0;
+    for (const Ring& ring : rings) {
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            const GridPoint& from = ring[i];
+            const GridPoint& to = ring[(i + 1) % ring.size()];
+            const auto eastGu = static_cast<double>(to.mEast - from.mEast);
+            const auto northGu = static_cast<double>(to.mNorth - from.mNorth);
+            lengthGu += std::sqrt((eastGu * eastGu) + (northGu * northGu));
+        }
+    }
+    return lengthGu;
 }
 
 // Whether the middle of the edge from `from` to `to` lies on the area `rings`, on its edges when
@@ -219,6 +236,17 @@ double StreetFrontM(std::span<const Ring> area, std::span<const Ring> reach) noe
         }
     }
     return frontM;
+}
+
+std::optional<bool> ReachesStreet(std::span<const Ring> area, std::span<const Ring> reach,
+                                  double leastM) {
+    const std::optional<Rings> band = Boolean(BooleanOperation::Intersection, area, reach);
+    if (!band.has_value()) {
+        return std::nullopt;
+    }
+    // A band of width w along a front of length l has a perimeter of 2 * (l + w), and w is at most
+    // kStreetReachGu.
+    return PerimeterGu(*band) / 2.0 >= static_cast<double>(MetresToGu(leastM));
 }
 
 bool MiddleInsideLand(std::span<const Ring> land, const GridPoint& from,

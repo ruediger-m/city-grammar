@@ -64,7 +64,7 @@ PlacementSettings Settings(std::uint64_t seed, std::string rank = "small_town") 
         .mPhase = 0,
         .mPhaseFacts = {.mRank = std::move(rank), .mRegion = "north", .mMainBuildings = 400.0},
         .mCentre = AtM(0.0, -500.0),
-        .mParkBlocks = {}};
+        .mBlockSides = {}};
 }
 
 // One Lot of `widthM` x `depthM` of the District Kind `kind`, for the Amenity `amenity`.
