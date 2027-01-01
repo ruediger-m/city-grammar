@@ -2,6 +2,7 @@
 
 #include "Basics/Assert.hpp"
 #include "Facades/FacadeShapes.hpp"
+#include "Facades/FaceMesh.hpp"
 #include "Geometry/Grid.hpp"
 
 #include <array>
@@ -59,6 +60,14 @@ WallPoint WallFrame::PointOf(const std::array<float, 3>& position) const noexcep
     return {.mAlongM = (eastM * mAlongEast) + (northM * mAlongNorth),
             .mUpM = static_cast<double>(position[1]),
             .mOutM = (eastM * mAlongNorth) - (northM * mAlongEast)};
+}
+
+MeshFace MeshFaceOf(const ShapeFace& face, const WallFrame& frame) {
+    return MeshFace{
+        .mColour = face.mColour,
+        .mPositions = {frame.PositionOf(face.mCorners[0]), frame.PositionOf(face.mCorners[1]),
+                       frame.PositionOf(face.mCorners[2]), frame.PositionOf(face.mCorners[3])},
+        .mNormal = frame.NormalOf(face.mSide)};
 }
 
 } // namespace CityGrammar::Detail

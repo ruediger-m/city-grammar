@@ -253,11 +253,7 @@ FacadeMesh DoorOf(std::string_view shape, const Building& building, std::size_t 
     std::vector<MeshFace> meshFaces;
     meshFaces.reserve(faces.size());
     for (const ShapeFace& face : faces) {
-        meshFaces.push_back(MeshFace{
-            .mColour = face.mColour,
-            .mPositions = {frame.PositionOf(face.mCorners[0]), frame.PositionOf(face.mCorners[1]),
-                           frame.PositionOf(face.mCorners[2]), frame.PositionOf(face.mCorners[3])},
-            .mNormal = frame.NormalOf(face.mSide)});
+        meshFaces.push_back(MeshFaceOf(face, frame));
     }
     return MeshOf(std::move(meshFaces));
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Facades/FacadeShapes.hpp"
+#include "Facades/FaceMesh.hpp"
 #include "Geometry/Grid.hpp"
 
 #include <array>
@@ -41,5 +42,8 @@ private:
     double mAlongEast = 1.0;
     double mAlongNorth = 0.0;
 };
+
+/// `face`, made in `frame`, as a face of a mesh: its corners as positions, and its normal.
+[[nodiscard]] MeshFace MeshFaceOf(const ShapeFace& face, const WallFrame& frame);
 
 } // namespace CityGrammar::Detail
