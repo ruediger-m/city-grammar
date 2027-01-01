@@ -43,7 +43,13 @@ struct Candidate {
     OnEdge mAt = {};
 };
 
-// The frame of a place: x along the railway and y away from it, in metres from its middle.
+// A point in the frame of a place, in metres from its middle.
+struct InFrame {
+    double mAlongM = 0.0;
+    double mAwayM = 0.0;
+};
+
+// The frame of a place: along the railway and away from it, from its middle.
 struct Frame {
     PointM mOrigin = {};
     Direction mAlong = {};
@@ -53,11 +59,11 @@ struct Frame {
         return Moved(Moved(mOrigin, mAlong, alongM), mAway, awayM);
     }
 
-    [[nodiscard]] PointM Local(const PointM& point) const noexcept {
-        const double east = point.mEastM - mOrigin.mEastM;
-        const double north = point.mNorthM - mOrigin.mNorthM;
-        return {.mEastM = (east * mAlong.mEast) + (north * mAlong.mNorth),
-                .mNorthM = (east * mAway.mEast) + (north * mAway.mNorth)};
+    [[nodiscard]] InFrame Local(const PointM& point) const noexcept {
+        const double eastM = point.mEastM - mOrigin.mEastM;
+        const double northM = point.mNorthM - mOrigin.mNorthM;
+        return {.mAlongM = (eastM * mAlong.mEast) + (northM * mAlong.mNorth),
+                .mAwayM = (eastM * mAway.mEast) + (northM * mAway.mNorth)};
     }
 };
 
@@ -106,28 +112,28 @@ OnEdge NearestOnEdge(std::span<const PointM> edge, const PointM& point) noexcept
 // How far from the middle of a place the edge of the railway's land comes at most, between `fromM`
 // and `toM` along the railway, in the place's frame: the edge is `edge` in that frame. Nothing when
 // the edge doesn't reach there.
-std::optional<double> HighestOnEdgeM(std::span<const PointM> edge, double fromM,
+std::optional<double> HighestOnEdgeM(std::span<const InFrame> edge, double fromM,
                                      double toM) noexcept {
     std::optional<double> highestM;
     const auto take = [&](double awayM) {
         highestM = std::max(highestM.value_or(awayM), awayM);
     };
     for (std::size_t i = 0; i + 1 < edge.size(); ++i) {
-        const PointM& a = edge[i];
-        const PointM& b = edge[i + 1];
-        const double lowM = std::max(fromM, std::min(a.mEastM, b.mEastM));
-        const double highM = std::min(toM, std::max(a.mEastM, b.mEastM));
+        const InFrame& a = edge[i];
+        const InFrame& b = edge[i + 1];
+        const double lowM = std::max(fromM, std::min(a.mAlongM, b.mAlongM));
+        const double highM = std::min(toM, std::max(a.mAlongM, b.mAlongM));
         if (lowM > highM) {
             continue;
         }
-        if (a.mEastM == b.mEastM) {
-            take(a.mNorthM);
-            take(b.mNorthM);
+        if (a.mAlongM == b.mAlongM) {
+            take(a.mAwayM);
+            take(b.mAwayM);
             continue;
         }
         for (const double alongM : {lowM, highM}) {
-            const double share = (alongM - a.mEastM) / (b.mEastM - a.mEastM);
-            take(a.mNorthM + ((b.mNorthM - a.mNorthM) * share));
+            const double share = (alongM - a.mAlongM) / (b.mAlongM - a.mAlongM);
+            take(a.mAwayM + ((b.mAwayM - a.mAwayM) * share));
         }
     }
     return highestM;
@@ -229,7 +235,7 @@ Result<std::optional<StationPlace>> TryPlace(const OnEdge& at, std::span<const P
     // back edge on the edge of the land, with no gap, where the railway bends away.
     const double behindM = railway.mValues.mHalfLandM;
 
-    std::vector<PointM> local;
+    std::vector<InFrame> local;
     local.reserve(edge.size());
     for (const PointM& point : edge) {
         local.push_back(frame.Local(point));
