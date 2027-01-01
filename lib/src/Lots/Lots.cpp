@@ -81,6 +81,11 @@ constexpr double kLeastDepthM = 1.0;
 // (kShortestFrontEdgeM) move a side less than that.
 constexpr double kOppositeWithinM = 1.0;
 
+// A Lot with this many times kMinStreetFrontM on the reach on its Block surely reaches a street
+// as CheckLayout measures it: rounding that reach to the grid can't take so much. Others are asked
+// against the whole reach, as CheckLayout does.
+constexpr double kSurelyReachesFronts = 2.0;
+
 // A vector in metres, east and north.
 struct OffsetM {
     double mEastM = 0.0;
@@ -1965,8 +1970,7 @@ private:
     std::optional<BlockLots> Share(std::vector<Piece> pieces) {
         std::optional<std::vector<Rings>> kept = AreasOf(pieces);
         // The ring around the whole network has far more points than the Block, so the Lots are
-        // measured against the reach on the Block. That is rounded to the grid, so a Lot that
-        // doesn't pass twice the least front there is asked again as CheckLayout does.
+        // measured against the reach on the Block first (kSurelyReachesFronts).
         const std::optional<Rings> reachOnBlock =
             Boolean(BooleanOperation::Intersection, mBlock.mArea, mReach);
         if (!reachOnBlock.has_value()) {
@@ -1980,9 +1984,9 @@ private:
                 if ((*kept)[lot].empty()) {
                     continue;
                 }
-                std::optional<bool> reaches =
-                    ReachesStreet((*kept)[lot], *reachOnBlock, 2.0 * kMinStreetFrontM);
-                if (reaches == false) {
+                std::optional<bool> reaches = ReachesStreet(
+                    (*kept)[lot], *reachOnBlock, kSurelyReachesFronts * kMinStreetFrontM);
+                if (reaches.has_value() && !*reaches) {
                     reaches = ReachesStreet((*kept)[lot], mReach);
                 }
                 if (!reaches.has_value()) {
