@@ -1,6 +1,7 @@
 #include "Growth/Phases.hpp"
 
 #include "Basics/Hash.hpp"
+#include "Rules/Evaluation.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Rules/RuleFileChecks.hpp"
 
@@ -11,11 +12,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <map>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -650,4 +653,139 @@ TEST(Phases, ANamedDistrictKindAndThatOfTheFirstPhaseTakeAShareOf1) {
     const std::string kind =
         BuiltInFiles()[0].mDistrictKinds[resolved->front().mDistrictKind].mName;
     ExpectShares(SharesOf(picked, 0), {{kind, 1.0}});
+}
+
+TEST(Phases, AFirstPhaseOfGridsWithoutACentreStartsAsALaterOne) {
+    const std::optional<RuleFile> gruenderzeit = ReadBuiltInOfEra("Gründerzeit");
+    ASSERT_TRUE(gruenderzeit.has_value());
+    for (const CityGrammar::Detail::DistrictKind& kind : gruenderzeit->mDistrictKinds) {
+        EXPECT_TRUE(CityGrammar::Detail::StartsAsLaterPhase(kind)) << kind.mName;
+    }
+    // A village, a grown and a planned town have a `centre` or streets of their own.
+    for (const CityGrammar::Detail::DistrictKind& kind : Files()[0].mDistrictKinds) {
+        EXPECT_FALSE(CityGrammar::Detail::StartsAsLaterPhase(kind)) << kind.mName;
+    }
+}
+
+TEST(Phases, AFirstPhaseThatStartsAsALaterOneTakesTheSharesOfEveryDistrictKind) {
+    const std::optional<RuleFile> gruenderzeit = ReadBuiltInOfEra("Gründerzeit");
+    ASSERT_TRUE(gruenderzeit.has_value());
+    const std::vector<RuleFile> files = {*gruenderzeit};
+    SettlementSettings settings =
+        Settings({PhaseSettings{.mEra = "Gründerzeit", .mMainBuildings = 900}});
+    const Result<std::vector<ResolvedPhase>> resolved = ResolvePhases(settings, files);
+    ASSERT_TRUE(resolved.has_value()) << resolved.error().mMessage;
+    EXPECT_TRUE(resolved->front().mGrowsAsLater);
+    const std::vector<double> percent = CityGrammar::Detail::BelongsShares(
+        *gruenderzeit,
+        CityGrammar::Detail::EverywhereFacts(Rank::SmallTown, Region::CentreAndSouth, 900, 900));
+    ASSERT_EQ(resolved->front().mShares.size(), percent.size());
+    std::size_t withShare = 0;
+    for (std::size_t i = 0; i < percent.size(); ++i) {
+        EXPECT_DOUBLE_EQ(resolved->front().mShares[i], percent[i] / 100.0) << i;
+        withShare += percent[i] > 0.0 ? 1U : 0U;
+    }
+    EXPECT_GE(withShare, 2U);
+    // One named has all of it.
+    settings.mPhases.front().mDistrictKind = "villas";
+    const Result<std::vector<ResolvedPhase>> named = ResolvePhases(settings, files);
+    ASSERT_TRUE(named.has_value()) << named.error().mMessage;
+    EXPECT_EQ(named->front().mShares, (std::vector<double>{0.0, 0.0, 1.0}));
+    EXPECT_TRUE(named->front().mGrowsAsLater);
+}
+
+TEST(Phases, OnlyGridsWithoutACentreStartAsALaterPhaseAWordOrAChoice) {
+    const std::vector<RuleFile> files = SmallFile(R"(
+[grids_with_centre]
+streets = { technique = "grids_between_main_streets", centre = "crossing" }
+
+[lanes]
+streets = { technique = "grown_lanes" }
+
+[rolled]
+streets = { technique = "layout" }
+[rolled.choices]
+layout = { per = "district", from = "50%: grids_between_main_streets | 50%: cut_in_two" }
+
+[rolled_lanes]
+streets = { technique = "layout" }
+[rolled_lanes.choices]
+layout = { per = "district", from = "50%: grown_lanes | 50%: parallel_streets" }
+)");
+    ASSERT_EQ(files.size(), 1U);
+    std::map<std::string, bool> starts;
+    for (const CityGrammar::Detail::DistrictKind& kind : files.front().mDistrictKinds) {
+        starts[kind.mName] = CityGrammar::Detail::StartsAsLaterPhase(kind);
+    }
+    EXPECT_EQ(starts, (std::map<std::string, bool>{{"grids_with_centre", false},
+                                                   {"lanes", false},
+                                                   {"rolled", true},
+                                                   {"rolled_lanes", false}}));
+}
+
+TEST(Phases, AFirstPhaseThatCouldRollLanesOrGridsIsRefused) {
+    const std::vector<RuleFile> files = SmallFile(R"(
+[mixed]
+belongs = []
+streets = { technique = "layout" }
+[mixed.choices]
+layout = { per = "district", from = "50%: parallel_streets | 50%: grids_between_main_streets" }
+
+[mixed_with_centre]
+belongs = []
+streets = { technique = "layout", centre = "crossing" }
+[mixed_with_centre.choices]
+layout = { per = "district", from = "50%: grown_lanes | 50%: cut_in_two" }
+
+[grids]
+belongs = [ { when = "phase.main_buildings >= 20", share = 100 } ]
+streets = { technique = "grids_between_main_streets" }
+)");
+    ASSERT_EQ(files.size(), 1U);
+    // Also with more Main Buildings than a village of lanes may have: the technique is the mistake.
+    for (const std::int64_t mainBuildings : {40, 900}) {
+        for (const auto& [kind, lanes, grids] :
+             {std::tuple{"mixed", "parallel_streets", "grids_between_main_streets"},
+              std::tuple{"mixed_with_centre", "grown_lanes", "cut_in_two"}}) {
+            const Result<std::vector<ResolvedPhase>> resolved =
+                ResolvePhases(Settings({PreIndustrial(mainBuildings, kind)}), files);
+            ASSERT_FALSE(resolved.has_value()) << kind << " " << mainBuildings;
+            EXPECT_EQ(resolved.error().mCode, ErrorCode::OutOfRange);
+            EXPECT_EQ(resolved.error().mKeyPath, "phases[0].district_kind");
+            EXPECT_EQ(resolved.error().mMessage,
+                      std::format("The District Kind {} can lay out its streets as {} or as {}, so "
+                                  "it isn't clear how the first Phase grows. Give it one "
+                                  "technique.",
+                                  kind, lanes, grids));
+        }
+    }
+    // One that no Phase builds does no harm.
+    EXPECT_TRUE(ResolvePhases(Settings({PreIndustrial(900)}), files).has_value());
+}
+
+TEST(Phases, AFirstPhaseOfGridsIsRefusedWhenAnotherKindWithAShareCouldRollLanes) {
+    const std::vector<RuleFile> files = SmallFile(R"(
+[grids]
+belongs = [ { when = "phase.main_buildings >= 20", share = 50 } ]
+streets = { technique = "grids_between_main_streets" }
+
+[mixed]
+belongs = [ { when = "phase.main_buildings >= 20", share = 50 } ]
+streets = { technique = "layout" }
+[mixed.choices]
+layout = { per = "district", from = "50%: parallel_streets | 50%: cut_in_two" }
+)");
+    ASSERT_EQ(files.size(), 1U);
+    // Whichever of the two the seed picks.
+    for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+        const Result<std::vector<ResolvedPhase>> resolved =
+            ResolvePhases(Settings({PreIndustrial(900)}, seed), files);
+        ASSERT_FALSE(resolved.has_value()) << seed;
+        EXPECT_EQ(resolved.error().mCode, ErrorCode::OutOfRange);
+        EXPECT_EQ(resolved.error().mKeyPath, "phases[0].district_kind");
+        EXPECT_TRUE(resolved.error().mMessage.starts_with("The District Kind mixed can"))
+            << resolved.error().mMessage;
+    }
+    // Named, the grids have all of the Phase.
+    EXPECT_TRUE(ResolvePhases(Settings({PreIndustrial(900, "grids")}), files).has_value());
 }

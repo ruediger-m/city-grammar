@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <span>
@@ -82,11 +83,12 @@ bool CanBeWord(const Cases<Value>* cases, const DistrictKind& kind, std::string_
     });
 }
 
-} // namespace
-
-std::string_view FirstPhaseTechnique(const DistrictKind& kind) {
+// The first of `words` that a case of the `technique` of the streets of `kind` can give; empty when
+// none can.
+std::string_view TechniqueAmong(const DistrictKind& kind,
+                                std::initializer_list<std::string_view> words) {
     const Cases<Value>* technique = CasesOf(kind.mStreets, "technique");
-    for (const std::string_view word : {"grown_lanes", "parallel_streets"}) {
+    for (const std::string_view word : words) {
         if (CanBeWord(technique, kind, word)) {
             return word;
         }
@@ -94,7 +96,37 @@ std::string_view FirstPhaseTechnique(const DistrictKind& kind) {
     return {};
 }
 
+// The technique of the streets of `kind` that lays out grids, as FirstPhaseTechnique gives one that
+// keeps it to the first Phase.
+std::string_view GridTechnique(const DistrictKind& kind) {
+    return TechniqueAmong(kind, {"grids_between_main_streets", "cut_in_two"});
+}
+
+} // namespace
+
+std::string_view FirstPhaseTechnique(const DistrictKind& kind) {
+    return TechniqueAmong(kind, {"grown_lanes", "parallel_streets"});
+}
+
+bool StartsAsLaterPhase(const DistrictKind& kind) {
+    return CasesOf(kind.mStreets, "centre") == nullptr && !GridTechnique(kind).empty();
+}
+
 namespace {
+
+// The mistake of a first Phase with Districts of `kind`, when its `technique` can give both streets
+// that only a first Phase builds and grids: how the Phase grows would hang on a roll or a case.
+Result<void> CheckOneWayToGrow(const DistrictKind& kind) {
+    const std::string_view lanes = FirstPhaseTechnique(kind);
+    const std::string_view grids = GridTechnique(kind);
+    if (lanes.empty() || grids.empty()) {
+        return {};
+    }
+    return Mistake(std::format("The District Kind {} can lay out its streets as {} or as {}, so it "
+                               "isn't clear how the first Phase grows. Give it one technique.",
+                               kind.mName, lanes, grids),
+                   PhaseKey(0, "district_kind"));
+}
 
 // An old town centre is known by its market square, never by its name.
 bool HasMarketSquare(const DistrictKind& kind) {
@@ -285,6 +317,9 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
 
         const DistrictKind& districtKind = file->mDistrictKinds[kind];
         if (phase == 0) {
+            if (Result<void> checked = CheckOneWayToGrow(districtKind); !checked) {
+                return Unexpected(std::move(checked).error());
+            }
             if (Result<void> checked = CheckFirstPhaseSize(districtKind, asked.mMainBuildings);
                 !checked) {
                 return Unexpected(std::move(checked).error());
@@ -302,7 +337,10 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
         }
 
         std::vector<double> shares(file->mDistrictKinds.size(), 0.0);
-        if (phase == 0 || asked.mDistrictKind.has_value()) {
+        // A first Phase that grows as a later one takes the shares of a later one.
+        const bool growsAsLater = phase == 0 && StartsAsLaterPhase(districtKind);
+        const bool oneKind = asked.mDistrictKind.has_value() || (phase == 0 && !growsAsLater);
+        if (oneKind) {
             shares[kind] = 1.0;
         } else {
             const std::vector<double> percent =
@@ -311,6 +349,12 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
                                                      static_cast<double>(mainBuildingsSoFar)));
             for (std::size_t i = 0; i < shares.size() && i < percent.size(); ++i) {
                 shares[i] = percent[i] / 100.0;
+                if (growsAsLater && shares[i] > 0.0) {
+                    if (Result<void> checked = CheckOneWayToGrow(file->mDistrictKinds[i]);
+                        !checked) {
+                        return Unexpected(std::move(checked).error());
+                    }
+                }
             }
         }
         resolved.push_back({.mEra = file->mEra,
@@ -320,7 +364,8 @@ Result<std::vector<ResolvedPhase>> ResolvePhases(const SettlementSettings& setti
                             .mRank = rank,
                             .mMainBuildings = asked.mMainBuildings,
                             .mSettlementMainBuildings = mainBuildingsSoFar,
-                            .mRegion = settings.mRegion});
+                            .mRegion = settings.mRegion,
+                            .mGrowsAsLater = growsAsLater});
     }
     return resolved;
 }
