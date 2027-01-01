@@ -2,17 +2,18 @@ name: Set up a factory agent's machine
 description: Installs what the agents and their scripts need, and builds City Grammar once.
 
 # Every factory workflow with an agent uses this, after its checkout. Nothing here gets a token.
-# Give the step a time limit of 45 minutes: at the end of 2026 it took 13 to 22, and more than 25 on
-# a slow machine.
+# Give the step a time limit of 45 minutes. It takes about 11, nearly all of it for the tests and
+# clang-tidy. When nothing is in the compiler cache it takes 15 to 23, and more than 25 on a slow
+# machine.
 
 runs:
   using: composite
   steps:
+    # Without its cache of npm's downloads: that saved no time, and it would be written after the
+    # agent has run.
     - uses: actions/setup-node@v7
       with:
         node-version: "22"
-        cache: npm
-        cache-dependency-path: .sandcastle/package-lock.json
 
     - name: Install the factory's scripts and Claude Code
       shell: bash
@@ -20,8 +21,9 @@ runs:
         npm ci --prefix .sandcastle --ignore-scripts
         npm install -g @anthropic-ai/claude-code
 
-    # The folder and the keys are those of build.yml, whose runs on main fill this cache. It is only
-    # read here: what an agent's run built never reaches another run.
+    # The folders and the keys of both caches, of built packages and of compiled files, are those of
+    # build.yml, whose runs on main fill them. They are only read here: what an agent's run built
+    # never reaches another run.
     - name: Use the vcpkg on the machine
       id: machine
       shell: bash
@@ -37,6 +39,25 @@ runs:
         key: vcpkg-linux-${{ steps.machine.outputs.image }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/*', 'cmake/ports/**') }}
         restore-keys: vcpkg-linux-
 
+    # tools/check.sh builds the preset `linux` in the same folder as build.yml, so what main already
+    # compiled comes from this cache. The settings hold for the agent's own builds too. Like the job
+    # in build.yml, it goes by what is in the compiler, not by its date.
+    - name: Install the compiler cache
+      shell: bash
+      run: |
+        tools/install-ccache.sh
+        {
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache"
+          echo "CCACHE_COMPILERCHECK=content"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+        } >> "$GITHUB_ENV"
+
+    - uses: actions/cache/restore@v6
+      with:
+        path: .ccache
+        key: ccache-linux-commit-${{ github.sha }}
+        restore-keys: ccache-linux-commit-
+
     - name: Install clang-tidy and the spell checker
       shell: bash
       run: |
@@ -46,4 +67,7 @@ runs:
     # The agent then starts from a tree that passes, and its own builds only redo what it changed.
     - name: Build once and run every check
       shell: bash
-      run: tools/check.sh
+      run: |
+        ccache --zero-stats
+        tools/check.sh
+        ccache --show-stats

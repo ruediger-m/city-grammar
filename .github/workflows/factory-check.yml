@@ -12,6 +12,7 @@ on:
       - .sandcastle/**
       - tools/check.sh
       - tools/clang-tidy.sh
+      - tools/install-ccache.sh
       - tools/hooks/**
 
 permissions:
@@ -30,7 +31,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up the machine
-        # Builds everything and runs every check: 13 to 22 minutes, and more on a slow machine.
+        # Builds everything and runs every check: the action says how long that takes.
         timeout-minutes: 45
         uses: ./.github/actions/factory-setup
 
