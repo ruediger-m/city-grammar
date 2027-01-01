@@ -79,6 +79,6 @@ inline constexpr double kGableMarginM = 0.1;
 [[nodiscard]] Result<FacadeMesh>
 MakeGablesAndRoof(const Building& building, const BuildingMesh& mesh, Evaluator& evaluator,
                   const DistrictKind& kind, const FactValues& facts, const BuildingLook& look,
-                  const Place& place, LevelOfDetail detail) noexcept;
+                  const Place& place, LevelOfDetail detail);
 
 } // namespace CityGrammar::Detail

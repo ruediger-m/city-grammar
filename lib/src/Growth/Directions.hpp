@@ -80,6 +80,12 @@ inline constexpr std::size_t kDirectionsRoundCircle = 24;
 [[nodiscard]] PointM NearestOnSegment(const PointM& point, const PointM& a,
                                       const PointM& b) noexcept;
 
+/// The point `share` of the way from `a` to `b`: `a` at 0, `b` at 1.
+[[nodiscard]] PointM Mix(const PointM& a, const PointM& b, double share) noexcept;
+
+/// The length of the line through `points`, in metres: 0 with fewer than two.
+[[nodiscard]] double LengthM(std::span<const PointM> points) noexcept;
+
 /// The grid point nearest `point`, by the grid's one rounding rule. Precondition: `point` lies
 /// within the grid limit.
 [[nodiscard]] GridPoint ToGrid(const PointM& point) noexcept;

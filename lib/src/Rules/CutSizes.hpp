@@ -34,9 +34,10 @@ struct SizeRequest {
 /// A reference to what works out one size of a cut: anything callable as
 /// `std::optional<double>(const SizeRequest&)`, which gives the number of the calculation, or none
 /// when it gives no value. Like TaskRef, it doesn't own what it refers to, and must not outlive it.
+/// What it throws when memory runs out goes on to the caller.
 class SizeRef final {
 public:
-    /// Refers to `function`, which must not throw.
+    /// Refers to `function`.
     template <class Function>
         requires(!std::same_as<std::remove_cvref_t<Function>, SizeRef> &&
                  std::invocable<const Function&, const SizeRequest&>)
@@ -44,19 +45,18 @@ public:
         : mFunction(std::addressof(function)), mCall(&CallFunction<Function>) {}
 
     /// The number of the size asked for, or none.
-    std::optional<double> operator()(const SizeRequest& request) const noexcept {
+    std::optional<double> operator()(const SizeRequest& request) const {
         return mCall(mFunction, request);
     }
 
 private:
     template <class Function>
-    static std::optional<double> CallFunction(const void* function,
-                                              const SizeRequest& request) noexcept {
+    static std::optional<double> CallFunction(const void* function, const SizeRequest& request) {
         return (*static_cast<const Function*>(function))(request);
     }
 
     const void* mFunction;
-    std::optional<double> (*mCall)(const void* function, const SizeRequest& request) noexcept;
+    std::optional<double> (*mCall)(const void* function, const SizeRequest& request);
 };
 
 /// One part that a cut lays out, in the order from its start.
@@ -111,6 +111,6 @@ struct CutSizes {
 /// `a x b` with their part, then the more copies of each `repeat` in turn. Returns
 /// CutOutcome::TooManyParts when the parts would be more than `mostParts`.
 [[nodiscard]] CutSizes CutSizesOf(std::span<const CutPart> parts, double lengthM, double widthM,
-                                  double toleranceM, std::size_t mostParts, SizeRef size) noexcept;
+                                  double toleranceM, std::size_t mostParts, SizeRef size);
 
 } // namespace CityGrammar::Detail
