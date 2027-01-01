@@ -56,6 +56,7 @@ using CityGrammar::Detail::CheckOlderPhasesKept;
 using CityGrammar::Detail::District;
 using CityGrammar::Detail::EstimatePhaseMainBuildings;
 using CityGrammar::Detail::GridPoint;
+using CityGrammar::Detail::GrowFirstPhaseAsLater;
 using CityGrammar::Detail::GrowLaterPhase;
 using CityGrammar::Detail::LaterPhaseChoice;
 using CityGrammar::Detail::Layout;
@@ -460,7 +461,9 @@ namespace {
 // Grows a Phase of 900 onto the grown town with the built-in Rule Files, `from` replaced by `to`
 // in them, and checks that GrowLaterPhase returns ErrorCode::OutOfRange, with a message that says
 // `says`, and leaves the Layout as it was.
-void ExpectOutOfRange(std::string_view from, std::string_view to, std::string_view says) {
+// The built-in Rule Files, `from` replaced by `to` in them; a failure of the test when no text
+// holds `from`.
+std::vector<RuleFile> Replaced(std::string_view from, std::string_view to) {
     std::vector<std::string> texts = Texts();
     bool changed = false;
     for (std::string& text : texts) {
@@ -470,8 +473,32 @@ void ExpectOutOfRange(std::string_view from, std::string_view to, std::string_vi
             changed = true;
         }
     }
-    ASSERT_TRUE(changed);
-    const std::vector<RuleFile> files = Read(texts);
+    EXPECT_TRUE(changed);
+    return Read(texts);
+}
+
+// Grows a first Phase of the Gründerzeit of 900 with the built-in Rule Files, `from` replaced by
+// `to` in them, and checks that GrowFirstPhaseAsLater returns ErrorCode::OutOfRange, with a message
+// that says `says`, and leaves the Layout, which holds nothing but its Centre, as it was.
+void ExpectFirstPhaseOutOfRange(std::string_view from, std::string_view to, std::string_view says) {
+    const std::vector<RuleFile> files = Replaced(from, to);
+    const SettlementSettings settings{
+        .mSeed = kSeed,
+        .mPhases = {PhaseSettings{.mEra = std::string(kGruenderzeit), .mMainBuildings = 900}}};
+    const Result<std::vector<ResolvedPhase>> phases = ResolvePhases(settings, files);
+    ASSERT_TRUE(phases.has_value()) << phases.error().mMessage;
+    const Layout before{.mCentre = ToGrid(PointM{.mEastM = 120.0, .mNorthM = -40.0})};
+    Layout layout = before;
+    const Result<LaterPhaseChoice> choice = GrowFirstPhaseAsLater(
+        layout, phases->front(), files, settings, &EstimatePhaseMainBuildings);
+    ASSERT_FALSE(choice.has_value());
+    EXPECT_EQ(choice.error().mCode, CityGrammar::ErrorCode::OutOfRange);
+    EXPECT_NE(choice.error().mMessage.find(says), std::string::npos) << choice.error().mMessage;
+    EXPECT_TRUE(layout == before);
+}
+
+void ExpectOutOfRange(std::string_view from, std::string_view to, std::string_view says) {
+    const std::vector<RuleFile> files = Replaced(from, to);
     const SettlementSettings settings = SettingsOf("grown_town", 900);
     const Result<std::vector<ResolvedPhase>> phases = ResolvePhases(settings, files);
     ASSERT_TRUE(phases.has_value()) << phases.error().mMessage;
@@ -491,6 +518,8 @@ void ExpectOutOfRange(std::string_view from, std::string_view to, std::string_vi
 TEST(GrowLaterPhase, ADistrictKindWithoutAMainStreetIsOutOfRangeAndLeavesTheLayoutAsItWas) {
     ExpectOutOfRange("main_street = 24, block_length = \"tenement_block\"",
                      "block_length = \"tenement_block\"", "lack main_street");
+    ExpectFirstPhaseOutOfRange("main_street = 24, block_length = \"tenement_block\"",
+                               "block_length = \"tenement_block\"", "lack main_street");
 }
 
 TEST(GrowLaterPhase, AnotherStreetTechniqueIsOutOfRangeAndLeavesTheLayoutAsItWas) {
@@ -504,4 +533,6 @@ TEST(GrowLaterPhase, AnotherStreetTechniqueIsOutOfRangeAndLeavesTheLayoutAsItWas
 TEST(GrowLaterPhase, ADistrictKindWithoutACountIsOutOfRangeAndLeavesTheLayoutAsItWas) {
     ExpectOutOfRange("main_buildings_per_100_m = 4.3\n", "",
                      "doesn't say how many Main Buildings fit");
+    ExpectFirstPhaseOutOfRange("main_buildings_per_100_m = 4.3\n", "",
+                               "doesn't say how many Main Buildings fit");
 }

@@ -57,6 +57,11 @@ public:
     /// oval whose corners lie a little nearer or further by chance.
     [[nodiscard]] Ring RingAt(const PointM& centre, const Direction& along, double scale) const;
 
+    /// Whether the line `line`, in metres, surely runs through RingAt(`centre`, `along`, 1.0),
+    /// wherever its corners lie by chance. False says nothing.
+    [[nodiscard]] bool SurelyCrossedBy(std::span<const PointM> line, const PointM& centre,
+                                       const Direction& along) const;
+
     /// The churchyard round `centre` that `cut` leaves of its ring, as large as its area up to
     /// 0.2 %, or as near as 8 tries come; empty when nothing is left, std::nullopt when Clipper2
     /// failed. When `scale` is given, it gets the scale of the ring of the last try.
@@ -89,7 +94,8 @@ private:
 /// The churchyard beside the Main Streets of `sketch`: the first place, outwards from the Centre
 /// in its church directions, where its ring keeps clear of `streetLand`, moved one step back
 /// towards the streets and cut along their land, so that it reaches to them. Empty when no place
-/// keeps clear; std::nullopt when Clipper2 failed.
+/// keeps clear; std::nullopt when Clipper2 failed. Precondition: `streetLand` is the land of those
+/// Main Streets.
 [[nodiscard]] std::optional<Rings> ChurchyardBeside(const CentreSketch& sketch,
                                                     const Churchyard& churchyard,
                                                     const Rings& streetLand, std::uint64_t seed,
