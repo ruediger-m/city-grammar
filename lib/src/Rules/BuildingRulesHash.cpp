@@ -1,7 +1,6 @@
 #include "Rules/BuildingRulesHash.hpp"
 
 #include "Basics/Assert.hpp"
-#include "Basics/Hash.hpp"
 #include "Basics/WordHash.hpp"
 #include "Rules/Notation.hpp"
 #include "Rules/RuleFile.hpp"
@@ -30,7 +29,7 @@ public:
 
     void Add(std::uint64_t word) { mHash.Add(word); }
     void Add(double number) { mHash.Add(number); }
-    void Add(bool yes) { mHash.Add(static_cast<std::uint64_t>(yes ? 1U : 0U)); }
+    void Add(bool yes) { mHash.AddFlag(yes); }
 
     template <class Enum>
         requires std::is_enum_v<Enum>
@@ -38,10 +37,7 @@ public:
         mHash.Add(static_cast<std::uint64_t>(value));
     }
 
-    void Add(std::string_view text) {
-        mHash.Add(static_cast<std::uint64_t>(text.size()));
-        mHash.Add(HashText(text));
-    }
+    void Add(std::string_view text) { mHash.AddText(text); }
 
     void Add(const std::string& text) { Add(std::string_view(text)); }
 
@@ -63,14 +59,7 @@ public:
         Add(value);
     }
 
-    void Add(const NumberOrWord& result) {
-        Add(static_cast<std::uint64_t>(result.index()));
-        if (const double* number = std::get_if<double>(&result)) {
-            Add(*number);
-        } else if (const std::string* word = std::get_if<std::string>(&result)) {
-            Add(*word);
-        }
-    }
+    void Add(const NumberOrWord& result) { mHash.AddHeld(result); }
 
     // Calculations, conditions and rules nest, so they are taken apart with a list of what is
     // still to see, not by recursion, as Notation.hpp asks. Each node gives its number of

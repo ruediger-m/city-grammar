@@ -45,7 +45,7 @@ public:
     void Add(std::uint64_t word) { mHash.Add(word); }
     void Add(std::int64_t number) { mHash.Add(static_cast<std::uint64_t>(number)); }
     void Add(double number) { mHash.Add(number); }
-    void Add(bool yes) { mHash.Add(static_cast<std::uint64_t>(yes ? 1U : 0U)); }
+    void Add(bool yes) { mHash.AddFlag(yes); }
     void Add(const GridPoint& point) {
         Add(point.mEast);
         Add(point.mNorth);
@@ -59,10 +59,7 @@ public:
         }
     }
 
-    void Add(const std::string& text) {
-        Add(static_cast<std::uint64_t>(text.size()));
-        Add(HashText(text));
-    }
+    void Add(const std::string& text) { mHash.AddText(text); }
 
     void Add(const FactValues& facts) {
         const auto& [values] = facts;
@@ -72,14 +69,7 @@ public:
             if (!value.has_value()) {
                 continue;
             }
-            Add(static_cast<std::uint64_t>(value->index()));
-            if (const double* number = std::get_if<double>(&*value)) {
-                Add(*number);
-            } else if (const bool* yes = std::get_if<bool>(&*value)) {
-                Add(*yes);
-            } else if (const std::string* word = std::get_if<std::string>(&*value)) {
-                Add(*word);
-            }
+            mHash.AddHeld(*value);
         }
     }
 
@@ -105,12 +95,7 @@ public:
         for (const KeptChoice& kept : keptChoices) {
             const auto& [choice, result] = kept;
             Add(choice);
-            Add(static_cast<std::uint64_t>(result.index()));
-            if (const double* number = std::get_if<double>(&result)) {
-                Add(*number);
-            } else if (const std::string* word = std::get_if<std::string>(&result)) {
-                Add(*word);
-            }
+            mHash.AddHeld(result);
         }
     }
 
@@ -174,7 +159,7 @@ public:
         }
     }
 
-    WordHash& Hash() noexcept { return mHash; }
+    [[nodiscard]] std::uint64_t Value() const noexcept { return mHash.Value(); }
 
 private:
     const Layout& mLayout;
@@ -222,7 +207,7 @@ MakeHashes(const Layout& layout, const BuildingObjectsSettings& settings, Execut
         }
         MadeFromHasher hasher(layout, reach, region, footprintsOfLot);
         hasher.AddObject(objects[object]);
-        ofObject[object] = hasher.Hash().Value();
+        ofObject[object] = hasher.Value();
     });
     // Tasks that saw the flag made nothing.
     if (IsStopped(stop)) {
