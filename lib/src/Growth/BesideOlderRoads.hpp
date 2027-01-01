@@ -54,7 +54,7 @@ class OlderRoads {
 public:
     /// None yet, of the older streets `streets`, beside which the older buildings `buildings`
     /// stand. Both have to outlive it.
-    explicit OlderRoads(std::span<const Street> streets, std::span<const Footprint> buildings = {})
+    OlderRoads(std::span<const Street> streets, std::span<const Footprint> buildings)
         : mStreets(streets), mBuildings(buildings) {}
 
     /// Adds `stretch`. Precondition: its line isn't empty, and mOlder names an older street.
@@ -84,7 +84,9 @@ public:
     ///   go, or the street would turn back there.
     /// - Corners that move onto one point become one, with the edge after it.
     /// - Where a new Main Street starts, the point stays.
-    [[nodiscard]] LandBeside Beside(const NewLand& land, std::int64_t halfWidthGu) const;
+    /// std::nullopt when Clipper2 fails, which on the grid is our bug.
+    [[nodiscard]] std::optional<LandBeside> Beside(const NewLand& land,
+                                                   std::int64_t halfWidthGu) const;
 
 private:
     /// The index of `stretch`, one of mStretches, among them.
@@ -134,15 +136,19 @@ private:
     [[nodiscard]] std::vector<bool> StaysOf(const NewLand& land, const std::vector<bool>& along,
                                             std::span<const std::int64_t> halfWidthsGu) const;
 
-    /// Beside, with half the width of the streets beside each road in `halfWidthsGu`, by stretch.
-    /// Beside which stretch each street of LandBeside::mStreets runs goes to `stretchOf`.
-    [[nodiscard]] LandBeside BesideAsWide(const NewLand& land,
-                                          std::span<const std::int64_t> halfWidthsGu,
-                                          std::vector<std::size_t>& stretchOf) const;
+    /// LandBeside, and beside which stretch, by its index, each of its streets runs.
+    struct StretchedBeside {
+        LandBeside mBeside = {};
+        std::vector<std::size_t> mStretchOf = {};
+    };
 
-    /// Whether `street` covers more than kMaxBuildingOnLandSquareM of an older building. Not when
-    /// Clipper2 fails, which on the grid is our bug.
-    [[nodiscard]] bool CoversABuilding(const Street& street) const;
+    /// Beside, with half the width of the streets beside each road in `halfWidthsGu`, by stretch.
+    [[nodiscard]] StretchedBeside BesideAsWide(const NewLand& land,
+                                               std::span<const std::int64_t> halfWidthsGu) const;
+
+    /// Whether `street` covers more than kMaxBuildingOnLandSquareM of an older building.
+    /// std::nullopt when Clipper2 fails, which on the grid is our bug.
+    [[nodiscard]] std::optional<bool> CoversABuilding(const Street& street) const;
 
     std::span<const Street> mStreets;
     std::span<const Footprint> mBuildings;

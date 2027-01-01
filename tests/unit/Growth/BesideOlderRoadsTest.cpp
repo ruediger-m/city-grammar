@@ -11,6 +11,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // How new land keeps beside an older road, on land made by hand. The road runs east along the
@@ -52,11 +53,13 @@ LandBeside BesideRoads(const NewLand& land, const std::vector<Path>& lines) {
     for (const Path& line : lines) {
         streets.push_back({.mCentreLine = line, .mHalfWidthGu = kRoadHalfGu});
     }
-    OlderRoads roads(streets);
+    OlderRoads roads(streets, {});
     for (std::size_t i = 0; i < lines.size(); ++i) {
         roads.Add({.mLine = lines[i], .mOlder = i});
     }
-    return roads.Beside(land, kBesideHalfGu);
+    std::optional<LandBeside> beside = roads.Beside(land, kBesideHalfGu);
+    EXPECT_TRUE(beside.has_value());
+    return beside.value_or(LandBeside{});
 }
 
 bool HasPoint(const LandBeside& beside, const GridPoint& point) {
@@ -116,7 +119,7 @@ TEST(BesideOlderRoads, TheStreetIsAsWideAsTheRoadWhereAWiderOneWouldCoverAnOlder
                                    AtM(50, northM)}}};
         OlderRoads roads(streets, houses);
         roads.Add({.mLine = streets[0].mCentreLine, .mOlder = 0});
-        return roads.Beside(land, wideGu);
+        return roads.Beside(land, wideGu).value_or(LandBeside{});
     };
     const LandBeside narrow = besideHouse(-GuToMetres(kRoadHalfGu));
     ASSERT_EQ(narrow.mStreets.size(), 1U);
@@ -170,7 +173,7 @@ TEST(BesideOlderRoads, AnEndOfAStreetThatMovesOntoItsNextPointIsThatPoint) {
     // moves to. It held that point twice before (#306).
     const std::array<Street, 1> streets = {
         Street{.mCentreLine = {AtM(0, 0), AtM(50, 0), AtM(200, 0)}, .mHalfWidthGu = kRoadHalfGu}};
-    OlderRoads roads(streets);
+    OlderRoads roads(streets, {});
     roads.Add({.mLine = streets[0].mCentreLine, .mOlder = 0});
     Path line = {AtM(50, 0), AtM(50, kShortOfOlderM), AtM(50, 100)};
     roads.MoveEndsBeside(line);
@@ -185,7 +188,7 @@ TEST(BesideOlderRoads, AnEndPassesTheBendWhereItsStreetComesBackToTheRoad) {
     const Path leaves = {AtM(0, 0), AtM(2, 2), AtM(5, 0.7), AtM(5, 150)};
     const std::array<Street, 1> streets = {
         Street{.mCentreLine = road, .mHalfWidthGu = kRoadHalfGu}};
-    OlderRoads roads(streets);
+    OlderRoads roads(streets, {});
     roads.Add({.mLine = road, .mOlder = 0});
     Path line = leaves;
     roads.MoveEndsBeside(line);
@@ -203,7 +206,7 @@ TEST(BesideOlderRoads, AnEndPassesTheBendWhereItsStreetComesBackToTheRoad) {
 TEST(BesideOlderRoads, AnEndStaysAtTheFirstPlaceOffTheRoadWhereItsStreetComesBackOnlyFurtherOn) {
     const std::array<Street, 1> streets = {
         Street{.mCentreLine = {AtM(0, 0), AtM(100, 0), AtM(200, 0)}, .mHalfWidthGu = kRoadHalfGu}};
-    OlderRoads roads(streets);
+    OlderRoads roads(streets, {});
     roads.Add({.mLine = streets[0].mCentreLine, .mOlder = 0});
     // It comes back to the same road from beyond the road's land: each end moves on its own.
     Path round = {AtM(0, 0), AtM(0, 50), AtM(100, 50), AtM(100, 0)};

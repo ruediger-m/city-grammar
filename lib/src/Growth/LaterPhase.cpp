@@ -459,7 +459,9 @@ public:
         for (Street& street : mRound) {
             mOlder.MoveEndsBeside(street.mCentreLine);
         }
-        FillSides();
+        if (!FillSides()) {
+            return std::nullopt;
+        }
         HoldEdgePoints();
         LinkToOlder();
         MergeNearPoints(mLayout->mStreets, mRound, mFill);
@@ -579,11 +581,11 @@ private:
         }
     }
 
-    // Fills the sides in order round the Centre.
-    void FillSides() {
+    // Fills the sides in order round the Centre. False when Clipper2 failed.
+    [[nodiscard]] bool FillSides() {
         const std::size_t count = mMain->mStreets.size();
         if (mOutline->mSides.empty()) {
-            return;
+            return true;
         }
         std::vector<const SideLand*> order;
         for (std::size_t step = 0; step < count; ++step) {
@@ -607,13 +609,16 @@ private:
         double sideStart = 0.0;
         std::size_t firstPiece = 0;
         for (const SideLand* side : order) {
-            LandBeside beside =
+            std::optional<LandBeside> beside =
                 mOlder.Beside(side->mLand, mMainHalfGu - MetresToGu(kShortOfOlderM));
-            for (StreetBeside& street : beside.mStreets) {
+            if (!beside.has_value()) {
+                return false;
+            }
+            for (StreetBeside& street : beside->mStreets) {
                 mRound.push_back(std::move(street.mStreet));
                 mLinks.push_back(std::move(street.mLink));
             }
-            const NewLand& land = beside.mLand;
+            const NewLand& land = beside->mLand;
             const double sideEnd = sideStart + side->mSquareM;
             std::vector<LandKind> landKinds;
             std::vector<std::size_t> kindOf;
@@ -659,6 +664,7 @@ private:
                                        .mPoint = point.mPoint});
             }
         }
+        return true;
     }
 
     // Each street round the land holds the points where a new street ends on it.
