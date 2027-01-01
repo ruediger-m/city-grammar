@@ -4,7 +4,6 @@
 #include <CityGrammar/Plan.hpp>
 
 #include <atomic>
-#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -17,10 +16,6 @@ namespace CityGrammar::Detail {
 /// The namespace of Inkscape, which the groups of AppendSvgShapes use for their labels.
 inline constexpr std::string_view kInkscapeNamespace =
     "http://www.inkscape.org/namespaces/inkscape";
-
-/// How many shapes AppendSvgShapes writes between two looks at the flag `stop`: often enough to
-/// stop soon, also for a Plan of 5,000 Main Buildings, and seldom enough to cost nothing.
-inline constexpr std::size_t kShapesBetweenSvgStops = 256;
 
 /// Why EncodeSvg can't write the Plan, whatever its size in pixels, or std::nullopt when it can:
 /// an area without finite sides of at least kMinPlanAreaSideM, a run outside its list, a point or
@@ -45,7 +40,7 @@ void AppendXmlEscaped(std::string& xml, std::string_view text);
 /// shapes of each layer in a group with the layer's name as its `id` and Inkscape label. The
 /// element around them must declare the prefix `inkscape` for kInkscapeNamespace when the Plan has
 /// layers. Returns false, with only some of the shapes appended, when the host sets the flag
-/// `stop`, at which it looks every kShapesBetweenSvgStops shapes, and else true. Precondition:
+/// `stop`, at which it looks every few hundred shapes, and else true. Precondition:
 /// SvgPlanProblem finds nothing.
 [[nodiscard]] bool AppendSvgShapes(std::string& svg, const Plan& plan,
                                    const std::atomic<bool>* stop = nullptr);

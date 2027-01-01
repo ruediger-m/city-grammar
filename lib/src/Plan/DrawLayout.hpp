@@ -8,7 +8,6 @@
 
 #include <array>
 #include <atomic>
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -24,10 +23,6 @@ namespace CityGrammar::Detail {
 }
 
 using CityGrammar::PlanStyle;
-
-/// How many shapes of one kind DrawLayout adds between two looks at the flag `stop`: often enough
-/// to stop soon, also for a Plan of 5,000 Main Buildings, and seldom enough to cost nothing.
-inline constexpr std::size_t kShapesBetweenStops = 256;
 
 /// What DrawLayout draws: the options of MakePlan.
 using DrawOptions = PlanOptions;
@@ -285,7 +280,7 @@ inline constexpr double kLayoutMarginM = 10.0;
 /// When the host sets the flag `stop`, it returns soon with the shapes it has so far, perhaps
 /// without its area and its scale bar, and logs nothing more: it looks at the flag before and
 /// after the land of the streets, which is one call to Clipper2, between the kinds of elements and
-/// every kShapesBetweenStops shapes of one kind. The caller tells such a Plan from the flag.
+/// every few hundred shapes of one kind. The caller tells such a Plan from the flag.
 [[nodiscard]] Plan DrawLayout(const Layout& layout, LogSink* logSink = nullptr,
                               const DrawOptions& options = {},
                               const std::atomic<bool>* stop = nullptr) noexcept;

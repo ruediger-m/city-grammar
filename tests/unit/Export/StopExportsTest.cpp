@@ -80,8 +80,8 @@ ThreadPool& Pool() {
     return sPool;
 }
 
-// A grown town of 130 Main Buildings, made once for every test: it has more than
-// kShapesBetweenStops shapes of its buildings alone.
+// A grown town of 130 Main Buildings, made once for every test: it has more shapes of its buildings
+// alone than MakePlan draws between two looks at the flag.
 const Settlement& Town() {
     static const Settlement town = [] {
         std::vector<std::string_view> texts;

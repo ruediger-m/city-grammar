@@ -33,6 +33,10 @@ namespace CityGrammar::Detail {
 
 namespace {
 
+// How many shapes of one kind DrawLayout adds between two looks at the flag `stop`: often enough
+// to stop soon, also for a Plan of 5,000 Main Buildings, and seldom enough to cost nothing.
+constexpr std::size_t kShapesBetweenStops = 256;
+
 // The extent of the points it is given, so that every style shows the same area, whatever it
 // draws.
 class Extent final {

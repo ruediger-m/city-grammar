@@ -29,6 +29,10 @@ namespace CityGrammar::Detail {
 
 namespace {
 
+// How many shapes AppendSvgShapes writes between two looks at the flag `stop`: often enough to
+// stop soon, also for a Plan of 5,000 Main Buildings, and seldom enough to cost nothing.
+constexpr std::size_t kShapesBetweenSvgStops = 256;
+
 // The number of layers, and each one's place among them.
 constexpr std::size_t kLayerCount = static_cast<std::size_t>(PlanLayer::ScaleBar) + 1;
 
