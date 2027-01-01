@@ -1,5 +1,6 @@
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Growth/CentreSquare.hpp"
 #include "Growth/Directions.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutHash.hpp"
@@ -37,6 +38,7 @@ using CityGrammar::ThreadPool;
 using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Block;
 using CityGrammar::Detail::BuildingPart;
+using CityGrammar::Detail::Direction;
 using CityGrammar::Detail::DueAmenities;
 using CityGrammar::Detail::DueAmenity;
 using CityGrammar::Detail::Footprint;
@@ -50,6 +52,7 @@ using CityGrammar::Detail::OpenLandKind;
 using CityGrammar::Detail::PointM;
 using CityGrammar::Detail::RingSide;
 using CityGrammar::Detail::RuleFile;
+using CityGrammar::Detail::SketchCentreSquare;
 using CityGrammar::Detail::Street;
 using CityGrammar::Detail::ToMetres;
 using SettlementList::Checked;
@@ -109,6 +112,52 @@ std::vector<std::size_t> AmenityBlocksAtCentre(const Layout& layout) {
         }
     }
     return blocks;
+}
+
+// The Main Streets of a finished Layout, by where they start.
+struct MainStreetStarts {
+    // For each direction that the Centre is sketched with, the Main Streets that leave the border
+    // street round the square that way.
+    std::vector<int> mInDirection = {};
+    // Those that start there in no such direction.
+    int mElsewhereAtSquare = 0;
+    // Those that start further out, as a fork does.
+    int mFurtherOut = 0;
+};
+
+// The border street round the square runs 8 m outside it, so it lies within 69 m of the Centre, and
+// a fork leaves its Main Street at least 45 m outside the square, 85 m from the Centre.
+constexpr double kStartsAtSquareM = 75.0;
+// A start may lie this far beside its direction, for the rounding to the grid.
+constexpr double kBesideDirectionM = 0.01;
+
+MainStreetStarts StartsOf(const Layout& layout, std::uint64_t seed) {
+    const std::vector<Direction> directions = SketchCentreSquare(seed, layout.mCentre).mStreets;
+    const PointM centre = ToMetres(layout.mCentre);
+    MainStreetStarts starts{.mInDirection = std::vector<int>(directions.size(), 0)};
+    for (const Street& street : layout.mStreets) {
+        if (!street.mIsMainStreet) {
+            continue;
+        }
+        const PointM start = ToMetres(street.mCentreLine.front());
+        const double east = start.mEastM - centre.mEastM;
+        const double north = start.mNorthM - centre.mNorthM;
+        if (std::hypot(east, north) > kStartsAtSquareM) {
+            ++starts.mFurtherOut;
+            continue;
+        }
+        const auto leaves = std::ranges::find_if(directions, [&](const Direction& direction) {
+            return (east * direction.mEast) + (north * direction.mNorth) > 0.0 &&
+                   std::abs((east * direction.mNorth) - (north * direction.mEast)) <
+                       kBesideDirectionM;
+        });
+        if (leaves == directions.end()) {
+            ++starts.mElsewhereAtSquare;
+        } else {
+            ++starts.mInDirection[static_cast<std::size_t>(leaves - directions.begin())];
+        }
+    }
+    return starts;
 }
 
 // How many of `kind` the first Phase of `layout` is due.
@@ -220,6 +269,44 @@ TEST(GruenderzeitStart, TheCentreHasASquareWithItsChurch) {
     EXPECT_FALSE(std::ranges::any_of(layout->mStreets, [&](const Street& street) {
         return std::ranges::find(street.mCentreLine, layout->mCentre) != street.mCentreLine.end();
     }));
+}
+
+TEST(GruenderzeitStart, FourOrFiveMainStreetsLeaveTheCentreAndALargePhaseAddsMoreFurtherOut) {
+    // Seed 1 sketches five, seed 2 four.
+    for (const auto& [seed, count] : {std::pair<std::uint64_t, std::size_t>{1, 5}, {2, 4}}) {
+        for (const std::int64_t mainBuildings : {900, 1500}) {
+            const std::optional<Layout> layout = Made(Start(seed, mainBuildings));
+            ASSERT_TRUE(layout.has_value());
+            const MainStreetStarts starts = StartsOf(*layout, seed);
+            EXPECT_EQ(starts.mInDirection, std::vector<int>(count, 1))
+                << seed << " " << mainBuildings;
+            EXPECT_EQ(starts.mElsewhereAtSquare, 0) << seed << " " << mainBuildings;
+            if (mainBuildings == 1500) {
+                EXPECT_GT(starts.mFurtherOut, 0) << seed;
+            } else {
+                EXPECT_EQ(starts.mFurtherOut, 0) << seed;
+            }
+        }
+    }
+}
+
+TEST(GruenderzeitStart, TooSmallForAFullRingItKeepsOnlyTheMainStreetsBesideItsSides) {
+    const std::optional<Layout> layout = Made(Start(1, 20));
+    ASSERT_TRUE(layout.has_value());
+    const MainStreetStarts starts = StartsOf(*layout, 1);
+    // One side of the square, between two neighbours of its five Main Streets.
+    ASSERT_EQ(starts.mInDirection.size(), 5U);
+    std::vector<std::size_t> kept;
+    for (std::size_t i = 0; i < starts.mInDirection.size(); ++i) {
+        EXPECT_LE(starts.mInDirection[i], 1) << i;
+        if (starts.mInDirection[i] > 0) {
+            kept.push_back(i);
+        }
+    }
+    ASSERT_EQ(kept.size(), 2U);
+    EXPECT_TRUE(kept[1] - kept[0] == 1 || kept[1] - kept[0] == 4) << kept[0] << " " << kept[1];
+    EXPECT_EQ(starts.mElsewhereAtSquare, 0);
+    EXPECT_EQ(starts.mFurtherOut, 0);
 }
 
 TEST(GruenderzeitStart, InABoroughTheCentreIsAnOrdinaryJunction) {

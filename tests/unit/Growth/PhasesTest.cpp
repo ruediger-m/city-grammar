@@ -12,11 +12,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <map>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -719,4 +721,71 @@ layout = { per = "district", from = "50%: grown_lanes | 50%: parallel_streets" }
                                                    {"lanes", false},
                                                    {"rolled", true},
                                                    {"rolled_lanes", false}}));
+}
+
+TEST(Phases, AFirstPhaseThatCouldRollLanesOrGridsIsRefused) {
+    const std::vector<RuleFile> files = SmallFile(R"(
+[mixed]
+belongs = []
+streets = { technique = "layout" }
+[mixed.choices]
+layout = { per = "district", from = "50%: parallel_streets | 50%: grids_between_main_streets" }
+
+[mixed_with_centre]
+belongs = []
+streets = { technique = "layout", centre = "crossing" }
+[mixed_with_centre.choices]
+layout = { per = "district", from = "50%: grown_lanes | 50%: cut_in_two" }
+
+[grids]
+belongs = [ { when = "phase.main_buildings >= 20", share = 100 } ]
+streets = { technique = "grids_between_main_streets" }
+)");
+    ASSERT_EQ(files.size(), 1U);
+    // Also with more Main Buildings than a village of lanes may have: the technique is the mistake.
+    for (const std::int64_t mainBuildings : {40, 900}) {
+        for (const auto& [kind, lanes, grids] :
+             {std::tuple{"mixed", "parallel_streets", "grids_between_main_streets"},
+              std::tuple{"mixed_with_centre", "grown_lanes", "cut_in_two"}}) {
+            const Result<std::vector<ResolvedPhase>> resolved =
+                ResolvePhases(Settings({PreIndustrial(mainBuildings, kind)}), files);
+            ASSERT_FALSE(resolved.has_value()) << kind << " " << mainBuildings;
+            EXPECT_EQ(resolved.error().mCode, ErrorCode::OutOfRange);
+            EXPECT_EQ(resolved.error().mKeyPath, "phases[0].district_kind");
+            EXPECT_EQ(resolved.error().mMessage,
+                      std::format("The District Kind {} can lay out its streets as {} or as {}, so "
+                                  "it isn't clear how the first Phase grows. Give it one "
+                                  "technique.",
+                                  kind, lanes, grids));
+        }
+    }
+    // One that no Phase builds does no harm.
+    EXPECT_TRUE(ResolvePhases(Settings({PreIndustrial(900)}), files).has_value());
+}
+
+TEST(Phases, AFirstPhaseOfGridsIsRefusedWhenAnotherKindWithAShareCouldRollLanes) {
+    const std::vector<RuleFile> files = SmallFile(R"(
+[grids]
+belongs = [ { when = "phase.main_buildings >= 20", share = 50 } ]
+streets = { technique = "grids_between_main_streets" }
+
+[mixed]
+belongs = [ { when = "phase.main_buildings >= 20", share = 50 } ]
+streets = { technique = "layout" }
+[mixed.choices]
+layout = { per = "district", from = "50%: parallel_streets | 50%: cut_in_two" }
+)");
+    ASSERT_EQ(files.size(), 1U);
+    // Whichever of the two the seed picks.
+    for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+        const Result<std::vector<ResolvedPhase>> resolved =
+            ResolvePhases(Settings({PreIndustrial(900)}, seed), files);
+        ASSERT_FALSE(resolved.has_value()) << seed;
+        EXPECT_EQ(resolved.error().mCode, ErrorCode::OutOfRange);
+        EXPECT_EQ(resolved.error().mKeyPath, "phases[0].district_kind");
+        EXPECT_TRUE(resolved.error().mMessage.starts_with("The District Kind mixed can"))
+            << resolved.error().mMessage;
+    }
+    // Named, the grids have all of the Phase.
+    EXPECT_TRUE(ResolvePhases(Settings({PreIndustrial(900, "grids")}), files).has_value());
 }

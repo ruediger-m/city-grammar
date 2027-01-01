@@ -172,6 +172,9 @@ GrowLaterPhase(Layout& layout, const ResolvedPhase& phase, std::span<const RuleF
 ///   the Centre as the Main Streets it plans (MainStreetsRequest::mCentreStreets), each starting
 ///   where it meets the border street round the square, and kCentreOutline, so that a full ring
 ///   starts at 60 m of least depth. It writes the Phase as GrowLaterPhase does.
+/// - So four or five Main Streets leave the Centre of a full ring, and a large Phase gets more
+///   further out, where the gaps between them are too wide. A Phase too small for a full ring
+///   keeps only those beside the sides it takes, often two.
 ///
 /// Returns what it chose, or the mistakes of GrowLaterPhase, and then changes nothing.
 /// Preconditions: `layout` has no Phase, District, street or Block yet, `phase` was resolved with
