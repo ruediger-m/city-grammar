@@ -31,6 +31,7 @@ using CityGrammar::ErrorCode;
 using CityGrammar::Executor;
 using CityGrammar::GlbDetail;
 using CityGrammar::MakeBuildings;
+using CityGrammar::OriginValue;
 using CityGrammar::PartOfBuildings;
 using CityGrammar::PlanImage;
 using CityGrammar::Result;
@@ -182,8 +183,11 @@ TEST(NotEnoughMemory, MakeGlbReturnsAnErrorWhileItMakesTheBuildings) {
 
 TEST(NotEnoughMemory, EncodePngReturnsAnErrorWhereverMemoryRunsOut) {
     const PlanImage image{.mWidth = 3, .mHeight = 2, .mPixels = std::vector<CityGrammar::Rgba8>(6)};
+    // A value long enough that checking it as UTF-8 takes memory, before the PNG is made.
+    const std::vector<OriginValue> originValues{
+        {.mName = "Rule Files", .mValue = std::string(100, 'x')}};
     FailAllocation(kNone);
-    const Result<std::vector<std::uint8_t>> whole = CityGrammar::EncodePng(image);
+    const Result<std::vector<std::uint8_t>> whole = CityGrammar::EncodePng(image, originValues);
     const std::size_t count = StopFailing();
     ASSERT_TRUE(whole.has_value());
     ASSERT_GT(count, 0U);
@@ -191,7 +195,7 @@ TEST(NotEnoughMemory, EncodePngReturnsAnErrorWhereverMemoryRunsOut) {
     for (std::size_t number = 0; number < count; ++number) {
         SCOPED_TRACE(number);
         FailAllocation(number);
-        const Result<std::vector<std::uint8_t>> png = CityGrammar::EncodePng(image);
+        const Result<std::vector<std::uint8_t>> png = CityGrammar::EncodePng(image, originValues);
         ASSERT_GT(StopFailing(), number);
         ASSERT_FALSE(png.has_value());
         EXPECT_EQ(png.error().mCode, ErrorCode::NotEnoughMemory);
@@ -199,7 +203,7 @@ TEST(NotEnoughMemory, EncodePngReturnsAnErrorWhereverMemoryRunsOut) {
     }
 
     // With enough memory again, it gives the same bytes.
-    const Result<std::vector<std::uint8_t>> again = CityGrammar::EncodePng(image);
+    const Result<std::vector<std::uint8_t>> again = CityGrammar::EncodePng(image, originValues);
     ASSERT_TRUE(again.has_value());
     EXPECT_EQ(*again, *whole);
 }

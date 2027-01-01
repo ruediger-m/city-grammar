@@ -131,24 +131,26 @@ Result<std::vector<std::uint8_t>> EncodePng(const PlanImage& image,
     if (IsStopped(stop)) {
         return Unexpected(StoppedError());
     }
-    if (image.mWidth < 1 || image.mHeight < 1) {
-        return Malformed(
-            std::format("The Plan's picture is {} by {} pixels, but a PNG needs at least 1 by 1",
-                        image.mWidth, image.mHeight));
-    }
-    const std::size_t pixelCount =
-        static_cast<std::size_t>(image.mWidth) * static_cast<std::size_t>(image.mHeight);
-    if (image.mPixels.size() != pixelCount) {
-        return Malformed(std::format("The Plan's picture is {} by {} pixels, but holds {}",
-                                     image.mWidth, image.mHeight, image.mPixels.size()));
-    }
-
-    if (std::optional<std::string> problem = Detail::OriginValuesProblem(originValues)) {
-        return Unexpected(Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(*problem)});
-    }
-
-    progress({.mStep = Step::Encoding, .mShare = 0.0});
+    // The checks take memory too, for their sentences and for the UTF-8 of the origin values.
     try {
+        if (image.mWidth < 1 || image.mHeight < 1) {
+            return Malformed(std::format(
+                "The Plan's picture is {} by {} pixels, but a PNG needs at least 1 by 1",
+                image.mWidth, image.mHeight));
+        }
+        const std::size_t pixelCount =
+            static_cast<std::size_t>(image.mWidth) * static_cast<std::size_t>(image.mHeight);
+        if (image.mPixels.size() != pixelCount) {
+            return Malformed(std::format("The Plan's picture is {} by {} pixels, but holds {}",
+                                         image.mWidth, image.mHeight, image.mPixels.size()));
+        }
+
+        if (std::optional<std::string> problem = Detail::OriginValuesProblem(originValues)) {
+            return Unexpected(
+                Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(*problem)});
+        }
+
+        progress({.mStep = Step::Encoding, .mShare = 0.0});
         Result<std::vector<std::uint8_t>> png = Encode(image, originValues, stop);
         if (!png.has_value()) {
             return png;
