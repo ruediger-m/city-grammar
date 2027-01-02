@@ -12,10 +12,11 @@ name: Nightly
 #                 or open one, and add a line to tests/settlements/nightly-known-mistakes.txt: then
 #                 the next night is red only for others. A known mistake that passes again doesn't
 #                 make the run red. The summary says so, and its line goes.
-#   speed         Example 6 took longer than its limits in bench/Limits.hpp, or a measurement
-#                 failed. GitHub's machines differ, so look at the night after before you look for
-#                 a cause. The artifact nightly-times has the times of each night as JSON, and
-#                 bench/README.md says how to compare two of them.
+#   speed         Example 6 took longer than 12 s with its 3D buildings and the ground, or a
+#                 measurement failed. GitHub's machines differ, so look at the night after before
+#                 you look for a cause. The artifact nightly-times has the times of each night as
+#                 JSON, and bench/README.md says how to compare two of them. The limit of 4 s for
+#                 the Layout alone is that of the owner's PC: here it only gives a warning.
 #
 # GitHub starts a schedule only for the workflow on main, often some minutes late, and stops it
 # after 60 days without a change in the repo. The button "Run workflow" on its page starts it at any
@@ -153,7 +154,9 @@ jobs:
           path: ${{ runner.temp }}/results/*.json
           if-no-files-found: error
 
-      # Above a limit, the program returns 1, and the summary still gets its lines.
+      # Above a limit, the program returns 1. Of nine of GitHub's machines, one kept the 4 s for the
+      # Layout, and the others took 4.2 to 5.9 s, so that limit alone doesn't make the run fail. All
+      # of them kept the 12 s with the 3D buildings and the ground, at 7.8 s at most.
       - name: Check the limits of example 6
         run: |
           status=0
@@ -164,4 +167,9 @@ jobs:
             cat "$RUNNER_TEMP/limits.txt"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          if grep -q '^Layout .*ABOVE$' "$RUNNER_TEMP/limits.txt" &&
+            grep -q '^Layout, 3D .*within$' "$RUNNER_TEMP/limits.txt"; then
+            echo "::warning title=Speed::The Layout of example 6 took longer than the 4 s of the owner's PC."
+            status=0
+          fi
           exit "$status"
