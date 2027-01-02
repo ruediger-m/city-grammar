@@ -10,6 +10,8 @@
 
 #include <atomic>
 #include <cstdint>
+#include <optional>
+#include <span>
 
 // Grows the Surroundings of a Borough (Layout/Surroundings.hpp): one more Phase of the Gründerzeit
 // beyond its edge, grown into a copy of its Layout and only drawn. This part of the spec for river,
@@ -34,6 +36,19 @@ inline constexpr double kSurroundingsTenementsShare = 0.75;
 /// Settlement may ask for doesn't count here.
 [[nodiscard]] std::int64_t SurroundingsMainBuildings(double districtsSquareM) noexcept;
 
+/// What the Phase of `grown` whose Districts are `districts` added to `borough`, which it grew
+/// from, as GrowSurroundings returns it, without the land of the river and the railway of `grown`.
+///
+/// A church is its nave with the choir, its tower and its arms, each one of the buildings. Each
+/// part has the storeys that bring its box (BoxHighM) closest to its eaves, and no fewer than its
+/// own, so that the tower stands above the nave. When one part reaches into the land of the river
+/// or the railway, the whole church goes.
+///
+/// std::nullopt when Clipper2 fails, which is our bug. Precondition: `grown` begins with everything
+/// that `borough` holds, in the same order.
+[[nodiscard]] std::optional<Surroundings> WhatWasAdded(const Layout& borough, const Layout& grown,
+                                                       std::span<const std::uint32_t> districts);
+
 /// Grows the Surroundings of `borough`, the Layout of a finished Borough made with `settings`: the
 /// streets, Blocks and plain buildings of one more Phase beyond its edge, grown into a copy of
 /// `borough` with the steps of a later Phase, from Growth to Placement. `borough` never changes.
@@ -49,7 +64,8 @@ inline constexpr double kSurroundingsTenementsShare = 0.75;
 /// - the land: the outlines of its Districts, joined;
 /// - each new street, those that lead older streets on and the roads beyond the outline included;
 /// - each new Block, open land when its Amenity is one, such as a park or a square;
-/// - each new Main Building with its outline and storeys, public buildings included. Side wings,
+/// - each new Main Building with its outline and storeys, public buildings included, and the tower
+///   and the arms of a church, each as a building of its own (WhatWasAdded). Other side wings,
 ///   rear buildings, bays, sheds and garages are left out.
 ///
 /// Later Phases don't know a river or a railway yet: when `borough` has one, its land is taken out

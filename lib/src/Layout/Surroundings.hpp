@@ -34,7 +34,8 @@ struct SurroundingsBlock {
     bool mOpenLand = false;
 };
 
-/// A building of the Surroundings, drawn as a plain box.
+/// A building of the Surroundings, or the nave, the tower or an arm of a church in them, drawn as a
+/// plain box.
 struct SurroundingsBuilding {
     /// Its outline, counter-clockwise.
     Ring mOutline = {};

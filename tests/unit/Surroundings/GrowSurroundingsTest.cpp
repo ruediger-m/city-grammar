@@ -55,8 +55,10 @@ using CityGrammar::Result;
 using CityGrammar::Settlement;
 using CityGrammar::SettlementSettings;
 using CityGrammar::ThreadPool;
+using CityGrammar::Detail::AmenityKind;
 using CityGrammar::Detail::Boolean;
 using CityGrammar::Detail::BooleanOperation;
+using CityGrammar::Detail::BuildingPart;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::GrowSurroundings;
 using CityGrammar::Detail::GuToMetres;
@@ -73,6 +75,7 @@ using CityGrammar::Detail::Surroundings;
 using CityGrammar::Detail::SurroundingsMainBuildings;
 using CityGrammar::Detail::TwiceAreaToSquareMetres;
 using CityGrammar::Detail::TwiceSignedArea;
+using CityGrammar::Detail::WhatWasAdded;
 
 // The three kinds of Borough that the tests grow the Surroundings of.
 enum class Kind : std::uint8_t {
@@ -264,6 +267,80 @@ Rings BuildingsOf(const Surroundings& surroundings) {
     return outlines;
 }
 
+// A Borough, and a copy of it with one District more: a house with a side wing, and a church with a
+// nave, a tower and two arms, as Placement stores them.
+struct WithChurch {
+    Layout mBorough = SurroundingsLayouts::Borough();
+    Layout mGrown = SurroundingsLayouts::Borough();
+    std::uint32_t mDistrict = 0;
+    // The parts of the church, and the house without its side wing.
+    Ring mNave = SurroundingsLayouts::Rectangle(-300.0, 20.0, -290.0, 50.0);
+    Ring mTower = SurroundingsLayouts::Rectangle(-300.0, 10.0, -290.0, 20.0);
+    Ring mWestArm = SurroundingsLayouts::Rectangle(-306.0, 35.0, -300.0, 43.0);
+    Ring mEastArm = SurroundingsLayouts::Rectangle(-290.0, 35.0, -284.0, 43.0);
+    Ring mHouse = SurroundingsLayouts::Rectangle(-260.0, 10.0, -240.0, 22.0);
+};
+
+WithChurch LayoutWithChurch() {
+    WithChurch made;
+    Layout& grown = made.mGrown;
+    made.mDistrict = static_cast<std::uint32_t>(grown.mDistricts.size());
+    const Ring land = SurroundingsLayouts::Rectangle(-320.0, 0.0, -200.0, 100.0);
+    grown.mDistricts.push_back(
+        {.mOutline = {land}, .mEra = "Gründerzeit", .mDistrictKind = "tenements"});
+    const auto block = static_cast<std::uint32_t>(grown.mBlocks.size());
+    grown.mBlocks.push_back({.mDistrict = made.mDistrict, .mArea = {land}});
+    const auto churchLot = static_cast<std::uint32_t>(grown.mLots.size());
+    grown.mLots.push_back({.mBlock = block, .mArea = {land}, .mAmenity = AmenityKind::Church});
+    grown.mLots.push_back({.mBlock = block, .mArea = {land}});
+    const auto add = [&grown](std::uint32_t lot, const Ring& outline, std::int32_t storeys,
+                              double eavesM, std::optional<std::uint32_t> of) {
+        grown.mFootprints.push_back(
+            {.mLot = lot,
+             .mOutline = outline,
+             .mSharedWalls = std::vector<bool>(4, false),
+             .mStoreys = storeys,
+             .mEavesHeightGu = MetresToGu(eavesM),
+             .mPart = of.has_value() ? BuildingPart::SideWing : BuildingPart::MainBuilding,
+             .mMainBuilding = of});
+        return static_cast<std::uint32_t>(grown.mFootprints.size() - 1);
+    };
+    const std::uint32_t nave = add(churchLot, made.mNave, 1, 5.4, std::nullopt);
+    add(churchLot, made.mTower, 1, 37.0, nave);
+    add(churchLot, made.mWestArm, 1, 5.4, nave);
+    add(churchLot, made.mEastArm, 1, 5.4, nave);
+    const std::uint32_t house = add(churchLot + 1, made.mHouse, 5, 19.0, std::nullopt);
+    add(churchLot + 1, SurroundingsLayouts::Rectangle(-260.0, 22.0, -254.0, 34.0), 4, 15.0, house);
+    return made;
+}
+
+TEST(WhatWasAdded, KeepsTheTowerAndTheArmsOfAChurchButNoOtherSideWing) {
+    const WithChurch made = LayoutWithChurch();
+    const std::optional<Surroundings> added =
+        WhatWasAdded(made.mBorough, made.mGrown, std::span(&made.mDistrict, 1));
+    ASSERT_TRUE(added.has_value());
+    EXPECT_EQ(BuildingsOf(*added),
+              (Rings{made.mNave, made.mTower, made.mWestArm, made.mEastArm, made.mHouse}));
+    ASSERT_EQ(added->mBuildings.size(), 5U);
+    // 11 storeys give the tower a box 38.2 m high, the closest to its eaves at 37 m.
+    EXPECT_EQ(added->mBuildings[0].mStoreys, 1);
+    EXPECT_EQ(added->mBuildings[1].mStoreys, 11);
+    EXPECT_EQ(added->mBuildings[2].mStoreys, 1);
+    EXPECT_EQ(added->mBuildings[3].mStoreys, 1);
+    // A house keeps its own storeys, whatever its eaves.
+    EXPECT_EQ(added->mBuildings[4].mStoreys, 5);
+}
+
+TEST(WhatWasAdded, LeavesOutAWholeChurchWhenOnePartReachesIntoTheRiver) {
+    WithChurch made = LayoutWithChurch();
+    // Land that only the western arm reaches into.
+    made.mGrown.mRiver->mLand = {SurroundingsLayouts::Rectangle(-340.0, -500.0, -303.0, 500.0)};
+    const std::optional<Surroundings> added =
+        WhatWasAdded(made.mBorough, made.mGrown, std::span(&made.mDistrict, 1));
+    ASSERT_TRUE(added.has_value());
+    EXPECT_EQ(BuildingsOf(*added), Rings{made.mHouse});
+}
+
 TEST(GrowSurroundings, AsksForTheMainBuildingsOfARing230MetresDeep) {
     // r = 100 m: pi (330² − 100²) / 10,000 × 15 = 466.04.
     EXPECT_EQ(SurroundingsMainBuildings(std::numbers::pi * 100.0 * 100.0), 466);
@@ -291,6 +368,11 @@ TEST(GrowSurroundings, GrowsStreetsBlocksAndBuildingsRoundEachBorough) {
             EXPECT_GE(building.mStoreys, 1);
             EXPECT_GT(TwiceSignedArea(building.mOutline), Int128(0)) << "counter-clockwise";
         }
+        // Only the towers of churches are so high: tenements have at most 5 storeys.
+        EXPECT_TRUE(std::ranges::any_of(
+            surroundings.mBuildings, [](const CityGrammar::Detail::SurroundingsBuilding& building) {
+                return building.mStoreys > 8;
+            }));
     });
 }
 

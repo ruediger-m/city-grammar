@@ -14,6 +14,7 @@
 #include "Layout/LotsFacts.hpp"
 #include "Layout/Surroundings.hpp"
 #include "Lots/Lots.hpp"
+#include "Objects/SurroundingsObjects.hpp"
 #include "Placement/DistrictPlacement.hpp"
 #include "Placement/LotAmenities.hpp"
 #include "Placement/PhaseAmenities.hpp"
@@ -222,9 +223,40 @@ Rings LinesLand(const Layout& layout) {
     return land;
 }
 
-// What the Phase of `grown` whose Districts are `districts` added to `borough`, which it grew
-// from, without the land of the river and the railway of `grown`. std::nullopt when Clipper2
-// fails, which is our bug.
+// The error for a failure of Clipper2, which is our bug: ErrorCode::OutOfRange, as the steps of
+// Growth return when it fails.
+Error ClipperFailed() {
+    return Error{.mCode = ErrorCode::OutOfRange,
+                 .mMessage = "Growing the Surroundings failed where Clipper2 joins or cuts land"};
+}
+
+// Whether `footprint` of `layout` stands on the land of a church.
+bool IsOfChurch(const Layout& layout, const Footprint& footprint) {
+    return layout.mLots[footprint.mLot].mAmenity == AmenityKind::Church;
+}
+
+// Whether the Surroundings draw `footprint` of `layout`: every Main Building, and the tower and the
+// arms of a church, which are side wings of its nave.
+bool IsDrawn(const Layout& layout, const Footprint& footprint) {
+    return !footprint.mOutline.empty() &&
+           (footprint.mPart == BuildingPart::MainBuilding ||
+            (footprint.mPart == BuildingPart::SideWing && IsOfChurch(layout, footprint)));
+}
+
+// The storeys that the Surroundings draw for `footprint` of `layout`: its own. A church's tower has
+// no more storeys than its nave, so a part of a church gets as many as bring its box closest to its
+// eaves, when those are more.
+std::int32_t StoreysDrawn(const Layout& layout, const Footprint& footprint) {
+    if (!IsOfChurch(layout, footprint)) {
+        return footprint.mStoreys;
+    }
+    const double wallsM = GuToMetres(footprint.mEavesHeightGu) - kSurroundingsRoofM;
+    const double storeys = std::floor((wallsM / kSurroundingsStoreyM) + 0.5);
+    return std::max(footprint.mStoreys, static_cast<std::int32_t>(storeys));
+}
+
+} // namespace
+
 std::optional<Surroundings> WhatWasAdded(const Layout& borough, const Layout& grown,
                                          std::span<const std::uint32_t> districts) {
     Surroundings surroundings;
@@ -267,35 +299,35 @@ std::optional<Surroundings> WhatWasAdded(const Layout& borough, const Layout& gr
             }
         }
     }
-    for (std::size_t f = borough.mFootprints.size(); f < grown.mFootprints.size(); ++f) {
-        const Footprint& footprint = grown.mFootprints[f];
-        if (footprint.mPart != BuildingPart::MainBuilding || footprint.mOutline.empty()) {
-            continue;
-        }
-        if (!lines.empty()) {
+    // Which Main Buildings go because they, or for a church any part of them, reach into the land
+    // of the river or the railway.
+    std::vector<bool> goes(grown.mFootprints.size(), false);
+    if (!lines.empty()) {
+        for (std::size_t f = borough.mFootprints.size(); f < grown.mFootprints.size(); ++f) {
+            const Footprint& footprint = grown.mFootprints[f];
+            if (!IsDrawn(grown, footprint)) {
+                continue;
+            }
             const std::optional<Rings> within =
                 Boolean(BooleanOperation::Intersection, std::span(&footprint.mOutline, 1), lines);
             if (!within.has_value()) {
                 return std::nullopt;
             }
             if (!within->empty()) {
-                continue;
+                goes[footprint.mMainBuilding.value_or(static_cast<std::uint32_t>(f))] = true;
             }
         }
-        surroundings.mBuildings.push_back(
-            {.mOutline = footprint.mOutline, .mStoreys = footprint.mStoreys});
+    }
+    for (std::size_t f = borough.mFootprints.size(); f < grown.mFootprints.size(); ++f) {
+        const Footprint& footprint = grown.mFootprints[f];
+        if (IsDrawn(grown, footprint) &&
+            !goes[footprint.mMainBuilding.value_or(static_cast<std::uint32_t>(f))]) {
+            surroundings.mBuildings.push_back(
+                {.mOutline = footprint.mOutline, .mStoreys = StoreysDrawn(grown, footprint)});
+        }
     }
     return surroundings;
 }
-
-// The error for a failure of Clipper2, which is our bug: ErrorCode::OutOfRange, as the steps of
-// Growth return when it fails.
-Error ClipperFailed() {
-    return Error{.mCode = ErrorCode::OutOfRange,
-                 .mMessage = "Growing the Surroundings failed where Clipper2 joins or cuts land"};
-}
-
-} // namespace
 
 std::int64_t SurroundingsMainBuildings(double districtsSquareM) noexcept {
     const double radiusM = std::sqrt(std::max(districtsSquareM, 0.0) / std::numbers::pi);
