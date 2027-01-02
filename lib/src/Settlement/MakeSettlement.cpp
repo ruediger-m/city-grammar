@@ -74,6 +74,14 @@ void CountMainBuildings(Layout& layout) {
     }
 }
 
+// Whether the Blocks of `district`, of a District Kind of `file`, stay whole as one Lot each, as
+// in `apartments` and `inner_city` of the Contemporary Era (#394): their rules lay a ring of
+// buildings round each side, which a cut-off corner breaks into short sides without room for one.
+bool StaysWhole(const RuleFile& file, const Detail::District& district) {
+    const Detail::DistrictKind* kind = Detail::DistrictKindNamed(file, district.mDistrictKind);
+    return kind != nullptr && Detail::CutsWholeBlocks(*kind);
+}
+
 // Whether `text` is the built-in Rule File of the Era `era`, byte for byte.
 bool IsBuiltIn(std::string_view era, std::string_view text) noexcept {
     return std::ranges::any_of(BuiltInRuleFiles(), [&](const BuiltInRuleFile& file) {
@@ -353,6 +361,7 @@ private:
     Result<void> FirstHalfOfLater(Layout& layout, const SettlementSettings& settings,
                                   std::uint32_t index, const Detail::ResolvedPhase& phase,
                                   std::span<const RuleFile> files) {
+        const RuleFile& file = files[phase.mRuleFile];
         const std::uint64_t seed = settings.mSeed;
         const std::size_t oldDistricts = layout.mDistricts.size();
         Result<void> step = Run(Step::Growth, [&]() -> Result<void> {
@@ -383,7 +392,9 @@ private:
             // counts them (Placement/PhaseEstimate.hpp).
             Detail::AddPhaseAmenities(layout, index, files, settings, mLogSink);
             for (const std::uint32_t district : districts) {
-                Detail::CutBlockCorners(layout, district, seed, mLogSink);
+                if (!StaysWhole(file, layout.mDistricts[district])) {
+                    Detail::CutBlockCorners(layout, district, seed, mLogSink);
+                }
             }
             return {};
         });

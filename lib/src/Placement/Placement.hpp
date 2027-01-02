@@ -97,10 +97,11 @@ struct LotPlacement {
 /// end nearer the corner. In no other District Kind is it cut. A building that takes the shape of
 /// its land loses any loop that rounding explains where its outline meets itself. A building that
 /// is under 2 m either way, whose outline has fewer than 3 or more than 12 corners or isn't simple,
-/// or that doesn't fit by then, is left out, and its land stays green. The land of its piece that a
-/// building leaves stays green, and no open land lies under a building that left its piece, nor
-/// does a wall run through it. A building that isn't a Main Building belongs to the Main Building
-/// of the Lot that it touches, else to the nearest by centroid.
+/// on a Lot of a whole Block one whose outline is thinner than half a metre, as twice its area over
+/// its length round it, or that doesn't fit by then, is left out, and its land stays green. The
+/// land of its piece that a building leaves stays green, and no open land lies under a building
+/// that left its piece, nor does a wall run through it. A building that isn't a Main Building
+/// belongs to the Main Building of the Lot that it touches, else to the nearest by centroid.
 ///
 /// `Wall` draws a line through the middle of its piece, along its longer side, cut to the Lot: of
 /// the parts left on it, the longest counts, the first of them when two are as long, and an end

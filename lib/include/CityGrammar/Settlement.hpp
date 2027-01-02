@@ -126,9 +126,9 @@ private:
 /// is taken over, these settings and the Phase are the same, and so is what its first half reads:
 /// of the Rule Files of it and of the Phases before it, `streets`, how many Main Buildings fit,
 /// whether the short sides of Blocks get Lots, all of `lots` where it cuts them by draws, as at the
-/// village edge, the Amenities, `belongs`, and the choices and values of Sliders that these name;
-/// and of the Phases before it, their Lots, the outlines of their buildings, and which Blocks have
-/// open land or walls. Else the whole Phase is made again,
+/// village edge, whether Blocks stay whole as one Lot, the Amenities, `belongs`, and the choices
+/// and values of Sliders that these name; and of the Phases before it, their Lots, the outlines of
+/// their buildings, and which Blocks have open land or walls. Else the whole Phase is made again,
 /// and so is every later one. Nothing counts that no step reads: comments, labels, the limits and
 /// step of a Slider, where anything stands in a Rule File or where the Rule File stands in
 /// `ruleFiles`, a Slider that nothing names, and what only the 3D buildings read, the colours, the

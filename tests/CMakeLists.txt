@@ -220,6 +220,7 @@ add_executable(
     unit/Rules/SuggestionTest.cpp
     unit/Rules/Utf8Test.cpp
     unit/Settlement/AmenitiesTest.cpp
+    unit/Settlement/ContemporaryDensityTest.cpp
     unit/Settlement/ExampleSettlementsTest.cpp
     unit/Settlement/GruenderzeitStartTest.cpp
     unit/Settlement/VillageEdgeStartTest.cpp

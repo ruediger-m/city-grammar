@@ -1783,6 +1783,10 @@ bool ShortSidesGetNoLots(const DistrictKind& kind) noexcept {
            });
 }
 
+bool CutsWholeBlocks(const DistrictKind& kind) noexcept {
+    return PlainWord(CasesOf(kind.mLots, "technique")) == "whole_block";
+}
+
 bool CutByDraws(const DistrictKind& kind) noexcept {
     return PlainWord(CasesOf(kind.mLots, "technique")) == "strips" &&
            CasesOf(kind.mLots, "semi_detached") != nullptr;
