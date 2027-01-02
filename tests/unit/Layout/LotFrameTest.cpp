@@ -164,8 +164,10 @@ TEST(LotFrame, TakesTheFrontOfALotCutByDrawsByTheWayItFaces) {
     ASSERT_TRUE(faced.mFrame.has_value());
     EXPECT_EQ(faced.mFrame->mFrontEdge, 0U);
     EXPECT_DOUBLE_EQ(faced.mFrame->WidthM(), 18.0);
-    // It is still a corner Lot.
-    EXPECT_TRUE(faced.mCorner.has_value());
+    // Its back is behind the front it faces, so it is no Corner Lot, though a street passes its
+    // side too (#360).
+    EXPECT_FALSE(faced.mCorner.has_value());
+    EXPECT_TRUE(longest.mCorner.has_value());
 }
 
 TEST(LotFrame, MeasuresAWholeBlockFromItsLongestSideAndOneWithoutAStreetOnlyForAnAmenity) {
@@ -239,9 +241,10 @@ TEST(LotFrame, TakesTheEdgesAtTheStreetThatFaceTheWayOfTheFrontEdge) {
 }
 
 // The rules of a Lot cut by draws, 27 m along its street but 100 m wide behind, as at the slanted
-// end of a Block, cut only its front, and so `lot.width` is 27 m. Any other Lot keeps its whole
-// frame: one not cut by draws, a corner Lot and a whole Block (#299).
-TEST(LotFrame, CutsTheRulesOnlyOverTheFrontOfALotCutByDrawsThatIsNeitherACornerNorAWholeBlock) {
+// end of a Block, cut only its front, and so `lot.width` is 27 m, also where a street passes its
+// side, as a Lot cut by draws is no Corner Lot (#360). Any other Lot keeps its whole frame: one
+// not cut by draws and a whole Block (#299).
+TEST(LotFrame, CutsTheRulesOnlyOverTheFrontOfALotCutByDrawsThatIsNoWholeBlock) {
     const Block block{.mArea = {RectangleM(0, 0, 200, 60)}};
     const std::vector<Ring> south{RectangleM(-8, -8, 208, 0)};
     const std::vector<Ring> southAndWest{RectangleM(-8, -8, 208, 0), RectangleM(-8, -8, 0, 68)};
@@ -261,9 +264,9 @@ TEST(LotFrame, CutsTheRulesOnlyOverTheFrontOfALotCutByDrawsThatIsNeitherACornerN
     Lot notDrawn = slanted;
     notDrawn.mDraw.reset();
     EXPECT_NEAR(across(notDrawn, block, south).WidthM(), 100.0, 0.001);
-    const LotFront corner = FrontOfLot(slanted, block, southAndWest);
-    EXPECT_TRUE(corner.mCorner.has_value());
-    EXPECT_NEAR(across(slanted, block, southAndWest).WidthM(), 100.0, 0.001);
+    const LotFront beside = FrontOfLot(slanted, block, southAndWest);
+    EXPECT_FALSE(beside.mCorner.has_value());
+    EXPECT_NEAR(across(slanted, block, southAndWest).WidthM(), 27.0, 0.001);
     const Block itself{.mArea = slanted.mArea};
     EXPECT_NEAR(across(slanted, itself, south).WidthM(), 100.0, 0.001);
 }

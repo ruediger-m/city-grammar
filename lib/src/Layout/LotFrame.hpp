@@ -156,7 +156,7 @@ struct AcrossSpan {
 struct LotFront {
     /// The edges at a street (StreetEdges).
     std::vector<std::size_t> mStreets = {};
-    /// The two edges of `lot.corner` (CornerEdges), if there are any.
+    /// The two edges of `lot.corner` (CornerEdges), if there are any; none on a Lot cut by Draws.
     std::optional<std::pair<std::size_t, std::size_t>> mCorner = {};
     /// On a corner Lot the street front that turns (StreetFront), else all of mStreets.
     std::vector<std::size_t> mFront = {};
@@ -166,9 +166,10 @@ struct LotFront {
     std::optional<LotFrame> mFrame = {};
 };
 
-/// The front of `lot`, a Lot of `block`, where `reach` is StreetReach of the Layout. Its frame is
-/// that of the longest edge of mFront (FrameOfLot), of those that face the way of
-/// LotDraw::mFacing for a Lot cut by Draws, and none when there is no edge at a street. A
+/// The front of `lot`, a Lot of `block`, where `reach` is StreetReach of the Layout. A Lot cut by
+/// Draws has no `lot.corner`, so its front is all of mStreets. Its frame is that of the longest
+/// edge of mFront (FrameOfLot), of those that face the way of LotDraw::mFacing for a Lot cut by
+/// Draws, and none when there is no edge at a street. A
 /// whole Block with an edge at a street measures from its longest side instead (LongestEdge),
 /// wherever its streets are, and so does one with an Amenity and no edge at a street, such as a
 /// churchyard on the green. Precondition: `lot` has an area.
@@ -176,8 +177,8 @@ struct LotFront {
 
 /// Where the rules of `lot`, whose front is `front` (FrontOfLot), cut it along `across`, in metres,
 /// and so where its building stands in the middle and how wide `lot.width` is: on a Lot cut by
-/// Draws that is neither a corner Lot nor a whole Block, its street front (FrontAcrossM), and on
-/// any other Lot the whole frame (LotFrame::mLeftM, LotFrame::mRightM). The Lots step measures a
+/// Draws that isn't a whole Block, its street front (FrontAcrossM), and on any other Lot the whole
+/// frame (LotFrame::mLeftM, LotFrame::mRightM). The Lots step measures a
 /// Lot's depth for a house at the same place as Placement builds it (#299). Precondition:
 /// `front.mFrame` has a value, and `lot` has an area.
 [[nodiscard]] AcrossSpan RulesAcrossM(const Lot& lot, const LotFront& front) noexcept;

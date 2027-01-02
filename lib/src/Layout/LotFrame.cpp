@@ -361,7 +361,11 @@ LotFront FrontOfLot(const Lot& lot, const Block& block, std::span<const Ring> re
     const Ring& outline = lot.mArea.front();
     LotFront front;
     front.mStreets = StreetEdges(outline, reach);
-    front.mCorner = CornerEdges(outline, front.mStreets);
+    // A Lot cut by a draw faces the street of its side, also at the end of a row, where another
+    // street runs round its corner: its house keeps to that front.
+    if (!lot.mDraw.has_value()) {
+        front.mCorner = CornerEdges(outline, front.mStreets);
+    }
     // On a corner Lot only the street front that turns gives the front edge and measures `back`:
     // another street, such as one at the back, changes nothing, as on a Lot with streets at its
     // front and back alone.
@@ -384,7 +388,7 @@ AcrossSpan RulesAcrossM(const Lot& lot, const LotFront& front) noexcept {
     const LotFrame& frame = *front.mFrame;
     // Other Lots keep their whole frame: the street front that their Districts lay out counts on
     // the buildings that frame gives.
-    if (!lot.mDraw.has_value() || front.mCorner.has_value() || front.mWholeBlock) {
+    if (!lot.mDraw.has_value() || front.mWholeBlock) {
         return {.mLeftM = frame.mLeftM, .mRightM = frame.mRightM};
     }
     return FrontAcrossM(lot.mArea.front(), frame, front.mFront);

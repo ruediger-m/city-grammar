@@ -79,7 +79,7 @@ A piece of a **Block** that is built on as one property. A Block can also stay w
 _Avoid_: Plot, parcel, site
 
 **Corner Lot**:
-A **Lot** at a corner of a **Block**, where its street front turns by more than 45° towards the Block within 9 m. It takes a stretch of the front on both sides of the corner, so that a house fits there rather than slivers. A cut-off or rounded corner is one corner; an inward turn is none. The fact `lot.corner` of Placement is wider: it holds for every Lot whose own street front turns by more than 45°, also inwards and over more than 9 m.
+A **Lot** at a corner of a **Block**, where its street front turns by more than 45° towards the Block within 9 m. It takes a stretch of the front on both sides of the corner, so that a house fits there rather than slivers. A cut-off or rounded corner is one corner; an inward turn is none. The fact `lot.corner` of Placement is wider: it holds for every Lot whose own street front turns by more than 45°, also inwards and over more than 9 m, but for a Lot cut by a **Draw**.
 _Avoid_: End lot, corner plot
 
 **Corner land**:
@@ -95,7 +95,7 @@ Two neighbouring **Lots** that are mirror images of each other. A **Choice** per
 _Avoid_: Twin, double lot, semi
 
 **Draw**:
-One step of dividing a side of a **Block** at the village edge into **Lots**: by chance, it gives a single house one Lot, a pair of semi-detached houses two Lots that are a **Pair**, or, first on two sides of the **District**, a small apartment building one wide Lot. Draws go on until they nearly fill the side, and are then scaled to fill it. Each Lot keeps what its Draw gave it, which Placement asks as `lot.cut_for`, and faces the street of its side, also where it reaches round a corner to a side street.
+One step of dividing a side of a **Block** at the village edge into **Lots**: by chance, it gives a single house one Lot, a pair of semi-detached houses two Lots that are a **Pair**, or, first on two sides of the **District**, a small apartment building one wide Lot. Draws go on until they nearly fill the side, and are then scaled to fill it. Each Lot keeps what its Draw gave it, which Placement asks as `lot.cut_for`, and faces the street of its side, also where it reaches round a corner to a side street: it has no `lot.corner`.
 _Avoid_: Roll (for the whole draw), pick
 
 **Main Building**:

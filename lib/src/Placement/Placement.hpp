@@ -68,7 +68,8 @@ struct LotPlacement {
 /// The Lot's front is its longest edge at a street (FrameOfLot), of those that face the way of
 /// LotDraw::mFacing on a Lot cut by Draws, and its facts are those of Placement there.
 /// `lot.cut_for` says what such a Lot was cut for (LotDraw::mCutFor), and is `none` on any other.
-/// `lot.corner` holds when its street front turns by more than 45 degrees (CornerEdges). On a
+/// `lot.corner` holds when its street front turns by more than 45 degrees (CornerEdges), but never
+/// on a Lot cut by Draws, which keeps to the street of its side (FrontOfLot). On a
 /// corner Lot, `back` measures from all the edges of that street front together (StreetFront), so a
 /// piece is the band between its two distances from all of them, while `across`, `lot.width` and
 /// `lot.depth` keep to the longest of them. The distance from an edge is that from the line it lies
@@ -77,7 +78,7 @@ struct LotPlacement {
 /// it keeps (Lot::mKeptChoices) aren't rolled again. The rule `Lot` cuts all the land from the
 /// front to the Lot's deepest point (LotFrame::mBackM), which lies further back than `lot.depth`,
 /// the smallest depth, on a Lot that isn't a rectangle. Along `across`, it cuts the whole frame,
-/// but a Lot cut by Draws that is neither a corner Lot nor a whole Block only its street front
+/// but a Lot cut by Draws that isn't a whole Block only its street front
 /// where the frame reaches more than kBeyondFrontM beyond it (FrontAcrossM), and `lot.width` is the
 /// width so cut: at the slanted end of a Block, such a Lot can be much wider behind than at its
 /// street, and its building stands in the middle of its front (#299). Parts at a side of the Lot
