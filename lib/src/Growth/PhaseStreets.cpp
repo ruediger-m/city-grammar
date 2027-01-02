@@ -1,14 +1,10 @@
 #include "Growth/PhaseStreets.hpp"
 
-#include "Geometry/Bounds.hpp"
-#include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
-#include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Growth/Directions.hpp"
 #include "Growth/StreetNet.hpp"
 #include "Layout/Layout.hpp"
-#include "Layout/LayoutCheck.hpp"
 #include "Layout/Rounding.hpp"
 #include "Layout/StreetLand.hpp"
 
@@ -25,42 +21,6 @@
 namespace CityGrammar::Detail {
 
 namespace {
-
-// Whether the land of `streets` (StreetLand) covers more than kMaxBuildingOnLandSquareM of one of
-// `buildings`, or std::nullopt when Clipper2 fails.
-std::optional<bool> CoversABuilding(std::span<const Street> streets,
-                                    std::span<const Footprint> buildings) {
-    const std::optional<Rings> land = StreetLand(streets);
-    if (!land.has_value()) {
-        return std::nullopt;
-    }
-    if (land->empty()) {
-        return false;
-    }
-    Bounds reach = BoundsOf(land->front());
-    for (const Ring& ring : *land) {
-        const Bounds each = BoundsOf(ring);
-        reach = {.mWest = std::min(reach.mWest, each.mWest),
-                 .mSouth = std::min(reach.mSouth, each.mSouth),
-                 .mEast = std::max(reach.mEast, each.mEast),
-                 .mNorth = std::max(reach.mNorth, each.mNorth)};
-    }
-    for (const Footprint& building : buildings) {
-        if (!Touch(BoundsOf(building.mOutline), reach)) {
-            continue;
-        }
-        const std::optional<Rings> both =
-            Boolean(BooleanOperation::Intersection, std::span(&building.mOutline, 1), *land);
-        if (!both.has_value()) {
-            return std::nullopt;
-        }
-        if (SquareMetresToTwiceArea(kMaxBuildingOnLandSquareM) <
-            TwiceSignedArea(std::span<const Ring>(*both))) {
-            return true;
-        }
-    }
-    return false;
-}
 
 // The streets of `sets` that hold `point`, `own` as `replaced`.
 std::vector<Street> StreetsAt(const GridPoint& point, std::span<const std::span<const Street>> sets,
@@ -187,7 +147,7 @@ bool TurnOntoOlderStreets(std::span<const Street> older, std::span<const Street>
             }
             const std::array<std::span<const Street>, 3> sets{older, round, fill};
             const std::optional<bool> covers =
-                CoversABuilding(StreetsAt(end, sets, &street, street), buildings);
+                StreetsCoverABuilding(StreetsAt(end, sets, &street, street), buildings);
             if (!covers.has_value()) {
                 return false;
             }
@@ -209,7 +169,7 @@ bool TurnOntoOlderStreets(std::span<const Street> older, std::span<const Street>
             turned.mCentreLine.insert(
                 atFront ? turned.mCentreLine.begin() + 1 : turned.mCentreLine.end() - 1, turn);
             const std::optional<bool> stillCovers =
-                CoversABuilding(StreetsAt(end, sets, &street, turned), buildings);
+                StreetsCoverABuilding(StreetsAt(end, sets, &street, turned), buildings);
             if (!stillCovers.has_value()) {
                 return false;
             }

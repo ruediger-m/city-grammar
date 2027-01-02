@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 
@@ -69,6 +70,19 @@ inline constexpr double kThinPieceShrinkM = 1.0;
 /// edges: inside an outer ring and neither inside a hole nor on its edge. Exact.
 [[nodiscard]] bool MiddleInsideLand(std::span<const Ring> land, const GridPoint& from,
                                     const GridPoint& to) noexcept;
+
+/// Twice the area that the ring `outline` and the land `land`, an area of outer rings and holes
+/// such as StreetLand gives, have in common, in square grid units. std::nullopt when Clipper2
+/// fails, which on the grid is our bug.
+[[nodiscard]] std::optional<Int128> TwiceSquareGuOnLand(const Ring& outline,
+                                                        std::span<const Ring> land);
+
+/// Whether the land of `streets` (StreetLand) covers more than kMaxBuildingOnLandSquareM of one of
+/// `buildings`, as CheckLayout counts a Footprint on the land of the streets. Growth asks it of the
+/// streets it is about to lay out beside older buildings. std::nullopt when Clipper2 fails, which
+/// on the grid is our bug. Preconditions: as for StreetLand.
+[[nodiscard]] std::optional<bool> StreetsCoverABuilding(std::span<const Street> streets,
+                                                        std::span<const Footprint> buildings);
 
 /// The index of the street whose centre line lies nearest `point`, the first of them when two lie
 /// as near; std::nullopt when `streets` is empty.

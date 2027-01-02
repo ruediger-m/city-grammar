@@ -1,8 +1,10 @@
 #include "Layout/StreetLand.hpp"
 
 #include "Basics/Assert.hpp"
+#include "Geometry/Bounds.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Rings.hpp"
 #include "Layout/Layout.hpp"
@@ -202,6 +204,47 @@ std::optional<Rings> StreetLandOf(const Layout& layout) {
         MakeCanonical(*land);
     }
     return land;
+}
+
+std::optional<Int128> TwiceSquareGuOnLand(const Ring& outline, std::span<const Ring> land) {
+    const std::optional<Rings> common =
+        Boolean(BooleanOperation::Intersection, std::span(&outline, 1), land);
+    if (!common.has_value()) {
+        return std::nullopt;
+    }
+    return TwiceSignedArea(std::span<const Ring>(*common));
+}
+
+std::optional<bool> StreetsCoverABuilding(std::span<const Street> streets,
+                                          std::span<const Footprint> buildings) {
+    const std::optional<Rings> land = StreetLand(streets);
+    if (!land.has_value()) {
+        return std::nullopt;
+    }
+    if (land->empty()) {
+        return false;
+    }
+    Bounds reach = BoundsOf(land->front());
+    for (const Ring& ring : *land) {
+        const Bounds each = BoundsOf(ring);
+        reach = {.mWest = std::min(reach.mWest, each.mWest),
+                 .mSouth = std::min(reach.mSouth, each.mSouth),
+                 .mEast = std::max(reach.mEast, each.mEast),
+                 .mNorth = std::max(reach.mNorth, each.mNorth)};
+    }
+    for (const Footprint& building : buildings) {
+        if (!Touch(BoundsOf(building.mOutline), reach)) {
+            continue;
+        }
+        const std::optional<Int128> common = TwiceSquareGuOnLand(building.mOutline, *land);
+        if (!common.has_value()) {
+            return std::nullopt;
+        }
+        if (SquareMetresToTwiceArea(kMaxBuildingOnLandSquareM) < *common) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool HasStreetLand(const Layout& layout) noexcept {

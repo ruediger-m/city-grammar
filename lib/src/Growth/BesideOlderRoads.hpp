@@ -146,10 +146,6 @@ private:
     [[nodiscard]] StretchedBeside BesideAsWide(const NewLand& land,
                                                std::span<const std::int64_t> halfWidthsGu) const;
 
-    /// Whether `street` covers more than kMaxBuildingOnLandSquareM of an older building.
-    /// std::nullopt when Clipper2 fails, which on the grid is our bug.
-    [[nodiscard]] std::optional<bool> CoversABuilding(const Street& street) const;
-
     std::span<const Street> mStreets;
     std::span<const Footprint> mBuildings;
     std::vector<OlderStretch> mStretches;

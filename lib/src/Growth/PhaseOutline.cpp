@@ -85,22 +85,12 @@ std::optional<std::vector<bool>> CoverBuildings(std::span<const Street> streets,
         bounds.push_back(BoundsOf(land->front()));
         lands.push_back(std::move(*land));
     }
-    // Twice the area that `outline` and `land` have in common, or none when Clipper2 fails.
-    const auto common = [](const Ring& outline,
-                           std::span<const Ring> land) -> std::optional<Int128> {
-        const std::optional<Rings> both =
-            Boolean(BooleanOperation::Intersection, std::span(&outline, 1), land);
-        if (!both.has_value()) {
-            return std::nullopt;
-        }
-        return TwiceSignedArea(std::span<const Ring>(*both));
-    };
     for (const Footprint& building : buildings) {
         const Bounds near = BoundsOf(building.mOutline);
         if (std::ranges::none_of(bounds, [&](const Bounds& each) { return Touch(each, near); })) {
             continue;
         }
-        const std::optional<Int128> all = common(building.mOutline, *together);
+        const std::optional<Int128> all = TwiceSquareGuOnLand(building.mOutline, *together);
         if (!all.has_value()) {
             return std::nullopt;
         }
@@ -111,7 +101,7 @@ std::optional<std::vector<bool>> CoverBuildings(std::span<const Street> streets,
             if (!Touch(bounds[i], near)) {
                 continue;
             }
-            const std::optional<Int128> own = common(building.mOutline, lands[i]);
+            const std::optional<Int128> own = TwiceSquareGuOnLand(building.mOutline, lands[i]);
             if (!own.has_value()) {
                 return std::nullopt;
             }
