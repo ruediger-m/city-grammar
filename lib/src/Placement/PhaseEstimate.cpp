@@ -36,13 +36,15 @@ constexpr std::array<AmenityKind, 6> kWithMainBuilding = {
     AmenityKind::Church, AmenityKind::School,     AmenityKind::TownHall,
     AmenityKind::Court,  AmenityKind::MarketHall, AmenityKind::Kindergarten};
 
+// The District Kind of District `district`, if the Rule File of its Era has it; else none.
+const DistrictKind* KindNamedIn(const District& district, std::span<const RuleFile> files) {
+    const auto file = std::ranges::find(files, district.mEra, &RuleFile::mEra);
+    return file == files.end() ? nullptr : DistrictKindNamed(*file, district.mDistrictKind);
+}
+
 // The District Kind of District `district`, if it says how many Main Buildings fit; else none.
 const DistrictKind* KindOf(const District& district, std::span<const RuleFile> files) {
-    const auto file = std::ranges::find(files, district.mEra, &RuleFile::mEra);
-    if (file == files.end()) {
-        return nullptr;
-    }
-    const DistrictKind* kind = DistrictKindNamed(*file, district.mDistrictKind);
+    const DistrictKind* kind = KindNamedIn(district, files);
     if (kind == nullptr || !kind->mMainBuildingsFit.has_value()) {
         return nullptr;
     }
@@ -83,9 +85,7 @@ std::vector<std::uint32_t> CutLotsByDraws(Layout& layout, std::uint32_t phase,
     std::vector<std::uint32_t> districts;
     for (std::size_t d = 0; d < layout.mDistricts.size(); ++d) {
         const District& district = layout.mDistricts[d];
-        const auto file = std::ranges::find(files, district.mEra, &RuleFile::mEra);
-        const DistrictKind* kind =
-            file == files.end() ? nullptr : DistrictKindNamed(*file, district.mDistrictKind);
+        const DistrictKind* kind = KindNamedIn(district, files);
         if (district.mPhase == phase && kind != nullptr && CutByDraws(*kind)) {
             districts.push_back(static_cast<std::uint32_t>(d));
         }
