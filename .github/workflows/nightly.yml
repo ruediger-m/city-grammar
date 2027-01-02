@@ -24,6 +24,9 @@ on:
   schedule:
     - cron: "23 2 * * *"
   workflow_dispatch:
+  # Only to try it, goes again before the merge.
+  push:
+    branches: [claude/nightly-run-974e6c]
 
 permissions:
   contents: read
@@ -45,7 +48,6 @@ defaults:
 jobs:
   settlements:
     name: settlements
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -119,7 +121,6 @@ jobs:
   # On a machine of its own, so that nothing else runs beside it.
   speed:
     name: speed
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:
