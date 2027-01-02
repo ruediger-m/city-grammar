@@ -305,6 +305,8 @@ target_sources(
         src/Rules/TomlLibrary.cpp
         src/Rules/Utf8.cpp
         src/Rules/Utf8.hpp
+        src/Settlement/GrowSurroundings.cpp
+        src/Settlement/GrowSurroundings.hpp
         src/Settlement/KeptPhases.cpp
         src/Settlement/KeptPhases.hpp
         src/Settlement/MakeSettlement.cpp
