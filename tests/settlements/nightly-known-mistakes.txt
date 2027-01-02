@@ -6,35 +6,35 @@
 # then its line goes. The list must be empty before v1.
 #
 # All of them have a later Phase of the Gründerzeit, and were found on the pull request that closed
-# #365. These make the mistakes that #365 names: a Footprint on the land of the streets, and streets
+# #365. These make the mistakes that #365 named: a Footprint on the land of the streets, and streets
 # that meet without a shared point.
-example-4-seed-1029 #365
-example-4-seed-1031 #365
-example-4-seed-1042 #365
-example-4-seed-1082 #365
-nightly-random-9 #365
-nightly-random-27 #365
-nightly-random-197 #365
-nightly-random-211 #365
-nightly-random-239 #365
-nightly-random-242 #365
-nightly-random-265 #365
-nightly-random-277 #365
-nightly-random-301 #365
-nightly-random-325 #365
-nightly-random-351 #365
-nightly-random-359 #365
-nightly-random-368 #365
-nightly-random-387 #365
-nightly-random-405 #365
-nightly-random-468 #365
-nightly-random-597 #365
+example-4-seed-1029 #411
+example-4-seed-1031 #411
+example-4-seed-1042 #411
+example-4-seed-1082 #411
+nightly-random-9 #411
+nightly-random-27 #411
+nightly-random-197 #411
+nightly-random-211 #411
+nightly-random-239 #411
+nightly-random-242 #411
+nightly-random-265 #411
+nightly-random-277 #411
+nightly-random-301 #411
+nightly-random-325 #411
+nightly-random-351 #411
+nightly-random-359 #411
+nightly-random-368 #411
+nightly-random-387 #411
+nightly-random-405 #411
+nightly-random-468 #411
+nightly-random-597 #411
 #
-# These make others, and #365 is only the nearest ticket: open land or a Block whose ring isn't
-# simple (nightly-random-388, nightly-random-595), a Block larger than 5 ha (example-4-seed-1184,
-# nightly-random-413), and a District that isn't connected to the earlier ones (nightly-random-477).
-example-4-seed-1184 #365
-nightly-random-388 #365
-nightly-random-413 #365
-nightly-random-477 #365
-nightly-random-595 #365
+# These make others: open land or a Block whose ring isn't simple (nightly-random-388,
+# nightly-random-595), a Block larger than 5 ha (example-4-seed-1184, nightly-random-413), and a
+# District that isn't connected to the earlier ones (nightly-random-477).
+example-4-seed-1184 #411
+nightly-random-388 #411
+nightly-random-413 #411
+nightly-random-477 #411
+nightly-random-595 #411
