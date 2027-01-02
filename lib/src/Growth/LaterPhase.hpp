@@ -51,10 +51,10 @@ inline constexpr OutlineValues kCentreOutline = {.mBorderWidthM = kBlockOutline.
                                                  .mLargestDepthM = kBlockOutline.mLargestDepthM};
 
 /// Estimates the Main Buildings of Phase `phase` of `layout`, into which Growth has just written
-/// the Phase: it may add Blocks and Amenities to `layout`, a copy. GrowLaterPhase calls it for each
-/// try. It runs any batch of its own on `executor`, and logs to `logSink`.
-/// EstimatePhaseMainBuildings in Placement/PhaseEstimate.hpp is the one the steps use; Growth
-/// can't call the later steps itself (ADR 0002).
+/// the Phase: it may add Blocks, Amenities and Lots to `layout`, a copy, and cut the corners of its
+/// Blocks. GrowLaterPhase calls it for each try. It runs any batch of its own on `executor`, and
+/// logs to `logSink`. EstimatePhaseMainBuildings in Placement/PhaseEstimate.hpp is the one the
+/// steps use; Growth can't call the later steps itself (ADR 0002).
 using PhaseEstimate = double (*)(Layout& layout, std::uint32_t phase,
                                  std::span<const RuleFile> files,
                                  const SettlementSettings& settings, Executor* executor,
@@ -100,7 +100,7 @@ struct LaterPhaseChoice {
 ///    every kind lays out `plain_rows`, else kBlockOutline, and a Borough from `settings`) for the
 ///    land asked for; each side filled (FillLand), in order round the Centre, counter-clockwise
 ///    from the first side of PhaseOutline::mSides, the pieces numbered on across the sides, with
-///    kPlainLongPieces when every kind lays out `plain_rows`. Going round, the kinds in file order
+///    kPlainPieceLimits when every kind lays out `plain_rows`. Going round, the kinds in file order
 ///    each take one connected stretch of the land, and a side gets the kinds whose stretch covers
 ///    part of it, with their shares of that side. The land of all sides is shared out first
 ///    (SharedLand), so that the park, when a kind of `cut_in_two` has one (ParkWidthOf), is chosen

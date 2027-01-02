@@ -111,7 +111,7 @@ TEST(RandomLots, LoseALoopThatRoundingLeftOnABuildingThatTakesTheShapeOfItsLand)
     ASSERT_TRUE(PlaceDistrict(layout, 0, std::span(&file, 1), RandomSettings(kSeed, kLot), nullptr)
                     .has_value());
     EXPECT_TRUE(CheckLayout(layout).empty());
-    ASSERT_EQ(layout.mFootprints.size(), 5U);
+    ASSERT_EQ(layout.mFootprints.size(), 6U);
     EXPECT_EQ(layout.mFootprints[0].mOutline.size(), 5U);
 }
 

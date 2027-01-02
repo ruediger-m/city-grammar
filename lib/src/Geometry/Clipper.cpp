@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
+#include <new>
 #include <optional>
 #include <span>
 #include <utility>
@@ -207,14 +208,19 @@ std::optional<Rings> Offset(const Clipper2Lib::Paths64& paths, std::int64_t delt
 
 // Runs `call`, which reaches Clipper2, as CallClipper says.
 template <class Result, class Call>
-std::optional<Result> Guard(const Call& call) noexcept {
+std::optional<Result> Guard(const Call& call) {
     std::optional<Result> result;
     try {
         result = call();
+    } catch (const std::bad_alloc&) {
+        // Memory that runs out is no bug of ours: the callers that make the ground return
+        // ErrorCode::NotEnoughMemory for it, and the others end the program, as anywhere else.
+        // NOLINTNEXTLINE(custom-no-throw): passes on what Clipper2 or the standard library threw.
+        throw;
     } catch (...) {
-        // The library calls Clipper2's integer paths only, within the grid limit, so a throw is our
-        // bug. The assertion below reports it in Debug; in Release the caller treats it like
-        // degenerate geometry.
+        // The library calls Clipper2's integer paths only, within the grid limit, so any other
+        // throw is our bug. The assertion below reports it in Debug; in Release the caller treats
+        // it like degenerate geometry.
         result.reset();
     }
     CITY_GRAMMAR_ASSERT(result.has_value(),
@@ -234,12 +240,12 @@ bool Execute(BooleanOperation operation, std::span<const Ring> subjects,
 
 } // namespace
 
-std::optional<Rings> CallClipper(const std::function<std::optional<Rings>()>& call) noexcept {
+std::optional<Rings> CallClipper(const std::function<std::optional<Rings>()>& call) {
     return Guard<Rings>(call);
 }
 
 std::optional<Rings> Boolean(BooleanOperation operation, std::span<const Ring> subjects,
-                             std::span<const Ring> clips) noexcept {
+                             std::span<const Ring> clips) {
     return CallClipper([&]() -> std::optional<Rings> {
         Clipper2Lib::PolyTree64 tree;
         if (!Execute(operation, subjects, clips, tree)) {
@@ -251,7 +257,7 @@ std::optional<Rings> Boolean(BooleanOperation operation, std::span<const Ring> s
 
 std::optional<std::vector<Rings>> BooleanAreas(BooleanOperation operation,
                                                std::span<const Ring> subjects,
-                                               std::span<const Ring> clips) noexcept {
+                                               std::span<const Ring> clips) {
     return Guard<std::vector<Rings>>([&]() -> std::optional<std::vector<Rings>> {
         Clipper2Lib::PolyTree64 tree;
         if (!Execute(operation, subjects, clips, tree)) {
@@ -266,14 +272,14 @@ std::optional<std::vector<Rings>> BooleanAreas(BooleanOperation operation,
 }
 
 std::optional<Rings> OffsetRings(std::span<const Ring> rings, std::int64_t deltaGu,
-                                 OffsetJoin join) noexcept {
+                                 OffsetJoin join) {
     return CallClipper([&]() -> std::optional<Rings> {
         return Offset(ToPaths(rings), deltaGu, join, Clipper2Lib::EndType::Polygon);
     });
 }
 
 std::optional<Rings> WidenPaths(std::span<const Path> paths, std::int64_t halfWidthGu,
-                                OffsetJoin join, PathCap cap) noexcept {
+                                OffsetJoin join, PathCap cap) {
     CITY_GRAMMAR_ASSERT(halfWidthGu > 0, "WidenPaths takes a positive half width");
     return CallClipper([&]() -> std::optional<Rings> {
         return Offset(ToPaths(paths), halfWidthGu, join, ToEndType(cap));

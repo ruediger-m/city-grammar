@@ -410,6 +410,14 @@ struct KeysOrWords {
 /// `short_side_depth` gives the number 0 in every case.
 [[nodiscard]] bool ShortSidesGetNoLots(const DistrictKind& kind) noexcept;
 
+/// Whether the Blocks of `kind` stay whole as one Lot each: it has `whole_block` as the technique
+/// of its `lots`, a plain word.
+[[nodiscard]] bool CutsWholeBlocks(const DistrictKind& kind) noexcept;
+
+/// Whether the `lots` of `kind` cut the sides of its Blocks by draws, as the village edge does:
+/// `strips` with `semi_detached` (AddLots in Lots/Lots.hpp).
+[[nodiscard]] bool CutByDraws(const DistrictKind& kind) noexcept;
+
 /// The District Kind of `file` whose name is `name`, or null when `file` has none of that name.
 /// DistrictKindIndex gives its index.
 [[nodiscard]] const DistrictKind* DistrictKindNamed(const RuleFile& file,

@@ -19,6 +19,7 @@
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Export.hpp>
+#include <CityGrammar/Result.hpp>
 #include <CityGrammar/Settlement.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
 
@@ -46,6 +47,8 @@
 namespace {
 
 using CityGrammar::CompassSide;
+using CityGrammar::ErrorCode;
+using CityGrammar::Result;
 using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::FacadeMesh;
 using CityGrammar::Detail::GroundObjects;
@@ -114,7 +117,7 @@ Layout RailwayWithStreet(std::string_view rank, Path line, Path street) {
 // The ground of `layout` with its lines, after the check of every Layout, with nothing logged.
 GroundObjects MadeAndChecked(const Layout& layout) {
     RecordingLogSink sink;
-    GroundObjects objects = MakeGroundObjects(layout, nullptr, &sink);
+    GroundObjects objects = MakeGroundObjects(layout, nullptr, &sink).value();
     EXPECT_TRUE(sink.Records().empty()) << sink.Records().front().mMessage;
     Measured measured;
     EXPECT_EQ(LinesChecks::FaultOf(layout, LinesChecks::WithoutLinesOf(layout), objects, measured),
@@ -239,7 +242,7 @@ void CheckVillages(CompassSide side) {
                     LinesVillages::WithLines(*phase, seed, side, widthM, rank);
                 ASSERT_TRUE(layout.has_value());
                 RecordingLogSink sink;
-                const GroundObjects objects = MakeGroundObjects(*layout, &pool, &sink);
+                const GroundObjects objects = MakeGroundObjects(*layout, &pool, &sink).value();
                 EXPECT_TRUE(sink.Records().empty()) << sink.Records().front().mMessage;
                 // A line may run past the fields.
                 const auto inFields = [&own](const Rings& land) {
@@ -296,7 +299,7 @@ void CheckMadeWithRiver(const GroundLayouts::SettlementCase& settlement) {
                 SCOPED_TRACE(rank);
                 layout.mPhases.back().mRank = std::string(rank);
                 RecordingLogSink sink;
-                const GroundObjects objects = MakeGroundObjects(layout, &pool, &sink);
+                const GroundObjects objects = MakeGroundObjects(layout, &pool, &sink).value();
                 EXPECT_TRUE(sink.Records().empty()) << sink.Records().front().mMessage;
                 EXPECT_FALSE(objects.mRiver.mTriangles.empty());
                 EXPECT_TRUE(objects.mRailway.mTriangles.empty());
@@ -649,7 +652,7 @@ TEST(LinesObjects, SettlementsWithoutLinesKeepTheirGroundAndTheirFile) {
         const auto made = GroundLayouts::MakeOne(settlement, 1, nullptr);
         ASSERT_TRUE(made.has_value());
         const GroundObjects objects =
-            MakeGroundObjects(CityGrammar::Detail::LayoutOf(*made), nullptr, nullptr);
+            MakeGroundObjects(CityGrammar::Detail::LayoutOf(*made), nullptr, nullptr).value();
         EXPECT_TRUE(objects.mRiver.mTriangles.empty());
         EXPECT_TRUE(objects.mRailway.mTriangles.empty());
         const std::uint64_t ground = HashMesh(HashMesh(kStart, objects.mGround), objects.mWalls);
@@ -675,7 +678,7 @@ TEST(LinesObjects, GivesTheSameOnOneAndOnEightThreadsAndInAnyOrder) {
         ShuffledExecutor shuffled(7);
         for (CityGrammar::Executor* executor :
              std::array<CityGrammar::Executor*, 3>{&one, &eight, &shuffled}) {
-            const GroundObjects objects = MakeGroundObjects(*layout, executor, nullptr);
+            const GroundObjects objects = MakeGroundObjects(*layout, executor, nullptr).value();
             EXPECT_TRUE(Same(objects.mGround, alone.mGround));
             EXPECT_TRUE(Same(objects.mRiver, alone.mRiver));
             EXPECT_TRUE(Same(objects.mRailway, alone.mRailway));
@@ -695,10 +698,10 @@ TEST(LinesObjects, StopsSoonAfterTheFlagIsSet) {
         std::atomic<bool> stop = false;
         StoppingExecutor executor(stop, stopAt);
         RecordingLogSink sink;
-        const GroundObjects objects = MakeGroundObjects(*layout, &executor, &sink, &stop);
+        const Result<GroundObjects> objects = MakeGroundObjects(*layout, &executor, &sink, &stop);
         // It gives up after the batch it is in, and says nothing.
-        EXPECT_TRUE(objects.mGround.mTriangles.empty());
-        EXPECT_TRUE(objects.mRiver.mTriangles.empty());
+        ASSERT_FALSE(objects.has_value());
+        EXPECT_EQ(objects.error().mCode, ErrorCode::Stopped);
         EXPECT_TRUE(sink.Records().empty());
     }
 }

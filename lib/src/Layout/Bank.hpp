@@ -29,9 +29,10 @@ struct Bank {
 
 /// The Bank of `layout`'s river, cut off at `within`, with `streetLand` the land of its streets and
 /// `halfLandM` the half width of the river's land in metres (RiverValues of Growth). Empty without
-/// a river. Returns std::nullopt when Clipper2 fails, which on the grid is our bug. Preconditions:
-/// the rings are canonical, and the Districts grown lie within the grid limit.
+/// a river. Returns std::nullopt when Clipper2 fails, which on the grid is our bug, and throws
+/// std::bad_alloc when there isn't enough memory. Preconditions: the rings are canonical, and the
+/// Districts grown lie within the grid limit.
 [[nodiscard]] std::optional<Bank> BankOf(const Layout& layout, std::span<const Ring> streetLand,
-                                         double halfLandM, std::span<const Ring> within) noexcept;
+                                         double halfLandM, std::span<const Ring> within);
 
 } // namespace CityGrammar::Detail

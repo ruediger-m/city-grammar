@@ -115,8 +115,9 @@ PartPiece PieceOfPart(const LandSketch& sketch, const LandPart& part) {
     return made;
 }
 
-// Whether the land of `piece` without its streets is too small or too shallow for streets.
-bool IsTooSmall(const StreetPiece& piece) {
+// Whether the land of `piece` without its streets is too small, or shallower on average than
+// `leastDepthM`, for streets.
+bool IsTooSmall(const StreetPiece& piece, double leastDepthM) {
     const PieceSketch sketch(piece);
     const SketchRegion land = sketch.PieceLand();
     if (land.mPoints.size() < 3) {
@@ -128,7 +129,7 @@ bool IsTooSmall(const StreetPiece& piece) {
     }
     const Extent extent = ExtentAlong(land.mPoints, EdgeDirection(piece, LongestEdge(piece.mRing)));
     const double lengthM = extent.mLargestM - extent.mLeastM;
-    return !(lengthM > 0.0) || !(areaSquareM / lengthM >= kLeastPieceDepthM);
+    return !(lengthM > 0.0) || !(areaSquareM / lengthM >= leastDepthM);
 }
 
 // The area of the convex `points` whose distance along `along` is at most `atM`.
@@ -492,7 +493,7 @@ std::size_t PlainRowsEdge(const StreetPiece& piece, std::span<const bool> onBord
 }
 
 SharedLand::SharedLand(const NewLand& land, std::span<const LandKind> kinds, const LandKey& key,
-                       const LongPieces& longPieces)
+                       const PieceLimits& pieceLimits)
     : mSketch(land), mKinds(kinds.begin(), kinds.end()), mKey(key) {
     CITY_GRAMMAR_ASSERT(!kinds.empty(), "new land needs a District Kind");
     LandSketch& sketch = mSketch;
@@ -513,7 +514,7 @@ SharedLand::SharedLand(const NewLand& land, std::span<const LandKind> kinds, con
             std::vector<LandPart> halves;
             for (LandPart& part : parts.mConvex) {
                 const PartPiece piece = PieceOfPart(sketch, part);
-                if (IsTooSmall(piece.mPiece)) {
+                if (IsTooSmall(piece.mPiece, pieceLimits.mLeastDepthM)) {
                     filled.mGreen.push_back(piece.mPiece.mRing);
                     continue;
                 }
@@ -524,13 +525,13 @@ SharedLand::SharedLand(const NewLand& land, std::span<const LandKind> kinds, con
                 const Extent across = ExtentAlong(points, LeftOf(along));
                 const double lengthM = lengthwise.mLargestM - lengthwise.mLeastM;
                 const double widthM = across.mLargestM - across.mLeastM;
-                if (std::max(lengthM, widthM) > longPieces.mLongestM) {
+                if (std::max(lengthM, widthM) > pieceLimits.mLongestM) {
                     const Direction normal = lengthM >= widthM ? along : LeftOf(along);
                     const SketchLine line{.mThrough =
                                               Moved({}, normal, AtShare(points, normal, 0.5)),
                                           .mAlong = LeftOf(normal)};
                     std::optional<std::array<LandPart, 2>> cut =
-                        sketch.CutAcross(part, line, longPieces.mCutM);
+                        sketch.CutAcross(part, line, pieceLimits.mCutM);
                     if (cut.has_value()) {
                         halves.push_back(std::move((*cut)[0]));
                         halves.push_back(std::move((*cut)[1]));
@@ -635,8 +636,9 @@ SharedLand::SharedLand(const NewLand& land, std::span<const LandKind> kinds, con
                     .mAlong = LeftOf(normal)};
                 LandSketch tried = sketch;
                 std::optional<std::array<LandPart, 2>> cut = tried.CutAcross(part, line, shareCutM);
-                const auto tooSmall = [&tried](const LandPart& half) {
-                    return tried.IsConvex(half) && IsTooSmall(PieceOfPart(tried, half).mPiece);
+                const auto tooSmall = [&tried, &pieceLimits](const LandPart& half) {
+                    return tried.IsConvex(half) &&
+                           IsTooSmall(PieceOfPart(tried, half).mPiece, pieceLimits.mLeastDepthM);
                 };
                 if (!cut.has_value()) {
                     continue;
@@ -733,8 +735,8 @@ FilledLand SharedLand::Fill(const std::optional<PieceFill>& laidOutPiece) {
 }
 
 FilledLand FillLand(const NewLand& land, std::span<const LandKind> kinds, const LandKey& key,
-                    const LongPieces& longPieces) {
-    SharedLand shared(land, kinds, key, longPieces);
+                    const PieceLimits& pieceLimits) {
+    SharedLand shared(land, kinds, key, pieceLimits);
     return shared.Fill(std::nullopt);
 }
 

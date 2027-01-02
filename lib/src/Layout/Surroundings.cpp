@@ -37,18 +37,6 @@ double ToDouble(const SquaredDistance& distance) noexcept {
            (ToDouble(division.mRemainder) / ToDouble(distance.mDenominator));
 }
 
-// The Districts of `layout`, joined.
-std::optional<Rings> DistrictLand(const Layout& layout) {
-    Rings land;
-    for (const District& district : layout.mDistricts) {
-        land.insert(land.end(), district.mOutline.begin(), district.mOutline.end());
-    }
-    if (land.empty()) {
-        return Rings{};
-    }
-    return Boolean(BooleanOperation::Union, land, {});
-}
-
 // The land within distances of the Districts, grown step by step from them, so that the land
 // within a distance is the same whichever distances were asked for before.
 class Growing final {
@@ -93,6 +81,17 @@ void AddPoints(std::span<const Ring> rings, std::vector<GridPoint>& points) {
 }
 
 } // namespace
+
+std::optional<Rings> DistrictLand(const Layout& layout) {
+    Rings land;
+    for (const District& district : layout.mDistricts) {
+        land.insert(land.end(), district.mOutline.begin(), district.mOutline.end());
+    }
+    if (land.empty()) {
+        return Rings{};
+    }
+    return Boolean(BooleanOperation::Union, land, {});
+}
 
 double StrengthAt(double distanceM) noexcept {
     return std::clamp(kFullStrength - (distanceM / kFadeM), 0.0, 1.0);

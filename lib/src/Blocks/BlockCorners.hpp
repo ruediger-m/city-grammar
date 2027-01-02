@@ -10,7 +10,8 @@
 // The corners of the Blocks of a later Phase, as in the Gründerzeit: a sharply pointed Block ends
 // in a small square with trees, and its other corners are cut off. What a corner loses becomes
 // Corner land, which belongs to the land of the streets, so that the houses beside it face it. It
-// runs after the Blocks step and before the Lots are cut. Every random value comes from
+// runs after the Blocks step and before the Lots are cut, but not for a District whose Blocks stay
+// whole as one Lot each (MakeSettlement, #394). Every random value comes from
 // Hash(seed, StreamId::BlockCorners, Block, tree, CornerTreeRoll) (ADR 0001).
 
 namespace CityGrammar::Detail {

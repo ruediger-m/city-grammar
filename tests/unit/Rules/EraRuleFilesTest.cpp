@@ -481,11 +481,11 @@ TEST(EraRuleFiles, ReadsAConditionWithBracketsAndARepeatInContemporary) {
     const DistrictKind& inner = file->mDistrictKinds.at(1);
     const RuleDefinition* edge = FindRule(inner.mPlacementRules, "Edge");
     ASSERT_NE(edge, nullptr);
-    ASSERT_EQ(edge->mCases.size(), 4U);
+    ASSERT_EQ(edge->mCases.size(), 5U);
 
     // pattern is two_angles and (side.number is first_corner or side.number is first_corner + 2)
-    ASSERT_TRUE(edge->mCases[2].mWhen.has_value());
-    const auto& when = edge->mCases[2].mWhen->mValue;
+    ASSERT_TRUE(edge->mCases[3].mWhen.has_value());
+    const auto& when = edge->mCases[3].mWhen->mValue;
     ASSERT_EQ(when.mKind, ConditionKind::And);
     ASSERT_EQ(when.mParts.size(), 2U);
     EXPECT_EQ(when.mParts[0].mWord, "two_angles");
@@ -506,18 +506,18 @@ TEST(EraRuleFiles, ReadsAConditionWithBracketsAndARepeatInContemporary) {
     EXPECT_EQ(plusTwo.mTerms[0].mName.mText, "first_corner");
     EXPECT_EQ(plusTwo.mTerms[1].mNumber, 2.0);
 
-    // across { repeat length + 11: ShortPiece }, when the street is a park.
+    // across { repeat 0.75 * (length + 11): ShortPiece }, when the street is a park.
     ASSERT_TRUE(edge->mCases[0].mWhen.has_value());
     EXPECT_EQ(edge->mCases[0].mWhen->mValue.mKind, ConditionKind::Fact);
     EXPECT_EQ(edge->mCases[0].mWhen->mValue.mName.mText, "street.park");
     const Rule& repeat = edge->mCases[0].mDo.mValue;
     ASSERT_EQ(repeat.mParts.size(), 1U);
     EXPECT_EQ(repeat.mParts[0].mKind, SizeKind::Repeat);
-    EXPECT_EQ(repeat.mParts[0].mSizes.at(0).mKind, CalculationKind::Sum);
+    EXPECT_EQ(repeat.mParts[0].mSizes.at(0).mKind, CalculationKind::Product);
     EXPECT_EQ(repeat.mParts[0].mShape.mKind, NameKind::Rule);
     EXPECT_EQ(repeat.mParts[0].mShape.mIndex, 4U);
 
-    // around { 3: Green | 16: Edge | rest: Court }
+    // around { 3: Green | 15.6: Edge | rest: Court }
     const RuleDefinition* lot = FindRule(file->mDistrictKinds.at(0).mPlacementRules, "Lot");
     ASSERT_NE(lot, nullptr);
     const Rule& around = lot->mCases.at(2).mDo.mValue;

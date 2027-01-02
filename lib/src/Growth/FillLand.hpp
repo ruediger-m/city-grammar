@@ -44,6 +44,11 @@ inline constexpr double kThinPlainPieceM = 104.0;
 inline constexpr double kLeastPieceSquareM = 1500.0;
 inline constexpr double kLeastPieceDepthM = 27.0;
 
+/// How deep on average the land of a piece has to be for streets in a Phase whose District Kinds
+/// all lay out `plain_rows`, in metres: a row of houses on one side, as Lots cut that deep get
+/// them, rather than green. Fixed, as kPlainBlockDepthM is.
+inline constexpr double kLeastPlainPieceDepthM = 16.0;
+
 /// How much wider than the widest `side_street` or `street` of the District Kinds a street is that
 /// cuts a piece between two of them, in metres.
 inline constexpr double kShareCutWiderM = 5.0;
@@ -75,15 +80,18 @@ struct LandKey {
     std::size_t mFirstPiece = 0;
 };
 
-/// How long a piece may be before a street cuts it across, and how wide that street is, in metres.
-struct LongPieces {
+/// How long a piece may be before a street cuts it across, how wide that street is, and how deep
+/// its land has to be on average for streets, in metres.
+struct PieceLimits {
     double mLongestM = kLongestPieceM;
     double mCutM = kLongPieceCutM;
+    double mLeastDepthM = kLeastPieceDepthM;
 };
 
-/// The LongPieces of a Phase whose District Kinds all lay out `plain_rows`.
-inline constexpr LongPieces kPlainLongPieces = {.mLongestM = kLongestPlainPieceM,
-                                                .mCutM = kLongPlainPieceCutM};
+/// The PieceLimits of a Phase whose District Kinds all lay out `plain_rows`.
+inline constexpr PieceLimits kPlainPieceLimits = {.mLongestM = kLongestPlainPieceM,
+                                                  .mCutM = kLongPlainPieceCutM,
+                                                  .mLeastDepthM = kLeastPlainPieceDepthM};
 
 /// A convex piece of the land that a District Kind fills with streets.
 struct FilledPiece {
@@ -139,11 +147,11 @@ struct FilledLand {
 ///   where it ends, the least sharp, by its sine up to 90 degrees; going on from an older street
 ///   counts kGoesOnCounts more. A slight corner (LandSketch::Corners) gets no street. At an edge
 ///   without a street, a cut runs on out of the land.
-/// - Pieces: a piece longer than LongPieces::mLongestM in the direction of its longest edge or at a
-///   right angle to it is cut across, by a street LongPieces::mCutM wide, where it halves its area.
-///   A piece whose land without its streets is under kLeastPieceSquareM, or less than
-///   kLeastPieceDepthM deep on average along its longest edge, stays green, and so does a part
-///   that no cut makes convex.
+/// - Pieces: a piece longer than PieceLimits::mLongestM in the direction of its longest edge or
+///   at a right angle to it is cut across, by a street PieceLimits::mCutM wide, where it halves
+///   its area. A piece whose land without its streets is under kLeastPieceSquareM, or less than
+///   PieceLimits::mLeastDepthM deep on average along its longest edge, stays green, and so does a
+///   part that no cut makes convex.
 /// - Shares: the pieces are handed out round the Centre, in one stretch for each kind in the order
 ///   of `kinds`, until it has its share of the area of the pieces. The walk starts in the middle of
 ///   the widest gap between the directions of the pieces from the Centre, and the seed picks which
@@ -166,7 +174,7 @@ struct FilledLand {
 /// Preconditions: as for LandSketch, `kinds` has at least one entry and its shares add up to 1,
 /// and every value of a technique is above 0.
 [[nodiscard]] FilledLand FillLand(const NewLand& land, std::span<const LandKind> kinds,
-                                  const LandKey& key, const LongPieces& longPieces = {});
+                                  const LandKey& key, const PieceLimits& pieceLimits = {});
 
 /// The streets that a caller laid out for one piece of a SharedLand, which SharedLand::Fill takes
 /// in place of those of the piece's technique, such as those of the park and its piece
@@ -185,7 +193,7 @@ public:
     /// The steps of FillLand up to its pieces and their shares: inward corners, pieces and shares.
     /// `land` has to outlive it. Preconditions: those of FillLand.
     SharedLand(const NewLand& land, std::span<const LandKind> kinds, const LandKey& key,
-               const LongPieces& longPieces = {});
+               const PieceLimits& pieceLimits = {});
 
     /// How many pieces the kinds got.
     [[nodiscard]] std::size_t PieceCount() const noexcept { return mShared.size(); }

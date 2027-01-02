@@ -935,7 +935,7 @@ TEST(FillLand, CutsAPieceOfPlainRowsLongerThan330MetresAcrossByAStreet10MetresWi
                                          {.mEastM = 0.0, .mNorthM = 200.0}}};
     const NewLand land = LandOf(ring, 4.5);
     const std::array<LandKind, 1> kinds = {kVillageEdge};
-    const FilledLand filled = FillLand(land, kinds, kKey, CityGrammar::Detail::kPlainLongPieces);
+    const FilledLand filled = FillLand(land, kinds, kKey, CityGrammar::Detail::kPlainPieceLimits);
     ASSERT_EQ(filled.mLandCuts, 1U);
     EXPECT_EQ(filled.mPieces.size(), 2U);
     const Street& cut = filled.mStreets.front();
@@ -950,9 +950,40 @@ TEST(FillLand, CutsAPieceOfPlainRowsLongerThan330MetresAcrossByAStreet10MetresWi
                                             {.mEastM = 330.0, .mNorthM = 0.0},
                                             {.mEastM = 330.0, .mNorthM = 200.0},
                                             {.mEastM = 0.0, .mNorthM = 200.0}}};
-    EXPECT_EQ(FillLand(LandOf(shorter, 4.5), kinds, kKey, CityGrammar::Detail::kPlainLongPieces)
+    EXPECT_EQ(FillLand(LandOf(shorter, 4.5), kinds, kKey, CityGrammar::Detail::kPlainPieceLimits)
                   .mLandCuts,
               0U);
+}
+
+// A strip 300 m long between streets 9 m wide. 20 m deep without its streets, it is too shallow
+// for the streets of other District Kinds and stays green, but a Phase of `plain_rows` makes it a
+// piece, a row of houses on one side (#360). Less deep than kLeastPlainPieceDepthM, it stays green
+// there too.
+TEST(FillLand, MakesAPieceOfPlainRowsOfAStripTooShallowForOtherStreets) {
+    const std::array<LandKind, 1> kinds = {kVillageEdge};
+    const auto strip = [](double depthM) {
+        const std::array<PointM, 4> ring = {{{.mEastM = 0.0, .mNorthM = 0.0},
+                                             {.mEastM = 300.0, .mNorthM = 0.0},
+                                             {.mEastM = 300.0, .mNorthM = depthM + 9.0},
+                                             {.mEastM = 0.0, .mNorthM = depthM + 9.0}}};
+        return LandOf(ring, 4.5);
+    };
+    const NewLand twenty = strip(20.0);
+    const FilledLand plain = FillLand(twenty, kinds, kKey, CityGrammar::Detail::kPlainPieceLimits);
+    EXPECT_EQ(plain.mPieces.size(), 1U);
+    EXPECT_TRUE(plain.mGreen.empty());
+    EXPECT_TRUE(NewLands::MeetOnlyAtSharedPoints(twenty, plain));
+    const FilledLand other = FillLand(twenty, kinds, kKey);
+    EXPECT_TRUE(other.mPieces.empty());
+    EXPECT_EQ(other.mGreen.size(), 1U);
+    const double leastM = CityGrammar::Detail::kLeastPlainPieceDepthM;
+    EXPECT_EQ(FillLand(strip(leastM + 0.1), kinds, kKey, CityGrammar::Detail::kPlainPieceLimits)
+                  .mPieces.size(),
+              1U);
+    const FilledLand shallow =
+        FillLand(strip(leastM - 0.1), kinds, kKey, CityGrammar::Detail::kPlainPieceLimits);
+    EXPECT_TRUE(shallow.mPieces.empty());
+    EXPECT_EQ(shallow.mGreen.size(), 1U);
 }
 
 TEST(FillLand, LaysAFieldRowOfPlainRowsAlongTheOuterEdgeOfTheSettlement) {
@@ -967,7 +998,7 @@ TEST(FillLand, LaysAFieldRowOfPlainRowsAlongTheOuterEdgeOfTheSettlement) {
     // How far the topmost row street lies from the top, in metres.
     const auto topRowM = [&](const NewLand& land) {
         const FilledLand filled =
-            FillLand(land, kinds, kKey, CityGrammar::Detail::kPlainLongPieces);
+            FillLand(land, kinds, kKey, CityGrammar::Detail::kPlainPieceLimits);
         EXPECT_TRUE(NewLands::MeetOnlyAtSharedPoints(land, filled));
         double topM = 0.0;
         for (const Street& street : filled.mStreets) {

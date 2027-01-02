@@ -1,12 +1,14 @@
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
 #include "Layout/LayoutHash.hpp"
+#include "Layout/LayoutMeasures.hpp"
 #include "Placement/Amenities.hpp"
 #include "Rules/RuleFile.hpp"
 #include "Settlement/SettlementAccess.hpp"
 #include "fakes/FakeExecutors.hpp"
 #include "fakes/RecordingLogSink.hpp"
 #include "unit/Placement/PlacementChecks.hpp"
+#include "unit/Settlement/SettlementList.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Result.hpp>
@@ -16,7 +18,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -31,8 +35,11 @@
 // Later Phases of the village edge, made by MakeSettlement (#351): a village of 150 with two
 // Phases of village_edge of 120 and 100, example 2 of #93, and a grown town of 130 with one of
 // 250, each for 40 seeds, in parts that ctest runs side by side. CheckLayout and
-// CheckOlderPhasesKept find nothing after any Phase, and every Amenity that a Phase is due has its
-// place, or the log says why not (#352).
+// CheckOlderPhasesKept find nothing after any Phase, every Amenity that a Phase is due has its
+// place, or the log says why not (#352), and each Phase of the village edge misses the Main
+// Buildings asked for by at most kMostMiss (#360). Over all 80 Settlements, the middle District
+// of the village edge has kLeastPerHectare to kMostPerHectare Main Buildings on a hectare, and at
+// least kLeastBuiltShare of its Lots, but those of Amenities, have a Main Building (#360).
 
 using CityGrammar::PhaseSettings;
 using CityGrammar::Result;
@@ -47,6 +54,19 @@ namespace {
 
 // How many seeds each test makes.
 constexpr std::uint64_t kSeedsOfEachPart = 10;
+
+// How far a Phase of the village edge may miss the Main Buildings asked for, as a share of them:
+// under kManyAsked, and from it on.
+constexpr double kMostMissOfFew = 0.30;
+constexpr double kMostMiss = 0.25;
+constexpr std::uint32_t kManyAsked = 100;
+
+// How many Main Buildings the middle District of the village edge has on a hectare of its area.
+constexpr double kLeastPerHectare = 14.0;
+constexpr double kMostPerHectare = 18.0;
+
+// The share of the Lots of the village edge, but those of Amenities, that have a Main Building.
+constexpr double kLeastBuiltShare = 0.99;
 
 std::vector<std::string_view> BuiltInTexts() {
     std::vector<std::string_view> texts;
@@ -153,6 +173,17 @@ void CheckVillageEdgeAmenities(const Layout& layout, const std::vector<RuleFile>
     }
 }
 
+// Adds a failure when `phase` misses the Main Buildings asked for by more than kMostMissOfFew, or
+// from kManyAsked on kMostMiss, and prints its miss.
+void ExpectMissWithin(const CityGrammar::Detail::Phase& phase) {
+    const double asked = static_cast<double>(phase.mMainBuildingsAsked);
+    const double miss = (static_cast<double>(phase.mMainBuildingsMade) / asked) - 1.0;
+    std::printf("asked %u, made %u: %+.1f %%\n", phase.mMainBuildingsAsked,
+                phase.mMainBuildingsMade, miss * 100.0);
+    EXPECT_LE(std::abs(miss), phase.mMainBuildingsAsked < kManyAsked ? kMostMissOfFew : kMostMiss)
+        << phase.mMainBuildingsMade << " of " << phase.mMainBuildingsAsked;
+}
+
 // Makes `example` with its first Phase, then with each Phase more, for the seeds of part `part`,
 // kSeedsOfEachPart of them, and adds a failure for each mistake that CheckLayout finds, and that
 // CheckOlderPhasesKept finds against the Settlement without the last Phase, and checks the
@@ -190,6 +221,7 @@ void CheckPart(const Example& example, std::uint64_t part) {
             ASSERT_EQ(layout.mPhases.size(), phases);
             if (phases > 1) {
                 CheckVillageEdgeAmenities(layout, files, settings, sink, counts);
+                ExpectMissWithin(layout.mPhases.back());
             }
             checked += phases > 1 ? 1U : 0U;
             before = layout;
@@ -204,6 +236,54 @@ void CheckPart(const Example& example, std::uint64_t part) {
         // Each is due, and most find a place, so the checks above ran on them.
         EXPECT_GT(counts.mDue[line], 0U) << line;
         EXPECT_LE(counts.mLeftOut[line] * 4, counts.mDue[line]) << line;
+    }
+}
+
+// What the Districts of the village edge of some Settlements hold: the Main Buildings on a hectare
+// of each with a Block of Lots, and how many Lots without an Amenity there are and have a Main
+// Building.
+struct VillageEdgeMeasures {
+    std::vector<double> mPerHectareOfEach = {};
+    std::size_t mLeftOut = 0;
+    std::size_t mLots = 0;
+    std::size_t mBuiltLots = 0;
+};
+
+// Adds the Districts of the village edge of `layout` to `measures`. A District without a Block of
+// Lots, such as a sliver between the Districts of its Phase, has nothing to measure, and would only
+// pull the middle down: it counts in VillageEdgeMeasures::mLeftOut.
+void MeasureVillageEdge(const Layout& layout, VillageEdgeMeasures& measures) {
+    const std::optional<CityGrammar::Detail::LayoutMeasures> all =
+        CityGrammar::Detail::MeasureLayout(layout);
+    ASSERT_TRUE(all.has_value());
+    ASSERT_EQ(all->mDistricts.size(), layout.mDistricts.size());
+    const auto isVillageEdge = [&](std::uint32_t district) {
+        return layout.mDistricts[district].mDistrictKind == "village_edge";
+    };
+    for (std::uint32_t d = 0; d < layout.mDistricts.size(); ++d) {
+        const CityGrammar::Detail::Measures& district = all->mDistricts[d];
+        if (!isVillageEdge(d)) {
+            continue;
+        }
+        if (!district.mMainBuildingsPerBlock.has_value()) {
+            ++measures.mLeftOut;
+            continue;
+        }
+        measures.mPerHectareOfEach.push_back(static_cast<double>(district.mMainBuildings) /
+                                             (district.mAreaSquareM / 10'000.0));
+    }
+    std::vector<bool> built(layout.mLots.size(), false);
+    for (const CityGrammar::Detail::Footprint& footprint : layout.mFootprints) {
+        if (footprint.mPart == CityGrammar::Detail::BuildingPart::MainBuilding) {
+            built[footprint.mLot] = true;
+        }
+    }
+    for (std::size_t lot = 0; lot < layout.mLots.size(); ++lot) {
+        const CityGrammar::Detail::Lot& each = layout.mLots[lot];
+        if (!each.mAmenity.has_value() && isVillageEdge(layout.mBlocks[each.mBlock].mDistrict)) {
+            ++measures.mLots;
+            measures.mBuiltLots += built[lot] ? 1U : 0U;
+        }
     }
 }
 
@@ -249,7 +329,7 @@ TEST(VillageEdgePhases, AreTheSameWithOneThreadOrSeveralAndOnEverySystem) {
     CityGrammar::ThreadPool several(8);
     CityGrammar::Testing::ShuffledExecutor shuffled;
     // Pinned: Debug and Release, on Linux and Windows, give these.
-    const std::array<std::uint64_t, 2> pinned = {0xCCF228FD1B10A614ULL, 0x050811CB54F8078DULL};
+    const std::array<std::uint64_t, 2> pinned = {0x57C30DF8FAAA11E3ULL, 0x6D42E80683CA17CAULL};
     for (std::size_t e = 0; e < Examples().size(); ++e) {
         const Example& example = Examples()[e];
         SCOPED_TRACE(example.mName);
@@ -269,4 +349,50 @@ TEST(VillageEdgePhases, AreTheSameWithOneThreadOrSeveralAndOnEverySystem) {
                     static_cast<unsigned long long>(hash));
         EXPECT_EQ(hash, pinned[e]);
     }
+}
+
+// Over all 80 Settlements, each with all its Phases, the middle District of the village edge has
+// kLeastPerHectare to kMostPerHectare Main Buildings on a hectare, and at least kLeastBuiltShare of
+// its Lots, but those of Amenities, have a Main Building. One task makes one Settlement, on its
+// thread alone. Under the sanitizers, the parts above check each Phase, and this is left out.
+TEST(VillageEdgePhases, HaveTheirDensityAndAHouseOnNearlyEveryLot) {
+    if (SettlementList::kSanitizers) {
+        GTEST_SKIP() << "Under the sanitizers only the parts run";
+    }
+    const std::vector<std::string_view> texts = BuiltInTexts();
+    std::vector<SettlementSettings> all;
+    for (const Example& example : Examples()) {
+        for (std::uint64_t seed = 1; seed <= 4 * kSeedsOfEachPart; ++seed) {
+            all.push_back(SettingsOf(example, seed, example.mLater.size() + 1));
+        }
+    }
+    std::vector<std::optional<Layout>> layouts(all.size());
+    CityGrammar::ThreadPool pool(SettlementList::kManyThreads);
+    pool.Run(all.size(), [&](std::size_t i) {
+        const Result<Settlement> settlement =
+            CityGrammar::MakeSettlement(all[i], texts, nullptr, nullptr);
+        if (settlement.has_value()) {
+            layouts[i] = CityGrammar::Detail::LayoutOf(settlement.value());
+        }
+    });
+    VillageEdgeMeasures measures;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        SCOPED_TRACE(i);
+        ASSERT_TRUE(layouts[i].has_value());
+        ASSERT_NO_FATAL_FAILURE(MeasureVillageEdge(*layouts[i], measures));
+    }
+    // One District for each of the 120 Phases of the village edge, at least.
+    ASSERT_GE(measures.mPerHectareOfEach.size(), 120U);
+    std::vector<double> sorted = measures.mPerHectareOfEach;
+    std::ranges::sort(sorted);
+    const double middle = sorted[(sorted.size() - 1) / 2];
+    const double builtShare =
+        static_cast<double>(measures.mBuiltLots) / static_cast<double>(measures.mLots);
+    std::printf("%zu Districts, %zu without a Block of Lots left out: middle %.2f Main Buildings "
+                "per hectare; %zu of %zu Lots with a Main Building, %.2f %%\n",
+                sorted.size(), measures.mLeftOut, middle, measures.mBuiltLots, measures.mLots,
+                builtShare * 100.0);
+    EXPECT_GE(middle, kLeastPerHectare);
+    EXPECT_LE(middle, kMostPerHectare);
+    EXPECT_GE(builtShare, kLeastBuiltShare);
 }

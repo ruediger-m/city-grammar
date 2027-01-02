@@ -27,15 +27,17 @@ inline constexpr double kThinPieceShrinkM = 1.0;
 /// with mitred joins and flat ends. Flat ends alone would leave a notch at a corner, and longer
 /// ends would make a wide street stick out behind a narrow one.
 ///
-/// Returns std::nullopt when Clipper2 fails, which on the grid is our bug (Geometry/Clipper.hpp).
-/// Preconditions: every centre line has at least two points, no two of them the same in a row,
-/// every half width is above 0, and every point lies within the grid limit with the widening.
+/// Returns std::nullopt when Clipper2 fails, which on the grid is our bug (Geometry/Clipper.hpp),
+/// and throws std::bad_alloc when there isn't enough memory. Preconditions: every centre line has
+/// at least two points, no two of them the same in a row, every half width is above 0, and every
+/// point lies within the grid limit with the widening.
 [[nodiscard]] std::optional<Rings> StreetLand(std::span<const Street> streets);
 
 /// The land of the streets of a finished Layout: that of `layout`'s streets (StreetLand) and its
 /// Corner land (Layout::mCornerLand) together, as canonical rings as StreetLand gives them. Without
 /// Corner land it is StreetLand alone, to the last point. Growth, which lays out streets, uses
-/// StreetLand instead. Returns std::nullopt when Clipper2 fails, which on the grid is our bug.
+/// StreetLand instead. Returns std::nullopt when Clipper2 fails, which on the grid is our bug, and
+/// throws std::bad_alloc when there isn't enough memory.
 /// Preconditions: as for StreetLand, and the rings of the Corner land are canonical.
 [[nodiscard]] std::optional<Rings> StreetLandOf(const Layout& layout);
 
@@ -44,8 +46,7 @@ inline constexpr double kThinPieceShrinkM = 1.0;
 
 /// The land of the streets of `layout` (StreetLandOf), Corner land included, grown by
 /// kStreetReachGu, against which a Lot's edges are found at a street; std::nullopt when Clipper2
-/// fails, which on the grid is our bug, or finds no memory. The two can't be told apart here.
-/// MakeBuildingObjects takes either for too little memory and returns that error.
+/// fails, which on the grid is our bug. Throws std::bad_alloc when there isn't enough memory.
 [[nodiscard]] std::optional<Rings> StreetReach(const Layout& layout);
 
 /// Whether the middle of the edge from `from` to `to` lies on the land `reach`, an area of outer

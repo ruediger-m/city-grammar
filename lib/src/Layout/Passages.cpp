@@ -19,8 +19,8 @@ namespace CityGrammar::Detail {
 namespace {
 
 // The centre line of the railway of `layout`, widened to `widthGu`: empty without a railway, and
-// std::nullopt when Clipper2 fails.
-std::optional<Rings> RailwayOfWidth(const Layout& layout, std::int64_t widthGu) noexcept {
+// std::nullopt when Clipper2 fails. Throws std::bad_alloc when there isn't enough memory.
+std::optional<Rings> RailwayOfWidth(const Layout& layout, std::int64_t widthGu) {
     if (!layout.mRailway.has_value()) {
         return Rings{};
     }
@@ -39,7 +39,7 @@ LinesLook LookOfLines(const Layout& layout) noexcept {
             .mRailwayWidthGu = MetresToGu(city ? kEmbankmentWidthM : kRailwayOnGroundWidthM)};
 }
 
-std::optional<Rings> VisibleRailway(const Layout& layout) noexcept {
+std::optional<Rings> VisibleRailway(const Layout& layout) {
     return RailwayOfWidth(layout, LookOfLines(layout).mRailwayWidthGu);
 }
 

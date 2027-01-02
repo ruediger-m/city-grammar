@@ -290,20 +290,6 @@ TEST(SettlementList, TheChecksPassAGoodSettlementAndCheckSixSeesAMovedCentre) {
                      .empty());
 }
 
-// A run of the program beside the tests fails when a Settlement fails one of the eight checks, not
-// when its Main Buildings only stray too far.
-TEST(SettlementList, TheTallyFailsForTheEightChecksButNotForAStray) {
-    SettlementList::Tally tally;
-    tally.Count(Checked{}, false);
-    tally.Count(Checked{}, true);
-    EXPECT_TRUE(tally.Passed());
-    tally.Count(Checked{.mFailures = {"check 1: a mistake"}}, false);
-    EXPECT_FALSE(tally.Passed());
-    EXPECT_EQ(tally.mMade, 3U);
-    EXPECT_EQ(tally.mFailed, 1U);
-    EXPECT_EQ(tally.mStrayed, 1U);
-}
-
 // The nightly program prints each Phase that strays beyond its limit, not only the first, and
 // none that keeps within it.
 TEST(SettlementList, StraysTooFarNamesEachPhaseBeyondItsLimit) {
@@ -654,9 +640,10 @@ TEST(SettlementStatistics, MakeAboutAsManyMainBuildingsAsAsked) {
     table << std::format("{} Phases under 500, {} of 500 or more, {} Settlements of 500 or more\n",
                          under500, from500, settlementsFrom500);
     ExpectWithin(kShareOverLimit,
-                 static_cast<double>(overLimitUnder500) / static_cast<double>(under500), 0.0, 0.01,
+                 static_cast<double>(overLimitUnder500) / static_cast<double>(under500), 0.0,
+                 SettlementList::kMostPhasesUnder500OverLimit, table);
+    ExpectWithin(kFurthestStray, furthestUnder500, 0.0, SettlementList::kFurthestStrayUnder500,
                  table);
-    ExpectWithin(kFurthestStray, furthestUnder500, 0.0, 0.40, table);
     ExpectWithin(kShareOverLimitFrom500,
                  static_cast<double>(overLimitFrom500) / static_cast<double>(from500), 0.0, 0.0,
                  table);
@@ -670,7 +657,9 @@ TEST(SettlementStatistics, MakeAboutAsManyMainBuildingsAsAsked) {
     for (const auto& [group, mainBuildings] : groups) {
         const std::vector<double>& strays = ofExample[group];
         EXPECT_EQ(strays.size(), SettlementList::kSeedsOfEachExample);
-        ExpectWithin(MiddleStrayName(group, mainBuildings), Middle(strays), -0.05, 0.05, table);
+        ExpectWithin(MiddleStrayName(group, mainBuildings), Middle(strays),
+                     -SettlementList::kMiddleStrayWithin, SettlementList::kMiddleStrayWithin,
+                     table);
     }
     std::cout << table.str();
 }

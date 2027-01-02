@@ -277,7 +277,8 @@ const std::vector<std::string_view> kAll = {"ground", "walls", "river", "railway
 // or nothing.
 std::string DifferenceFromObjects(const Settlement& settlement, const GroundOfSettlement& made) {
     const Layout& layout = SettlementAccess::LayoutOf(settlement);
-    const GroundObjects objects = CityGrammar::Detail::MakeGroundObjects(layout, &Pool(), nullptr);
+    const GroundObjects objects =
+        CityGrammar::Detail::MakeGroundObjects(layout, &Pool(), nullptr).value();
     const Point zero{.mEast = GuToMetres(layout.mCentre.mEast),
                      .mNorth = GuToMetres(layout.mCentre.mNorth)};
     const std::array<const FacadeMesh*, 4> meshes = {&objects.mGround, &objects.mWalls,
@@ -368,6 +369,7 @@ TEST(MakeGround, GivesTheGroupsThatTheSettlementLacksNoParts) {
     const GroundOfSettlement made = GroundOf(PondVillage(), &Pool());
     EXPECT_TRUE(made.mRiver.mParts.empty());
     EXPECT_TRUE(made.mRailway.mParts.empty());
+    EXPECT_TRUE(made.mSurroundings.mParts.empty());
 
     const Settlement nothing = WithLayout(PondVillage(), Layout{});
     const GroundOfSettlement none = GroundOf(nothing, nullptr);
