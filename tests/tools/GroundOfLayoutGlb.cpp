@@ -7,9 +7,12 @@
 // village of 150 of LinesVillages with its river and its railway, its last Phase of the Rank
 // village or big city; `railway_over_river` or `embankment_over_river`, the empty District of
 // LinesLayouts where a railway crosses a river; `corner_land` or `corner_land_beside_river`, the
-// pointed Block of CornerLandLayouts with its small square and cut-off corners; or another District
-// Kind of WholeDistricts, such as `tenements` or `apartments`, as bent net 1 of BentNet, cut into
-// Lots and placed.
+// pointed Block of CornerLandLayouts with its small square and cut-off corners; `station_on_ground`
+// or `station_on_embankment`, the large square of StationLayouts beside the bent railway, with a
+// street across the railway under the platforms, and `no_station_on_ground` or
+// `no_station_on_embankment`, the same before the station came; or another District Kind of
+// WholeDistricts, such as `tenements` or `apartments`, as bent net 1 of BentNet, cut into Lots and
+// placed.
 //
 //     out/build/linux/tests/city-grammar-ground-of-layout-glb ground.glb grown_town
 //
@@ -19,8 +22,10 @@
 // the height of a person's eyes, the bridge of a street over the river nearest the Centre,
 // <beginning>-bridge.png, the Passage of the railway nearest it, <beginning>-passage.png, and the
 // first bridge of the railway over the river, <beginning>-railway-bridge.png, as far as there are
-// any. With `stats`, it says how many triangles the ground, the walls, the river and the railway
-// have, and how long they take on 1 and on 8 threads, without the buildings.
+// any. With a station's place, it also draws the station from above, <beginning>-station-above.png,
+// and from the street across the railway, <beginning>-station-street.png. With `stats`, it says how
+// many triangles the ground, the walls, the river and the railway have, and how long they take on 1
+// and on 8 threads, without the buildings.
 //
 //     out/build/linux/tests/city-grammar-ground-of-layout-glb ground.glb village pictures /tmp/v
 
@@ -43,6 +48,7 @@
 #include "unit/Objects/GroundLayouts.hpp"
 #include "unit/Objects/LinesLayouts.hpp"
 #include "unit/Objects/WholeDistricts.hpp"
+#include "unit/Placement/StationLayouts.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Plan.hpp>
@@ -92,9 +98,55 @@ constexpr double kCrossedWaterM = 40.0;
 constexpr double kMarginM = 30.0;
 constexpr double kMarginWithLinesM = 170.0;
 
-// The Layout made by hand called `name`, with a river and a railway or with Corner land, or none
-// when none is.
+// The case of StationLayouts of the Layout called `name`, and whether it has its station, or none
+// when it is none of them.
+std::optional<std::pair<StationLayouts::Case, bool>> StationCaseCalled(std::string_view name) {
+    const bool station = name.starts_with("station_");
+    if (!station && !name.starts_with("no_station_")) {
+        return std::nullopt;
+    }
+    const bool embankment = name.ends_with("_on_embankment");
+    if (!embankment && !name.ends_with("_on_ground")) {
+        return std::nullopt;
+    }
+    return std::pair{StationLayouts::Case{.mSquare = CityGrammar::Detail::StationSquare::Large,
+                                          .mBent = true,
+                                          .mEmbankment = embankment},
+                     station};
+}
+
+// The Layout of StationLayouts called `name`, or none when it is none of them.
+std::optional<Layout> StationLayoutCalled(std::string_view name) {
+    const std::optional<std::pair<StationLayouts::Case, bool>> found = StationCaseCalled(name);
+    if (!found.has_value()) {
+        return std::nullopt;
+    }
+    std::optional<StationLayouts::Made> made = found->second
+                                                   ? StationLayouts::WithStation(found->first)
+                                                   : StationLayouts::WithoutStation(found->first);
+    if (!made.has_value()) {
+        throw std::runtime_error("the Layout with the station can't be made");
+    }
+    StationLayouts::AddCrossingStreet(made->mLayout);
+    return std::move(made->mLayout);
+}
+
+// The middle of the station's place of the Layout called `name`, or none when it has none.
+std::optional<GridPoint> StationMiddleCalled(std::string_view name) {
+    const std::optional<std::pair<StationLayouts::Case, bool>> found = StationCaseCalled(name);
+    if (!found.has_value()) {
+        return std::nullopt;
+    }
+    const std::optional<StationLayouts::Made> made = StationLayouts::WithoutStation(found->first);
+    return made.has_value() ? std::optional(made->mPlace.mMiddle) : std::nullopt;
+}
+
+// The Layout made by hand called `name`, with a river and a railway, with Corner land or with a
+// station, or none when none is.
 std::optional<Layout> LayoutMadeByHandCalled(std::string_view name) {
+    if (std::optional<Layout> station = StationLayoutCalled(name)) {
+        return station;
+    }
     if (name == "village_with_lines") {
         return LinesVillages::VillageWithLines(LinesLayouts::kVillage);
     }
@@ -343,6 +395,53 @@ std::vector<LinesPicture> LinesPicturesOf(const Layout& layout, const GridPoint&
     return pictures;
 }
 
+// A picture of what `camera`, without perspective, sees of the square `sideM` wide round `middle`,
+// on the ground, in metres from the zero point.
+CityGrammar::PlanImage PictureAround(const std::vector<FacadeTools::Seen>& seen,
+                                     const Camera& camera, const Space& middle, double sideM) {
+    double left = std::numeric_limits<double>::infinity();
+    double right = -left;
+    double bottom = left;
+    double top = -left;
+    for (const double east : {-sideM / 2.0, sideM / 2.0}) {
+        for (const double south : {-sideM / 2.0, sideM / 2.0}) {
+            const Space relative =
+                SpaceVectors::Minus({middle[0] + east, middle[1], middle[2] + south}, camera.mEye);
+            const double across = SpaceVectors::DotOf(relative, camera.mRight);
+            const double up = SpaceVectors::DotOf(relative, camera.mUp);
+            left = std::min(left, across);
+            right = std::max(right, across);
+            bottom = std::min(bottom, up);
+            top = std::max(top, up);
+        }
+    }
+    return FacadeTools::DrawSeen(seen, left, bottom, right - left, top - bottom,
+                                 LayoutTools::kPicturePx);
+}
+
+// Draws the station round `middle`, the middle of its place, from above and from the street across
+// the railway of StationLayouts, into files that begin with `beginning`.
+void DrawStation(const GroundObjects& objects, const std::vector<BuildingObject>& buildings,
+                 const GridPoint& middle, const std::string& beginning) {
+    // The picture from above shows the square, the building and the platforms.
+    constexpr double kAroundM = 220.0;
+    const Space place = LayoutTools::SpaceOf(middle, objects.mZero, 0.0);
+    const Space railway{place[0], 0.0, place[2] - 20.0};
+    const Camera above = LayoutTools::FromAbove(railway, 200.0, 180.0);
+    FacadeTools::WritePng(
+        PictureAround(SeenFrom(above, objects, buildings), above, railway, kAroundM),
+        beginning + "-station-above.png");
+    // From the street across the railway, 70 m south of it, towards the station's building and the
+    // platforms behind it.
+    const Space crossing = LayoutTools::SpaceOf(
+        StationLayouts::At(StationLayouts::kCrossingEastM, 200.0), objects.mZero, 0.0);
+    const Camera street =
+        FacadeTools::LookingAt({crossing[0] + 3.0, LayoutTools::kEyesM, crossing[2] + 70.0},
+                               {place[0] + 10.0, 4.0, place[2] - 10.0}, true);
+    FacadeTools::WritePng(LayoutTools::StreetPicture(SeenFrom(street, objects, buildings)),
+                          beginning + "-station-street.png");
+}
+
 // How long MakeGroundObjects takes for `layout` on 1 and on 8 threads, in milliseconds, the
 // shortest of 20 tries.
 std::array<double, 2> MillisecondsOf(const Layout& layout) {
@@ -429,6 +528,9 @@ int Run(const std::vector<std::string>& arguments) {
                 FacadeTools::WritePng(
                     LayoutTools::StreetPicture(SeenFrom(picture.mCamera, objects, buildings)),
                     path);
+            }
+            if (const std::optional<GridPoint> station = StationMiddleCalled(name)) {
+                DrawStation(objects, buildings, *station, beginning);
             }
         } else if (arguments[next] == "stats") {
             Stats(layout, objects);

@@ -349,6 +349,9 @@ struct RailwayParts {
     Triangles mPiers;
     /// In `dark_frame`.
     Triangles mRails;
+    /// The platforms of a station: `concrete` between the bed or the top and 0.8 m above it, with
+    /// a corner at the top of the platforms.
+    Triangles mPlatforms;
     Triangles mOthers;
 };
 
@@ -372,6 +375,13 @@ inline RailwayParts RailwayPartsOf(const Triangles& triangles, bool embankment) 
         return keys;
     };
     const std::array<double, 1> bottom = {topM - 1.0};
+    const std::array<double, 2> platform = {topM, topM + 0.8};
+    const auto isPlatform = [&](const Triangle& triangle) {
+        return triangle.mColour == "concrete" && LiesAt(triangle, platform) &&
+               std::ranges::any_of(triangle.mCorners, [topM](const Corner& corner) {
+                   return SameHeight(corner.mUp, topM + 0.8);
+               });
+    };
     for (const Triangle& triangle : triangles) {
         if (triangle.mColour == "concrete" && LiesAt(triangle, bottom) &&
             triangle.mNormal.mUp < 0) {
@@ -386,6 +396,8 @@ inline RailwayParts RailwayPartsOf(const Triangles& triangles, bool embankment) 
         const bool isUnderside = LiesAt(triangle, bottom) && triangle.mNormal.mUp < 0;
         if (triangle.mColour == "dark_frame") {
             parts.mRails.push_back(triangle);
+        } else if (isPlatform(triangle)) {
+            parts.mPlatforms.push_back(triangle);
         } else if (concrete && LiesAt(triangle, pier) && !isUnderside) {
             parts.mPiers.push_back(triangle);
         } else if ((overUnderside && (concrete || triangle.mColour == "gravel")) ||
@@ -543,7 +555,9 @@ inline std::string FaultOf(const Layout& layout, const WithoutLines& own,
           std::tuple{"pier in the river", &riverParts.mPiers, std::optional<double>{}},
           std::tuple{"bridge of the railway", &railwayParts.mBridges, std::optional<double>{}},
           std::tuple{"pier of the railway", &railwayParts.mPiers, std::optional<double>{}},
-          std::tuple{"embankment", &railwayParts.mEmbankment, std::optional<double>{0.0}}}) {
+          std::tuple{"embankment", &railwayParts.mEmbankment, std::optional<double>{0.0}},
+          std::tuple{"platform", &railwayParts.mPlatforms,
+                     std::optional<double>{embankment ? 5.5 : 0.0}}}) {
         if (const std::string fault = BodyFault(*triangles, openAtM); !fault.empty()) {
             return std::format("{}: {}", name, fault);
         }

@@ -7,6 +7,7 @@
 #include "Rules/Colours.hpp"
 #include "Settlement/SettlementAccess.hpp"
 #include "fakes/FakeExecutors.hpp"
+#include "unit/Export/BuildingsChecks.hpp"
 #include "unit/Settlement/HostSettlements.hpp"
 
 #include <CityGrammar/Buildings.hpp>
@@ -65,6 +66,8 @@ using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::SettlementAccess;
 using CityGrammar::Detail::SettlementOrigin;
+using CityGrammar::Testing::DifferenceOf;
+using CityGrammar::Testing::SameBytes;
 using CityGrammar::Testing::ShuffledExecutor;
 using CityGrammar::Testing::StoppingExecutor;
 using Clock = std::chrono::steady_clock;
@@ -111,41 +114,6 @@ BuildingsOfSettlement BuildingsOf(const Settlement& settlement, GlbDetail detail
         return {};
     }
     return std::move(made).value();
-}
-
-// Whether the bytes of two lists are the same.
-template <class Element>
-bool SameBytes(const std::vector<Element>& one, const std::vector<Element>& other) {
-    return one.size() == other.size() &&
-           (one.empty() ||
-            std::memcmp(one.data(), other.data(), one.size() * sizeof(Element)) == 0);
-}
-
-// What differs between the parts of two results, or nothing.
-std::string DifferenceOf(const BuildingsOfSettlement& one, const BuildingsOfSettlement& other) {
-    if (one.mDetail != other.mDetail || one.mColours != other.mColours) {
-        return "the detail or the colours differ";
-    }
-    if (one.mDistricts.size() != other.mDistricts.size()) {
-        return "the number of Districts differs";
-    }
-    for (std::size_t d = 0; d < one.mDistricts.size(); ++d) {
-        const DistrictBuildings& a = one.mDistricts[d];
-        const DistrictBuildings& b = other.mDistricts[d];
-        if (a.mHash != b.mHash || a.mParts.size() != b.mParts.size()) {
-            return std::format("District {} has another hash or number of parts", d);
-        }
-        for (std::size_t p = 0; p < a.mParts.size(); ++p) {
-            const PartOfBuildings& x = a.mParts[p];
-            const PartOfBuildings& y = b.mParts[p];
-            if (x.mZero != y.mZero || !SameBytes(x.mPoints, y.mPoints) ||
-                x.mTriangles != y.mTriangles || x.mColours != y.mColours ||
-                x.mBuildings != y.mBuildings) {
-                return std::format("part {} of District {} differs", p, d);
-            }
-        }
-    }
-    return "";
 }
 
 // The Districts of `made` that changed.
@@ -638,11 +606,12 @@ TEST(MakeBuildings, StopsWhenTheHostHearsOfTheStep) {
 
 TEST(MakeBuildings, StopsSoonWhenATaskSetsTheFlagAndLeavesTheLastResultUsable) {
     const Settlement& settlement = *HostSettlements::GrownTown();
-    const BuildingsOfSettlement last = BuildingsOf(settlement, GlbDetail::Full, &Pool());
-    const BuildingsOfSettlement copy = BuildingsOf(settlement, GlbDetail::Full, &Pool());
+    // In another level of detail, so that every building is made again.
+    const BuildingsOfSettlement last = BuildingsOf(settlement, GlbDetail::Simpler, &Pool());
+    const BuildingsOfSettlement copy = BuildingsOf(settlement, GlbDetail::Simpler, &Pool());
     std::atomic<bool> never = false;
     StoppingExecutor counting(never, static_cast<std::size_t>(-1));
-    ASSERT_TRUE(MakeBuildings(settlement, GlbDetail::Full, &counting, nullptr).has_value());
+    ASSERT_TRUE(MakeBuildings(settlement, GlbDetail::Full, &counting, nullptr, &last).has_value());
     const std::size_t tasks = counting.Tasks();
     ASSERT_GT(tasks, 100U);
     std::size_t checked = 0;
@@ -676,7 +645,7 @@ TEST(MakeBuildings, StopsSoonWhenATaskSetsTheFlagAndLeavesTheLastResultUsable) {
 
     // The last result is as it was, and still tells what changed.
     EXPECT_EQ(DifferenceOf(last, copy), "");
-    const BuildingsOfSettlement again = BuildingsOf(settlement, GlbDetail::Full, &Pool(), &last);
+    const BuildingsOfSettlement again = BuildingsOf(settlement, GlbDetail::Simpler, &Pool(), &last);
     EXPECT_EQ(ChangedOf(again), std::vector<std::size_t>{});
 }
 

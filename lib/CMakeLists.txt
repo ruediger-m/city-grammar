@@ -195,6 +195,8 @@ target_sources(
         src/Objects/LineBeside.hpp
         src/Objects/LinesObjects.cpp
         src/Objects/LinesObjects.hpp
+        src/Objects/MadeFrom.cpp
+        src/Objects/MadeFrom.hpp
         src/Objects/MeshParts.cpp
         src/Objects/MeshParts.hpp
         src/Objects/PartsOfBuildings.cpp
@@ -203,6 +205,8 @@ target_sources(
         src/Objects/PartsOfGround.hpp
         src/Objects/Platforms.cpp
         src/Objects/Platforms.hpp
+        src/Objects/SheetFaces.cpp
+        src/Objects/SheetFaces.hpp
         src/Objects/SurroundingsObjects.cpp
         src/Objects/SurroundingsObjects.hpp
         src/Placement/Amenities.cpp
@@ -267,6 +271,8 @@ target_sources(
         src/Roofs/StraightSkeleton.hpp
         src/Rules/BuildingLook.cpp
         src/Rules/BuildingLook.hpp
+        src/Rules/BuildingRulesHash.cpp
+        src/Rules/BuildingRulesHash.hpp
         src/Rules/BuildingValues.cpp
         src/Rules/BuildingValues.hpp
         src/Rules/CaseValues.hpp

@@ -10,6 +10,7 @@
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
 #include "Objects/BuildingObjects.hpp"
+#include "Objects/MadeFrom.hpp"
 #include "Objects/PartsOfBuildings.hpp"
 #include "Settlement/SettlementAccess.hpp"
 
@@ -75,7 +76,8 @@ PartOfBuildings PublicPart(Detail::PartOfBuildings&& part) {
     return made;
 }
 
-// Makes the 3D buildings of a Settlement in their parts, one sub-step after the other.
+// Makes the 3D buildings of a Settlement in their parts, one sub-step after the other, and takes
+// over those of the Districts that didn't change since the last result.
 class BuildingsMaker {
 public:
     BuildingsMaker(Executor* executor, LogSink* logSink, ProgressRef progress,
@@ -98,30 +100,61 @@ public:
         const bool timed = Detail::Wants(mLogSink, LogLevel::Debug);
         const Detail::Stopwatch whole(timed || Detail::Wants(mLogSink, LogLevel::Info));
         const Detail::Layout& layout = Detail::SettlementAccess::LayoutOf(settlement);
+        const Detail::SettlementOrigin& origin = Detail::SettlementAccess::OriginOf(settlement);
+        Detail::BuildingObjectsSettings settings{.mFiles = origin.mRuleFiles,
+                                                 .mSeed = origin.mSettings.mSeed,
+                                                 .mRegion = origin.mSettings.mRegion,
+                                                 .mDetail = *level};
 
         Detail::Stopwatch stopwatch(timed);
-        Result<std::vector<Detail::PartOfBuildings>> parts = MakeParts(settlement, *level);
+        Result<std::vector<std::optional<std::uint64_t>>> madeFrom =
+            Detail::MadeFromHashes(layout, settings, mExecutor, mStop);
         if (IsStopped(mStop)) {
             return Unexpected(StoppedError());
         }
-        if (!parts.has_value()) {
-            return Unexpected(std::move(parts).error());
+        if (!madeFrom.has_value()) {
+            return Unexpected(std::move(madeFrom).error());
         }
+        const double hashedMs = stopwatch.ElapsedMs();
+        const std::vector<bool> make = ToMake(*madeFrom, detail, last);
+        const auto madeCount = static_cast<std::size_t>(std::ranges::count(make, true));
 
         stopwatch = Detail::Stopwatch(timed);
         BuildingsOfSettlement made{
             .mDetail = detail, .mDistricts = {}, .mColours = Detail::MeshColours()};
         made.mDistricts.resize(layout.mDistricts.size());
-        for (Detail::PartOfBuildings& part : *parts) {
-            CITY_GRAMMAR_ASSERT(part.mDistrict < made.mDistricts.size(), "its District exists");
-            made.mDistricts[part.mDistrict].mParts.push_back(PublicPart(std::move(part)));
+        if (madeCount > 0) {
+            settings.mDistricts = &make;
+            Result<std::vector<Detail::PartOfBuildings>> parts = MakeParts(layout, settings);
+            if (IsStopped(mStop)) {
+                return Unexpected(StoppedError());
+            }
+            if (!parts.has_value()) {
+                return Unexpected(std::move(parts).error());
+            }
+            stopwatch = Detail::Stopwatch(timed);
+            for (Detail::PartOfBuildings& part : *parts) {
+                CITY_GRAMMAR_ASSERT(part.mDistrict < made.mDistricts.size() && make[part.mDistrict],
+                                    "its District exists and is made");
+                made.mDistricts[part.mDistrict].mParts.push_back(PublicPart(std::move(part)));
+            }
         }
-        parts->clear();
-        parts->shrink_to_fit();
+        for (std::size_t d = 0; d < made.mDistricts.size(); ++d) {
+            DistrictBuildings& district = made.mDistricts[d];
+            // A District without a hash is refused by MakeBuildingObjects, so it has none here.
+            district.mMadeFrom = (*madeFrom)[d].value_or(0);
+            if (!make[d]) {
+                // The host keeps both results, so the Parts are copied.
+                const DistrictBuildings& kept = last->mDistricts[d];
+                district.mParts = kept.mParts;
+                district.mHash = kept.mHash;
+                district.mChanged = false;
+            }
+        }
         const double movedMs = stopwatch.ElapsedMs();
 
         stopwatch = Detail::Stopwatch(timed);
-        Compare(made, last);
+        Compare(made, make, last);
         if (IsStopped(mStop)) {
             return Unexpected(StoppedError());
         }
@@ -135,37 +168,49 @@ public:
         }
         Detail::Log(
             mLogSink, LogLevel::Debug, LogSource::Settlement,
-            "Making the buildings took {:.1f} ms, joining them {:.1f} ms, handing the parts "
+            "Hashing what the buildings are made from took {:.1f} ms, making the buildings "
+            "{:.1f} ms, joining them {:.1f} ms, handing the parts over and taking the others "
             "over {:.1f} ms and comparing them {:.1f} ms.",
-            mMadeMs, mJoinedMs, movedMs, comparedMs);
+            hashedMs, mMadeMs, mJoinedMs, movedMs, comparedMs);
         mProgress({.mStep = Step::Buildings, .mShare = 1.0});
         // The host may stop the work while it hears that the step has ended.
         if (IsStopped(mStop)) {
             return Unexpected(StoppedError());
         }
-        Detail::Log(mLogSink, LogLevel::Info, LogSource::Settlement,
-                    "Made the 3D buildings of {} Districts in {} parts, {} Districts changed, in "
-                    "{:.0f} ms.",
-                    made.mDistricts.size(), partCount, changed, whole.ElapsedMs());
+        Detail::Log(
+            mLogSink, LogLevel::Info, LogSource::Settlement,
+            "Made the 3D buildings of {} Districts in {} parts, took over {} Districts from "
+            "the last result, {} Districts changed, in {:.0f} ms.",
+            made.mDistricts.size(), partCount, made.mDistricts.size() - madeCount, changed,
+            whole.ElapsedMs());
         return made;
     }
 
 private:
-    // The buildings of `settlement` in `level`, joined into parts. The objects are gone once the
-    // parts are made, so that they never take the memory beside the parts for long.
-    Result<std::vector<Detail::PartOfBuildings>> MakeParts(const Settlement& settlement,
-                                                           Detail::LevelOfDetail level) {
+    // Whether each District with a hash in `madeFrom` is made: all but those whose hash is that of
+    // the District with the same number in `last`, when `last` was made in `detail`.
+    static std::vector<bool> ToMake(const std::vector<std::optional<std::uint64_t>>& madeFrom,
+                                    GlbDetail detail, const BuildingsOfSettlement* last) {
+        std::vector<bool> make(madeFrom.size(), true);
+        if (last == nullptr || last->mDetail != detail) {
+            return make;
+        }
+        for (std::size_t d = 0; d < madeFrom.size() && d < last->mDistricts.size(); ++d) {
+            const std::optional<std::uint64_t>& hash = madeFrom[d];
+            make[d] = !hash.has_value() || *hash != last->mDistricts[d].mMadeFrom;
+        }
+        return make;
+    }
+
+    // The buildings of the Districts that `settings` asks for, of `layout`, joined into parts. The
+    // objects are gone once the parts are made, so that they never take the memory beside the
+    // parts for long.
+    Result<std::vector<Detail::PartOfBuildings>>
+    MakeParts(const Detail::Layout& layout, const Detail::BuildingObjectsSettings& settings) {
         const bool timed = Detail::Wants(mLogSink, LogLevel::Debug);
-        const Detail::Layout& layout = Detail::SettlementAccess::LayoutOf(settlement);
-        const Detail::SettlementOrigin& origin = Detail::SettlementAccess::OriginOf(settlement);
         const Detail::Stopwatch made(timed);
         Result<std::vector<Detail::BuildingObject>> objects =
-            Detail::MakeBuildingObjects(layout,
-                                        {.mFiles = origin.mRuleFiles,
-                                         .mSeed = origin.mSettings.mSeed,
-                                         .mRegion = origin.mSettings.mRegion,
-                                         .mDetail = level},
-                                        mExecutor, mLogSink, mStop);
+            Detail::MakeBuildingObjects(layout, settings, mExecutor, mLogSink, mStop);
         mMadeMs = made.ElapsedMs();
         if (!objects.has_value()) {
             return Unexpected(std::move(objects).error());
@@ -180,13 +225,17 @@ private:
         return parts;
     }
 
-    // Sets the hash of each District of `made`, one task for each part, and whether it changed
-    // since `last`. Leaves the rest when the host stops the work.
-    void Compare(BuildingsOfSettlement& made, const BuildingsOfSettlement* last) {
+    // Sets the hash of each District of `made` that `make` says was made, one task for each of its
+    // parts, and whether it changed since `last`. Those taken over have theirs. Leaves the rest
+    // when the host stops the work.
+    void Compare(BuildingsOfSettlement& made, const std::vector<bool>& make,
+                 const BuildingsOfSettlement* last) {
         std::vector<const PartOfBuildings*> parts;
-        for (const DistrictBuildings& district : made.mDistricts) {
-            for (const PartOfBuildings& part : district.mParts) {
-                parts.push_back(&part);
+        for (std::size_t d = 0; d < made.mDistricts.size(); ++d) {
+            if (make[d]) {
+                for (const PartOfBuildings& part : made.mDistricts[d].mParts) {
+                    parts.push_back(&part);
+                }
             }
         }
         std::vector<std::uint64_t> hashes(parts.size(), 0);
@@ -201,6 +250,9 @@ private:
         const bool sameDetail = last != nullptr && last->mDetail == made.mDetail;
         std::size_t next = 0;
         for (std::size_t d = 0; d < made.mDistricts.size(); ++d) {
+            if (!make[d]) {
+                continue;
+            }
             DistrictBuildings& district = made.mDistricts[d];
             WordHash hash;
             hash.Add(static_cast<std::uint64_t>(made.mDetail));

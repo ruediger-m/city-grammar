@@ -51,15 +51,19 @@ using SpaceVectors::Minus;
 using SpaceVectors::Space;
 using SpaceVectors::SpaceOf;
 
-/// MakeBuildingObjects of `layout` with `files`, in `detail`.
+/// MakeBuildingObjects of `layout` with `files`, in `detail`, of the Districts that `districts`
+/// flags, or of all when it is null.
 inline CityGrammar::Result<std::vector<BuildingObject>>
 Objects(const Layout& layout, std::span<const RuleFile> files, LevelOfDetail detail,
         CityGrammar::Executor* executor = nullptr, CityGrammar::LogSink* sink = nullptr,
-        std::uint64_t seed = WholeDistricts::kSeed) {
-    return CityGrammar::Detail::MakeBuildingObjects(
-        layout,
-        {.mFiles = files, .mSeed = seed, .mRegion = CityGrammar::Region::North, .mDetail = detail},
-        executor, sink);
+        std::uint64_t seed = WholeDistricts::kSeed, const std::vector<bool>* districts = nullptr) {
+    return CityGrammar::Detail::MakeBuildingObjects(layout,
+                                                    {.mFiles = files,
+                                                     .mSeed = seed,
+                                                     .mRegion = CityGrammar::Region::North,
+                                                     .mDetail = detail,
+                                                     .mDistricts = districts},
+                                                    executor, sink);
 }
 
 /// The highest point of the parts of `mesh` of the colour `name`, in metres up, or none.
