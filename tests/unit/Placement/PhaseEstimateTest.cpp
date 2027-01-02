@@ -198,8 +198,9 @@ TEST(PhaseEstimate, TakesNoLotsForAKindergartenThatABlockOfAnotherDistrictKindHa
     EXPECT_NEAR(Estimate(alone), houses - 1.0 - 2.0 - 2.0, 1e-6);
 
     // With apartments in the Phase, the kindergarten takes their Block at the street whole, and no
-    // Lots: it counts as the one Main Building it is. Their other Block lies at no street, so it
-    // counts nothing, but makes the Block at the street less than a quarter of their land.
+    // Lots: it counts as the one Main Building it is. Their other Block, of 4 ha, counts by its
+    // area, as `apartments` has 14.4 per hectare (#394), and makes the Block at the street less
+    // than a quarter of their land.
     Layout mixed = villageEdge();
     for (const CityGrammar::Detail::Ring& outline :
          {RectangleM(0.0, 0.0, 75.0, 87.5), RectangleM(0.0, 300.0, 200.0, 500.0)}) {
@@ -208,6 +209,7 @@ TEST(PhaseEstimate, TakesNoLotsForAKindergartenThatABlockOfAnotherDistrictKindHa
                                     .mDistrictKind = "apartments",
                                     .mPhase = 1});
     }
-    EXPECT_NEAR(Estimate(mixed), houses + 1.0 - 1.0 - 2.0, 1e-6);
+    constexpr double kApartmentsPerHectare = 14.4;
+    EXPECT_NEAR(Estimate(mixed), houses + 1.0 - 1.0 - 2.0 + (4.0 * kApartmentsPerHectare), 1e-6);
     EXPECT_EQ(std::ranges::count(mixed.mBlocks, AmenityKind::Kindergarten, &Block::mAmenity), 1);
 }

@@ -50,6 +50,22 @@ namespace {
 
 // The smallest a building may be either way, in metres.
 constexpr double kLeastBuildingSideM = 2.0;
+// How thick the outline of a building on a Lot of a whole Block may be at least, as twice its area
+// over its length round it, in metres: a quarter of kLeastBuildingSideM, which a rectangle of half
+// of it either way still has, while a sliver that the land of a piece leaves where its frame is
+// large has less (#394).
+constexpr double kLeastOutlineThicknessM = kLeastBuildingSideM / 4.0;
+
+// Whether `outline` is thinner than kLeastOutlineThicknessM.
+bool IsThin(const Ring& outline) {
+    double aroundM = 0.0;
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        aroundM += DistanceM(outline[i], outline[(i + 1) % outline.size()]);
+    }
+    const double squareM = std::abs(SignedSquareMetres(std::span<const Ring>(&outline, 1)));
+    return 2.0 * squareM < kLeastOutlineThicknessM * aroundM;
+}
+
 // The fewest and the most corners of a building's outline.
 constexpr std::size_t kLeastCorners = 3;
 constexpr std::size_t kMostCorners = 12;
@@ -1141,7 +1157,9 @@ private:
         const bool largeEnough = Fits(kLeastBuildingSideM, piece.mRightM - piece.mLeftM) &&
                                  Fits(kLeastBuildingSideM, piece.mBackM - piece.mFrontM);
         std::optional<Ring> outline = largeEnough ? OutlineOf(piece) : std::nullopt;
-        if (outline.has_value() && Overlaps(*outline)) {
+        // On a Lot of a whole Block, the land of a piece at a sharp corner of the Block can be a
+        // sliver, though its frame is large (#394).
+        if (outline.has_value() && (Overlaps(*outline) || (mWholeBlock && IsThin(*outline)))) {
             outline.reset();
         }
         // On a corner Lot, a piece's land isn't a rectangle of the frame, so a rectangle on it
@@ -1696,13 +1714,14 @@ private:
     // Which buildings keep their place in a Block that stays whole, in the order of mBuildings. In
     // the order they were placed, a building nearer than kLeastGapM to an earlier kept one that it
     // doesn't touch is left out, unless a third kept building touches both, as at the corner of a
-    // row. Two buildings touch when the gap between them is at most kRoundingGu, or along a slanted
-    // wall less than 1 grid unit more. Then a building in the middle, in a framed land of the
-    // `rest` of an `around`, is left out when it is nearer than kMiddleGapM to any other kept
-    // building, of those in the middle the earlier ones. A church counts as one building, whose
-    // nave stands for all its parts: they are always kept here and go with it (Finish). A Bay
-    // belongs to the building it touches, so it is always kept here, and no building is left out
-    // because of it. Every distance is compared exactly (RingsNearer).
+    // row; that runs again until it leaves out no more, since the third may be left out itself
+    // later in the order. Two buildings touch when the gap between them is at most kRoundingGu, or
+    // along a slanted wall less than 1 grid unit more. Then a building in the middle, in a framed
+    // land of the `rest` of an `around`, is left out when it is nearer than kMiddleGapM to any
+    // other kept building, of those in the middle the earlier ones. A church counts as one
+    // building, whose nave stands for all its parts: they are always kept here and go with it
+    // (Finish). A Bay belongs to the building it touches, so it is always kept here, and no
+    // building is left out because of it. Every distance is compared exactly (RingsNearer).
     [[nodiscard]] std::vector<bool> KeptBySpacing() const {
         const std::int64_t leastGapGu = MetresToGu(kLeastGapM);
         const std::int64_t middleGapGu = MetresToGu(kMiddleGapM);
@@ -1731,20 +1750,27 @@ private:
         const auto touch = [&nearer](std::size_t a, std::size_t b) {
             return nearer(a, b, kRoundingGu + 1);
         };
-        for (std::size_t i = 0; i < mBuildings.size(); ++i) {
-            for (std::size_t earlier = 0; earlier < i && !inMiddle(i) && kept[i]; ++earlier) {
-                if (!kept[earlier] || inMiddle(earlier) || touch(i, earlier) ||
-                    !nearer(i, earlier, leastGapGu)) {
-                    continue;
+        // The building at a corner that excuses two others may be left out itself, later in the
+        // order, so the pass runs again until it leaves out no more (#394).
+        bool leftOut = true;
+        while (leftOut) {
+            leftOut = false;
+            for (std::size_t i = 0; i < mBuildings.size(); ++i) {
+                for (std::size_t earlier = 0; earlier < i && !inMiddle(i) && kept[i]; ++earlier) {
+                    if (!kept[earlier] || inMiddle(earlier) || touch(i, earlier) ||
+                        !nearer(i, earlier, leastGapGu)) {
+                        continue;
+                    }
+                    // Two buildings of one row, on either side of the building at a corner, are
+                    // near each other, but no gap lies between them.
+                    bool oneRow = false;
+                    for (std::size_t third = 0; third < mBuildings.size() && !oneRow; ++third) {
+                        oneRow = third != i && third != earlier && kept[third] && touch(third, i) &&
+                                 touch(third, earlier);
+                    }
+                    kept[i] = oneRow;
+                    leftOut = leftOut || !oneRow;
                 }
-                // Two buildings of one row, on either side of the building at a corner, are near
-                // each other, but no gap lies between them.
-                bool oneRow = false;
-                for (std::size_t third = 0; third < mBuildings.size() && !oneRow; ++third) {
-                    oneRow = third != i && third != earlier && kept[third] && touch(third, i) &&
-                             touch(third, earlier);
-                }
-                kept[i] = oneRow;
             }
         }
         for (std::size_t i = 0; i < mBuildings.size(); ++i) {

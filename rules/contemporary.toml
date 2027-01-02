@@ -15,7 +15,9 @@ belongs = [
   { when = "rank is middle_sized_town", share = 70 },
   { when = "rank is big_city", share = 50 },
 ]
-main_buildings_per_100_m = 2.8
+# How many Main Buildings a hectare of Blocks holds. The buildings stand round each Block and in its
+# middle, so its area tells their number better than its street front does.
+main_buildings_per_hectare = 14.4
 lots = { technique = "whole_block" }
 
 [apartments.streets]
@@ -56,18 +58,31 @@ Lot = [
   { when = "lot.amenity is school", do = "School" },
   { when = "lot.amenity is kindergarten", do = "Kindergarten" },
   { when = "block.park or pattern is freestanding", do = "around { 4: Green | 15: LooseEdge | rest: Court }" },
-  { when = "pattern is rows", do = "across { 4: Green | repeat 32: Strip | 4: Green }" },
-  { do = "around { 3: Green | 16: Edge | rest: Court }" },
+  { when = "pattern is rows", do = "across { 4: Green | repeat 32: Strip | 13: Row | 4: Green }" },
+  { do = "around { 3: Green | 15.6: Edge | rest: Court }" },
+  # A Block too narrow for a ring of buildings round it gets one row, along its street.
+  { when = "block.park or pattern is freestanding", do = "back { 4: Green | 15: LooseEdge | rest: Green }" },
+  { do = "back { 3: Green | 15.6: Edge | rest: Green }" },
 ]
-Edge  = "across { repeat length + gap: Piece }"
+# A side takes as many buildings as fit when each takes 0.7 of its length and gap. Stretched to fill
+# the side, they come out 0.7 to 1.4 times as long. A side too short for one takes one building that
+# fills it, when it is at least 16 m long.
+Edge = [
+  { do = "across { repeat 0.7 * (length + gap): Piece }" },
+  { do = "across { at least 16: House }" },
+]
 Piece = [
   { when = "gap > 0", do = "across { rest: House | gap: Green }" },
   { do = "House" },
 ]
-House      = "back { offset: Green | 14: Front | rest: Green }"
-LooseEdge  = "across { repeat length + 12: LoosePiece }"
+House      = "back { offset: Green | rest: Front }"
+LooseEdge = [
+  { do = "across { repeat 0.65 * (length + 12): LoosePiece }" },
+  { do = "across { at least 28: LoosePiece }" },
+]
 LoosePiece = "across { rest: Front | 12: Green }"
-Strip      = "across { rest: Green | 13: Row | rest: Green }"
+# The rows reach from one side of the Block to the other, at least 19 m apart.
+Strip      = "across { 13: Row | rest: Green }"
 Row        = "back { 4: Green | repeat 21: Front | 4: Green }"
 Court = [
   { do = "around { 15: Green | rest: Middle }" },
@@ -141,7 +156,9 @@ belongs = [
   { when = "rank is middle_sized_town", share = 30 },
   { when = "rank is big_city", share = 50 },
 ]
-main_buildings_per_100_m = 3.6
+# How many Main Buildings a hectare of Blocks holds. The buildings stand round each Block, so its
+# area tells their number better than its street front does.
+main_buildings_per_hectare = 22.6
 lots = { technique = "whole_block" }
 
 [inner_city.streets]
@@ -186,12 +203,19 @@ Lot = [
   { do = "around { 14: Edge | rest: Green }" },
 ]
 Edge = [
-  { when = "street.park", do = "across { repeat length + 11: ShortPiece }" },
+  { when = "street.park", do = "across { repeat 0.75 * (length + 11): ShortPiece }" },
+  { when = "street.park", do = "across { at least 27: ShortPiece }" },
   { when = "pattern is one_side_open and side.number is open_side", do = "Green" },
   { when = "pattern is two_angles and (side.number is first_corner or side.number is first_corner + 2)", do = "across { rest: Row | 16: Green }" },
   { do = "Row" },
 ]
-Row   = "across { repeat length + gap: Piece }"
+# A side takes as many buildings as fit when each takes 0.75 of its length and gap. Stretched to
+# fill the side, they come out 0.75 to 1.5 times as long. A side too short for one takes one building
+# that fills it, when it is at least 16 m long.
+Row = [
+  { do = "across { repeat 0.75 * (length + gap): Piece }" },
+  { do = "across { at least 16: Front }" },
+]
 Piece = [
   { when = "gap > 0", do = "across { rest: Front | gap: Green }" },
   { do = "Front" },

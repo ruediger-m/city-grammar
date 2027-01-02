@@ -29,18 +29,26 @@ storeys = "50%: 4 | 50%: 5"
 roof    = "flat"
 Lot = [
   { when = "block.park or pattern is freestanding", do = "around { 4: Green | 15: LooseEdge | rest: Court }" },
-  { when = "pattern is rows", do = "across { 4: Green | repeat 32: Strip | 4: Green }" },
-  { do = "around { 3: Green | 16: Edge | rest: Court }" },
+  { when = "pattern is rows", do = "across { 4: Green | repeat 32: Strip | 13: Row | 4: Green }" },
+  { do = "around { 3: Green | 15.6: Edge | rest: Court }" },
+  { when = "block.park or pattern is freestanding", do = "back { 4: Green | 15: LooseEdge | rest: Green }" },
+  { do = "back { 3: Green | 15.6: Edge | rest: Green }" },
 ]
-Edge  = "across { repeat length + gap: Piece }"
+Edge = [
+  { do = "across { repeat 0.7 * (length + gap): Piece }" },
+  { do = "across { at least 16: House }" },
+]
 Piece = [
   { when = "gap > 0", do = "across { rest: House | gap: Green }" },
   { do = "House" },
 ]
-House      = "back { offset: Green | 14: Front | rest: Green }"
-LooseEdge  = "across { repeat length + 12: LoosePiece }"
+House      = "back { offset: Green | rest: Front }"
+LooseEdge = [
+  { do = "across { repeat 0.65 * (length + 12): LoosePiece }" },
+  { do = "across { at least 28: LoosePiece }" },
+]
 LoosePiece = "across { rest: Front | 12: Green }"
-Strip      = "across { rest: Green | 13: Row | rest: Green }"
+Strip      = "across { 13: Row | rest: Green }"
 Row        = "back { 4: Green | repeat 21: Front | 4: Green }"
 Court = [
   { do = "around { 15: Green | rest: Middle }" },
@@ -75,12 +83,16 @@ storeys = "33%: 4 | 34%: 5 | 33%: 6"
 roof    = "flat"
 Lot  = "around { 14: Edge | rest: Green }"
 Edge = [
-  { when = "street.park", do = "across { repeat length + 11: ShortPiece }" },
+  { when = "street.park", do = "across { repeat 0.75 * (length + 11): ShortPiece }" },
+  { when = "street.park", do = "across { at least 27: ShortPiece }" },
   { when = "pattern is one_side_open and side.number is open_side", do = "Green" },
   { when = "pattern is two_angles and (side.number is first_corner or side.number is first_corner + 2)", do = "across { rest: Row | 16: Green }" },
   { do = "Row" },
 ]
-Row   = "across { repeat length + gap: Piece }"
+Row = [
+  { do = "across { repeat 0.75 * (length + gap): Piece }" },
+  { do = "across { at least 16: Front }" },
+]
 Piece = [
   { when = "gap > 0", do = "across { rest: Front | gap: Green }" },
   { do = "Front" },

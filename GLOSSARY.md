@@ -83,7 +83,7 @@ A **Lot** at a corner of a **Block**, where its street front turns by more than 
 _Avoid_: End lot, corner plot
 
 **Corner land**:
-What a corner of a **Block** of a later **Phase** loses to the street, and belongs to the land of the streets from then on, so that the houses beside it face it. Where a Block is sharply pointed, it ends in a small square with two trees; its other corners that turn by more than 45° are cut off straight, so that the **Lots** still see one corner there. The small square is no **Amenity** and no **Open land**, but the **Plan** shows it in the colour of a square.
+What a corner of a **Block** of a later **Phase** loses to the street, and belongs to the land of the streets from then on, so that the houses beside it face it. A Block that stays whole as one **Lot**, as in `apartments` and `inner_city`, keeps its corners: its buildings stand round it in one ring. Where a Block is sharply pointed, it ends in a small square with two trees; its other corners that turn by more than 45° are cut off straight, so that the **Lots** still see one corner there. The small square is no **Amenity** and no **Open land**, but the **Plan** shows it in the colour of a square.
 _Avoid_: Square (on its own), plaza, chamfer, bevel
 
 **Short side**:

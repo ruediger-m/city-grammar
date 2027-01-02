@@ -621,6 +621,28 @@ TEST(SharedCourtyards, GivesABlockWhereNothingFitsNothingAndNoMistake) {
     }
 }
 
+TEST(SharedCourtyards, LeavesOutABuildingThatOnlyALeftOutBuildingKeptInOneRow) {
+    // In order: A and B 3 m apart at the street, E behind a 7 m gap, and C behind them, along the
+    // whole Block. C touches A and B, so the two count as one row; but C stands 2 m behind E
+    // without touching it, and goes. Before #394, B stayed, 3 m from A with nothing between them.
+    const std::array<std::pair<std::string_view, std::string_view>, 2> changes = {
+        {{"  { when = \"block.park or pattern is freestanding\", do = \"around { 4: Green | 15: "
+          "LooseEdge | rest: Court }\" },",
+          "  { do = \"back { 10: FrontRow | 10: Front | rest: Green }\" },"},
+         {"LoosePiece = ",
+          "FrontRow = \"across { 10: Front | 3: Green | 10: Front | 7: Green | 10: Short | rest: "
+          "Green }\"\nShort = \"back { 8: Front | rest: Green }\"\nLoosePiece = "}}};
+    const std::optional<RuleFile> file = Read(ChangedRules(changes));
+    ASSERT_TRUE(file.has_value());
+    const std::optional<Layout> layout = Placed(BlockSpec{}, *file, 1);
+    ASSERT_TRUE(layout.has_value());
+    EXPECT_TRUE(CheckLayout(*layout).empty());
+    // A and E.
+    ASSERT_EQ(layout->mFootprints.size(), 2U);
+    EXPECT_FALSE(RingsNearer(layout->mFootprints[0].mOutline, layout->mFootprints[1].mOutline,
+                             MetresToGu(6.0)));
+}
+
 TEST(SharedCourtyards, LaysOutSharedCourtyardsOnlyWhereTheLotsOfADistrictKindAreWholeBlocks) {
     const std::optional<Files> files = ReadFiles();
     ASSERT_TRUE(files.has_value());
