@@ -77,7 +77,7 @@ double LongSidesFrontM(const Ring& ring, std::span<const Ring> reach) {
 // Cuts the corners of the Blocks and then the Lots of the Districts of Phase `phase` of `layout`
 // whose District Kind cuts its Lots by draws (CutByDraws), as the Blocks and Lots steps do, and
 // returns the indices of those Districts in order, with `executor` for AddLots. A District whose
-// Lots can't be cut is left out.
+// Lots can't be cut is left out. So the outline of such a Phase depends on its Lots (ADR 0010).
 std::vector<std::uint32_t> CutLotsByDraws(Layout& layout, std::uint32_t phase,
                                           std::span<const RuleFile> files,
                                           const SettlementSettings& settings, Executor* executor,
