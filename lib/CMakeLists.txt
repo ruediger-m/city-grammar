@@ -273,6 +273,8 @@ target_sources(
         src/Rules/BuildingLook.hpp
         src/Rules/BuildingRulesHash.cpp
         src/Rules/BuildingRulesHash.hpp
+        src/Rules/PhaseRulesHash.cpp
+        src/Rules/PhaseRulesHash.hpp
         src/Rules/BuildingValues.cpp
         src/Rules/BuildingValues.hpp
         src/Rules/CaseValues.hpp
@@ -292,6 +294,8 @@ target_sources(
         src/Rules/RuleFile.cpp
         src/Rules/RuleFile.hpp
         src/Rules/RuleFileContents.cpp
+        src/Rules/RulesHasher.cpp
+        src/Rules/RulesHasher.hpp
         src/Rules/Sliders.cpp
         src/Rules/Sliders.hpp
         src/Rules/Suggestion.cpp
@@ -307,6 +311,8 @@ target_sources(
         src/Rules/Utf8.hpp
         src/Settlement/KeptPhases.cpp
         src/Settlement/KeptPhases.hpp
+        src/Settlement/PhaseKeys.cpp
+        src/Settlement/PhaseKeys.hpp
         src/Settlement/MakeSettlement.cpp
         src/Settlement/RuleFileTrial.cpp
         src/Settlement/Settlement.cpp

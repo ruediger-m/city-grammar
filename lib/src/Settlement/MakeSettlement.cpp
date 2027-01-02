@@ -2,6 +2,7 @@
 #include "Basics/Stop.hpp"
 #include "Blocks/BlockCorners.hpp"
 #include "Blocks/Blocks.hpp"
+#include "Growth/Directions.hpp"
 #include "Growth/Growth.hpp"
 #include "Growth/LaterPhase.hpp"
 #include "Growth/Phases.hpp"
@@ -24,6 +25,7 @@
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 #include "Settlement/KeptPhases.hpp"
+#include "Settlement/PhaseKeys.hpp"
 #include "Settlement/SettlementAccess.hpp"
 
 #include <CityGrammar/Executor.hpp>
@@ -161,28 +163,62 @@ public:
             !lines.has_value()) {
             return Unexpected(std::move(lines).error());
         }
-        // The Phases of `last` that nothing changed come as they are (Settlement/KeptPhases.hpp).
-        Detail::TakenOver taken = Detail::TakeOverPhases(last, settings, phases.value(), texts);
+        // The Phases of `last` that nothing changed come as they are, and of the next ones the
+        // first halves whose Growth, Streets and Blocks nothing changed for
+        // (Settlement/KeptPhases.hpp).
+        // What comparing costs, the keys of the Rule Files and of the Layout, goes into the log.
+        const Detail::Stopwatch keying(Detail::Wants(mLogSink, LogLevel::Info));
+        std::vector<Detail::PhaseKeys> keys = Detail::KeysOfPhases(files.value(), phases.value());
+        double comparingMs = keying.ElapsedMs();
+        Detail::TakenOver taken = Detail::TakeOverPhases(last, settings, phases.value(), keys);
         Layout layout = std::move(taken.mLayout);
-        if (last != nullptr) {
-            Log(mLogSink, LogLevel::Info, LogSource::Settlement,
-                "Kept {} of the {} Phases of the last Settlement.", taken.mKept,
-                Detail::SettlementAccess::LayoutOf(*last).mPhases.size());
+        for (std::size_t p = 0; p < taken.mKept; ++p) {
+            keys[p].mOlderReads = taken.mOlderReads[p];
+        }
+        // Where the trees of the green of a village stand, which only its Growth knows.
+        std::vector<Detail::PointM> greenMiddle;
+        if (taken.mKept > 0) {
+            greenMiddle = Detail::SettlementAccess::OriginOf(*last).mGreenMiddle;
         }
         // Without a Phase to make, no step would see that the host stopped the work while the Rule
         // Files were read.
         if (Detail::IsStopped(mStop)) {
             return Unexpected(Detail::StoppedError());
         }
+        bool halvesGoOn = last != nullptr;
+        std::size_t halvesKept = 0;
         for (std::size_t p = taken.mKept; p < phases.value().size(); ++p) {
             const Detail::ResolvedPhase& phase = phases.value()[p];
             const Detail::Stopwatch ofPhase(Detail::Wants(mLogSink, LogLevel::Info));
             const auto index = static_cast<std::uint32_t>(p);
             // A first Phase that grows as a later one takes the steps of a later one.
             const bool firstSteps = p == 0 && !phase.mGrowsAsLater;
-            Result<void> made = firstSteps
-                                    ? FirstSteps(layout, settings, phase, files.value())
-                                    : LaterSteps(layout, settings, index, phase, files.value());
+            const Detail::Stopwatch reading(Detail::Wants(mLogSink, LogLevel::Info));
+            keys[p].mOlderReads = Detail::FirstHalfReads(layout);
+            halvesGoOn = halvesGoOn && Detail::KeepsFirstHalf(last, settings, p, phase, keys[p]);
+            comparingMs += reading.ElapsedMs();
+            halvesGoOn =
+                halvesGoOn && Detail::TakeOverFirstHalf(layout, *last, p, taken.mKept,
+                                                        taken.mPhaseEnds, taken.mFirstHalfEnds);
+            Result<void> made;
+            if (halvesGoOn) {
+                ++halvesKept;
+                if (firstSteps) {
+                    greenMiddle = Detail::SettlementAccess::OriginOf(*last).mGreenMiddle;
+                }
+            } else {
+                made = firstSteps
+                           ? FirstHalfOfFirst(layout, settings, phase, files.value(), greenMiddle)
+                           : FirstHalfOfLater(layout, settings, index, phase, files.value());
+            }
+            if (made.has_value()) {
+                taken.mFirstHalfEnds.push_back(Detail::EndOf(layout));
+                const std::size_t oldDistricts = p == 0 ? 0 : taken.mPhaseEnds[p - 1].mDistricts;
+                made = firstSteps
+                           ? SecondHalfOfFirst(layout, settings, phase, files.value(), greenMiddle)
+                           : SecondHalfOfLater(layout, settings, index, phase, files.value(),
+                                               oldDistricts);
+            }
             if (!made.has_value()) {
                 Error error = std::move(made).error();
                 // Some mistakes in a Rule File only show when its rules are carried out, such as
@@ -206,6 +242,18 @@ public:
                 DistrictKindsOf(layout, index), ofPhase.ElapsedMs());
             taken.mPhaseEnds.push_back(Detail::EndOf(layout));
         }
+        if (last != nullptr) {
+            Log(mLogSink, LogLevel::Info, LogSource::Settlement,
+                "Kept {} of the {} Phases of the last Settlement whole, and the streets and Blocks "
+                "of {} more; comparing took {:.1f} ms.",
+                taken.mKept, Detail::SettlementAccess::LayoutOf(*last).mPhases.size(), halvesKept,
+                comparingMs);
+        }
+        // The host may stop the work while it hears how many Phases were kept, and when it kept
+        // every one, no step saw that.
+        if (Detail::IsStopped(mStop)) {
+            return Unexpected(Detail::StoppedError());
+        }
         std::vector<bool> builtIn;
         for (const Detail::ResolvedPhase& phase : phases.value()) {
             builtIn.push_back(IsBuiltIn(phase.mEra, texts[phase.mRuleFile]));
@@ -222,23 +270,27 @@ public:
             "in {:.0f} ms.",
             settings.mSeed, made, asked, layout.mPhases.size(),
             layout.mPhases.size() == 1 ? "" : "s", whole.ElapsedMs());
-        return Detail::SettlementAccess::Make(
-            std::move(layout), {.mSettings = settings,
-                                .mRuleFiles = std::move(files).value(),
-                                .mBuiltInRuleFile = std::move(builtIn),
-                                .mResolvedPhases = phases.value(),
-                                .mRuleFileTexts = Detail::TextsOfPhases(phases.value(), texts),
-                                .mPhaseEnds = std::move(taken.mPhaseEnds)});
+        return Detail::SettlementAccess::Make(std::move(layout),
+                                              {.mSettings = settings,
+                                               .mRuleFiles = std::move(files).value(),
+                                               .mBuiltInRuleFile = std::move(builtIn),
+                                               .mResolvedPhases = phases.value(),
+                                               .mKeys = std::move(keys),
+                                               .mPhaseEnds = std::move(taken.mPhaseEnds),
+                                               .mFirstHalfEnds = std::move(taken.mFirstHalfEnds),
+                                               .mGreenMiddle = std::move(greenMiddle)});
     }
 
 private:
-    // Growth, Streets, Blocks, Lots and Placement of the first Phase, `phase`, into `layout`.
-    Result<void> FirstSteps(Layout& layout, const SettlementSettings& settings,
-                            const Detail::ResolvedPhase& phase, std::span<const RuleFile> files) {
+    // Growth, Streets and Blocks of the first Phase, `phase`, into `layout`, with the middle of its
+    // green into `greenMiddle`.
+    Result<void> FirstHalfOfFirst(Layout& layout, const SettlementSettings& settings,
+                                  const Detail::ResolvedPhase& phase,
+                                  std::span<const RuleFile> files,
+                                  std::vector<Detail::PointM>& greenMiddle) {
         const RuleFile& file = files[phase.mRuleFile];
         const std::uint64_t seed = settings.mSeed;
         // The trees of the green stand along its middle, which only Growth knows.
-        std::vector<Detail::PointM> greenMiddle;
         Result<void> step = Run(Step::Growth, [&]() -> Result<void> {
             Result<Detail::GrowthChoice> grown =
                 Detail::GrowFirstPhase(layout, phase, file, seed, mLogSink, mStop,
@@ -259,15 +311,22 @@ private:
         if (!step.has_value()) {
             return step;
         }
-        step = Run(Step::Blocks, [&]() -> Result<void> {
+        return Run(Step::Blocks, [&]() -> Result<void> {
             Detail::AddBlocks(layout, kFirstDistrict, mLogSink);
             return {};
         });
-        if (!step.has_value()) {
-            return step;
-        }
+    }
+
+    // Lots and Placement of the first Phase, `phase`, into `layout`, which holds its first half,
+    // whose green has its middle at `greenMiddle`.
+    Result<void> SecondHalfOfFirst(Layout& layout, const SettlementSettings& settings,
+                                   const Detail::ResolvedPhase& phase,
+                                   std::span<const RuleFile> files,
+                                   std::span<const Detail::PointM> greenMiddle) {
+        const RuleFile& file = files[phase.mRuleFile];
+        const std::uint64_t seed = settings.mSeed;
         const Detail::PhaseFacts facts = FactsOf(phase);
-        step = Run(Step::Lots, [&]() -> Result<void> {
+        Result<void> step = Run(Step::Lots, [&]() -> Result<void> {
             Result<void> lots = Detail::AddLots(layout, kFirstDistrict, file, seed, facts,
                                                 mExecutor, mLogSink, mStop);
             if (!lots.has_value()) {
@@ -297,12 +356,11 @@ private:
         });
     }
 
-    // Growth, Streets, Blocks, Lots and Placement of `phase`, Phase `index` after the first, into
-    // `layout`, which holds the Phases before it; or of the first Phase, `index` 0, when it grows
-    // as a later one.
-    Result<void> LaterSteps(Layout& layout, const SettlementSettings& settings, std::uint32_t index,
-                            const Detail::ResolvedPhase& phase, std::span<const RuleFile> files) {
-        const RuleFile& file = files[phase.mRuleFile];
+    // Growth, Streets and Blocks of `phase`, Phase `index` after the first, into `layout`, which
+    // holds the Phases before it; or of the first Phase, `index` 0, when it grows as a later one.
+    Result<void> FirstHalfOfLater(Layout& layout, const SettlementSettings& settings,
+                                  std::uint32_t index, const Detail::ResolvedPhase& phase,
+                                  std::span<const RuleFile> files) {
         const std::uint64_t seed = settings.mSeed;
         const std::size_t oldDistricts = layout.mDistricts.size();
         Result<void> step = Run(Step::Growth, [&]() -> Result<void> {
@@ -324,12 +382,8 @@ private:
         if (!step.has_value()) {
             return step;
         }
-        // The Districts that Growth added, in their order.
-        std::vector<std::uint32_t> districts;
-        for (std::size_t d = oldDistricts; d < layout.mDistricts.size(); ++d) {
-            districts.push_back(static_cast<std::uint32_t>(d));
-        }
-        step = Run(Step::Blocks, [&]() -> Result<void> {
+        const std::vector<std::uint32_t> districts = DistrictsFrom(layout, oldDistricts);
+        return Run(Step::Blocks, [&]() -> Result<void> {
             for (const std::uint32_t district : districts) {
                 Detail::AddBlocks(layout, district, mLogSink);
             }
@@ -341,11 +395,19 @@ private:
             }
             return {};
         });
-        if (!step.has_value()) {
-            return step;
-        }
+    }
+
+    // Lots and Placement of `phase`, Phase `index` after the first, or the first when it grows as
+    // a later one, into `layout`, which holds the Phases before it and its first half, whose
+    // Districts start at `oldDistricts`.
+    Result<void> SecondHalfOfLater(Layout& layout, const SettlementSettings& settings,
+                                   std::uint32_t index, const Detail::ResolvedPhase& phase,
+                                   std::span<const RuleFile> files, std::size_t oldDistricts) {
+        const RuleFile& file = files[phase.mRuleFile];
+        const std::uint64_t seed = settings.mSeed;
+        const std::vector<std::uint32_t> districts = DistrictsFrom(layout, oldDistricts);
         const Detail::PhaseFacts facts = FactsOf(phase);
-        step = Run(Step::Lots, [&]() -> Result<void> {
+        Result<void> step = Run(Step::Lots, [&]() -> Result<void> {
             for (const std::uint32_t district : districts) {
                 Result<void> lots = Detail::AddLots(layout, district, file, seed, facts, mExecutor,
                                                     mLogSink, mStop);
@@ -392,6 +454,17 @@ private:
             }
             return {};
         });
+    }
+
+    // The Districts of `layout` from `oldDistricts` on, those that the Growth of a Phase added, in
+    // their order.
+    static std::vector<std::uint32_t> DistrictsFrom(const Layout& layout,
+                                                    std::size_t oldDistricts) {
+        std::vector<std::uint32_t> districts;
+        for (std::size_t d = oldDistricts; d < layout.mDistricts.size(); ++d) {
+            districts.push_back(static_cast<std::uint32_t>(d));
+        }
+        return districts;
     }
 
     // Runs `work`, one step, between its progress of 0 and of 1, and logs its time. Returns
