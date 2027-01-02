@@ -9,8 +9,8 @@
 
 // The building of a station as a mesh: walls, a hipped roof, windows, two wide doors, a band, a
 // cornice, eaves and a plinth. It has no Rule File: it looks like a school of the Gründerzeit,
-// whatever a Rule File says, so its sizes are the constants below. Nothing calls this yet: the 3D
-// buildings will, for the station of a Settlement.
+// whatever a Rule File says, so its sizes are the constants below. The 3D buildings make the
+// station of a Layout with it (MakeBuildingObjects in Objects/BuildingObjects.hpp).
 
 namespace CityGrammar::Detail {
 

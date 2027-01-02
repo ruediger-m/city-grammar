@@ -203,6 +203,8 @@ target_sources(
         src/Objects/PartsOfGround.hpp
         src/Objects/Platforms.cpp
         src/Objects/Platforms.hpp
+        src/Objects/SheetFaces.cpp
+        src/Objects/SheetFaces.hpp
         src/Objects/SurroundingsObjects.cpp
         src/Objects/SurroundingsObjects.hpp
         src/Placement/Amenities.cpp
