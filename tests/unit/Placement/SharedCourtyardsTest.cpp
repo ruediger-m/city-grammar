@@ -50,6 +50,7 @@ using CityGrammar::Detail::BooleanOperation;
 using CityGrammar::Detail::Centroid;
 using CityGrammar::Detail::CheckLayout;
 using CityGrammar::Detail::CutsWholeBlocks;
+using CityGrammar::Detail::DistanceM;
 using CityGrammar::Detail::DistrictKind;
 using CityGrammar::Detail::DrawLayout;
 using CityGrammar::Detail::Footpath;
@@ -77,6 +78,7 @@ using CityGrammar::Detail::RuleFile;
 using CityGrammar::Detail::SegmentsNearer;
 using CityGrammar::Detail::SharedCourtyardFrame;
 using CityGrammar::Detail::SharedCourtyardSite;
+using CityGrammar::Detail::SignedSquareMetres;
 using CityGrammar::Detail::SquaredLength;
 using CityGrammar::Detail::StreetEdges;
 using CityGrammar::Detail::StreetReach;
@@ -767,6 +769,85 @@ TEST(SharedCourtyards, LeadsNoFootpathOutOfABlockWithAnInwardCornerOrAcrossItsHo
                 }
             }
             EXPECT_EQ(near, 1U);
+        }
+    }
+}
+
+// The Layout of one Block that stays whole as one Lot, of `kind`, whose corners are `cornersM`, a
+// convex ring counter-clockwise from its lowest corner, in metres, with a street along each side.
+// The streets meet at the points where their centre lines cross, which both hold.
+Layout MakeBlockOf(std::span<const std::pair<double, double>> cornersM, const std::string& kind) {
+    Layout layout;
+    layout.mPhases.push_back(CityGrammar::Detail::Phase{.mEra = "Contemporary"});
+    const double h = SharedCourtyardBlocks::kHalfStreetM;
+    const std::size_t count = cornersM.size();
+    // The outward normal of the side from corner i to the next.
+    const auto normal = [&](std::size_t i) {
+        const auto [fromEast, fromNorth] = cornersM[i];
+        const auto [toEast, toNorth] = cornersM[(i + 1) % count];
+        const double length = std::hypot(toEast - fromEast, toNorth - fromNorth);
+        return std::pair{(toNorth - fromNorth) / length, (fromEast - toEast) / length};
+    };
+    std::vector<GridPoint> crossings;
+    Ring ring;
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto [beforeEast, beforeNorth] = normal((i + count - 1) % count);
+        const auto [afterEast, afterNorth] = normal(i);
+        const double scale = h / (1.0 + (beforeEast * afterEast) + (beforeNorth * afterNorth));
+        const auto [east, north] = cornersM[i];
+        crossings.push_back(AtM(east + ((beforeEast + afterEast) * scale),
+                                north + ((beforeNorth + afterNorth) * scale)));
+        ring.push_back(AtM(east, north));
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        layout.mStreets.push_back(
+            CityGrammar::Detail::Street{.mCentreLine = {crossings[i], crossings[(i + 1) % count]},
+                                        .mHalfWidthGu = MetresToGu(h)});
+    }
+    layout.mDistricts.push_back(
+        CityGrammar::Detail::District{.mOutline = {RectangleM(-100.0, -100.0, 300.0, 300.0)},
+                                      .mEra = "Contemporary",
+                                      .mDistrictKind = kind});
+    layout.mBlocks.push_back(CityGrammar::Detail::Block{.mDistrict = 0, .mArea = {ring}});
+    layout.mLots.push_back(CityGrammar::Detail::Lot{.mBlock = 0, .mArea = {ring}});
+    return layout;
+}
+
+// How thick `outline` is: twice its area over its length round it, in metres.
+double ThicknessM(const Ring& outline) {
+    double lengthRoundM = 0.0;
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        lengthRoundM += DistanceM(outline[i], outline[(i + 1) % outline.size()]);
+    }
+    const double areaSquareM = std::abs(SignedSquareMetres(std::span<const Ring>(&outline, 1)));
+    return 2.0 * areaSquareM / lengthRoundM;
+}
+
+TEST(SharedCourtyards, LeavesOutASliverWhereTwoSidesOfTheBlockAlmostRunOn) {
+    // The south side of the Block bends by 0.1 m where two streets met. The pieces of the ring
+    // along its two halves overlap at their backs, and what the land of such a piece leaves is a
+    // sliver a few centimetres thick, though its frame is large. Before #394 each became a Main
+    // Building.
+    constexpr double kLeastThicknessM = 0.5;
+    // From the lowest corner, as the canonical form of a ring starts.
+    const std::array<std::pair<double, double>, 5> corners = {
+        {{60.0, -0.1}, {110.0, 0.0}, {110.0, 70.0}, {0.0, 70.0}, {0.0, 0.0}}};
+    const std::optional<RuleFile> file = Read(ChangedRules());
+    ASSERT_TRUE(file.has_value());
+    for (const std::string kind : {"apartments", "inner_city"}) {
+        for (std::uint64_t seed = 1; seed <= 3; ++seed) {
+            SCOPED_TRACE(std::format("{}, seed {}", kind, seed));
+            Layout layout = MakeBlockOf(corners, kind);
+            ASSERT_TRUE(PlaceDistrict(layout, 0, std::span(&*file, 1), Settings(seed), nullptr)
+                            .has_value());
+            for (const CityGrammar::Detail::LayoutMistake& mistake : CheckLayout(layout)) {
+                ADD_FAILURE() << CityGrammar::Detail::Describe(mistake);
+            }
+            EXPECT_GE(layout.mFootprints.size(), 6U);
+            for (const Footprint& footprint : layout.mFootprints) {
+                EXPECT_GE(ThicknessM(footprint.mOutline), kLeastThicknessM)
+                    << footprint.mPlacedBy.mName;
+            }
         }
     }
 }
