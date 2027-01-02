@@ -58,12 +58,12 @@ constexpr double kLeastOutlineThicknessM = kLeastBuildingSideM / 4.0;
 
 // Whether `outline` is thinner than kLeastOutlineThicknessM.
 bool IsThin(const Ring& outline) {
-    double aroundM = 0.0;
+    double lengthRoundM = 0.0;
     for (std::size_t i = 0; i < outline.size(); ++i) {
-        aroundM += DistanceM(outline[i], outline[(i + 1) % outline.size()]);
+        lengthRoundM += DistanceM(outline[i], outline[(i + 1) % outline.size()]);
     }
-    const double squareM = std::abs(SignedSquareMetres(std::span<const Ring>(&outline, 1)));
-    return 2.0 * squareM < kLeastOutlineThicknessM * aroundM;
+    const double areaSquareM = std::abs(SignedSquareMetres(std::span<const Ring>(&outline, 1)));
+    return 2.0 * areaSquareM < kLeastOutlineThicknessM * lengthRoundM;
 }
 
 // The fewest and the most corners of a building's outline.
