@@ -452,6 +452,8 @@ TEST(GrowSurroundings, CanBeDrawnOnThePlanAndOnTheGround) {
         EXPECT_FALSE(plan.mShapes.empty());
         const CityGrammar::Detail::GroundObjects ground = CityGrammar::Detail::MakeGroundObjects(
             grown.mBorough, &Pool(), &log, nullptr, &grown.mSurroundings);
+        ASSERT_TRUE(ground.mSurroundings.has_value());
+        EXPECT_FALSE(ground.mSurroundings->mTriangles.empty());
         for (const CityGrammar::Testing::RecordingLogSink::Record& record : log.Records()) {
             EXPECT_NE(record.mLevel, CityGrammar::LogLevel::Error) << record.mMessage;
         }
