@@ -360,7 +360,7 @@ TEST_P(ContemporaryDensity, MakesTheMainBuildingsAskedFor) {
     }
 }
 
-INSTANTIATE_TEST_SUITE_P(Seeds, ContemporaryDensity,
+INSTANTIATE_TEST_SUITE_P(Examples, ContemporaryDensity,
                          testing::Range(std::size_t{0}, kExamples.size()), NameOf);
 
 // The middle over the `inner_city` Districts of all Examples with the inner city, 20 seeds each,
@@ -394,7 +394,7 @@ TEST(ContemporaryDensityOfTheInnerCity, IsThirteenToFourteenMainBuildingsPerHect
 
 // A Block that stays whole as one Lot keeps its corners, so that its buildings stand in one ring
 // round it (#394); the Blocks of a Phase of the Gründerzeit still lose theirs.
-TEST(ContemporaryDensityOfTheInnerCity, OnlyBlocksThatDontStayWholeLoseTheirCorners) {
+TEST(BlocksThatStayWhole, KeepTheirCornersWhereBlocksOfTheGruenderzeitLoseThem) {
     const std::vector<std::string_view>& texts = SettlementList::BuiltInTexts();
     CityGrammar::ThreadPool pool;
     for (const bool contemporary : {true, false}) {
