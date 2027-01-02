@@ -1,0 +1,69 @@
+# The known mistakes of the nightly run (.github/workflows/nightly.yml): the Settlements of
+# tests/unit/Settlement/NightlyList.hpp that fail one of the eight checks, each with the number of its
+# ticket, such as
+#   village-seed-1001 #250
+# The run is red for a mistake that isn't named here. It says when one of these passes again, and
+# then its line goes. The list must be empty before v1.
+#
+# All of them have a Phase of the Gründerzeit, and were found by the first run, on ff7a3e8. These
+# make the mistakes that #365 names: a Footprint on the land of the streets, and streets that meet
+# without a shared point.
+example-4-seed-1017 #365
+example-4-seed-1082 #365
+example-4-seed-1124 #365
+example-4-seed-1126 #365
+example-4-seed-1131 #365
+example-4-seed-1134 #365
+example-4-seed-1147 #365
+example-4-seed-1149 #365
+example-4-seed-1154 #365
+example-4-seed-1186 #365
+example-4-seed-1191 #365
+nightly-random-9 #365
+nightly-random-15 #365
+nightly-random-21 #365
+nightly-random-23 #365
+nightly-random-50 #365
+nightly-random-59 #365
+nightly-random-79 #365
+nightly-random-119 #365
+nightly-random-121 #365
+nightly-random-161 #365
+nightly-random-187 #365
+nightly-random-197 #365
+nightly-random-211 #365
+nightly-random-238 #365
+nightly-random-239 #365
+nightly-random-241 #365
+nightly-random-254 #365
+nightly-random-274 #365
+nightly-random-277 #365
+nightly-random-293 #365
+nightly-random-305 #365
+nightly-random-325 #365
+nightly-random-341 #365
+nightly-random-351 #365
+nightly-random-366 #365
+nightly-random-374 #365
+nightly-random-378 #365
+nightly-random-387 #365
+nightly-random-405 #365
+nightly-random-408 #365
+nightly-random-411 #365
+nightly-random-425 #365
+nightly-random-435 #365
+nightly-random-438 #365
+nightly-random-479 #365
+nightly-random-518 #365
+nightly-random-520 #365
+nightly-random-572 #365
+nightly-random-597 #365
+#
+# These make others, and #365 is only the nearest ticket: two Blocks that overlap (example-3), a
+# Block or open land whose ring isn't simple, two of them in a first Phase of the Gründerzeit, and a
+# Block larger than 5 ha with random Slider positions (nightly-random-491).
+example-3-seed-1074 #365
+nightly-gruenderzeit-19 #365
+nightly-gruenderzeit-29 #365
+nightly-random-491 #365
+nightly-random-595 #365
