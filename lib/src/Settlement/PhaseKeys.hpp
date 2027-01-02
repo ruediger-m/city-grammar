@@ -37,15 +37,15 @@ struct PhaseKeys {
                                                   std::span<const ResolvedPhase> phases);
 
 /// What the first half of the next Phase reads of `layout`, of what the second halves of its
-/// Phases made, as a hash: the Lots, which the Amenities are counted on and Blocks with Lots
-/// are, without the choices that were kept for Placement; of the Footprints, their Lot and whether
+/// Phases made, as a hash: of the Lots, their Block and their Amenity, which the Amenities are
+/// counted by and tell which Blocks have Lots; of the Footprints, their Lot and whether
 /// they are Main Buildings, which the Amenities count, and their outlines, which the streets
 /// beside an older road keep off (OlderRoads in Growth/BesideOlderRoads.hpp); the Blocks that open
 /// land and walls name, whose corners CutBlockCorners leaves as they are; and the station. What
 /// the first halves made is left out, since it only changes when a first half does, as is the
 /// rest of what the second halves made, which no first half reads: the trees, the footpaths, the
-/// storeys, heights, roofs and walls of the Footprints, and the Main Buildings counted in each
-/// Phase.
+/// areas, partners, Draws and kept choices of the Lots, the storeys, heights, roofs and walls of
+/// the Footprints, and the Main Buildings counted in each Phase.
 [[nodiscard]] std::uint64_t FirstHalfReads(const Layout& layout);
 
 } // namespace CityGrammar::Detail

@@ -18,11 +18,6 @@ namespace CityGrammar::Detail {
 
 namespace {
 
-void AddIndex(WordHash& hash, std::optional<std::uint32_t> index) {
-    hash.AddFlag(index.has_value());
-    hash.Add(static_cast<std::uint64_t>(index.value_or(0)));
-}
-
 void AddRing(WordHash& hash, const Ring& ring) {
     hash.Add(static_cast<std::uint64_t>(ring.size()));
     for (const GridPoint& point : ring) {
@@ -31,28 +26,15 @@ void AddRing(WordHash& hash, const Ring& ring) {
     }
 }
 
-void AddRings(WordHash& hash, const Rings& rings) {
-    hash.Add(static_cast<std::uint64_t>(rings.size()));
-    for (const Ring& ring : rings) {
-        AddRing(hash, ring);
-    }
-}
-
 void AddLot(WordHash& hash, const Lot& lot) {
-    // The choices kept for Placement are read only by Placement of the Lot's own District.
+    // No step of a first half reads the rest: the Amenities are counted by the Block and the
+    // Amenity of each Lot, and CutBlockCorners asks only which Blocks have Lots. Its area, its
+    // partner and its Draw are read only by Placement, and the choices kept for Placement only by
+    // Placement of the Lot's own District.
     const auto& [block, area, partner, amenity, keptChoices, draw] = lot;
     hash.Add(static_cast<std::uint64_t>(block));
-    AddRings(hash, area);
-    AddIndex(hash, partner);
     hash.AddFlag(amenity.has_value());
     hash.Add(static_cast<std::uint64_t>(amenity.value_or(AmenityKind{})));
-    hash.AddFlag(draw.has_value());
-    if (draw.has_value()) {
-        const auto& [cutFor, facing] = *draw;
-        hash.Add(static_cast<std::uint64_t>(cutFor));
-        hash.Add(static_cast<std::uint64_t>(facing.mEast));
-        hash.Add(static_cast<std::uint64_t>(facing.mNorth));
-    }
 }
 
 void AddFootprint(WordHash& hash, const Footprint& footprint) {

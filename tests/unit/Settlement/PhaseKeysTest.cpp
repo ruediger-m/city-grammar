@@ -57,8 +57,8 @@ bool Changes(const std::function<void(Layout&)>& change) {
     return FirstHalfReads(changed) != FirstHalfReads(SmallLayout());
 }
 
-TEST(FirstHalfReads, ChangesForTheLotsTheOutlinesOfFootprintsAndTheBlocksNamed) {
-    EXPECT_TRUE(Changes([](Layout& l) { l.mLots[0].mArea[0][1].mEast = 1100; }));
+TEST(FirstHalfReads, ChangesForWhatTheFirstHalvesReadOfLotsFootprintsAndBlocks) {
+    EXPECT_TRUE(Changes([](Layout& l) { l.mLots[0].mBlock = 1; }));
     EXPECT_TRUE(Changes([](Layout& l) { l.mLots[0].mAmenity = AmenityKind::Playground; }));
     EXPECT_TRUE(Changes([](Layout& l) { l.mLots.push_back(l.mLots[0]); }));
     EXPECT_TRUE(Changes([](Layout& l) { l.mFootprints[0].mOutline[1].mEast = 600; }));
@@ -74,6 +74,8 @@ TEST(FirstHalfReads, ChangesNotForWhatNoFirstHalfReads) {
     EXPECT_FALSE(Changes([](Layout& l) { l.mFootprints[0].mEavesHeightGu = 9000; }));
     EXPECT_FALSE(Changes([](Layout& l) { l.mFootprints[0].mRoofPitch = 0.5; }));
     EXPECT_FALSE(Changes([](Layout& l) { l.mLots[0].mKeptChoices.push_back({.mChoice = "a"}); }));
+    EXPECT_FALSE(Changes([](Layout& l) { l.mLots[0].mArea[0][1].mEast = 1100; }));
+    EXPECT_FALSE(Changes([](Layout& l) { l.mLots[0].mPartner = 1; }));
     EXPECT_FALSE(Changes([](Layout& l) { l.mOpenLand[0].mArea[0][0].mEast = 400; }));
     EXPECT_FALSE(Changes([](Layout& l) { l.mWalls[0].mLine[0].mNorth = 100; }));
     EXPECT_FALSE(Changes([](Layout& l) { l.mTrees.clear(); }));
