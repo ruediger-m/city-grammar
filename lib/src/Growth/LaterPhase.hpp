@@ -51,10 +51,10 @@ inline constexpr OutlineValues kCentreOutline = {.mBorderWidthM = kBlockOutline.
                                                  .mLargestDepthM = kBlockOutline.mLargestDepthM};
 
 /// Estimates the Main Buildings of Phase `phase` of `layout`, into which Growth has just written
-/// the Phase: it may add Blocks and Amenities to `layout`, a copy. GrowLaterPhase calls it for each
-/// try. It runs any batch of its own on `executor`, and logs to `logSink`.
-/// EstimatePhaseMainBuildings in Placement/PhaseEstimate.hpp is the one the steps use; Growth
-/// can't call the later steps itself (ADR 0002).
+/// the Phase: it may add Blocks, Amenities and Lots to `layout`, a copy, and cut the corners of its
+/// Blocks. GrowLaterPhase calls it for each try. It runs any batch of its own on `executor`, and
+/// logs to `logSink`. EstimatePhaseMainBuildings in Placement/PhaseEstimate.hpp is the one the
+/// steps use; Growth can't call the later steps itself (ADR 0002).
 using PhaseEstimate = double (*)(Layout& layout, std::uint32_t phase,
                                  std::span<const RuleFile> files,
                                  const SettlementSettings& settings, Executor* executor,
