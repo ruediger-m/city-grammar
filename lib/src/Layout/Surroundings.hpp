@@ -13,8 +13,8 @@
 
 // The Surroundings of a Borough: the pale streets, Blocks and plain buildings beyond its edge. They
 // are kept beside the Layout and never in it, so no hash, no check and no count of a Layout knows
-// them. This part of the spec for river, railway and Borough (#94) is pulled forward: nothing
-// grows them yet, and the tests make them by hand.
+// them. This part of the spec for river, railway and Borough (#94) is pulled forward:
+// GrowSurroundings (Settlement/GrowSurroundings.hpp) grows them, but no Settlement calls it yet.
 
 namespace CityGrammar::Detail {
 
@@ -58,6 +58,10 @@ struct Surroundings {
 /// The distance at which the strength falls to `strength`, in metres: the inverse of StrengthAt
 /// for a strength from 0 to 1.
 [[nodiscard]] double DistanceOfStrengthM(double strength) noexcept;
+
+/// The outlines of the Districts of `layout`, joined. Empty without Districts; std::nullopt when
+/// Clipper2 fails, which is our bug.
+[[nodiscard]] std::optional<Rings> DistrictLand(const Layout& layout);
 
 /// How far places lie from the outlines of a Layout's Districts.
 class DistrictDistance final {

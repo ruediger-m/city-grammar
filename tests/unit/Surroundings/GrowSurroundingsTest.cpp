@@ -183,20 +183,16 @@ void ForEachBorough(const Check& check) {
 
 // The area of `rings`, in square metres.
 double SquareMetresOf(const Rings& rings) {
-    Int128 twice = 0;
+    Int128 twiceSquareGu = 0;
     for (const Ring& ring : rings) {
-        twice = twice + TwiceSignedArea(ring);
+        twiceSquareGu = twiceSquareGu + TwiceSignedArea(ring);
     }
-    return TwiceAreaToSquareMetres(twice);
+    return TwiceAreaToSquareMetres(twiceSquareGu);
 }
 
 // The outlines of the Districts of `layout`, joined.
 Rings DistrictsOf(const Layout& layout) {
-    Rings outlines;
-    for (const CityGrammar::Detail::District& district : layout.mDistricts) {
-        outlines.insert(outlines.end(), district.mOutline.begin(), district.mOutline.end());
-    }
-    return Boolean(BooleanOperation::Union, outlines, {}).value_or(Rings{});
+    return CityGrammar::Detail::DistrictLand(layout).value_or(Rings{});
 }
 
 // Whether `point` lies inside `rings`, rings that don't cross, such as canonical ones: inside an
@@ -454,10 +450,12 @@ TEST(GrowSurroundings, CanBeDrawnOnThePlanAndOnTheGround) {
             grown.mBorough, &log, {.mStyle = CityGrammar::PlanStyle::Coloured}, nullptr,
             &grown.mSurroundings);
         EXPECT_FALSE(plan.mShapes.empty());
-        const Result<CityGrammar::Detail::GroundObjects> ground =
+        const CityGrammar::Detail::GroundObjects ground =
             CityGrammar::Detail::MakeGroundObjects(grown.mBorough, &Pool(), &log, nullptr,
-                                                   &grown.mSurroundings);
-        EXPECT_TRUE(ground.has_value());
+                                                   &grown.mSurroundings)
+                .value();
+        ASSERT_TRUE(ground.mSurroundings.has_value());
+        EXPECT_FALSE(ground.mSurroundings->mTriangles.empty());
         for (const CityGrammar::Testing::RecordingLogSink::Record& record : log.Records()) {
             EXPECT_NE(record.mLevel, CityGrammar::LogLevel::Error) << record.mMessage;
         }
