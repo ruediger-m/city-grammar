@@ -2544,14 +2544,6 @@ bool IsShortSide(const GridPoint& longest, const GridPoint& side) noexcept {
     return Int128(4) * dot < Int128(3) * cross;
 }
 
-bool CutByDraws(const DistrictKind& kind) noexcept {
-    if (!kind.mLots.has_value()) {
-        return false;
-    }
-    const std::optional<std::string_view> technique = PlainWord(CasesOf(*kind.mLots, "technique"));
-    return technique == "strips" && CasesOf(*kind.mLots, "semi_detached") != nullptr;
-}
-
 Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& file,
                      std::uint64_t seed, const PhaseFacts& phase, Executor* executor,
                      LogSink* logSink, const std::atomic<bool>* stop) noexcept {

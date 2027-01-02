@@ -146,4 +146,30 @@ TEST(PhaseRulesHash, ChangesForTheFirstHalfForWhatGrowthReads) {
                   R"({ do = "30%: green | 37%: road | 33%: crossing" })", Changes::FirstHalf);
 }
 
+// Growth counts the Main Buildings of the village edge by its Lots, which are cut by draws
+// (ADR 0010), so all of its `lots` and the choices that they name count for the first half.
+TEST(PhaseRulesHash, ChangesForTheFirstHalfForTheLotsOfTheVillageEdgeButNotOfOtherKinds) {
+    constexpr std::string_view kContemporary = "Contemporary";
+    constexpr std::string_view kWidth = "width = 18   # a single house";
+    ExpectChanges(kContemporary, kWidth, "width = 20", Changes::FirstHalf);
+    ExpectChanges(kContemporary, "least_depth = 15.5", "least_depth = 16", Changes::FirstHalf);
+    ExpectChanges(kContemporary, "semi_detached_share = 22", "semi_detached_share = 30",
+                  Changes::FirstHalf);
+    // What only its Placement reads still counts for the second half alone.
+    ExpectChanges(kContemporary, R"(SmallHouse = "across { rest: Green | 7: Front)",
+                  R"(SmallHouse = "across { rest: Green | 8: Front)", Changes::SecondHalf);
+    // No choice that ships is named in its `lots`, so one is added here.
+    const auto withWidths = [&](std::string_view widths) {
+        std::string text = Edited(kContemporary, kWidth, R"(width = "house_lot")");
+        constexpr std::string_view kChoices = "[village_edge.choices]\n";
+        const std::size_t at = text.find(kChoices);
+        EXPECT_NE(at, std::string::npos);
+        text.insert(at + kChoices.size(),
+                    "house_lot = { per = \"block\", from = \"" + std::string(widths) + "\" }\n");
+        return HashesOf(text);
+    };
+    EXPECT_NE(withWidths("50%: 17 | 50%: 19").mFirstHalf,
+              withWidths("40%: 17 | 60%: 19").mFirstHalf);
+}
+
 } // namespace

@@ -157,10 +157,6 @@ JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const Rings
 /// makes one. Precondition: each coordinate is within ±2 * kGridLimitGu.
 [[nodiscard]] bool IsShortSide(const GridPoint& longest, const GridPoint& side) noexcept;
 
-/// Whether the `lots` of `kind` cut its sides by draws, as the village edge does: `strips` with
-/// `semi_detached` (AddLots).
-[[nodiscard]] bool CutByDraws(const DistrictKind& kind) noexcept;
-
 /// Cuts the Blocks of District `district` into Lots by the `lots` of its District Kind in `file`,
 /// adds the Lots to the end of `layout.mLots` and the land left over to the end of
 /// `layout.mOpenLand`, and changes nothing that is already in the Layout (ADR 0005).
