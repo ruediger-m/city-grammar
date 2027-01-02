@@ -867,13 +867,7 @@ private:
     // that both hold as an end, or not at all (MeetWell).
     [[nodiscard]] bool MeetsMainStreetsWell(const GridPoint& from, const GridPoint& to) const {
         return std::ranges::all_of(mMain->mStreets, [&](const LaterMainStreet& street) {
-            const Path& way = street.mWay;
-            for (std::size_t i = 0; i + 1 < way.size(); ++i) {
-                if (!MeetWell(from, to, way[i], way[i + 1])) {
-                    return false;
-                }
-            }
-            return true;
+            return MeetsLineWell(from, to, street.mWay);
         });
     }
 
@@ -1066,15 +1060,7 @@ private:
     // edge meets the Main Streets beside it at their tips.
     [[nodiscard]] static bool MeetsOnlyAtEnds(const GridPoint& from, const GridPoint& to,
                                               const Path& line) noexcept {
-        if (from == to) {
-            return true;
-        }
-        for (std::size_t i = 0; i + 1 < line.size(); ++i) {
-            if (!MeetWell(from, to, line[i], line[i + 1])) {
-                return false;
-            }
-        }
-        return true;
+        return from == to || MeetsLineWell(from, to, line);
     }
 
     // How far from the Centre the tip on Main Street `street` lies, at the reach `reachM`, along
@@ -1218,13 +1204,7 @@ private:
     // hold as an end, or not at all (MeetWell).
     [[nodiscard]] bool MeetsOlderWell(const GridPoint& from, const GridPoint& to) const noexcept {
         return std::ranges::all_of(mOlderStreets, [&](const Street& street) {
-            const Path& line = street.mCentreLine;
-            for (std::size_t i = 0; i + 1 < line.size(); ++i) {
-                if (!MeetWell(from, to, line[i], line[i + 1])) {
-                    return false;
-                }
-            }
-            return true;
+            return MeetsLineWell(from, to, street.mCentreLine);
         });
     }
 

@@ -198,14 +198,8 @@ bool TurnOntoOlderStreets(std::span<const Street> older, std::span<const Street>
             const GridPoint turn = ToGrid(Moved(ToMetres(end), arriving, turnM));
             const bool meetsWell = std::ranges::all_of(sets, [&](std::span<const Street> streets) {
                 return std::ranges::all_of(streets, [&](const Street& other) {
-                    const Path& otherLine = other.mCentreLine;
-                    for (std::size_t i = 0; &other != &street && i + 1 < otherLine.size(); ++i) {
-                        if (!MeetWell(end, turn, otherLine[i], otherLine[i + 1]) ||
-                            !MeetWell(turn, next, otherLine[i], otherLine[i + 1])) {
-                            return false;
-                        }
-                    }
-                    return true;
+                    return &other == &street || (MeetsLineWell(end, turn, other.mCentreLine) &&
+                                                 MeetsLineWell(turn, next, other.mCentreLine));
                 });
             });
             if (!meetsWell) {

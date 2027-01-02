@@ -61,6 +61,11 @@ struct Joint {
 [[nodiscard]] bool MeetWell(const GridPoint& p, const GridPoint& q, const GridPoint& r,
                             const GridPoint& s) noexcept;
 
+/// Whether the segment from `from` to `to` meets each segment of `line` well (MeetWell): only at a
+/// point that both hold as an end, or not at all. Exact. Preconditions: as for IntersectSegments.
+[[nodiscard]] bool MeetsLineWell(const GridPoint& from, const GridPoint& to,
+                                 const Path& line) noexcept;
+
 /// Whether the segment from `from` to `to` meets the centre line of any of `streets` but `own`,
 /// which may be null, a touch at an end included. Exact.
 [[nodiscard]] bool SegmentMeetsStreets(const GridPoint& from, const GridPoint& to,

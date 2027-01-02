@@ -116,6 +116,15 @@ bool MeetWell(const GridPoint& p, const GridPoint& q, const GridPoint& r,
            (meet.mPoint == r || meet.mPoint == s);
 }
 
+bool MeetsLineWell(const GridPoint& from, const GridPoint& to, const Path& line) noexcept {
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        if (!MeetWell(from, to, line[i], line[i + 1])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool SegmentMeetsStreets(const GridPoint& from, const GridPoint& to,
                          std::span<const Street> streets, const Street* own) noexcept {
     for (const Street& street : streets) {
