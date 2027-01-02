@@ -11,8 +11,9 @@ extend-exclude = ["GLOSSARY.md", "*.uid"]
 [default]
 locale = "en-gb"
 # Names that a compiler, library or format dictates: its options, Clipper2's joins, lodepng's fields,
-# what loads a Godot extension, glTF's colour of a material, CSS's printing of colours, and Google
-# Benchmark's functions and the method of its reporters that city-grammar-bench overrides.
+# what loads a Godot extension, Godot's classes in C++, glTF's colour of a material, CSS's printing of
+# colours, and Google Benchmark's functions and the method of its reporters that city-grammar-bench
+# overrides.
 extend-ignore-re = [
     "-fsanitize=\\S+",
     "baseColorFactor",
@@ -24,13 +25,14 @@ extend-ignore-re = [
     "GDExtensionInitialization",
     "set_minimum_library_initialization_level",
     "benchmark::\\w+",
+    "godot::[\\w:]+",
     "\\bFinalize\\(\\)",
 ]
 
-# Godot spells its colours the American way: Color(...) and other classes, and properties such as
-# albedo_color. Our own names say colour.
+# Godot spells its colours the American way: Color(...) and other classes, properties such as
+# albedo_color, and COLOR in a shader. Our own names say colour.
 [type.godot]
-extend-glob = ["*.gd", "*.tscn", "*.tres", "project.godot"]
+extend-glob = ["*.gd", "*.tscn", "*.tres", "*.gdshader", "project.godot"]
 extend-ignore-re = ["\\bColor\\(", "\\w+_color(_\\w+)?\\b", "/colors/", "\\b(draw|get)_center\\b", "draw_colored_polygon", "\\.normalized\\("]
 
 [type.godot.extend-identifiers]
@@ -38,8 +40,10 @@ Color = "Color"
 ColorRect = "ColorRect"
 PackedColorArray = "PackedColorArray"
 ARRAY_COLOR = "ARRAY_COLOR"
+COLOR = "COLOR"
 color = "color"
 colors = "colors"
+text_overrun_behavior = "text_overrun_behavior"
 
 [default.extend-words]
 # The tools are called sanitizers.

@@ -5,14 +5,16 @@ extends Camera3D
 ## The camera has moved or turned.
 signal moved
 
-const Shapes := preload("res://shapes.gd")
+const Places := preload("res://places.gd")
 const ViewMoves := preload("res://view_moves.gd")
 const NEAREST_M := 12.0
-const FARTHEST_M := 4000.0
+const FARTHEST_M := 8000.0
 ## How far away the camera is at most after a double click, in metres.
 const NEAR_M := 320.0
 ## How steeply the camera looks at a whole Settlement.
 const WHOLE_SLOPE := deg_to_rad(38.0)
+## How much farther away it stays than it must, so that nothing touches the edge.
+const MARGIN := 1.05
 const LOWEST_EYE_M := 1.7
 const FLATTEST := deg_to_rad(2.0)
 const STEEPEST := deg_to_rad(89.0)
@@ -64,21 +66,30 @@ func zoom(factor: float, target: Vector3) -> void:
 ## Moves to a place, and closer if it is far away.
 func go_to(place: Vector2) -> void:
 	stop()
-	_glide(Shapes.at(place, 0.0), minf(distance_m, NEAR_M), slope, ViewMoves.GLIDE_S)
+	_glide(Places.at(place, 0.0), minf(distance_m, NEAR_M), slope, ViewMoves.GLIDE_S)
 
 
-## Moves so that everything within a rectangle on the ground is in view, in so many seconds. It
-## goes on looking the same way.
-func show_all(bounds: Rect2, seconds: float) -> void:
+## Moves so that all of something is in view, in so many seconds. It goes on looking the same way.
+## "farthest" says how far that thing reaches in a direction: the largest dot product of the
+## direction, a Vector3, with any of its points.
+func show_all(farthest: Callable, seconds: float) -> void:
 	stop()
-	var radius := bounds.size.length() / 2.0
 	var picture := get_viewport().get_visible_rect().size
 	var tangent := tan(deg_to_rad(fov / 2.0))
-	var for_height := radius * (sin(WHOLE_SLOPE) / tangent + cos(WHOLE_SLOPE))
-	var for_width := radius / sin(atan(tangent * picture.x / picture.y))
-	var to := Shapes.at(bounds.get_center(), 0.0)
-	# A little is taken off, because hardly any Settlement fills the corners of its rectangle.
-	_glide(to, minf(maxf(for_height, for_width) * 0.85, FARTHEST_M), WHOLE_SLOPE, seconds)
+	var half := Vector2(tangent * picture.x / picture.y, tangent)
+	var looking := Basis.from_euler(Vector3(-WHOLE_SLOPE, -heading, 0.0))
+	# With each metre of depth, the view grows by "half" to each side. The point that is farthest
+	# out on a side says how far that way, and back, the eye must be at least.
+	var right: float = farthest.call(looking.x + looking.z * half.x)
+	var left: float = farthest.call(-looking.x + looking.z * half.x)
+	var top: float = farthest.call(looking.y + looking.z * half.y)
+	var bottom: float = farthest.call(-looking.y + looking.z * half.y)
+	var back := maxf((right + left) / 2.0 / half.x, (top + bottom) / 2.0 / half.y) * MARGIN
+	var eye := looking * Vector3((right - left) / 2.0, (top - bottom) / 2.0, back)
+	var wanted := eye.y / sin(WHOLE_SLOPE)
+	_glide(
+		eye - looking.z * wanted, clampf(wanted, NEAREST_M, FARTHEST_M), WHOLE_SLOPE, seconds
+	)
 
 
 ## Ends a move that go_to or show_all began.

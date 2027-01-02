@@ -21,6 +21,6 @@ theme_type_variation = &"Dim"
 [node name="Bar" type="HSlider" parent="."]
 unique_name_in_owner = true
 modulate = Color(1, 1, 1, 0.5)
-tooltip_text = "Not connected yet"
+tooltip_text = "Can't be changed yet"
 editable = false
 scrollable = false

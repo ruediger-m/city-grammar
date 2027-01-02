@@ -4,15 +4,14 @@ extends Control
 
 ## Someone double-clicked this place.
 signal place_chosen(place: Vector2)
+## A new Plan stands in the view.
+signal shown
 
-const Shapes := preload("res://shapes.gd")
 const ViewMoves := preload("res://view_moves.gd")
 const SMALLEST_M := 40.0
 const LARGEST_M := 6000.0
 ## What the shorter side of the view shows at most after a double click, in metres.
 const NEAR_M := 420.0
-## The edges of the Footprints appear when a metre has this many pixels.
-const EDGES_PX_PER_M := 0.8
 const FARTHEST_M := 3000.0
 
 ## The place in the middle of the view.
@@ -23,13 +22,16 @@ var across_m := 1100.0
 var _moves: Tween
 ## Whether the left button moves the view. After a double click it doesn't, until pressed again.
 var _grabbed := false
-## The rectangle around the buildings of the Settlement, in metres east and north.
+## The rectangle that the Plan shows, in metres east and north.
 var _bounds := Rect2(-500.0, -500.0, 1000.0, 1000.0)
 ## Whether the view shows the whole Settlement, and goes on doing so when its size changes.
 var _whole := true
+## Whether the view shows the whole Settlement once the next Plan stands.
+var _whole_next := false
+## The Plan that is arriving, or the last one that did.
+var _sheet: Node2D
 
 @onready var _drawing: Node2D = $Drawing
-@onready var _edges: MeshInstance2D = $Drawing/Edges
 @onready var _scale_bar: Control = $ScaleBar
 
 
@@ -39,12 +41,43 @@ func _ready() -> void:
 	_fit()
 
 
-## Draws a Layout, as shapes.gd describes it.
-func show_layout(layout: Dictionary) -> void:
-	$Drawing/Areas.mesh = Shapes.plan_mesh(layout)
-	_edges.mesh = Shapes.edges_mesh(layout)
-	_bounds = Shapes.bounds(layout)
-	_fit()
+## Draws the Plan of a Settlement, as SettlementMaker tells it. The view stays where it is, or
+## shows the whole Settlement. The old Plan stays until all of the new one is there, which takes
+## some frames for a large one, and a newer Plan that comes in between takes its place.
+func show_plan(made: Dictionary, whole: bool) -> void:
+	_whole_next = _whole_next or whole
+	if is_arriving():
+		_sheet.queue_free()
+	var sheet := Node2D.new()
+	sheet.hide()
+	_sheet = sheet
+	_drawing.add_child(sheet)
+	for arrays: Array in made.plan:
+		var piece := MeshInstance2D.new()
+		piece.mesh = ArrayMesh.new()
+		piece.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		piece.use_parent_material = true
+		sheet.add_child(piece)
+		await get_tree().process_frame
+		if _sheet != sheet:
+			return
+	for old in _drawing.get_children():
+		if old != sheet:
+			old.queue_free()
+	sheet.use_parent_material = true
+	sheet.show()
+	$Field.color = made.paper
+	_bounds = made.area
+	if _whole_next:
+		_whole = true
+		_whole_next = false
+		_fit()
+	shown.emit()
+
+
+## Whether a Plan is still being handed over.
+func is_arriving() -> bool:
+	return _sheet != null and not _sheet.visible
 
 
 ## Turns the arrow. The angle is the way the 3D view looks, clockwise from north.
@@ -140,5 +173,8 @@ func _update() -> void:
 		Vector2(px_per_m, 0.0), Vector2(0.0, -px_per_m),
 		size / 2.0 + Vector2(-centre.x, centre.y) * px_per_m
 	)
-	_edges.visible = px_per_m >= EDGES_PX_PER_M
+	# In pixels of the screen, however Windows scales the app.
+	_drawing.material.set_shader_parameter(
+		"px_per_m", px_per_m * get_viewport().get_stretch_transform().get_scale().x
+	)
 	_scale_bar.px_per_m = px_per_m

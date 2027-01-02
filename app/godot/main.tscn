@@ -13,6 +13,9 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("script")
 
+[node name="Maker" type="SettlementMaker" parent="."]
+unique_name_in_owner = true
+
 [node name="Back" type="Panel" parent="."]
 layout_mode = 1
 anchors_preset = 15
@@ -78,10 +81,31 @@ theme_type_variation = &"StatusBar"
 [node name="Parts" type="HBoxContainer" parent="Rows/Bar"]
 
 [node name="Message" type="Label" parent="Rows/Bar/Parts"]
+unique_name_in_owner = true
 size_flags_horizontal = 3
-theme_type_variation = &"NotYet"
+mouse_filter = 0
+theme_type_variation = &"Mistake"
 clip_text = true
-text = "A fixed example: nothing is generated yet"
+text_overrun_behavior = 3
+
+[node name="Progress" type="HBoxContainer" parent="Rows/Bar/Parts"]
+unique_name_in_owner = true
+visible = false
+
+[node name="Step" type="Label" parent="Rows/Bar/Parts/Progress"]
+unique_name_in_owner = true
+theme_type_variation = &"Dim"
+
+[node name="Share" type="ProgressBar" parent="Rows/Bar/Parts/Progress"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 6)
+size_flags_vertical = 4
+max_value = 1.0
+step = 0.001
+show_percentage = false
+
+[node name="Space" type="Control" parent="Rows/Bar/Parts/Progress"]
+custom_minimum_size = Vector2(8, 0)
 
 [node name="Size" type="Label" parent="Rows/Bar/Parts"]
 unique_name_in_owner = true

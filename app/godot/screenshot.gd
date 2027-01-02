@@ -3,7 +3,8 @@ extends Node
 ## - the path of the PNG
 ## - its size, such as 3840x2160
 ## - how much Windows scales the app, such as 1.5
-## - perhaps a scene to draw instead, which only a test of this check uses
+## - perhaps the title of a Preset to pick, such as "Large town", or a scene to draw instead, which
+##   only a test of this check uses
 ##
 ## The exit code is 0 only if Direct3D 12 drew the picture, and both the Plan and the 3D view show
 ## something in it.
@@ -16,7 +17,7 @@ func _ready() -> void:
 func _save_picture() -> bool:
 	var arguments := OS.get_cmdline_user_args()
 	if arguments.size() < 3 or arguments.size() > 4:
-		push_error("Expected a path, a size and a scale after --, and perhaps a scene.")
+		push_error("Expected a path, a size and a scale after --, and perhaps a Preset or a scene.")
 		return false
 	# Without a working driver, Godot can fall back to another one, which draws other colours.
 	var driver := RenderingServer.get_current_rendering_driver_name()
@@ -33,12 +34,18 @@ func _save_picture() -> bool:
 	window.size_2d_override_stretch = true
 	window.msaa_2d = ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_2d")
 	window.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	var scene: String = (
-		arguments[3] if arguments.size() == 4
-		else ProjectSettings.get_setting("application/run/main_scene")
-	)
-	window.add_child(load(scene).instantiate())
+	var scene: String = ProjectSettings.get_setting("application/run/main_scene")
+	var preset := arguments[3] if arguments.size() == 4 else ""
+	if preset.begins_with("res://"):
+		scene = preset
+		preset = ""
+	var shown: Node = load(scene).instantiate()
+	window.add_child(shown)
 	add_child(window)
+	if preset:
+		await _settle(shown)
+		shown.get_node("%Settings").pick(preset)
+	await _settle(shown)
 	# Not the frames drawn: the app draws only when something changes, so there may be no more.
 	for frame in 10:
 		await get_tree().process_frame
@@ -61,6 +68,12 @@ func _save_picture() -> bool:
 		return false
 	print("%s drew %s" % [RenderingServer.get_video_adapter_name(), arguments[0]])
 	return true
+
+
+## Waits until the app shows the Settlement it was asked for.
+func _settle(shown: Node) -> void:
+	while shown.has_method("is_working") and shown.is_working():
+		await get_tree().process_frame
 
 
 func _is_blank(picture: Image) -> bool:

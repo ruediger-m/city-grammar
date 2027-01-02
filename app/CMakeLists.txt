@@ -42,7 +42,24 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(godot-cpp)
 
-add_library(city-grammar-app SHARED src/Extension.cpp src/GodotLogSink.cpp src/GodotLogSink.hpp)
+add_library(
+    city-grammar-app SHARED
+    src/Extension.cpp
+    src/GodotLogSink.cpp
+    src/GodotLogSink.hpp
+    src/GodotText.cpp
+    src/GodotText.hpp
+    src/LibraryLists.cpp
+    src/LibraryLists.hpp
+    src/MeshPart.cpp
+    src/MeshPart.hpp
+    src/PlanTriangles.cpp
+    src/PlanTriangles.hpp
+    src/SettingsOfGodot.cpp
+    src/SettingsOfGodot.hpp
+    src/SettlementMaker.cpp
+    src/SettlementMaker.hpp
+)
 target_compile_definitions(city-grammar-app PRIVATE CITY_GRAMMAR_VERSION="${PROJECT_VERSION}")
 city_grammar_compiler_settings(city-grammar-app)
 target_link_libraries(city-grammar-app PRIVATE city-grammar godot-cpp)
@@ -78,6 +95,9 @@ add_custom_target(
 # Godot can hang instead of failing, such as without a graphics driver, so each test has a time
 # limit. It also exits with 0 after many errors, so any error or warning in its output is a failure.
 set(godotProject "${CITY_GRAMMAR_GODOT}" --path "${CMAKE_CURRENT_SOURCE_DIR}/godot")
+set(renderer
+    --rendering-method forward_plus --rendering-driver d3d12 --audio-driver Dummy --disable-vsync
+)
 add_test(NAME app.import COMMAND ${godotProject} --headless --import)
 # The whole window: a small laptop, a common screen, and 4K as Windows scales it by default.
 set(pictures "1280x720 1" "1920x1080 1" "3840x2160 1.5")
@@ -87,13 +107,33 @@ foreach(picture IN LISTS pictures)
     add_test(
         NAME app.screenshot-${size}
         COMMAND
-            ${godotProject} --rendering-method forward_plus --rendering-driver d3d12
-            --audio-driver Dummy --disable-vsync res://screenshot.tscn --
+            ${godotProject} ${renderer} res://screenshot.tscn --
             "${PROJECT_BINARY_DIR}/app-${size}.png" ${picture}
     )
     list(APPEND screenshotTests app.screenshot-${size})
 endforeach()
-set(cleanTests app.import ${screenshotTests} app.operate app.packed-start)
+# The Plan in the app against the library's own picture of the same Settlement: one of many shapes,
+# and one of a village whose houses lie far apart.
+set(presets "Small town" "Village with new houses at its edge")
+foreach(preset IN LISTS presets)
+    string(MAKE_C_IDENTIFIER "${preset}" name)
+    set(picture "${PROJECT_BINARY_DIR}/library-${name}.png")
+    add_test(
+        NAME app.library-plan-${name}
+        COMMAND city-grammar-cli generate --preset "${preset}" --no-scale-bar --png "${picture}"
+    )
+    add_test(
+        NAME app.plan-${name}
+        COMMAND
+            ${godotProject} ${renderer} res://test/plan.tscn -- "${picture}" "${preset}"
+    )
+    set_tests_properties(app.library-plan-${name} PROPERTIES FIXTURES_SETUP library-${name})
+    set_tests_properties(
+        app.plan-${name} PROPERTIES FIXTURES_REQUIRED "app-imported;library-${name}"
+    )
+    list(APPEND planTests app.plan-${name})
+endforeach()
+set(cleanTests app.import ${screenshotTests} ${planTests} app.operate app.packed-start)
 # The screenshot is a check of our own, so tests show that it rejects blank views and a picture from
 # another driver.
 foreach(case blank driver)
@@ -108,6 +148,19 @@ foreach(case blank driver)
     list(APPEND screenshotTests app.screenshot-rejects-${case})
 endforeach()
 add_test(NAME app.operate COMMAND ${godotProject} --headless res://test/operate.tscn)
+# The window is closed at three moments while the app works. The last test closes too late, which the
+# check must see.
+foreach(moment making building handing late)
+    add_test(
+        NAME app.close-${moment}
+        COMMAND
+            "${CMAKE_COMMAND}" "-DGODOT=${CITY_GRAMMAR_GODOT}"
+            "-DPROJECT=${CMAKE_CURRENT_SOURCE_DIR}/godot" "-DMOMENT=${moment}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/CheckClosing.cmake"
+    )
+    list(APPEND closingTests app.close-${moment})
+endforeach()
+set_tests_properties(app.close-late PROPERTIES PASS_REGULAR_EXPRESSION "must close within")
 add_test(
     NAME app.pack
     COMMAND
@@ -125,14 +178,18 @@ set_tests_properties(app.import PROPERTIES FIXTURES_SETUP app-imported)
 set_tests_properties(app.pack PROPERTIES FIXTURES_SETUP app-packed)
 set_tests_properties(app.packed-start PROPERTIES FIXTURES_REQUIRED app-packed)
 set_tests_properties(
-    ${screenshotTests} app.operate app.pack PROPERTIES FIXTURES_REQUIRED app-imported
+    ${screenshotTests} app.operate ${closingTests} app.pack
+    PROPERTIES FIXTURES_REQUIRED app-imported
 )
 # One at a time: on a new machine, two Godots that start together both create the folders of the
 # shader cache, and one of them reports errors.
-set_tests_properties(${screenshotTests} PROPERTIES RESOURCE_LOCK shader-cache)
+set_tests_properties(${screenshotTests} ${planTests} PROPERTIES RESOURCE_LOCK shader-cache)
 set_tests_properties(
     ${cleanTests} ${screenshotTests} app.pack PROPERTIES TIMEOUT 120
 )
+# These make Settlements again and again, or a large one: GitHub's machines take minutes for that.
+# They also check times, and most presets start all other tests at once, so each runs alone.
+set_tests_properties(app.operate ${closingTests} PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
 set_tests_properties(${cleanTests} PROPERTIES FAIL_REGULAR_EXPRESSION "ERROR:;WARNING:")
 # Without its extension or its project, the packed app may still end with 0.
 set_tests_properties(app.packed-start PROPERTIES PASS_REGULAR_EXPRESSION "City Grammar .* is loaded")

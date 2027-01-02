@@ -28,10 +28,9 @@ clip_text = true
 [node name="MainBuildings" type="SpinBox" parent="First"]
 unique_name_in_owner = true
 tooltip_text = "Main Buildings"
-min_value = 10.0
 max_value = 10000.0
-step = 10.0
-value = 200.0
+allow_greater = true
+custom_arrow_step = 10.0
 
 [node name="Up" type="Button" parent="First"]
 unique_name_in_owner = true
@@ -89,9 +88,10 @@ theme_type_variation = &"Dim"
 text = "Rank"
 
 [node name="Rank" type="OptionButton" parent="RankRow"]
+unique_name_in_owner = true
 size_flags_horizontal = 3
-tooltip_text = "Not connected yet"
-disabled = true
+tooltip_text = "How important the place is when this Phase ends"
+selected = 0
 item_count = 5
 popup/item_0/text = "From the Main Buildings"
 popup/item_0/id = 0

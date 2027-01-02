@@ -101,7 +101,7 @@
       "name": "app",
       "configurePreset": "app",
       "configuration": "Release",
-      "targets": ["city-grammar-app"]
+      "targets": ["city-grammar-app", "city-grammar-cli"]
     },
     {
       "name": "app-pack",

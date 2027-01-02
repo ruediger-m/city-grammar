@@ -11,16 +11,11 @@ ambient_light_source = 2
 ambient_light_color = Color(0.859, 0.898, 0.949, 1)
 ambient_light_energy = 0.45
 
-[sub_resource type="StandardMaterial3D" id="painted"]
-vertex_color_use_as_albedo = true
-vertex_color_is_srgb = true
-
 [sub_resource type="StandardMaterial3D" id="field_material"]
 albedo_color = Color(0.875, 0.898, 0.765, 1)
 
 [sub_resource type="PlaneMesh" id="field"]
-material = SubResource("field_material")
-size = Vector2(16000, 16000)
+size = Vector2(1, 1)
 
 [node name="View3D" type="Control" groups=["views"]]
 clip_contents = true
@@ -42,20 +37,33 @@ light_energy = 0.75
 shadow_enabled = true
 directional_shadow_max_distance = 2500.0
 
-[node name="Field" type="MeshInstance3D" parent="Viewport"]
-position = Vector3(0, -0.6, 0)
+[node name="Fields" type="Node3D" parent="Viewport"]
+
+[node name="North" type="MeshInstance3D" parent="Viewport/Fields"]
+material_override = SubResource("field_material")
+cast_shadow = 0
 mesh = SubResource("field")
 
-[node name="Ground" type="MeshInstance3D" parent="Viewport"]
-material_override = SubResource("painted")
+[node name="East" type="MeshInstance3D" parent="Viewport/Fields"]
+material_override = SubResource("field_material")
 cast_shadow = 0
+mesh = SubResource("field")
 
-[node name="Buildings" type="MeshInstance3D" parent="Viewport"]
-material_override = SubResource("painted")
+[node name="South" type="MeshInstance3D" parent="Viewport/Fields"]
+material_override = SubResource("field_material")
+cast_shadow = 0
+mesh = SubResource("field")
+
+[node name="West" type="MeshInstance3D" parent="Viewport/Fields"]
+material_override = SubResource("field_material")
+cast_shadow = 0
+mesh = SubResource("field")
+
+[node name="Settlement" type="Node3D" parent="Viewport"]
 
 [node name="Camera" type="Camera3D" parent="Viewport"]
 fov = 35.0
-far = 9000.0
+far = 12000.0
 script = ExtResource("camera")
 
 [node name="Picture" type="TextureRect" parent="."]
