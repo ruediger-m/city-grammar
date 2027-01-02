@@ -600,7 +600,7 @@ TEST(LotAmenities,
     // The ground shows the water of the basin and the playground as the paths and playgrounds
     // are.
     const CityGrammar::Detail::GroundObjects objects =
-        CityGrammar::Detail::MakeGroundObjects(layout, nullptr, nullptr);
+        CityGrammar::Detail::MakeGroundObjects(layout, nullptr, nullptr).value();
     const GroundChecks::GroundLayers layers =
         GroundChecks::LayersOf(objects.mGround, objects.mZero);
     ASSERT_EQ(layers.mFault, "");

@@ -20,11 +20,11 @@ inline constexpr double kLeastPieceWidthM = 0.01;
 
 /// The pieces of `subjects` combined with `clips` by `operation`, as BooleanAreas gives them,
 /// without each whose average width, twice its area divided by the length of its edge, is below
-/// kLeastPieceWidthM. Returns std::nullopt when Clipper2 fails, which on the grid is our bug.
-/// Precondition: every point lies within the grid limit.
-[[nodiscard]] std::optional<std::vector<Rings>> PiecesOf(BooleanOperation operation,
-                                                         std::span<const Ring> subjects,
-                                                         std::span<const Ring> clips) noexcept;
+/// kLeastPieceWidthM. Returns std::nullopt when Clipper2 fails, which on the grid is our bug, and
+/// throws std::bad_alloc when there isn't enough memory. Precondition: every point lies within the
+/// grid limit.
+[[nodiscard]] std::optional<std::vector<Rings>>
+PiecesOf(BooleanOperation operation, std::span<const Ring> subjects, std::span<const Ring> clips);
 
 /// The rings of `pieces`, one piece after another.
 [[nodiscard]] Rings Flattened(std::span<const Rings> pieces);

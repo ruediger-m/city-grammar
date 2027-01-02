@@ -1,0 +1,6 @@
+# LeakSanitizer suppressions for city-grammar-memory-tests alone (#377). When a block fails inside
+# Clipper2 2.0.1, it lets std::bad_alloc through but leaks what it holds in raw pointers at that
+# moment: ClipperOffset::Execute the Paths64 of `solution` and the paths in it, AddPaths_ its array
+# of Vertex, InsertLocalMinimaIntoAEL an Active and NewOutRec an OutRec. Only blocks asked for
+# inside Clipper2 match: our own code never runs below its frames.
+leak:Clipper2Lib::

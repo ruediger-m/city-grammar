@@ -138,10 +138,7 @@ struct GroundOfSettlement {
 /// does.
 ///
 /// Returns ErrorCode::NotEnoughMemory, as MakeBuildings does, when there isn't enough memory for
-/// the Parts, the trees or their hashes. Memory that runs out earlier, while the meshes are made
-/// before they are cut into Parts, gives no such error yet, nor does it in MakeGlb (#377). It ends
-/// the program, or, when it runs out inside Clipper2 in a build without asserts, the result lacks
-/// land, such as the streets or the footpaths, and only the log says so.
+/// any of it: the land of the streets, the meshes, the Parts, the trees or their hashes.
 /// Preconditions: `settlement` was not moved from, `last` stays valid until it returns, and it
 /// isn't called from inside a task of `executor`.
 [[nodiscard]] Result<GroundOfSettlement>
