@@ -102,19 +102,22 @@ struct Cut {
     Rings mRest = {};
 };
 
+// Whether `point`, a corner of a piece cut from `area` or of the rest, is an end of the cut: a
+// corner that `area` doesn't have.
+bool IsEndOfCut(const Rings& area, const GridPoint& point) {
+    return std::ranges::none_of(
+        area, [&point](const Ring& ring) { return std::ranges::find(ring, point) != ring.end(); });
+}
+
 // Whether the cut that left `rest` of `area` left it a side shorter than kLeastSideBesideCutM
-// beside the cut. The ends of the cut are the corners of `rest` that `area` doesn't have.
+// beside the cut.
 bool LeavesAStub(const Rings& area, const Rings& rest) {
-    const auto isNew = [&area](const GridPoint& point) {
-        return std::ranges::none_of(area, [&point](const Ring& ring) {
-            return std::ranges::find(ring, point) != ring.end();
-        });
-    };
     const Ring& outline = rest.front();
     for (std::size_t i = 0; i < outline.size(); ++i) {
         const GridPoint& from = outline[i];
         const GridPoint& to = outline[(i + 1) % outline.size()];
-        if (isNew(from) != isNew(to) && DistanceM(from, to) < kLeastSideBesideCutM) {
+        if (IsEndOfCut(area, from) != IsEndOfCut(area, to) &&
+            DistanceM(from, to) < kLeastSideBesideCutM) {
             return true;
         }
     }
@@ -167,6 +170,69 @@ enum class LotAt : std::uint8_t {
     AnyStreet,
 };
 
+// Whether a Lot that stands `at` may stand at the edge from `from` to `to`: the edge lies at a
+// street of `reaches`, at a Main Street for LotAt::MainStreetCorner and at no Main Street for
+// LotAt::SideStreet.
+bool LotMayStandAt(const AmenityReaches& reaches, const GridPoint& from, const GridPoint& to,
+                   LotAt at) {
+    if (from == to || !MiddleOnLand(reaches.mAll, from, to)) {
+        return false;
+    }
+    const bool main = MiddleOnLand(reaches.mMain, from, to);
+    return !((at == LotAt::MainStreetCorner && !main) || (at == LotAt::SideStreet && main));
+}
+
+// How much wider than `widthM` the piece `piece`, cut `widthM` wide from `area` (CutEnd), has to
+// be, in metres, so that a Lot `widthM` wide and `lengthM` deep that stands `at` fits at an edge
+// of the piece from the cut, beside the end of `area`: what the corner there takes of the edge,
+// where it is cut off or slanted, the least over those edges. How far the land of `area` reaches
+// along an edge from the cut is where the first land outside `area` lies within `lengthM` behind
+// it, without what rounding to the grid explains (IsRounding). None when no such edge lacks
+// anything; std::nullopt inside when Clipper2 failed.
+std::optional<std::optional<double>> WidthForCorner(const Rings& area, const Rings& piece,
+                                                    const AmenityReaches& reaches, double widthM,
+                                                    double lengthM, LotAt at) {
+    const Ring& outline = piece.front();
+    std::optional<double> lacksM;
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        const GridPoint& from = outline[i];
+        const GridPoint& to = outline[(i + 1) % outline.size()];
+        const bool fromCut = IsEndOfCut(area, from);
+        if (fromCut == IsEndOfCut(area, to) || !LotMayStandAt(reaches, from, to, at)) {
+            continue;
+        }
+        // Along the edge from the cut, to kCutBeyondM beyond where the Lot would end.
+        const LotFrame frame = FrameOfEdge(outline, i);
+        const double cutM = fromCut ? 0.0 : frame.AcrossOf(to);
+        const double farM = fromCut ? widthM + kCutBeyondM : cutM - widthM - kCutBeyondM;
+        const double leftM = std::min(cutM, farM);
+        const double rightM = std::max(cutM, farM);
+        // Counter-clockwise, as `across` and `back` turn as east and north do.
+        const Ring band = {frame.ToGrid(leftM, 0.0), frame.ToGrid(rightM, 0.0),
+                           frame.ToGrid(rightM, lengthM), frame.ToGrid(leftM, lengthM)};
+        const std::optional<Rings> outside =
+            Boolean(BooleanOperation::Difference, std::span<const Ring>(&band, 1), area);
+        if (!outside.has_value()) {
+            return std::nullopt;
+        }
+        // Without the slivers that rounding leaves along the edge.
+        const std::optional<Rings> beyond = OffsetRings(*outside, -kRoundingGu, OffsetJoin::Mitre);
+        if (!beyond.has_value()) {
+            return std::nullopt;
+        }
+        double reachM = widthM;
+        for (const Ring& ring : *beyond) {
+            for (const GridPoint& point : ring) {
+                reachM = std::min(reachM, std::abs(frame.AcrossOf(point) - cutM));
+            }
+        }
+        if (reachM < widthM && (!lacksM.has_value() || widthM - reachM < *lacksM)) {
+            lacksM = widthM - reachM;
+        }
+    }
+    return std::optional<std::optional<double>>{lacksM};
+}
+
 // The parts of a Lot of a line with `length` and its land.
 struct LotAndGreen {
     Rings mLot = {};
@@ -188,11 +254,7 @@ std::optional<std::optional<LotAndGreen>> StreetLot(const Rings& land,
     for (std::size_t i = 0; i < outline.size(); ++i) {
         const GridPoint& from = outline[i];
         const GridPoint& to = outline[(i + 1) % outline.size()];
-        if (from == to || !MiddleOnLand(reaches.mAll, from, to)) {
-            continue;
-        }
-        const bool main = MiddleOnLand(reaches.mMain, from, to);
-        if ((at == LotAt::MainStreetCorner && !main) || (at == LotAt::SideStreet && main)) {
+        if (!LotMayStandAt(reaches, from, to, at)) {
             continue;
         }
         double key = -DistanceM(from, to);
@@ -756,36 +818,77 @@ private:
         const bool farFirst =
             Roll(mSettings.mSeed, InPhase(block), kind, number, AmenityRoll::End) < 0.5;
         for (const bool farEnd : {farFirst, !farFirst}) {
-            std::optional<std::optional<Cut>> cut = CutEnd(area, *line.mWidthM, farEnd);
-            if (!cut.has_value()) {
+            switch (TryEnd(block, area, kind, line, *line.mWidthM, farEnd)) {
+            case Tried::Took:
+                return true;
+            case Tried::Failed:
                 LogFailure(block, kind);
                 return false;
+            case Tried::NotHere:
+                break;
+            }
+        }
+        return false;
+    }
+
+    // What trying an end of a Block came to.
+    enum class Tried : std::uint8_t {
+        Took,
+        // Clipper2 failed.
+        Failed,
+        NotHere,
+    };
+
+    // Tries the piece at one end of Block `block`, of area `area`, for the Amenity `kind` by
+    // `line`, at the far end when `farEnd` holds: `widthM`, its `width`, wide, and once more as
+    // much wider as the corner there takes (WidthForCorner) when the Lot at a corner on a Main
+    // Street, the court's, doesn't fit in it.
+    Tried TryEnd(std::uint32_t block, const Rings& area, AmenityKind kind, const KindLine& line,
+                 double widthM, bool farEnd) {
+        for (const bool wider : {false, true}) {
+            std::optional<std::optional<Cut>> cut = CutEnd(area, widthM, farEnd);
+            if (!cut.has_value()) {
+                return Tried::Failed;
             }
             if (!cut->has_value()) {
-                continue;
+                return Tried::NotHere;
             }
             const double pieceSquareM = SignedSquareMetres((*cut)->mPiece);
             if (!HasRoom(block, pieceSquareM)) {
-                continue;
+                return Tried::NotHere;
             }
             std::optional<std::optional<LotAndGreen>> filled = Fill((*cut)->mPiece, kind, line);
             if (!filled.has_value()) {
-                LogFailure(block, kind);
-                return false;
+                return Tried::Failed;
             }
-            if (!filled->has_value()) {
-                continue;
+            if (filled->has_value()) {
+                Use(block, pieceSquareM);
+                mLayout.mBlocks[block].mArea = std::move((*cut)->mRest);
+                mSites[block].reset();
+                const auto piece = static_cast<std::uint32_t>(mLayout.mBlocks.size());
+                mLayout.mBlocks.push_back({.mDistrict = mLayout.mBlocks[block].mDistrict,
+                                           .mArea = std::move((*cut)->mPiece)});
+                Commit(piece, kind, std::move(**filled));
+                return Tried::Took;
             }
-            Use(block, pieceSquareM);
-            mLayout.mBlocks[block].mArea = std::move((*cut)->mRest);
-            mSites[block].reset();
-            const auto piece = static_cast<std::uint32_t>(mLayout.mBlocks.size());
-            mLayout.mBlocks.push_back({.mDistrict = mLayout.mBlocks[block].mDistrict,
-                                       .mArea = std::move((*cut)->mPiece)});
-            Commit(piece, kind, std::move(**filled));
-            return true;
+            // Only the Lot at a corner, the court's, gets the wider piece. A kindergarten is
+            // refused for the same reason, but one more often in its best Block makes a Settlement
+            // of the Contemporary Rule File another one, which met a mistake of Growth like those
+            // of #365.
+            if (wider || !line.mLengthM.has_value() || LotAtOf(kind) != LotAt::MainStreetCorner) {
+                return Tried::NotHere;
+            }
+            const std::optional<std::optional<double>> lacksM = WidthForCorner(
+                area, (*cut)->mPiece, mReaches, widthM, *line.mLengthM, LotAtOf(kind));
+            if (!lacksM.has_value()) {
+                return Tried::Failed;
+            }
+            if (!lacksM->has_value()) {
+                return Tried::NotHere;
+            }
+            widthM += **lacksM;
         }
-        return false;
+        return Tried::NotHere;
     }
 
     Layout& mLayout;

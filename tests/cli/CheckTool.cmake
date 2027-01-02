@@ -331,8 +331,7 @@ elseif(CASE STREQUAL "generate-example-4")
     run_tool(generate --seed 1 --phase "Pre-industrial:130:planned_town:small_town" ${later} --png
              "${plan}"
     )
-    # The Amenity court of each Gründerzeit Phase may find no room, and the tool warns of it.
-    expect_phases("${rows}" WARNINGS)
+    expect_phases("${rows}")
     expect_png("${plan}")
 elseif(CASE STREQUAL "generate-gruenderzeit-start")
     # A Settlement whose first Phase is of the Gründerzeit, round a square at the Centre.

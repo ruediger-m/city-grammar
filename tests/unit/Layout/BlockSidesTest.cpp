@@ -587,8 +587,8 @@ TEST(FindBlockSides, FindsTheBlocksAtTheParkOfATown) {
                 acrossFromPark, atPark);
     // The same Layout gives the same sides in every build, on every system. A change that changes
     // these Layouts changes the prints too.
-    EXPECT_EQ(prints, (std::vector<std::uint64_t>{8322025410642279929U, 18179919034967293700U,
-                                                  4270589671768014778U}));
+    EXPECT_EQ(prints, (std::vector<std::uint64_t>{16562085644377232387U, 14882482445177667610U,
+                                                  3454107040096782961U}));
 }
 
 // Whether the side from `from` to `to` touches the land of `street`: comes within its half width

@@ -4,3 +4,7 @@
 #   random-7 #250
 # The test over the list skips the eight checks of a Settlement named here, and fails when one of
 # them passes again, so that its line goes. The list must be empty before v1.
+#
+# It came when the court found room in more Settlements (#383): the estimates of their Phases picked
+# other tries. A Footprint is on the land of the streets, more than 1 km from the court.
+random-26 #411

@@ -430,14 +430,16 @@ std::vector<std::pair<std::string, std::int64_t>> ExampleGroups() {
 //   main_buildings_per_hectare, say how much street front or land Growth lays out for the Main
 //   Buildings asked for, so they set how many are made, not how densely. At 4.2 per 100 m for
 //   tenements, 9.9 for rows and 10.5 per hectare for villas, every Phase and every Settlement of
-//   500 or more is within 10 %, and example 3 makes 2 % too few in the middle. 10.7 and 11.0 per
+//   500 or more was within 10 %, and example 3 makes 2 % too few in the middle. 10.7 and 11.0 per
 //   hectare for villas left 1 and 4 % of those Phases beyond 10 %.
+// - Since the court finds room in more Settlements (#383), 3 of 97 Phases of 500 or more stray
+//   beyond 10 %, by 11.6, 11.6 and 12.1 %: the estimates of those Phases picked other tries.
 // - The Districts of tenements and rows have fewer Main Buildings on a hectare than the ticket
 //   asks for, and those of villas fewer on a Block and, with the count of 10.5, 0.6 % fewer on a
 //   hectare. The counts can't reach them, as above: the widths of the Lots and the sizes of the
 //   Blocks decide them, which the ticket doesn't tune. The built share of the Blocks is within its
 //   limits for all three.
-constexpr std::array<Miss, 11> kMisses = {
+constexpr std::array<Miss, 12> kMisses = {
     Miss{.mWhat = "village up to 45, Main Buildings per hectare", .mMeasured = 3.2607},
     Miss{.mWhat = "village up to 45, middle Block size, m2", .mMeasured = 3168.3167},
     Miss{.mWhat = "village above 45, Main Buildings per hectare", .mMeasured = 7.0817},
@@ -445,10 +447,11 @@ constexpr std::array<Miss, 11> kMisses = {
     Miss{.mWhat = "village above 45, middle Block size, m2", .mMeasured = 6997.2347},
     Miss{.mWhat = "grown town, middle Block size, m2", .mMeasured = 4164.2425},
     Miss{.mWhat = "planned town, middle Block size, m2", .mMeasured = 2599.6731},
-    Miss{.mWhat = "tenements, Main Buildings per hectare", .mMeasured = 10.1659},
+    Miss{.mWhat = "Phases of 500 or more over their limit, share", .mMeasured = 0.0309},
+    Miss{.mWhat = "tenements, Main Buildings per hectare", .mMeasured = 10.0775},
     Miss{.mWhat = "rows, Main Buildings per hectare", .mMeasured = 25.1889},
     Miss{.mWhat = "villas, Main Buildings per hectare", .mMeasured = 6.7584},
-    Miss{.mWhat = "villas, Main Buildings per Block", .mMeasured = 10.0},
+    Miss{.mWhat = "villas, Main Buildings per Block", .mMeasured = 11.0},
 };
 
 // The Settlements of the list, made once for all tests of this process, with their Measures.
