@@ -113,7 +113,7 @@ std::uint32_t StationBuildingOf(const Layout& layout) {
 // The ground of `layout`, with nothing logged and without a fault that LinesChecks finds.
 GroundObjects CheckedGround(const Layout& layout) {
     RecordingLogSink sink;
-    GroundObjects objects = MakeGroundObjects(layout, nullptr, &sink);
+    GroundObjects objects = MakeGroundObjects(layout, nullptr, &sink).value();
     for (const RecordingLogSink::Record& record : sink.Records()) {
         ADD_FAILURE() << record.mMessage;
     }
@@ -519,12 +519,13 @@ TEST(StationObjects, GivesTheSameOnOneAndOnManyThreadsAndInAnyOrder) {
     for (const bool embankment : {false, true}) {
         SCOPED_TRACE(embankment ? "on an embankment" : "on the ground");
         const Layout layout = LayoutOf({.mBent = true, .mEmbankment = embankment}, true, true);
-        const GroundObjects alone = MakeGroundObjects(layout, nullptr, nullptr);
+        const GroundObjects alone = MakeGroundObjects(layout, nullptr, nullptr).value();
         const std::vector<BuildingObject> buildings = BuildingsOf(layout, LevelOfDetail::Full);
         ShuffledExecutor shuffled(7);
         for (CityGrammar::Executor* executor :
              std::array<CityGrammar::Executor*, 2>{&Pool(), &shuffled}) {
-            EXPECT_EQ(HashOf(0, MakeGroundObjects(layout, executor, nullptr)), HashOf(0, alone));
+            EXPECT_EQ(HashOf(0, MakeGroundObjects(layout, executor, nullptr).value()),
+                      HashOf(0, alone));
             const std::vector<BuildingObject> many =
                 BuildingsOf(layout, LevelOfDetail::Full, executor);
             ASSERT_EQ(many.size(), buildings.size());
@@ -546,7 +547,7 @@ TEST(StationObjects, EveryLayoutWithoutAStationGivesTheSameMeshesAsBefore) {
                 StationLayouts::AddCrossingStreet(layout);
                 StationLayouts::AddCrossingRiver(layout);
             }
-            hash = HashOf(hash, MakeGroundObjects(layout, nullptr, nullptr));
+            hash = HashOf(hash, MakeGroundObjects(layout, nullptr, nullptr).value());
         }
     }
     EXPECT_EQ(hash, 0x69fcd19aa8daeac3U) << std::format("{:#x}", hash);
@@ -556,11 +557,12 @@ TEST(StationObjects, WithoutItsStationALayoutHasTheRailwayItHadBefore) {
     for (const bool embankment : {false, true}) {
         const Case one{.mBent = true, .mEmbankment = embankment};
         Layout layout = LayoutOf(one);
-        const GroundObjects with = MakeGroundObjects(layout, nullptr, nullptr);
+        const GroundObjects with = MakeGroundObjects(layout, nullptr, nullptr).value();
         layout.mStation.reset();
-        const GroundObjects without = MakeGroundObjects(layout, nullptr, nullptr);
-        const GroundObjects before = MakeGroundObjects(
-            MadeOf(StationLayouts::WithoutStation(one)).mLayout, nullptr, nullptr);
+        const GroundObjects without = MakeGroundObjects(layout, nullptr, nullptr).value();
+        const GroundObjects before =
+            MakeGroundObjects(MadeOf(StationLayouts::WithoutStation(one)).mLayout, nullptr, nullptr)
+                .value();
         EXPECT_EQ(HashOf(0, without.mRailway), HashOf(0, before.mRailway));
         EXPECT_NE(HashOf(0, with.mRailway), HashOf(0, before.mRailway));
     }
