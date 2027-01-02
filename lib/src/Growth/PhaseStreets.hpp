@@ -48,7 +48,8 @@ void CutCrossingRunOuts(std::span<const Street> older, std::span<const Street> r
 inline constexpr double kStraightOnCosine = 0.996;
 
 /// The least cosine between a new street and an older one for the new one to go on from it at all
-/// (TurnOntoOlderStreets): about 25 degrees, as kGoesOnDot.
+/// (TurnOntoOlderStreets): a little below the cosine that kGoesOnDot stands for, the square root of
+/// 1 - 0.42², about 0.907.
 inline constexpr double kGoesOnCosine = 0.9;
 
 } // namespace CityGrammar::Detail
