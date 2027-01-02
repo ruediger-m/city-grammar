@@ -408,4 +408,28 @@ inline double UpwardSquareMetres(const FacadeMesh& mesh) {
     return twice / 2.0;
 }
 
+/// Whether `a` and `b` are the same mesh, point for point and part for part.
+inline bool SameMesh(const FacadeMesh& a, const FacadeMesh& b) {
+    if (a.mPoints.size() != b.mPoints.size() || a.mTriangles != b.mTriangles ||
+        a.mParts.size() != b.mParts.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.mPoints.size(); ++i) {
+        if (a.mPoints[i].mPosition != b.mPoints[i].mPosition ||
+            a.mPoints[i].mNormal != b.mPoints[i].mNormal) {
+            return false;
+        }
+    }
+    for (std::size_t i = 0; i < a.mParts.size(); ++i) {
+        const auto& p = a.mParts[i];
+        const auto& q = b.mParts[i];
+        if (p.mColour != q.mColour || p.mFirstPoint != q.mFirstPoint ||
+            p.mPointCount != q.mPointCount || p.mFirstTriangle != q.mFirstTriangle ||
+            p.mTriangleCount != q.mTriangleCount) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace GroundChecks

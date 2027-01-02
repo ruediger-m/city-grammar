@@ -4,11 +4,13 @@
 #include "Plan/DrawLayout.hpp"
 #include "Rules/Facts.hpp"
 #include "Settlement/SettlementAccess.hpp"
+#include "Settlement/SurroundingsAccess.hpp"
 
 #include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Progress.hpp>
 #include <CityGrammar/Settlement.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
+#include <CityGrammar/Surroundings.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -50,14 +52,16 @@ std::span<const SettlementPhase> Settlement::Phases() const noexcept {
 }
 
 Plan MakePlan(const Settlement& settlement, const PlanOptions& options, LogSink* logSink,
-              ProgressRef progress, const std::atomic<bool>* stop) noexcept {
+              ProgressRef progress, const std::atomic<bool>* stop,
+              const Surroundings* surroundings) noexcept {
     CITY_GRAMMAR_ASSERT(Detail::IsPlanStyle(options.mStyle),
                         "the style is one of the values of PlanStyle");
     if (Detail::IsStopped(stop)) {
         return Plan{};
     }
     progress({.mStep = Step::Plan, .mShare = 0.0});
-    Plan plan = Detail::DrawLayout(Detail::LayoutOf(settlement), logSink, options, stop);
+    Plan plan = Detail::DrawLayout(Detail::LayoutOf(settlement), logSink, options, stop,
+                                   Detail::SurroundingsAccess::Of(surroundings, settlement));
     // A Plan that was stopped is incomplete, so the host hears no end of the step.
     if (!Detail::IsStopped(stop)) {
         progress({.mStep = Step::Plan, .mShare = 1.0});

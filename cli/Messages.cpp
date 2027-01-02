@@ -31,6 +31,10 @@ int PrintError(const Error& error, std::string_view where) {
     return EXIT_FAILURE;
 }
 
+void PrintWarning(std::string_view message) {
+    std::cerr << kProgramName << ": " << ToString(LogLevel::Warning) << ": " << message << '\n';
+}
+
 LogLevel StderrLogSink::HighestLevel() const noexcept {
     return LogLevel::Warning;
 }

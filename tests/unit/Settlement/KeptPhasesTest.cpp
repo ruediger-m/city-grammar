@@ -7,6 +7,7 @@
 #include "Layout/PhaseEnds.hpp"
 #include "Settlement/SettlementAccess.hpp"
 #include "fakes/RecordingLogSink.hpp"
+#include "unit/Settlement/Edits.hpp"
 
 #include <CityGrammar/Executor.hpp>
 #include <CityGrammar/Log.hpp>
@@ -58,53 +59,24 @@ using CityGrammar::Detail::LayoutOf;
 using CityGrammar::Detail::SettlementAccess;
 using CityGrammar::Detail::SettlementOrigin;
 using CityGrammar::Detail::StreamId;
+using CityGrammar::Testing::EditedAtEnd;
+using CityGrammar::Testing::EditedAtTop;
+using CityGrammar::Testing::ExpectSame;
+using CityGrammar::Testing::ExpectSameAsFromScratch;
+using CityGrammar::Testing::FirstMainBuildingOfEachPhase;
+using CityGrammar::Testing::KeptOf;
+using CityGrammar::Testing::kKeptRecord;
+using CityGrammar::Testing::Made;
+using CityGrammar::Testing::MakeWith;
+using CityGrammar::Testing::PhasesHeard;
+using CityGrammar::Testing::PlaceOf;
 using CityGrammar::Testing::RecordingLogSink;
+using CityGrammar::Testing::ShippedTexts;
+using CityGrammar::Testing::Texts;
+using CityGrammar::Testing::ViewsOf;
+using CityGrammar::Testing::WarningsOf;
 
 namespace {
-
-// The texts of the Rule Files, which a test may edit.
-using Texts = std::vector<std::string>;
-
-// The texts of the Rule Files that ship, in their order.
-Texts ShippedTexts() {
-    Texts texts;
-    for (const CityGrammar::BuiltInRuleFile& file : CityGrammar::BuiltInRuleFiles()) {
-        texts.emplace_back(file.mText);
-    }
-    return texts;
-}
-
-// The place of the Rule File of `era` among `texts`, as ShippedTexts gives them.
-std::size_t PlaceOf(std::string_view era) {
-    const auto files = CityGrammar::BuiltInRuleFiles();
-    for (std::size_t i = 0; i < files.size(); ++i) {
-        if (files[i].mEra == era) {
-            return i;
-        }
-    }
-    ADD_FAILURE() << "No Rule File ships for " << era;
-    return 0;
-}
-
-std::vector<std::string_view> ViewsOf(const Texts& texts) {
-    return {texts.begin(), texts.end()};
-}
-
-// `texts` with the Rule File of `era` edited: a comment added at its end.
-Texts EditedAtEnd(Texts texts, std::string_view era) {
-    texts[PlaceOf(era)] += "\n# An edit.\n";
-    return texts;
-}
-
-// `texts` with `lines` lines of comments added at the top of the Rule File of `era`.
-Texts EditedAtTop(Texts texts, std::string_view era, int lines) {
-    std::string top;
-    for (int i = 0; i < lines; ++i) {
-        top += "# A line added at the top.\n";
-    }
-    texts[PlaceOf(era)].insert(0, top);
-    return texts;
-}
 
 // A Settlement of the ticket: a first Phase and two later ones of one Era.
 struct Town {
@@ -142,111 +114,6 @@ SettlementSettings SettingsOf(const Town& town, std::size_t phases = 3) {
     const std::vector<PhaseSettings> all = {town.mFirst, town.mSecond, town.mThird};
     settings.mPhases.assign(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(phases));
     return settings;
-}
-
-// What a call of MakeSettlement gave, and what the host heard of it.
-struct Made {
-    Result<Settlement> mSettlement;
-    std::vector<Progress> mHeard = {};
-    std::vector<RecordingLogSink::Record> mRecords = {};
-};
-
-// Makes a Settlement from `settings` and `texts` on `pool`, with `last`, and sets `stop` in the
-// progress call `stopAt`, counted from 0, if there is one.
-Made MakeWith(const SettlementSettings& settings, const Texts& texts, const Settlement* last,
-              ThreadPool& pool, std::optional<std::size_t> stopAt = std::nullopt) {
-    RecordingLogSink sink(LogLevel::Info);
-    std::atomic<bool> stop = false;
-    std::vector<Progress> heard;
-    const auto progress = [&](const Progress& call) {
-        if (stopAt.has_value() && heard.size() == *stopAt) {
-            stop = true;
-        }
-        heard.push_back(call);
-    };
-    const std::vector<std::string_view> views = ViewsOf(texts);
-    Result<Settlement> made = MakeSettlement(settings, views, &pool, &sink, progress, &stop, last);
-    return {.mSettlement = std::move(made), .mHeard = std::move(heard), .mRecords = sink.Records()};
-}
-
-// How the info record that says how many Phases were kept starts.
-constexpr std::string_view kKeptRecord = "Kept ";
-
-// How many Phases the info record of `made` says were kept, or std::nullopt when it has none, or
-// more than one.
-std::optional<std::size_t> KeptOf(const Made& made) {
-    std::optional<std::size_t> kept;
-    int records = 0;
-    for (const RecordingLogSink::Record& record : made.mRecords) {
-        const std::string_view message = record.mMessage;
-        if (record.mLevel != LogLevel::Info || record.mSource != LogSource::Settlement ||
-            !message.starts_with(kKeptRecord)) {
-            continue;
-        }
-        ++records;
-        std::size_t number = 0;
-        const std::string_view rest = message.substr(kKeptRecord.size());
-        const auto [end, error] = std::from_chars(rest.data(), rest.data() + rest.size(), number);
-        if (error == std::errc{}) {
-            kept = number;
-        }
-    }
-    return records == 1 ? kept : std::nullopt;
-}
-
-// How many Phases `made` made, by the starts of Growth that the host heard.
-std::size_t PhasesHeard(const Made& made) {
-    return static_cast<std::size_t>(std::ranges::count_if(made.mHeard, [](const Progress& heard) {
-        return heard.mStep == Step::Growth && heard.mShare == 0.0;
-    }));
-}
-
-// The messages of the warnings of `made`.
-std::vector<std::string> WarningsOf(const Made& made) {
-    std::vector<std::string> warnings;
-    for (const RecordingLogSink::Record& record : made.mRecords) {
-        if (record.mLevel == LogLevel::Warning) {
-            warnings.push_back(record.mMessage);
-        }
-    }
-    return warnings;
-}
-
-// A failure for each way in which `edited` differs from `scratch`, the same settings made without
-// a last Settlement: its Layout, field by field, its Phases and what it keeps of its origin.
-void ExpectSame(const Settlement& edited, const Settlement& scratch) {
-    for (const std::string& difference : LayoutDifferences(LayoutOf(edited), LayoutOf(scratch))) {
-        ADD_FAILURE() << difference;
-    }
-    EXPECT_TRUE(std::ranges::equal(edited.Phases(), scratch.Phases()));
-    const SettlementOrigin& editedOrigin = SettlementAccess::OriginOf(edited);
-    const SettlementOrigin& scratchOrigin = SettlementAccess::OriginOf(scratch);
-    EXPECT_EQ(editedOrigin.mSettings.mPhases.size(), scratchOrigin.mSettings.mPhases.size());
-    EXPECT_EQ(editedOrigin.mSettings.mSeed, scratchOrigin.mSettings.mSeed);
-    EXPECT_EQ(editedOrigin.mRuleFiles.size(), scratchOrigin.mRuleFiles.size());
-    EXPECT_EQ(editedOrigin.mBuiltInRuleFile, scratchOrigin.mBuiltInRuleFile);
-    EXPECT_EQ(editedOrigin.mResolvedPhases, scratchOrigin.mResolvedPhases);
-    EXPECT_EQ(editedOrigin.mRuleFileTexts, scratchOrigin.mRuleFileTexts);
-    EXPECT_EQ(editedOrigin.mPhaseEnds, scratchOrigin.mPhaseEnds);
-}
-
-// Makes `settings` with `texts` from scratch, and checks that `edited`, made with a last
-// Settlement, came to the same: the same Settlement, or the same mistake, and the same warnings.
-void ExpectSameAsFromScratch(const Made& edited, const SettlementSettings& settings,
-                             const Texts& texts, ThreadPool& pool) {
-    const Made scratch = MakeWith(settings, texts, nullptr, pool);
-    ASSERT_EQ(edited.mSettlement.has_value(), scratch.mSettlement.has_value());
-    if (!scratch.mSettlement.has_value()) {
-        EXPECT_EQ(edited.mSettlement.error().mCode, scratch.mSettlement.error().mCode);
-        EXPECT_EQ(edited.mSettlement.error().mMessage, scratch.mSettlement.error().mMessage);
-        EXPECT_EQ(edited.mSettlement.error().mKeyPath, scratch.mSettlement.error().mKeyPath);
-        EXPECT_EQ(edited.mSettlement.error().mLine, scratch.mSettlement.error().mLine);
-        EXPECT_EQ(edited.mSettlement.error().mColumn, scratch.mSettlement.error().mColumn);
-        EXPECT_EQ(edited.mSettlement.error().mRuleFile, scratch.mSettlement.error().mRuleFile);
-        return;
-    }
-    ExpectSame(*edited.mSettlement, *scratch.mSettlement);
-    EXPECT_EQ(WarningsOf(edited), WarningsOf(scratch));
 }
 
 // One edit of the table of the ticket.
@@ -294,8 +161,11 @@ std::vector<Edit> EditsOf(const Town& town) {
     changed = three;
     changed.mPhases[2].mRank = Rank::MiddleSizedTown;
     edit("the Rank of the last Phase", changed, texts, 2);
-    edit("the Rule File of the later Phases", three, EditedAtEnd(texts, town.mSecond.mEra), 1);
-    edit("the Rule File of the first Phase", three, EditedAtEnd(texts, town.mFirst.mEra), 0);
+    // A comment changes nothing that a Phase is made from (#396).
+    edit("a comment in the Rule File of the later Phases", three,
+         EditedAtEnd(texts, town.mSecond.mEra), 3);
+    edit("a comment in the Rule File of the first Phase", three,
+         EditedAtEnd(texts, town.mFirst.mEra), 3);
     edit("a Rule File that no Phase uses", three, EditedAtEnd(texts, town.mUnusedEra), 3);
     changed = three;
     changed.mSeed = 2;
@@ -307,30 +177,6 @@ std::vector<Edit> EditsOf(const Town& town) {
     changed.mRegion = Region::North;
     edit("the Region", changed, texts, 0);
     return edits;
-}
-
-// The number of the first Main Building of each Phase of `layout`, as DescribeBuilding takes it.
-std::vector<std::uint32_t> FirstMainBuildingOfEachPhase(const Layout& layout) {
-    std::vector<std::optional<std::uint32_t>> first(layout.mPhases.size());
-    for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
-        const CityGrammar::Detail::Footprint& footprint = layout.mFootprints[i];
-        if (footprint.mPart != CityGrammar::Detail::BuildingPart::MainBuilding) {
-            continue;
-        }
-        const std::uint32_t block = layout.mLots[footprint.mLot].mBlock;
-        const std::uint32_t phase = layout.mDistricts[layout.mBlocks[block].mDistrict].mPhase;
-        if (!first[phase].has_value()) {
-            first[phase] = static_cast<std::uint32_t>(i);
-        }
-    }
-    std::vector<std::uint32_t> buildings;
-    for (const std::optional<std::uint32_t>& building : first) {
-        EXPECT_TRUE(building.has_value());
-        if (building.has_value()) {
-            buildings.push_back(*building);
-        }
-    }
-    return buildings;
 }
 
 // What DescribeBuilding says of `building` of `settlement` with `texts`.
@@ -398,17 +244,18 @@ TEST(KeptPhases, AChangeToTheRiverKeepsNoPhase) {
 TEST(KeptPhases, AChangeToTheRailwayKeepsNoPhase) {
     ThreadPool pool(8);
     const Texts texts = ShippedTexts();
-    const std::vector<std::string_view> views = ViewsOf(texts);
     const SettlementSettings settings = SettingsOf(Towns().front());
     const Made last = MakeWith(settings, texts, nullptr, pool);
     ASSERT_TRUE(last.mSettlement.has_value());
     const std::vector<CityGrammar::Detail::ResolvedPhase>& phases =
         SettlementAccess::OriginOf(*last.mSettlement).mResolvedPhases;
-    EXPECT_EQ(CityGrammar::Detail::KeptPhases(&*last.mSettlement, settings, phases, views), 3U);
+    const std::vector<CityGrammar::Detail::PhaseKeys>& keys =
+        SettlementAccess::OriginOf(*last.mSettlement).mKeys;
+    EXPECT_EQ(CityGrammar::Detail::KeptPhases(&*last.mSettlement, settings, phases, keys), 3U);
     SettlementSettings railway = settings;
     railway.mRailway = CityGrammar::RailwaySettings{};
-    EXPECT_EQ(CityGrammar::Detail::KeptPhases(&*last.mSettlement, railway, phases, views), 0U);
-    EXPECT_EQ(CityGrammar::Detail::KeptPhases(nullptr, settings, phases, views), 0U);
+    EXPECT_EQ(CityGrammar::Detail::KeptPhases(&*last.mSettlement, railway, phases, keys), 0U);
+    EXPECT_EQ(CityGrammar::Detail::KeptPhases(nullptr, settings, phases, keys), 0U);
     // With a railway, MakeSettlement returns the same mistake with a last Settlement as without.
     const Made made = MakeWith(railway, texts, &*last.mSettlement, pool);
     ASSERT_FALSE(made.mSettlement.has_value());
@@ -420,7 +267,6 @@ TEST(KeptPhases, AChangeToTheRailwayKeepsNoPhase) {
 TEST(KeptPhases, ASettlementThatDoesNotKnowItsPhasesKeepsNone) {
     ThreadPool pool(8);
     const Texts texts = ShippedTexts();
-    const std::vector<std::string_view> views = ViewsOf(texts);
     const SettlementSettings settings = SettingsOf(Towns().front());
     const Made last = MakeWith(settings, texts, nullptr, pool);
     ASSERT_TRUE(last.mSettlement.has_value());
@@ -429,14 +275,16 @@ TEST(KeptPhases, ASettlementThatDoesNotKnowItsPhasesKeepsNone) {
     withoutEnds.mPhaseEnds.clear();
     const Settlement byHand =
         SettlementAccess::Make(LayoutOf(*last.mSettlement), std::move(withoutEnds));
-    EXPECT_EQ(CityGrammar::Detail::KeptPhases(&byHand, settings, origin.mResolvedPhases, views),
-              0U);
+    EXPECT_EQ(
+        CityGrammar::Detail::KeptPhases(&byHand, settings, origin.mResolvedPhases, origin.mKeys),
+        0U);
     // Another Layout than the one its lengths were counted on.
     Layout shorter = LayoutOf(*last.mSettlement);
     shorter.mTrees.pop_back();
     const Settlement changed = SettlementAccess::Make(std::move(shorter), origin);
-    EXPECT_EQ(CityGrammar::Detail::KeptPhases(&changed, settings, origin.mResolvedPhases, views),
-              0U);
+    EXPECT_EQ(
+        CityGrammar::Detail::KeptPhases(&changed, settings, origin.mResolvedPhases, origin.mKeys),
+        0U);
 }
 
 TEST(KeptPhases, AnEditOfTheFirstPhaseMakesTheLaterOneAgainToo) {
@@ -531,7 +379,8 @@ TEST(KeptPhases, DescribeBuildingFindsItsLineAfterLinesWereAddedAtTheTop) {
     ASSERT_TRUE(last.mSettlement.has_value());
     const Made made = MakeWith(settings, edited, &*last.mSettlement, pool);
     ASSERT_TRUE(made.mSettlement.has_value()) << made.mSettlement.error().mMessage;
-    EXPECT_EQ(KeptOf(made), 1U);
+    // Comments change nothing that a Phase is made from, so all three are kept (#396).
+    EXPECT_EQ(KeptOf(made), 3U);
     const std::vector<std::uint32_t> buildings =
         FirstMainBuildingOfEachPhase(LayoutOf(*made.mSettlement));
     ASSERT_EQ(buildings.size(), 3U);
@@ -541,7 +390,8 @@ TEST(KeptPhases, DescribeBuildingFindsItsLineAfterLinesWereAddedAtTheTop) {
         const CityGrammar::AboutBuilding before = Describe(*last.mSettlement, buildings[p], texts);
         ASSERT_TRUE(about.mPlacedBy.has_value());
         ASSERT_TRUE(before.mPlacedBy.has_value());
-        // The first Phase was kept, and its Rule File has no new lines; the later ones have.
+        // The Rule File of the first Phase has no new lines; that of the later ones has, and the
+        // kept Phases find their lines in it.
         EXPECT_EQ(about.mPlacedBy->mLine, before.mPlacedBy->mLine + (p == 0 ? 0 : kAdded));
         EXPECT_EQ(about.mPlacedBy->mRuleFile, before.mPlacedBy->mRuleFile);
     }
@@ -566,7 +416,8 @@ TEST(KeptPhases, TheLastSettlementStaysAsItIsAndTheNewOneOutlivesIt) {
         const SettlementOrigin& now = SettlementAccess::OriginOf(*last->mSettlement);
         EXPECT_EQ(now.mPhaseEnds, origin.mPhaseEnds);
         EXPECT_EQ(now.mResolvedPhases, origin.mResolvedPhases);
-        EXPECT_EQ(now.mRuleFileTexts, origin.mRuleFileTexts);
+        EXPECT_EQ(now.mKeys, origin.mKeys);
+        EXPECT_EQ(now.mFirstHalfEnds, origin.mFirstHalfEnds);
     };
 
     // Made, stopped half-way and ended with a mistake.
@@ -628,8 +479,9 @@ TEST(KeptPhases, TheHostHearsTheStepsOfThePhasesMadeAndTheLogSaysHowManyWereKept
     EXPECT_EQ(KeptOf(made), 2U);
     EXPECT_NE(std::ranges::find_if(made.mRecords,
                                    [](const RecordingLogSink::Record& record) {
-                                       return record.mMessage ==
-                                              "Kept 2 of the 3 Phases of the last Settlement.";
+                                       return record.mMessage.starts_with(
+                                           "Kept 2 of the 3 Phases of the last Settlement whole, "
+                                           "and the streets and Blocks of 0 more; comparing took ");
                                    }),
               made.mRecords.end());
     EXPECT_EQ(count(made, "Made Phase 1 "), 0);

@@ -1,6 +1,7 @@
 #include "Objects/Platforms.hpp"
 
 #include "Facades/Facade.hpp"
+#include "Facades/FaceMesh.hpp"
 #include "Facades/Solids.hpp"
 #include "Geometry/Grid.hpp"
 #include "Layout/Layout.hpp"
@@ -44,9 +45,11 @@ using CityGrammar::Detail::kPlatformToM;
 using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::MakePlatforms;
 using CityGrammar::Detail::Path;
+using CityGrammar::Detail::Ring;
 using CityGrammar::Detail::SolidFace;
 using CityGrammar::Detail::SpacePoint;
 using LinesLayouts::At;
+using LinesLayouts::Rectangle;
 
 // How far from where it should be a point of a platform may lie, in metres: its lines are rounded
 // to the grid, whose units are 1/1024 m.
@@ -339,7 +342,7 @@ TEST(Platforms, DoNotTouchTheRailsOnTheGroundOrOnAnEmbankment) {
         const bool embankment = CityGrammar::Detail::LookOfLines(layout).mEmbankment;
         EXPECT_EQ(embankment, rank == LinesLayouts::kBigCity);
         const GroundObjects objects =
-            CityGrammar::Detail::MakeGroundObjects(layout, nullptr, nullptr);
+            CityGrammar::Detail::MakeGroundObjects(layout, nullptr, nullptr).value();
         const FacadeMesh platforms =
             MakePlatforms(line, At(0.0, 200.0), embankment ? kEmbankmentHighM : 0.0, GridPoint{});
         const std::vector<std::array<Flat, 3>> rails =
@@ -371,12 +374,83 @@ TEST(Platforms, DoNotTouchTheRailsOnTheGroundOrOnAnEmbankment) {
     }
 }
 
+TEST(Platforms, EndWhereTheLandTheyMayLieInEndsAndAreClosedThere) {
+    // As the edge of the fields cuts them off: only the land east of 0 m is theirs, so they reach
+    // from 0 m to 70 m, and walls close them where they are cut.
+    const Path line{At(-300.0, 0.0), At(300.0, 0.0)};
+    const std::vector<Ring> within{Rectangle(0.0, -50.0, 200.0, 50.0)};
+    const FacadeMesh mesh = CityGrammar::Detail::MeshOf(CityGrammar::Detail::PlatformFaces(
+        line, At(0.0, 20.0), 0.0, GridPoint{}, {.mWithin = within}));
+    EXPECT_EQ(FacadeChecks::FaultOf(mesh), "");
+    for (const ChurchBody& platform : PlatformsOf(mesh, FlatOf(line))) {
+        ASSERT_FALSE(platform.mFaces.empty());
+        EXPECT_EQ(ChurchChecks::ClosedFaultOf(platform), "");
+    }
+    double westM = std::numeric_limits<double>::infinity();
+    double eastM = -std::numeric_limits<double>::infinity();
+    for (const auto& point : mesh.mPoints) {
+        westM = std::min(westM, static_cast<double>(point.mPosition[0]));
+        eastM = std::max(eastM, static_cast<double>(point.mPosition[0]));
+    }
+    EXPECT_NEAR(westM, 0.0, kNearM);
+    EXPECT_NEAR(eastM, kPlatformLongM / 2.0, kNearM);
+}
+
+// The top of the embankment of a straight line from -300 m to 300 m with a point at `pointM` east,
+// for platforms from -70 m to 70 m: widening from -80 m, as wide as along the platforms from
+// -70 m to 70 m, and narrowing again up to 80 m.
+CityGrammar::Detail::EmbankmentTop TopWithPointAt(double pointM) {
+    const Path line{At(-300.0, 0.0), At(pointM, 0.0), At(300.0, 0.0)};
+    const GridPoint nearest = At(0.0, 20.0);
+    return CityGrammar::Detail::EmbankmentTopOf(line, &nearest);
+}
+
+TEST(Platforms, TheTopOfTheEmbankmentIsWiderAlongThemAndNarrowsBeyondTheirEnds) {
+    const CityGrammar::Detail::EmbankmentTop top = TopWithPointAt(0.0);
+    // The line, with a point where each of the four pieces begins or ends.
+    ASSERT_EQ(top.mLine.size(), 7U);
+    constexpr double kNarrowM = CityGrammar::Detail::kEmbankmentTopWideM / 2.0;
+    constexpr double kWideM = CityGrammar::Detail::kTopAtPlatformsWideM / 2.0;
+    const std::array<std::pair<double, double>, 7> expected{{{-300.0, kNarrowM},
+                                                             {-80.0, kNarrowM},
+                                                             {-70.0, kWideM},
+                                                             {0.0, kWideM},
+                                                             {70.0, kWideM},
+                                                             {80.0, kNarrowM},
+                                                             {300.0, kNarrowM}}};
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        const auto [eastM, halfM] = expected.at(i);
+        SCOPED_TRACE(eastM);
+        EXPECT_NEAR(GuToMetres(top.mLine[i].mEast), eastM, kNearM);
+        EXPECT_NEAR(GuToMetres(top.mLine[i].mNorth), 0.0, kNearM);
+        // The line runs east, so its left edge lies to the north.
+        EXPECT_NEAR(GuToMetres(top.mLeft[i].mNorth), halfM, kNearM);
+        EXPECT_NEAR(GuToMetres(top.mRight[i].mNorth), -halfM, kNearM);
+        EXPECT_NEAR(GuToMetres(top.mLeft[i].mEast), eastM, kNearM);
+    }
+}
+
+TEST(Platforms, TheTopOfTheEmbankmentAddsNoPointWithinAShortEdgeOfOneOfTheLine) {
+    static_assert(CityGrammar::Detail::kShortEdgeM > 0.04 &&
+                  CityGrammar::Detail::kShortEdgeM < 0.06);
+    // A point of the line 4 cm inside the east end of the platforms, at 70 m, is where the top
+    // stops being as wide: no point is added at 70 m.
+    const CityGrammar::Detail::EmbankmentTop near = TopWithPointAt(70.0 - 0.04);
+    EXPECT_EQ(near.mLine.size(), 6U);
+    EXPECT_EQ(std::ranges::find(near.mLine, At(70.0, 0.0)), near.mLine.end());
+    // 6 cm inside, one is.
+    const CityGrammar::Detail::EmbankmentTop far = TopWithPointAt(70.0 - 0.06);
+    EXPECT_EQ(far.mLine.size(), 7U);
+    EXPECT_NE(std::ranges::find(far.mLine, At(70.0, 0.0)), far.mLine.end());
+}
+
 TEST(Platforms, AreTheSameOnEverySystem) {
-    // Pinned on Linux; Debug and Release, and Windows, must give the same. Positions count to a
-    // millimetre, because meshes only have to match to about that on every system (ADR 0001).
+    // Pinned on Linux, again when the platforms became a sheet that can be cut (#384); Debug and
+    // Release, and Windows, must give the same. Positions count to a millimetre, because meshes
+    // only have to match to about that on every system (ADR 0001).
     const std::uint64_t hash =
         FacadeChecks::HashToMillimetre(MakePlatforms(Bent(), At(10.0, 3.0), 0.0, At(5.0, 5.0)));
-    EXPECT_EQ(hash, 0x7133fbff6efbc66bU) << std::format("{:#x}", hash);
+    EXPECT_EQ(hash, 0x9b4ed61e77f6b848U) << std::format("{:#x}", hash);
 }
 
 } // namespace

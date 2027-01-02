@@ -5,6 +5,7 @@
 #include "Layout/Layout.hpp"
 
 #include <CityGrammar/Executor.hpp>
+#include <CityGrammar/Result.hpp>
 
 #include <atomic>
 #include <cstddef>
@@ -62,8 +63,8 @@ struct LinesObjects {
     /// The water, the slopes, the quay walls and the bridges of streets with their piers. Empty
     /// without a river.
     FacadeMesh mRiver = {};
-    /// The bed, the rails, the embankment and the bridges of the railway with their piers. Empty
-    /// without a railway.
+    /// The bed, the rails, the embankment and the bridges of the railway with their piers, and
+    /// the platforms of a station. Empty without a railway.
     FacadeMesh mRailway = {};
     /// How many flat pieces of them could not be cut into triangles and are left out.
     std::size_t mLeftOut = 0;
@@ -93,20 +94,27 @@ struct LinesObjects {
 /// `concrete`, its top in `gravel` where streets pass under it; and the rails along all of it.
 /// Gaps with less than kLeastBetweenGapsM between them are one gap.
 ///
+/// With a station (Layout::mStation), the railway has its two platforms too, PlatformFaces of its
+/// centre line and Station::mMiddle, within the fields, in the same mesh: on the top of an
+/// embankment, where they go on over its bridges, or on the ground, where they leave out the land
+/// of streets and the cut and are closed there. The top of an embankment is then as EmbankmentTopOf
+/// gives it, kTopAtPlatformsWideM wide along the platforms, while its bottom stays as wide, so its
+/// slopes are steeper there; its bridges are as wide as its top, and their piers stand under the
+/// wider top too. Without a station, nothing of this changes the mesh.
+///
 /// Over the cut the railway goes on as a bridge in `concrete`, with piers like those of streets.
 /// Where the land of a street lies there too, a railway on the ground leaves it to the bridge of
 /// the street.
 ///
 /// The slopes and the embankment are cut in `double`s with only `+ - * /` and `sqrt`, against
 /// kOnCutM and kShortEdgeM. Each bridge and pier is closed, and the embankment is closed but for
-/// its bottom. The work is spread through RunTasks on `executor`, and the number of threads changes
-/// nothing. Returns std::nullopt when Clipper2 fails, which on the grid is our bug. When `stop` is
-/// set it returns soon, with a result that is incomplete. Preconditions: every point of `fields`
-/// lies within kFlatAreaReachGu of the Centre, and it must not be called from inside a task of
-/// `executor`.
-[[nodiscard]] std::optional<LinesObjects> MakeLinesObjects(const Layout& layout,
-                                                           std::span<const Ring> streetLand,
-                                                           const Ring& fields, Executor* executor,
-                                                           const std::atomic<bool>* stop) noexcept;
+/// its bottom. The work is spread through TryTasks on `executor`, and the number of threads changes
+/// nothing. Returns std::nullopt when Clipper2 fails, which on the grid is our bug. Returns
+/// ErrorCode::NotEnoughMemory when there isn't enough memory for any of it, and ErrorCode::Stopped
+/// soon after the host sets the flag `stop`. Preconditions: every point of `fields` lies within
+/// kFlatAreaReachGu of the Centre, and it must not be called from inside a task of `executor`.
+[[nodiscard]] Result<std::optional<LinesObjects>>
+MakeLinesObjects(const Layout& layout, std::span<const Ring> streetLand, const Ring& fields,
+                 Executor* executor, const std::atomic<bool>* stop) noexcept;
 
 } // namespace CityGrammar::Detail

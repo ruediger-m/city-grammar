@@ -31,9 +31,8 @@ bool IsSliver(std::span<const Ring> piece) noexcept {
 
 } // namespace
 
-std::optional<std::vector<Rings>> PiecesOf(BooleanOperation operation,
-                                           std::span<const Ring> subjects,
-                                           std::span<const Ring> clips) noexcept {
+std::optional<std::vector<Rings>>
+PiecesOf(BooleanOperation operation, std::span<const Ring> subjects, std::span<const Ring> clips) {
     std::optional<std::vector<Rings>> pieces = BooleanAreas(operation, subjects, clips);
     if (pieces.has_value()) {
         std::erase_if(*pieces, [](const Rings& piece) { return IsSliver(piece); });

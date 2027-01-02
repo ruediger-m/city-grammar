@@ -10,6 +10,7 @@
 #include <CityGrammar/Plan.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/Settlement.hpp>
+#include <CityGrammar/Surroundings.hpp>
 
 #include <algorithm>
 #include <array>
@@ -153,12 +154,15 @@ Result<Exports> ReadExports(const ExportOptions& options, const OtherFiles& othe
     const std::array<NamedFile, 2> pictures = {svg, png};
     const std::array<NamedFile, 1> maps = {map};
     const std::array<NamedFile, 1> glbs = {glb};
+    const std::array<NamedFile, 4> all = {svg, png, map, glb};
     for (const std::optional<Error>& mistake :
          {NeedsFile(options.mStyle.has_value(), "--style", styled, "the Plan and the Map"),
           NeedsFile(options.mNoScaleBar, "--no-scale-bar", pictures, "the Plan"),
           NeedsFile(options.mTitle.has_value(), "--title", maps, "the Map"),
           NeedsFile(options.mPaper.has_value(), "--paper", maps, "the Map"),
-          NeedsFile(options.mDetail.has_value(), "--detail", glbs, "the GLB file")}) {
+          NeedsFile(options.mDetail.has_value(), "--detail", glbs, "the GLB file"),
+          NeedsFile(options.mNoSurroundings, "--no-surroundings", all,
+                    "the Plan, the Map and the GLB file")}) {
         if (mistake) {
             return Unexpected(*mistake);
         }
@@ -175,6 +179,7 @@ Result<Exports> ReadExports(const ExportOptions& options, const OtherFiles& othe
         exports.mMap.mStyle = *style;
     }
     exports.mPlan.mScaleBar = !options.mNoScaleBar;
+    exports.mSurroundings = !options.mNoSurroundings;
     if (options.mTitle) {
         exports.mMap.mTitle = *options.mTitle;
     }
@@ -210,9 +215,25 @@ Result<std::vector<MadeExport>> MakeExports(const ExportOptions& options, const 
                                             const Settlement& settlement, Executor& executor,
                                             LogSink& logSink) {
     std::vector<MadeExport> made;
+    const bool anyExport = !options.mSvg.empty() || !options.mPng.empty() ||
+                           !options.mMap.empty() || !options.mGlb.empty();
+    std::optional<Surroundings> kept;
+    if (anyExport && exports.mSurroundings) {
+        Result<Surroundings> grown = MakeSurroundings(settlement, &executor, &logSink);
+        if (grown) {
+            kept = std::move(grown).value();
+        } else if (grown.error().mCode == ErrorCode::NotEnoughMemory) {
+            return Unexpected(std::move(grown).error());
+        } else {
+            PrintWarning(std::format("The Surroundings can't be made, so the files are written "
+                                     "without them: {}",
+                                     grown.error().mMessage));
+        }
+    }
+    const Surroundings* surroundings = kept ? &*kept : nullptr;
     const std::vector<OriginValue> originValues = OriginValuesOf(settlement);
     if (!options.mSvg.empty() || !options.mPng.empty()) {
-        const Plan plan = MakePlan(settlement, exports.mPlan, &logSink);
+        const Plan plan = MakePlan(settlement, exports.mPlan, &logSink, {}, nullptr, surroundings);
         if (!options.mSvg.empty()) {
             Result<std::vector<std::uint8_t>> bytes =
                 EncodeSvg(plan, kDefaultPlanSidePx, originValues);
@@ -233,7 +254,8 @@ Result<std::vector<MadeExport>> MakeExports(const ExportOptions& options, const 
         }
     }
     if (!options.mMap.empty()) {
-        Result<std::vector<std::uint8_t>> bytes = MakeMap(settlement, exports.mMap, &logSink);
+        Result<std::vector<std::uint8_t>> bytes =
+            MakeMap(settlement, exports.mMap, &logSink, {}, nullptr, surroundings);
         if (!bytes) {
             return Unexpected(std::move(bytes).error());
         }
@@ -242,7 +264,7 @@ Result<std::vector<MadeExport>> MakeExports(const ExportOptions& options, const 
     }
     if (!options.mGlb.empty()) {
         Result<std::vector<std::uint8_t>> bytes =
-            MakeGlb(settlement, exports.mGlb, &executor, &logSink);
+            MakeGlb(settlement, exports.mGlb, &executor, &logSink, {}, nullptr, surroundings);
         if (!bytes) {
             return Unexpected(std::move(bytes).error());
         }

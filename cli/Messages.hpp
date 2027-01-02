@@ -28,6 +28,10 @@ inline constexpr const char* kProgramName = CITY_GRAMMAR_PROGRAM_NAME;
 /// empty, and returns the exit code 1.
 [[nodiscard]] int PrintError(const Error& error, std::string_view where = {});
 
+/// Prints the warning `message` on stderr, signed with the tool's name, as the library's warnings
+/// are.
+void PrintWarning(std::string_view message);
+
 /// Writes the library's warnings, and errors, to stderr, signed with the tool's name.
 class StderrLogSink final : public LogSink {
 public:

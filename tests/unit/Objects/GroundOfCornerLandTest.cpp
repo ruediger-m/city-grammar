@@ -181,7 +181,7 @@ TEST(GroundOfCornerLand, LaysTheCornerLandUnderTheStreetAndASmallSquareInSquareO
     ASSERT_EQ(std::ranges::count(layout.mCornerLand, CornerLandKind::CutOff, &CornerLand::mKind),
               4);
     RecordingLogSink sink;
-    const GroundObjects objects = MakeGroundObjects(layout, nullptr, &sink);
+    const GroundObjects objects = MakeGroundObjects(layout, nullptr, &sink).value();
     EXPECT_TRUE(sink.Records().empty());
     ASSERT_NO_FATAL_FAILURE(CheckCornerLand(layout, objects));
     for (const auto& [upMm, squareM] : OverlapsOf(objects)) {
@@ -194,7 +194,7 @@ TEST(GroundOfCornerLand, LaysTheCornerLandOfALayoutWithoutStreets) {
     layout.mStreets.clear();
     ASSERT_FALSE(layout.mCornerLand.empty());
     RecordingLogSink sink;
-    const GroundObjects objects = MakeGroundObjects(layout, nullptr, &sink);
+    const GroundObjects objects = MakeGroundObjects(layout, nullptr, &sink).value();
     EXPECT_TRUE(sink.Records().empty());
     ASSERT_NO_FATAL_FAILURE(CheckCornerLand(layout, objects));
     // The land of the streets is the Corner land alone.
@@ -219,7 +219,7 @@ TEST(GroundOfCornerLand, LaysNothingTwiceAtOneHeightBesideARiver) {
     EXPECT_EQ(reached[CornerLandKind::SmallSquare], 1U);
     EXPECT_GT(reached[CornerLandKind::CutOff], 0U);
     RecordingLogSink sink;
-    const GroundObjects objects = MakeGroundObjects(layout, nullptr, &sink);
+    const GroundObjects objects = MakeGroundObjects(layout, nullptr, &sink).value();
     EXPECT_TRUE(sink.Records().empty());
     EXPECT_FALSE(objects.mRiver.mTriangles.empty());
     ASSERT_NO_FATAL_FAILURE(CheckCornerLand(layout, objects));
@@ -236,7 +236,8 @@ TEST(GroundOfCornerLand, LaysNothingTwiceAtOneHeightBesideARiver) {
     without.mCornerLand.clear();
     LinesChecks::Measured withoutMeasured;
     EXPECT_EQ(LinesChecks::FaultOf(without, LinesChecks::WithoutLinesOf(without),
-                                   MakeGroundObjects(without, nullptr, nullptr), withoutMeasured),
+                                   MakeGroundObjects(without, nullptr, nullptr).value(),
+                                   withoutMeasured),
               "");
     EXPECT_LE(measured.mUncoveredSquareM, withoutMeasured.mUncoveredSquareM);
     EXPECT_LE(measured.mOverCutSquareM, withoutMeasured.mOverCutSquareM);
@@ -248,7 +249,7 @@ TEST(GroundOfCornerLand, LeavesTheGroundOfALayoutWithoutCornerLandAsItWas) {
     // railway, its ground, river and railway.
     Layout pointed = CornerLandLayouts::Pointed();
     pointed.mCornerLand.clear();
-    const GroundObjects hand = MakeGroundObjects(pointed, nullptr, nullptr);
+    const GroundObjects hand = MakeGroundObjects(pointed, nullptr, nullptr).value();
     EXPECT_EQ(HashOf(hand.mGround), 0x978f295c0a4bcea7U)
         << std::format("{:#x}", HashOf(hand.mGround));
 
@@ -256,7 +257,7 @@ TEST(GroundOfCornerLand, LeavesTheGroundOfALayoutWithoutCornerLandAsItWas) {
     ASSERT_TRUE(village.has_value());
     ASSERT_TRUE(village->mCornerLand.empty());
     CityGrammar::ThreadPool pool(4);
-    const GroundObjects lines = MakeGroundObjects(*village, &pool, nullptr);
+    const GroundObjects lines = MakeGroundObjects(*village, &pool, nullptr).value();
     EXPECT_EQ(HashOf(lines.mGround), 0xf2b43116cf43273dU)
         << std::format("{:#x}", HashOf(lines.mGround));
     EXPECT_EQ(HashOf(lines.mRiver), 0x2a63d66bc8297639U)
@@ -273,11 +274,11 @@ TEST(GroundOfCornerLand, GivesTheSameGroundOfCornerLandOnEverySystem) {
                                             static_cast<CityGrammar::Executor*>(&pool)}) {
         SCOPED_TRACE(executor == nullptr ? "1 thread" : "4 threads");
         const GroundObjects pointed =
-            MakeGroundObjects(CornerLandLayouts::Pointed(), executor, nullptr);
+            MakeGroundObjects(CornerLandLayouts::Pointed(), executor, nullptr).value();
         EXPECT_EQ(HashOf(pointed.mGround), 0x3e4cc99f4b37f154U)
             << std::format("{:#x}", HashOf(pointed.mGround));
         const GroundObjects river =
-            MakeGroundObjects(CornerLandLayouts::PointedBesideRiver(), executor, nullptr);
+            MakeGroundObjects(CornerLandLayouts::PointedBesideRiver(), executor, nullptr).value();
         EXPECT_EQ(HashOf(river.mGround), 0x69a87877c2f9c65bU)
             << std::format("{:#x}", HashOf(river.mGround));
         EXPECT_EQ(HashOf(river.mRiver), 0xb3fe8560431aeeafU)

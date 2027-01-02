@@ -11,6 +11,7 @@
 #include "Objects/GroundObjects.hpp"
 #include "Objects/PartsOfGround.hpp"
 #include "Settlement/SettlementAccess.hpp"
+#include "Settlement/SurroundingsAccess.hpp"
 
 #include <CityGrammar/Buildings.hpp>
 #include <CityGrammar/Executor.hpp>
@@ -20,6 +21,7 @@
 #include <CityGrammar/Progress.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/Settlement.hpp>
+#include <CityGrammar/Surroundings.hpp>
 
 #include <array>
 #include <atomic>
@@ -64,15 +66,20 @@ std::uint64_t HashOfTrees(const TreesOfSettlement& trees) noexcept {
     return hash.Value();
 }
 
-// The four groups of `ground`, in the order of GroundObjects: the ground, the walls on open land,
-// the river and the railway.
-std::array<GroupOfGround*, 4> GroupsOf(GroundOfSettlement& ground) noexcept {
-    return {&ground.mGround, &ground.mWalls, &ground.mRiver, &ground.mRailway};
+// The number of groups of the ground.
+constexpr std::size_t kGroups = 5;
+
+// The groups of `ground`: the ground, the walls on open land, the river, the railway and the
+// Surroundings.
+std::array<GroupOfGround*, kGroups> GroupsOf(GroundOfSettlement& ground) noexcept {
+    return {&ground.mGround, &ground.mWalls, &ground.mRiver, &ground.mRailway,
+            &ground.mSurroundings};
 }
 
-// The four groups of `ground`, as GroupsOf above, to read.
-std::array<const GroupOfGround*, 4> GroupsOf(const GroundOfSettlement& ground) noexcept {
-    return {&ground.mGround, &ground.mWalls, &ground.mRiver, &ground.mRailway};
+// The groups of `ground`, as GroupsOf above, to read.
+std::array<const GroupOfGround*, kGroups> GroupsOf(const GroundOfSettlement& ground) noexcept {
+    return {&ground.mGround, &ground.mWalls, &ground.mRiver, &ground.mRailway,
+            &ground.mSurroundings};
 }
 
 // `mesh` for the host, measured from `zero`, its points and triangles moved over, not copied.
@@ -101,7 +108,8 @@ public:
                 const std::atomic<bool>* stop) noexcept
         : mExecutor(executor), mLogSink(logSink), mProgress(progress), mStop(stop) {}
 
-    Result<GroundOfSettlement> Make(const Settlement& settlement, const GroundOfSettlement* last) {
+    Result<GroundOfSettlement> Make(const Settlement& settlement, const GroundOfSettlement* last,
+                                    const Detail::Surroundings* surroundings) {
         if (IsStopped(mStop)) {
             return Unexpected(StoppedError());
         }
@@ -114,12 +122,16 @@ public:
         const Detail::Layout& layout = Detail::SettlementAccess::LayoutOf(settlement);
 
         Detail::Stopwatch stopwatch(timed);
-        Detail::GroundObjects objects =
-            Detail::MakeGroundObjects(layout, mExecutor, mLogSink, mStop);
-        // What a stopped MakeGroundObjects returns is incomplete.
+        Result<Detail::GroundObjects> madeObjects =
+            Detail::MakeGroundObjects(layout, mExecutor, mLogSink, mStop, surroundings);
+        // The host may have stopped the work after the meshes were made.
         if (IsStopped(mStop)) {
             return Unexpected(StoppedError());
         }
+        if (!madeObjects.has_value()) {
+            return Unexpected(std::move(madeObjects).error());
+        }
+        Detail::GroundObjects objects = std::move(madeObjects).value();
         const double madeMs = stopwatch.ElapsedMs();
 
         stopwatch = Detail::Stopwatch(timed);
@@ -129,11 +141,15 @@ public:
                                 .mWalls = {},
                                 .mRiver = {},
                                 .mRailway = {},
+                                .mSurroundings = {},
                                 .mTrees = {},
                                 .mColours = Detail::MeshColours()};
-        const std::array<GroupOfGround*, 4> groups = GroupsOf(made);
-        const std::array<Detail::FacadeMesh*, 4> meshes = {&objects.mGround, &objects.mWalls,
-                                                           &objects.mRiver, &objects.mRailway};
+        // Without Surroundings, their group is empty, as the river's is without a river.
+        Detail::FacadeMesh noSurroundings;
+        const std::array<GroupOfGround*, kGroups> groups = GroupsOf(made);
+        const std::array<Detail::FacadeMesh*, kGroups> meshes = {
+            &objects.mGround, &objects.mWalls, &objects.mRiver, &objects.mRailway,
+            objects.mSurroundings.has_value() ? &*objects.mSurroundings : &noSurroundings};
         for (std::size_t g = 0; g < groups.size(); ++g) {
             for (Detail::FacadeMesh& part : Detail::CutIntoParts(std::move(*meshes.at(g)))) {
                 groups.at(g)->mParts.push_back(PublicPart(std::move(part), zero));
@@ -179,9 +195,9 @@ public:
             return Unexpected(StoppedError());
         }
         Detail::Log(mLogSink, LogLevel::Info, LogSource::Settlement,
-                    "Made the ground in {} parts and {} trees, {} of 5 groups changed, in {:.0f} "
+                    "Made the ground in {} parts and {} trees, {} of {} groups changed, in {:.0f} "
                     "ms.",
-                    parts, made.mTrees.mTrees.size(), changed, whole.ElapsedMs());
+                    parts, made.mTrees.mTrees.size(), changed, kGroups + 1, whole.ElapsedMs());
         return made;
     }
 
@@ -190,7 +206,7 @@ private:
     // the trees, and whether each changed since `last`. Leaves the rest when the host stops the
     // work.
     void Compare(GroundOfSettlement& made, const GroundOfSettlement* last) {
-        const std::array<GroupOfGround*, 4> groups = GroupsOf(made);
+        const std::array<GroupOfGround*, kGroups> groups = GroupsOf(made);
         std::vector<const PartOfGround*> parts;
         for (const GroupOfGround* group : groups) {
             for (const PartOfGround& part : group->mParts) {
@@ -208,8 +224,8 @@ private:
         if (IsStopped(mStop)) {
             return;
         }
-        const std::array<const GroupOfGround*, 4> before =
-            last == nullptr ? std::array<const GroupOfGround*, 4>{} : GroupsOf(*last);
+        const std::array<const GroupOfGround*, kGroups> before =
+            last == nullptr ? std::array<const GroupOfGround*, kGroups>{} : GroupsOf(*last);
         std::size_t next = 0;
         for (std::size_t g = 0; g < groups.size(); ++g) {
             GroupOfGround& group = *groups.at(g);
@@ -236,10 +252,11 @@ private:
 
 Result<GroundOfSettlement> MakeGround(const Settlement& settlement, Executor* executor,
                                       LogSink* logSink, const GroundOfSettlement* last,
-                                      ProgressRef progress,
-                                      const std::atomic<bool>* stop) noexcept {
+                                      ProgressRef progress, const std::atomic<bool>* stop,
+                                      const Surroundings* surroundings) noexcept {
     try {
-        return GroundMaker(executor, logSink, progress, stop).Make(settlement, last);
+        return GroundMaker(executor, logSink, progress, stop)
+            .Make(settlement, last, Detail::SurroundingsAccess::Of(surroundings, settlement));
     } catch (...) {
         return Unexpected(Detail::NotEnoughMemory("make the ground"));
     }

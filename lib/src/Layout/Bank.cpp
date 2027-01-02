@@ -13,7 +13,7 @@
 namespace CityGrammar::Detail {
 
 std::optional<Bank> BankOf(const Layout& layout, std::span<const Ring> streetLand, double halfLandM,
-                           std::span<const Ring> within) noexcept {
+                           std::span<const Ring> within) {
     Bank result;
     if (!layout.mRiver.has_value()) {
         return result;
