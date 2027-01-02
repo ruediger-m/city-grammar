@@ -88,7 +88,7 @@ TEST(NightlyList, AQuarterHaveRandomSliderPositionsOfTheirOwn) {
     EXPECT_EQ(moved.size(), 10U);
 }
 
-// A name keeps its Settlement when the program checks it alone or the night after.
+// The command has each Phase with its District Kind and Rank, and says when it is a Borough.
 TEST(NightlyList, TheCommandMakesASettlementAgain) {
     const std::vector<Nightly> list = SettlementList::NightlyList(0);
     const auto example = std::ranges::find(list, std::string("example-3-seed-1001"),

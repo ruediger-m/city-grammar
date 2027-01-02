@@ -154,8 +154,8 @@ jobs:
           path: ${{ runner.temp }}/results/*.json
           if-no-files-found: error
 
-      # Above a limit, the program returns 1. Of nine of GitHub's machines, one kept the 4 s for the
-      # Layout, and the others took 4.2 to 5.9 s, so that limit alone doesn't make the run fail. All
+      # Above a limit, the program returns 1. Ten of twelve of GitHub's machines took longer
+      # than the 4 s for the Layout, up to 5.9 s, so that limit alone doesn't make the run fail. All
       # of them kept the 12 s with the 3D buildings and the ground, at 7.8 s at most.
       - name: Check the limits of example 6
         run: |
