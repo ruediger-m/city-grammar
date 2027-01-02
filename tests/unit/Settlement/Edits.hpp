@@ -117,26 +117,33 @@ inline Made MakeWith(const SettlementSettings& settings, const Texts& texts, con
 // How the info record that says how many Phases were kept starts.
 inline constexpr std::string_view kKeptRecord = "Kept ";
 
-// How many Phases the info record of `made` says were kept, or std::nullopt when it has none, or
-// more than one.
-inline std::optional<std::size_t> KeptOf(const Made& made) {
+// The number after `marker` in the info record of `made` that says how many Phases were kept, or
+// std::nullopt when it has no such record, more than one, or no number there.
+inline std::optional<std::size_t> NumberInKeptRecord(const Made& made, std::string_view marker) {
     std::optional<std::size_t> kept;
     int records = 0;
     for (const RecordingLogSink::Record& record : made.mRecords) {
         const std::string_view message = record.mMessage;
+        const std::size_t at = message.find(marker);
         if (record.mLevel != LogLevel::Info || record.mSource != LogSource::Settlement ||
-            !message.starts_with(kKeptRecord)) {
+            !message.starts_with(kKeptRecord) || at == std::string_view::npos) {
             continue;
         }
         ++records;
         std::size_t number = 0;
-        const std::string_view rest = message.substr(kKeptRecord.size());
+        const std::string_view rest = message.substr(at + marker.size());
         const auto [end, error] = std::from_chars(rest.data(), rest.data() + rest.size(), number);
         if (error == std::errc{}) {
             kept = number;
         }
     }
     return records == 1 ? kept : std::nullopt;
+}
+
+// How many Phases the info record of `made` says were kept, or std::nullopt when it has none, or
+// more than one.
+inline std::optional<std::size_t> KeptOf(const Made& made) {
+    return NumberInKeptRecord(made, kKeptRecord);
 }
 
 // How many Phases `made` made, by the starts of Growth that the host heard.
@@ -164,17 +171,20 @@ inline void ExpectSame(const Settlement& edited, const Settlement& scratch) {
         ADD_FAILURE() << difference;
     }
     EXPECT_TRUE(std::ranges::equal(edited.Phases(), scratch.Phases()));
-    const SettlementOrigin& editedOrigin = SettlementAccess::OriginOf(edited);
+    // Names every field of SettlementOrigin, so that this doesn't compile when it gets a new one.
+    // Both were made from the same settings and texts, so of those only the sizes are compared.
+    const auto& [settings, ruleFiles, builtInRuleFile, resolvedPhases, keys, phaseEnds,
+                 firstHalfEnds, greenMiddle] = SettlementAccess::OriginOf(edited);
     const SettlementOrigin& scratchOrigin = SettlementAccess::OriginOf(scratch);
-    EXPECT_EQ(editedOrigin.mSettings.mPhases.size(), scratchOrigin.mSettings.mPhases.size());
-    EXPECT_EQ(editedOrigin.mSettings.mSeed, scratchOrigin.mSettings.mSeed);
-    EXPECT_EQ(editedOrigin.mRuleFiles.size(), scratchOrigin.mRuleFiles.size());
-    EXPECT_EQ(editedOrigin.mBuiltInRuleFile, scratchOrigin.mBuiltInRuleFile);
-    EXPECT_EQ(editedOrigin.mResolvedPhases, scratchOrigin.mResolvedPhases);
-    EXPECT_EQ(editedOrigin.mKeys, scratchOrigin.mKeys);
-    EXPECT_EQ(editedOrigin.mPhaseEnds, scratchOrigin.mPhaseEnds);
-    EXPECT_EQ(editedOrigin.mFirstHalfEnds, scratchOrigin.mFirstHalfEnds);
-    EXPECT_TRUE(std::ranges::equal(editedOrigin.mGreenMiddle, scratchOrigin.mGreenMiddle,
+    EXPECT_EQ(settings.mPhases.size(), scratchOrigin.mSettings.mPhases.size());
+    EXPECT_EQ(settings.mSeed, scratchOrigin.mSettings.mSeed);
+    EXPECT_EQ(ruleFiles.size(), scratchOrigin.mRuleFiles.size());
+    EXPECT_EQ(builtInRuleFile, scratchOrigin.mBuiltInRuleFile);
+    EXPECT_EQ(resolvedPhases, scratchOrigin.mResolvedPhases);
+    EXPECT_EQ(keys, scratchOrigin.mKeys);
+    EXPECT_EQ(phaseEnds, scratchOrigin.mPhaseEnds);
+    EXPECT_EQ(firstHalfEnds, scratchOrigin.mFirstHalfEnds);
+    EXPECT_TRUE(std::ranges::equal(greenMiddle, scratchOrigin.mGreenMiddle,
                                    [](const auto& a, const auto& b) {
                                        return a.mEastM == b.mEastM && a.mNorthM == b.mNorthM;
                                    }));
@@ -187,12 +197,15 @@ inline void ExpectSameAsFromScratch(const Made& edited, const SettlementSettings
     const Made scratch = MakeWith(settings, texts, nullptr, pool);
     ASSERT_EQ(edited.mSettlement.has_value(), scratch.mSettlement.has_value());
     if (!scratch.mSettlement.has_value()) {
-        EXPECT_EQ(edited.mSettlement.error().mCode, scratch.mSettlement.error().mCode);
-        EXPECT_EQ(edited.mSettlement.error().mMessage, scratch.mSettlement.error().mMessage);
-        EXPECT_EQ(edited.mSettlement.error().mKeyPath, scratch.mSettlement.error().mKeyPath);
-        EXPECT_EQ(edited.mSettlement.error().mLine, scratch.mSettlement.error().mLine);
-        EXPECT_EQ(edited.mSettlement.error().mColumn, scratch.mSettlement.error().mColumn);
-        EXPECT_EQ(edited.mSettlement.error().mRuleFile, scratch.mSettlement.error().mRuleFile);
+        // Names every field of Error, so that this doesn't compile when it gets a new one.
+        const auto& [code, message, keyPath, line, column, ruleFile] = edited.mSettlement.error();
+        const CityGrammar::Error& expected = scratch.mSettlement.error();
+        EXPECT_EQ(code, expected.mCode);
+        EXPECT_EQ(message, expected.mMessage);
+        EXPECT_EQ(keyPath, expected.mKeyPath);
+        EXPECT_EQ(line, expected.mLine);
+        EXPECT_EQ(column, expected.mColumn);
+        EXPECT_EQ(ruleFile, expected.mRuleFile);
         return;
     }
     ExpectSame(*edited.mSettlement, *scratch.mSettlement);
@@ -202,25 +215,7 @@ inline void ExpectSameAsFromScratch(const Made& edited, const SettlementSettings
 // How many first halves of Phases the info record of `made` says were kept, besides the whole
 // Phases, or std::nullopt when it has none, or more than one.
 inline std::optional<std::size_t> HalvesKeptOf(const Made& made) {
-    constexpr std::string_view kHalves = "and the streets and Blocks of ";
-    std::optional<std::size_t> kept;
-    int records = 0;
-    for (const RecordingLogSink::Record& record : made.mRecords) {
-        const std::string_view message = record.mMessage;
-        const std::size_t at = message.find(kHalves);
-        if (record.mLevel != LogLevel::Info || record.mSource != LogSource::Settlement ||
-            !message.starts_with(kKeptRecord) || at == std::string_view::npos) {
-            continue;
-        }
-        ++records;
-        std::size_t number = 0;
-        const std::string_view rest = message.substr(at + kHalves.size());
-        const auto [end, error] = std::from_chars(rest.data(), rest.data() + rest.size(), number);
-        if (error == std::errc{}) {
-            kept = number;
-        }
-    }
-    return records == 1 ? kept : std::nullopt;
+    return NumberInKeptRecord(made, "and the streets and Blocks of ");
 }
 
 } // namespace CityGrammar::Testing
