@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://open_number.gd" id="script"]
+
+[node name="OpenNumber" type="HBoxContainer"]
+script = ExtResource("script")
+
+[node name="Fixed" type="CheckBox" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 0)
+tooltip_text = "Set it yourself, or leave it to the program"
+
+[node name="Number" type="SpinBox" parent="."]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+max_value = 1500.0
+allow_greater = true
+suffix = "m"
+custom_arrow_step = 10.0
+
+[node name="Open" type="Label" parent="."]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_type_variation = &"Dim"
+text = "Chosen by the program"

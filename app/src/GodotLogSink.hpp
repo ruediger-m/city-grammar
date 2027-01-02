@@ -12,7 +12,9 @@ public:
     /// Always Info.
     [[nodiscard]] LogLevel HighestLevel() const noexcept override;
 
-    /// Prints the record. An error or a warning also counts as one of Godot's own.
+    /// Prints the record. An error also counts as one of Godot's own. A warning doesn't: it is
+    /// about the Settlement, such as a church that found no room, and nothing is wrong with the
+    /// app.
     void Write(const LogRecord& record) noexcept override;
 };
 

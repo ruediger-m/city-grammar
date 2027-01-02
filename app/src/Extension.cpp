@@ -1,6 +1,9 @@
 // Where Godot enters the extension: city_grammar.gdextension names CityGrammarInit.
 
 #include "GodotLogSink.hpp"
+#include "LibraryLists.hpp"
+#include "MeshPart.hpp"
+#include "SettlementMaker.hpp"
 
 #include <CityGrammar/Log.hpp>
 
@@ -15,6 +18,10 @@ void Initialise(godot::ModuleInitializationLevel level) {
     if (level != godot::MODULE_INITIALIZATION_LEVEL_SCENE) {
         return;
     }
+    // Of the running app only: in the editor, these classes do nothing.
+    GDREGISTER_RUNTIME_CLASS(CityGrammar::App::LibraryLists)
+    GDREGISTER_RUNTIME_CLASS(CityGrammar::App::MeshPart)
+    GDREGISTER_RUNTIME_CLASS(CityGrammar::App::SettlementMaker)
     CityGrammar::App::GodotLogSink sink;
     CityGrammar::Log(&sink, CityGrammar::LogLevel::Info, CityGrammar::LogSource::Host,
                      "City Grammar " CITY_GRAMMAR_VERSION " is loaded");

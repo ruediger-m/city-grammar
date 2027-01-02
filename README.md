@@ -4,7 +4,7 @@ City Grammar generates believable towns out of editable rules: from a village of
 
 It will be a C++ library with a command-line tool and a Godot app that shows the plan and the 3D view, and applies rule changes live.
 
-**Status: early.** The library makes Settlements of several Phases, Pre-industrial and Gründerzeit, and draws their plans: a village or an old town centre, or a Gründerzeit town round a square, with later Phases of the Gründerzeit, or new houses at a village's edge, grown round it. The command-line tool offers that; the app doesn't yet. The open decisions are tracked on the [map](https://github.com/ruediger-m/city-grammar/issues?q=label%3Awayfinder%3Amap), and the terms are defined in [GLOSSARY.md](GLOSSARY.md).
+**Status: early.** The library makes Settlements of several Phases, Pre-industrial and Gründerzeit, and draws their plans: a village or an old town centre, or a Gründerzeit town round a square, with later Phases of the Gründerzeit, or new houses at a village's edge, grown round it. The command-line tool offers that, and the app shows it in the plan and in 3D. The open decisions are tracked on the [map](https://github.com/ruediger-m/city-grammar/issues?q=label%3Awayfinder%3Amap), and the terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 [docs/rule-files.md](docs/rule-files.md) is the guide to Rule Files, for people who want to change one or write their own, and [docs/rule-file-prompt.md](docs/rule-file-prompt.md) a prompt that has an AI agent write one.
 
@@ -32,7 +32,7 @@ One run can write every export beside the others: `--png village.png` and `--svg
 
 `city-grammar rules` lists the Rule Files that ship and `city-grammar rules gruenderzeit` prints one, to start your own from. `city-grammar check my_era.toml` says whether a Settlement can be made with your Rule File, or where its first mistake is.
 
-The Godot app builds on Windows only, with the preset `app`. It shows its window with a fixed example so far. [AGENTS.md](AGENTS.md#build-and-test) says what it needs and how to start it.
+The Godot app builds on Windows only, with the preset `app`. It makes a Settlement from its settings and shows the plan and the 3D view; its rules can only be read so far. [AGENTS.md](AGENTS.md#build-and-test) says what it needs and how to start it.
 
 ## Software factory
 

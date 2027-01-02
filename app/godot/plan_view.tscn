@@ -4,6 +4,10 @@
 [ext_resource type="Script" path="res://scale_bar.gd" id="scale_bar"]
 [ext_resource type="Script" path="res://direction_arrow.gd" id="arrow"]
 [ext_resource type="Script" path="res://fill_button.gd" id="fill"]
+[ext_resource type="Shader" path="res://plan.gdshader" id="shader"]
+
+[sub_resource type="ShaderMaterial" id="strokes"]
+shader = ExtResource("shader")
 
 [node name="Plan" type="Control" groups=["views"]]
 clip_contents = true
@@ -19,10 +23,7 @@ mouse_filter = 2
 color = Color(0.875, 0.898, 0.765, 1)
 
 [node name="Drawing" type="Node2D" parent="."]
-
-[node name="Areas" type="MeshInstance2D" parent="Drawing"]
-
-[node name="Edges" type="MeshInstance2D" parent="Drawing"]
+material = SubResource("strokes")
 
 [node name="Styles" type="HBoxContainer" parent="."]
 layout_mode = 1

@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://settings_panel.gd" id="script"]
+[ext_resource type="PackedScene" path="res://line_settings.tscn" id="line"]
 
 [node name="Settings" type="ScrollContainer"]
 custom_minimum_size = Vector2(330, 0)
@@ -12,16 +13,9 @@ script = ExtResource("script")
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
-[node name="SettlementHeading" type="HBoxContainer" parent="List"]
-
-[node name="Name" type="Label" parent="List/SettlementHeading"]
-size_flags_horizontal = 3
+[node name="SettlementHeading" type="Label" parent="List"]
 theme_type_variation = &"Heading"
 text = "Settlement"
-
-[node name="Note" type="Label" parent="List/SettlementHeading"]
-theme_type_variation = &"NotYet"
-text = "not connected yet"
 
 [node name="Settlement" type="GridContainer" parent="List"]
 columns = 2
@@ -31,12 +25,13 @@ custom_minimum_size = Vector2(76, 0)
 theme_type_variation = &"Dim"
 text = "Preset"
 
-[node name="Preset" type="Button" parent="List/Settlement"]
+[node name="Preset" type="OptionButton" parent="List/Settlement"]
 unique_name_in_owner = true
 size_flags_horizontal = 3
-tooltip_text = "Not connected yet"
-disabled = true
-alignment = 0
+tooltip_text = "A ready-made Settlement to start from"
+fit_to_longest_item = false
+clip_text = true
+allow_reselect = true
 
 [node name="SeedName" type="Label" parent="List/Settlement"]
 theme_type_variation = &"Dim"
@@ -47,50 +42,33 @@ text = "Seed"
 [node name="Seed" type="SpinBox" parent="List/Settlement/SeedRow"]
 unique_name_in_owner = true
 size_flags_horizontal = 3
-tooltip_text = "Not connected yet"
+tooltip_text = "Every random choice follows from it"
 max_value = 999999.0
-editable = false
+allow_greater = true
 
 [node name="Another" type="Button" parent="List/Settlement/SeedRow"]
-tooltip_text = "Not connected yet"
-disabled = true
+unique_name_in_owner = true
 text = "Another one"
 
 [node name="BoroughName" type="Control" parent="List/Settlement"]
 
 [node name="Borough" type="CheckBox" parent="List/Settlement"]
-tooltip_text = "A piece of a larger city: its streets go on past its edge. Not connected yet"
-disabled = true
+unique_name_in_owner = true
+tooltip_text = "A piece of a larger city: its streets go on past its edge"
 text = "Borough"
 
-[node name="ObstaclesName" type="Label" parent="List/Settlement"]
-theme_type_variation = &"Dim"
-text = "Obstacles"
+[node name="River" parent="List" instance=ExtResource("line")]
+unique_name_in_owner = true
+title = "River"
+has_width = true
 
-[node name="Obstacles" type="HBoxContainer" parent="List/Settlement"]
+[node name="Railway" parent="List" instance=ExtResource("line")]
+unique_name_in_owner = true
+title = "Railway"
 
-[node name="River" type="CheckBox" parent="List/Settlement/Obstacles"]
-tooltip_text = "Not connected yet"
-disabled = true
-text = "River"
-
-[node name="Railway" type="CheckBox" parent="List/Settlement/Obstacles"]
-tooltip_text = "Not connected yet"
-disabled = true
-text = "Railway"
-
-[node name="PhasesHeading" type="HBoxContainer" parent="List"]
-
-[node name="Name" type="Label" parent="List/PhasesHeading"]
-size_flags_horizontal = 3
+[node name="PhasesHeading" type="Label" parent="List"]
 theme_type_variation = &"Heading"
 text = "Phases, oldest first"
-
-[node name="Note" type="Label" parent="List/PhasesHeading"]
-tooltip_text = "You can change this list, but the views go on showing the example."
-mouse_filter = 0
-theme_type_variation = &"NotYet"
-text = "changes no view yet"
 
 [node name="Phases" type="VBoxContainer" parent="List"]
 unique_name_in_owner = true
