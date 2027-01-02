@@ -1,5 +1,6 @@
 #include "Basics/Hash.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Rings.hpp"
 #include "Growth/Directions.hpp"
 #include "Growth/MainStreets.hpp"
 #include "Growth/PhaseOutline.hpp"
@@ -853,6 +854,118 @@ TEST(PhaseOutline, RunsTheBorderStraightThroughTheEndOfAnOlderStreetInFrontOfIts
                       endM, CityGrammar::Detail::NearestOnSegment(endM, beside[0], beside[1])),
                   0.01);
     }
+}
+
+namespace {
+
+// `layout` with a lane of half the width `halfM` that runs from 50 m to `endM` from the Centre,
+// `asideM` to the left of the way `out`.
+void AddLane(Layout& layout, const Direction& out, double asideM, double endM, double halfM) {
+    const Direction left = CityGrammar::Detail::LeftOf(out);
+    const auto at = [&](double outM) {
+        return CityGrammar::Detail::ToGrid(Moved(Moved({}, out, outM), left, asideM));
+    };
+    layout.mStreets.push_back({.mCentreLine = {at(50.0), at(endM)},
+                               .mHalfWidthGu = CityGrammar::Detail::MetresToGu(halfM),
+                               .mIsMainStreet = false});
+}
+
+} // namespace
+
+TEST(PhaseOutline, LeavesNoCornerOfTheBorderJustBehindTheEndOfAnOlderStreetThatEndsBeyondIt) {
+    // A lane that ends 2 m beyond a corner of the border street, about 108 m from the Centre due
+    // north, and 1 m beside it. The border street bends out through its end, and no line from the
+    // next corners through the end meets the edge beyond it, so the border street kept the corner
+    // and ran on to the end and back: the land of the streets between that short bend and the
+    // lane reached onto the older Block beside the lane (#365, random-29 of the list of 200).
+    for (const double asideM : {-1.0, 1.0}) {
+        SCOPED_TRACE(std::format("{} m to the left", asideM));
+        Layout layout = CircleLayout(std::array<std::size_t, 3>{0, 8, 16}, {});
+        AddLane(layout, DirectionRoundCircle(6), asideM, 110.0, 3.0);
+        const CityGrammar::Detail::Street& lane = layout.mStreets.back();
+        const CityGrammar::Detail::GridPoint end = lane.mCentreLine.back();
+        const PhaseOutline outline = OutlineOn(layout, 40.0 * kHectare);
+        ASSERT_TRUE(outline.mIsFullRing);
+        std::size_t through = 0;
+        for (const LaterPhases::Street& street : outline.mStreets) {
+            const CityGrammar::Detail::Path& line = street.mCentreLine;
+            const auto at = std::ranges::find(line, end);
+            if (street.mIsMainStreet || at == line.end()) {
+                continue;
+            }
+            ++through;
+            // No other point of the border street lies within half the lane's width of its end.
+            for (const CityGrammar::Detail::GridPoint& point : line) {
+                EXPECT_TRUE(point == end || DistanceBetweenM(ToMetres(point), ToMetres(end)) >
+                                                CityGrammar::Detail::GuToMetres(lane.mHalfWidthGu));
+            }
+        }
+        EXPECT_GE(through, 1U);
+    }
+}
+
+TEST(PhaseOutline, RunsTheBorderThroughTheEndsOfOlderStreetsBesideOneCornerInTheirOrder) {
+    // The old edge dented at 45 degrees, where the border street has a corner that points inwards,
+    // and three lanes that end 2 m beyond it: one 0.3 m beside the line through the corner, and
+    // one 2 m to either side. The border street bends out through all three ends, and through
+    // those of the outer lanes straight on, so the corner goes. The place along the border street
+    // of the outer lane on the side of the middle one moved to the corner, past the place of the
+    // middle lane's end, and the border street ran to the middle end and back across the outer
+    // lane (#365, random-14 of the list of 200).
+    const std::array<std::size_t, 1> dent = {3};
+    for (const double middleM : {-0.3, 0.3}) {
+        SCOPED_TRACE(std::format("the middle lane {} m to the left", middleM));
+        Layout layout = CircleLayout(std::array<std::size_t, 4>{0, 6, 12, 18}, {}, dent, 90.0);
+        AddLane(layout, DirectionRoundCircle(3), middleM, 97.0, 3.0);
+        AddLane(layout, DirectionRoundCircle(3), -2.0, 97.0, 4.0);
+        AddLane(layout, DirectionRoundCircle(3), 2.0, 97.0, 4.0);
+        // OutlineOn fails when the centre lines meet other than at points both hold, or a ring of
+        // a side isn't simple.
+        const PhaseOutline outline =
+            OutlineOn(layout, 40.0 * kHectare, 1, false, kPlainRowsOutline);
+        EXPECT_TRUE(outline.mIsFullRing);
+    }
+}
+
+TEST(PhaseOutline, LeadsNoOlderStreetsOnThatTogetherCoverAnOlderBuilding) {
+    // Two lanes 8 m apart that end at the old edge, and an older building between them where they
+    // are led on to the border street, which the land of each of them covers 0.75 m² of. Led on
+    // together they cover more than 1 m² of it: so wide streets beside an older road were led on
+    // over the corner of an older Block beside their ends (#365, random-32 of the list of 200).
+    const Direction out = DirectionRoundCircle(2);
+    const Direction left = CityGrammar::Detail::LeftOf(out);
+    Layout layout = CircleLayout(std::array<std::size_t, 4>{0, 6, 12, 18}, {});
+    AddLane(layout, out, 0.0, LaterPhases::kRadiusM, 3.0);
+    AddLane(layout, out, 8.0, LaterPhases::kRadiusM, 3.0);
+    const CityGrammar::Detail::GridPoint end = layout.mStreets.back().mCentreLine.back();
+    const PhaseOutline without = OutlineOn(layout, 40.0 * kHectare);
+    ASSERT_EQ(without.mLedOn.size(), 2U);
+    const auto led = std::ranges::find_if(without.mLedOn, [&](const auto& street) {
+        return street.mCentreLine.front() == layout.mStreets[4].mCentreLine.back();
+    });
+    ASSERT_NE(led, without.mLedOn.end());
+    // The middle of the first lane's led-on street, and the building beside it, 3 m wide across
+    // the gap between the lanes, 2.5 m to 5.5 m to the left, and 1.5 m deep.
+    const PointM middle = CityGrammar::Detail::Between(ToMetres(led->mCentreLine.front()),
+                                                       ToMetres(led->mCentreLine.back()), 0.5);
+    const auto at = [&](double alongM, double asideM) {
+        return CityGrammar::Detail::ToGrid(Moved(Moved(middle, out, alongM), left, asideM));
+    };
+    // A building from `fromM` to `toM` to the left, 1.5 m deep, its ring canonical.
+    const auto building = [&](double fromM, double toM) {
+        CityGrammar::Detail::Rings rings = {
+            {at(-0.75, fromM), at(0.75, fromM), at(0.75, toM), at(-0.75, toM)}};
+        CityGrammar::Detail::MakeCanonical(rings);
+        return CityGrammar::Detail::Footprint{.mOutline = rings.front()};
+    };
+    layout.mFootprints.push_back(building(2.5, 5.5));
+    const PhaseOutline with = OutlineOn(layout, 40.0 * kHectare);
+    EXPECT_TRUE(with.mLedOn.empty());
+    // With a building as wide, but beside one lane alone, the other lane is still led on.
+    layout.mFootprints.back() = building(1.0, 4.0);
+    const PhaseOutline beside = OutlineOn(layout, 40.0 * kHectare);
+    ASSERT_EQ(beside.mLedOn.size(), 1U);
+    EXPECT_EQ(beside.mLedOn.front().mCentreLine.front(), end);
 }
 
 // ---- The circles of #302

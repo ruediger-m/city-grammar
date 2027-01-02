@@ -42,10 +42,10 @@ constexpr std::string_view kGruenderzeit = "Gründerzeit";
 // north.
 constexpr double kHalfStreetM = 7.5;
 
-// From the built-in Gründerzeit Rule File: `rows` has 10.1 per 100 m of street front, `villas`
-// 11.9 per hectare.
-constexpr double kRowsPer100M = 10.1;
-constexpr double kVillasPerHectare = 11.9;
+// From the built-in Gründerzeit Rule File: `rows` has 9.9 per 100 m of street front, `villas`
+// 10.5 per hectare.
+constexpr double kRowsPer100M = 9.9;
+constexpr double kVillasPerHectare = 10.5;
 
 std::vector<RuleFile> Files() {
     std::vector<RuleFile> files;

@@ -165,7 +165,7 @@ TEST(IncompleteRuleFile, OfASecondPhaseIsRefusedBeforeTheFirstPhaseIsMade) {
     const std::size_t place = PlaceOf("Gründerzeit");
     const std::string text(BuiltInTexts().at(place));
     const std::vector<Lacking> cases = {
-        {"the count for Growth", WithoutLines(text, "main_buildings_per_100_m = 4.3")},
+        {"the count for Growth", WithoutLines(text, "main_buildings_per_100_m = 4.2")},
         {"a value of a technique", Cut(text, "depth = 60\n", "short_side_depth = 30\n")},
     };
     for (const Lacking& lacking : cases) {
@@ -183,7 +183,7 @@ TEST(IncompleteRuleFile, OfTheEarliestPhaseCountsFirst) {
     const std::string lackingFirst =
         WithoutLines(texts.at(first), "main_buildings_per_100_m = 7.5");
     const std::string lackingSecond =
-        WithoutLines(texts.at(second), "main_buildings_per_100_m = 4.3");
+        WithoutLines(texts.at(second), "main_buildings_per_100_m = 4.2");
     texts[first] = lackingFirst;
     texts[second] = lackingSecond;
     ASSERT_NO_FATAL_FAILURE(ExpectRefused(TownAndGruenderzeit(), texts, first));
@@ -195,7 +195,7 @@ TEST(IncompleteRuleFile, OfAnEraThatNoPhaseUsesChangesNothing) {
     const Result<Settlement> complete = MakeSettlement(Village(), texts, nullptr, nullptr);
     ASSERT_TRUE(complete.has_value()) << complete.error().mMessage;
 
-    const std::string lacking = WithoutLines(texts.at(place), "main_buildings_per_100_m = 4.3");
+    const std::string lacking = WithoutLines(texts.at(place), "main_buildings_per_100_m = 4.2");
     ASSERT_FALSE(CheckRuleFile(lacking).has_value());
     texts[place] = lacking;
     const Result<Settlement> made = MakeSettlement(Village(), texts, nullptr, nullptr);

@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -14,6 +15,7 @@
 // The last corrections to the streets of a later Phase, each on streets made by hand (#306).
 
 using CityGrammar::Detail::CutCrossingRunOuts;
+using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::kRoundingGu;
 using CityGrammar::Detail::MergeNearPoints;
@@ -21,6 +23,7 @@ using CityGrammar::Detail::MetresToGu;
 using CityGrammar::Detail::Path;
 using CityGrammar::Detail::Rings;
 using CityGrammar::Detail::Street;
+using CityGrammar::Detail::TurnOntoOlderStreets;
 
 namespace {
 
@@ -104,4 +107,40 @@ TEST(PhaseStreets, ARunOutThatMeetsNothingOrThatAnotherStreetHoldsStays) {
     EXPECT_EQ(fill[0].mCentreLine, alone);
     CutCrossingRunOuts({}, other, fill, outline);
     EXPECT_EQ(fill[0].mCentreLine, alone);
+}
+
+TEST(PhaseStreets,
+     AStreetThatGoesOnFromAnOlderOneAtAnAngleTurnsOntoItsLineWhereItsCornerCoversAnOlderBuilding) {
+    // Measured from random-41 of the list of 200 (#365): an older street ends at a point of the
+    // border street, and a new street 20 m wide goes on from its end about 19 degrees off its line.
+    // The border street meets the new street at 66 degrees there, and the mitre of their corner
+    // reaches past the older street onto an older building on the other side of the border street.
+    const std::array<Street, 1> older = {
+        Street{.mCentreLine = {AtM(-93.462, -118.217), AtM(-4.756, -7.045), AtM(0, 0)},
+               .mHalfWidthGu = MetresToGu(7.5)}};
+    const std::array<Street, 1> round = {
+        Street{.mCentreLine = {AtM(49.511, -27.947), AtM(0, 0), AtM(-84.08, 67.075)},
+               .mHalfWidthGu = MetresToGu(8.0)}};
+    const Street goesOn{.mCentreLine = {AtM(0, 0), AtM(33.461, 127.138), AtM(52.296, 198.707)},
+                        .mHalfWidthGu = MetresToGu(10.0)};
+    const std::array<Footprint, 1> buildings = {
+        Footprint{.mOutline = {AtM(-0.582, -33.882), AtM(12.245, -17.805), AtM(1.794, -10.747),
+                               AtM(1.293, -11.489), AtM(-10.353, -26.085)}}};
+    std::vector<Street> fill = {goesOn};
+    ASSERT_TRUE(TurnOntoOlderStreets(older, round, fill, {}));
+    EXPECT_EQ(fill[0].mCentreLine, goesOn.mCentreLine);
+    ASSERT_TRUE(TurnOntoOlderStreets(older, round, fill, buildings));
+    const Path& line = fill[0].mCentreLine;
+    ASSERT_EQ(line.size(), 4U);
+    EXPECT_EQ(line[0], AtM(0, 0));
+    EXPECT_EQ(line[2], goesOn.mCentreLine[1]);
+    // It turns two of its half widths from the end, on the line of the older street's last
+    // segment.
+    const double eastM = CityGrammar::Detail::GuToMetres(line[1].mEast);
+    const double northM = CityGrammar::Detail::GuToMetres(line[1].mNorth);
+    EXPECT_NEAR(std::hypot(eastM, northM), 20.0, 0.01);
+    EXPECT_NEAR((eastM * -7.045) - (northM * -4.756), 0.0, 0.1);
+    // Once turned, it is left as it is.
+    ASSERT_TRUE(TurnOntoOlderStreets(older, round, fill, buildings));
+    EXPECT_EQ(fill[0].mCentreLine.size(), 4U);
 }

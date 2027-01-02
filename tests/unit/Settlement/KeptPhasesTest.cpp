@@ -476,7 +476,7 @@ TEST(KeptPhases, ARuleFileThatIsNotCompleteIsRefusedBeforeAnyPhaseIsKept) {
     // The later Phases lack the count that Growth needs; the first one stays as it was.
     const std::size_t place = PlaceOf(town.mSecond.mEra);
     Texts lacking = texts;
-    const std::size_t at = lacking[place].find("main_buildings_per_100_m = 4.3");
+    const std::size_t at = lacking[place].find("main_buildings_per_100_m = 4.2");
     ASSERT_NE(at, std::string::npos);
     lacking[place].insert(at, "# ");
     const Made made = MakeWith(settings, lacking, &*last.mSettlement, pool);

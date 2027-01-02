@@ -1,7 +1,9 @@
 #include "Growth/PhaseOutline.hpp"
 
+#include "Geometry/Bounds.hpp"
 #include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
+#include "Geometry/Int128.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Predicates.hpp"
 #include "Geometry/Rings.hpp"
@@ -12,6 +14,7 @@
 #include "Growth/StreetNet.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutCheck.hpp"
+#include "Layout/StreetLand.hpp"
 
 #include <CityGrammar/Result.hpp>
 
@@ -49,8 +52,73 @@ constexpr double kPushM = 15.0;
 // How far the reach may go at most, as a share of how far the Main Streets run.
 constexpr double kFarthestShare = 1.0 / 1.25;
 
+// How long each of the two segments of the border street at a sharp notch towards the old land has
+// to be, in metres, for the notch to be left out: shorter ones are what rounding to the grid
+// leaves.
+constexpr double kLeastNotchSideM = 1.0;
+
 Unexpected Mistake(std::string message) {
     return Unexpected(Error{.mCode = ErrorCode::OutOfRange, .mMessage = std::move(message)});
+}
+
+// For each of `streets`, whether it covers some of one of `buildings` of which the land of all of
+// them together (StreetLand) covers more than kMaxBuildingOnLandSquareM, as two streets on the two
+// sides of a road can where neither alone does. std::nullopt when Clipper2 fails, which on the
+// grid is our bug.
+std::optional<std::vector<bool>> CoverBuildings(std::span<const Street> streets,
+                                                std::span<const Footprint> buildings) {
+    std::vector<bool> covers(streets.size(), false);
+    if (streets.empty()) {
+        return covers;
+    }
+    const std::optional<Rings> together = StreetLand(streets);
+    if (!together.has_value()) {
+        return std::nullopt;
+    }
+    std::vector<Rings> lands;
+    std::vector<Bounds> bounds;
+    for (const Street& street : streets) {
+        std::optional<Rings> land = StreetLand(std::span(&street, 1));
+        if (!land.has_value()) {
+            return std::nullopt;
+        }
+        bounds.push_back(BoundsOf(land->front()));
+        lands.push_back(std::move(*land));
+    }
+    // Twice the area that `outline` and `land` have in common, or none when Clipper2 fails.
+    const auto common = [](const Ring& outline,
+                           std::span<const Ring> land) -> std::optional<Int128> {
+        const std::optional<Rings> both =
+            Boolean(BooleanOperation::Intersection, std::span(&outline, 1), land);
+        if (!both.has_value()) {
+            return std::nullopt;
+        }
+        return TwiceSignedArea(std::span<const Ring>(*both));
+    };
+    for (const Footprint& building : buildings) {
+        const Bounds near = BoundsOf(building.mOutline);
+        if (std::ranges::none_of(bounds, [&](const Bounds& each) { return Touch(each, near); })) {
+            continue;
+        }
+        const std::optional<Int128> all = common(building.mOutline, *together);
+        if (!all.has_value()) {
+            return std::nullopt;
+        }
+        if (!(SquareMetresToTwiceArea(kMaxBuildingOnLandSquareM) < *all)) {
+            continue;
+        }
+        for (std::size_t i = 0; i < streets.size(); ++i) {
+            if (!Touch(bounds[i], near)) {
+                continue;
+            }
+            const std::optional<Int128> own = common(building.mOutline, lands[i]);
+            if (!own.has_value()) {
+                return std::nullopt;
+            }
+            covers[i] = covers[i] || own->Sign() > 0;
+        }
+    }
+    return covers;
 }
 
 // A place on the border ring: on edge mEdge, mAlong of the way from its first point to the next.
@@ -195,6 +263,14 @@ struct LastSegment {
     std::int64_t mHalfWidthGu = 0;
 };
 
+// A point of the border street of a side: its place along the border ring, counted from where
+// the side's border street starts, and whether it is a corner of the ring.
+struct BorderPoint {
+    double mPlace = 0.0;
+    GridPoint mPoint = {};
+    bool mCorner = false;
+};
+
 // A corner of the border street, by its index in it, where the border street runs straight
 // through the end of an older street instead: the point that takes its place, and that point's
 // place along the border street, as a BorderAt's edge plus its share along it.
@@ -208,7 +284,8 @@ class OutlineSketch {
 public:
     OutlineSketch(const Layout& layout, const LaterMainStreets& mainStreets,
                   const OutlineRequest& request)
-        : mMain(&mainStreets), mRequest(request), mCentre(ToMetres(mainStreets.mCentre)) {
+        : mMain(&mainStreets), mOlderStreets(layout.mStreets), mRequest(request),
+          mCentre(ToMetres(mainStreets.mCentre)) {
         mValid = mainStreets.mStreets.size() >= 2 && mainStreets.mOldEdge.size() >= 3 &&
                  MakeBorder(layout) && MakeLines(layout) && MakeFrames(layout);
     }
@@ -769,16 +846,60 @@ private:
             const std::optional<std::pair<double, BorderAt>> hit =
                 RayHit(ToMetres(end.mPoint), end.mArriving, mBorder, false, kLedOnM);
             // One that would meet another older street on the way, as one beside an older road
-            // that bends towards it, isn't led on: it ends where it did.
+            // that bends towards it, or a Main Street, as one that goes on from an older street
+            // that ends next to it (#365), isn't led on: it ends where it did.
             if (hit.has_value() &&
                 !SegmentMeetsStreets(end.mPoint, hit->second.mPoint, layout.mStreets,
-                                     &layout.mStreets[end.mStreet])) {
+                                     &layout.mStreets[end.mStreet]) &&
+                MeetsMainStreetsWell(end.mPoint, hit->second.mPoint)) {
                 mLedOn.push_back({.mEnd = {.mPoint = hit->second.mPoint,
                                            .mArriving = end.mArriving,
                                            .mWidthM = end.mWidthM},
                                   .mAt = hit->second,
                                   .mFrom = end.mPoint,
                                   .mHalfWidthGu = layout.mStreets[end.mStreet].mHalfWidthGu});
+            }
+        }
+        return KeepLedOnOffBuildings(layout);
+    }
+
+    // Whether the segment from `from` to `to` meets the ways of the Main Streets only at points
+    // that both hold as an end, or not at all (MeetWell).
+    [[nodiscard]] bool MeetsMainStreetsWell(const GridPoint& from, const GridPoint& to) const {
+        return std::ranges::all_of(mMain->mStreets, [&](const LaterMainStreet& street) {
+            const Path& way = street.mWay;
+            for (std::size_t i = 0; i + 1 < way.size(); ++i) {
+                if (!MeetWell(from, to, way[i], way[i + 1])) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    }
+
+    // Leaves out each older street led on to the border street that covers some of an older
+    // building of which those led on together cover more than kMaxBuildingOnLandSquareM, as two
+    // wide streets beside an older road can where the older Block beside it reaches past their
+    // ends (#365): it ends where it did. Returns false when Clipper2 fails.
+    bool KeepLedOnOffBuildings(const Layout& layout) {
+        std::vector<Street> streets;
+        std::vector<std::size_t> ledOf;
+        for (std::size_t i = 0; i < mLedOn.size(); ++i) {
+            const LedOn& led = mLedOn[i];
+            if (led.mFrom != led.mEnd.mPoint) {
+                streets.push_back({.mCentreLine = {led.mFrom, led.mEnd.mPoint},
+                                   .mHalfWidthGu = led.mHalfWidthGu,
+                                   .mIsMainStreet = false});
+                ledOf.push_back(i);
+            }
+        }
+        const std::optional<std::vector<bool>> covers = CoverBuildings(streets, layout.mFootprints);
+        if (!covers.has_value()) {
+            return false;
+        }
+        for (std::size_t i = streets.size(); i-- > 0;) {
+            if ((*covers)[i]) {
+                mLedOn.erase(mLedOn.begin() + static_cast<std::ptrdiff_t>(ledOf[i]));
             }
         }
         return true;
@@ -987,7 +1108,8 @@ private:
     // end, whichever lies nearer the end of those whose segments from the end and on to the next
     // corner meet no older street of `streets` but `olderStreet` at the end. So no corner of the
     // land of the streets there, as between the border street and a street that goes on from the
-    // end, reaches over the old edge. Then `at` moves to the corner, keeping its point.
+    // end, reaches over the old edge. Then `at` keeps its point, and its place moves only as far as
+    // it must to lie on the corner's side of the point's place.
     void Straighten(BorderAt& at, const LastSegment& older, std::span<const Street> streets,
                     const Street& olderStreet) {
         const std::size_t count = mBorder.size();
@@ -1047,6 +1169,9 @@ private:
         };
         std::optional<StraightCorner> best;
         double bestM = 0.0;
+        // The share of an edge from the corner to the point of `best`: above 0 on the edge after
+        // the corner, below 0 on the edge before.
+        double bestShare = 0.0;
         for (const bool after : {true, false}) {
             const std::size_t onTo = after ? next : previous;
             const std::optional<double> share = meets(after ? previous : next, onTo);
@@ -1066,12 +1191,101 @@ private:
                                       .mPlace =
                                           place < 0.0 ? place + static_cast<double>(count) : place};
                 bestM = distanceM;
+                bestShare = after ? *share : -*share;
             }
         }
         if (best.has_value()) {
             mStraight.push_back(*best);
-            at.mEdge = *corner;
-            at.mAlong = 0.0;
+            // Where `at` lies from the corner, as a share of an edge like bestShare. It moves only
+            // as far as the point's place, so that the border street comes to the end after the
+            // point on the edge before the corner, and before it on the edge after. Moved to the
+            // corner itself, it could pass the end of another older street just beside the corner,
+            // and the border street ran back across the older street (#365).
+            const double fromCorner = at.mEdge == *corner ? at.mAlong : at.mAlong - 1.0;
+            const double moved =
+                bestShare > 0.0 ? std::min(fromCorner, bestShare) : std::max(fromCorner, bestShare);
+            if (moved >= 0.0) {
+                at.mEdge = *corner;
+                at.mAlong = moved;
+            } else {
+                at.mEdge = previous;
+                at.mAlong = 1.0 + moved;
+            }
+        }
+    }
+
+    // Whether the segment from `from` to `to` meets the older streets only at points that both
+    // hold as an end, or not at all (MeetWell).
+    [[nodiscard]] bool MeetsOlderWell(const GridPoint& from, const GridPoint& to) const noexcept {
+        return std::ranges::all_of(mOlderStreets, [&](const Street& street) {
+            const Path& line = street.mCentreLine;
+            for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+                if (!MeetWell(from, to, line[i], line[i + 1])) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    }
+
+    // Whether the border street turns at `corner`, from `before` to `after`, by more than a right
+    // angle towards the old land, in a notch less deep than half its width, with both segments
+    // longer than kLeastNotchSideM: the point of its land there reaches far onto the old land.
+    [[nodiscard]] bool TurnsSharplyIn(const GridPoint& before, const GridPoint& corner,
+                                      const GridPoint& after) const {
+        const PointM from = ToMetres(before);
+        const PointM at = ToMetres(corner);
+        const PointM to = ToMetres(after);
+        const double inEast = at.mEastM - from.mEastM;
+        const double inNorth = at.mNorthM - from.mNorthM;
+        const double outEast = to.mEastM - at.mEastM;
+        const double outNorth = to.mNorthM - at.mNorthM;
+        const double cross = (inEast * outNorth) - (inNorth * outEast);
+        const double acrossM = DistanceBetweenM(from, to);
+        return cross < 0.0 && (inEast * outEast) + (inNorth * outNorth) < 0.0 &&
+               DistanceBetweenM(from, at) > kLeastNotchSideM &&
+               DistanceBetweenM(at, to) > kLeastNotchSideM && acrossM > 0.0 &&
+               -cross / acrossM < mRequest.mValues.mBorderWidthM / 2.0;
+    }
+
+    // Leaves out each corner of the border street `border` where its land would reach onto the
+    // older Blocks beside it (#365), next to the end of an older street that the border street
+    // bends through. That is a corner behind that end, less than half that street's width from it
+    // (NearBehind), where Straighten found no point to take its place, as where the end lies
+    // outside a corner that bends out; and a notch where the border street turns by more than a
+    // right angle towards the old land (TurnsSharplyIn), whose mitre reaches far beyond its width.
+    // The border street then runs from the point before the corner straight on to the one after,
+    // if that segment passes outside the corner and meets the older streets only at points they
+    // hold. After a notch the next corner is not looked at again, so that no more than the notch
+    // goes. `corners` says which points of `border` are corners; the first and the last never are.
+    void DropBendsBehindEnds(Path& border, std::vector<bool>& corners) const {
+        for (std::size_t k = 1; k + 1 < border.size();) {
+            const GridPoint& before = border[k - 1];
+            const GridPoint& after = border[k + 1];
+            // The border street runs counter-clockwise round the old land: the corner has to lie
+            // on its left of the segment, so that the segment passes outside it and the border
+            // street moves out, never onto the old land.
+            const bool outside =
+                corners[k] && before != after && Orientation(before, after, border[k]) > 0;
+            const auto nextToEnd = [&](const LastSegment& segment) {
+                return segment.mEnd == before || segment.mEnd == after;
+            };
+            const bool sharp = outside && TurnsSharplyIn(before, border[k], after) &&
+                               std::ranges::any_of(mBentThrough, nextToEnd);
+            const bool drop =
+                sharp ||
+                (outside && std::ranges::any_of(mBentThrough, [&](const LastSegment& segment) {
+                     return nextToEnd(segment) && NearBehind(border[k], segment);
+                 }));
+            if (drop && MeetsOlderWell(before, after)) {
+                border.erase(border.begin() + static_cast<std::ptrdiff_t>(k));
+                corners.erase(corners.begin() + static_cast<std::ptrdiff_t>(k));
+                if (sharp) {
+                    ++k;
+                }
+            } else {
+                ++k;
+            }
         }
     }
 
@@ -1096,7 +1310,7 @@ private:
             end = count;
         }
         // The points between, counter-clockwise from `to`.
-        std::vector<std::pair<double, GridPoint>> between;
+        std::vector<BorderPoint> between;
         for (std::size_t i = 0; i < mBorder.size(); ++i) {
             const double place = past(static_cast<double>(i));
             // A point of the border street on the last segment of an older street that ends
@@ -1111,38 +1325,48 @@ private:
             const bool straight =
                 std::ranges::find(mStraight, i, &StraightCorner::mCorner) != mStraight.end();
             if (place > 0.0 && place < end && !onOlder && !straight) {
-                between.emplace_back(place, mBorder[i]);
+                between.push_back({.mPlace = place, .mPoint = mBorder[i], .mCorner = true});
             }
         }
         for (const StraightCorner& straight : mStraight) {
             const double place = past(straight.mPlace);
             if (place > 0.0 && place < end) {
-                between.emplace_back(place, straight.mPoint);
+                between.push_back({.mPlace = place, .mPoint = straight.mPoint});
             }
         }
         std::vector<const LedOn*> older;
         for (const LedOn& led : mLedOn) {
             const double place = past(static_cast<double>(led.mAt.mEdge) + led.mAt.mAlong);
             if (place > 0.0 && place < end) {
-                between.emplace_back(place, led.mAt.mPoint);
+                between.push_back({.mPlace = place, .mPoint = led.mAt.mPoint});
                 older.push_back(&led);
             }
         }
-        std::ranges::sort(between, [](const auto& a, const auto& b) {
-            return a.first < b.first ||
-                   (a.first == b.first &&
-                    (a.second.mNorth < b.second.mNorth ||
-                     (a.second.mNorth == b.second.mNorth && a.second.mEast < b.second.mEast)));
+        std::ranges::sort(between, [](const BorderPoint& a, const BorderPoint& b) {
+            if (a.mPlace != b.mPlace) {
+                return a.mPlace < b.mPlace;
+            }
+            if (a.mPoint.mNorth != b.mPoint.mNorth) {
+                return a.mPoint.mNorth < b.mPoint.mNorth;
+            }
+            if (a.mPoint.mEast != b.mPoint.mEast) {
+                return a.mPoint.mEast < b.mPoint.mEast;
+            }
+            return a.mCorner < b.mCorner;
         });
         shape.mBorder = {to.mPoint};
-        for (const auto& [place, point] : between) {
-            if (shape.mBorder.back() != point) {
-                shape.mBorder.push_back(point);
+        std::vector<bool> corners = {false};
+        for (const BorderPoint& point : between) {
+            if (shape.mBorder.back() != point.mPoint) {
+                shape.mBorder.push_back(point.mPoint);
+                corners.push_back(point.mCorner);
             }
         }
         if (shape.mBorder.back() != from.mPoint) {
             shape.mBorder.push_back(from.mPoint);
+            corners.push_back(false);
         }
+        DropBendsBehindEnds(shape.mBorder, corners);
         // Against the ring: from `from` back to `to`, which the ring starts with.
         for (std::size_t i = shape.mBorder.size() - 1; i-- > 1;) {
             const GridPoint& point = shape.mBorder[i];
@@ -1162,6 +1386,8 @@ private:
     }
 
     const LaterMainStreets* mMain;
+    // The streets of the older Phases.
+    std::span<const Street> mOlderStreets;
     OutlineRequest mRequest;
     PointM mCentre;
     Ring mBorder;

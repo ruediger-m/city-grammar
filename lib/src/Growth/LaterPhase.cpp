@@ -475,6 +475,9 @@ public:
         LinkToOlder();
         MergeNearPoints(mLayout->mStreets, mRound, mFill);
         CutCrossingRunOuts(mLayout->mStreets, mRound, mFill, mOutline->mOutline);
+        if (!TurnOntoOlderStreets(mLayout->mStreets, mRound, mFill, mLayout->mFootprints)) {
+            return std::nullopt;
+        }
         return Districts();
     }
 
