@@ -21,6 +21,7 @@
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
 #include "unit/Layout/EraNets.hpp"
+#include "unit/Placement/StationLayouts.hpp"
 
 #include <CityGrammar/Colour.hpp>
 #include <CityGrammar/Plan.hpp>
@@ -42,8 +43,7 @@
 
 // The station in the Layout and on the Plan (#363): its square, its building, its trees and greens,
 // what CheckLayout, CheckOlderPhasesKept and HashLayout make of it, and its platforms. The Layouts
-// are made by hand: a railway, one District that reaches to it, the street along the front of the
-// square, and PlaceStation.
+// are made by hand, by StationLayouts.
 
 using CityGrammar::Plan;
 using CityGrammar::PlanLayer;
@@ -96,29 +96,18 @@ namespace {
 
 using Kind = LayoutMistake::Kind;
 
-// The width of the Main Street along the front of the square, in metres.
-constexpr double kStreetWidthM = 24.0;
-
-// The seed of the trees' draws.
-constexpr std::uint64_t kSeed = 7;
-
-// The Era and District Kind of the District, which the shipped Rule File has.
-constexpr const char* kEra = "Gründerzeit";
-constexpr const char* kDistrictKind = "tenements";
-
-GridPoint At(double eastM, double northM) {
-    return ToGrid({.mEastM = eastM, .mNorthM = northM});
-}
+using StationLayouts::AllCases;
+using StationLayouts::At;
+using StationLayouts::Case;
+using StationLayouts::kDistrictKind;
+using StationLayouts::kEra;
+using StationLayouts::kSeed;
+using StationLayouts::Made;
+using StationLayouts::NameOf;
+using StationLayouts::Widened;
 
 double AreaSquareM(std::span<const Ring> area) {
     return TwiceAreaToSquareMetres(TwiceSignedArea(area));
-}
-
-Rings Widened(const Path& path, double halfWidthM) {
-    const std::optional<Rings> land = WidenPaths(
-        std::span<const Path>(&path, 1), MetresToGu(halfWidthM), OffsetJoin::Mitre, PathCap::Butt);
-    EXPECT_TRUE(land.has_value());
-    return land.value_or(Rings{});
 }
 
 // The area of `a` that lies in `b`, in square metres.
@@ -128,110 +117,18 @@ double OverlapSquareM(std::span<const Ring> a, std::span<const Ring> b) {
     return overlap.has_value() ? AreaSquareM(*overlap) : 0.0;
 }
 
-// What a case is made of.
-struct Case {
-    StationSquare mSquare = StationSquare::Small;
-    // Whether the railway bends, round a circle of about 600 m away from the Centre, rather than
-    // running straight from east to west.
-    bool mBent = false;
-    // Whether the railway runs on an embankment, in a middle-sized town, rather than on the ground,
-    // in a village.
-    bool mEmbankment = false;
-};
-
-std::string NameOf(const Case& one) {
-    return std::format("{} square, {} railway {}",
-                       one.mSquare == StationSquare::Large ? "large" : "small",
-                       one.mBent ? "a bent" : "a straight",
-                       one.mEmbankment ? "on an embankment" : "on the ground");
-}
-
-// The eight cases: each size of the square, beside a straight and a bent railway, on the ground and
-// on an embankment.
-std::vector<Case> AllCases() {
-    std::vector<Case> cases;
-    for (const StationSquare square : {StationSquare::Small, StationSquare::Large}) {
-        for (const bool bent : {false, true}) {
-            for (const bool embankment : {false, true}) {
-                cases.push_back({.mSquare = square, .mBent = bent, .mEmbankment = embankment});
-            }
-        }
-    }
-    return cases;
-}
-
-// The railway, 200 m north of the Centre at the origin where it comes nearest, running west, so
-// that the Centre lies on its left. A bent one rises 1 m for every 1200 m² of the square of the
-// distance east or west, a point every 20 m.
-RiverAndRailway RailwayOf(const Case& one) {
-    Path points;
-    if (one.mBent) {
-        for (int step = 100; step >= -100; --step) {
-            const double eastM = 20.0 * step;
-            points.push_back(At(eastM, 200.0 + (eastM * eastM / 1200.0)));
-        }
-    } else {
-        points = {At(3000.0, 200.0), At(-3000.0, 200.0)};
-    }
-    Line line{.mKind = LineKind::Railway,
-              .mCentreLine = points,
-              .mLandLine = points,
-              .mValues = RailwayValues(false)};
-    line.mWidthM = 2.0 * line.mValues.mHalfLandM;
-    line.mLand = Widened(line.mLandLine, line.mValues.mHalfLandM);
-    return {.mRailway = std::move(line)};
-}
-
-// A Layout and the station that its railway gets.
-struct Made {
-    Layout mLayout = {};
-    StationPlace mPlace = {};
-};
-
-// The Layout of `one` without its station, and the place of the station: one Phase, the railway,
-// the District from 600 m west to 600 m east and from 300 m south up to the railway's land, a
-// second one beyond the railway up to 900 m north, and the Main Street along the front of the
-// square, as PlaceStation lays it.
-Made WithoutStation(const Case& one) {
-    const RiverAndRailway lines = RailwayOf(one);
-    Made made;
-    Layout& layout = made.mLayout;
-    layout.mPhases.push_back(
-        {.mEra = kEra, .mRank = one.mEmbankment ? "middle_sized_town" : "village"});
-    const Ring around{At(-600.0, -300.0), At(600.0, -300.0), At(600.0, 900.0), At(-600.0, 900.0)};
-    const std::optional<std::vector<Rings>> pieces = BooleanAreas(
-        BooleanOperation::Difference, std::span<const Ring>(&around, 1), lines.mRailway->mLand);
-    EXPECT_TRUE(pieces.has_value());
-    // The District on the Centre's side first, then the one beyond the railway, so that the Plan
-    // shows the railway.
-    for (const bool centresSide : {true, false}) {
-        for (const Rings& piece : pieces.value_or(std::vector<Rings>{})) {
-            if ((Locate(piece.front(), GridPoint{}) == RingSide::Inside) == centresSide) {
-                layout.mDistricts.push_back(
-                    {.mOutline = piece, .mEra = kEra, .mDistrictKind = kDistrictKind});
-            }
-        }
-    }
-    EXPECT_EQ(layout.mDistricts.size(), 2U);
-    const Result<std::optional<StationPlace>> place = CityGrammar::Detail::PlaceStation(
-        lines, StationInput{.mSeed = kSeed, .mSquare = one.mSquare, .mMainStreetWidthM = 24.0});
-    EXPECT_TRUE(place.has_value() && place->has_value());
-    if (place.has_value() && place->has_value()) {
-        made.mPlace = **place;
-    }
-    layout.mStreets.push_back(
-        {.mCentreLine = Path(made.mPlace.mStreet.begin(), made.mPlace.mStreet.end()),
-         .mHalfWidthGu = MetresToGu(kStreetWidthM / 2.0),
-         .mIsMainStreet = true});
-    EXPECT_TRUE(CityGrammar::Detail::TakeOverLines(layout, lines));
-    return made;
+// The Layout of `one` without its station, and the place of the station.
+Made MadeWithoutStation(const Case& one) {
+    std::optional<Made> made = StationLayouts::WithoutStation(one);
+    EXPECT_TRUE(made.has_value());
+    return std::move(made).value_or(Made{});
 }
 
 // The Layout of `one` with its station.
-Made WithStation(const Case& one) {
-    Made made = WithoutStation(one);
-    TakeOverStation(made.mLayout, made.mPlace, one.mSquare, 0, kSeed);
-    return made;
+Made MadeWithStation(const Case& one) {
+    std::optional<Made> made = StationLayouts::WithStation(one);
+    EXPECT_TRUE(made.has_value());
+    return std::move(made).value_or(Made{});
 }
 
 // The station's building: the one Main Building of the station's Lot.
@@ -304,7 +201,7 @@ void WritePng(Plan plan, const StationPlace& place, const std::string& name) {
 TEST(Station, EveryCasePassesCheckLayout) {
     for (const Case& one : AllCases()) {
         SCOPED_TRACE(NameOf(one));
-        const Made made = WithStation(one);
+        const Made made = MadeWithStation(one);
         const Layout& layout = made.mLayout;
         ASSERT_TRUE(layout.mStation.has_value());
         const std::vector<LayoutMistake> mistakes = CityGrammar::Detail::CheckLayout(layout);
@@ -316,7 +213,7 @@ TEST(Station, EveryCasePassesCheckLayout) {
 }
 
 TEST(Station, TheSquareIsABlockWithOneLotAndTheBuildingAMainBuildingFacingTheStreet) {
-    const Made made = WithStation({.mSquare = StationSquare::Small});
+    const Made made = MadeWithStation({.mSquare = StationSquare::Small});
     const Layout& layout = made.mLayout;
     ASSERT_TRUE(layout.mStation.has_value());
     ASSERT_EQ(layout.mBlocks.size(), 1U);
@@ -359,7 +256,7 @@ TEST(Station, TheSquareIsABlockWithOneLotAndTheBuildingAMainBuildingFacingTheStr
 TEST(Station, TheFrontIsTheEdgeOfTheBuildingThatFacesAwayFromTheRailwayInEveryCase) {
     for (const Case& one : AllCases()) {
         SCOPED_TRACE(NameOf(one));
-        const Made made = WithStation(one);
+        const Made made = MadeWithStation(one);
         const Layout& layout = made.mLayout;
         ASSERT_TRUE(layout.mStation.has_value());
         const Footprint& building = layout.mFootprints[BuildingOf(layout)];
@@ -376,7 +273,7 @@ TEST(Station, TheFrontIsTheEdgeOfTheBuildingThatFacesAwayFromTheRailwayInEveryCa
 
 TEST(Station, TheTreesAndGreensStandWhereTheTicketSaysBesideAStraightRailway) {
     // The middle of the place is at (0, 184), along the railway is west and away from it south.
-    const Made small = WithStation({.mSquare = StationSquare::Small});
+    const Made small = MadeWithStation({.mSquare = StationSquare::Small});
     std::vector<GridPoint> places;
     for (const Tree& tree : small.mLayout.mTrees) {
         places.push_back(tree.mPlace);
@@ -386,7 +283,7 @@ TEST(Station, TheTreesAndGreensStandWhereTheTicketSaysBesideAStraightRailway) {
               (std::vector{At(20.0, 140.0), At(10.0, 140.0), At(-10.0, 140.0), At(-20.0, 140.0)}));
     EXPECT_TRUE(small.mLayout.mOpenLand.empty());
 
-    const Made large = WithStation({.mSquare = StationSquare::Large});
+    const Made large = MadeWithStation({.mSquare = StationSquare::Large});
     places.clear();
     for (const Tree& tree : large.mLayout.mTrees) {
         places.push_back(tree.mPlace);
@@ -411,7 +308,7 @@ TEST(Station, TheTreesAndGreensStandWhereTheTicketSaysBesideAStraightRailway) {
 TEST(Station, TheTreesAndGreensLieInsideTheSquareAndOutsideTheBuildingInEveryCase) {
     for (const Case& one : AllCases()) {
         SCOPED_TRACE(NameOf(one));
-        const Made made = WithStation(one);
+        const Made made = MadeWithStation(one);
         const Layout& layout = made.mLayout;
         const bool large = one.mSquare == StationSquare::Large;
         const Ring& building = layout.mFootprints[BuildingOf(layout)].mOutline;
@@ -444,7 +341,7 @@ TEST(Station, TheTreesAndGreensLieInsideTheSquareAndOutsideTheBuildingInEveryCas
 }
 
 TEST(Station, TheTreesDrawTheirCrownsAndModelsFromTheStationsSite) {
-    const Made made = WithStation({.mSquare = StationSquare::Large});
+    const Made made = MadeWithStation({.mSquare = StationSquare::Large});
     const Layout& layout = made.mLayout;
     ASSERT_EQ(layout.mTrees.size(), 8U);
     const CityGrammar::Detail::TreeObstacles obstacles(layout, Rings{});
@@ -470,7 +367,7 @@ TEST(Station, TheTreesDrawTheirCrownsAndModelsFromTheStationsSite) {
 TEST(Station, TakingItOverChangesNothingThatWasThereAndASecondCallAddsNothing) {
     for (const Case& one : AllCases()) {
         SCOPED_TRACE(NameOf(one));
-        const Made before = WithoutStation(one);
+        const Made before = MadeWithoutStation(one);
         Layout after = before.mLayout;
         TakeOverStation(after, before.mPlace, one.mSquare, 0, kSeed);
         ASSERT_TRUE(after.mStation.has_value());
@@ -488,7 +385,7 @@ TEST(Station, TakingItOverChangesNothingThatWasThereAndASecondCallAddsNothing) {
 }
 
 TEST(Station, WhatWasThereStaysAtItsIndexWhenAStationComesAfterIt) {
-    Made made = WithoutStation({.mSquare = StationSquare::Large});
+    Made made = MadeWithoutStation({.mSquare = StationSquare::Large});
     Layout& layout = made.mLayout;
     // A Block, a Lot, a building and a tree from before, elsewhere in the District.
     layout.mBlocks.push_back({.mArea = {{At(-300.0, -200.0), At(-250.0, -200.0), At(-250.0, -150.0),
@@ -510,7 +407,7 @@ TEST(Station, WhatWasThereStaysAtItsIndexWhenAStationComesAfterIt) {
 // ---- The checks
 
 TEST(Station, CheckLayoutFindsAStationWhoseLotIsntAStationsThatTakesItsWholeBlock) {
-    const Made made = WithStation({.mSquare = StationSquare::Small});
+    const Made made = MadeWithStation({.mSquare = StationSquare::Small});
     const auto expectMistake = [&](const Layout& layout, Kind kind) {
         const std::vector<LayoutMistake> mistakes = CityGrammar::Detail::CheckLayout(layout);
         EXPECT_TRUE(HasMistake(mistakes, kind, kStation))
@@ -546,7 +443,7 @@ TEST(Station, CheckLayoutFindsAStationWhoseLotIsntAStationsThatTakesItsWholeBloc
 }
 
 TEST(Station, CheckLayoutFindsAStationWithoutExactlyOneMainBuildingOrWithoutItsFront) {
-    const Made made = WithStation({.mSquare = StationSquare::Small});
+    const Made made = MadeWithStation({.mSquare = StationSquare::Small});
     {
         Layout layout = made.mLayout;
         layout.mFootprints.clear();
@@ -584,7 +481,7 @@ TEST(Station, CheckLayoutFindsAStationWithoutExactlyOneMainBuildingOrWithoutItsF
 
 TEST(Station,
      CheckLayoutFindsAnotherBuildingOnTheSquareAStreetThroughTheBuildingAndASquareOnTheRailway) {
-    const Made made = WithStation({.mSquare = StationSquare::Small});
+    const Made made = MadeWithStation({.mSquare = StationSquare::Small});
     const ElementIndex building{.mElement = LayoutElement::Footprint, .mIndex = 0};
     {
         // A shed that belongs to the station, on its square and clear of its building.
@@ -636,8 +533,8 @@ TEST(Station,
 }
 
 TEST(Station, ALaterPhaseMayAddAStationButNotChangeOrLoseOne) {
-    const Made without = WithoutStation({.mSquare = StationSquare::Small});
-    const Made with = WithStation({.mSquare = StationSquare::Small});
+    const Made without = MadeWithoutStation({.mSquare = StationSquare::Small});
+    const Made with = MadeWithStation({.mSquare = StationSquare::Small});
     EXPECT_TRUE(CityGrammar::Detail::CheckOlderPhasesKept(without.mLayout, with.mLayout).empty());
 
     Layout lost = with.mLayout;
@@ -658,7 +555,7 @@ TEST(Station, ALaterPhaseMayAddAStationButNotChangeOrLoseOne) {
 }
 
 TEST(Station, TheHashTakesTheStationInOnlyWhenThereIsOne) {
-    const Made made = WithStation({.mSquare = StationSquare::Small});
+    const Made made = MadeWithStation({.mSquare = StationSquare::Small});
     Layout without = made.mLayout;
     without.mStation.reset();
     const std::uint64_t hash = CityGrammar::Detail::HashLayout(without);
@@ -679,7 +576,7 @@ TEST(Station, TheHashTakesTheStationInOnlyWhenThereIsOne) {
 // ---- A click on the building
 
 TEST(Station, AClickOnTheBuildingGivesTheBuildingItsLotBlockAndDistrictAndNoRule) {
-    const Made made = WithStation({.mSquare = StationSquare::Large});
+    const Made made = MadeWithStation({.mSquare = StationSquare::Large});
     const Layout& layout = made.mLayout;
     const CityGrammar::Detail::WhatIsHere here =
         CityGrammar::Detail::FindWhatIsHere(layout, At(0.0, 175.0));
@@ -707,7 +604,7 @@ TEST(Station, AClickOnTheBuildingGivesTheBuildingItsLotBlockAndDistrictAndNoRule
 // ---- On the Plan
 
 TEST(Station, ThePlatformsLieOnBothSidesOfAStraightRailway140MLong) {
-    const Made made = WithStation({.mSquare = StationSquare::Small});
+    const Made made = MadeWithStation({.mSquare = StationSquare::Small});
     const std::optional<std::vector<Rings>> platforms =
         CityGrammar::Detail::PlatformsOf(made.mLayout);
     ASSERT_TRUE(platforms.has_value());
@@ -721,7 +618,7 @@ TEST(Station, ThePlatformsLieOnBothSidesOfAStraightRailway140MLong) {
 
 TEST(Station, ThePlatformsFollowABentRailway) {
     for (const bool large : {false, true}) {
-        const Made made = WithStation(
+        const Made made = MadeWithStation(
             {.mSquare = large ? StationSquare::Large : StationSquare::Small, .mBent = true});
         const std::optional<std::vector<Rings>> platforms =
             CityGrammar::Detail::PlatformsOf(made.mLayout);
@@ -761,7 +658,7 @@ TEST(Station, ThePlanDrawsThePlatformsOverTheRailwaysLandOrTheEmbankmentAndUnder
     constexpr Rgb8 kTrack = HexColour(0x4f4a42);
     for (const bool embankment : {false, true}) {
         SCOPED_TRACE(embankment ? "on an embankment" : "on the ground");
-        const Made made = WithStation({.mEmbankment = embankment});
+        const Made made = MadeWithStation({.mEmbankment = embankment});
         const Plan plan = CityGrammar::Detail::DrawLayout(made.mLayout);
         const Rgb8 colour = embankment ? kOnEmbankment : kOnGround;
         const std::vector<const Shape*> platforms = ShapesIn(plan, colour);
@@ -789,7 +686,7 @@ TEST(Station, ThePlanDrawsThePlatformsOverTheRailwaysLandOrTheEmbankmentAndUnder
 
 TEST(Station, WithoutAStationThePlanHasNoPlatforms) {
     for (const bool embankment : {false, true}) {
-        const Made made = WithoutStation({.mEmbankment = embankment});
+        const Made made = MadeWithoutStation({.mEmbankment = embankment});
         const std::optional<std::vector<Rings>> platforms =
             CityGrammar::Detail::PlatformsOf(made.mLayout);
         ASSERT_TRUE(platforms.has_value());
@@ -806,7 +703,7 @@ TEST(Station, WithoutAStationThePlanHasNoPlatforms) {
                   legend.end());
     }
     // Nor without a railway, even with a station.
-    Layout layout = WithStation({}).mLayout;
+    Layout layout = MadeWithStation({}).mLayout;
     layout.mRailway.reset();
     layout.mPassages.clear();
     const std::optional<std::vector<Rings>> none = CityGrammar::Detail::PlatformsOf(layout);
@@ -815,7 +712,7 @@ TEST(Station, WithoutAStationThePlanHasNoPlatforms) {
 }
 
 TEST(Station, TheBlackPlanAndThePlanByEraDrawOnlyTheBuilding) {
-    const Made made = WithStation({.mSquare = StationSquare::Large, .mEmbankment = true});
+    const Made made = MadeWithStation({.mSquare = StationSquare::Large, .mEmbankment = true});
     for (const PlanStyle style : {PlanStyle::BlackPlan, PlanStyle::ByEra}) {
         const Plan plan = CityGrammar::Detail::DrawLayout(made.mLayout, nullptr, {.mStyle = style});
         std::size_t buildings = 0;
@@ -836,8 +733,8 @@ TEST(Station, DrawsThePlanWithASmallAndALargeSquare) {
         const Case one{.mSquare = large ? StationSquare::Large : StationSquare::Small,
                        .mBent = true,
                        .mEmbankment = !large};
-        const Made before = WithoutStation(one);
-        const Made after = WithStation(one);
+        const Made before = MadeWithoutStation(one);
+        const Made after = MadeWithStation(one);
         const std::string size = large ? "large" : "small";
         ASSERT_NO_FATAL_FAILURE(WritePng(CityGrammar::Detail::DrawLayout(before.mLayout),
                                          before.mPlace,

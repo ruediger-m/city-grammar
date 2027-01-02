@@ -93,8 +93,7 @@ public:
             return Unexpected(std::move(buildings).error());
         }
         Result<Detail::GroundObjects> ground = Run(Step::Ground, [&] {
-            return Result<Detail::GroundObjects>(
-                Detail::MakeGroundObjects(layout, mExecutor, mLogSink, mStop));
+            return Detail::MakeGroundObjects(layout, mExecutor, mLogSink, mStop);
         });
         if (!ground.has_value()) {
             return Unexpected(std::move(ground).error());

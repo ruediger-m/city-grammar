@@ -53,6 +53,8 @@ add_executable(
     unit/Export/Json.hpp
     unit/Export/ExampleMaps.hpp
     unit/Export/JsonTest.cpp
+    unit/Export/BuildingsChecks.hpp
+    unit/Export/MakeBuildingsAfterAnEditTest.cpp
     unit/Export/MakeBuildingsTest.cpp
     unit/Export/MakeGroundTest.cpp
     unit/Export/MakeMapTest.cpp
@@ -154,6 +156,7 @@ add_executable(
     unit/Objects/PartsOfGroundTest.cpp
     unit/Objects/PlatformsTest.cpp
     unit/Objects/SettlementPartsTest.cpp
+    unit/Objects/StationObjectsTest.cpp
     unit/Objects/WholeDistricts.hpp
     unit/OriginValuesTest.cpp
     unit/Placement/AmenityLandTest.cpp
@@ -185,6 +188,7 @@ add_executable(
     unit/Placement/SharedCourtyardBlocks.hpp
     unit/Placement/SharedCourtyardsTest.cpp
     unit/Placement/SlantedLotLinesTest.cpp
+    unit/Placement/StationLayouts.hpp
     unit/Placement/StationTest.cpp
     unit/PlanTest.cpp
     unit/ResultTest.cpp
@@ -232,6 +236,7 @@ add_executable(
     unit/SettlementFile/PresetsTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
     unit/SpaceVectors.hpp
+    unit/Surroundings/GrowSurroundingsTest.cpp
     unit/Surroundings/SurroundingsLayouts.hpp
     unit/Surroundings/SurroundingsObjectsTest.cpp
     unit/Surroundings/SurroundingsPlanTest.cpp
@@ -295,11 +300,11 @@ target_link_libraries(
     city-grammar-tests PRIVATE city-grammar-internal GTest::gtest GTest::gtest_main lodepng
 )
 city_grammar_compiler_settings(city-grammar-tests)
-# Each test runs in a process of its own, except those of GrowLaterPhase, of LanesPhase, of
-# ParallelStreets, of SettlementStatistics and of RiverStatistics: each of them shares Layouts that
-# take most of their time to make, so one process runs its tests. The list of 200 Settlements, and
-# that of 240 with a river, run their eight checks in parts, each a test of its own, so CTest
-# spreads them over all cores.
+# Each test runs in a process of its own, except those of GrowLaterPhase, of GrowSurroundings, of
+# LanesPhase, of ParallelStreets, of SettlementStatistics and of RiverStatistics: each of them
+# shares Layouts that take most of their time to make, so one process runs its tests. The list of 200
+# Settlements, and that of 240 with a river, run their eight checks in parts, each a test of its
+# own, so CTest spreads them over all cores.
 #
 # The tests in `timedTests` have a limit in wall-clock time, 100 ms from a stop flag to the return.
 # They run alone: most presets start all other tests at once, and then a process may wait longer
@@ -309,6 +314,7 @@ string(
     ":"
     timedTests
     EncodeSvg.StopsSoonFromAnotherThread
+    GrowSurroundings.StopsSoonWhenTheFlagIsSetDuringATask
     MakeBuildings.StopsSoonWhenATaskSetsTheFlagAndLeavesTheLastResultUsable
     MakeGlb.StopsSoonWhenATaskSetsTheFlag
     MakeGround.StopsSoonFromAnotherThreadInASettlementOf2000MainBuildings
@@ -320,7 +326,7 @@ string(
 )
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
-    TEST_FILTER "-GrowLaterPhase.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*:RiverStatistics.*:${timedTests}"
+    TEST_FILTER "-GrowLaterPhase.*:GrowSurroundings.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*:RiverStatistics.*:${timedTests}"
 )
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
@@ -329,6 +335,9 @@ gtest_discover_tests(
     PROPERTIES RUN_SERIAL TRUE
 )
 add_test(NAME GrowLaterPhase COMMAND city-grammar-tests --gtest_filter=GrowLaterPhase.*)
+add_test(NAME GrowSurroundings
+         COMMAND city-grammar-tests
+                 --gtest_filter=GrowSurroundings.*-GrowSurroundings.StopsSoonWhenTheFlagIsSetDuringATask)
 add_test(NAME LanesPhase COMMAND city-grammar-tests --gtest_filter=LanesPhase.*)
 add_test(NAME ParallelStreets COMMAND city-grammar-tests --gtest_filter=ParallelStreets.*)
 add_test(NAME SettlementStatistics COMMAND city-grammar-tests --gtest_filter=SettlementStatistics.*)
@@ -342,12 +351,20 @@ add_executable(
     fakes/FailingHeap.hpp
     unit/CopySafeVariantTest.cpp
     unit/Export/NotEnoughMemoryTest.cpp
+    unit/Growth/LinesVillages.hpp
+    unit/Objects/GroundChecks.hpp
     unit/Settlement/HostSettlements.hpp
+    unit/Surroundings/SurroundingsLayouts.hpp
 )
 target_include_directories(city-grammar-memory-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-memory-tests PRIVATE city-grammar-internal GTest::gtest_main)
 city_grammar_compiler_settings(city-grammar-memory-tests)
-gtest_discover_tests(city-grammar-memory-tests DISCOVERY_MODE PRE_TEST)
+# Clipper2 leaks what it holds in raw pointers when a block fails inside it: Clipper2Leaks.supp says
+# where, and keeps LeakSanitizer to the blocks of our own code.
+gtest_discover_tests(
+    city-grammar-memory-tests DISCOVERY_MODE PRE_TEST
+    PROPERTIES ENVIRONMENT "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/Clipper2Leaks.supp"
+)
 
 # Dependencies inside the library go one way, and the tool and the app use only public headers
 # (ADR 0002).
@@ -512,6 +529,7 @@ add_executable(
         tools/LayoutTools.hpp unit/SpaceVectors.hpp unit/Objects/GroundLayouts.hpp
         unit/Objects/WholeDistricts.hpp unit/Blocks/BentNet.hpp unit/Growth/LinesVillages.hpp
         unit/Objects/LinesLayouts.hpp unit/Objects/CornerLandLayouts.hpp
+        unit/Placement/StationLayouts.hpp
 )
 target_include_directories(city-grammar-ground-of-layout-glb PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(city-grammar-ground-of-layout-glb PRIVATE city-grammar-internal)

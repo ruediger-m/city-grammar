@@ -1,6 +1,7 @@
 // city-grammar-bench: says how long City Grammar takes, and how much memory it needs, to make each
 // Settlement of kSettlements and each of its exports. bench/README.md says how to run it.
 
+#include "Limits.hpp"
 #include "Measurements.hpp"
 #include "Table.hpp"
 
@@ -12,6 +13,7 @@
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // Set by bench/CMakeLists.txt for a build with sanitizers in its flags.
 #ifndef CITY_GRAMMAR_BENCH_SANITIZERS
@@ -44,6 +46,15 @@ bool AsksForAnotherFormat(int argc, char** argv) {
 }
 
 int Run(int argc, char** argv) {
+    if (CityGrammar::Bench::TakeOption(argc, argv, CityGrammar::Bench::kLimitsOption)) {
+        (void)CityGrammar::Bench::TakeLargeOption(argc, argv);
+        const std::vector<std::string_view> others(argv + 1, argv + argc);
+        CityGrammar::ThreadPool allThreads;
+        return CityGrammar::Bench::RunLimits(
+            others, kWhyTimesMeanNothing, static_cast<int>(allThreads.ThreadCount()),
+            [&allThreads] { return CityGrammar::Bench::MeasureLimits(allThreads); }, std::cout,
+            std::cerr);
+    }
     if (!kWhyTimesMeanNothing.empty()) {
         // On the error stream, before the context that Google Benchmark writes there, so that it is
         // the first line, and the output stays valid JSON with --benchmark_format=json.

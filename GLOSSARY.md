@@ -15,7 +15,7 @@ A Settlement that is a piece of a larger city, generated without the rest of tha
 _Avoid_: Quarter, neighbourhood
 
 **Surroundings**:
-The pale streets, **Blocks** and plain buildings drawn beyond the edge of a **Borough**, to show that the city goes on. They are not part of the **Layout**, and their buildings never count as **Main Buildings**.
+The pale streets, **Blocks** and plain buildings drawn beyond the edge of a **Borough**, to show that the city goes on. They are not part of the **Layout**, and their buildings never count as **Main Buildings** of the Borough.
 _Avoid_: Context, background
 
 **District**:
@@ -71,7 +71,7 @@ Where a street crosses the river or the railway: the land of the street on the w
 _Avoid_: Crossing (that is a **Form of the Centre**), level crossing, underpass
 
 **Station**:
-Where the railway stops for the **Settlement**: a building beside the railway's land on the **Centre**'s side, the square in front of it, and the **Main Street** that leads to it along the front of the square. It stands where the railway comes nearest the Centre, away from a **Passage** and from the river. In the **Layout** its square is a **Block** with the **Amenity** station, taken whole by one **Lot**, and its building is the one **Main Building** on that Lot, with no rule that placed it. A row of trees stands along the front of the square, and a large square has two greens. The **Plan** draws two platforms beside the tracks, which the Layout doesn't keep.
+Where the railway stops for the **Settlement**: a building beside the railway's land on the **Centre**'s side, the square in front of it, and the **Main Street** that leads to it along the front of the square. It stands where the railway comes nearest the Centre, away from a **Passage** and from the river. In the **Layout** its square is a **Block** with the **Amenity** station, taken whole by one **Lot**, and its building is the one **Main Building** on that Lot, with no rule that placed it. A row of trees stands along the front of the square, and a large square has two greens. The **Plan** and the 3D view show two platforms beside the tracks, which the Layout doesn't keep; in 3D the top of an embankment is wider along them.
 _Avoid_: Depot, halt, terminus
 
 **Lot**:
