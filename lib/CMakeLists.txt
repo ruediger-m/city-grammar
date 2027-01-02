@@ -274,6 +274,8 @@ target_sources(
         src/Rules/BuildingLook.hpp
         src/Rules/BuildingRulesHash.cpp
         src/Rules/BuildingRulesHash.hpp
+        src/Rules/PhaseRulesHash.cpp
+        src/Rules/PhaseRulesHash.hpp
         src/Rules/BuildingValues.cpp
         src/Rules/BuildingValues.hpp
         src/Rules/CaseValues.hpp
@@ -293,6 +295,8 @@ target_sources(
         src/Rules/RuleFile.cpp
         src/Rules/RuleFile.hpp
         src/Rules/RuleFileContents.cpp
+        src/Rules/RulesHasher.cpp
+        src/Rules/RulesHasher.hpp
         src/Rules/Sliders.cpp
         src/Rules/Sliders.hpp
         src/Rules/Suggestion.cpp
@@ -310,10 +314,14 @@ target_sources(
         src/Settlement/GrowSurroundings.hpp
         src/Settlement/KeptPhases.cpp
         src/Settlement/KeptPhases.hpp
+        src/Settlement/PhaseKeys.cpp
+        src/Settlement/PhaseKeys.hpp
         src/Settlement/MakeSettlement.cpp
+        src/Settlement/MakeSurroundings.cpp
         src/Settlement/RuleFileTrial.cpp
         src/Settlement/Settlement.cpp
         src/Settlement/SettlementAccess.hpp
+        src/Settlement/SurroundingsAccess.hpp
         src/Settlement/TrialSettings.hpp
         src/Settlement/WhatIsHere.cpp
         src/SettlementFile/CompassSides.hpp
@@ -346,6 +354,7 @@ target_sources(
             include/CityGrammar/SettlementFile.hpp
             include/CityGrammar/SettlementSettings.hpp
             include/CityGrammar/Sliders.hpp
+            include/CityGrammar/Surroundings.hpp
             include/CityGrammar/WhatIsHere.hpp
 )
 # Builds the files that match `pattern` into the library as text, with the script `script`, which

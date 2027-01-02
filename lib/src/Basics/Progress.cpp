@@ -24,6 +24,8 @@ std::string_view ToString(Step step) noexcept {
         return "Encoding";
     case Step::Plan:
         return "Plan";
+    case Step::Surroundings:
+        return "Surroundings";
     }
     return "Unknown";
 }

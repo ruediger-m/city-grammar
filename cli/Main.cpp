@@ -109,6 +109,11 @@ int RunTool(int argc, char** argv) {
                          "Default: coloured.");
     generate->add_flag("--no-scale-bar", exports.mNoScaleBar,
                        "Leaves the scale bar out of --svg and --png. Default: with a scale bar.");
+    generate->add_flag("--no-surroundings", exports.mNoSurroundings,
+                       "Leaves the Surroundings of a Borough, the pale streets, Blocks and "
+                       "buildings beyond its edge, out of --svg, --png, --map and --glb. It does "
+                       "nothing for a Settlement that isn't a Borough, and isn't saved in the "
+                       "Settlement File. Default: with the Surroundings.");
     generate->add_option("--title", exports.mTitle,
                          "The title of the Map. Default: the kind of place, such as Village or "
                          "Borough.");

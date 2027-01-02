@@ -15,7 +15,7 @@
 
 // Grows the Surroundings of a Borough (Layout/Surroundings.hpp): one more Phase of the Gründerzeit
 // beyond its edge, grown into a copy of its Layout and only drawn. This part of the spec for river,
-// railway and Borough (#94) is pulled forward: nothing calls it yet.
+// railway and Borough (#94) is pulled forward: MakeSurroundings (Surroundings.hpp) calls it.
 
 namespace CityGrammar::Detail {
 

@@ -14,7 +14,8 @@
 // The Surroundings of a Borough: the pale streets, Blocks and plain buildings beyond its edge. They
 // are kept beside the Layout and never in it, so no hash, no check and no count of a Layout knows
 // them. This part of the spec for river, railway and Borough (#94) is pulled forward:
-// GrowSurroundings (Settlement/GrowSurroundings.hpp) grows them, but no Settlement calls it yet.
+// GrowSurroundings (Settlement/GrowSurroundings.hpp) grows them, and the public MakeSurroundings
+// hands them to a host.
 
 namespace CityGrammar::Detail {
 

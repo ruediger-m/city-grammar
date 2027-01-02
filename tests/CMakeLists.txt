@@ -211,6 +211,7 @@ add_executable(
     unit/Rules/FactsTest.cpp
     unit/Rules/GruenderzeitRuleFileTest.cpp
     unit/Rules/NotationTest.cpp
+    unit/Rules/PhaseRulesHashTest.cpp
     unit/Rules/RuleFileChecks.hpp
     unit/Rules/RuleFileGuideTest.cpp
     unit/Rules/RuleFilePromptTest.cpp
@@ -225,10 +226,16 @@ add_executable(
     unit/Settlement/HostQuestionsTest.cpp
     unit/Settlement/HostSettlements.hpp
     unit/Settlement/IncompleteRuleFileTest.cpp
+    unit/Settlement/Edits.hpp
+    unit/Settlement/EveryRuleFileEditTest.cpp
+    unit/Settlement/KeptHalvesTest.cpp
     unit/Settlement/KeptPhasesTest.cpp
     unit/Settlement/MakePlanTest.cpp
+    unit/Settlement/PhaseKeysTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
+    unit/Settlement/MakeSurroundingsTest.cpp
     unit/Settlement/RiverSettlementsTest.cpp
+    unit/Settlement/RuleFileEdits.hpp
     unit/Settlement/RuleFileTrialTest.cpp
     unit/Settlement/SettlementList.hpp
     unit/Settlement/SettlementListTest.cpp
@@ -322,11 +329,12 @@ string(
     MakePlan.StopsSoonFromAnotherThreadWithTheShapesItHasSoFar
     MakeSettlement.StopsInEveryStepSoonAfterTheFlagIsSet
     MakeSettlement.StopsSoonWhenTheFlagIsSetDuringATask
+    MakeSurroundings.StopsSoonWhenATaskSetsTheFlag
     RasterisePlan.StopsSoonInTheWidestPicture
 )
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
-    TEST_FILTER "-GrowLaterPhase.*:GrowSurroundings.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*:RiverStatistics.*:${timedTests}"
+    TEST_FILTER "-GrowLaterPhase.*:GrowSurroundings.*:MakeSurroundings.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*:RiverStatistics.*:${timedTests}"
 )
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
@@ -338,6 +346,9 @@ add_test(NAME GrowLaterPhase COMMAND city-grammar-tests --gtest_filter=GrowLater
 add_test(NAME GrowSurroundings
          COMMAND city-grammar-tests
                  --gtest_filter=GrowSurroundings.*-GrowSurroundings.StopsSoonWhenTheFlagIsSetDuringATask)
+add_test(NAME MakeSurroundings
+         COMMAND city-grammar-tests
+                 --gtest_filter=MakeSurroundings.*-MakeSurroundings.StopsSoonWhenATaskSetsTheFlag)
 add_test(NAME LanesPhase COMMAND city-grammar-tests --gtest_filter=LanesPhase.*)
 add_test(NAME ParallelStreets COMMAND city-grammar-tests --gtest_filter=ParallelStreets.*)
 add_test(NAME SettlementStatistics COMMAND city-grammar-tests --gtest_filter=SettlementStatistics.*)
@@ -433,6 +444,7 @@ foreach(
     generate-preset
     generate-preset-mistakes
     generate-preset-save-open
+    generate-surroundings
     presets
     rules
     rules-unknown
