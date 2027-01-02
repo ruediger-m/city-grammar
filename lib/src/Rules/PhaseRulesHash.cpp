@@ -57,9 +57,16 @@ void AddKind(RulesHasher& hasher, const DistrictKind& kind, Halves halves) {
         hasher.Add(amenity);
     }
     if (halves == Halves::First) {
-        // Of `lots`, Growth and the estimate of its Main Buildings read only this. The choices go
-        // in where the texts above name them (ChoiceNames::ByDefinition).
+        // Of `lots`, Growth and the estimate of its Main Buildings read only whether the short
+        // sides get none, but where they are cut by draws, the estimate cuts them and counts them
+        // (ADR 0010), so then all of it goes in. The choices go in where the texts here name them
+        // (ChoiceNames::ByDefinition).
         hasher.Add(ShortSidesGetNoLots(kind));
+        const bool byDraws = CutByDraws(kind);
+        hasher.Add(byDraws);
+        if (byDraws) {
+            hasher.Add(lots);
+        }
         return;
     }
     hasher.Add(lots);

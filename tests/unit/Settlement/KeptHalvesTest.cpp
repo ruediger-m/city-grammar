@@ -296,6 +296,38 @@ TEST(KeptHalves, APlacementEditThatChangesWhatTheStreetsOfALaterPhaseReadMakesTh
     ASSERT_NO_FATAL_FAILURE(ExpectSameAsFromScratch(storeys, settings, higher, pool));
 }
 
+// The outline of a Phase of the village edge follows its Lots (ADR 0010), so wider Lots move its
+// streets, and an edit of `lots` keeps none of them. What only its Placement reads keeps them.
+TEST(KeptHalves, AnEditOfTheLotsOfTheVillageEdgeMakesItsStreetsAgain) {
+    ThreadPool pool(8);
+    const Texts texts = ShippedTexts();
+    const SettlementSettings settings{
+        .mSeed = 1,
+        .mPhases = {
+            {.mEra = "Pre-industrial", .mMainBuildings = 60, .mDistrictKind = "village"},
+            {.mEra = "Contemporary", .mMainBuildings = 120, .mDistrictKind = "village_edge"}}};
+    const Made last = MakeWith(settings, texts, nullptr, pool);
+    ASSERT_TRUE(last.mSettlement.has_value()) << last.mSettlement.error().mMessage;
+
+    const Texts wider =
+        Replaced(texts, "Contemporary", "width = 18   # a single house", "width = 24");
+    const Made lots = MakeWith(settings, wider, &*last.mSettlement, pool);
+    ASSERT_TRUE(lots.mSettlement.has_value()) << lots.mSettlement.error().mMessage;
+    EXPECT_EQ(KeptOf(lots), 1U);
+    EXPECT_EQ(HalvesKeptOf(lots), 0U);
+    EXPECT_FALSE(LayoutOf(*lots.mSettlement).mStreets == LayoutOf(*last.mSettlement).mStreets);
+    ASSERT_NO_FATAL_FAILURE(ExpectSameAsFromScratch(lots, settings, wider, pool));
+
+    const Texts larger =
+        Replaced(texts, "Contemporary", R"(SmallHouse = "across { rest: Green | 7: Front)",
+                 R"(SmallHouse = "across { rest: Green | 8: Front)");
+    const Made placement = MakeWith(settings, larger, &*last.mSettlement, pool);
+    ASSERT_TRUE(placement.mSettlement.has_value()) << placement.mSettlement.error().mMessage;
+    EXPECT_EQ(KeptOf(placement), 1U);
+    EXPECT_EQ(HalvesKeptOf(placement), 1U);
+    ASSERT_NO_FATAL_FAILURE(ExpectSameAsFromScratch(placement, settings, larger, pool));
+}
+
 TEST(KeptHalves, TheHostHearsOnlyTheStepsThatAreMade) {
     ThreadPool pool(8);
     const Texts texts = ShippedTexts();

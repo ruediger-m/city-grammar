@@ -9,6 +9,7 @@
 #include "Geometry/Int128.hpp"
 #include "Geometry/Rings.hpp"
 #include "Growth/LaterPhase.hpp"
+#include "Growth/PhaseFacts.hpp"
 #include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LotsFacts.hpp"
@@ -178,11 +179,7 @@ Result<std::vector<std::uint32_t>> GrowPhase(Layout& layout, const ResolvedPhase
     if (IsStopped(stop)) {
         return Unexpected(StoppedError());
     }
-    const PhaseFacts facts{.mRank = std::string(RankWord(phase.mRank)),
-                           .mRegion = std::string(RegionWord(phase.mRegion)),
-                           .mMainBuildings = static_cast<double>(phase.mMainBuildings),
-                           .mSettlementMainBuildings =
-                               static_cast<double>(phase.mSettlementMainBuildings)};
+    const PhaseFacts facts = PhaseFactsOf(phase);
     for (const std::uint32_t district : districts) {
         Result<void> lots = AddLots(layout, district, file, seed, facts, executor, logSink, stop);
         if (!lots.has_value()) {

@@ -34,6 +34,10 @@ inline constexpr double kLotFactsAlongM = 4.0;
 /// two whose directions are compared are together at most this long.
 inline constexpr double kCornerWithinM = 9.0;
 
+/// How many times the `depth` of its side a Lot cut by a draw reaches at most (AddLots): into the
+/// land behind it that no Lot of another side is nearer to.
+inline constexpr double kDrawDepthFactor = 2.0;
+
 /// How many Lots one Block may get. A Rule File whose `width` makes more has a mistake.
 inline constexpr std::size_t kMostLotsInBlock = 10'000;
 
@@ -276,18 +280,26 @@ JoinLeftover(std::vector<Rings>& lots, std::vector<Rings>& leftover, const Rings
 ///   direction of the edge of the street front at its middle, so that Placement takes the street
 ///   of its side for its front, also at the end of a row where its edge at a side street is longer
 ///   (#233). A Lot cut otherwise keeps none.
+/// - A Lot reaches at most twice the `depth` of its side (kDrawDepthFactor), so that it takes the
+///   land behind it that no Lot of another side is nearer to, as far as a field beside a row, which
+///   would else go whole to one Lot as leftover. Where Lots of two sides meet, the nearer front
+///   parts them as above.
 /// - The first and last Lot of a side reach to the edge of the Block, at right angles to the front
 ///   and then beyond, down to their depth, where the side beside them on the front gets no Lots or
 ///   the front ends.
-/// - With `least_depth`, once the Lots of a Block are cut, and before its leftover is joined or
-/// left
-///   green, a Lot too shallow for a house is taken out: one less than the `least_depth` of its side
-///   deep at the middle of where its rules cut it (RulesAcrossM), where Placement puts its house,
-///   along `back` of the frame that Placement finds for it (FrontOfLot) (#299). The land of each,
-///   in Lot order, is joined to a Lot of the Block that stays (JoinLeftover), but only to one that
-///   isn't too shallow then, and is left over where none takes it. The leftover then joins only
-///   Lots that aren't too shallow afterwards either. A Lot whose partner is taken out is cut for a
-///   single house and is a Pair by itself.
+/// - With `least_depth`, once the Lots of a Block are cut, and before its leftover is joined
+///   or left green, a Lot too shallow for a house is taken out: one less than the `least_depth` of
+///   its side deep at the middle of where its rules cut it (RulesAcrossM), where Placement puts its
+///   house, along `back` of the frame that Placement finds for it (FrontOfLot) (#299). The land of
+///   each, in Lot order, is joined to a Lot of the Block that stays (JoinLeftover), but only to one
+///   that isn't too shallow then, and is left over where none takes it. The leftover then joins
+///   only Lots that aren't too shallow afterwards either. A Lot whose partner is taken out is cut
+///   for a single house and is a Pair by itself.
+/// - When that takes a Lot out, as in a Block too thin for Lots on two sides, the Block is cut
+///   twice more: once without Lots on the sides that run against its longest side that gets them,
+///   the first of them, and once without Lots on the others, by the sign of the dot product of
+///   their directions from start to end, exactly. The cut with the most Lots counts, the first of
+///   them; each draws, numbers its Lots and rolls as the first did.
 /// - With `small_apartment_building`, the first draw of two sides of the District gives a small
 ///   apartment building: of the sides with Lots at least twice that long, the two whose middles lie
 ///   nearest to the outlines of the Districts of older Phases, or to the Centre if there are none,
