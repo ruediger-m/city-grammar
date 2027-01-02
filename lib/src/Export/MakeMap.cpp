@@ -5,6 +5,7 @@
 #include "Plan/DrawLayout.hpp"
 #include "Plan/Legend.hpp"
 #include "Settlement/SettlementAccess.hpp"
+#include "Settlement/SurroundingsAccess.hpp"
 
 #include <CityGrammar/Export.hpp>
 #include <CityGrammar/Log.hpp>
@@ -13,6 +14,7 @@
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/Settlement.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
+#include <CityGrammar/Surroundings.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -53,7 +55,8 @@ std::string_view KindOfPlace(const Settlement& settlement) noexcept {
 
 Result<std::vector<std::uint8_t>> Make(const Settlement& settlement, const MapOptions& options,
                                        LogSink* logSink, ProgressRef progress,
-                                       const std::atomic<bool>* stop) {
+                                       const std::atomic<bool>* stop,
+                                       const Detail::Surroundings* surroundings) {
     if (IsStopped(stop)) {
         return Unexpected(StoppedError());
     }
@@ -74,8 +77,8 @@ Result<std::vector<std::uint8_t>> Make(const Settlement& settlement, const MapOp
     const Detail::Layout& layout = Detail::SettlementAccess::LayoutOf(settlement);
     progress({.mStep = Step::Plan, .mShare = 0.0});
     // The Map has a scale bar of its own.
-    const Plan plan =
-        Detail::DrawLayout(layout, logSink, {.mStyle = options.mStyle, .mScaleBar = false}, stop);
+    const Plan plan = Detail::DrawLayout(
+        layout, logSink, {.mStyle = options.mStyle, .mScaleBar = false}, stop, surroundings);
     if (IsStopped(stop)) {
         return Unexpected(StoppedError());
     }
@@ -92,7 +95,7 @@ Result<std::vector<std::uint8_t>> Make(const Settlement& settlement, const MapOp
     const Detail::MapContent content{
         .mTitle = options.mTitle.empty() ? std::string(KindOfPlace(settlement)) : options.mTitle,
         .mMainBuildingCount = mainBuildings,
-        .mLegend = Detail::LegendOf(layout, options.mStyle),
+        .mLegend = Detail::LegendOf(layout, options.mStyle, surroundings),
         .mOriginValues = OriginValuesOf(settlement),
         .mPaper = options.mPaper};
     Result<std::vector<std::uint8_t>> bytes = Detail::EncodeMap(plan, content, stop);
@@ -116,9 +119,11 @@ Result<std::vector<std::uint8_t>> Make(const Settlement& settlement, const MapOp
 
 Result<std::vector<std::uint8_t>> MakeMap(const Settlement& settlement, const MapOptions& options,
                                           LogSink* logSink, ProgressRef progress,
-                                          const std::atomic<bool>* stop) noexcept {
+                                          const std::atomic<bool>* stop,
+                                          const Surroundings* surroundings) noexcept {
     try {
-        return Make(settlement, options, logSink, progress, stop);
+        return Make(settlement, options, logSink, progress, stop,
+                    Detail::SurroundingsAccess::Of(surroundings, settlement));
     } catch (...) {
         return Unexpected(Detail::NotEnoughMemory("make the Map"));
     }

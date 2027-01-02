@@ -13,7 +13,7 @@
 #include <vector>
 
 // The files of a Settlement that the command `generate` writes beside its Settlement File: the Plan
-// as an SVG and a PNG, the Map and the GLB file.
+// as an SVG and a PNG, the Map and the GLB file, with the Surroundings of a Borough.
 
 namespace CityGrammar {
 class Executor;
@@ -54,6 +54,8 @@ struct ExportOptions {
     std::optional<std::string> mPaper;
     /// The word of --detail: one of kDetailWords.
     std::optional<std::string> mDetail;
+    /// Whether --no-surroundings was given.
+    bool mNoSurroundings = false;
     /// The file of the option --plan, which is gone, so that the tool can say what took its place.
     std::string mPlan;
 };
@@ -77,16 +79,19 @@ struct Exports {
     MapOptions mMap = {};
     /// How much the GLB file of --glb shows.
     GlbOptions mGlb = {};
+    /// Whether the exports show the Surroundings of a Borough.
+    bool mSurroundings = true;
 };
 
 /// The exports that `options` ask for, read before the Settlement is made, so that a mistake costs
 /// none. `others` are the files that `generate` was given beside them.
 ///
 /// Returns ErrorCode::OutOfRange with a message for the option --plan, which names --png and
-/// --svg; for an option without the file it belongs to, such as --paper without --map, which
-/// names the missing option; for a style, paper or detail that doesn't exist, which lists those
-/// that do; for two files of the exports or --save that are the same; and for one of them that
-/// would replace a file that is read, except that --save may replace the file of --open.
+/// --svg; for an option without the file it belongs to, such as --paper without --map, or
+/// --no-surroundings without any of the four exports, which names the missing options; for a style,
+/// paper or detail that doesn't exist, which lists those that do; for two files of the exports or
+/// --save that are the same; and for one of them that would replace a file that is read, except
+/// that --save may replace the file of --open.
 [[nodiscard]] Result<Exports> ReadExports(const ExportOptions& options, const OtherFiles& others);
 
 /// An export that is made, but not written yet.
@@ -104,7 +109,12 @@ struct MadeExport {
 /// kDefaultPlanSidePx along their longer side, and they, like the Map and the GLB file, hold the
 /// origin values of the Settlement. Work runs on `executor`, and the library logs to `logSink`.
 ///
-/// Returns the library's error when an export can't be made.
+/// When at least one export is asked for and `exports` want the Surroundings, it makes them once,
+/// with MakeSurroundings, and every export shows them; a Settlement that isn't a Borough has none.
+/// When they can't be made, it warns on stderr, says why, and makes the exports without them.
+///
+/// Returns the library's error when an export can't be made, and ErrorCode::NotEnoughMemory when
+/// there isn't enough memory for the Surroundings.
 [[nodiscard]] Result<std::vector<MadeExport>> MakeExports(const ExportOptions& options,
                                                           const Exports& exports,
                                                           const Settlement& settlement,

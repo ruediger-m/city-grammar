@@ -18,6 +18,8 @@
 #include <CityGrammar/Progress.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/Settlement.hpp>
+#include <CityGrammar/SettlementSettings.hpp>
+#include <CityGrammar/Surroundings.hpp>
 
 #include <gtest/gtest.h>
 
@@ -34,8 +36,8 @@
 #include <vector>
 
 // What a host gets when memory runs out while the 3D buildings or the ground are made, or a file is
-// encoded: the error ErrorCode::NotEnoughMemory, and never the end of its program, nor a ground
-// with land left out (#325, #358, #362, #377).
+// encoded, or the Surroundings are kept: the error ErrorCode::NotEnoughMemory, and never the end of
+// its program, nor a ground with land left out (#325, #358, #362, #377, #400).
 
 using CityGrammar::BuildingsOfSettlement;
 using CityGrammar::BuildingTriangles;
@@ -603,6 +605,33 @@ TEST(NotEnoughMemory, EncodeGlbReturnsAnErrorWhereverMemoryRunsOut) {
     const Result<std::vector<std::uint8_t>> again = CityGrammar::Detail::EncodeGlb(scene);
     ASSERT_TRUE(again.has_value());
     EXPECT_EQ(*again, *whole);
+}
+
+// Running out of memory while they grow ends the program, as it does in MakeSettlement, so only
+// the last block, which keeps them for the host, may fail.
+TEST(NotEnoughMemory, MakeSurroundingsReturnsAnErrorWhenItHasNoMemoryToKeepThem) {
+    ThreadPool pool(4);
+    const CityGrammar::SettlementSettings settings{
+        .mSeed = 1, .mBorough = true, .mPhases = {{.mEra = "Gründerzeit", .mMainBuildings = 700}}};
+    const Result<Settlement> borough =
+        CityGrammar::MakeSettlement(settings, HostSettlements::ShippedTexts(), &pool, nullptr);
+    ASSERT_TRUE(borough.has_value()) << borough.error().mMessage;
+
+    FailAllocation(kNone);
+    const Result<CityGrammar::Surroundings> whole =
+        CityGrammar::MakeSurroundings(*borough, nullptr, nullptr);
+    const std::size_t count = StopFailing();
+    ASSERT_TRUE(whole.has_value());
+    ASSERT_TRUE(whole->Any());
+    ASSERT_GT(count, 0U);
+
+    FailAllocation(count - 1);
+    const Result<CityGrammar::Surroundings> made =
+        CityGrammar::MakeSurroundings(*borough, nullptr, nullptr);
+    EXPECT_GE(StopFailing(), count);
+    ASSERT_FALSE(made.has_value());
+    EXPECT_EQ(made.error().mCode, ErrorCode::NotEnoughMemory);
+    EXPECT_EQ(made.error().mMessage, "There was not enough memory to make the Surroundings");
 }
 
 } // namespace
