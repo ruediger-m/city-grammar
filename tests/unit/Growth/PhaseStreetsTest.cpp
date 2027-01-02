@@ -36,6 +36,30 @@ Street Of(Path line) {
     return {.mCentreLine = std::move(line), .mHalfWidthGu = MetresToGu(5.0)};
 }
 
+// Measured from random-41 of the list of 200 (#365): an older street ends at a point of the
+// border street, and a new street 20 m wide goes on from its end a little off its line. The
+// border street meets the new street at a sharp angle there, and the mitre of their corner reaches
+// past the older street onto an older building on the other side of the border street.
+struct GoesOnAtAnAngle {
+    std::array<Street, 1> mOlder;
+    std::vector<Street> mRound;
+    Street mGoesOn;
+    std::vector<Footprint> mBuildings;
+};
+
+GoesOnAtAnAngle RandomFortyOne() {
+    return {
+        .mOlder = {Street{.mCentreLine = {AtM(-93.462, -118.217), AtM(-4.756, -7.045), AtM(0, 0)},
+                          .mHalfWidthGu = MetresToGu(7.5)}},
+        .mRound = {Street{.mCentreLine = {AtM(49.511, -27.947), AtM(0, 0), AtM(-84.08, 67.075)},
+                          .mHalfWidthGu = MetresToGu(8.0)}},
+        .mGoesOn = {.mCentreLine = {AtM(0, 0), AtM(33.461, 127.138), AtM(52.296, 198.707)},
+                    .mHalfWidthGu = MetresToGu(10.0)},
+        .mBuildings = {
+            Footprint{.mOutline = {AtM(-0.582, -33.882), AtM(12.245, -17.805), AtM(1.794, -10.747),
+                                   AtM(1.293, -11.489), AtM(-10.353, -26.085)}}}};
+}
+
 } // namespace
 
 TEST(PhaseStreets, TwoPointsThatRoundingLeftBesideEachOtherBecomeTheFirstInEveryStreet) {
@@ -111,29 +135,15 @@ TEST(PhaseStreets, ARunOutThatMeetsNothingOrThatAnotherStreetHoldsStays) {
 
 TEST(PhaseStreets,
      AStreetThatGoesOnFromAnOlderOneAtAnAngleTurnsOntoItsLineWhereItsCornerCoversAnOlderBuilding) {
-    // Measured from random-41 of the list of 200 (#365): an older street ends at a point of the
-    // border street, and a new street 20 m wide goes on from its end about 19 degrees off its line.
-    // The border street meets the new street at 66 degrees there, and the mitre of their corner
-    // reaches past the older street onto an older building on the other side of the border street.
-    const std::array<Street, 1> older = {
-        Street{.mCentreLine = {AtM(-93.462, -118.217), AtM(-4.756, -7.045), AtM(0, 0)},
-               .mHalfWidthGu = MetresToGu(7.5)}};
-    const std::array<Street, 1> round = {
-        Street{.mCentreLine = {AtM(49.511, -27.947), AtM(0, 0), AtM(-84.08, 67.075)},
-               .mHalfWidthGu = MetresToGu(8.0)}};
-    const Street goesOn{.mCentreLine = {AtM(0, 0), AtM(33.461, 127.138), AtM(52.296, 198.707)},
-                        .mHalfWidthGu = MetresToGu(10.0)};
-    const std::array<Footprint, 1> buildings = {
-        Footprint{.mOutline = {AtM(-0.582, -33.882), AtM(12.245, -17.805), AtM(1.794, -10.747),
-                               AtM(1.293, -11.489), AtM(-10.353, -26.085)}}};
-    std::vector<Street> fill = {goesOn};
-    ASSERT_TRUE(TurnOntoOlderStreets(older, round, fill, {}));
-    EXPECT_EQ(fill[0].mCentreLine, goesOn.mCentreLine);
-    ASSERT_TRUE(TurnOntoOlderStreets(older, round, fill, buildings));
+    const GoesOnAtAnAngle made = RandomFortyOne();
+    std::vector<Street> fill = {made.mGoesOn};
+    ASSERT_TRUE(TurnOntoOlderStreets(made.mOlder, made.mRound, fill, {}));
+    EXPECT_EQ(fill[0].mCentreLine, made.mGoesOn.mCentreLine);
+    ASSERT_TRUE(TurnOntoOlderStreets(made.mOlder, made.mRound, fill, made.mBuildings));
     const Path& line = fill[0].mCentreLine;
     ASSERT_EQ(line.size(), 4U);
     EXPECT_EQ(line[0], AtM(0, 0));
-    EXPECT_EQ(line[2], goesOn.mCentreLine[1]);
+    EXPECT_EQ(line[2], made.mGoesOn.mCentreLine[1]);
     // It turns two of its half widths from the end, on the line of the older street's last
     // segment.
     const double eastM = CityGrammar::Detail::GuToMetres(line[1].mEast);
@@ -141,6 +151,38 @@ TEST(PhaseStreets,
     EXPECT_NEAR(std::hypot(eastM, northM), 20.0, 0.01);
     EXPECT_NEAR((eastM * -7.045) - (northM * -4.756), 0.0, 0.1);
     // Once turned, it is left as it is.
-    ASSERT_TRUE(TurnOntoOlderStreets(older, round, fill, buildings));
+    ASSERT_TRUE(TurnOntoOlderStreets(made.mOlder, made.mRound, fill, made.mBuildings));
     EXPECT_EQ(fill[0].mCentreLine.size(), 4U);
+}
+
+TEST(PhaseStreets,
+     AStreetThatGoesOnFromAnOlderOneIsNotTurnedWhereTheTurnMeetsAStreetOrStillCovers) {
+    const GoesOnAtAnAngle made = RandomFortyOne();
+    // A short street between the new street and the line of the older one, which the turn would
+    // cross.
+    std::vector<Street> round = made.mRound;
+    round.push_back(Of({AtM(8, 10), AtM(8, 13)}));
+    std::vector<Street> fill = {made.mGoesOn};
+    ASSERT_TRUE(TurnOntoOlderStreets(made.mOlder, round, fill, made.mBuildings));
+    EXPECT_EQ(fill[0].mCentreLine, made.mGoesOn.mCentreLine);
+    // A building on the border street, which the land of the streets at the end still covers once
+    // the new street is turned.
+    std::vector<Footprint> buildings = made.mBuildings;
+    buildings.push_back(
+        Footprint{.mOutline = {AtM(18, -13), AtM(22, -13), AtM(22, -9), AtM(18, -9)}});
+    ASSERT_TRUE(TurnOntoOlderStreets(made.mOlder, made.mRound, fill, buildings));
+    EXPECT_EQ(fill[0].mCentreLine, made.mGoesOn.mCentreLine);
+}
+
+TEST(PhaseStreets, AStreetThatGoesOnStraightOrTurnsOffTooFarIsNotTurned) {
+    const GoesOnAtAnAngle made = RandomFortyOne();
+    // Straight on along the older street's last segment, and at a right angle to it.
+    for (const Path& line :
+         {Path{AtM(0, 0), AtM(47.56, 70.45)}, Path{AtM(0, 0), AtM(70.45, -47.56)}}) {
+        Street goesOn = made.mGoesOn;
+        goesOn.mCentreLine = line;
+        std::vector<Street> fill = {goesOn};
+        ASSERT_TRUE(TurnOntoOlderStreets(made.mOlder, made.mRound, fill, made.mBuildings));
+        EXPECT_EQ(fill[0].mCentreLine, line);
+    }
 }
