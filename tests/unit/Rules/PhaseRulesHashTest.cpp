@@ -130,6 +130,10 @@ TEST(PhaseRulesHash, ChangesOnlyForTheSecondHalfForPlacementAndTheLots) {
 TEST(PhaseRulesHash, ChangesForTheFirstHalfForWhatGrowthReads) {
     ExpectChanges(kGruenderzeit, "short_side_depth = 30", "short_side_depth = 0",
                   Changes::FirstHalf);
+    // Blocks that stay whole keep their corners (#394).
+    ExpectChanges("Contemporary", R"(lots = { technique = "whole_block" })",
+                  R"(lots = { technique = "strips", width = 20, depth = 30, leftover = "green" })",
+                  Changes::FirstHalf);
     ExpectChanges(kGruenderzeit, "side_street = 15", "side_street = 16", Changes::FirstHalf);
     ExpectChanges(kGruenderzeit, "tenement_block = { value = 140", "tenement_block = { value = 150",
                   Changes::FirstHalf);

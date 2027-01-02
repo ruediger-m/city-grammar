@@ -20,7 +20,7 @@
 
 // An edit keeps the streets and Blocks that it does not change (#396), and comes to the same as
 // from scratch after any edit of the Rule Files that ship: each of their numbers, shares, Sliders
-// and words of keys changed in turn, and thirty random edits in a row.
+// and words of keys changed in turn, and sixty random edits in a row.
 
 using CityGrammar::ErrorCode;
 using CityGrammar::SettlementSettings;
@@ -191,8 +191,10 @@ void EditAtRandom(std::uint64_t index, const Vocabulary& words, SettlementSettin
     }
 }
 
-TEST(EveryRuleFileEdit, ThirtyRandomEditsInARowComeToTheSameAsFromScratch) {
-    constexpr std::uint64_t kEdits = 30;
+TEST(EveryRuleFileEdit, SixtyRandomEditsInARowComeToTheSameAsFromScratch) {
+    // The edits come from the lines of the Rule Files, so each change to those draws others. Thirty
+    // kept as few as one first half, by chance.
+    constexpr std::uint64_t kEdits = 60;
     ThreadPool pool(8);
     SettlementSettings settings = SmallThreeEras();
     Texts texts = ShippedTexts();

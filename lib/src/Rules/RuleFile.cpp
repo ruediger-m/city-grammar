@@ -1783,6 +1783,10 @@ bool ShortSidesGetNoLots(const DistrictKind& kind) noexcept {
            });
 }
 
+bool CutsWholeBlocks(const DistrictKind& kind) noexcept {
+    return PlainWord(CasesOf(kind.mLots, "technique")) == "whole_block";
+}
+
 const DistrictKind* DistrictKindNamed(const RuleFile& file, std::string_view name) noexcept {
     const auto found = std::ranges::find(file.mDistrictKinds, name, &DistrictKind::mName);
     return found == file.mDistrictKinds.end() ? nullptr : &*found;

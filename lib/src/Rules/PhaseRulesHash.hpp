@@ -11,9 +11,10 @@ namespace CityGrammar::Detail {
 /// Mixes into `hash` everything of `file` that the first half of a Phase reads, its Growth, Streets
 /// and Blocks, and nothing else: the Era, and for each District Kind in its order its name,
 /// `belongs`, `streets`, how many Main Buildings fit, whether the short sides of its Blocks get no
-/// Lots (ShortSidesGetNoLots), which is all that it reads of `lots`, and its Amenities without
-/// `tower_top`; each choice that one of these names, where it names it; and the value of each
-/// Slider that one of these or such a choice names, where it names it.
+/// Lots (ShortSidesGetNoLots) and whether its Blocks stay whole (CutsWholeBlocks), which is all
+/// that it reads of `lots`, and its Amenities without `tower_top`; each choice that one of these
+/// names, where it names it; and the value of each Slider that one of these or such a choice names,
+/// where it names it.
 ///
 /// What a District Kind takes over with `based_on` is a part of it, so that goes in too. Left out
 /// are where anything stands in the file, comments, labels, the limits and step of a Slider, a

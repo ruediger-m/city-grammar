@@ -239,6 +239,34 @@ TEST(KeptHalves, AnEditOfWhatGrowthReadsKeepsOnlyThePhasesBefore) {
     CheckRows(kKeepFirst);
 }
 
+// Blocks that stay whole as one Lot keep their corners, and Blocks cut into Lots lose them (#394),
+// so an edit from one to the other makes the Blocks of the Phase again, in both directions.
+TEST(KeptHalves, AnEditOfWhetherBlocksStayWholeMakesTheBlocksAgain) {
+    ThreadPool pool(8);
+    SettlementSettings settings = ThreeEras();
+    // Under 300 Main Buildings a small town gets only a village edge, whose Blocks are cut.
+    settings.mPhases[2].mMainBuildings = 400;
+    const Texts cut =
+        Replaced(ShippedTexts(), "Contemporary", R"(lots = { technique = "whole_block" })",
+                 R"(lots = { technique = "strips", width = 20, depth = 30, leftover = "green" })");
+    const Made whole = MakeWith(settings, ShippedTexts(), nullptr, pool);
+    ASSERT_TRUE(whole.mSettlement.has_value()) << whole.mSettlement.error().mMessage;
+    const Made strips = MakeWith(settings, cut, &*whole.mSettlement, pool);
+    ASSERT_TRUE(strips.mSettlement.has_value()) << strips.mSettlement.error().mMessage;
+    EXPECT_EQ(KeptOf(strips), 2U);
+    EXPECT_EQ(HalvesKeptOf(strips), 0U);
+    ASSERT_NO_FATAL_FAILURE(ExpectSameAsFromScratch(strips, settings, cut, pool));
+    // The edit reaches the corners of this Settlement, or the test would show nothing.
+    EXPECT_GT(LayoutOf(*strips.mSettlement).mCornerLand.size(),
+              LayoutOf(*whole.mSettlement).mCornerLand.size());
+
+    const Made back = MakeWith(settings, ShippedTexts(), &*strips.mSettlement, pool);
+    ASSERT_TRUE(back.mSettlement.has_value()) << back.mSettlement.error().mMessage;
+    EXPECT_EQ(KeptOf(back), 2U);
+    EXPECT_EQ(HalvesKeptOf(back), 0U);
+    ASSERT_NO_FATAL_FAILURE(ExpectSameAsFromScratch(back, settings, ShippedTexts(), pool));
+}
+
 TEST(KeptHalves, ShortSideDepthBackFromZeroKeepsOnlyTheFirstPhase) {
     ThreadPool pool(8);
     const SettlementSettings settings = ThreeEras();

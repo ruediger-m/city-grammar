@@ -3,7 +3,6 @@
 #include "Geometry/Grid.hpp"
 #include "Layout/LotFrame.hpp"
 #include "Placement/Placement.hpp"
-#include "Rules/RuleFile.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -63,9 +62,6 @@ enum class SharedCourtyardRoll : std::uint8_t {
     /// Its model.
     Model,
 };
-
-/// Whether District Kind `kind` has `whole_block` as the technique of its `lots`, a plain word.
-[[nodiscard]] bool CutsWholeBlocks(const DistrictKind& kind) noexcept;
 
 /// The frame a shared courtyard is laid out in: that of the outer ring `outline` of its Block,
 /// canonical and counter-clockwise, whose front is its longest side, the first of them when two are

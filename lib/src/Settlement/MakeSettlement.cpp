@@ -21,7 +21,6 @@
 #include "Placement/PhaseEstimate.hpp"
 #include "Placement/Placement.hpp"
 #include "Placement/PlantTrees.hpp"
-#include "Placement/SharedCourtyards.hpp"
 #include "Rules/CompleteRuleFile.hpp"
 #include "Rules/Facts.hpp"
 #include "Rules/RuleFile.hpp"
@@ -370,6 +369,7 @@ private:
     Result<void> FirstHalfOfLater(Layout& layout, const SettlementSettings& settings,
                                   std::uint32_t index, const Detail::ResolvedPhase& phase,
                                   std::span<const RuleFile> files) {
+        const RuleFile& file = files[phase.mRuleFile];
         const std::uint64_t seed = settings.mSeed;
         const std::size_t oldDistricts = layout.mDistricts.size();
         Result<void> step = Run(Step::Growth, [&]() -> Result<void> {
