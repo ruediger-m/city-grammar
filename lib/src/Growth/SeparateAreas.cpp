@@ -94,18 +94,30 @@ std::vector<Rings> SeparateAreas(const Rings& area) {
     }
     // Each hole goes to the outer ring that holds the most of its points inside, the first of
     // those: where a hole touches its outer ring, rounding to the grid can leave a corner just
-    // outside it.
+    // outside it. A hole with no point inside any outer ring goes to the first that holds all its
+    // points on its edges, as one whose corners all touch its outer ring (#365).
     for (Ring& hole : holes) {
         Rings* best = nullptr;
         std::ptrdiff_t bestInside = 0;
+        Rings* onEdges = nullptr;
         for (Rings& outer : areas) {
-            const std::ptrdiff_t inside = std::ranges::count_if(hole, [&](const GridPoint& point) {
-                return Locate(outer.front(), point) == RingSide::Inside;
-            });
+            std::ptrdiff_t inside = 0;
+            std::ptrdiff_t onEdge = 0;
+            for (const GridPoint& point : hole) {
+                const RingSide side = Locate(outer.front(), point);
+                inside += side == RingSide::Inside ? 1 : 0;
+                onEdge += side == RingSide::OnEdge ? 1 : 0;
+            }
             if (inside > bestInside) {
                 best = &outer;
                 bestInside = inside;
             }
+            if (onEdges == nullptr && onEdge == std::ssize(hole)) {
+                onEdges = &outer;
+            }
+        }
+        if (best == nullptr) {
+            best = onEdges;
         }
         if (best != nullptr) {
             best->push_back(std::move(hole));

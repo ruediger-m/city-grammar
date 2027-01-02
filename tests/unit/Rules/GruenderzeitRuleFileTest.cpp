@@ -155,9 +155,9 @@ TEST(GruenderzeitRuleFile, IsBuiltInWithItsThreeDistrictKindsSlidersAndCounts) {
 
     // Name, what they are counted on, how many.
     for (const auto& [kind, per, count] :
-         {std::tuple{"tenements", MainBuildingsPer::HundredMetresOfStreetFront, 4.3},
-          std::tuple{"rows", MainBuildingsPer::HundredMetresOfStreetFront, 10.1},
-          std::tuple{"villas", MainBuildingsPer::HectareOfBlocks, 11.9}}) {
+         {std::tuple{"tenements", MainBuildingsPer::HundredMetresOfStreetFront, 4.2},
+          std::tuple{"rows", MainBuildingsPer::HundredMetresOfStreetFront, 9.9},
+          std::tuple{"villas", MainBuildingsPer::HectareOfBlocks, 10.5}}) {
         SCOPED_TRACE(kind);
         ASSERT_TRUE(Kind(kind).mMainBuildingsFit.has_value());
         EXPECT_EQ(Kind(kind).mMainBuildingsFit->mPer, per);

@@ -17,6 +17,7 @@
 #include <vector>
 
 using CityGrammar::Detail::CornerLandKind;
+using CityGrammar::Detail::Footprint;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::HasStreetLand;
 using CityGrammar::Detail::Int128;
@@ -33,7 +34,9 @@ using CityGrammar::Detail::Street;
 using CityGrammar::Detail::StreetFrontM;
 using CityGrammar::Detail::StreetLand;
 using CityGrammar::Detail::StreetReach;
+using CityGrammar::Detail::StreetsCoverABuilding;
 using CityGrammar::Detail::TwiceSignedArea;
+using CityGrammar::Detail::TwiceSquareGuOnLand;
 using ExampleLayout::AtM;
 using ExampleLayout::RectangleHoleM;
 using ExampleLayout::RectangleM;
@@ -236,4 +239,47 @@ TEST(StreetLand, ALayoutHasLandOfTheStreetsWithAStreetOrCornerLand) {
     layout.mStreets.push_back(
         Street{.mCentreLine = {AtM(0, 0), AtM(20, 0)}, .mHalfWidthGu = MetresToGu(6.0)});
     EXPECT_TRUE(HasStreetLand(layout));
+}
+
+TEST(StreetLand, MeasuresHowMuchOfARingLiesOnTheLand) {
+    const std::vector<Street> streets = {StreetM({AtM(0, 0), AtM(100, 0)}, 8.0)};
+    const std::optional<Rings> land = StreetLand(streets);
+    ASSERT_TRUE(land.has_value());
+    EXPECT_EQ(TwiceSquareGuOnLand(RectangleM(50, 3, 52, 10), *land), TwiceSquareMetres(2));
+    EXPECT_EQ(TwiceSquareGuOnLand(RectangleM(50, 4, 52, 10), *land), TwiceSquareMetres(0));
+}
+
+// A Footprint counts as on the land of the streets as CheckLayout counts it: from more than
+// kMaxBuildingOnLandSquareM on, one square metre.
+TEST(StreetLand, TellsWhetherStreetsCoverMoreThanTheLimitOfABuilding) {
+    const std::vector<Street> streets = {StreetM({AtM(0, 0), AtM(100, 0)}, 8.0)};
+    const auto covers = [&](const Ring& outline) {
+        return StreetsCoverABuilding(streets, std::vector<Footprint>{{.mOutline = outline}});
+    };
+    EXPECT_EQ(covers(RectangleM(50, 3, 52, 10)), true);
+    EXPECT_EQ(covers(RectangleM(50, 3, 51, 10)), false);
+    EXPECT_EQ(covers(RectangleM(50, 20, 60, 30)), false);
+    EXPECT_EQ(
+        StreetsCoverABuilding(std::vector<Street>{},
+                              std::vector<Footprint>{{.mOutline = RectangleM(50, 3, 52, 10)}}),
+        false);
+}
+
+// The land of several streets is several outer rings; a building beside any of them counts, not
+// only one beside the first (#365).
+TEST(StreetLand, FindsABuildingOnTheLandOfAnyOfTheStreets) {
+    const std::vector<Street> streets = {StreetM({AtM(0, 0), AtM(100, 0)}, 8.0),
+                                         StreetM({AtM(0, 40), AtM(100, 40)}, 8.0)};
+    const std::optional<Rings> land = StreetLand(streets);
+    ASSERT_TRUE(land.has_value());
+    ASSERT_EQ(land->size(), 2U);
+    EXPECT_EQ(StreetsCoverABuilding(
+                  streets, std::vector<Footprint>{{.mOutline = RectangleM(50, 42, 60, 50)}}),
+              true);
+    EXPECT_EQ(StreetsCoverABuilding(
+                  streets, std::vector<Footprint>{{.mOutline = RectangleM(50, -10, 60, -2)}}),
+              true);
+    EXPECT_EQ(StreetsCoverABuilding(
+                  streets, std::vector<Footprint>{{.mOutline = RectangleM(50, 10, 60, 30)}}),
+              false);
 }

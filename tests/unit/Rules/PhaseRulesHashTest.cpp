@@ -137,9 +137,9 @@ TEST(PhaseRulesHash, ChangesForTheFirstHalfForWhatGrowthReads) {
     ExpectChanges(kGruenderzeit, "side_street = 15", "side_street = 16", Changes::FirstHalf);
     ExpectChanges(kGruenderzeit, "tenement_block = { value = 140", "tenement_block = { value = 150",
                   Changes::FirstHalf);
-    ExpectChanges(kGruenderzeit, "main_buildings_per_100_m = 4.3", "main_buildings_per_100_m = 4.5",
+    ExpectChanges(kGruenderzeit, "main_buildings_per_100_m = 4.2", "main_buildings_per_100_m = 4.5",
                   Changes::FirstHalf);
-    ExpectChanges(kGruenderzeit, "main_buildings_per_hectare = 11.9",
+    ExpectChanges(kGruenderzeit, "main_buildings_per_hectare = 10.5",
                   "main_buildings_per_hectare = 12.5", Changes::FirstHalf);
     ExpectChanges(kGruenderzeit, "school      = { one_per = 300,", "school      = { one_per = 350,",
                   Changes::FirstHalf);

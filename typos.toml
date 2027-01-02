@@ -5,8 +5,9 @@
 # It skips hidden files and folders, such as .github and .clang-tidy. Nearly all it finds there are
 # words that GitHub and clang-tidy dictate, such as `labeled`.
 [files]
-# The glossary names the words to avoid, and Godot's .uid files hold random letters.
-extend-exclude = ["GLOSSARY.md", "*.uid"]
+# The glossary names the words to avoid, and Godot's .uid files and the fingerprints of the examples
+# hold random letters.
+extend-exclude = ["GLOSSARY.md", "*.uid", "*.fingerprint"]
 
 [default]
 locale = "en-gb"

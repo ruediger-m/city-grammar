@@ -25,6 +25,10 @@ struct Bounds {
 /// point lies within the grid limit.
 [[nodiscard]] Bounds BoundsOf(std::span<const GridPoint> points) noexcept;
 
+/// The rectangle around every point of `rings`, such as the outer rings and holes of an area. For
+/// no points, one that touches no other. Precondition: as for BoundsOf.
+[[nodiscard]] Bounds BoundsOfRings(std::span<const Ring> rings) noexcept;
+
 /// `bounds` grown by `byGu` on every side.
 [[nodiscard]] Bounds Grown(const Bounds& bounds, std::int64_t byGu) noexcept;
 
