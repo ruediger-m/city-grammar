@@ -633,11 +633,11 @@ A **Fact** is something a rule can ask about the place it is applied to. "Everyw
 | `street.width` | The width of the nearest street. | m | Lots, Placement |
 | `block.area` | The area of the Block. | m² | Lots, Placement, choices per `block` |
 | `block.depth` | How deep the Block is, across its longest side. | m | Lots, Placement, choices per `block` |
-| `lot.width` | The width of the Lot along its street. On a Lot cut by draws, neither at a corner nor a whole Block, that is more than 2 m wider behind than at its street, as at the slanted end of a Block, only its street front counts, and `Lot` cuts only that width. | m | Placement |
+| `lot.width` | The width of the Lot along its street. On a Lot cut by draws that isn't a whole Block and more than 2 m wider behind than at its street, as at the slanted end of a Block, only its street front counts, and `Lot` cuts only that width. | m | Placement |
 | `lot.depth` | The depth of the Lot, at its shallowest. | m | Placement |
 | `lot.area` | The area of the Lot. | m² | Placement |
 | `side.number` | In a ring of `around`, the side: 1 on the longest, then on round. 0 outside a ring. | a count | Placement |
-| `lot.corner` | Whether the Lot's street front turns by more than 45°. | yes or no | Placement |
+| `lot.corner` | Whether the Lot's street front turns by more than 45°. Never at the village edge, where `strips` cuts by draws with `semi_detached`: such a Lot faces the street of its side. | yes or no | Placement |
 | `block.park` | Whether the Block lies at a park: a side of it faces one, across its street for more than half its length or right beside it. | yes or no | Placement |
 | `street.park` | Whether the side of the Block that the Lot's front lies on faces a park. In a ring of `around`, whether the side of that piece of the ring does. | yes or no | Placement |
 | `lot.amenity` | The Amenity the Lot is for. | `none` or a name from [Amenities](#amenities-1) | Placement |

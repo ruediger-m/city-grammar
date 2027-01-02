@@ -4,6 +4,7 @@
 #include "Blocks/Blocks.hpp"
 #include "Growth/Growth.hpp"
 #include "Growth/LaterPhase.hpp"
+#include "Growth/PhaseFacts.hpp"
 #include "Growth/Phases.hpp"
 #include "Growth/RiverAndRailway.hpp"
 #include "Layout/BlockSides.hpp"
@@ -76,15 +77,6 @@ bool IsBuiltIn(std::string_view era, std::string_view text) noexcept {
     return std::ranges::any_of(BuiltInRuleFiles(), [&](const BuiltInRuleFile& file) {
         return file.mEra == era && file.mText == text;
     });
-}
-
-// The facts of `phase` that Lots and Placement read: its Rank, its Region and the Main Buildings it
-// and the whole Settlement ask for.
-Detail::PhaseFacts FactsOf(const Detail::ResolvedPhase& phase) {
-    return {.mRank = std::string(Detail::RankWord(phase.mRank)),
-            .mRegion = std::string(Detail::RegionWord(phase.mRegion)),
-            .mMainBuildings = static_cast<double>(phase.mMainBuildings),
-            .mSettlementMainBuildings = static_cast<double>(phase.mSettlementMainBuildings)};
 }
 
 // The District Kinds of the Districts of Phase `phase`, each once, in the order of the Districts,
@@ -266,7 +258,7 @@ private:
         if (!step.has_value()) {
             return step;
         }
-        const Detail::PhaseFacts facts = FactsOf(phase);
+        const Detail::PhaseFacts facts = Detail::PhaseFactsOf(phase);
         step = Run(Step::Lots, [&]() -> Result<void> {
             Result<void> lots = Detail::AddLots(layout, kFirstDistrict, file, seed, facts,
                                                 mExecutor, mLogSink, mStop);
@@ -344,7 +336,7 @@ private:
         if (!step.has_value()) {
             return step;
         }
-        const Detail::PhaseFacts facts = FactsOf(phase);
+        const Detail::PhaseFacts facts = Detail::PhaseFactsOf(phase);
         step = Run(Step::Lots, [&]() -> Result<void> {
             for (const std::uint32_t district : districts) {
                 Result<void> lots = Detail::AddLots(layout, district, file, seed, facts, mExecutor,

@@ -87,8 +87,8 @@ Layout Lots(std::string kind, std::int64_t count, std::int64_t widthM, std::int6
                      .mPartners = false});
 }
 
-// Two Lots of a pair of semi-detached houses at the village edge, each `widthM` wide and 28 m
-// deep, in a Block of their own.
+// Two Lots of a pair of semi-detached houses at the village edge, cut by a Draw for them, each
+// `widthM` wide and 28 m deep, in a Block of their own.
 Layout SemiDetached(double widthM) {
     Layout layout = MakeLots({.mDistrictKind = "village_edge",
                               .mCount = 2,
@@ -98,6 +98,9 @@ Layout SemiDetached(double widthM) {
     layout.mBlocks[0].mArea = {RectangleM(0.0, 0.0, 2.0 * widthM, 28.0)};
     layout.mLots[0].mArea = {RectangleM(0.0, 0.0, widthM, 28.0)};
     layout.mLots[1].mArea = {RectangleM(widthM, 0.0, 2.0 * widthM, 28.0)};
+    for (Lot& lot : layout.mLots) {
+        lot.mDraw = LotDraw{.mCutFor = DrawKind::SemiDetached, .mFacing = AtM(1.0, 0.0)};
+    }
     return layout;
 }
 

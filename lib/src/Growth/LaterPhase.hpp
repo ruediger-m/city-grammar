@@ -100,7 +100,7 @@ struct LaterPhaseChoice {
 ///    every kind lays out `plain_rows`, else kBlockOutline, and a Borough from `settings`) for the
 ///    land asked for; each side filled (FillLand), in order round the Centre, counter-clockwise
 ///    from the first side of PhaseOutline::mSides, the pieces numbered on across the sides, with
-///    kPlainLongPieces when every kind lays out `plain_rows`. Going round, the kinds in file order
+///    kPlainPieceLimits when every kind lays out `plain_rows`. Going round, the kinds in file order
 ///    each take one connected stretch of the land, and a side gets the kinds whose stretch covers
 ///    part of it, with their shares of that side. The land of all sides is shared out first
 ///    (SharedLand), so that the park, when a kind of `cut_in_two` has one (ParkWidthOf), is chosen

@@ -1,9 +1,15 @@
 #include "Placement/PhaseEstimate.hpp"
 
+#include "Blocks/BlockCorners.hpp"
+#include "Blocks/Blocks.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Rings.hpp"
+#include "Growth/PhaseFacts.hpp"
+#include "Growth/Phases.hpp"
 #include "HandMadeLots.hpp"
 #include "Layout/Layout.hpp"
+#include "Lots/Lots.hpp"
+#include "Placement/PhaseAmenities.hpp"
 #include "Rules/RuleFile.hpp"
 
 #include <CityGrammar/Result.hpp>
@@ -168,6 +174,7 @@ TEST(PhaseEstimate, CountsNoShortSideOfABlockWhoseShortSidesGetNoLots) {
     };
     // From the built-in Contemporary Rule File: `village_edge` has 5.0 per 100 m, and
     // `short_side_depth = 0`. 20 Main Buildings are due a rain basin, which takes the Lot of one.
+    // The settings have no Phases, so its Lots can't be cut, and it counts its street front.
     constexpr double kVillageEdgePer100M = 5.0;
     Layout villageEdge = withStreetWest("Contemporary", "village_edge");
     EXPECT_NEAR(Estimate(villageEdge), ((125.0 - kHalfStreetM) * kVillageEdgePer100M / 100.0) - 1.0,
@@ -191,6 +198,7 @@ TEST(PhaseEstimate, TakesNoLotsForAKindergartenThatABlockOfAnotherDistrictKindHa
                                      .mPhase = 1});
         return layout;
     };
+    // The settings have no Phases, so its Lots can't be cut, and it counts its street front.
     constexpr double kVillageEdgePer100M = 5.0;
     const double houses = 125.0 * kVillageEdgePer100M / 100.0;
     // Alone, it takes three Lots for the kindergarten.
@@ -210,4 +218,49 @@ TEST(PhaseEstimate, TakesNoLotsForAKindergartenThatABlockOfAnotherDistrictKindHa
     }
     EXPECT_NEAR(Estimate(mixed), houses + 1.0 - 1.0 - 2.0, 1e-6);
     EXPECT_EQ(std::ranges::count(mixed.mBlocks, AmenityKind::Kindergarten, &Block::mAmenity), 1);
+}
+
+// With settings for its Phases, the village edge, whose Lots are cut by draws, counts one for each
+// Lot that the Lots step cuts after the Blocks and their corners, less the Lot of the rain basin
+// that 20 Main Buildings are due (#360). Its Block, 117.5 m by 52.5 m, has a street at its south
+// and west, and its street front alone would count 5.9 at 5.0 per 100 m.
+TEST(PhaseEstimate, CountsTheLotsOfADistrictWhoseLotsAreCutByDraws) {
+    Layout layout = Phase();
+    layout.mPhases.back() = {.mEra = "Contemporary", .mRank = "village", .mMainBuildingsAsked = 20};
+    layout.mStreets.push_back(Street{.mCentreLine = {AtM(0.0, 0.0), AtM(0.0, 500.0)},
+                                     .mHalfWidthGu = CityGrammar::Detail::MetresToGu(kHalfStreetM),
+                                     .mIsMainStreet = false});
+    layout.mDistricts.push_back({.mOutline = {RectangleM(0.0, 0.0, 125.0, 60.0)},
+                                 .mEra = "Contemporary",
+                                 .mDistrictKind = "village_edge",
+                                 .mPhase = 1});
+    SettlementSettings settings{.mSeed = 1};
+    settings.mPhases = {
+        CityGrammar::PhaseSettings{
+            .mEra = "Pre-industrial", .mMainBuildings = 150, .mDistrictKind = "village"},
+        CityGrammar::PhaseSettings{
+            .mEra = "Contemporary", .mMainBuildings = 20, .mDistrictKind = "village_edge"}};
+    const std::vector<RuleFile> files = Files();
+
+    // The Lots as the steps after Growth cut them.
+    Layout cut = layout;
+    CityGrammar::Detail::AddBlocks(cut, 0, nullptr);
+    CityGrammar::Detail::AddPhaseAmenities(cut, 1, files, settings, nullptr);
+    CityGrammar::Detail::CutBlockCorners(cut, 0, settings.mSeed, nullptr);
+    const auto file = std::ranges::find(files, "Contemporary", &RuleFile::mEra);
+    ASSERT_NE(file, files.end());
+    const Result<std::vector<CityGrammar::Detail::ResolvedPhase>> phases =
+        CityGrammar::Detail::ResolvePhases(settings, files);
+    ASSERT_TRUE(phases.has_value());
+    ASSERT_TRUE(CityGrammar::Detail::AddLots(cut, 0, *file, settings.mSeed,
+                                             CityGrammar::Detail::PhaseFactsOf(phases.value()[1]),
+                                             nullptr)
+                    .has_value());
+    ASSERT_GE(cut.mLots.size(), 5U);
+
+    const double estimated =
+        EstimatePhaseMainBuildings(layout, 1, files, settings, nullptr, nullptr);
+    EXPECT_EQ(estimated, static_cast<double>(cut.mLots.size()) - 1.0);
+    EXPECT_NE(estimated, ((125.0 - kHalfStreetM) * 5.0 / 100.0) - 1.0);
+    EXPECT_EQ(layout.mLots.size(), cut.mLots.size());
 }

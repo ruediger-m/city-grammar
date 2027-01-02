@@ -327,18 +327,24 @@ attic_height = 0
 Lot = [
   { when = "lot.amenity is kindergarten", do = "Kindergarten" },
   { when = "lot.cut_for is small_apartment_building", do = "back { 4: Green | 13: FlatsRow | at least 3: Green }" },
-  { when = "lot.width < 13", do = "back { 4.5: Green | 11.5: HalfRow | at least 3: Green }" },
-  { do = "back { setback: Green | depth: HouseRow | at least 3: Green }" },
-  # A Lot too shallow for the setback and house it rolled, as at a slanting street, takes the
-  # shallowest of them.
-  { do = "back { 3.5: Green | 9: HouseRow | at least 3: Green }" },
+  # A case fits by the deepest point of the Lot, so a house that needs its depth all across the
+  # Lot asks for it, and for a Lot that doesn't narrow behind its front, as at the slanted end of a
+  # Block: it would stand beyond the Lot there. Only a Lot that still has its partner has a
+  # paired side.
+  { when = "lot.cut_for is semi_detached and lot.width < 13 and lot.depth >= 19", do = "back { 4.5: Green | 11.5: HalfRow | at least 3: Green }" },
+  { when = "lot.width >= 13 and lot.depth >= setback + depth + 3 and lot.area >= 0.9 * lot.width * lot.depth", do = "back { setback: Green | depth: HouseRow | at least 3: Green }" },
+  # A Lot too shallow for the setback and house it rolled takes the shallowest of them, and any
+  # other a small house in the middle of its front.
+  { when = "lot.width >= 13 and lot.depth >= 15.5 and lot.area >= 0.9 * lot.width * lot.depth", do = "back { 3.5: Green | 9: HouseRow | at least 3: Green }" },
+  { do = "back { 3.5: Green | 9: SmallHouse | at least 3: Green }" },
 ]
 FlatsRow = "across { rest: Green | 21: Front | rest: Green }"
+SmallHouse = "across { rest: Green | 7: Front | rest: Green }"
 # Half of the Lots for semi-detached houses are narrower than 10 m.
 HalfRow  = "across from paired_side { min(7, lot.width - 3): Front | rest: Green | 3: GarageSide }"
 HouseRow = [
-  { when = "garage_left is yes", do = "across { 3: GarageSide | min(width, lot.width - 6): Front | at least 3: Green }" },
-  { do = "across { at least 3: Green | min(width, lot.width - 6): Front | 3: GarageSide }" },
+  { when = "garage_left is yes", do = "across { rest: Green | 3: GarageSide | min(width, lot.width - 6): Front | rest: Green }" },
+  { do = "across { rest: Green | min(width, lot.width - 6): Front | 3: GarageSide | rest: Green }" },
 ]
 GarageSide = "back { 1.5: Green | 6: Garage | rest: Green }"
 # A kindergarten takes three Lots side by side, about 54 x 28 m.

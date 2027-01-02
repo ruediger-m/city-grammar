@@ -1050,6 +1050,8 @@ struct BlockLots {
     // Each Lot's mPartner is the index of its partner among these Lots, not yet in the Layout.
     std::vector<Lot> mLots = {};
     std::vector<OpenLand> mGreen = {};
+    // How many Lots were taken out because they were too shallow for a house.
+    std::size_t mTooShallow = 0;
 };
 
 // What a Lot keeps by its number among the Lots of its Block, before it is cut.
@@ -1193,6 +1195,37 @@ public:
     // The Lots and land left over of the Block, once it is prepared (Prepare), the mistake AddLots
     // returns, or std::nullopt as the value when Clipper2 fails.
     Result<std::optional<BlockLots>> Cut() {
+        Result<std::optional<BlockLots>> all = CutSides();
+        if (!mValues.ByDraws() || mValues.mLeastDepth == nullptr || !all.has_value() ||
+            !all.value().has_value() || all.value()->mTooShallow == 0) {
+            return all;
+        }
+        // A Block too thin for Lots on both sides: those of one side alone, the longest's or the
+        // one against it, may be deep enough for houses. The cut with the most Lots counts, the
+        // first of them.
+        std::vector<SideValues> both = mSideValues;
+        std::size_t bestLots = all.value()->mLots.size();
+        Result<std::optional<BlockLots>> best = std::move(all);
+        for (const bool alongLongest : {true, false}) {
+            if (!OnlyOneWay(alongLongest)) {
+                mSideValues = both;
+                continue;
+            }
+            mNumbered.clear();
+            Result<std::optional<BlockLots>> one = CutSides();
+            mSideValues = both;
+            if (one.has_value() && one.value().has_value() &&
+                one.value()->mLots.size() > bestLots) {
+                bestLots = one.value()->mLots.size();
+                best = std::move(one);
+            }
+        }
+        return best;
+    }
+
+private:
+    // Cut, with the values of the sides as they are.
+    Result<std::optional<BlockLots>> CutSides() {
         const bool strips = mValues.mTechnique == LotsTechnique::Strips;
         std::vector<Piece> pieces;
         std::size_t firstSide = 0;
@@ -1210,7 +1243,40 @@ public:
         return Share(std::move(pieces));
     }
 
-private:
+    // Takes the Lots from every side that gets them and runs against the longest side of the Block
+    // that gets them, the first of them, when `alongLongest`, else from every other one: whose
+    // direction from start to end has a negative dot product with the longest's, or not,
+    // exactly (ADR 0001). False when it takes them from none.
+    bool OnlyOneWay(bool alongLongest) {
+        std::vector<GridPoint> directions;
+        std::size_t longest = 0;
+        double longestM = 0.0;
+        for (std::size_t index = 0; index < mFronts.size(); ++index) {
+            for (const Side& side : mSidesOf[index].mSides) {
+                const GridPoint from = PointRound(mFronts[index], side.mFromM);
+                const GridPoint to = PointRound(mFronts[index], side.mToM);
+                if (mSideValues[directions.size()].mGetsLots && side.LengthM() > longestM) {
+                    longest = directions.size();
+                    longestM = side.LengthM();
+                }
+                directions.push_back(
+                    GridPoint{.mEast = to.mEast - from.mEast, .mNorth = to.mNorth - from.mNorth});
+            }
+        }
+        bool any = false;
+        for (std::size_t side = 0; side < directions.size(); ++side) {
+            const Int128 dot =
+                (Int128(directions[side].mEast) * Int128(directions[longest].mEast)) +
+                (Int128(directions[side].mNorth) * Int128(directions[longest].mNorth));
+            if (mSideValues[side].mGetsLots &&
+                (alongLongest ? dot < Int128(0) : dot >= Int128(0))) {
+                mSideValues[side].mGetsLots = false;
+                any = true;
+            }
+        }
+        return any;
+    }
+
     // The facts of Section::Lots at `at`.
     [[nodiscard]] FactValues FactsAt(const GridPoint& at) const {
         return LotsFacts(mLayout, mBlockIndex, mPhase,
@@ -1701,7 +1767,7 @@ private:
                 lots.push_back(CutLot{.mLot = lot,
                                       .mFromM = atM,
                                       .mToM = std::min(atM + widthM, side.mToM),
-                                      .mDepthM = own.mDepthM});
+                                      .mDepthM = kDrawDepthFactor * own.mDepthM});
                 atM = lots.back().mToM;
             }
         }
@@ -2036,9 +2102,11 @@ private:
             }
         }
         if (mValues.mLeastDepth != nullptr) {
+            const std::size_t before = result.mLots.size();
             if (!JoinShallowLots(result.mLots, leastDepthsM)) {
                 return std::nullopt;
             }
+            result.mTooShallow = before - result.mLots.size();
             allLots.clear();
             for (const Lot& lot : result.mLots) {
                 allLots.insert(allLots.end(), lot.mArea.begin(), lot.mArea.end());
@@ -2476,6 +2544,14 @@ bool IsShortSide(const GridPoint& longest, const GridPoint& side) noexcept {
         cross = -cross;
     }
     return Int128(4) * dot < Int128(3) * cross;
+}
+
+bool CutByDraws(const DistrictKind& kind) noexcept {
+    if (!kind.mLots.has_value()) {
+        return false;
+    }
+    const std::optional<std::string_view> technique = PlainWord(CasesOf(*kind.mLots, "technique"));
+    return technique == "strips" && CasesOf(*kind.mLots, "semi_detached") != nullptr;
 }
 
 Result<void> AddLots(Layout& layout, std::uint32_t district, const RuleFile& file,

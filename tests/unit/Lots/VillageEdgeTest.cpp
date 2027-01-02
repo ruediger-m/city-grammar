@@ -634,6 +634,103 @@ TEST(VillageEdge, TakesOutTheLotsOfABlockLessDeepThanTheLeastDepth) {
     EXPECT_GE(lots("", 11.9), 5U);
 }
 
+// A Block 28 m deep with streets all round is too thin for Lots on both long sides: each would be
+// 14 m deep, less than `least_depth`, so before #360 all of them went and the Block stayed green.
+// Now the Lots of one side take it all, each deep enough for a house. 40 m deep, both sides keep
+// theirs.
+TEST(VillageEdge, CutsLotsOnOneSideOfABlockTooThinForTwo) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    // How many Lots face east, along the south side, and west, along the north side.
+    const auto facing = [&](double depthM, std::uint64_t seed) {
+        Layout layout = Rows(1, 1, std::nullopt, depthM);
+        EXPECT_EQ(layout.mBlocks.size(), 1U);
+        EXPECT_TRUE(Cut(layout, *file, nullptr, seed));
+        ExpectNoMistake(layout);
+        EXPECT_EQ(LotsTileTheirBlocks(layout), 1U);
+        EXPECT_TRUE(layout.mOpenLand.empty());
+        const std::optional<Rings> reach = StreetReach(layout);
+        EXPECT_TRUE(reach.has_value());
+        std::pair<std::size_t, std::size_t> count;
+        for (const Lot& lot : layout.mLots) {
+            if (reach.has_value()) {
+                EXPECT_GE(DepthAtFrontMiddleM(layout, lot, *reach), kShallowestHouseM);
+            }
+            EXPECT_TRUE(lot.mDraw.has_value());
+            if (lot.mDraw.has_value()) {
+                ++(lot.mDraw->mFacing.mEast > 0 ? count.first : count.second);
+            }
+        }
+        return count;
+    };
+    for (std::uint64_t seed = 1; seed <= 10; ++seed) {
+        SCOPED_TRACE(seed);
+        const auto [east, west] = facing(28.0, seed);
+        EXPECT_GE(east + west, 5U);
+        EXPECT_TRUE(east == 0 || west == 0);
+        const auto [eastOfDeeper, westOfDeeper] = facing(40.0, seed);
+        EXPECT_GE(eastOfDeeper, 5U);
+        EXPECT_GE(westOfDeeper, 5U);
+    }
+}
+
+// A Block 40 m deep with its street on one side, as a field row beside the fields may be: its
+// Lots reach to its back, twice their `depth` at most, and leave no land over, not even with
+// `leftover = "green"`. Before #360 they stopped at 28 m, and the strip behind them went whole to
+// one of them. 60 m deep, they stop at 56 m.
+TEST(VillageEdge, CutsLotsThatReachTheBackOfABlockWithItsStreetOnOneSide) {
+    const std::optional<RuleFile> green = Contemporary(
+        "technique = \"strips\"\nwidth = 18\ndepth = 28\nvary = 13\nsemi_detached = 10\n"
+        "semi_detached_share = 22\nsmall_apartment_building = 27\nleast_depth = 15.5\n"
+        "short_side_depth = 0\nleftover = \"green\"");
+    ASSERT_TRUE(green.has_value());
+    const auto deepestM = [](const Layout& layout) {
+        double northM = 0.0;
+        for (const Lot& lot : layout.mLots) {
+            for (const GridPoint& point : lot.mArea.front()) {
+                northM = std::max(northM, GuToMetres(point.mNorth));
+            }
+        }
+        return northM - kHalfWidthM;
+    };
+    Layout field = StreetOnOneSide(kBlockLengthM, 40.0);
+    ASSERT_TRUE(Cut(field, *green));
+    ExpectNoMistake(field);
+    EXPECT_GE(field.mLots.size(), 5U);
+    EXPECT_TRUE(field.mOpenLand.empty());
+    EXPECT_NEAR(deepestM(field), 40.0, kSlackM);
+    Layout deeper = StreetOnOneSide(kBlockLengthM, 60.0);
+    ASSERT_TRUE(Cut(deeper, *green));
+    ExpectNoMistake(deeper);
+    EXPECT_FALSE(deeper.mOpenLand.empty());
+    EXPECT_NEAR(deepestM(deeper), CityGrammar::Detail::kDrawDepthFactor * 28.0, kSlackM);
+}
+
+// The Lots at the ends of a row reach round to the streets across the ends of the Block, but a Lot
+// cut by a draw has no `lot.corner`: it keeps to the street of its side. The same Lot without its
+// draw is a corner Lot.
+TEST(VillageEdge, CutsLotsThatAreNoCornerLotsAtTheEndsOfARow) {
+    const std::optional<RuleFile> file = Contemporary();
+    ASSERT_TRUE(file.has_value());
+    Layout layout = Rows(1, 1);
+    ASSERT_TRUE(Cut(layout, *file));
+    const std::optional<Rings> reach = StreetReach(layout);
+    ASSERT_TRUE(reach.has_value());
+    std::size_t atEnds = 0;
+    for (const Lot& lot : layout.mLots) {
+        const LotFront front = FrontOfLot(lot, layout.mBlocks[lot.mBlock], *reach);
+        EXPECT_FALSE(front.mCorner.has_value());
+        EXPECT_EQ(front.mFront, front.mStreets);
+        Lot undrawn = lot;
+        undrawn.mDraw.reset();
+        if (FrontOfLot(undrawn, layout.mBlocks[lot.mBlock], *reach).mCorner.has_value()) {
+            ++atEnds;
+        }
+    }
+    // The first and last Lot of each long side.
+    EXPECT_EQ(atEnds, 4U);
+}
+
 // A Block 40 m long, 24 m deep at its west end and 32 m at its east end, cut into two pairs. The
 // westernmost Lot, the first, is 25 m deep in its middle, less than its `least_depth`: its land
 // goes to its partner, which is then cut for a single house and a Pair by itself, 20 m wide and

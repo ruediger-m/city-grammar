@@ -1,9 +1,12 @@
 #include "Placement/PhaseEstimate.hpp"
 
 #include "Basics/Logging.hpp"
+#include "Blocks/BlockCorners.hpp"
 #include "Blocks/Blocks.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Growth/PhaseFacts.hpp"
+#include "Growth/Phases.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/StreetLand.hpp"
 #include "Lots/Lots.hpp"
@@ -22,6 +25,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <vector>
 
 namespace CityGrammar::Detail {
 
@@ -68,11 +72,50 @@ double LongSidesFrontM(const Ring& ring, std::span<const Ring> reach) {
     return frontM;
 }
 
+// Cuts the corners of the Blocks and then the Lots of the Districts of Phase `phase` of `layout`
+// whose District Kind cuts its Lots by draws (CutByDraws), as the Blocks and Lots steps do, and
+// returns the indices of those Districts in order, with `executor` for AddLots. A District whose
+// Lots can't be cut is left out.
+std::vector<std::uint32_t> CutLotsByDraws(Layout& layout, std::uint32_t phase,
+                                          std::span<const RuleFile> files,
+                                          const SettlementSettings& settings, Executor* executor,
+                                          LogSink* logSink) {
+    std::vector<std::uint32_t> districts;
+    for (std::size_t d = 0; d < layout.mDistricts.size(); ++d) {
+        const District& district = layout.mDistricts[d];
+        const auto file = std::ranges::find(files, district.mEra, &RuleFile::mEra);
+        const DistrictKind* kind =
+            file == files.end() ? nullptr : DistrictKindNamed(*file, district.mDistrictKind);
+        if (district.mPhase == phase && kind != nullptr && CutByDraws(*kind)) {
+            districts.push_back(static_cast<std::uint32_t>(d));
+        }
+    }
+    if (districts.empty()) {
+        return districts;
+    }
+    const Result<std::vector<ResolvedPhase>> phases = ResolvePhases(settings, files);
+    if (!phases.has_value() || phase >= phases.value().size()) {
+        return {};
+    }
+    const ResolvedPhase& resolved = phases.value()[phase];
+    const RuleFile& file = files[resolved.mRuleFile];
+    std::vector<std::uint32_t> cut;
+    for (const std::uint32_t district : districts) {
+        CutBlockCorners(layout, district, settings.mSeed, logSink);
+        if (AddLots(layout, district, file, settings.mSeed, PhaseFactsOf(resolved), executor,
+                    logSink)
+                .has_value()) {
+            cut.push_back(district);
+        }
+    }
+    return cut;
+}
+
 } // namespace
 
 double EstimatePhaseMainBuildings(Layout& layout, std::uint32_t phase,
                                   std::span<const RuleFile> files,
-                                  const SettlementSettings& settings, Executor* /*executor*/,
+                                  const SettlementSettings& settings, Executor* executor,
                                   LogSink* logSink) {
     for (std::size_t district = 0; district < layout.mDistricts.size(); ++district) {
         if (layout.mDistricts[district].mPhase == phase) {
@@ -80,6 +123,8 @@ double EstimatePhaseMainBuildings(Layout& layout, std::uint32_t phase,
         }
     }
     AddPhaseAmenities(layout, phase, files, settings, logSink);
+    const std::vector<std::uint32_t> byDraws =
+        CutLotsByDraws(layout, phase, files, settings, executor, logSink);
     const std::optional<Rings> reach = StreetReach(layout);
     if (!reach.has_value()) {
         Log(logSink, LogLevel::Error, LogSource::Settlement,
@@ -100,6 +145,9 @@ double EstimatePhaseMainBuildings(Layout& layout, std::uint32_t phase,
             }
             continue;
         }
+        if (std::ranges::binary_search(byDraws, block.mDistrict)) {
+            continue;
+        }
         const double squareM = TwiceAreaToSquareMetres(TwiceSignedArea(block.mArea));
         const DistrictKind* kind = KindOf(district, files);
         if (squareM < kLeastEstimatedBlockSquareM || kind == nullptr ||
@@ -115,6 +163,11 @@ double EstimatePhaseMainBuildings(Layout& layout, std::uint32_t phase,
                     ? LongSidesFrontM(block.mArea.front(), *reach)
                     : StreetFrontM(std::span<const Ring>(block.mArea.data(), 1), *reach);
             mainBuildings += frontM * fit.mCount.mValue / 100.0;
+        }
+    }
+    for (const Lot& lot : layout.mLots) {
+        if (std::ranges::binary_search(byDraws, layout.mBlocks[lot.mBlock].mDistrict)) {
+            mainBuildings += 1.0;
         }
     }
     // The Amenities that take Lots take the Lots of houses counted above: a rain basin or a
