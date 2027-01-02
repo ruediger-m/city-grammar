@@ -369,6 +369,7 @@ TEST(MakeGround, GivesTheGroupsThatTheSettlementLacksNoParts) {
     const GroundOfSettlement made = GroundOf(PondVillage(), &Pool());
     EXPECT_TRUE(made.mRiver.mParts.empty());
     EXPECT_TRUE(made.mRailway.mParts.empty());
+    EXPECT_TRUE(made.mSurroundings.mParts.empty());
 
     const Settlement nothing = WithLayout(PondVillage(), Layout{});
     const GroundOfSettlement none = GroundOf(nothing, nullptr);

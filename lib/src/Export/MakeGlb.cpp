@@ -10,6 +10,7 @@
 #include "Objects/GroundObjects.hpp"
 #include "Rules/Facts.hpp"
 #include "Settlement/SettlementAccess.hpp"
+#include "Settlement/SurroundingsAccess.hpp"
 #include "SettlementFile/CompassSides.hpp"
 #include "SettlementFile/Version.hpp"
 
@@ -20,6 +21,7 @@
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/Settlement.hpp>
 #include <CityGrammar/SettlementSettings.hpp>
+#include <CityGrammar/Surroundings.hpp>
 
 #include <atomic>
 #include <cstddef>
@@ -68,8 +70,8 @@ public:
              const std::atomic<bool>* stop) noexcept
         : mExecutor(executor), mLogSink(logSink), mProgress(progress), mStop(stop) {}
 
-    Result<std::vector<std::uint8_t>> Make(const Settlement& settlement,
-                                           const GlbOptions& options) {
+    Result<std::vector<std::uint8_t>> Make(const Settlement& settlement, const GlbOptions& options,
+                                           const Detail::Surroundings* surroundings) {
         const Detail::Stopwatch whole(Detail::Wants(mLogSink, LogLevel::Info));
         if (IsStopped(mStop)) {
             return Unexpected(StoppedError());
@@ -93,7 +95,7 @@ public:
             return Unexpected(std::move(buildings).error());
         }
         Result<Detail::GroundObjects> ground = Run(Step::Ground, [&] {
-            return Detail::MakeGroundObjects(layout, mExecutor, mLogSink, mStop);
+            return Detail::MakeGroundObjects(layout, mExecutor, mLogSink, mStop, surroundings);
         });
         if (!ground.has_value()) {
             return Unexpected(std::move(ground).error());
@@ -203,10 +205,11 @@ std::vector<OriginValue> OriginValuesOf(const Settlement& settlement) noexcept {
 
 Result<std::vector<std::uint8_t>> MakeGlb(const Settlement& settlement, const GlbOptions& options,
                                           Executor* executor, LogSink* logSink,
-                                          ProgressRef progress,
-                                          const std::atomic<bool>* stop) noexcept {
+                                          ProgressRef progress, const std::atomic<bool>* stop,
+                                          const Surroundings* surroundings) noexcept {
     try {
-        return GlbMaker(executor, logSink, progress, stop).Make(settlement, options);
+        return GlbMaker(executor, logSink, progress, stop)
+            .Make(settlement, options, Detail::SurroundingsAccess::Of(surroundings));
     } catch (...) {
         return Unexpected(Detail::NotEnoughMemory("make the GLB file"));
     }

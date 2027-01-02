@@ -20,6 +20,7 @@ namespace CityGrammar {
 class Executor;
 class LogSink;
 class Settlement;
+class Surroundings;
 
 namespace Detail {
 struct SettlementAccess;
@@ -154,10 +155,18 @@ MakeSettlement(const SettlementSettings& settings, std::span<const std::string_v
 /// the share 0, it is an empty Plan. Without `stop`, or with a flag that is never set, the Plan is
 /// the same as without it.
 ///
-/// Preconditions: `settlement` was not moved from, and the style is one of the values of
-/// PlanStyle.
+/// With `surroundings` that have any, those that MakeSurroundings made of this Settlement, the
+/// styles PlanStyle::Coloured and PlanStyle::ByEra draw them too, in the layer `surroundings` at
+/// the bottom, and the area that the Plan shows reaches as far as what is drawn of them.
+/// PlanStyle::BlackPlan leaves them out. Without them, with a null pointer or with Surroundings
+/// that have none, the Plan is the same as before they existed.
+///
+/// Preconditions: `settlement` was not moved from, the style is one of the values of PlanStyle,
+/// and `surroundings`, when there are any, were made of this Settlement or one equal to it:
+/// passing those of another Settlement is a mistake of the host.
 [[nodiscard]] Plan MakePlan(const Settlement& settlement, const PlanOptions& options = {},
                             LogSink* logSink = nullptr, ProgressRef progress = {},
-                            const std::atomic<bool>* stop = nullptr) noexcept;
+                            const std::atomic<bool>* stop = nullptr,
+                            const Surroundings* surroundings = nullptr) noexcept;
 
 } // namespace CityGrammar

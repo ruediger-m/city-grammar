@@ -72,6 +72,7 @@ PUBLIC_HEADERS = {
     "SettlementFile.hpp": "SettlementFile",
     "SettlementSettings.hpp": "Basics",
     "Sliders.hpp": "Rules",
+    "Surroundings.hpp": "Settlement",
     "WhatIsHere.hpp": "Settlement",
 }
 

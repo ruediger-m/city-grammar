@@ -10,7 +10,7 @@
 # generate-export-mistakes, generate-export-over-input, generate-export-not-made,
 # generate-no-private-names, generate-save-open, generate-open-mistakes, generate-save-no-folder,
 # generate-lines-not-yet, generate-river, generate-bad-lines, generate-preset,
-# generate-preset-mistakes and generate-preset-save-open; presets, of the command presets; those of
+# generate-preset-mistakes, generate-preset-save-open and generate-surroundings; presets, of the command presets; those of
 # the command rules: rules and rules-unknown; those of the command check: check-accepts,
 # check-mistakes, check-trial, check-hints and check-fails; check-export-rejects, for the program
 # that checks the exports; and umlaut-paths.
@@ -1164,6 +1164,88 @@ elseif(CASE STREQUAL "generate-preset-save-open")
     expect_same_bytes("${caseDir}/preset.svg" "${caseDir}/opened.svg"
                       "The opened Preset has the same Plan as the one saved."
     )
+elseif(CASE STREQUAL "generate-surroundings")
+    # A Borough of the three Phases of the Preset Borough, without its river and railway, which
+    # can't be made yet. Its exports show the Surroundings, unless --no-surroundings leaves them out.
+    set(borough --seed 1 --borough --phase Pre-industrial:22:green_village --phase Gründerzeit:700
+                --phase Contemporary:350
+    )
+    set(rows "Pre-industrial +green_village +village +22 +[0-9]+"
+             "Gründerzeit +[a-z_, ]+ +big_city +700 +[0-9]+"
+             "Contemporary +[a-z_, ]+ +big_city +350 +[0-9]+"
+    )
+    set(with "${caseDir}/with")
+    run_tool(generate ${borough} --svg "${with}.svg" --png "${with}.png" --map "${with}.html" --glb
+             "${with}.glb" --save "${caseDir}/borough.citygrammar"
+    )
+    expect_phases("${rows}" WARNINGS)
+    # The table of the Phases doesn't count them.
+    set(table "${out}")
+    file(READ "${with}.svg" svgText)
+    expect_in("${svgText}" "id=\"surroundings\"" "The SVG of a Borough has the layer surroundings.")
+    file(READ "${with}.html" mapText)
+    expect_in("${mapText}" "id=\"surroundings\"" "The Map of a Borough draws the Surroundings.")
+    expect_in("${mapText}" ">Surroundings<" "The legend of the Map has the Surroundings.")
+    expect_png("${with}.png")
+    execute_process(COMMAND "${CHECK_EXPORT}" glb "${with}.glb" RESULT_VARIABLE glbResult
+                    ERROR_VARIABLE glbErr)
+    if(NOT glbResult STREQUAL "0")
+        fail("The GLB file with the Surroundings passes the checks of GlbChecks.hpp:\n${glbErr}")
+    endif()
+    file(STRINGS "${with}.glb" glbNames REGEX "surroundings_01")
+    if(NOT glbNames)
+        fail("The GLB file of a Borough has the object surroundings_01.")
+    endif()
+    file(READ "${caseDir}/borough.citygrammar" savedText)
+    if(savedText MATCHES "surroundings")
+        fail("The Settlement File says nothing of the Surroundings:\n${savedText}")
+    endif()
+
+    set(without "${caseDir}/without")
+    run_tool(generate ${borough} --svg "${without}.svg" --map "${without}.html" --glb
+             "${without}.glb" --no-surroundings
+    )
+    expect_phases("${rows}" WARNINGS)
+    if(NOT out STREQUAL table)
+        fail("--no-surroundings leaves the table of the Phases as it is:\n${table}")
+    endif()
+    file(READ "${without}.svg" svgText)
+    file(READ "${without}.html" mapText)
+    foreach(text "${svgText}" "${mapText}")
+        if(text MATCHES "surroundings\"|>Surroundings<")
+            fail("--no-surroundings leaves the Surroundings out of the SVG and the Map.")
+        endif()
+    endforeach()
+    file(STRINGS "${without}.glb" glbNames REGEX "surroundings_01")
+    if(glbNames)
+        fail("--no-surroundings leaves the object surroundings_01 out of the GLB file.")
+    endif()
+
+    # --open of the saved Borough shows them again.
+    run_tool(generate --open "${caseDir}/borough.citygrammar" --svg "${caseDir}/opened.svg")
+    expect_phases("${rows}" WARNINGS)
+    expect_same_bytes("${with}.svg" "${caseDir}/opened.svg"
+                      "--open of a saved Borough shows its Surroundings again."
+    )
+
+    # A village has none, so --no-surroundings changes nothing.
+    run_tool(generate ${village} --svg "${caseDir}/village.svg")
+    expect_phases("Pre-industrial +village +village +60 +[0-9]+")
+    run_tool(generate ${village} --svg "${caseDir}/village-without.svg" --no-surroundings)
+    expect_phases("Pre-industrial +village +village +60 +[0-9]+")
+    expect_same_bytes("${caseDir}/village.svg" "${caseDir}/village-without.svg"
+                      "--no-surroundings does nothing for a village."
+    )
+
+    # Without an export, --no-surroundings is a mistake that names what it is for.
+    file(REMOVE_RECURSE "${caseDir}")
+    file(MAKE_DIRECTORY "${caseDir}")
+    run_tool(generate ${village} --no-surroundings)
+    expect_mistake(
+        "--no-surroundings is for the Plan, the Map and the GLB file, but --svg, --png, --map or --glb is missing."
+        "--no-surroundings needs an export."
+    )
+    expect_no_files("--no-surroundings without an export")
 else()
     message(FATAL_ERROR "Unknown CASE '${CASE}'")
 endif()

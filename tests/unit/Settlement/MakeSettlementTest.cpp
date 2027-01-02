@@ -813,7 +813,7 @@ TEST(Step, ToStringNamesTheStep) {
     EXPECT_EQ(CityGrammar::ToString(Step::Blocks), "Blocks");
     EXPECT_EQ(CityGrammar::ToString(Step::Lots), "Lots");
     EXPECT_EQ(CityGrammar::ToString(Step::Placement), "Placement");
-    EXPECT_EQ(CityGrammar::ToString(static_cast<Step>(9)), "Unknown");
+    EXPECT_EQ(CityGrammar::ToString(static_cast<Step>(10)), "Unknown");
 }
 
 } // namespace

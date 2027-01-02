@@ -310,9 +310,11 @@ target_sources(
         src/Settlement/KeptPhases.cpp
         src/Settlement/KeptPhases.hpp
         src/Settlement/MakeSettlement.cpp
+        src/Settlement/MakeSurroundings.cpp
         src/Settlement/RuleFileTrial.cpp
         src/Settlement/Settlement.cpp
         src/Settlement/SettlementAccess.hpp
+        src/Settlement/SurroundingsAccess.hpp
         src/Settlement/TrialSettings.hpp
         src/Settlement/WhatIsHere.cpp
         src/SettlementFile/CompassSides.hpp
@@ -345,6 +347,7 @@ target_sources(
             include/CityGrammar/SettlementFile.hpp
             include/CityGrammar/SettlementSettings.hpp
             include/CityGrammar/Sliders.hpp
+            include/CityGrammar/Surroundings.hpp
             include/CityGrammar/WhatIsHere.hpp
 )
 # Builds the files that match `pattern` into the library as text, with the script `script`, which
