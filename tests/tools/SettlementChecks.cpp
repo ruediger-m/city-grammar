@@ -71,9 +71,10 @@ std::optional<Options> ReadOptions(const std::vector<std::string_view>& argument
         const std::string_view name = arguments[i];
         const std::string_view value = arguments[i + 1];
         if (name == "--set") {
-            const char* const last = value.data() + value.size();
-            const auto [end, error] = std::from_chars(value.data(), last, options.mSet);
-            if (error != std::errc{} || end != last || options.mSet >= kMostSets) {
+            const auto [end, error] =
+                std::from_chars(value.data(), value.data() + value.size(), options.mSet);
+            if (error != std::errc{} || end != value.data() + value.size() ||
+                options.mSet >= kMostSets) {
                 return std::nullopt;
             }
         } else if (name == "--only") {
