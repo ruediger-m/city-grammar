@@ -1,0 +1,42 @@
+# The known mistakes of the nightly run (.github/workflows/nightly.yml): the Settlements of
+# tests/unit/Settlement/NightlyList.hpp that fail one of the eight checks, each with the number of its
+# ticket, such as
+#   village-seed-1001 #250
+# The run is red for a mistake that isn't named here. It says when one of these passes again, and
+# then its line goes. The list must be empty before v1.
+#
+# All of them have a later Phase of the Gründerzeit, and were found on the pull request that closed
+# #383. These make the mistakes that #365 named: a Footprint on the land of the streets, and streets
+# that meet without a shared point.
+example-4-seed-1031 #411
+example-4-seed-1048 #411
+example-4-seed-1054 #411
+example-4-seed-1059 #411
+example-4-seed-1082 #411
+example-4-seed-1122 #411
+example-4-seed-1134 #411
+example-4-seed-1141 #411
+nightly-random-9 #411
+nightly-random-12 #411
+nightly-random-23 #411
+nightly-random-70 #411
+nightly-random-197 #411
+nightly-random-204 #411
+nightly-random-211 #411
+nightly-random-239 #411
+nightly-random-267 #411
+nightly-random-277 #411
+nightly-random-301 #411
+nightly-random-325 #411
+nightly-random-387 #411
+nightly-random-425 #411
+nightly-random-468 #411
+nightly-random-518 #411
+nightly-random-556 #411
+nightly-random-597 #411
+#
+# These make others: open land or a Block whose ring isn't simple (example-4-seed-1166,
+# nightly-random-595), and a District that isn't connected to the earlier ones (nightly-random-477).
+example-4-seed-1166 #411
+nightly-random-477 #411
+nightly-random-595 #411

@@ -152,11 +152,14 @@ TEST(ContemporaryRuleFile, IsBuiltInWithItsThreeDistrictKindsAndTheirCounts) {
     Words names;
     std::ranges::transform(file->mDistrictKinds, std::back_inserter(names), &DistrictKind::mName);
     EXPECT_EQ(names, (Words{"apartments", "inner_city", "village_edge"}));
-    for (const auto& [name, count] : {std::pair{"apartments", 2.8}, std::pair{"inner_city", 3.6},
-                                      std::pair{"village_edge", 5.0}}) {
+    using Fit = std::tuple<std::string_view, MainBuildingsPer, double>;
+    for (const auto& [name, per, count] :
+         {Fit{"apartments", MainBuildingsPer::HectareOfBlocks, 14.4},
+          Fit{"inner_city", MainBuildingsPer::HectareOfBlocks, 22.6},
+          Fit{"village_edge", MainBuildingsPer::HundredMetresOfStreetFront, 5.0}}) {
         const DistrictKind* kind = FindKind(*file, name);
         ASSERT_NE(kind, nullptr) << name;
-        ExpectMainBuildingsFit(*kind, MainBuildingsPer::HundredMetresOfStreetFront, count);
+        ExpectMainBuildingsFit(*kind, per, count);
         EXPECT_EQ(kind->mBasedOn, "") << name;
     }
 }

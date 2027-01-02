@@ -15,7 +15,7 @@ A Settlement that is a piece of a larger city, generated without the rest of tha
 _Avoid_: Quarter, neighbourhood
 
 **Surroundings**:
-The pale streets, **Blocks** and plain buildings drawn beyond the edge of a **Borough**, to show that the city goes on. They are not part of the **Layout**, and their buildings never count as **Main Buildings**.
+The pale streets, **Blocks** and plain buildings drawn beyond the edge of a **Borough**, to show that the city goes on. They are not part of the **Layout**, and their buildings never count as **Main Buildings** of the Borough.
 _Avoid_: Context, background
 
 **District**:
@@ -71,7 +71,7 @@ Where a street crosses the river or the railway: the land of the street on the w
 _Avoid_: Crossing (that is a **Form of the Centre**), level crossing, underpass
 
 **Station**:
-Where the railway stops for the **Settlement**: a building beside the railway's land on the **Centre**'s side, the square in front of it, and the **Main Street** that leads to it along the front of the square. It stands where the railway comes nearest the Centre, away from a **Passage** and from the river. In the **Layout** its square is a **Block** with the **Amenity** station, taken whole by one **Lot**, and its building is the one **Main Building** on that Lot, with no rule that placed it. A row of trees stands along the front of the square, and a large square has two greens. The **Plan** draws two platforms beside the tracks, which the Layout doesn't keep.
+Where the railway stops for the **Settlement**: a building beside the railway's land on the **Centre**'s side, the square in front of it, and the **Main Street** that leads to it along the front of the square. It stands where the railway comes nearest the Centre, away from a **Passage** and from the river. In the **Layout** its square is a **Block** with the **Amenity** station, taken whole by one **Lot**, and its building is the one **Main Building** on that Lot, with no rule that placed it. A row of trees stands along the front of the square, and a large square has two greens. The **Plan** and the 3D view show two platforms beside the tracks, which the Layout doesn't keep; in 3D the top of an embankment is wider along them.
 _Avoid_: Depot, halt, terminus
 
 **Lot**:
@@ -79,11 +79,11 @@ A piece of a **Block** that is built on as one property. A Block can also stay w
 _Avoid_: Plot, parcel, site
 
 **Corner Lot**:
-A **Lot** at a corner of a **Block**, where its street front turns by more than 45° towards the Block within 9 m. It takes a stretch of the front on both sides of the corner, so that a house fits there rather than slivers. A cut-off or rounded corner is one corner; an inward turn is none. The fact `lot.corner` of Placement is wider: it holds for every Lot whose own street front turns by more than 45°, also inwards and over more than 9 m.
+A **Lot** at a corner of a **Block**, where its street front turns by more than 45° towards the Block within 9 m. It takes a stretch of the front on both sides of the corner, so that a house fits there rather than slivers. A cut-off or rounded corner is one corner; an inward turn is none. The fact `lot.corner` of Placement is wider: it holds for every Lot whose own street front turns by more than 45°, also inwards and over more than 9 m, but for a Lot cut by a **Draw**.
 _Avoid_: End lot, corner plot
 
 **Corner land**:
-What a corner of a **Block** of a later **Phase** loses to the street, and belongs to the land of the streets from then on, so that the houses beside it face it. Where a Block is sharply pointed, it ends in a small square with two trees; its other corners that turn by more than 45° are cut off straight, so that the **Lots** still see one corner there. The small square is no **Amenity** and no **Open land**, but the **Plan** shows it in the colour of a square.
+What a corner of a **Block** of a later **Phase** loses to the street, and belongs to the land of the streets from then on, so that the houses beside it face it. A Block that stays whole as one **Lot**, as in `apartments` and `inner_city`, keeps its corners: its buildings stand round it in one ring. Where a Block is sharply pointed, it ends in a small square with two trees; its other corners that turn by more than 45° are cut off straight, so that the **Lots** still see one corner there. The small square is no **Amenity** and no **Open land**, but the **Plan** shows it in the colour of a square.
 _Avoid_: Square (on its own), plaza, chamfer, bevel
 
 **Short side**:
@@ -95,7 +95,7 @@ Two neighbouring **Lots** that are mirror images of each other. A **Choice** per
 _Avoid_: Twin, double lot, semi
 
 **Draw**:
-One step of dividing a side of a **Block** at the village edge into **Lots**: by chance, it gives a single house one Lot, a pair of semi-detached houses two Lots that are a **Pair**, or, first on two sides of the **District**, a small apartment building one wide Lot. Draws go on until they nearly fill the side, and are then scaled to fill it. Each Lot keeps what its Draw gave it, which Placement asks as `lot.cut_for`, and faces the street of its side, also where it reaches round a corner to a side street.
+One step of dividing a side of a **Block** at the village edge into **Lots**: by chance, it gives a single house one Lot, a pair of semi-detached houses two Lots that are a **Pair**, or, first on two sides of the **District**, a small apartment building one wide Lot. Draws go on until they nearly fill the side, and are then scaled to fill it. Each Lot keeps what its Draw gave it, which Placement asks as `lot.cut_for`, and faces the street of its side, also where it reaches round a corner to a side street: it has no `lot.corner`.
 _Avoid_: Roll (for the whole draw), pick
 
 **Main Building**:

@@ -86,3 +86,19 @@ TEST(SeparateAreas, KeepsAHoleWithACornerThatRoundingLeftJustOutsideItsOuterRing
         }
     }
 }
+
+TEST(SeparateAreas, KeepsAHoleWhoseCornersAllTouchItsOuterRing) {
+    // A square of tenements round a triangle of rows whose three corners lie on the square's edges,
+    // so that no corner of the hole lies inside the square. The hole went missing before, and the
+    // District of tenements covered the District of rows (#365, LaterPhaseSeeds, a grown town,
+    // seed 7, a Borough, 500).
+    const Rings square = AreaM({{{0, 0}, {100, 0}, {100, 100}, {0, 100}}});
+    const Rings triangle = AreaM({{{50, 0}, {100, 50}, {0, 50}}});
+    Ring hole = triangle.front();
+    std::ranges::reverse(hole);
+    const std::vector<Rings> areas = SeparateAreas({square.front(), hole});
+    ASSERT_EQ(areas.size(), 1U);
+    ASSERT_EQ(areas.front().size(), 2U);
+    EXPECT_EQ(areas.front().front(), square.front());
+    EXPECT_TRUE(std::ranges::is_permutation(areas.front().back(), hole));
+}

@@ -5,16 +5,6 @@
 # The test over the list skips the eight checks of a Settlement named here, and fails when one of
 # them passes again, so that its line goes. The list must be empty before v1.
 #
-# Those of #365 were found by the list of #276, with the Rule Files as they were: mistakes of Growth
-# and Placement in Phases of the Gründerzeit, a Footprint on the land of the streets, a Lot that
-# doesn't reach a street, and streets that meet without a shared point.
-random-14 #365
-random-29 #365
-random-32 #365
-#
-# Those of #383 were found when the court found room in more Settlements: the estimates of their
-# Phases picked other tries, and the mistakes of #365 came up in their later Phases, away from the
-# court. random-26 and random-49 passed again then.
-random-41 #365
-random-42 #365
-random-43 #365
+# It came when the court found room in more Settlements (#383): the estimates of their Phases picked
+# other tries. A Footprint is on the land of the streets, more than 1 km from the court.
+random-26 #411

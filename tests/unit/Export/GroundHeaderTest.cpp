@@ -13,6 +13,7 @@ TEST(GroundHeader, CompilesByItselfAndStartsWithEveryGroupChanged) {
     EXPECT_TRUE(empty.mWalls.mChanged);
     EXPECT_TRUE(empty.mRiver.mChanged);
     EXPECT_TRUE(empty.mRailway.mChanged);
+    EXPECT_TRUE(empty.mSurroundings.mChanged);
     EXPECT_TRUE(empty.mTrees.mChanged);
     EXPECT_TRUE(empty.mGround.mParts.empty());
 }

@@ -1,7 +1,5 @@
 #include "Growth/BesideOlderRoads.hpp"
 
-#include "Geometry/Bounds.hpp"
-#include "Geometry/Clipper.hpp"
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
 #include "Geometry/Predicates.hpp"
@@ -9,7 +7,6 @@
 #include "Growth/Directions.hpp"
 #include "Growth/StreetNet.hpp"
 #include "Layout/Layout.hpp"
-#include "Layout/LayoutCheck.hpp"
 #include "Layout/StreetLand.hpp"
 
 #include <algorithm>
@@ -205,32 +202,6 @@ std::vector<bool> OlderRoads::StaysOf(const NewLand& land, const std::vector<boo
     return stays;
 }
 
-std::optional<bool> OlderRoads::CoversABuilding(const Street& street) const {
-    const std::optional<Rings> land = StreetLand(std::span(&street, 1));
-    if (!land.has_value()) {
-        return std::nullopt;
-    }
-    if (land->empty()) {
-        return false;
-    }
-    const Bounds bounds = BoundsOf(land->front());
-    for (const Footprint& building : mBuildings) {
-        if (!Touch(bounds, BoundsOf(building.mOutline))) {
-            continue;
-        }
-        const std::optional<Rings> common =
-            Boolean(BooleanOperation::Intersection, std::span(&building.mOutline, 1), *land);
-        if (!common.has_value()) {
-            return std::nullopt;
-        }
-        if (SquareMetresToTwiceArea(kMaxBuildingOnLandSquareM) <
-            TwiceSignedArea(std::span<const Ring>(*common))) {
-            return true;
-        }
-    }
-    return false;
-}
-
 std::optional<LandBeside> OlderRoads::Beside(const NewLand& land, std::int64_t halfWidthGu) const {
     std::vector<std::int64_t> halfWidthsGu(mStretches.size(), halfWidthGu);
     // Every round makes the streets beside at least one more road as narrow as it.
@@ -243,8 +214,8 @@ std::optional<LandBeside> OlderRoads::Beside(const NewLand& land, std::int64_t h
             if (roadHalfGu >= halfWidthsGu[stretch]) {
                 continue;
             }
-            const std::optional<bool> covers =
-                CoversABuilding(stretched.mBeside.mStreets[i].mStreet);
+            const std::optional<bool> covers = StreetsCoverABuilding(
+                std::span(&stretched.mBeside.mStreets[i].mStreet, 1), mBuildings);
             if (!covers.has_value()) {
                 return std::nullopt;
             }

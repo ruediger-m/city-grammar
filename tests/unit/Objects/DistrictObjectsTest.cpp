@@ -197,6 +197,41 @@ TEST(DistrictObjects, LogsHowManyRoofsWereSimplerOnlyWhenSomeWere) {
     }
 }
 
+// After an edit, MakeBuildings takes over the buildings of the Districts that didn't change, so the
+// line about simpler roofs counts only those of the Districts it is asked to make (#385).
+TEST(DistrictObjects, MakesAndCountsOnlyTheBuildingsOfTheDistrictsItIsAskedFor) {
+    const std::optional<RuleFile> file = FileOf("grown_town");
+    ASSERT_TRUE(file.has_value());
+    const std::optional<Layout> layout = WholeDistricts::Built("grown_town", 1, *file, nullptr);
+    ASSERT_TRUE(layout.has_value());
+    const Result<std::vector<BuildingObject>> all =
+        Objects(*layout, std::span(&*file, 1), LevelOfDetail::WallsAndRoofs);
+    ASSERT_TRUE(all.has_value());
+    ASSERT_FALSE(all->empty());
+    for (const bool make : {true, false}) {
+        SCOPED_TRACE(make);
+        const std::vector<bool> districts(layout->mDistricts.size(), make);
+        RecordingLogSink sink;
+        const Result<std::vector<BuildingObject>> made =
+            Objects(*layout, std::span(&*file, 1), LevelOfDetail::WallsAndRoofs, nullptr, &sink,
+                    WholeDistricts::kSeed, &districts);
+        ASSERT_TRUE(made.has_value());
+        if (make) {
+            // All of them, as without flags: 2 simpler roofs, as in
+            // LogsHowManyRoofsWereSimplerOnlyWhenSomeWere.
+            ASSERT_EQ(made->size(), all->size());
+            for (std::size_t i = 0; i < all->size(); ++i) {
+                EXPECT_EQ((*made)[i].mFootprints, (*all)[i].mFootprints);
+            }
+            ASSERT_EQ(sink.Records().size(), 1U);
+            EXPECT_EQ(sink.Records()[0].mMessage.substr(0, 2), "2 ");
+        } else {
+            EXPECT_TRUE(made->empty());
+            EXPECT_TRUE(sink.Records().empty());
+        }
+    }
+}
+
 TEST(DistrictObjects, NamesADistrictWhoseEraOrDistrictKindNoFileHas) {
     const std::optional<RuleFile> file = FileOf("tenements");
     ASSERT_TRUE(file.has_value());

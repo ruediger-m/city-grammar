@@ -23,7 +23,8 @@ inline constexpr double kLeastDistrictPartSquareM = 1.0;
 ///   kLeastDistrictPartSquareM go.
 /// - Each hole goes to the outer ring that holds the most of its points inside, the first of those:
 ///   where a hole touches its outer ring, rounding can leave a corner of it just outside. A hole
-///   with no point inside any outer ring goes.
+///   with no point inside any outer ring goes to the first that holds all its points on its edges,
+///   as one whose corners all touch its outer ring. Any other hole goes.
 [[nodiscard]] std::vector<Rings> SeparateAreas(const Rings& area);
 
 } // namespace CityGrammar::Detail

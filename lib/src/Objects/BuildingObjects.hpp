@@ -19,9 +19,9 @@
 
 // The buildings of a finished Layout in 3D: one object for each Main Building, with its side
 // wings, rear buildings, sheds, garages and Bays, each made whole by the rules of `buildings` of
-// its District Kind, or as a church. It is a part of the 3D buildings (#95), pulled forward so
-// that whole Districts can be looked at early. A host gets them from MakeGlb, or from MakeBuildings
-// joined into parts.
+// its District Kind, as a church, or as the station. It is a part of the 3D buildings (#95),
+// pulled forward so that whole Districts can be looked at early. A host gets them from MakeGlb, or
+// from MakeBuildings joined into parts.
 
 namespace CityGrammar::Detail {
 
@@ -42,6 +42,9 @@ struct BuildingObjectsSettings {
     Region mRegion = Region::North;
     /// How much each building shows.
     LevelOfDetail mDetail = LevelOfDetail::Full;
+    /// Whether it makes the buildings of each District of the Layout, in their order, so that
+    /// MakeBuildings can take over the others (Objects/MadeFrom.hpp); those of all when null.
+    const std::vector<bool>* mDistricts = nullptr;
 };
 
 /// One Main Building in 3D, with the buildings that belong to it.
@@ -55,7 +58,8 @@ struct BuildingObject {
     /// The way its front faces, on the ground, east and north, of any length but zero: at right
     /// angles to the Main Building's longest wall at a street, out of it, else to its longest wall
     /// that isn't shared, else to its longest wall, the first of them in its ring if two are as
-    /// long. The front of a church is the side of its tower that faces away from the nave.
+    /// long. The front of a church is the side of its tower that faces away from the nave, and that
+    /// of the station the edge Station::mFront of its outline.
     GridVector mFacing = {};
     /// Everything in it, measured from the zero point and turned so that its front looks along +z:
     /// x to the right, y up and z out of the front. One part for each colour, in the order of
@@ -81,6 +85,31 @@ struct BuildingObject {
 /// whose Lot, Block, District and Phase exist.
 [[nodiscard]] FactValues FactsOfBuilding(const Layout& layout, std::uint32_t footprint,
                                          Region region, std::span<const Ring> reach);
+
+/// The facts of Section::Lots that Placement had on Lot `lot` of `layout`, measured from its front
+/// (FrontOfLot), or from its centroid when it has no area, with `region` the fact `region` and
+/// `reach` StreetReach of the Layout. The Choices of the buildings on it are rolled with them.
+/// Precondition: `lot` indexes a Lot of `layout` whose Block, District and Phase exist.
+[[nodiscard]] FactValues FactsOfLot(const Layout& layout, std::uint32_t lot, Region region,
+                                    std::span<const Ring> reach);
+
+/// The rules that the buildings of a District are made by.
+struct RulesOfDistrict {
+    /// The Rule File of its Era, or null when no file has it.
+    const RuleFile* mFile = nullptr;
+    /// Its District Kind in `mFile`, or null when there is no file or the file lacks it.
+    const DistrictKind* mKind = nullptr;
+};
+
+/// The rules of `files` that MakeBuildingObjects makes the buildings of `district` by, found by its
+/// Era and the name of its District Kind. They point into `files`. MadeFromHashes hashes the same
+/// ones, so that a District is never taken over after an edit to the rules it is made by.
+[[nodiscard]] RulesOfDistrict RulesFor(std::span<const RuleFile> files,
+                                       const District& district) noexcept;
+
+/// The Footprints of each object that MakeBuildingObjects makes of `layout`, in its order: those of
+/// each Main Building, or of a Footprint that belongs to none, as BuildingObject::mFootprints says.
+[[nodiscard]] std::vector<std::vector<std::uint32_t>> ObjectFootprints(const Layout& layout);
 
 /// The buildings of `layout` in 3D: one BuildingObject for each Main Building, in the order of the
 /// Main Buildings in Layout::mFootprints. A Footprint that isn't a Main Building and belongs to
@@ -118,8 +147,17 @@ struct BuildingObject {
 /// 4 points, or that has one arm or more than two, is made as other buildings are. Any other
 /// building that belongs to the nave is made whole as any other.
 ///
+/// The station's building, the Main Building of the Lot of Layout::mStation, is made with
+/// MakeStation in `settings.mDetail`, not by any rules: its outline is its Footprint's, its front
+/// Station::mFront and its front faces out of that edge. It needs no Rule File, and doesn't count
+/// as a building with a simpler roof. A Footprint that belonged to it would be left out, but a
+/// station's Lot has none.
+///
 /// The meshes of an object's Footprints join, each part of a colour in the order of its
 /// Footprints, and turn about the zero point as BuildingObject says.
+///
+/// With settings.mDistricts, which has one flag for each District, it makes only the objects of the
+/// Districts whose flag is set, and finds mistakes only in them.
 ///
 /// One task for each object, through RunTasks on `executor`, so the number of threads changes
 /// nothing. Once all are made, it logs one line that says how many buildings got a simpler roof,

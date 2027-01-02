@@ -20,6 +20,7 @@ namespace CityGrammar {
 class Executor;
 class LogSink;
 class Settlement;
+class Surroundings;
 
 namespace Detail {
 struct SettlementAccess;
@@ -113,25 +114,40 @@ private:
 /// Returns ErrorCode::Stopped when it was stopped.
 ///
 /// After an edit, the host may pass the Settlement it made before as `last`. The host doesn't say
-/// what it edited: MakeSettlement compares, and takes over from `last` every Phase, from the first,
-/// that nothing it was made from has changed for, and makes only the rest. Phase p is taken over
-/// when every Phase before it is, and these are the same as when `last` was made: the seed, whether
-/// it is a Borough, the Region, the river and the railway; the Phase as the settings resolve it,
-/// its Era by name, its District Kind, its Rank and the Main Buildings it and those before it ask
-/// for; and the text of its Era's Rule File, byte for byte. Where that Rule File stands in
-/// `ruleFiles` doesn't matter. So a Phase added at the end, or the last one taken away, keeps every
-/// other Phase; a change to a Phase keeps those before it; a change to a Rule File keeps the Phases
-/// before the first of its Era, and one to a Rule File that no Phase builds by keeps them all; and
-/// a change to the seed, the Borough, the Region, the river or the railway keeps none. The result
-/// is always the same as without `last`: the same Phases, the same answers and the same exports. It
-/// keeps the new settings and Rule Files, so a later question about a rule finds its line in the
-/// texts as they are now. It reads every Rule File, checks that those the Phases use are complete
-/// and resolves every Phase first, so its mistakes come as without `last`, even when every Phase
-/// would be kept. `progress` hears only the steps of the Phases it makes, and the log has no record
-/// of a Phase that was taken over, but an info record that says how many were. The warnings about
-/// Amenities without room come for every Phase. It never changes `last`, not even when it is
-/// stopped or returns a mistake, and the new Settlement doesn't depend on it: the host may throw
-/// `last` away afterwards. Without `last`, it makes every Phase.
+/// what it edited: MakeSettlement compares, takes over from `last` every Phase, from the first,
+/// that nothing it was made from has changed for, and of the next Phases the streets and Blocks
+/// that nothing they were made from has changed for, and makes only the rest. Each Phase has two
+/// halves: Growth, Streets and Blocks, then Lots and Placement. Phase p is taken over whole when
+/// every Phase before it is, and these are the same as when `last` was made: the seed, whether it
+/// is a Borough, the Region, the river and the railway; the Phase as the settings resolve it, its
+/// Era by name, its District Kind, its Rank and the Main Buildings it and those before it ask for;
+/// and what either half of it or of a Phase before it reads of the Rule Files. Its first half is
+/// taken over, and its Lots and Placement made again, when the first half of every Phase before it
+/// is taken over, these settings and the Phase are the same, and so is what its first half reads:
+/// of the Rule Files of it and of the Phases before it, `streets`, how many Main Buildings fit,
+/// whether the short sides of Blocks get Lots, all of `lots` where it cuts them by draws, as at the
+/// village edge, whether Blocks stay whole as one Lot, the Amenities, `belongs`, and the choices
+/// and values of Sliders that these name; and of the Phases before it, their Lots, the outlines of
+/// their buildings, and which Blocks have open land or walls. Else the whole Phase is made again,
+/// and so is every later one. Nothing counts that no step reads: comments, labels, the limits and
+/// step of a Slider, where anything stands in a Rule File or where the Rule File stands in
+/// `ruleFiles`, a Slider that nothing names, and what only the 3D buildings read, the colours, the
+/// sizes and the rules of `[kind.buildings]` and `tower_top`. So a Phase added at the end, or the
+/// last one taken away, keeps every other Phase; a change to a Phase keeps those before it; a
+/// change to Placement or the Lots of an Era keeps the Phases before the first of it and the
+/// streets and Blocks of that one, and of later ones while what they read stays the same; a change
+/// to what Growth, Streets or Blocks read keeps only the Phases before; and a change to the seed,
+/// the Borough, the Region, the river or the railway keeps none. The result is always the same as
+/// without `last`: the same Phases, the same answers and the same exports. It keeps the new
+/// settings, Rule Files and texts, also for a Phase taken over, so a later question about a rule
+/// finds its line in the texts as they are now. It reads every Rule File, checks that those the
+/// Phases use are complete and resolves every Phase first, so its mistakes come as without `last`,
+/// even when every Phase would be kept. `progress` hears only the steps that it makes, and the log
+/// has no record of a Phase that was taken over whole, but one info record at the end that says
+/// how many were, of how many more the streets and Blocks, and how long comparing took. The
+/// warnings about Amenities without room come for every Phase. It never changes `last`, not even
+/// when it is stopped or returns a mistake, and the new Settlement doesn't depend on it: the host
+/// may throw `last` away afterwards. Without `last`, it makes every Phase.
 ///
 /// Preconditions: it isn't called from inside a task of `executor`, the texts of `ruleFiles` stay
 /// valid until it returns, and `last`, when there is one, was not moved from and stays valid until
@@ -154,10 +170,18 @@ MakeSettlement(const SettlementSettings& settings, std::span<const std::string_v
 /// the share 0, it is an empty Plan. Without `stop`, or with a flag that is never set, the Plan is
 /// the same as without it.
 ///
-/// Preconditions: `settlement` was not moved from, and the style is one of the values of
-/// PlanStyle.
+/// With `surroundings` that have any, those that MakeSurroundings made of this Settlement, the
+/// styles PlanStyle::Coloured and PlanStyle::ByEra draw them too, in the layer `surroundings` at
+/// the bottom, and the area that the Plan shows reaches as far as what is drawn of them.
+/// PlanStyle::BlackPlan leaves them out. Without them, with a null pointer or with Surroundings
+/// that have none, the Plan is the same as before they existed.
+///
+/// Preconditions: `settlement` was not moved from, the style is one of the values of PlanStyle,
+/// and `surroundings`, when there are any, were made of this Settlement or one equal to it:
+/// passing those of another Settlement is a mistake of the host.
 [[nodiscard]] Plan MakePlan(const Settlement& settlement, const PlanOptions& options = {},
                             LogSink* logSink = nullptr, ProgressRef progress = {},
-                            const std::atomic<bool>* stop = nullptr) noexcept;
+                            const std::atomic<bool>* stop = nullptr,
+                            const Surroundings* surroundings = nullptr) noexcept;
 
 } // namespace CityGrammar

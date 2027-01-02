@@ -33,6 +33,8 @@ enum class Step : std::uint8_t {
     /// Exporting: the Plan drawn, as shapes by MakePlan and MakeMap, or as pixels by
     /// RasterisePlan.
     Plan,
+    /// The Surroundings of a Borough, by MakeSurroundings, a step after making the Settlement.
+    Surroundings,
 };
 
 /// The step's name, such as "Growth", for progress bars and logs. A value that is not one of the

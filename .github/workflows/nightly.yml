@@ -1,0 +1,175 @@
+name: Nightly
+
+# Every night on main: checks 2,000 Settlements, and measures how long City Grammar takes. Pull
+# requests check only the list of 200, and no time makes one of them red.
+#
+# HOW TO READ A RED NIGHT
+#   The page of the run has a summary for each job.
+#
+#   settlements   A Settlement fails one of the eight checks, and isn't a known mistake. The summary
+#                 names each one, with the command that makes it again. Its Settlement File is in the
+#                 artefact nightly-settlements, for `city-grammar generate --open`. Find its ticket,
+#                 or open one, and add a line to tests/settlements/nightly-known-mistakes.txt: then
+#                 the next night is red only for others. A known mistake that passes again doesn't
+#                 make the run red. The summary says so, and its line goes.
+#   speed         Example 6 took longer than 12 s with its 3D buildings and the ground, or a
+#                 measurement failed. GitHub's machines differ, so look at the night after before
+#                 you look for a cause. The artefact nightly-times has the times of each night as
+#                 JSON, and bench/README.md says how to compare two of them. The limit of 4 s for
+#                 the Layout alone is that of the owner's PC: here it only gives a warning.
+#
+# GitHub starts a schedule only for the workflow on main, often some minutes late, and stops it
+# after 60 days without a change in the repo. The button "Run workflow" on its page starts it at any
+# time.
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+env:
+  PRESET: linux
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_COMPILERCHECK: content
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  settlements:
+    name: settlements
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      TARGET: city-grammar-settlement-checks
+    # The steps with an & have a name, by which the other job repeats them.
+    steps:
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - &find-vcpkg
+        name: Use the vcpkg on the machine
+        id: machine
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      # Both caches are those of the job linux in build.yml, whose runs on main fill them. They are
+      # only read here.
+      - &restore-packages
+        uses: actions/cache/restore@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-linux-${{ steps.machine.outputs.image }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/*', 'cmake/ports/**') }}
+          restore-keys: vcpkg-linux-
+
+      - &install-ccache
+        name: Install the compiler cache
+        run: tools/install-ccache.sh
+
+      - &restore-compiled
+        uses: actions/cache/restore@v6
+        with:
+          path: .ccache
+          key: ccache-linux-commit-${{ github.sha }}
+          restore-keys: ccache-linux-commit-
+
+      - &build
+        name: Configure and build
+        run: |
+          cmake --preset "$PRESET"
+          cmake --build --preset "$PRESET" --target "$TARGET"
+          mkdir "$RUNNER_TEMP/results"
+
+      - name: Check 2,000 Settlements
+        run: >-
+          "out/build/$PRESET/tests/$TARGET"
+          --save "$RUNNER_TEMP/results"
+          --summary "$RUNNER_TEMP/summary.md"
+
+      # Without a summary, the program ended before the last Settlement.
+      - name: Write the summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/summary.md" ]; then
+            cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The Settlements weren't all checked. The log says why." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the Settlement Files of the new mistakes
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-settlements
+          path: ${{ runner.temp }}/results/*.citygrammar
+          if-no-files-found: ignore
+
+  # On a machine of its own, so that nothing else runs beside it.
+  speed:
+    name: speed
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      TARGET: city-grammar-bench
+    steps:
+      - *checkout
+      - *find-vcpkg
+      - *restore-packages
+      - *install-ccache
+      - *restore-compiled
+      - *build
+
+      # Examples 1, 3 and 6, of 20, 1,030 and 5,000 Main Buildings.
+      - name: Measure three sizes
+        run: |
+          "out/build/$PRESET/bench/$TARGET" --large \
+            --benchmark_filter='^(settlement|buildings|ground)/(green_village_20|town_1030|large_town_5000)/all_threads$' \
+            --benchmark_out="$RUNNER_TEMP/results/times-$(date -u +%F)-${GITHUB_SHA::7}.json" \
+            --benchmark_out_format=json | tee "$RUNNER_TEMP/times.txt"
+          {
+            echo "## Times on $(nproc) threads of $(lscpu | sed -n 's/^Model name: *//p')"
+            echo '```'
+            cat "$RUNNER_TEMP/times.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the times
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-times
+          path: ${{ runner.temp }}/results/*.json
+          if-no-files-found: error
+
+      # Above a limit, the program returns 1. Ten of twelve of GitHub's machines took longer
+      # than the 4 s for the Layout, up to 5.9 s, so that limit alone doesn't make the run fail. All
+      # of them kept the 12 s with the 3D buildings and the ground, at 7.8 s at most.
+      - name: Check the limits of example 6
+        run: |
+          status=0
+          "out/build/$PRESET/bench/$TARGET" --limits > "$RUNNER_TEMP/limits.txt" || status=$?
+          {
+            echo "## The limits of example 6"
+            echo '```'
+            cat "$RUNNER_TEMP/limits.txt"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if grep -q '^Layout .*ABOVE$' "$RUNNER_TEMP/limits.txt" &&
+            grep -q '^Layout, 3D .*within$' "$RUNNER_TEMP/limits.txt"; then
+            echo "::warning title=Speed::The Layout of example 6 took longer than the 4 s of the owner's PC."
+            status=0
+          fi
+          exit "$status"

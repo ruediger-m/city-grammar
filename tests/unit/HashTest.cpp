@@ -1,16 +1,21 @@
 #include "Basics/Hash.hpp"
 
+#include "Basics/WordHash.hpp"
+
 #include <gtest/gtest.h>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <string>
+#include <variant>
 
 using CityGrammar::Detail::Hash;
 using CityGrammar::Detail::MixBits;
 using CityGrammar::Detail::StreamId;
 using CityGrammar::Detail::ToUnitDouble;
+using CityGrammar::Detail::WordHash;
 
 namespace {
 
@@ -111,4 +116,53 @@ TEST(Hash, HashTextIsFnv1a) {
     // The bytes of UTF-8, each taken as unsigned.
     EXPECT_EQ(HashText("\xC3\xBC"), 0x0AC20A07B71807EAULL);
     EXPECT_NE(HashText("rear_building"), HashText("rear_buildinG"));
+}
+
+TEST(WordHash, TellsTextsApartThatRunIntoEachOther) {
+    WordHash one;
+    one.AddText("ab");
+    one.AddText("c");
+    WordHash other;
+    other.AddText("a");
+    other.AddText("bc");
+    EXPECT_NE(one.Value(), other.Value());
+    WordHash again;
+    again.AddText("ab");
+    again.AddText("c");
+    EXPECT_EQ(one.Value(), again.Value());
+}
+
+TEST(WordHash, MixesInAFlagAsTheWordOneOrZero) {
+    WordHash yes;
+    yes.AddFlag(true);
+    WordHash one;
+    one.Add(std::uint64_t{1});
+    EXPECT_EQ(yes.Value(), one.Value());
+    WordHash no;
+    no.AddFlag(false);
+    WordHash zero;
+    zero.Add(std::uint64_t{0});
+    EXPECT_EQ(no.Value(), zero.Value());
+}
+
+// A variant goes in with which of its types it holds, so that the same bits in another type give
+// another hash.
+TEST(WordHash, MixesInWhichTypeAVariantHoldsAndWhatItHolds) {
+    using Value = std::variant<double, bool, std::string>;
+    const auto hashOf = [](const Value& value) {
+        WordHash hash;
+        hash.AddHeld(value);
+        return hash.Value();
+    };
+    WordHash number;
+    number.Add(std::uint64_t{0});
+    number.Add(2.5);
+    EXPECT_EQ(hashOf(Value(2.5)), number.Value());
+    WordHash word;
+    word.Add(std::uint64_t{2});
+    word.AddText("red");
+    EXPECT_EQ(hashOf(Value(std::string("red"))), word.Value());
+    EXPECT_NE(hashOf(Value(true)), hashOf(Value(1.0)));
+    EXPECT_NE(hashOf(Value(false)), hashOf(Value(0.0)));
+    EXPECT_NE(hashOf(Value(2.5)), hashOf(Value(3.5)));
 }

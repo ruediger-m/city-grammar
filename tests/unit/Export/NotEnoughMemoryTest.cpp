@@ -18,6 +18,8 @@
 #include <CityGrammar/Progress.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/Settlement.hpp>
+#include <CityGrammar/SettlementSettings.hpp>
+#include <CityGrammar/Surroundings.hpp>
 
 #include <gtest/gtest.h>
 
@@ -34,8 +36,8 @@
 #include <vector>
 
 // What a host gets when memory runs out while the 3D buildings or the ground are made, or a file is
-// encoded: the error ErrorCode::NotEnoughMemory, and never the end of its program, nor a ground
-// with land left out (#325, #358, #362, #377).
+// encoded, or the Surroundings are kept: the error ErrorCode::NotEnoughMemory, and never the end of
+// its program, nor a ground with land left out (#325, #358, #362, #377, #400).
 
 using CityGrammar::BuildingsOfSettlement;
 using CityGrammar::BuildingTriangles;
@@ -111,30 +113,38 @@ std::vector<std::size_t> Failing(std::size_t count, std::size_t spread, std::siz
 TEST(NotEnoughMemory, MakeBuildingsReturnsAnErrorWhereverMemoryRunsOut) {
     for (const std::shared_ptr<const Settlement>& settlement : SmallSettlements()) {
         ASSERT_NE(settlement, nullptr);
-        FailingExecutor counting(kNone);
-        const Result<BuildingsOfSettlement> last =
-            MakeBuildings(*settlement, GlbDetail::Full, &counting, nullptr);
-        const std::size_t count = StopFailing();
-        ASSERT_TRUE(last.has_value());
-        ASSERT_GT(count, 1000U);
+        // A last result in another level of detail, after which every building is made, and one
+        // in the same, after which every District is taken over (#385).
+        for (const GlbDetail lastDetail : {GlbDetail::Simpler, GlbDetail::Full}) {
+            SCOPED_TRACE(static_cast<int>(lastDetail));
+            const Result<BuildingsOfSettlement> last =
+                MakeBuildings(*settlement, lastDetail, nullptr, nullptr);
+            ASSERT_TRUE(last.has_value());
+            FailingExecutor counting(kNone);
+            const Result<BuildingsOfSettlement> first =
+                MakeBuildings(*settlement, GlbDetail::Full, &counting, nullptr, &last.value());
+            const std::size_t count = StopFailing();
+            ASSERT_TRUE(first.has_value());
+            ASSERT_GT(count, lastDetail == GlbDetail::Full ? 100U : 1000U);
 
-        for (const std::size_t number : Failing(count, 20, 30)) {
-            SCOPED_TRACE(number);
-            FailingExecutor failing(number);
-            const Result<BuildingsOfSettlement> made =
-                MakeBuildings(*settlement, GlbDetail::Full, &failing, nullptr, &last.value());
-            // Nothing else takes memory meanwhile, so the block was asked for.
-            ASSERT_GT(StopFailing(), number);
-            ASSERT_FALSE(made.has_value());
-            EXPECT_EQ(made.error().mCode, ErrorCode::NotEnoughMemory);
-            EXPECT_TRUE(made.error().mMessage.starts_with("There was not enough memory"));
+            for (const std::size_t number : Failing(count, 20, 30)) {
+                SCOPED_TRACE(number);
+                FailingExecutor failing(number);
+                const Result<BuildingsOfSettlement> made =
+                    MakeBuildings(*settlement, GlbDetail::Full, &failing, nullptr, &last.value());
+                // Nothing else takes memory meanwhile, so the block was asked for.
+                ASSERT_GT(StopFailing(), number);
+                ASSERT_FALSE(made.has_value());
+                EXPECT_EQ(made.error().mCode, ErrorCode::NotEnoughMemory);
+                EXPECT_TRUE(made.error().mMessage.starts_with("There was not enough memory"));
+            }
+
+            // With enough memory again, it makes them as before.
+            const Result<BuildingsOfSettlement> again =
+                MakeBuildings(*settlement, GlbDetail::Full, nullptr, nullptr, &first.value());
+            ASSERT_TRUE(again.has_value());
+            EXPECT_TRUE(std::ranges::none_of(again->mDistricts, &DistrictBuildings::mChanged));
         }
-
-        // With enough memory again, it makes them as before.
-        const Result<BuildingsOfSettlement> again =
-            MakeBuildings(*settlement, GlbDetail::Full, nullptr, nullptr, &last.value());
-        ASSERT_TRUE(again.has_value());
-        EXPECT_TRUE(std::ranges::none_of(again->mDistricts, &DistrictBuildings::mChanged));
     }
 }
 
@@ -595,6 +605,33 @@ TEST(NotEnoughMemory, EncodeGlbReturnsAnErrorWhereverMemoryRunsOut) {
     const Result<std::vector<std::uint8_t>> again = CityGrammar::Detail::EncodeGlb(scene);
     ASSERT_TRUE(again.has_value());
     EXPECT_EQ(*again, *whole);
+}
+
+// Running out of memory while they grow ends the program, as it does in MakeSettlement, so only
+// the last block, which keeps them for the host, may fail.
+TEST(NotEnoughMemory, MakeSurroundingsReturnsAnErrorWhenItHasNoMemoryToKeepThem) {
+    ThreadPool pool(4);
+    const CityGrammar::SettlementSettings settings{
+        .mSeed = 1, .mBorough = true, .mPhases = {{.mEra = "Gründerzeit", .mMainBuildings = 700}}};
+    const Result<Settlement> borough =
+        CityGrammar::MakeSettlement(settings, HostSettlements::ShippedTexts(), &pool, nullptr);
+    ASSERT_TRUE(borough.has_value()) << borough.error().mMessage;
+
+    FailAllocation(kNone);
+    const Result<CityGrammar::Surroundings> whole =
+        CityGrammar::MakeSurroundings(*borough, nullptr, nullptr);
+    const std::size_t count = StopFailing();
+    ASSERT_TRUE(whole.has_value());
+    ASSERT_TRUE(whole->Any());
+    ASSERT_GT(count, 0U);
+
+    FailAllocation(count - 1);
+    const Result<CityGrammar::Surroundings> made =
+        CityGrammar::MakeSurroundings(*borough, nullptr, nullptr);
+    EXPECT_GE(StopFailing(), count);
+    ASSERT_FALSE(made.has_value());
+    EXPECT_EQ(made.error().mCode, ErrorCode::NotEnoughMemory);
+    EXPECT_EQ(made.error().mMessage, "There was not enough memory to make the Surroundings");
 }
 
 } // namespace

@@ -75,15 +75,6 @@ Ring RingOf(const Bounds& bounds) {
             {.mEast = bounds.mWest, .mNorth = bounds.mNorth}};
 }
 
-// The rectangle around every point of `rings`.
-Bounds BoundsOfRings(std::span<const Ring> rings) {
-    std::vector<GridPoint> points;
-    for (const Ring& ring : rings) {
-        points.insert(points.end(), ring.begin(), ring.end());
-    }
-    return BoundsOf(points);
-}
-
 std::optional<CutArea> CutArea::Cut(Rings rings) noexcept {
     CutArea area;
     if (rings.empty()) {

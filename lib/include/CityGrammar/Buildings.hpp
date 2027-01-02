@@ -79,6 +79,11 @@ struct DistrictBuildings {
     /// result. It holds only on one system and in one version of the library: the meshes may
     /// differ between systems by about 1 mm (ADR 0001).
     std::uint64_t mHash = 0;
+    /// A hash of everything that its buildings are made from, worked out before any is made: the
+    /// level of detail, the seed, what the Layout says of its buildings and the facts they get, and
+    /// what the Rule File says of the buildings of its District Kind. MakeBuildings takes its Parts
+    /// over from the last result when this is the same there. It holds as mHash does.
+    std::uint64_t mMadeFrom = 0;
 };
 
 /// A colour that the Parts of buildings name, so that a host can make one material for each.
@@ -116,9 +121,23 @@ struct BuildingsOfSettlement {
 ///   other District has changed, and so are all when `last` is null. The number of Districts may
 ///   differ from that of `last`.
 ///
-/// It makes every building and joins them, and only then compares: taking over what didn't change
-/// is not part of it. The same input gives the same result, byte for byte, with any number of
-/// threads; between systems, the meshes may differ by about 1 mm (ADR 0001).
+/// After an edit, it makes only the buildings of the Districts that the edit changed. Before any
+/// building is made, each District gets DistrictBuildings::mMadeFrom, a hash of everything that its
+/// buildings are made from. A District whose hash is the same as that of the District with the same
+/// number in `last`, made in the same level of detail, is taken over: its Parts are copied from
+/// `last`, and it has not changed. So a comment, a label, the limits of a Slider, or a part of the
+/// Rule File that making a building doesn't read, such as another District Kind or the rules of
+/// Placement, makes nothing again; a colour, a size, a choice or a rule of `[kind.buildings]` makes
+/// the Districts of that District Kind again, and of those that take it over with `based_on`; a
+/// Slider makes those of the District Kinds whose rules for buildings name it; a new Phase makes
+/// its own Districts, and older ones only where a fact of a building, such as `street.main`,
+/// changed; and the level of detail or the seed makes everything. The rest is made as without
+/// `last`, whole Districts at a time. The result is the same as without `last`, byte for byte, and
+/// the same input gives the same result with any number of threads; between systems, the meshes may
+/// differ by about 1 mm (ADR 0001).
+///
+/// The log says at the info level how many Districts were taken over, and the line about buildings
+/// with a simpler roof counts only the buildings that were made.
 ///
 /// Its tasks run on `executor`, or on the calling thread when it is null. `progress` hears, on the
 /// calling thread, the step Step::Buildings with the share 0 when it starts and 1 when it ends.

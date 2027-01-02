@@ -100,7 +100,7 @@ const std::vector<EraCase>& EraCases() {
                      .mWholeWidthM = 100,
                      .mWholeDepthM = 76},
                     {.mDistrictKind = "village_edge", .mWidthM = 18, .mDepthM = 28, .mCount = 4}},
-         .mHash = 0xE72DBC61061963E2ULL},
+         .mHash = 0x4CD192F561399945ULL},
         {.mFile = "example.toml",
          .mKinds = {{.mDistrictKind = "tenements", .mWidthM = 18, .mDepthM = 60, .mCount = 5},
                     {.mDistrictKind = "rows", .mWidthM = 8, .mDepthM = 35, .mCount = 6}},
@@ -341,7 +341,13 @@ TEST(DistrictPlacement, GivesEveryMainBuildingOfARowAWallToTheStreetAcrossItsFro
         for (const Footprint& footprint : layout->mFootprints) {
             const CityGrammar::Detail::Lot& lot = layout->mLots[footprint.mLot];
             const bool isWholeBlock = lot.mArea == layout->mBlocks[lot.mBlock].mArea;
-            if (footprint.mPart != BuildingPart::MainBuilding || isWholeBlock) {
+            // A District Kind whose Lots are whole Blocks sets its buildings in a ring round the
+            // Block (#394). A Settlement never cuts such a Block into Lots, as this test does, and
+            // on one of them a building of the ring stands at its back, away from the street.
+            const std::string& kind =
+                layout->mDistricts[layout->mBlocks[lot.mBlock].mDistrict].mDistrictKind;
+            const bool ofWholeBlocks = kind == "apartments" || kind == "inner_city";
+            if (footprint.mPart != BuildingPart::MainBuilding || isWholeBlock || ofWholeBlocks) {
                 continue;
             }
             EXPECT_GT(std::ranges::count(footprint.mFaces, WallFace::Street), 0)
@@ -349,7 +355,7 @@ TEST(DistrictPlacement, GivesEveryMainBuildingOfARowAWallToTheStreetAcrossItsFro
             ++checked;
         }
     }
-    EXPECT_GE(checked, 40U);
+    EXPECT_GE(checked, 39U);
 }
 
 TEST(DistrictPlacement, SharesAWallWithABuildingUpToRoundingAway) {

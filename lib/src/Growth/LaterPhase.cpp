@@ -448,7 +448,7 @@ public:
               std::uint64_t seed, std::size_t phase, bool borough)
         : mLayout(&layout), mMain(&mainStreets), mOutline(&outline), mKinds(kinds), mFile(&file),
           mSeed(seed), mPhase(phase), mBorough(borough),
-          mLongPieces(AllPlainRows(kinds) ? kPlainLongPieces : LongPieces{}),
+          mPieceLimits(AllPlainRows(kinds) ? kPlainPieceLimits : PieceLimits{}),
           mOlder(layout.mStreets, layout.mFootprints) {}
 
     // What it writes; none when Clipper2 failed.
@@ -475,6 +475,9 @@ public:
         LinkToOlder();
         MergeNearPoints(mLayout->mStreets, mRound, mFill);
         CutCrossingRunOuts(mLayout->mStreets, mRound, mFill, mOutline->mOutline);
+        if (!TurnOntoOlderStreets(mLayout->mStreets, mRound, mFill, mLayout->mFootprints)) {
+            return std::nullopt;
+        }
         return Districts();
     }
 
@@ -667,7 +670,7 @@ private:
                                         .mPhase = mPhase,
                                         .mCentre = mMain->mCentre,
                                         .mFirstPiece = firstPiece},
-                                mLongPieces);
+                                mPieceLimits);
             firstPiece += shares.back().PieceCount();
             parkSides.push_back({.mLand = nullptr, .mKindOf = std::move(kindOf)});
         }
@@ -871,7 +874,7 @@ private:
     std::uint64_t mSeed;
     std::size_t mPhase;
     bool mBorough;
-    LongPieces mLongPieces;
+    PieceLimits mPieceLimits;
     // The streets round the land of the sides: the Main Streets, the border streets, the older
     // streets led on and the streets beside older roads, each holding where new streets end on it.
     std::vector<Street> mRound;

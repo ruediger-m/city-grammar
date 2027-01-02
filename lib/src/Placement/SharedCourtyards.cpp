@@ -10,7 +10,6 @@
 #include "Layout/Layout.hpp"
 #include "Layout/LotFrame.hpp"
 #include "Placement/Placement.hpp"
-#include "Rules/RuleFile.hpp"
 
 #include <algorithm>
 #include <array>
@@ -527,10 +526,6 @@ std::vector<Tree> FindTrees(const LotFrame& frame, const SharedCourtyardSite& si
 }
 
 } // namespace
-
-bool CutsWholeBlocks(const DistrictKind& kind) noexcept {
-    return PlainWord(CasesOf(kind.mLots, "technique")) == "whole_block";
-}
 
 LotFrame SharedCourtyardFrame(const Ring& outline) noexcept {
     return FrameOfEdge(outline, LongestEdge(outline));

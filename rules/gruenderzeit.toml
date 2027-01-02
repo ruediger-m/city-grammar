@@ -18,7 +18,8 @@ belongs = [
   { when = "phase.main_buildings < 500", share = 60 },
   { when = "phase.main_buildings >= 500", share = 45 },
 ]
-main_buildings_per_100_m = 4.3
+# Tuned on the list of 200 Settlements, for the Phases of 500 or more.
+main_buildings_per_100_m = 4.2
 streets = { technique = "grids_between_main_streets", main_street = 24, block_length = "tenement_block", block_depth = 84, side_street = 15, wide_street = 20 }
 
 [tenements.lots]
@@ -343,7 +344,8 @@ belongs = [
   { when = "rank is big_city", share = 20 },
   { when = "not rank is big_city", share = 40 },
 ]
-main_buildings_per_100_m = 10.1
+# Tuned on the list of 200 Settlements, for the Phases of 500 or more.
+main_buildings_per_100_m = 9.9
 streets = { technique = "grids_between_main_streets", main_street = 24, block_length = 165, block_depth = 80, side_street = 15, wide_street = 20 }
 
 [rows.lots]
@@ -610,7 +612,8 @@ cemetery  = { at_most = 1, when = "not rank is village", where = "outer_edge", a
 # ---------- Villas ----------
 [villas]
 belongs = [ { when = "not rank is big_city and phase.main_buildings >= 500", share = 15 } ]
-main_buildings_per_hectare = 11.9
+# Tuned on the list of 200 Settlements, for the Phases of 500 or more.
+main_buildings_per_hectare = 10.5
 streets = { technique = "grids_between_main_streets", main_street = 24, block_length = 200, block_depth = 90, side_street = 13, wide_street = 20 }
 
 [villas.lots]

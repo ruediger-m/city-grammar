@@ -2,20 +2,41 @@
 
 #include "Geometry/Grid.hpp"
 #include "Geometry/Polygon.hpp"
+#include "Growth/Directions.hpp"
 #include "Growth/StreetNet.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/Rounding.hpp"
+#include "Layout/StreetLand.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <set>
 #include <span>
 #include <utility>
 #include <vector>
 
 namespace CityGrammar::Detail {
+
+namespace {
+
+// The streets of `sets` that hold `point`, `own` as `replaced`.
+std::vector<Street> StreetsAt(const GridPoint& point, std::span<const std::span<const Street>> sets,
+                              const Street* own, const Street& replaced) {
+    std::vector<Street> at;
+    for (const std::span<const Street>& streets : sets) {
+        for (const Street& street : streets) {
+            if (std::ranges::find(street.mCentreLine, point) != street.mCentreLine.end()) {
+                at.push_back(&street == own ? replaced : street);
+            }
+        }
+    }
+    return at;
+}
+
+} // namespace
 
 void MergeNearPoints(std::span<const Street> older, std::vector<Street>& round,
                      std::vector<Street>& fill) {
@@ -97,6 +118,67 @@ void CutCrossingRunOuts(std::span<const Street> older, std::span<const Street> r
             line.pop_back();
         }
     }
+}
+
+bool TurnOntoOlderStreets(std::span<const Street> older, std::span<const Street> round,
+                          std::vector<Street>& fill, std::span<const Footprint> buildings) {
+    for (Street& street : fill) {
+        for (const bool atFront : {true, false}) {
+            Path& line = street.mCentreLine;
+            if (line.size() < 2) {
+                continue;
+            }
+            const GridPoint end = atFront ? line.front() : line.back();
+            const GridPoint next = atFront ? line[1] : line[line.size() - 2];
+            const auto olderAt = std::ranges::find_if(older, [&](const Street& each) {
+                return each.mCentreLine.size() >= 2 &&
+                       (each.mCentreLine.front() == end || each.mCentreLine.back() == end);
+            });
+            if (olderAt == older.end()) {
+                continue;
+            }
+            const Path& olderLine = olderAt->mCentreLine;
+            const GridPoint& before =
+                olderLine.front() == end ? olderLine[1] : olderLine[olderLine.size() - 2];
+            const Direction arriving = DirectionFrom(ToMetres(before), ToMetres(end));
+            const double cosine = Dot(DirectionFrom(ToMetres(end), ToMetres(next)), arriving);
+            if (!(cosine < kStraightOnCosine) || !(cosine >= kGoesOnCosine)) {
+                continue;
+            }
+            const std::array<std::span<const Street>, 3> sets{older, round, fill};
+            const std::optional<bool> covers =
+                StreetsCoverABuilding(StreetsAt(end, sets, &street, street), buildings);
+            if (!covers.has_value()) {
+                return false;
+            }
+            const double turnM = 2.0 * GuToMetres(street.mHalfWidthGu);
+            if (!*covers || !(DistanceBetweenM(ToMetres(end), ToMetres(next)) > 2.0 * turnM)) {
+                continue;
+            }
+            const GridPoint turn = ToGrid(Moved(ToMetres(end), arriving, turnM));
+            const bool meetsWell = std::ranges::all_of(sets, [&](std::span<const Street> streets) {
+                return std::ranges::all_of(streets, [&](const Street& other) {
+                    return &other == &street || (MeetsLineWell(end, turn, other.mCentreLine) &&
+                                                 MeetsLineWell(turn, next, other.mCentreLine));
+                });
+            });
+            if (!meetsWell) {
+                continue;
+            }
+            Street turned = street;
+            turned.mCentreLine.insert(
+                atFront ? turned.mCentreLine.begin() + 1 : turned.mCentreLine.end() - 1, turn);
+            const std::optional<bool> stillCovers =
+                StreetsCoverABuilding(StreetsAt(end, sets, &street, turned), buildings);
+            if (!stillCovers.has_value()) {
+                return false;
+            }
+            if (!*stillCovers) {
+                street = std::move(turned);
+            }
+        }
+    }
+    return true;
 }
 
 } // namespace CityGrammar::Detail

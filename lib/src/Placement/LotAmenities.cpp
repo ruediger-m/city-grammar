@@ -118,6 +118,7 @@ public:
         }
         mReaches = std::move(*reaches);
         CountLand();
+        mOffers.assign(mLayout.mLots.size(), std::nullopt);
         for (const DueLotAmenity& amenity : due) {
             std::vector<std::size_t> kinds;
             for (const AmenityLine& line : amenity.mLines) {
@@ -194,16 +195,24 @@ private:
         return kind.has_value() && std::ranges::find(kinds, *kind) != kinds.end();
     }
 
-    [[nodiscard]] LotOffer OfferOf(std::uint32_t lot) const {
-        const Lot& theLot = mLayout.mLots[lot];
-        // Every edge that SidesOf counts is longer than 0.
-        const StreetSides sides = SidesOf(theLot.mArea, mReaches);
-        return {.mCentroid = CentroidOf(theLot.mArea),
-                .mAreaSquareM = SignedSquareMetres(theLot.mArea),
-                .mAtMainStreet = sides.mMainSideM > 0.0,
-                .mAtOuterEdge = sides.mOuterSideM > 0.0,
-                .mAtCorner = FrontOfLot(theLot, mLayout.mBlocks[theLot.mBlock], mReaches.mAll)
-                                 .mCorner.has_value()};
+    // What Lot `lot` offers, worked out once: each Amenity asks it of every Lot it may take, and
+    // measuring a Lot against all the streets takes long. An Amenity on a Lot changes nothing in
+    // it, and Join keeps it right. Precondition: MayTake holds for the Lot.
+    const LotOffer& OfferOf(std::uint32_t lot) {
+        std::optional<LotOffer>& offer = mOffers[lot];
+        if (!offer.has_value()) {
+            const Lot& theLot = mLayout.mLots[lot];
+            // Every edge that SidesOf counts is longer than 0.
+            const StreetSides sides = SidesOf(theLot.mArea, mReaches);
+            offer = LotOffer{.mCentroid = CentroidOf(theLot.mArea),
+                             .mAreaSquareM = SignedSquareMetres(theLot.mArea),
+                             .mAtMainStreet = sides.mMainSideM > 0.0,
+                             .mAtOuterEdge = sides.mOuterSideM > 0.0,
+                             .mAtCorner =
+                                 FrontOfLot(theLot, mLayout.mBlocks[theLot.mBlock], mReaches.mAll)
+                                     .mCorner.has_value()};
+        }
+        return *offer;
     }
 
     // The rows of the Blocks of this Phase: the Lots of a Block cut by Draws whose fronts face the
@@ -264,31 +273,19 @@ private:
     }
 
     // The Lots of this Phase that may take an Amenity of `kinds` and have room for it.
-    [[nodiscard]] std::vector<std::uint32_t> Candidates(std::span<const std::size_t> kinds,
-                                                        const std::vector<LotOffer>& offers) const {
+    [[nodiscard]] std::vector<std::uint32_t> Candidates(std::span<const std::size_t> kinds) {
         std::vector<std::uint32_t> lots;
         for (std::size_t i = 0; i < mLayout.mLots.size(); ++i) {
             const auto lot = static_cast<std::uint32_t>(i);
-            if (MayTake(lot, kinds) && HasRoom(KindOfLot(lot), offers[i].mAreaSquareM)) {
+            if (MayTake(lot, kinds) && HasRoom(KindOfLot(lot), OfferOf(lot).mAreaSquareM)) {
                 lots.push_back(lot);
             }
         }
         return lots;
     }
 
-    [[nodiscard]] std::vector<LotOffer> Offers(std::span<const std::size_t> kinds) const {
-        std::vector<LotOffer> offers(mLayout.mLots.size());
-        for (std::size_t i = 0; i < mLayout.mLots.size(); ++i) {
-            if (MayTake(static_cast<std::uint32_t>(i), kinds)) {
-                offers[i] = OfferOf(static_cast<std::uint32_t>(i));
-            }
-        }
-        return offers;
-    }
-
     void PlaceRainBasin(std::span<const std::size_t> kinds) {
-        const std::vector<LotOffer> offers = Offers(kinds);
-        const std::vector<std::uint32_t> candidates = Candidates(kinds, offers);
+        const std::vector<std::uint32_t> candidates = Candidates(kinds);
         std::vector<bool> atRowEnd(mLayout.mLots.size(), false);
         for (const std::vector<std::uint32_t>& row : Rows()) {
             atRowEnd[row.front()] = true;
@@ -308,12 +305,12 @@ private:
             if (atRowEnd[lot] && blockOuter(mLayout.mLots[lot].mBlock)) {
                 rowEnds.push_back(lot);
             }
-            if (offers[lot].mAtOuterEdge) {
+            if (OfferOf(lot).mAtOuterEdge) {
                 outer.push_back(lot);
             }
         }
         const auto fromCentre = [&](std::uint32_t lot) {
-            return DistanceM(offers[lot].mCentroid, mLayout.mCentre);
+            return DistanceM(OfferOf(lot).mCentroid, mLayout.mCentre);
         };
         const std::array<const std::vector<std::uint32_t>*, 3> tiers = {&rowEnds, &outer,
                                                                         &candidates};
@@ -399,7 +396,6 @@ private:
             kinds.push_back(line.mKind);
         }
         const std::vector<double> leastWidthsM = LeastWidthsM(lines);
-        const std::vector<LotOffer> offers = Offers(kinds);
         std::vector<ThreeLots> threes;
         for (const std::vector<std::uint32_t>& row : Rows()) {
             if (row.size() < kKindergartenLots + 2) {
@@ -412,15 +408,15 @@ private:
             for (std::size_t first = 1; first + kKindergartenLots < row.size(); ++first) {
                 const std::span<const std::uint32_t> lots(&row[first], kKindergartenLots);
                 const bool fits = std::ranges::all_of(lots, [&](std::uint32_t lot) {
-                    return MayTake(lot, kinds) && !offers[lot].mAtMainStreet &&
-                           !offers[lot].mAtCorner;
+                    return MayTake(lot, kinds) && !OfferOf(lot).mAtMainStreet &&
+                           !OfferOf(lot).mAtCorner;
                 });
                 if (!fits || WidthAlongM(lots, along) < leastWidthsM[kind]) {
                     continue;
                 }
                 double squareM = 0.0;
                 for (const std::uint32_t lot : lots) {
-                    squareM += offers[lot].mAreaSquareM;
+                    squareM += OfferOf(lot).mAreaSquareM;
                 }
                 if (!HasRoom(kind, squareM)) {
                     continue;
@@ -430,7 +426,8 @@ private:
                     const Rings& area = mLayout.mLots[lot].mArea;
                     together.insert(together.end(), area.begin(), area.end());
                 }
-                ThreeLots three{.mToCentreM = DistanceM(offers[lots[1]].mCentroid, mLayout.mCentre),
+                ThreeLots three{.mToCentreM =
+                                    DistanceM(OfferOf(lots[1]).mCentroid, mLayout.mCentre),
                                 .mCentroid = CentroidOf(together)};
                 std::ranges::copy(lots, three.mLots.begin());
                 threes.push_back(three);
@@ -500,6 +497,7 @@ private:
             }
         }
         mLayout.mLots[first] = std::move(kindergarten);
+        mOffers[first].reset();
         return true;
     }
 
@@ -526,7 +524,8 @@ private:
                });
     }
 
-    // RemoveLot, keeping the Lots to furnish right. Only Lots of this Phase move (ADR 0005).
+    // RemoveLot, keeping mOffers and the Lots to furnish right. Only Lots of this Phase move (ADR
+    // 0005).
     void RemoveOne(std::uint32_t lot) {
         for (std::size_t i = lot; i < mLayout.mLots.size(); ++i) {
             const Block& block = mLayout.mBlocks[mLayout.mLots[i].mBlock];
@@ -534,6 +533,7 @@ private:
                                 "only Lots of the Phase move");
         }
         RemoveLot(mLayout, lot);
+        mOffers.erase(mOffers.begin() + static_cast<std::ptrdiff_t>(lot));
         for (std::uint32_t& furnished : mFurnish) {
             CITY_GRAMMAR_ASSERT(furnished != lot, "a Lot to furnish stays");
             if (furnished > lot) {
@@ -543,11 +543,11 @@ private:
     }
 
     void PlacePlayground(std::span<const std::size_t> kinds) {
-        const std::vector<LotOffer> offers = Offers(kinds);
-        std::vector<std::uint32_t> candidates = Candidates(kinds, offers);
+        std::vector<std::uint32_t> candidates = Candidates(kinds);
         if (std::ranges::any_of(candidates,
-                                [&](std::uint32_t lot) { return !offers[lot].mAtMainStreet; })) {
-            std::erase_if(candidates, [&](std::uint32_t lot) { return offers[lot].mAtMainStreet; });
+                                [&](std::uint32_t lot) { return !OfferOf(lot).mAtMainStreet; })) {
+            std::erase_if(candidates,
+                          [&](std::uint32_t lot) { return OfferOf(lot).mAtMainStreet; });
         }
         std::optional<std::uint32_t> lot;
         if (mPlaygrounds == 0) {
@@ -561,12 +561,12 @@ private:
             }
             const GridPoint middle = CentroidOf(districts);
             lot = Largest(candidates, [&](std::uint32_t candidate) {
-                return -DistanceM(offers[candidate].mCentroid, middle);
+                return -DistanceM(OfferOf(candidate).mCentroid, middle);
             });
         } else {
             const std::vector<GridPoint> playgrounds = PlacesOf(AmenityKind::Playground);
             lot = Largest(candidates, [&](std::uint32_t candidate) {
-                return NearestM(playgrounds, offers[candidate].mCentroid).value_or(0.0);
+                return NearestM(playgrounds, OfferOf(candidate).mCentroid).value_or(0.0);
             });
         }
         if (lot.has_value()) {
@@ -708,6 +708,8 @@ private:
     // metres.
     std::vector<double> mUsedSquareM;
     AmenityReaches mReaches;
+    // For each Lot of the Layout what it offers, once OfferOf has worked it out.
+    std::vector<std::optional<LotOffer>> mOffers;
     // The Lots of the rain basins and playgrounds laid out, in order, to furnish at the end.
     std::vector<std::uint32_t> mFurnish;
     // How many playgrounds this Phase has got.

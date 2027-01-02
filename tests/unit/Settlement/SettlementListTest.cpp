@@ -290,20 +290,6 @@ TEST(SettlementList, TheChecksPassAGoodSettlementAndCheckSixSeesAMovedCentre) {
                      .empty());
 }
 
-// A run of the program beside the tests fails when a Settlement fails one of the eight checks, not
-// when its Main Buildings only stray too far.
-TEST(SettlementList, TheTallyFailsForTheEightChecksButNotForAStray) {
-    SettlementList::Tally tally;
-    tally.Count(Checked{}, false);
-    tally.Count(Checked{}, true);
-    EXPECT_TRUE(tally.Passed());
-    tally.Count(Checked{.mFailures = {"check 1: a mistake"}}, false);
-    EXPECT_FALSE(tally.Passed());
-    EXPECT_EQ(tally.mMade, 3U);
-    EXPECT_EQ(tally.mFailed, 1U);
-    EXPECT_EQ(tally.mStrayed, 1U);
-}
-
 // The nightly program prints each Phase that strays beyond its limit, not only the first, and
 // none that keeps within it.
 TEST(SettlementList, StraysTooFarNamesEachPhaseBeyondItsLimit) {
@@ -440,23 +426,20 @@ std::vector<std::pair<std::string, std::int64_t>> ExampleGroups() {
 // - The list of #276 measures the Pre-industrial Districts of 20 seeds of each example, and of the
 //   first Phases of examples 3 and 4 and of the random settings, where it measured 25 seeds of
 //   Settlements of one Phase before, so their values moved a little.
-// - The Gründerzeit (#276): its counts, main_buildings_per_100_m and main_buildings_per_hectare,
-//   stay as they were. A count says how much street front or land Growth lays out for the Main
-//   Buildings asked for, so it sets how many are made, not how densely: 5.9 per 100 m for
-//   tenements, 13 for rows and 15 per hectare for villas made Phases 20 to 26 % short, with fewer
-//   Main Buildings on a hectare than before. Small steps, such as 4.2, 9.9 and 10.5, brought
-//   the strays of the Phases of 500 or more within 10 %, but moved the mistakes of Growth in later
-//   Phases onto other seeds: with these three, a building of example 4 itself stands on the land of
-//   a street, and two Blocks of a grown town of LaterPhaseSeeds overlap. So none of them could go
-//   in without a change to Growth, which the ticket leaves out: #365 mends it, then tunes them.
-// - So the Phases of 500 or more stray beyond 10 % in 3 of 97, 5 before the court found room in
-//   more Settlements (#383), later Phases that make too few, one Settlement of 500 or more in all
-//   strays with them, and example 3 makes 5.5 % too few in the middle.
+// - The Gründerzeit (#276, #365): its counts, main_buildings_per_100_m and
+//   main_buildings_per_hectare, say how much street front or land Growth lays out for the Main
+//   Buildings asked for, so they set how many are made, not how densely. At 4.2 per 100 m for
+//   tenements, 9.9 for rows and 10.5 per hectare for villas, every Phase and every Settlement of
+//   500 or more was within 10 %, and example 3 makes 2 % too few in the middle. 10.7 and 11.0 per
+//   hectare for villas left 1 and 4 % of those Phases beyond 10 %.
+// - Since the court finds room in more Settlements (#383), 3 of 97 Phases of 500 or more stray
+//   beyond 10 %, by 11.6, 11.6 and 12.1 %: the estimates of those Phases picked other tries.
 // - The Districts of tenements and rows have fewer Main Buildings on a hectare than the ticket
-//   asks for, and those of villas fewer on a Block. The counts can't reach them, as above: the
-//   widths of the Lots and the sizes of the Blocks decide them, which the ticket doesn't tune. The
-//   built share of the Blocks is within its limits for all three.
-constexpr std::array<Miss, 13> kMisses = {
+//   asks for, and those of villas fewer on a Block and, with the count of 10.5, 0.6 % fewer on a
+//   hectare. The counts can't reach them, as above: the widths of the Lots and the sizes of the
+//   Blocks decide them, which the ticket doesn't tune. The built share of the Blocks is within its
+//   limits for all three.
+constexpr std::array<Miss, 12> kMisses = {
     Miss{.mWhat = "village up to 45, Main Buildings per hectare", .mMeasured = 3.2607},
     Miss{.mWhat = "village up to 45, middle Block size, m2", .mMeasured = 3168.3167},
     Miss{.mWhat = "village above 45, Main Buildings per hectare", .mMeasured = 7.0817},
@@ -465,10 +448,9 @@ constexpr std::array<Miss, 13> kMisses = {
     Miss{.mWhat = "grown town, middle Block size, m2", .mMeasured = 4164.2425},
     Miss{.mWhat = "planned town, middle Block size, m2", .mMeasured = 2599.6731},
     Miss{.mWhat = "Phases of 500 or more over their limit, share", .mMeasured = 0.0309},
-    Miss{.mWhat = "Settlements of 500 or more in all over their limit, share", .mMeasured = 0.0102},
-    Miss{.mWhat = "example-3 of 1030, the middle stray of all seeds", .mMeasured = -0.0553},
-    Miss{.mWhat = "tenements, Main Buildings per hectare", .mMeasured = 10.1361},
-    Miss{.mWhat = "rows, Main Buildings per hectare", .mMeasured = 24.9243},
+    Miss{.mWhat = "tenements, Main Buildings per hectare", .mMeasured = 10.0775},
+    Miss{.mWhat = "rows, Main Buildings per hectare", .mMeasured = 25.1889},
+    Miss{.mWhat = "villas, Main Buildings per hectare", .mMeasured = 6.7584},
     Miss{.mWhat = "villas, Main Buildings per Block", .mMeasured = 11.0},
 };
 
@@ -661,9 +643,10 @@ TEST(SettlementStatistics, MakeAboutAsManyMainBuildingsAsAsked) {
     table << std::format("{} Phases under 500, {} of 500 or more, {} Settlements of 500 or more\n",
                          under500, from500, settlementsFrom500);
     ExpectWithin(kShareOverLimit,
-                 static_cast<double>(overLimitUnder500) / static_cast<double>(under500), 0.0, 0.01,
+                 static_cast<double>(overLimitUnder500) / static_cast<double>(under500), 0.0,
+                 SettlementList::kMostPhasesUnder500OverLimit, table);
+    ExpectWithin(kFurthestStray, furthestUnder500, 0.0, SettlementList::kFurthestStrayUnder500,
                  table);
-    ExpectWithin(kFurthestStray, furthestUnder500, 0.0, 0.40, table);
     ExpectWithin(kShareOverLimitFrom500,
                  static_cast<double>(overLimitFrom500) / static_cast<double>(from500), 0.0, 0.0,
                  table);
@@ -677,7 +660,9 @@ TEST(SettlementStatistics, MakeAboutAsManyMainBuildingsAsAsked) {
     for (const auto& [group, mainBuildings] : groups) {
         const std::vector<double>& strays = ofExample[group];
         EXPECT_EQ(strays.size(), SettlementList::kSeedsOfEachExample);
-        ExpectWithin(MiddleStrayName(group, mainBuildings), Middle(strays), -0.05, 0.05, table);
+        ExpectWithin(MiddleStrayName(group, mainBuildings), Middle(strays),
+                     -SettlementList::kMiddleStrayWithin, SettlementList::kMiddleStrayWithin,
+                     table);
     }
     std::cout << table.str();
 }

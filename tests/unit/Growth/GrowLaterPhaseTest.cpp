@@ -532,9 +532,9 @@ TEST(GrowLaterPhase, AnotherStreetTechniqueIsOutOfRangeAndLeavesTheLayoutAsItWas
 }
 
 TEST(GrowLaterPhase, ADistrictKindWithoutACountIsOutOfRangeAndLeavesTheLayoutAsItWas) {
-    ExpectOutOfRange("main_buildings_per_100_m = 4.3\n", "",
+    ExpectOutOfRange("main_buildings_per_100_m = 4.2\n", "",
                      "doesn't say how many Main Buildings fit");
-    ExpectFirstPhaseOutOfRange("main_buildings_per_100_m = 4.3\n", "",
+    ExpectFirstPhaseOutOfRange("main_buildings_per_100_m = 4.2\n", "",
                                "doesn't say how many Main Buildings fit");
 }
 

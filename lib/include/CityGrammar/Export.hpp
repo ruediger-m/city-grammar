@@ -17,6 +17,7 @@ namespace CityGrammar {
 
 class Executor;
 class LogSink;
+class Surroundings;
 
 /// How much each building of a GLB file shows.
 enum class GlbDetail : std::uint8_t {
@@ -88,12 +89,21 @@ struct GlbOptions {
 /// Returns ErrorCode::OutOfRange for an option that isn't one of its values, and the first mistake
 /// in making a building from the Rule Files that the Settlement was made from. Returns
 /// ErrorCode::FileWriteFailed when the file would be larger than 4 GB, and
-/// ErrorCode::NotEnoughMemory when there isn't enough memory. Preconditions: `settlement` was not
-/// moved from, and it isn't called from inside a task of `executor`.
+/// ErrorCode::NotEnoughMemory when there isn't enough memory.
+///
+/// With `surroundings` that have any, those that MakeSurroundings made of this Settlement, the
+/// object `surroundings_01` with their one mesh follows `ground_01`, so that a person can delete it
+/// in Blender or Godot and keep the fields, which are then the palest grey of the Surroundings and
+/// reach beyond them. Without them, with a null pointer or with Surroundings that have none, the
+/// bytes are the same as before they existed.
+///
+/// Preconditions: `settlement` was not moved from, it isn't called from inside a task of
+/// `executor`, and `surroundings`, when there are any, were made of this Settlement or one equal to
+/// it: passing those of another Settlement is a mistake of the host.
 [[nodiscard]] Result<std::vector<std::uint8_t>>
 MakeGlb(const Settlement& settlement, const GlbOptions& options, Executor* executor,
-        LogSink* logSink, ProgressRef progress = {},
-        const std::atomic<bool>* stop = nullptr) noexcept;
+        LogSink* logSink, ProgressRef progress = {}, const std::atomic<bool>* stop = nullptr,
+        const Surroundings* surroundings = nullptr) noexcept;
 
 /// The paper a Map is printed on, always landscape.
 enum class Paper : std::uint8_t {
@@ -142,9 +152,19 @@ struct MapOptions {
 /// then Step::Encoding, while it writes the file, each with the share 0 when it starts and 1 when
 /// it ends. When the host sets the flag `stop`, from any thread, it returns ErrorCode::Stopped and
 /// nothing else. Without `stop`, or with a flag that is never set, the bytes are the same as
-/// without it. Precondition: `settlement` was not moved from.
+/// without it.
+///
+/// With `surroundings` that have any, those that MakeSurroundings made of this Settlement, the Plan
+/// on the Map shows them as MakePlan does, and the legend has their line `Surroundings` in the
+/// styles PlanStyle::Coloured and PlanStyle::ByEra. Without them, with a null pointer or with
+/// Surroundings that have none, the bytes are the same as before they existed.
+///
+/// Preconditions: `settlement` was not moved from, and `surroundings`, when there are any, were
+/// made of this Settlement or one equal to it: passing those of another Settlement is a mistake of
+/// the host.
 [[nodiscard]] Result<std::vector<std::uint8_t>>
 MakeMap(const Settlement& settlement, const MapOptions& options, LogSink* logSink = nullptr,
-        ProgressRef progress = {}, const std::atomic<bool>* stop = nullptr) noexcept;
+        ProgressRef progress = {}, const std::atomic<bool>* stop = nullptr,
+        const Surroundings* surroundings = nullptr) noexcept;
 
 } // namespace CityGrammar
