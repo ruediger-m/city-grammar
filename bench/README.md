@@ -113,6 +113,6 @@ city-grammar-bench --benchmark_out=after.json --benchmark_out_format=json
 python compare.py benchmarks before.json after.json
 ```
 
-The nightly run, `.github/workflows/nightly.yml`, keeps such a file of each night for `green_village_20`, `town_1030` and `large_town_5000`, in its artifact `nightly-times`. GitHub's machines differ from night to night, so compare only nights whose files name the same number of CPUs and about the same `mhz_per_cpu`.
+The nightly run, `.github/workflows/nightly.yml`, keeps such a file of each night for `green_village_20`, `town_1030` and `large_town_5000`, in its artefact `nightly-times`. GitHub's machines differ from night to night, so compare only nights whose files name the same number of CPUs and about the same `mhz_per_cpu`.
 
 Google Benchmark's time of an iteration is that of all seeds together, so `compare.py` compares those. It includes throwing away what was made, except for an edit. The JSON file holds the time of each seed, each step, the peak heap and the size of the file as counters such as `seed_1`, `step_Growth`, `peak_heap_bytes` and `file_bytes`, in seconds and bytes.
