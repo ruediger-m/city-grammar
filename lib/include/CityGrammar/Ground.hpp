@@ -21,8 +21,10 @@ namespace CityGrammar {
 
 class Executor;
 class LogSink;
+class Surroundings;
 
-/// One mesh of at most 2 MB of the ground, the walls on open land, the river or the railway.
+/// One mesh of at most 2 MB of the ground, the walls on open land, the river, the railway or the
+/// Surroundings.
 struct PartOfGround {
     /// Its zero point, in metres east and north of the Settlement's origin: the Centre.
     Point mZero = {};
@@ -36,8 +38,8 @@ struct PartOfGround {
     std::vector<ColourTriangles> mColours = {};
 };
 
-/// The ground, the walls on open land, the river or the railway of a Settlement, and whether it
-/// changed.
+/// The ground, the walls on open land, the river, the railway or the Surroundings of a Settlement,
+/// and whether it changed.
 struct GroupOfGround {
     /// Its Parts of the ground: one, or several when it has more than 2 MB. None when the
     /// Settlement doesn't have it.
@@ -105,6 +107,10 @@ struct GroundOfSettlement {
     GroupOfGround mRiver = {};
     /// The railway, with its embankment and its bridges.
     GroupOfGround mRailway = {};
+    /// The Surroundings of a Borough, when MakeGround got them: their pale Blocks, the land of
+    /// their streets and their buildings as plain boxes, as the object `surroundings_01` of the GLB
+    /// file has them.
+    GroupOfGround mSurroundings = {};
     /// The trees.
     TreesOfSettlement mTrees = {};
     /// Every colour of the library, so that ColourTriangles::mColour indexes it: the same as
@@ -139,11 +145,21 @@ struct GroundOfSettlement {
 ///
 /// Returns ErrorCode::NotEnoughMemory, as MakeBuildings does, when there isn't enough memory for
 /// any of it: the land of the streets, the meshes, the Parts, the trees or their hashes.
-/// Preconditions: `settlement` was not moved from, `last` stays valid until it returns, and it
-/// isn't called from inside a task of `executor`.
+///
+/// With `surroundings` that have any, those that MakeSurroundings made of this Settlement, the
+/// group GroundOfSettlement::mSurroundings holds them, and the fields of the ground are the palest
+/// grey of the Surroundings and reach beyond them, as in the GLB file. Without them, with a null
+/// pointer or with Surroundings that have none, that group has no Parts and everything else is the
+/// same as before they existed.
+///
+/// Preconditions: `settlement` was not moved from, `last` stays valid until it returns, it isn't
+/// called from inside a task of `executor`, and `surroundings`, when there are any, were made of
+/// this Settlement or one equal to it: passing those of another Settlement is a mistake of the
+/// host.
 [[nodiscard]] Result<GroundOfSettlement>
 MakeGround(const Settlement& settlement, Executor* executor, LogSink* logSink,
            const GroundOfSettlement* last = nullptr, ProgressRef progress = {},
-           const std::atomic<bool>* stop = nullptr) noexcept;
+           const std::atomic<bool>* stop = nullptr,
+           const Surroundings* surroundings = nullptr) noexcept;
 
 } // namespace CityGrammar

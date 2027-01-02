@@ -211,6 +211,7 @@ add_executable(
     unit/Rules/FactsTest.cpp
     unit/Rules/GruenderzeitRuleFileTest.cpp
     unit/Rules/NotationTest.cpp
+    unit/Rules/PhaseRulesHashTest.cpp
     unit/Rules/RuleFileChecks.hpp
     unit/Rules/RuleFileGuideTest.cpp
     unit/Rules/RuleFilePromptTest.cpp
@@ -225,12 +226,18 @@ add_executable(
     unit/Settlement/HostQuestionsTest.cpp
     unit/Settlement/HostSettlements.hpp
     unit/Settlement/IncompleteRuleFileTest.cpp
+    unit/Settlement/Edits.hpp
+    unit/Settlement/EveryRuleFileEditTest.cpp
+    unit/Settlement/KeptHalvesTest.cpp
     unit/Settlement/KeptPhasesTest.cpp
     unit/Settlement/MakePlanTest.cpp
+    unit/Settlement/PhaseKeysTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
+    unit/Settlement/MakeSurroundingsTest.cpp
     unit/Settlement/NightlyList.hpp
     unit/Settlement/NightlyListTest.cpp
     unit/Settlement/RiverSettlementsTest.cpp
+    unit/Settlement/RuleFileEdits.hpp
     unit/Settlement/RuleFileTrialTest.cpp
     unit/Settlement/SettlementList.hpp
     unit/Settlement/SettlementListTest.cpp
@@ -238,6 +245,7 @@ add_executable(
     unit/SettlementFile/PresetsTest.cpp
     unit/SettlementFile/SettlementFileTest.cpp
     unit/SpaceVectors.hpp
+    unit/Surroundings/GrowSurroundingsTest.cpp
     unit/Surroundings/SurroundingsLayouts.hpp
     unit/Surroundings/SurroundingsObjectsTest.cpp
     unit/Surroundings/SurroundingsPlanTest.cpp
@@ -301,11 +309,11 @@ target_link_libraries(
     city-grammar-tests PRIVATE city-grammar-internal GTest::gtest GTest::gtest_main lodepng
 )
 city_grammar_compiler_settings(city-grammar-tests)
-# Each test runs in a process of its own, except those of GrowLaterPhase, of LanesPhase, of
-# ParallelStreets, of SettlementStatistics and of RiverStatistics: each of them shares Layouts that
-# take most of their time to make, so one process runs its tests. The list of 200 Settlements, and
-# that of 240 with a river, run their eight checks in parts, each a test of its own, so CTest
-# spreads them over all cores.
+# Each test runs in a process of its own, except those of GrowLaterPhase, of GrowSurroundings, of
+# LanesPhase, of ParallelStreets, of SettlementStatistics and of RiverStatistics: each of them
+# shares Layouts that take most of their time to make, so one process runs its tests. The list of 200
+# Settlements, and that of 240 with a river, run their eight checks in parts, each a test of its
+# own, so CTest spreads them over all cores.
 #
 # The tests in `timedTests` have a limit in wall-clock time, 100 ms from a stop flag to the return.
 # They run alone: most presets start all other tests at once, and then a process may wait longer
@@ -315,6 +323,7 @@ string(
     ":"
     timedTests
     EncodeSvg.StopsSoonFromAnotherThread
+    GrowSurroundings.StopsSoonWhenTheFlagIsSetDuringATask
     MakeBuildings.StopsSoonWhenATaskSetsTheFlagAndLeavesTheLastResultUsable
     MakeGlb.StopsSoonWhenATaskSetsTheFlag
     MakeGround.StopsSoonFromAnotherThreadInASettlementOf2000MainBuildings
@@ -322,11 +331,12 @@ string(
     MakePlan.StopsSoonFromAnotherThreadWithTheShapesItHasSoFar
     MakeSettlement.StopsInEveryStepSoonAfterTheFlagIsSet
     MakeSettlement.StopsSoonWhenTheFlagIsSetDuringATask
+    MakeSurroundings.StopsSoonWhenATaskSetsTheFlag
     RasterisePlan.StopsSoonInTheWidestPicture
 )
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
-    TEST_FILTER "-GrowLaterPhase.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*:RiverStatistics.*:${timedTests}"
+    TEST_FILTER "-GrowLaterPhase.*:GrowSurroundings.*:MakeSurroundings.*:LanesPhase.*:ParallelStreets.*:SettlementStatistics.*:RiverStatistics.*:${timedTests}"
 )
 gtest_discover_tests(
     city-grammar-tests DISCOVERY_MODE PRE_TEST
@@ -335,6 +345,12 @@ gtest_discover_tests(
     PROPERTIES RUN_SERIAL TRUE
 )
 add_test(NAME GrowLaterPhase COMMAND city-grammar-tests --gtest_filter=GrowLaterPhase.*)
+add_test(NAME GrowSurroundings
+         COMMAND city-grammar-tests
+                 --gtest_filter=GrowSurroundings.*-GrowSurroundings.StopsSoonWhenTheFlagIsSetDuringATask)
+add_test(NAME MakeSurroundings
+         COMMAND city-grammar-tests
+                 --gtest_filter=MakeSurroundings.*-MakeSurroundings.StopsSoonWhenATaskSetsTheFlag)
 add_test(NAME LanesPhase COMMAND city-grammar-tests --gtest_filter=LanesPhase.*)
 add_test(NAME ParallelStreets COMMAND city-grammar-tests --gtest_filter=ParallelStreets.*)
 add_test(NAME SettlementStatistics COMMAND city-grammar-tests --gtest_filter=SettlementStatistics.*)
@@ -430,6 +446,7 @@ foreach(
     generate-preset
     generate-preset-mistakes
     generate-preset-save-open
+    generate-surroundings
     presets
     rules
     rules-unknown
