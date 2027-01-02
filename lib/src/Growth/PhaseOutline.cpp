@@ -1198,9 +1198,11 @@ private:
         });
     }
 
-    // Whether the border street turns at `corner`, from `before` to `after`, by more than a right
-    // angle towards the old land, in a notch less deep than half its width, with both segments
-    // longer than kLeastNotchSideM: the point of its land there reaches far onto the old land.
+    // Whether the border street, turning at `corner` from `before` to `after` towards the old land,
+    // turns by more than a right angle, in a notch less deep than half its width, with both
+    // segments longer than kLeastNotchSideM: the point of its land there reaches far onto the old
+    // land. Precondition: `corner` lies on the left of the segment from `before` to `after`, as
+    // DropBendsBehindEnds decides exactly, so the turn is towards the old land.
     [[nodiscard]] bool TurnsSharplyIn(const GridPoint& before, const GridPoint& corner,
                                       const GridPoint& after) const {
         const PointM from = ToMetres(before);
@@ -1212,7 +1214,7 @@ private:
         const double outNorth = to.mNorthM - at.mNorthM;
         const double cross = (inEast * outNorth) - (inNorth * outEast);
         const double acrossM = DistanceBetweenM(from, to);
-        return cross < 0.0 && (inEast * outEast) + (inNorth * outNorth) < 0.0 &&
+        return (inEast * outEast) + (inNorth * outNorth) < 0.0 &&
                DistanceBetweenM(from, at) > kLeastNotchSideM &&
                DistanceBetweenM(at, to) > kLeastNotchSideM && acrossM > 0.0 &&
                -cross / acrossM < mRequest.mValues.mBorderWidthM / 2.0;
