@@ -12,6 +12,7 @@
 using CityGrammar::Detail::BoundedRings;
 using CityGrammar::Detail::Bounds;
 using CityGrammar::Detail::BoundsOf;
+using CityGrammar::Detail::BoundsOfRings;
 using CityGrammar::Detail::GridPoint;
 using CityGrammar::Detail::Grown;
 using CityGrammar::Detail::Rings;
@@ -32,6 +33,20 @@ TEST(Bounds, HoldsEveryPointAndGrowsOnEverySide) {
     EXPECT_EQ(grown.mNorth, 7);
     // No points make a rectangle that touches nothing.
     EXPECT_FALSE(Touch(BoundsOf({}), bounds));
+}
+
+TEST(Bounds, HoldsEveryRingNotJustTheFirst) {
+    const Rings rings = {
+        {{.mEast = 0, .mNorth = 0}, {.mEast = 4, .mNorth = 0}, {.mEast = 0, .mNorth = 4}},
+        {{.mEast = 10, .mNorth = -3}, {.mEast = 12, .mNorth = 9}}};
+    const Bounds bounds = BoundsOfRings(rings);
+    EXPECT_EQ(bounds.mWest, 0);
+    EXPECT_EQ(bounds.mEast, 12);
+    EXPECT_EQ(bounds.mSouth, -3);
+    EXPECT_EQ(bounds.mNorth, 9);
+    // No rings, and only empty ones, make a rectangle that touches nothing.
+    EXPECT_FALSE(Touch(BoundsOfRings({}), bounds));
+    EXPECT_FALSE(Touch(BoundsOfRings(Rings{{}}), bounds));
 }
 
 TEST(Bounds, FindsThePairsThatShareAPointTheirEdgesIncluded) {

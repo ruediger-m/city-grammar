@@ -224,14 +224,7 @@ std::optional<bool> StreetsCoverABuilding(std::span<const Street> streets,
     if (land->empty()) {
         return false;
     }
-    Bounds reach = BoundsOf(land->front());
-    for (const Ring& ring : *land) {
-        const Bounds each = BoundsOf(ring);
-        reach = {.mWest = std::min(reach.mWest, each.mWest),
-                 .mSouth = std::min(reach.mSouth, each.mSouth),
-                 .mEast = std::max(reach.mEast, each.mEast),
-                 .mNorth = std::max(reach.mNorth, each.mNorth)};
-    }
+    const Bounds reach = BoundsOfRings(*land);
     for (const Footprint& building : buildings) {
         if (!Touch(BoundsOf(building.mOutline), reach)) {
             continue;

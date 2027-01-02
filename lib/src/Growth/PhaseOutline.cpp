@@ -82,7 +82,7 @@ std::optional<std::vector<bool>> CoverBuildings(std::span<const Street> streets,
         if (!land.has_value()) {
             return std::nullopt;
         }
-        bounds.push_back(BoundsOf(land->front()));
+        bounds.push_back(BoundsOfRings(*land));
         lands.push_back(std::move(*land));
     }
     for (const Footprint& building : buildings) {

@@ -27,6 +27,18 @@ Bounds BoundsOf(std::span<const GridPoint> points) noexcept {
     return bounds;
 }
 
+Bounds BoundsOfRings(std::span<const Ring> rings) noexcept {
+    Bounds bounds = BoundsOf({});
+    for (const Ring& ring : rings) {
+        const Bounds each = BoundsOf(ring);
+        bounds.mWest = std::min(bounds.mWest, each.mWest);
+        bounds.mEast = std::max(bounds.mEast, each.mEast);
+        bounds.mSouth = std::min(bounds.mSouth, each.mSouth);
+        bounds.mNorth = std::max(bounds.mNorth, each.mNorth);
+    }
+    return bounds;
+}
+
 Bounds Grown(const Bounds& bounds, std::int64_t byGu) noexcept {
     return Bounds{.mWest = bounds.mWest - byGu,
                   .mSouth = bounds.mSouth - byGu,

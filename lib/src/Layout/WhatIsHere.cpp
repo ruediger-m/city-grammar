@@ -34,24 +34,7 @@ bool InBounds(const Bounds& bounds, const GridPoint& point) noexcept {
 // Whether the rectangle round all rings of an area holds the point. A ring winds around no point
 // outside its rectangle.
 bool InBoundsOfRings(const Rings& rings, const GridPoint& point) noexcept {
-    bool any = false;
-    Bounds all{};
-    for (const Ring& ring : rings) {
-        if (ring.empty()) {
-            continue;
-        }
-        const Bounds bounds = BoundsOf(ring);
-        if (!any) {
-            all = bounds;
-            any = true;
-            continue;
-        }
-        all.mWest = std::min(all.mWest, bounds.mWest);
-        all.mSouth = std::min(all.mSouth, bounds.mSouth);
-        all.mEast = std::max(all.mEast, bounds.mEast);
-        all.mNorth = std::max(all.mNorth, bounds.mNorth);
-    }
-    return any && InBounds(all, point);
+    return InBounds(BoundsOfRings(rings), point);
 }
 
 // Whether an area of outer rings and holes holds the point, its edges included and its holes not.
