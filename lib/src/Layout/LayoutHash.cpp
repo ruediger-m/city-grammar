@@ -257,8 +257,7 @@ private:
 } // namespace
 
 std::uint64_t HashLayout(const Layout& layout) noexcept {
-    // Names every field of Layout, as each Add of a struct does for its own. A new one needs its
-    // place in LayoutDifferences too.
+    // Names every field of Layout, as each Add of a struct does for its own.
     const auto& [phases, centre, districts, streets, blocks, lots, footprints, openLand, walls,
                  trees, footpaths, water, cornerLand, river, railway, linesInBorough, passages,
                  station] = layout;
@@ -329,6 +328,10 @@ std::uint64_t HashLayout(const Layout& layout) noexcept {
 }
 
 std::vector<std::string> LayoutDifferences(const Layout& first, const Layout& second) {
+    // Names every field of Layout, as HashLayout does, so that a new one needs its place here too.
+    const auto& [phases, centre, districts, streets, blocks, lots, footprints, openLand, walls,
+                 trees, footpaths, water, cornerLand, river, railway, linesInBorough, passages,
+                 station] = first;
     std::vector<std::string> lines;
     const std::uint64_t firstHash = HashLayout(first);
     const std::uint64_t secondHash = HashLayout(second);
@@ -336,41 +339,40 @@ std::vector<std::string> LayoutDifferences(const Layout& first, const Layout& se
         lines.push_back(
             std::format("Their hashes differ: {:016x} and {:016x}", firstHash, secondHash));
     }
-    CompareLists<Phase>("Phases", first.mPhases, second.mPhases, lines);
-    if (first.mCentre != second.mCentre) {
-        lines.push_back(std::format("Their Centres differ: ({}, {}) and ({}, {})",
-                                    first.mCentre.mEast, first.mCentre.mNorth, second.mCentre.mEast,
-                                    second.mCentre.mNorth));
+    CompareLists<Phase>("Phases", phases, second.mPhases, lines);
+    if (centre != second.mCentre) {
+        lines.push_back(std::format("Their Centres differ: ({}, {}) and ({}, {})", centre.mEast,
+                                    centre.mNorth, second.mCentre.mEast, second.mCentre.mNorth));
     }
-    CompareLists<District>("Districts", first.mDistricts, second.mDistricts, lines);
-    CompareLists<Street>("streets", first.mStreets, second.mStreets, lines);
-    for (std::size_t i = 0; i < first.mStreets.size() && i < second.mStreets.size(); ++i) {
-        if (first.mStreets[i].mIsGreenAxis != second.mStreets[i].mIsGreenAxis) {
+    CompareLists<District>("Districts", districts, second.mDistricts, lines);
+    CompareLists<Street>("streets", streets, second.mStreets, lines);
+    for (std::size_t i = 0; i < streets.size() && i < second.mStreets.size(); ++i) {
+        if (streets[i].mIsGreenAxis != second.mStreets[i].mIsGreenAxis) {
             lines.push_back(
                 std::format("Street {} is a green axis in one and not in the other", i));
             break;
         }
     }
-    CompareLists<Block>("Blocks", first.mBlocks, second.mBlocks, lines);
-    CompareLists<Lot>("Lots", first.mLots, second.mLots, lines);
-    CompareLists<Footprint>("Footprints", first.mFootprints, second.mFootprints, lines);
-    CompareLists<OpenLand>("open land", first.mOpenLand, second.mOpenLand, lines);
-    CompareLists<WallLine>("walls", first.mWalls, second.mWalls, lines);
-    CompareLists<Tree>("trees", first.mTrees, second.mTrees, lines);
-    CompareLists<Footpath>("footpaths", first.mFootpaths, second.mFootpaths, lines);
-    CompareLists<Rings>("water", first.mWater, second.mWater, lines);
-    CompareLists<CornerLand>("pieces of Corner land", first.mCornerLand, second.mCornerLand, lines);
-    if (first.mRiver != second.mRiver) {
+    CompareLists<Block>("Blocks", blocks, second.mBlocks, lines);
+    CompareLists<Lot>("Lots", lots, second.mLots, lines);
+    CompareLists<Footprint>("Footprints", footprints, second.mFootprints, lines);
+    CompareLists<OpenLand>("open land", openLand, second.mOpenLand, lines);
+    CompareLists<WallLine>("walls", walls, second.mWalls, lines);
+    CompareLists<Tree>("trees", trees, second.mTrees, lines);
+    CompareLists<Footpath>("footpaths", footpaths, second.mFootpaths, lines);
+    CompareLists<Rings>("water", water, second.mWater, lines);
+    CompareLists<CornerLand>("pieces of Corner land", cornerLand, second.mCornerLand, lines);
+    if (river != second.mRiver) {
         lines.emplace_back("Their rivers differ");
     }
-    if (first.mRailway != second.mRailway) {
+    if (railway != second.mRailway) {
         lines.emplace_back("Their railways differ");
     }
-    if (first.mLinesInBorough != second.mLinesInBorough) {
+    if (linesInBorough != second.mLinesInBorough) {
         lines.emplace_back("One of their river and railway lies in a Borough, the other not");
     }
-    CompareLists<Passage>("Passages", first.mPassages, second.mPassages, lines);
-    if (first.mStation != second.mStation) {
+    CompareLists<Passage>("Passages", passages, second.mPassages, lines);
+    if (station != second.mStation) {
         lines.emplace_back("Their stations differ");
     }
     return lines;
