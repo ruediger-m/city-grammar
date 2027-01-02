@@ -211,6 +211,7 @@ add_executable(
     unit/Rules/FactsTest.cpp
     unit/Rules/GruenderzeitRuleFileTest.cpp
     unit/Rules/NotationTest.cpp
+    unit/Rules/PhaseRulesHashTest.cpp
     unit/Rules/RuleFileChecks.hpp
     unit/Rules/RuleFileGuideTest.cpp
     unit/Rules/RuleFilePromptTest.cpp
@@ -225,10 +226,15 @@ add_executable(
     unit/Settlement/HostQuestionsTest.cpp
     unit/Settlement/HostSettlements.hpp
     unit/Settlement/IncompleteRuleFileTest.cpp
+    unit/Settlement/Edits.hpp
+    unit/Settlement/EveryRuleFileEditTest.cpp
+    unit/Settlement/KeptHalvesTest.cpp
     unit/Settlement/KeptPhasesTest.cpp
     unit/Settlement/MakePlanTest.cpp
+    unit/Settlement/PhaseKeysTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/Settlement/RiverSettlementsTest.cpp
+    unit/Settlement/RuleFileEdits.hpp
     unit/Settlement/RuleFileTrialTest.cpp
     unit/Settlement/SettlementList.hpp
     unit/Settlement/SettlementListTest.cpp
