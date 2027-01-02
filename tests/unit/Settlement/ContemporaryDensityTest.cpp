@@ -354,8 +354,14 @@ TEST_P(ContemporaryDensity, MakesTheMainBuildingsAskedFor) {
     PrintKind("inner_city", counts.mInnerCity);
     EXPECT_EQ(counts.mAsked, example.mMainBuildings * static_cast<std::int64_t>(Seeds().size()));
     if (!SettlementList::kSanitizers) {
-        for (const KindCounts* kind : {&counts.mApartments, &counts.mInnerCity}) {
-            EXPECT_LE(kind->mEmptyBlocks * kEmptyBlocksOneIn, kind->mLargeBlocks);
+        for (const auto& [name, kind] :
+             {std::pair{std::string_view("apartments"), &counts.mApartments},
+              std::pair{std::string_view("inner_city"), &counts.mInnerCity}}) {
+            // Each kind of the Example has large ordinary Blocks, so that the share was checked.
+            if (example.mKind.empty() || example.mKind == name) {
+                EXPECT_GT(kind->mLargeBlocks, 0U) << name;
+            }
+            EXPECT_LE(kind->mEmptyBlocks * kEmptyBlocksOneIn, kind->mLargeBlocks) << name;
         }
     }
 }
