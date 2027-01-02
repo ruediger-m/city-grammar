@@ -35,11 +35,14 @@ struct BenchSettlement {
     std::span<const BenchPhase> mPhases = {};
     /// Whether it can take minutes, so that a run measures it only with `--large`.
     bool mLarge = false;
+    /// Whether the program measures what each of kEdits costs on it, as Measurements.hpp says.
+    bool mEdited = false;
 };
 
 /// The Eras of the Phases here, as their built-in Rule Files spell them.
 inline constexpr std::string_view kPreIndustrial = "Pre-industrial";
 inline constexpr std::string_view kGruenderzeit = "Gründerzeit";
+inline constexpr std::string_view kContemporary = "Contemporary";
 
 /// The Phases of the Settlements of kSettlements, one array each, since a span needs something to
 /// point to.
@@ -69,14 +72,19 @@ inline constexpr BenchPhase kExample3FirstPhase = {.mEra = kPreIndustrial,
 
 /// Example 3: its two Phases.
 inline constexpr std::array kTown1030 = {kExample3FirstPhase, Gruenderzeit(900)};
-/// This one stands in for example 6, which needs the Contemporary Era, that the library doesn't
-/// have yet: the same size, grown by the Gründerzeit alone.
+/// As large as example 6, but grown by the Gründerzeit alone. It stood in for example 6 before
+/// kLargeTown5000 came, and stays, so that the JSON files of older runs still compare.
 inline constexpr std::array kTown5000 = {kExample3FirstPhase, Gruenderzeit(870), Gruenderzeit(1500),
                                          Gruenderzeit(2500)};
 /// The Phases of kTown5000, then 5,000 more Main Buildings.
 inline constexpr std::array kTown10000 = {kExample3FirstPhase, Gruenderzeit(870),
                                           Gruenderzeit(1500), Gruenderzeit(2500),
                                           Gruenderzeit(5000)};
+
+/// Example 6, the Preset "Large town" (presets/6_large_town.citygrammar): its three Phases.
+inline constexpr std::array kLargeTown5000 = {
+    kExample3FirstPhase, Gruenderzeit(2400),
+    BenchPhase{.mEra = kContemporary, .mMainBuildings = 2470}};
 
 } // namespace Phases
 
@@ -88,9 +96,13 @@ inline constexpr std::array kSettlements = {
     BenchSettlement{.mName = "village_350", .mPhases = Phases::kVillage350},
     BenchSettlement{.mName = "grown_town_130", .mPhases = Phases::kGrownTown130},
     BenchSettlement{.mName = "planned_town_130", .mPhases = Phases::kPlannedTown130},
-    BenchSettlement{.mName = "town_1030", .mPhases = Phases::kTown1030},
+    BenchSettlement{.mName = "town_1030", .mPhases = Phases::kTown1030, .mEdited = true},
     BenchSettlement{.mName = "town_5000", .mPhases = Phases::kTown5000, .mLarge = true},
     BenchSettlement{.mName = "town_10000", .mPhases = Phases::kTown10000, .mLarge = true},
+    BenchSettlement{.mName = "large_town_5000",
+                    .mPhases = Phases::kLargeTown5000,
+                    .mLarge = true,
+                    .mEdited = true},
 };
 
 /// The seeds each Settlement is made with, the same in every run, so that two runs compare.

@@ -127,7 +127,8 @@ int Run(const std::vector<std::string>& arguments) {
     const Surroundings surroundings = SurroundingsLayouts::AroundBorough();
     CityGrammar::ThreadPool pool(8);
     const GroundObjects objects =
-        CityGrammar::Detail::MakeGroundObjects(layout, &pool, nullptr, nullptr, &surroundings);
+        CityGrammar::Detail::MakeGroundObjects(layout, &pool, nullptr, nullptr, &surroundings)
+            .value();
     const std::size_t triangles = FacadeTools::WriteGlb(
         CityGrammar::Detail::SettlementScene(layout, BoxesOf(layout), objects, {}), arguments[1]);
     std::cout << "Wrote the Borough with its Surroundings, " << triangles << " triangles, to "
