@@ -54,7 +54,7 @@ void AddKind(RulesHasher& hasher, const DistrictKind& kind, Halves halves) {
     AddFit(hasher, mainBuildingsFit);
     hasher.Add(static_cast<std::uint64_t>(amenities.size()));
     for (const AmenityDefinition& amenity : amenities) {
-        hasher.Add(amenity, false);
+        hasher.Add(amenity);
     }
     if (halves == Halves::First) {
         // Of `lots`, Growth and the estimate of its Main Buildings read only this. The choices go

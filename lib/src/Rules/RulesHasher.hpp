@@ -75,7 +75,7 @@ public:
     void Add(const RuleDefinition& rule);
     void Add(const Value& value);
     void Add(const Technique& technique);
-    void Add(const AmenityDefinition& amenity, bool withTowerTop);
+    void Add(const AmenityDefinition& amenity);
 
     // A storey count, a roof, a colour or a tower top: a word of the file, or shares.
     template <class... Kinds>

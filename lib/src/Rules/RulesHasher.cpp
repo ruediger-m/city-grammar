@@ -199,9 +199,10 @@ void RulesHasher::Add(const Technique& technique) {
     }
 }
 
-void RulesHasher::Add(const AmenityDefinition& amenity, bool withTowerTop) {
+void RulesHasher::Add(const AmenityDefinition& amenity) {
     // Where its name stands only points at the file. The name goes in, since the Amenities of a
-    // Phase are counted by it.
+    // Phase are counted by it. `tower_top` is left out: only the 3D buildings read it, and
+    // BuildingRulesHash.cpp mixes it in by itself (AddChurch).
     const auto& [kind, name, position, onePer, atMost, where, when, widthM, lengthM, areaSquareM,
                  towerHeightM, towerTop] = amenity;
     Add(kind);
@@ -214,10 +215,6 @@ void RulesHasher::Add(const AmenityDefinition& amenity, bool withTowerTop) {
     Add(lengthM);
     Add(areaSquareM);
     Add(towerHeightM);
-    Add(withTowerTop);
-    if (withTowerTop) {
-        Add(towerTop);
-    }
 }
 
 } // namespace CityGrammar::Detail
