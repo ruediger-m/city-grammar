@@ -38,7 +38,9 @@ void CompareLists(std::string_view name, std::span<const T> first, std::span<con
                                 name, first.size(), second.size(), index));
 }
 
-// Mixes the words of a Layout in one after the other.
+// Mixes the words of a Layout in one after the other. Each Add of a struct names every field of it,
+// so that it doesn't compile when the struct gets a new one. That one then needs its place in the
+// hash, or a comment that says why it has none.
 class LayoutHasher {
 public:
     template <std::integral Word>
@@ -65,8 +67,9 @@ public:
     }
 
     void Add(const GridPoint& point) noexcept {
-        Add(point.mEast);
-        Add(point.mNorth);
+        const auto& [east, north] = point;
+        Add(east);
+        Add(north);
     }
 
     template <class Value>
@@ -104,119 +107,141 @@ public:
     }
 
     void Add(const Phase& phase) noexcept {
-        Add(phase.mEra);
-        Add(phase.mRank);
-        Add(phase.mMainBuildingsAsked);
-        Add(phase.mMainBuildingsMade);
+        const auto& [era, rank, mainBuildingsAsked, mainBuildingsMade] = phase;
+        Add(era);
+        Add(rank);
+        Add(mainBuildingsAsked);
+        Add(mainBuildingsMade);
     }
 
     void Add(const District& district) noexcept {
-        Add(district.mOutline);
-        Add(district.mEra);
-        Add(district.mDistrictKind);
-        Add(district.mPhase);
+        const auto& [outline, era, districtKind, phase] = district;
+        Add(outline);
+        Add(era);
+        Add(districtKind);
+        Add(phase);
     }
 
+    // Without mIsGreenAxis, which HashLayout adds only for a street that is one.
     void Add(const Street& street) noexcept {
-        Add(street.mCentreLine);
-        Add(street.mHalfWidthGu);
-        Add(street.mIsMainStreet);
+        const auto& [centreLine, halfWidthGu, isMainStreet, isGreenAxis] = street;
+        Add(centreLine);
+        Add(halfWidthGu);
+        Add(isMainStreet);
     }
 
+    // Without mPartOf, which HashLayout adds only for a Block that has it.
     void Add(const Block& block) noexcept {
-        Add(block.mDistrict);
-        Add(block.mArea);
-        Add(block.mAmenity);
+        const auto& [district, area, amenity, partOf] = block;
+        Add(district);
+        Add(area);
+        Add(amenity);
     }
 
     void Add(const KeptChoice& kept) noexcept {
-        Add(kept.mChoice);
-        Add(kept.mResult);
+        const auto& [choice, result] = kept;
+        Add(choice);
+        Add(result);
     }
 
     void Add(const LotDraw& draw) noexcept {
-        Add(draw.mCutFor);
-        Add(draw.mFacing);
+        const auto& [cutFor, facing] = draw;
+        Add(cutFor);
+        Add(facing);
     }
 
+    // Without mDraw, which HashLayout adds only when a Lot has one.
     void Add(const Lot& lot) noexcept {
-        Add(lot.mBlock);
-        Add(lot.mArea);
-        Add(lot.mPartner);
-        Add(lot.mAmenity);
-        Add(lot.mKeptChoices);
+        const auto& [block, area, partner, amenity, keptChoices, draw] = lot;
+        Add(block);
+        Add(area);
+        Add(partner);
+        Add(amenity);
+        Add(keptChoices);
     }
 
     // Without mPlacedBy and mStoreysFrom, which are part of no hash of the Layout.
     void Add(const Footprint& footprint) noexcept {
-        Add(footprint.mLot);
-        Add(footprint.mOutline);
-        Add(footprint.mSharedWalls);
-        Add(footprint.mStoreys);
-        Add(footprint.mEavesHeightGu);
-        Add(footprint.mRoofType);
-        Add(footprint.mPart);
-        Add(footprint.mMainBuilding);
-        Add(footprint.mRoofPitch);
-        Add(footprint.mBaseHeightGu);
-        Add(footprint.mGroundFloorHeightGu);
-        Add(footprint.mStoreyHeightGu);
-        Add(footprint.mFaces);
-        Add(footprint.mNeighbourEavesGu);
-        Add(footprint.mBuildingKey);
+        const auto& [lot, outline, sharedWalls, storeys, eavesHeightGu, roofType, part,
+                     mainBuilding, roofPitch, baseHeightGu, groundFloorHeightGu, storeyHeightGu,
+                     faces, neighbourEavesGu, buildingKey, placedBy, storeysFrom] = footprint;
+        Add(lot);
+        Add(outline);
+        Add(sharedWalls);
+        Add(storeys);
+        Add(eavesHeightGu);
+        Add(roofType);
+        Add(part);
+        Add(mainBuilding);
+        Add(roofPitch);
+        Add(baseHeightGu);
+        Add(groundFloorHeightGu);
+        Add(storeyHeightGu);
+        Add(faces);
+        Add(neighbourEavesGu);
+        Add(buildingKey);
     }
 
     void Add(const OpenLand& land) noexcept {
-        Add(land.mKind);
-        Add(land.mBlock);
-        Add(land.mLot);
-        Add(land.mArea);
+        const auto& [kind, block, lot, area] = land;
+        Add(kind);
+        Add(block);
+        Add(lot);
+        Add(area);
     }
 
     void Add(const WallLine& wall) noexcept {
-        Add(wall.mBlock);
-        Add(wall.mLot);
-        Add(wall.mLine);
+        const auto& [block, lot, line] = wall;
+        Add(block);
+        Add(lot);
+        Add(line);
     }
 
     void Add(const Tree& tree) noexcept {
-        Add(tree.mPlace);
-        Add(tree.mCrownRadiusGu);
-        Add(tree.mModel);
+        const auto& [place, crownRadiusGu, model] = tree;
+        Add(place);
+        Add(crownRadiusGu);
+        Add(model);
     }
 
     void Add(const Footpath& footpath) noexcept {
-        Add(footpath.mCentreLine);
-        Add(footpath.mHalfWidthGu);
+        const auto& [centreLine, halfWidthGu] = footpath;
+        Add(centreLine);
+        Add(halfWidthGu);
     }
 
     void Add(const CornerLand& land) noexcept {
-        Add(land.mKind);
-        Add(land.mArea);
+        const auto& [kind, area] = land;
+        Add(kind);
+        Add(area);
     }
 
     void Add(const River& river) noexcept {
-        Add(river.mCentreLine);
-        Add(river.mWaterWidthGu);
-        Add(river.mWater);
-        Add(river.mLand);
+        const auto& [centreLine, waterWidthGu, water, land] = river;
+        Add(centreLine);
+        Add(waterWidthGu);
+        Add(water);
+        Add(land);
     }
 
     void Add(const Railway& railway) noexcept {
-        Add(railway.mCentreLine);
-        Add(railway.mLand);
+        const auto& [centreLine, land] = railway;
+        Add(centreLine);
+        Add(land);
     }
 
     void Add(const Passage& passage) noexcept {
-        Add(passage.mStreet);
-        Add(passage.mLine);
-        Add(passage.mArea);
+        const auto& [street, line, area] = passage;
+        Add(street);
+        Add(line);
+        Add(area);
     }
 
     void Add(const Station& station) noexcept {
-        Add(station.mLot);
-        Add(station.mFront);
-        Add(station.mMiddle);
+        const auto& [lot, front, middle] = station;
+        Add(lot);
+        Add(front);
+        Add(middle);
     }
 
     // The state with the number of words mixed in last.
@@ -232,69 +257,73 @@ private:
 } // namespace
 
 std::uint64_t HashLayout(const Layout& layout) noexcept {
+    // Names every field of Layout, as each Add of a struct does for its own. A new one needs its
+    // place in LayoutDifferences too.
+    const auto& [phases, centre, districts, streets, blocks, lots, footprints, openLand, walls,
+                 trees, footpaths, water, cornerLand, river, railway, linesInBorough, passages,
+                 station] = layout;
     LayoutHasher hasher;
-    hasher.Add(layout.mPhases);
-    hasher.Add(layout.mCentre);
-    hasher.Add(layout.mDistricts);
-    hasher.Add(layout.mStreets);
-    hasher.Add(layout.mBlocks);
-    hasher.Add(layout.mLots);
-    hasher.Add(layout.mFootprints);
-    hasher.Add(layout.mOpenLand);
-    hasher.Add(layout.mWalls);
-    hasher.Add(layout.mTrees);
-    hasher.Add(layout.mFootpaths);
-    hasher.Add(layout.mWater);
+    hasher.Add(phases);
+    hasher.Add(centre);
+    hasher.Add(districts);
+    hasher.Add(streets);
+    hasher.Add(blocks);
+    hasher.Add(lots);
+    hasher.Add(footprints);
+    hasher.Add(openLand);
+    hasher.Add(walls);
+    hasher.Add(trees);
+    hasher.Add(footpaths);
+    hasher.Add(water);
     // Corner land, Block::mPartOf and Lot::mDraw only when there is any, so that the hash of every
     // Layout without them stays as it was before they came. With one of the last two, the list of
     // Corner land goes in even when it is empty, so that the words after it never read as Corner
     // land.
-    const bool hasPartOf = std::ranges::any_of(
-        layout.mBlocks, [](const Block& block) { return block.mPartOf.has_value(); });
+    const bool hasPartOf =
+        std::ranges::any_of(blocks, [](const Block& block) { return block.mPartOf.has_value(); });
     const bool hasDraw =
-        std::ranges::any_of(layout.mLots, [](const Lot& lot) { return lot.mDraw.has_value(); });
-    if (hasPartOf || hasDraw || !layout.mCornerLand.empty()) {
-        hasher.Add(layout.mCornerLand);
+        std::ranges::any_of(lots, [](const Lot& lot) { return lot.mDraw.has_value(); });
+    if (hasPartOf || hasDraw || !cornerLand.empty()) {
+        hasher.Add(cornerLand);
     }
-    for (std::size_t i = 0; i < layout.mBlocks.size(); ++i) {
-        if (const std::optional<std::uint32_t>& partOf = layout.mBlocks[i].mPartOf;
-            partOf.has_value()) {
+    for (std::size_t i = 0; i < blocks.size(); ++i) {
+        if (const std::optional<std::uint32_t>& partOf = blocks[i].mPartOf; partOf.has_value()) {
             hasher.Add(i);
             hasher.Add(*partOf);
         }
     }
     if (hasDraw) {
         // No Block has this index, so what follows never reads as another mPartOf.
-        hasher.Add(layout.mBlocks.size());
-        for (const Lot& lot : layout.mLots) {
+        hasher.Add(blocks.size());
+        for (const Lot& lot : lots) {
             hasher.Add(lot.mDraw);
         }
     }
     // The river, the railway and the Passages only when there is any, as Corner land, so that the
     // hash of every Layout without them stays as it was before they came. The words before them
     // say how many Lots and Blocks there are, so that they never read as a Lot's Draw.
-    if (layout.mRiver.has_value() || layout.mRailway.has_value() || !layout.mPassages.empty()) {
-        hasher.Add(layout.mLots.size());
-        hasher.Add(layout.mBlocks.size());
-        hasher.Add(layout.mRiver);
-        hasher.Add(layout.mRailway);
-        hasher.Add(layout.mLinesInBorough);
-        hasher.Add(layout.mPassages);
+    if (river.has_value() || railway.has_value() || !passages.empty()) {
+        hasher.Add(lots.size());
+        hasher.Add(blocks.size());
+        hasher.Add(river);
+        hasher.Add(railway);
+        hasher.Add(linesInBorough);
+        hasher.Add(passages);
     }
     // The green axes only for a street that is one, so that the hash of every Layout without one
     // stays as it was before they came. The number of streets before each says that it is one.
-    for (std::size_t i = 0; i < layout.mStreets.size(); ++i) {
-        if (layout.mStreets[i].mIsGreenAxis) {
-            hasher.Add(layout.mStreets.size());
+    for (std::size_t i = 0; i < streets.size(); ++i) {
+        if (streets[i].mIsGreenAxis) {
+            hasher.Add(streets.size());
             hasher.Add(i);
         }
     }
     // The station only when there is one, so that the hash of every Layout without one stays as it
     // was before it came. The number of Footprints before it, a word that doesn't follow the
     // Passages otherwise, says that a station follows.
-    if (layout.mStation.has_value()) {
-        hasher.Add(layout.mFootprints.size());
-        hasher.Add(*layout.mStation);
+    if (station.has_value()) {
+        hasher.Add(footprints.size());
+        hasher.Add(*station);
     }
     return hasher.Finish();
 }
