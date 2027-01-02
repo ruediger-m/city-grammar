@@ -19,6 +19,7 @@
 #include <atomic>
 #include <charconv>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -40,6 +41,7 @@ using CityGrammar::Settlement;
 using CityGrammar::SettlementSettings;
 using CityGrammar::Step;
 using CityGrammar::ThreadPool;
+using CityGrammar::Detail::Layout;
 using CityGrammar::Detail::LayoutDifferences;
 using CityGrammar::Detail::LayoutOf;
 using CityGrammar::Detail::SettlementAccess;
@@ -79,14 +81,31 @@ inline Texts EditedAtEnd(Texts texts, std::string_view era) {
     return texts;
 }
 
+// `texts` with the first `from` in the Rule File of `era` replaced by `to`; an empty `from` puts
+// `to` at the top.
+inline Texts Replaced(Texts texts, std::string_view era, std::string_view from,
+                      std::string_view to) {
+    std::string& text = texts[PlaceOf(era)];
+    if (from.empty()) {
+        text.insert(0, to);
+        return texts;
+    }
+    const std::size_t at = text.find(from);
+    if (at == std::string::npos) {
+        ADD_FAILURE() << "The Rule File of " << era << " has no " << from;
+        return texts;
+    }
+    text.replace(at, from.size(), to);
+    return texts;
+}
+
 // `texts` with `lines` lines of comments added at the top of the Rule File of `era`.
 inline Texts EditedAtTop(Texts texts, std::string_view era, int lines) {
     std::string top;
     for (int i = 0; i < lines; ++i) {
         top += "# A line added at the top.\n";
     }
-    texts[PlaceOf(era)].insert(0, top);
-    return texts;
+    return Replaced(std::move(texts), era, "", top);
 }
 
 // What a call of MakeSettlement gave, and what the host heard of it.
@@ -216,6 +235,30 @@ inline void ExpectSameAsFromScratch(const Made& edited, const SettlementSettings
 // Phases, or std::nullopt when it has none, or more than one.
 inline std::optional<std::size_t> HalvesKeptOf(const Made& made) {
     return NumberInKeptRecord(made, "and the streets and Blocks of ");
+}
+
+// The number of the first Main Building of each Phase of `layout`, as DescribeBuilding takes it.
+inline std::vector<std::uint32_t> FirstMainBuildingOfEachPhase(const Layout& layout) {
+    std::vector<std::optional<std::uint32_t>> first(layout.mPhases.size());
+    for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
+        const CityGrammar::Detail::Footprint& footprint = layout.mFootprints[i];
+        if (footprint.mPart != CityGrammar::Detail::BuildingPart::MainBuilding) {
+            continue;
+        }
+        const std::uint32_t block = layout.mLots[footprint.mLot].mBlock;
+        const std::uint32_t phase = layout.mDistricts[layout.mBlocks[block].mDistrict].mPhase;
+        if (!first[phase].has_value()) {
+            first[phase] = static_cast<std::uint32_t>(i);
+        }
+    }
+    std::vector<std::uint32_t> buildings;
+    for (const std::optional<std::uint32_t>& building : first) {
+        EXPECT_TRUE(building.has_value());
+        if (building.has_value()) {
+            buildings.push_back(*building);
+        }
+    }
+    return buildings;
 }
 
 } // namespace CityGrammar::Testing

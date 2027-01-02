@@ -44,14 +44,17 @@ using CityGrammar::Detail::SettlementAccess;
 using CityGrammar::Detail::StreamId;
 using CityGrammar::Testing::ExpectSame;
 using CityGrammar::Testing::ExpectSameAsFromScratch;
+using CityGrammar::Testing::FirstMainBuildingOfEachPhase;
 using CityGrammar::Testing::HalvesKeptOf;
 using CityGrammar::Testing::KeptOf;
 using CityGrammar::Testing::Made;
 using CityGrammar::Testing::MakeWith;
 using CityGrammar::Testing::PhasesHeard;
 using CityGrammar::Testing::PlaceOf;
+using CityGrammar::Testing::Replaced;
 using CityGrammar::Testing::ShippedTexts;
 using CityGrammar::Testing::Texts;
+using CityGrammar::Testing::ViewsOf;
 
 namespace {
 
@@ -66,23 +69,6 @@ SettlementSettings ThreeEras() {
                          .mRank = Rank::SmallTown},
                         {.mEra = std::string(kGruenderzeit), .mMainBuildings = 300},
                         {.mEra = "Contemporary", .mMainBuildings = 250}}};
-}
-
-// `texts` with the first `from` in the Rule File of `era` replaced by `to`; an empty `from` puts
-// `to` at the top.
-Texts Replaced(Texts texts, std::string_view era, std::string_view from, std::string_view to) {
-    std::string& text = texts[PlaceOf(era)];
-    if (from.empty()) {
-        text.insert(0, to);
-        return texts;
-    }
-    const std::size_t at = text.find(from);
-    if (at == std::string::npos) {
-        ADD_FAILURE() << "The Rule File of " << era << " has no " << from;
-        return texts;
-    }
-    text.replace(at, from.size(), to);
-    return texts;
 }
 
 // The keys that `made` keeps for its Phases.
@@ -383,25 +369,16 @@ TEST(KeptHalves, DescribeBuildingFindsTheLineOfABuildingOfAKeptPhaseInTheNewText
     ASSERT_GE(HalvesKeptOf(made), 1U);
     const Made scratch = MakeWith(settings, edited, nullptr, pool);
     ASSERT_TRUE(scratch.mSettlement.has_value());
-    const CityGrammar::Detail::Layout& layout = LayoutOf(*made.mSettlement);
-    std::vector<std::optional<std::uint32_t>> first(layout.mPhases.size());
-    for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
-        const CityGrammar::Detail::Footprint& footprint = layout.mFootprints[i];
-        const std::uint32_t block = layout.mLots[footprint.mLot].mBlock;
-        const std::uint32_t phase = layout.mDistricts[layout.mBlocks[block].mDistrict].mPhase;
-        if (footprint.mPart == CityGrammar::Detail::BuildingPart::MainBuilding &&
-            !first[phase].has_value()) {
-            first[phase] = static_cast<std::uint32_t>(i);
-        }
-    }
-    const std::vector<std::string_view> views(edited.begin(), edited.end());
-    const std::vector<std::string_view> oldViews(texts.begin(), texts.end());
+    const std::vector<std::uint32_t> first =
+        FirstMainBuildingOfEachPhase(LayoutOf(*made.mSettlement));
+    ASSERT_GE(first.size(), 2U);
+    const std::vector<std::string_view> views = ViewsOf(edited);
+    const std::vector<std::string_view> oldViews = ViewsOf(texts);
     for (std::size_t p = 0; p < 2; ++p) {
         SCOPED_TRACE(p);
-        ASSERT_TRUE(first[p].has_value());
-        const auto about = CityGrammar::DescribeBuilding(*made.mSettlement, *first[p], views);
+        const auto about = CityGrammar::DescribeBuilding(*made.mSettlement, first[p], views);
         const auto fromScratch =
-            CityGrammar::DescribeBuilding(*scratch.mSettlement, *first[p], views);
+            CityGrammar::DescribeBuilding(*scratch.mSettlement, first[p], views);
         ASSERT_TRUE(about.has_value());
         ASSERT_TRUE(fromScratch.has_value());
         EXPECT_EQ(about.value(), fromScratch.value());
@@ -409,7 +386,7 @@ TEST(KeptHalves, DescribeBuildingFindsTheLineOfABuildingOfAKeptPhaseInTheNewText
         if (p == 0) {
             // The first Phase's Rule File has no new lines.
             const auto before =
-                CityGrammar::DescribeBuilding(*last.mSettlement, *first[p], oldViews);
+                CityGrammar::DescribeBuilding(*last.mSettlement, first[p], oldViews);
             ASSERT_TRUE(before.has_value());
             ASSERT_TRUE(before->mPlacedBy.has_value());
             EXPECT_EQ(about->mPlacedBy->mLine, before->mPlacedBy->mLine);

@@ -63,6 +63,7 @@ using CityGrammar::Testing::EditedAtEnd;
 using CityGrammar::Testing::EditedAtTop;
 using CityGrammar::Testing::ExpectSame;
 using CityGrammar::Testing::ExpectSameAsFromScratch;
+using CityGrammar::Testing::FirstMainBuildingOfEachPhase;
 using CityGrammar::Testing::KeptOf;
 using CityGrammar::Testing::kKeptRecord;
 using CityGrammar::Testing::Made;
@@ -176,30 +177,6 @@ std::vector<Edit> EditsOf(const Town& town) {
     changed.mRegion = Region::North;
     edit("the Region", changed, texts, 0);
     return edits;
-}
-
-// The number of the first Main Building of each Phase of `layout`, as DescribeBuilding takes it.
-std::vector<std::uint32_t> FirstMainBuildingOfEachPhase(const Layout& layout) {
-    std::vector<std::optional<std::uint32_t>> first(layout.mPhases.size());
-    for (std::size_t i = 0; i < layout.mFootprints.size(); ++i) {
-        const CityGrammar::Detail::Footprint& footprint = layout.mFootprints[i];
-        if (footprint.mPart != CityGrammar::Detail::BuildingPart::MainBuilding) {
-            continue;
-        }
-        const std::uint32_t block = layout.mLots[footprint.mLot].mBlock;
-        const std::uint32_t phase = layout.mDistricts[layout.mBlocks[block].mDistrict].mPhase;
-        if (!first[phase].has_value()) {
-            first[phase] = static_cast<std::uint32_t>(i);
-        }
-    }
-    std::vector<std::uint32_t> buildings;
-    for (const std::optional<std::uint32_t>& building : first) {
-        EXPECT_TRUE(building.has_value());
-        if (building.has_value()) {
-            buildings.push_back(*building);
-        }
-    }
-    return buildings;
 }
 
 // What DescribeBuilding says of `building` of `settlement` with `texts`.
