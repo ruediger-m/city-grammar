@@ -354,7 +354,7 @@ std::array<double, 2> MillisecondsOf(const Layout& layout) {
         for (int attempt = 0; attempt < kTries; ++attempt) {
             const auto start = std::chrono::steady_clock::now();
             const GroundObjects objects =
-                CityGrammar::Detail::MakeGroundObjects(layout, &pool, nullptr);
+                CityGrammar::Detail::MakeGroundObjects(layout, &pool, nullptr).value();
             const std::chrono::duration<double, std::milli> taken =
                 std::chrono::steady_clock::now() - start;
             shortest = std::min(shortest, taken.count());
@@ -394,7 +394,8 @@ int Run(const std::vector<std::string>& arguments) {
     CityGrammar::ThreadPool pool(8);
     const LayoutToShow shown = LayoutCalled(name, &pool);
     const Layout& layout = shown.mLayout;
-    const GroundObjects objects = CityGrammar::Detail::MakeGroundObjects(layout, &pool, nullptr);
+    const GroundObjects objects =
+        CityGrammar::Detail::MakeGroundObjects(layout, &pool, nullptr).value();
     const std::vector<BuildingObject> buildings =
         LayoutTools::BuildingsOf(shown, CityGrammar::Detail::LevelOfDetail::Full, &pool);
     const std::size_t triangles =

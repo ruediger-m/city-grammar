@@ -339,7 +339,7 @@ TEST(Platforms, DoNotTouchTheRailsOnTheGroundOrOnAnEmbankment) {
         const bool embankment = CityGrammar::Detail::LookOfLines(layout).mEmbankment;
         EXPECT_EQ(embankment, rank == LinesLayouts::kBigCity);
         const GroundObjects objects =
-            CityGrammar::Detail::MakeGroundObjects(layout, nullptr, nullptr);
+            CityGrammar::Detail::MakeGroundObjects(layout, nullptr, nullptr).value();
         const FacadeMesh platforms =
             MakePlatforms(line, At(0.0, 200.0), embankment ? kEmbankmentHighM : 0.0, GridPoint{});
         const std::vector<std::array<Flat, 3>> rails =

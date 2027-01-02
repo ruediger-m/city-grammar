@@ -12,8 +12,12 @@ city_grammar_compiler_settings(city-grammar-bench-table)
 
 add_executable(
     city-grammar-bench
+    Edits.cpp
+    Edits.hpp
     HeapCount.cpp
     HeapCount.hpp
+    Limits.cpp
+    Limits.hpp
     Main.cpp
     Measurements.cpp
     Measurements.hpp
@@ -30,9 +34,15 @@ include(GoogleTest)
 # HeapCount.cpp replaces operator new of the tests too, which is harmless for those of the table.
 add_executable(
     city-grammar-bench-tests
+    Edits.cpp
+    Edits.hpp
+    EditsTest.cpp
     HeapCount.cpp
     HeapCount.hpp
     HeapCountTest.cpp
+    Limits.cpp
+    Limits.hpp
+    LimitsTest.cpp
     Measurements.cpp
     Measurements.hpp
     MeasurementsTest.cpp

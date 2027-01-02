@@ -71,7 +71,7 @@ std::uint64_t LegendFingerprint(const Layout& layout, PlanStyle style) {
 std::uint64_t GlbOf(const Layout& layout) {
     CityGrammar::ThreadPool pool(4);
     const CityGrammar::Detail::GroundObjects ground =
-        CityGrammar::Detail::MakeGroundObjects(layout, &pool, nullptr);
+        CityGrammar::Detail::MakeGroundObjects(layout, &pool, nullptr).value();
     const CityGrammar::Result<std::vector<std::uint8_t>> glb = CityGrammar::Detail::EncodeGlb(
         CityGrammar::Detail::SettlementScene(layout, {}, ground, {}));
     EXPECT_TRUE(glb.has_value());

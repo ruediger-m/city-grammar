@@ -5,6 +5,7 @@
 #include "Layout/Layout.hpp"
 
 #include <CityGrammar/Executor.hpp>
+#include <CityGrammar/Result.hpp>
 
 #include <atomic>
 #include <cstddef>
@@ -99,14 +100,13 @@ struct LinesObjects {
 ///
 /// The slopes and the embankment are cut in `double`s with only `+ - * /` and `sqrt`, against
 /// kOnCutM and kShortEdgeM. Each bridge and pier is closed, and the embankment is closed but for
-/// its bottom. The work is spread through RunTasks on `executor`, and the number of threads changes
-/// nothing. Returns std::nullopt when Clipper2 fails, which on the grid is our bug. When `stop` is
-/// set it returns soon, with a result that is incomplete. Preconditions: every point of `fields`
-/// lies within kFlatAreaReachGu of the Centre, and it must not be called from inside a task of
-/// `executor`.
-[[nodiscard]] std::optional<LinesObjects> MakeLinesObjects(const Layout& layout,
-                                                           std::span<const Ring> streetLand,
-                                                           const Ring& fields, Executor* executor,
-                                                           const std::atomic<bool>* stop) noexcept;
+/// its bottom. The work is spread through TryTasks on `executor`, and the number of threads changes
+/// nothing. Returns std::nullopt when Clipper2 fails, which on the grid is our bug. Returns
+/// ErrorCode::NotEnoughMemory when there isn't enough memory for any of it, and ErrorCode::Stopped
+/// soon after the host sets the flag `stop`. Preconditions: every point of `fields` lies within
+/// kFlatAreaReachGu of the Centre, and it must not be called from inside a task of `executor`.
+[[nodiscard]] Result<std::optional<LinesObjects>>
+MakeLinesObjects(const Layout& layout, std::span<const Ring> streetLand, const Ring& fields,
+                 Executor* executor, const std::atomic<bool>* stop) noexcept;
 
 } // namespace CityGrammar::Detail

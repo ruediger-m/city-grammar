@@ -49,20 +49,66 @@ TEST(BenchMeasurements, RegisterTheLargeSettlementsOnlyWithTheOption) {
                                                 "settlement/town_10000/one_thread"};
     EXPECT_EQ(ListedNames(true, "^settlement/town_[0-9]+000/one_thread$"), oneThread);
     EXPECT_TRUE(ListedNames(false, "town_5000|town_10000").empty());
+    EXPECT_FALSE(ListedNames(true, "/large_town_5000/").empty());
     // The others are there either way.
     EXPECT_EQ(ListedNames(false, "^settlement/town_1030/one_thread$"),
               std::vector<std::string>{"settlement/town_1030/one_thread"});
     std::vector<std::string> withLarge = ListedNames(true, "^settlement/");
     std::erase_if(withLarge, [](const std::string& name) {
         return name.starts_with("settlement/town_5000/") ||
-               name.starts_with("settlement/town_10000/");
+               name.starts_with("settlement/town_10000/") ||
+               name.starts_with("settlement/large_town_5000/");
     });
     EXPECT_EQ(ListedNames(false, "^settlement/"), withLarge);
     EXPECT_EQ(withLarge.size(), 12U);
 }
 
 TEST(BenchMeasurements, RegisterEveryMeasurementOfALargeSettlementAsOfTheOthers) {
-    EXPECT_EQ(ListedNames(true, "/town_10000/").size(), ListedNames(true, "/town_1030/").size());
+    EXPECT_EQ(ListedNames(true, "/town_10000/").size(), ListedNames(true, "/village_350/").size());
+    EXPECT_EQ(ListedNames(true, "/large_town_5000/").size(),
+              ListedNames(true, "/town_1030/").size());
+}
+
+// The names of the old measurements stay, so that the JSON files of older runs still compare; the
+// new ones of every Settlement follow them.
+TEST(BenchMeasurements, RegisterTheSameMeasurementsOfEachSettlementInTheSameOrder) {
+    const std::vector<std::string> expected = {
+        "settlement/village_350/one_thread",
+        "settlement/village_350/all_threads",
+        "plan/village_350/one_thread",
+        "svg/village_350/one_thread",
+        "png/village_350/one_thread",
+        "png/village_350/all_threads",
+        "map/village_350/one_thread",
+        "glb_simpler/village_350/one_thread",
+        "glb_simpler/village_350/all_threads",
+        "glb_walls_and_roofs/village_350/one_thread",
+        "glb_walls_and_roofs/village_350/all_threads",
+        "glb_full/village_350/one_thread",
+        "glb_full/village_350/all_threads",
+        "buildings/village_350/one_thread",
+        "buildings/village_350/all_threads",
+        "ground/village_350/one_thread",
+        "ground/village_350/all_threads",
+    };
+    EXPECT_EQ(ListedNames(false, "/village_350/"), expected);
+}
+
+TEST(BenchMeasurements, RegisterEachEditTwiceOnAllThreadsForTheEditedSettlements) {
+    std::vector<std::string> expected;
+    for (const std::string_view edit : {"nothing", "seed", "first_phase", "last_phase", "streets",
+                                        "lots", "placement", "buildings"}) {
+        expected.push_back("edit_plan_" + std::string(edit) + "/town_1030/all_threads");
+        expected.push_back("edit_3d_" + std::string(edit) + "/town_1030/all_threads");
+    }
+    EXPECT_EQ(ListedNames(false, "^edit_"), expected);
+    EXPECT_EQ(ListedNames(true, "^edit_.*/large_town_5000/").size(), expected.size());
+    EXPECT_TRUE(ListedNames(true, "^edit_.*/(village_350|town_5000|town_10000)/").empty());
+}
+
+TEST(BenchMeasurements, PickASingleEditByItsName) {
+    EXPECT_EQ(ListedNames(false, "^edit_3d_seed/"),
+              std::vector<std::string>{"edit_3d_seed/town_1030/all_threads"});
 }
 
 TEST(BenchMeasurements, TakeTheLargeOptionOutOfTheArguments) {
