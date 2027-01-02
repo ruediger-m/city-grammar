@@ -1051,7 +1051,7 @@ struct BlockLots {
     std::vector<Lot> mLots = {};
     std::vector<OpenLand> mGreen = {};
     // How many Lots were taken out because they were too shallow for a house.
-    std::size_t mTooShallow = 0;
+    std::size_t mTooShallowCount = 0;
 };
 
 // What a Lot keeps by its number among the Lots of its Block, before it is cut.
@@ -1197,7 +1197,7 @@ public:
     Result<std::optional<BlockLots>> Cut() {
         Result<std::optional<BlockLots>> all = CutSides();
         if (!mValues.ByDraws() || mValues.mLeastDepth == nullptr || !all.has_value() ||
-            !all.value().has_value() || all.value()->mTooShallow == 0) {
+            !all.value().has_value() || all.value()->mTooShallowCount == 0) {
             return all;
         }
         // A Block too thin for Lots on both sides: those of one side alone, the longest's or the
@@ -1207,18 +1207,16 @@ public:
         std::size_t bestLots = all.value()->mLots.size();
         Result<std::optional<BlockLots>> best = std::move(all);
         for (const bool alongLongest : {true, false}) {
-            if (!OnlyOneWay(alongLongest)) {
-                mSideValues = both;
-                continue;
+            if (TakeLotsFromOneWay(alongLongest)) {
+                mNumbered.clear();
+                Result<std::optional<BlockLots>> one = CutSides();
+                if (one.has_value() && one.value().has_value() &&
+                    one.value()->mLots.size() > bestLots) {
+                    bestLots = one.value()->mLots.size();
+                    best = std::move(one);
+                }
             }
-            mNumbered.clear();
-            Result<std::optional<BlockLots>> one = CutSides();
             mSideValues = both;
-            if (one.has_value() && one.value().has_value() &&
-                one.value()->mLots.size() > bestLots) {
-                bestLots = one.value()->mLots.size();
-                best = std::move(one);
-            }
         }
         return best;
     }
@@ -1247,7 +1245,7 @@ private:
     // that gets them, the first of them, when `alongLongest`, else from every other one: whose
     // direction from start to end has a negative dot product with the longest's, or not,
     // exactly (ADR 0001). False when it takes them from none.
-    bool OnlyOneWay(bool alongLongest) {
+    bool TakeLotsFromOneWay(bool alongLongest) {
         std::vector<GridPoint> directions;
         std::size_t longest = 0;
         double longestM = 0.0;
@@ -2106,7 +2104,7 @@ private:
             if (!JoinShallowLots(result.mLots, leastDepthsM)) {
                 return std::nullopt;
             }
-            result.mTooShallow = before - result.mLots.size();
+            result.mTooShallowCount = before - result.mLots.size();
             allLots.clear();
             for (const Lot& lot : result.mLots) {
                 allLots.insert(allLots.end(), lot.mArea.begin(), lot.mArea.end());
