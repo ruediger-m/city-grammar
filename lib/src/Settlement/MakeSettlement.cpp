@@ -76,9 +76,8 @@ void CountMainBuildings(Layout& layout) {
 // in `apartments` and `inner_city` of the Contemporary Era (#394): their rules lay a ring of
 // buildings round each side, which a cut-off corner breaks into short sides without room for one.
 bool StaysWhole(const RuleFile& file, const Detail::District& district) {
-    const auto kind = std::ranges::find(file.mDistrictKinds, district.mDistrictKind,
-                                        &Detail::DistrictKind::mName);
-    return kind != file.mDistrictKinds.end() && Detail::CutsWholeBlocks(*kind);
+    const Detail::DistrictKind* kind = Detail::DistrictKindNamed(file, district.mDistrictKind);
+    return kind != nullptr && Detail::CutsWholeBlocks(*kind);
 }
 
 // Whether `text` is the built-in Rule File of the Era `era`, byte for byte.
