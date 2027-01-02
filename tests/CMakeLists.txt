@@ -234,6 +234,8 @@ add_executable(
     unit/Settlement/PhaseKeysTest.cpp
     unit/Settlement/MakeSettlementTest.cpp
     unit/Settlement/MakeSurroundingsTest.cpp
+    unit/Settlement/NightlyList.hpp
+    unit/Settlement/NightlyListTest.cpp
     unit/Settlement/RiverSettlementsTest.cpp
     unit/Settlement/RuleFileEdits.hpp
     unit/Settlement/RuleFileTrialTest.cpp
@@ -597,13 +599,13 @@ target_include_directories(city-grammar-churches-glb PRIVATE "${CMAKE_CURRENT_SO
 target_link_libraries(city-grammar-churches-glb PRIVATE city-grammar-internal)
 city_grammar_compiler_settings(city-grammar-churches-glb)
 
-# Runs the eight checks of the list of 200 Settlements for a range of new seeds, and prints each
-# failure with its seed and settings, for the nightly run. With `sliders`, a quarter of them get
-# random Slider positions. Not a test:
-# city-grammar-settlement-checks <first seed> <last seed> [sliders].
+# Runs the eight checks over the 2,000 Settlements of the nightly run, .github/workflows/nightly.yml,
+# and says which of them fail that weren't known to. The top of SettlementChecks.cpp has its options.
+# Not a test.
 add_executable(
-    city-grammar-settlement-checks tools/SettlementChecks.cpp unit/Settlement/SettlementList.hpp
-        unit/Layout/StoreysTable.hpp fakes/RecordingLogSink.hpp
+    city-grammar-settlement-checks
+    tools/SettlementChecks.cpp unit/Settlement/NightlyList.hpp unit/Settlement/SettlementList.hpp
+    unit/Layout/StoreysTable.hpp fakes/RecordingLogSink.hpp
 )
 target_include_directories(city-grammar-settlement-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(
