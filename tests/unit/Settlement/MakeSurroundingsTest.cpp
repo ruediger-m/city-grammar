@@ -1,3 +1,4 @@
+#include "Basics/Assert.hpp"
 #include "Layout/Layout.hpp"
 #include "Layout/LayoutHash.hpp"
 #include "Layout/Surroundings.hpp"
@@ -215,7 +216,8 @@ Bytes GlbOf(const Settlement& settlement, const Surroundings* surroundings) {
 TEST(MakeSurroundings, ShowsTheSurroundingsOfABoroughInThePlanTheSvgTheMapTheGlbFileAndTheGround) {
     const Surroundings& surroundings = BoroughSurroundings();
     ASSERT_TRUE(surroundings.Any());
-    const CityGrammar::Detail::Surroundings* grown = SurroundingsAccess::Of(&surroundings);
+    const CityGrammar::Detail::Surroundings* grown =
+        SurroundingsAccess::Of(&surroundings, Borough());
     ASSERT_NE(grown, nullptr);
     EXPECT_GT(grown->mBuildings.size(), 50U);
     EXPECT_GT(grown->mBlocks.size(), 10U);
@@ -281,7 +283,7 @@ TEST(MakeSurroundings, GivesNoneForASettlementThatIsNotABoroughAndTellsItsStep) 
         const Result<Surroundings> none = MakeSurroundings(*settlement, &Pool(), nullptr, record);
         ASSERT_TRUE(none.has_value()) << none.error().mMessage;
         EXPECT_FALSE(none->Any());
-        EXPECT_EQ(SurroundingsAccess::Of(&*none), nullptr);
+        EXPECT_EQ(SurroundingsAccess::Of(&*none, *settlement), nullptr);
         EXPECT_EQ(heard, (std::vector<Progress>{{.mStep = Step::Surroundings, .mShare = 0.0},
                                                 {.mStep = Step::Surroundings, .mShare = 1.0}}));
     }
@@ -338,6 +340,16 @@ TEST(MakeSurroundings, CanBeUsedAfterTheSettlementIsGoneWithAnEqualOneMadeAgain)
               MakePlan(*again, {}, nullptr, {}, nullptr, &fresh));
     EXPECT_EQ(HashesOf(GroundOf(*again, &*kept)), HashesOf(GroundOf(*again, &fresh)));
 }
+
+#if CITY_GRAMMAR_ASSERTIONS
+TEST(MakeSurroundingsDeathTest, AssertThatTheyWereMadeOfTheSettlementTheyArePassedWith) {
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    const Surroundings& surroundings = BoroughSurroundings();
+    ASSERT_TRUE(surroundings.Any());
+    EXPECT_DEATH(static_cast<void>(MakePlan(Village(), {}, nullptr, {}, nullptr, &surroundings)),
+                 "made of this Settlement");
+}
+#endif
 
 TEST(MakeSurroundings, TheirGroupOfTheGroundChangesWithAnotherSeedAndNotWithoutAChange) {
     const GroundOfSettlement first = GroundOf(Borough(), &BoroughSurroundings());

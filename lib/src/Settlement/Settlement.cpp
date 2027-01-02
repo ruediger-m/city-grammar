@@ -61,7 +61,7 @@ Plan MakePlan(const Settlement& settlement, const PlanOptions& options, LogSink*
     }
     progress({.mStep = Step::Plan, .mShare = 0.0});
     Plan plan = Detail::DrawLayout(Detail::LayoutOf(settlement), logSink, options, stop,
-                                   Detail::SurroundingsAccess::Of(surroundings));
+                                   Detail::SurroundingsAccess::Of(surroundings, settlement));
     // A Plan that was stopped is incomplete, so the host hears no end of the step.
     if (!Detail::IsStopped(stop)) {
         progress({.mStep = Step::Plan, .mShare = 1.0});

@@ -123,7 +123,7 @@ Result<std::vector<std::uint8_t>> MakeMap(const Settlement& settlement, const Ma
                                           const Surroundings* surroundings) noexcept {
     try {
         return Make(settlement, options, logSink, progress, stop,
-                    Detail::SurroundingsAccess::Of(surroundings));
+                    Detail::SurroundingsAccess::Of(surroundings, settlement));
     } catch (...) {
         return Unexpected(Detail::NotEnoughMemory("make the Map"));
     }

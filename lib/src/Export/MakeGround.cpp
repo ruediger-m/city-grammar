@@ -256,7 +256,7 @@ Result<GroundOfSettlement> MakeGround(const Settlement& settlement, Executor* ex
                                       const Surroundings* surroundings) noexcept {
     try {
         return GroundMaker(executor, logSink, progress, stop)
-            .Make(settlement, last, Detail::SurroundingsAccess::Of(surroundings));
+            .Make(settlement, last, Detail::SurroundingsAccess::Of(surroundings, settlement));
     } catch (...) {
         return Unexpected(Detail::NotEnoughMemory("make the ground"));
     }

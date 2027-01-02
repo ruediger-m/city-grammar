@@ -1,18 +1,19 @@
-#include "Basics/Logging.hpp"
+#include "Basics/Assert.hpp"
 #include "Basics/NotEnoughMemory.hpp"
 #include "Basics/Stop.hpp"
+#include "Layout/LayoutHash.hpp"
 #include "Layout/Surroundings.hpp"
 #include "Settlement/GrowSurroundings.hpp"
 #include "Settlement/SettlementAccess.hpp"
 #include "Settlement/SurroundingsAccess.hpp"
 
-#include <CityGrammar/Log.hpp>
 #include <CityGrammar/Progress.hpp>
 #include <CityGrammar/Result.hpp>
 #include <CityGrammar/Settlement.hpp>
 #include <CityGrammar/Surroundings.hpp>
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -21,11 +22,15 @@ namespace CityGrammar {
 
 class Surroundings::Data {
 public:
-    explicit Data(Detail::Surroundings grown) : mGrown(std::move(grown)) {}
+    Data(Detail::Surroundings grown, std::uint64_t layoutHash)
+        : mGrown(std::move(grown)), mLayoutHash(layoutHash) {}
 
     // A copy of its own, with no pointer into the Layout they were grown from, so the host may keep
     // them after the Settlement is gone.
     Detail::Surroundings mGrown;
+    // The HashLayout of the Layout they were grown from, so that passing them on with another
+    // Settlement fails an assertion.
+    std::uint64_t mLayoutHash;
 };
 
 Surroundings::Surroundings(std::unique_ptr<Data> data) noexcept : mData(std::move(data)) {}
@@ -55,17 +60,18 @@ Result<Surroundings> Make(const Settlement& settlement, Executor* executor, LogS
         return Unexpected(StoppedError());
     }
     const Detail::SettlementOrigin& origin = Detail::SettlementAccess::OriginOf(settlement);
+    const Detail::Layout& layout = Detail::SettlementAccess::LayoutOf(settlement);
     std::optional<Detail::Surroundings> grown;
     if (origin.mSettings.mBorough) {
         Result<Detail::Surroundings> made =
-            Detail::GrowSurroundings(Detail::SettlementAccess::LayoutOf(settlement),
-                                     origin.mSettings, executor, logSink, stop);
+            Detail::GrowSurroundings(layout, origin.mSettings, executor, logSink, stop);
         if (!made.has_value()) {
             return Unexpected(std::move(made).error());
         }
         grown = std::move(made).value();
     }
-    Surroundings surroundings = Detail::SurroundingsAccess::Make(std::move(grown));
+    Surroundings surroundings =
+        Detail::SurroundingsAccess::Make(std::move(grown), Detail::HashLayout(layout));
     if (IsStopped(stop)) {
         return Unexpected(StoppedError());
     }
@@ -91,18 +97,23 @@ Result<Surroundings> MakeSurroundings(const Settlement& settlement, Executor* ex
 
 namespace Detail {
 
-CityGrammar::Surroundings SurroundingsAccess::Make(std::optional<Surroundings> grown) {
+CityGrammar::Surroundings SurroundingsAccess::Make(std::optional<Surroundings> grown,
+                                                   std::uint64_t layoutHash) {
     if (!grown.has_value()) {
         return CityGrammar::Surroundings(nullptr);
     }
     return CityGrammar::Surroundings(
-        std::make_unique<CityGrammar::Surroundings::Data>(std::move(*grown)));
+        std::make_unique<CityGrammar::Surroundings::Data>(std::move(*grown), layoutHash));
 }
 
-const Surroundings* SurroundingsAccess::Of(const CityGrammar::Surroundings* surroundings) noexcept {
+const Surroundings* SurroundingsAccess::Of(const CityGrammar::Surroundings* surroundings,
+                                           const Settlement& settlement) noexcept {
     if (surroundings == nullptr || surroundings->mData == nullptr) {
         return nullptr;
     }
+    CITY_GRAMMAR_ASSERT(surroundings->mData->mLayoutHash ==
+                            HashLayout(SettlementAccess::LayoutOf(settlement)),
+                        "the Surroundings were made of this Settlement or one equal to it");
     return &surroundings->mData->mGrown;
 }
 

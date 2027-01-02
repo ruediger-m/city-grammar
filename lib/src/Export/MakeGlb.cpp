@@ -209,7 +209,7 @@ Result<std::vector<std::uint8_t>> MakeGlb(const Settlement& settlement, const Gl
                                           const Surroundings* surroundings) noexcept {
     try {
         return GlbMaker(executor, logSink, progress, stop)
-            .Make(settlement, options, Detail::SurroundingsAccess::Of(surroundings));
+            .Make(settlement, options, Detail::SurroundingsAccess::Of(surroundings, settlement));
     } catch (...) {
         return Unexpected(Detail::NotEnoughMemory("make the GLB file"));
     }
